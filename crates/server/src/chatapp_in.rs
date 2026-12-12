@@ -88,6 +88,10 @@ pub(crate) async fn in_channel(app: &Arc<App>, link: &Link, heard: &Heard, place
     if kind == Kind::Slack && bound.is_none() && !place.root.is_empty() && place.root != heard.id {
         before = crate::slack::thread_before(app, link, &heard.channel, &place.root, &heard.id).await;
     }
+    // On Discord a talk is the channel's lines just before; a reply to a post of the bot's goes on in its chat.
+    if kind == Kind::Discord && bound.is_none() && place.root == heard.id {
+        before = crate::discord::channel_before(app, link, &heard.channel, &heard.id).await;
+    }
     before.extend(heard.quoted.clone());
     if !before.is_empty() {
         aside.push_str(&said_before(&before));

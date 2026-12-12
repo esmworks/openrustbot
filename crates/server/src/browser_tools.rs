@@ -49,14 +49,17 @@ pub fn tools(local: bool) -> Vec<Tool> {
         },
         Tool {
             name: "browser_click",
-            description: "Click an element of the page by its number, or by its words as the last read showed them, as a \
-                          person does: a plain click unless you ask for the right or middle button, a double click, or \
+            description: "Click an element of the page by its number, or by its words as the last read showed them, or by \
+                          a CSS selector, or a point of the last screenshot, as a person does: a plain click unless you ask for the right or middle button, a double click, or \
                           keys held (shift, ctrl, alt, meta). Returns the page afterwards.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "n": n.clone(),
                     "target": target.clone(),
+                    "selector": selector_schema(),
+                    "x": { "type": "number", "minimum": 0, "description": "Instead of an element: across, in pixels of the last browser_screenshot, with y; for a map, a chart or a canvas, whose parts have no number." },
+                    "y": { "type": "number", "minimum": 0, "description": "Down, in pixels of the last browser_screenshot, with x." },
                     "button": { "type": "string", "enum": ["left", "right", "middle"], "description": "The button (left)." },
                     "double": { "type": "boolean", "description": "Click twice in a row (false)." },
                     "keys": { "type": "array", "items": { "type": "string", "enum": ["shift", "ctrl", "alt", "meta"] }, "description": "Keys held while clicking." }
@@ -74,6 +77,7 @@ pub fn tools(local: bool) -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "n": n,
+                    "selector": selector_schema(),
                     "text": { "type": "string" },
                     "keys": { "type": "boolean", "description": "Press each character as a key (false)." },
                     "submit": { "type": "boolean", "description": "Press Enter after writing (false)." }
@@ -172,7 +176,15 @@ pub async fn enabled(app: &App, bot: &str) -> bool {
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
     let args = &numbers_read(args);
-    let done = run(app, caller, name, args).await;
+    let mut done = run(app, caller, name, args).await;
+    // Files the page gave to download in this step, or after the last, are put in the chat and told with the page.
+    let kept = crate::browser_downloads::keep(app, caller).await;
+    if !kept.is_empty() {
+        done = match done {
+            Ok(text) => Ok(format!("{kept}\n\n{text}")),
+            Err(e) => Err(anyhow::anyhow!("{e:#}\n\n{kept}")),
+        };
+    }
     let hidden = hidden_for(app, caller).await;
     match done {
         Ok(text) => Ok(mask(text, &hidden)),
@@ -243,11 +255,18 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
         let skipped = if name == "browser_read" { "" } else { " Your step was not taken, since the page may have changed; here it is as it is now." };
         return Ok(format!("The person had control of your computer and has handed it back.{skipped}\n\n{now}"));
     }
-    // An element named by its words rather than its number is found among those the last read numbered.
+    // An element named by its words is found among those the last read numbered; one named by a CSS selector is found
+    // in the page and numbered if the read left it out.
     let resolved;
-    let args = match args.get("target").and_then(Value::as_str).filter(|_| args.get("n").is_none_or(Value::is_null)) {
-        Some(words) if matches!(name, "browser_click" | "browser_hover" | "browser_drag") => {
-            let n = with_page(app, bot, async |s| by_words(s, words).await).await?;
+    let unnumbered = args.get("n").is_none_or(Value::is_null);
+    let selector = args.get("selector").and_then(Value::as_str).filter(|_| unnumbered && matches!(name, "browser_click" | "browser_hover" | "browser_drag" | "browser_type"));
+    let found = match (selector, args.get("target").and_then(Value::as_str).filter(|_| unnumbered)) {
+        (Some(css), _) => Some(with_page(app, bot, async |s| by_selector(s, css).await).await?),
+        (None, Some(words)) if matches!(name, "browser_click" | "browser_hover" | "browser_drag") => Some(with_page(app, bot, async |s| by_words(s, words).await).await?),
+        _ => None,
+    };
+    let args = match found {
+        Some(n) => {
             let mut with = args.clone();
             if let Some(o) = with.as_object_mut() {
                 o.insert("n".into(), json!(n));
@@ -255,7 +274,7 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
             resolved = with;
             &resolved
         }
-        _ => args,
+        None => args,
     };
     match name {
         "browser_open" => {
@@ -269,7 +288,8 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
                     s.wait_loaded(Duration::from_secs(5)).await?;
                     // Some browsers end the load there instead of showing the site's error page.
                     if e.contains("ERR_INVALID_AUTH_CREDENTIALS") {
-                        bail!("The page could not be opened: the site asks for a username and password in the browser's own sign-in box (HTTP sign-in), which cannot be filled in here.");
+                        s.http_sign_in = Some(url.clone());
+                        bail!("The page could not be opened: the site asks for a username and password in the browser's own sign-in box (HTTP sign-in); browser_login answers it from the person's vault.");
                     }
                     bail!("The page could not be opened: {e}");
                 }
@@ -290,8 +310,18 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
             })
             .await
         }
+        "browser_click" if args.get("n").is_none_or(Value::is_null) && args.get("x").is_some_and(Value::is_number) => {
+            let point = (args["x"].as_f64().unwrap_or_default(), args.get("y").and_then(Value::as_f64).context("y is needed with x")?);
+            let how = crate::browser_press::How::of(args)?;
+            with_page(app, bot, async |s| {
+                crate::browser_press::at_point(s, point, how).await?;
+                let loaded = s.settle(REACT).await?;
+                page(s, loaded).await
+            })
+            .await
+        }
         "browser_click" => {
-            let n = args["n"].as_u64().context("n is needed")?;
+            let n = args["n"].as_u64().context("n, target, selector or x and y is needed")?;
             let how = crate::browser_press::How::of(args)?;
             with_page(app, bot, async |s| {
                 let at = crate::browser_press::aim(s, n).await?;
@@ -560,6 +590,10 @@ pub(crate) fn target_schema() -> Value {
     json!({ "type": "string", "description": "Instead of n: the element's words (its label, text or field name) as the last read showed them." })
 }
 
+pub(crate) fn selector_schema() -> Value {
+    json!({ "type": "string", "maxLength": 500, "description": "Instead of n: a CSS selector that finds one shown element of the page's own document, for one the read did not number." })
+}
+
 /// The number of the one element the last read numbered whose words are `words`, or that hold them when none is
 /// named so exactly.
 pub(crate) async fn by_words(s: &mut Session, words: &str) -> anyhow::Result<u64> {
@@ -597,6 +631,35 @@ pub(crate) async fn by_words(s: &mut Session, words: &str) -> anyhow::Result<u64
             let list: Vec<String> = many.iter().take(8).map(|(n, t)| format!("{n} ({})", t.chars().take(60).collect::<String>())).collect();
             bail!("More than one element has the words {words:?}: {}. Give its number as n.", list.join(", "))
         }
+    }
+}
+
+/// The number of the one shown element of the page's own document that CSS selector `css` finds: the number a read
+/// gave it, or a new one, never given before, for one the read left out (beyond those it numbers, or not a control).
+/// A hidden element is not found, as a read would not give it.
+pub(crate) async fn by_selector(s: &mut Session, css: &str) -> anyhow::Result<u64> {
+    let quoted = serde_json::to_string(css.trim())?;
+    let next = s.next_n;
+    let finder = format!(
+        "(() => {{ let hits; try {{ hits = [...document.querySelectorAll({quoted})]; }} catch (e) {{ return JSON.stringify({{ bad: String(e.message || e) }}); }}
+           hits = hits.filter(e => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({{ opacityProperty: true, visibilityProperty: true }}) && !e.closest('[inert],[aria-hidden=true]'); }});
+           if (hits.length !== 1) return JSON.stringify({{ count: hits.length }});
+           const e = hits[0]; const ids = globalThis.orbIds = globalThis.orbIds || new WeakMap(); const all = globalThis.orbNumbered = globalThis.orbNumbered || [];
+           let n = ids.get(e); if (!n) {{ n = {next}; ids.set(e, n); }} all[n] = e; return JSON.stringify({{ n }}); }})()"
+    );
+    let found: Value = serde_json::from_str(&s.eval(&finder).await?)?;
+    if let Some(bad) = found.get("bad").and_then(Value::as_str) {
+        bail!("The selector {css:?} cannot be read: {bad}");
+    }
+    match (found.get("n").and_then(Value::as_u64), found.get("count").and_then(Value::as_u64)) {
+        (Some(n), _) => {
+            s.next_n = s.next_n.max(n + 1);
+            s.placed.remove(&n);
+            Ok(n)
+        }
+        (_, Some(0)) => bail!("The selector {css:?} finds no element a person sees on the page."),
+        (_, Some(count)) => bail!("The selector {css:?} finds {count} shown elements; make it find one."),
+        _ => bail!("The page did not answer the selector."),
     }
 }
 

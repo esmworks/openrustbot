@@ -103,11 +103,42 @@ pub(crate) async fn take_back(app: &App, token: &str, channel: &str, id: &str) -
 pub(crate) async fn history(app: &App, link: &crate::chatapp::Link, channel: &str, limit: u64) -> Result<Vec<(String, String)>, CallError> {
     let path = format!("/channels/{channel}/messages?limit={limit}");
     let got = rest(&app.http, &app.chatapps.base(Kind::Discord), &link.token, reqwest::Method::GET, &path, None).await?;
-    let bot = link.account_id.as_str();
+    Ok(lines(&got, link.account_id.as_str(), None))
+}
+
+/// Messages of a channel said before the bot was called into it, by message `before`.
+const CHANNEL_BEFORE: u64 = 10;
+/// How long before the call a message may be and still belong to what the bot was called into.
+const CHANNEL_WINDOW: i64 = 2 * 3600;
+
+/// What was said in a server's channel just before message `before` called the bot, oldest first, as (writer,
+/// words): at most [`CHANNEL_BEFORE`] messages of the [`CHANNEL_WINDOW`] before it, so a talk of yesterday does not
+/// pass for the one the bot is called into. Empty when it cannot be read.
+pub(crate) async fn channel_before(app: &App, link: &crate::chatapp::Link, channel: &str, before: &str) -> Vec<(String, String)> {
+    let path = format!("/channels/{channel}/messages?before={before}&limit={CHANNEL_BEFORE}");
+    match rest(&app.http, &app.chatapps.base(Kind::Discord), &link.token, reqwest::Method::GET, &path, None).await {
+        Ok(got) => lines(&got, link.account_id.as_str(), snowflake_secs(before).map(|t| t - CHANNEL_WINDOW)),
+        Err(e) => {
+            tracing::debug!(bot = link.bot, "cannot read a Discord channel: {e}");
+            vec![]
+        }
+    }
+}
+
+/// When a Discord id (a snowflake) was made, in Unix seconds: its high bits count milliseconds from 2015.
+fn snowflake_secs(id: &str) -> Option<i64> {
+    let n: u64 = id.parse().ok()?;
+    i64::try_from(((n >> 22) + 1_420_070_400_000) / 1000).ok()
+}
+
+/// The messages Discord gave, newest first, as (writer, words) oldest first; only those made at or after `since`
+/// when given.
+fn lines(got: &Value, bot: &str, since: Option<i64>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = got
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|m| since.is_none_or(|since| m.get("id").and_then(Value::as_str).and_then(snowflake_secs).is_some_and(|t| t >= since)))
         .filter_map(|m| {
             let words = said(m, bot).filter(|w| !w.is_empty())?;
             let who = if m.pointer("/author/id").and_then(Value::as_str) == Some(bot) {
@@ -123,7 +154,7 @@ pub(crate) async fn history(app: &App, link: &crate::chatapp::Link, channel: &st
         .collect();
     // Discord gives the newest first.
     out.reverse();
-    Ok(out)
+    out
 }
 
 /// A file to a channel, as a post of its own.
@@ -445,6 +476,21 @@ fn plain_text(raw: &str, bot: &str, mentions: &[Value]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_channel_read_keeps_the_recent_lines_oldest_first_and_names_the_bots_own() {
+        // Ids made 2023-01-01 00:00:00 UTC and an hour and three hours before.
+        let at = |secs: i64| (((secs * 1000 - 1_420_070_400_000) as u64) << 22).to_string();
+        let now = 1_672_531_200;
+        assert_eq!(snowflake_secs(&at(now)), Some(now));
+        let got = json!([
+            { "id": at(now - 3600), "author": { "id": "1" }, "content": "On it" },
+            { "id": at(now - 3700), "author": { "id": "8", "global_name": "Bo" }, "content": "Who can look at the build?" },
+            { "id": at(now - 3 * 3600), "author": { "id": "8", "global_name": "Bo" }, "content": "Lunch?" },
+        ]);
+        let shown = lines(&got, "1", Some(now - CHANNEL_WINDOW));
+        assert_eq!(shown, vec![("Bo".to_owned(), "Who can look at the build?".to_owned()), (format!("the bot (message {})", at(now - 3600)), "On it".to_owned())]);
+    }
 
     #[test]
     fn a_voice_message_is_named_as_a_voice_note() {

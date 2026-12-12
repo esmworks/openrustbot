@@ -189,7 +189,26 @@ async fn send(app: &App, who: &Sender, conversation: &str, activity: &Value) -> 
 }
 
 pub(crate) async fn say(app: &App, link: &Link, conversation: &str, text: &str) -> Result<(), CallError> {
-    send(app, &Sender::of(link), conversation, &json!({ "type": "message", "text": text, "textFormat": "plain" })).await
+    send(app, &Sender::of(link), conversation, &json!({ "type": "message", "text": shown(text), "textFormat": "xml" })).await
+}
+
+/// A bot's Markdown as the HTML Teams shows (`textFormat: xml`): plain text showed its marks as they were. Teams'
+/// own Markdown would also draw any HTML the answer holds, which may be a page's or a person's words; here only the
+/// marks become tags, and everything else is escaped. Lines are kept as breaks, which HTML would join, except in a
+/// code block, which keeps its own.
+fn shown(markdown: &str) -> String {
+    let html = crate::telegram_html::html(markdown);
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html.as_str();
+    while let Some(at) = rest.find("<pre>") {
+        out.push_str(&rest[..at].replace('\n', "<br>"));
+        let block = &rest[at..];
+        let end = block.find("</pre>").map_or(block.len(), |e| e + "</pre>".len());
+        out.push_str(&block[..end]);
+        rest = &block[end..];
+    }
+    out.push_str(&rest.replace('\n', "<br>"));
+    out
 }
 
 /// The "typing" sign, which fades in a few seconds.
@@ -418,6 +437,11 @@ fn heard(a: &Value) -> Option<Heard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_shows_its_marks_and_no_html_of_its_own() {
+        assert_eq!(shown("**Done** <img src=x onerror=alert(1)>\n- one\n```\na\nb\n```\nend"), "<b>Done</b> &lt;img src=x onerror=alert(1)&gt;<br>• one<br><pre>a\nb</pre><br>end");
+    }
 
     fn claims() -> Value {
         json!({ "iss": ISSUER, "aud": "app-1", "exp": 2000, "nbf": 1000, "serviceurl": "https://smba.example/emea/" })

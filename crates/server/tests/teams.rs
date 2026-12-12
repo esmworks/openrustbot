@@ -299,15 +299,15 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     until_said_n(&fake, "a:x", "not valid any more", 2).await;
     assert_eq!(said(&fake, "a:x").len(), 2, "{:?}", said(&fake, "a:x"));
 
-    // The paired account's words reach the bot; the answer goes to the conversation once, as plain text, with a
-    // typing sign while the turn ran.
+    // The paired account's words reach the bot; the answer goes to the conversation once, as the HTML Teams draws,
+    // with a typing sign while the turn ran.
     assert_eq!(call(&s, &bot, Some(&token), &message(&service, "m10", ME, CONVERSATION, "hello")).await, 200);
     until_said(&fake, CONVERSATION, "You wrote: hello").await;
     {
         let f = fake.lock().unwrap();
         assert!(f.activities.iter().any(|(c, _, a)| c == CONVERSATION && a["type"] == "typing"));
         let answer = f.activities.iter().find(|(_, _, a)| a["text"].as_str().is_some_and(|t| t.contains("You wrote: hello"))).unwrap();
-        assert_eq!(answer.2["textFormat"], "plain");
+        assert_eq!(answer.2["textFormat"], "xml");
     }
     let chat = link(&s, &bot).await.unwrap().chat.unwrap();
     assert_ne!(chat, first, "the link writes into a chat of its own");

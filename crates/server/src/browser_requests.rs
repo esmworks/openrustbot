@@ -42,6 +42,9 @@ pub struct StepRequests {
     shown: bool,
     /// What each request of the step's is (its method and address), to name the ones that fail.
     asked: HashMap<String, String>,
+    /// The top frame's document came in this step: its address, and whether it asks for the browser's own sign-in
+    /// (HTTP Basic or Digest), which `browser_login` answers from the vault.
+    pub top_answer: Option<(String, bool)>,
     /// The step's requests that failed or were answered with an error: a form that did not send, data that did not
     /// come, which the page may show only as nothing happening.
     pub failed: Vec<String>,
@@ -63,7 +66,7 @@ pub enum Wait {
 
 impl StepRequests {
     pub fn new(top: String, now: Instant) -> StepRequests {
-        StepRequests { top, open: HashMap::new(), changed: now, moving: false, shown: false, asked: HashMap::new(), failed: vec![] }
+        StepRequests { top, open: HashMap::new(), changed: now, moving: false, shown: false, asked: HashMap::new(), failed: vec![], top_answer: None }
     }
 
     pub fn note(&mut self, event: &Value, now: Instant) {
@@ -80,6 +83,14 @@ impl StepRequests {
             }
             Some("Network.responseReceived") => {
                 let status = p.pointer("/response/status").and_then(Value::as_u64).unwrap_or(0);
+                if p["requestId"].as_str().and_then(|id| self.open.get(id)) == Some(&true) {
+                    let url = p.pointer("/response/url").and_then(Value::as_str).unwrap_or_default().to_owned();
+                    let asks = status == 401
+                        && p.pointer("/response/headers").and_then(Value::as_object).is_some_and(|h| {
+                            h.iter().any(|(k, v)| k.eq_ignore_ascii_case("www-authenticate") && v.as_str().is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("basic") || v.trim_start().to_ascii_lowercase().starts_with("digest")))
+                        });
+                    self.top_answer = Some((url, asks));
+                }
                 if status >= 400
                     && let Some(asked) = p["requestId"].as_str().and_then(|id| self.asked.get(id))
                 {
@@ -88,7 +99,7 @@ impl StepRequests {
                     let asks_sign_in = status == 401
                         && headers.is_some_and(|h| h.iter().any(|(k, v)| k.eq_ignore_ascii_case("www-authenticate") && v.as_str().is_some_and(|v| !v.trim().is_empty())));
                     let words = if asks_sign_in {
-                        format!("{asked}: answered {status}; the site asks for a username and password in the browser's own sign-in box (HTTP sign-in), which cannot be filled in here")
+                        format!("{asked}: answered {status}; the site asks for a username and password in the browser's own sign-in box (HTTP sign-in); browser_login answers it from the person's vault")
                     } else {
                         format!("{asked}: answered {status}")
                     };

@@ -110,6 +110,22 @@ pub(crate) async fn click(s: &mut Session, n: u64, at: Option<(f64, f64)>, how: 
     bail!("Nothing was clicked: each press on element {n} went to {took} instead, which the page put over it. Call browser_read and close or move what is in the way first.")
 }
 
+/// Presses the point `at` of the last screenshot, for what has no element to number (a map, a chart, a canvas). The
+/// picture has the screen's pixels, the press the page's, which differ on a screen that draws more than one pixel to
+/// each of the page's.
+pub(crate) async fn at_point(s: &mut Session, at: (f64, f64), how: How) -> anyhow::Result<()> {
+    let ratio = s.eval("String(devicePixelRatio || 1)").await?.parse::<f64>().ok().filter(|r| *r > 0.0).unwrap_or(1.0);
+    let size = s.eval("JSON.stringify([innerWidth, innerHeight])").await?;
+    let (x, y) = (at.0 / ratio, at.1 / ratio);
+    if let Ok([w, h]) = serde_json::from_str::<[f64; 2]>(&size)
+        && (x > w || y > h)
+    {
+        bail!("The point {}, {} is outside the page as the screenshot shows it ({} by {} pixels).", at.0, at.1, (w * ratio).round(), (h * ratio).round());
+    }
+    s.quiet().await?;
+    press(s, x, y, how).await
+}
+
 async fn press(s: &mut Session, x: f64, y: f64, how: How) -> anyhow::Result<()> {
     let m = how.modifiers;
     s.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y, "modifiers": m })).await?;

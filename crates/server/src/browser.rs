@@ -247,6 +247,11 @@ pub(crate) struct Session {
     pub(crate) objects: HashMap<String, crate::browser_frames::Frame>,
     /// What the browser said and the requests made while the bot's steps ran (`browser_log`).
     pub(crate) log: crate::browser_log::Log,
+    /// Where the browser the server started keeps the files pages give (`browser_downloads`); none on the computer,
+    /// whose Chrome keeps them in its Downloads folder, and none where the browser would not keep them.
+    pub(crate) downloads: Option<crate::browser_downloads::Downloads>,
+    /// The page in front asks for the browser's own sign-in (HTTP Basic or Digest): its address (`browser_login`).
+    pub(crate) http_sign_in: Option<String>,
 }
 
 /// The sessions made so far, to number the next.
@@ -286,12 +291,14 @@ impl Session {
             placed: HashMap::new(),
             objects: HashMap::new(),
             log: crate::browser_log::Log::default(),
+            downloads: None,
+            http_sign_in: None,
         }
     }
 
-    /// Gets the tab driven ready: its events told, and on the server a window of the same size whose downloads are
-    /// refused (a page that offers a file must not write it on the server's disk); on the computer it is brought in
-    /// front, and what it keeps goes to the computer's Downloads folder.
+    /// Gets the tab driven ready: its events told, and on the server a window of the same size whose downloads go to
+    /// the bot's own folder for them (`browser_downloads`), or are refused where that cannot be; on the computer it is
+    /// brought in front, and what it keeps goes to the computer's Downloads folder.
     async fn prepare(&mut self) -> anyhow::Result<()> {
         self.call("Page.enable", json!({})).await?;
         // Told when the tab's page crashes, which otherwise shows only as calls left unanswered.
@@ -302,7 +309,15 @@ impl Session {
             let _ = self.call("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/root/Downloads" })).await;
         } else {
             self.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false })).await?;
-            let _ = self.call("Page.setDownloadBehavior", json!({ "behavior": "deny" })).await;
+            let behavior = self.downloads.as_ref().map(crate::browser_downloads::Downloads::behavior);
+            let kept = match behavior {
+                Some(b) => self.call("Browser.setDownloadBehavior", b).await.is_ok(),
+                None => false,
+            };
+            if !kept {
+                self.downloads = None;
+                let _ = self.call("Page.setDownloadBehavior", json!({ "behavior": "deny" })).await;
+            }
             // A site's cookie notice is answered as on the computer's Chrome, whose extension runs this same script:
             // the optional cookies are turned down, in a world of the server's own that the page cannot see.
             let _ = self.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": CONSENT, "worldName": "orb-consent" })).await;
@@ -366,8 +381,12 @@ impl Session {
         if event["method"] == "Page.frameNavigated" && event.pointer("/params/frame/parentId").is_none() {
             self.world = None;
         }
-        // A file the page offered is told with the page: nothing on it changes, so the bot would not know.
-        if event["method"] == "Page.downloadWillBegin" {
+        if let Some(downloads) = self.downloads.as_mut() {
+            downloads.note(event);
+        }
+        // A file the page offered is told with the page: nothing on it changes, so the bot would not know. One the
+        // server's browser keeps is told once it is in the chat (`browser_downloads::keep`).
+        if event["method"] == "Page.downloadWillBegin" && self.downloads.is_none() {
             let name = event.pointer("/params/suggestedFilename").and_then(Value::as_str).unwrap_or("a file");
             let said = if self.desktop() {
                 format!("The page downloaded {name:?} into the Downloads folder of your computer.")
@@ -613,10 +632,21 @@ impl Session {
     /// Stops watching requests: a page left open sends nothing between steps.
     async fn unwatch(&mut self) {
         if let Some(step) = self.step.take() {
+            // A page that ended in the browser's own sign-in error keeps the address it was asked for (`browser_open`).
+            if let Some((url, asks)) = step.top_answer
+                && (asks || self.http_sign_in.as_deref() != Some(url.as_str()))
+            {
+                self.http_sign_in = asks.then_some(url);
+            }
             self.failed = step.failed;
             let _ = self.call("Network.disable", json!({})).await;
             let _ = self.call("Log.disable", json!({})).await;
         }
+    }
+
+    /// The page the step that runs brought asks for the browser's own sign-in (`browser_login`).
+    pub(crate) fn step_asks_http_sign_in(&self) -> bool {
+        self.step.as_ref().and_then(|step| step.top_answer.as_ref()).is_some_and(|(_, asks)| *asks)
     }
 
     pub(crate) fn is_broken(&self) -> bool {
@@ -752,6 +782,10 @@ async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     let strays = app.config.local.then(|| crate::browser_upkeep::Strays::new(port, &page));
     let mut session = Session::new(Some((child, pid)), ws, strays, Some(port), &page);
     session.exit = exit;
+    match crate::browser_downloads::Downloads::new(app.config.data_dir.join("browser-downloads").join(bot)).await {
+        Ok(d) => session.downloads = Some(d),
+        Err(e) => tracing::warn!(bot, "the browser's downloads have no folder, so they are refused: {e:#}"),
+    }
     let version = match version {
         Some(v) => Some(v),
         None => session.call("Browser.getVersion", json!({})).await.ok().and_then(|v| v.get("product").and_then(Value::as_str).and_then(crate::browser_identity::version_of_product)),
@@ -833,6 +867,13 @@ pub struct Browsers {
 impl Browsers {
     async fn slot(&self, bot: &str) -> Arc<Mutex<Slot>> {
         self.slots.lock().await.entry(bot.to_owned()).or_default().clone()
+    }
+
+    /// The files the bot's browser downloaded since last asked, and what is told of downloads that ended in none.
+    pub(crate) async fn downloads(&self, bot: &str) -> (Vec<(PathBuf, String)>, Vec<String>) {
+        let Some(slot) = self.slots.lock().await.get(bot).cloned() else { return Default::default() };
+        let Ok(mut slot) = tokio::time::timeout(Duration::from_secs(5), slot.lock()).await else { return Default::default() };
+        slot.session.as_mut().and_then(|s| s.downloads.as_mut()).map(crate::browser_downloads::take).unwrap_or_default()
     }
 
     /// The values the bot must not read back now.
@@ -946,6 +987,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         tracing::warn!(bot, "the browser's sign-ins could not be brought into step: {e:#}");
     }
     let done = work(session).await;
+    crate::browser_downloads::settle(session).await;
     let now = Instant::now();
     let typed: Vec<_> = session.hide.drain(..).map(|(v, span)| (v, now + span)).collect();
     // A step that failed part way still stops watching the page's requests.
