@@ -329,6 +329,14 @@ impl Driver {
         }
     }
 
+    /// The next turn answers another bot: it does not stop to have a plan approved, as no person is there to. Only
+    /// Claude plans first.
+    pub fn plain_next(&mut self) {
+        if let Driver::Claude(d) = self {
+            d.plain_next();
+        }
+    }
+
     /// The next event of the running turn. `None` when no turn runs. Cancel-safe.
     /// Waits, while no turn runs, until the agent starts answering on its own (only Claude does, about background
     /// work that ended); the driver then runs that answer as a turn. Never ends for the other agents.

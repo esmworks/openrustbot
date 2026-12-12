@@ -1328,6 +1328,9 @@ pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: 
         let why = unrunnable(&chat.engine);
         return Err(end_turn(app, &chat.id, &End::Failed(why)).await);
     }
+    if for_bot {
+        driver.plain_next();
+    }
     match driver.start_turn(text).await {
         Ok(()) => Ok(()),
         Err(e) => {

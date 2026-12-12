@@ -53,7 +53,7 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "browser_code",
-            description: "Type the six-digit code of the site's authenticator into the page, made from the secret the person \
+            description: "Type the code of the site's authenticator into the page, made from the secret the person \
                           keeps with the site's login in their vault, and press Enter (submit false to leave that to you). \
                           You never see the code.",
             input_schema: json!({
