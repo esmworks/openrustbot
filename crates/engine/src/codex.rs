@@ -185,6 +185,7 @@ pub struct Codex {
     retry_told: bool,
     /// The turn's summed-up history was told.
     compaction_told: bool,
+    tool_servers: crate::codex_tool_servers::ToolServers,
     /// Times the history was summed up since the turn last wrote or took a step, and which of Codex's two ways of
     /// telling it is counted (versions differ; one that tells both is counted once).
     compactions: (u32, Option<&'static str>),
@@ -232,6 +233,7 @@ impl Codex {
             named: None,
             retry_told: false,
             compaction_told: false,
+            tool_servers: Default::default(),
             compactions: (0, None),
             gave_up: None,
             edits: Default::default(),
@@ -567,9 +569,16 @@ impl Codex {
             }
             return;
         }
+        if method == "mcpServer/startupStatus/updated" {
+            self.tool_servers.heard(p);
+            return;
+        }
         let turn = p["turnId"].as_str().or_else(|| p.pointer("/turn/id").and_then(Value::as_str));
         if !self.running || self.turn.is_none() || turn != self.turn.as_deref() {
             return;
+        }
+        if let Some(told) = self.tool_servers.take() {
+            self.queue.push_back(told);
         }
         match method {
             "item/agentMessage/delta" => {
@@ -1396,6 +1405,23 @@ mod tests {
                 Event::Text("\n\nDone.".into()),
             ]
         );
+    }
+
+    #[test]
+    fn a_tool_server_codex_could_not_start_is_told_with_the_turn_once() {
+        let mut c = Codex::new(CodexConfig::default(), ChatSetup::default());
+        c.phase = Phase::Ready { start: None };
+        c.thread = Some("t".into());
+        let status = |status: &str| json!({ "threadId": "t", "name": "github", "status": status, "error": "401" });
+        c.notification("mcpServer/startupStatus/updated", &status("starting"));
+        c.notification("mcpServer/startupStatus/updated", &status("failed"));
+        c.notification("mcpServer/startupStatus/updated", &status("failed"));
+        assert!(c.queue.is_empty(), "told with the turn");
+        c.running = true;
+        c.turn_known(Some("u"));
+        c.notification("item/agentMessage/delta", &json!({ "threadId": "t", "turnId": "u", "delta": "Hi" }));
+        let events: Vec<_> = c.queue.drain(..).collect();
+        assert_eq!(events, [Event::Notice(crate::Notice::ToolsFailed(vec!["github".into()])), Event::Text("Hi".into())]);
     }
 
     #[test]

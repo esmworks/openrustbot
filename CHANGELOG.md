@@ -6,6 +6,12 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A tool server Codex could not start is told in the chat with the turn, as Claude Code's already were.
+
 ## 0.42.0 — 2026-12-12
 
 ### Fixed
