@@ -23,6 +23,13 @@ impl Kept {
         kept.get(key).filter(|(at, ..)| at.elapsed() < KEEP).map(|(_, m, e)| (m.clone(), e.clone()))
     }
 
+    /// The last list read without an error, however old: what a failed reading shows rather than nothing, as the
+    /// models it named are most likely still there.
+    async fn last_good(&self, key: &str) -> Option<Vec<ModelChoice>> {
+        let kept = self.0.lock().await;
+        kept.get(key).filter(|(_, m, e)| e.is_none() && !m.is_empty()).map(|(_, m, _)| m.clone())
+    }
+
     async fn put(&self, key: String, models: Vec<ModelChoice>, error: Option<Text>) {
         self.0.lock().await.insert(key, (Instant::now(), models, error));
     }
@@ -69,7 +76,10 @@ pub async fn claude(app: &App, locale: Locale) -> ModelList {
                     if let Err(e) = other {
                         tracing::warn!("cannot read Claude's models: {e:#}");
                     }
-                    let models = CLAUDE_FALLBACK.iter().map(|(id, name)| ModelChoice { id: (*id).into(), name: (*name).into(), efforts: None }).collect();
+                    let models = match app.models.last_good("claude").await {
+                        Some(models) => models,
+                        None => CLAUDE_FALLBACK.iter().map(|(id, name)| ModelChoice { id: (*id).into(), name: (*name).into(), efforts: None }).collect(),
+                    };
                     (models, Some(Key::ClaudeModelsFailed.into()))
                 }
             }
@@ -105,7 +115,7 @@ pub async fn codex(app: &App, locale: Locale) -> ModelList {
                             format!("{e:#}")
                         }
                     };
-                    (vec![], Some(Text::with(Key::CodexModelsFailed, [("why", why)])))
+                    (app.models.last_good("codex").await.unwrap_or_default(), Some(Text::with(Key::CodexModelsFailed, [("why", why)])))
                 }
             }
         }
@@ -140,7 +150,7 @@ pub async fn agent(app: &App, spec: &'static engine::agents::AgentSpec, locale: 
                             format!("{e:#}")
                         }
                     };
-                    (vec![], Some(Text::with(Key::AgentModelsFailed, [("agent", spec.name.to_owned()), ("why", why)])))
+                    (app.models.last_good(&key).await.unwrap_or_default(), Some(Text::with(Key::AgentModelsFailed, [("agent", spec.name.to_owned()), ("why", why)])))
                 }
             }
         }
@@ -155,11 +165,15 @@ pub async fn provider(app: &App, person: &str, provider: &str, name: &str, local
         Some(kept) => kept,
         None => {
             let (models, error) = read(app, person, provider, name).await;
-            // A provider that could not be reached is asked again next time.
-            if !matches!(&error, Some(Text::Key(Key::ModelsUnreachable, _))) {
+            // A provider that could not be reached, or did not answer with its list, is asked again next time, and
+            // until then its last list shows with the error. A refused or missing key shows none: none can be used.
+            let passing = matches!(&error, Some(Text::Key(Key::ModelsUnreachable | Key::ModelsNotListed, _)));
+            if passing {
+                (app.models.last_good(&key).await.unwrap_or(models), error)
+            } else {
                 app.models.put(key, models.clone(), error.clone()).await;
+                (models, error)
             }
-            (models, error)
         }
     };
     ModelList { models, error: error.map(|e| e.render(locale)) }
@@ -236,6 +250,21 @@ fn parse(body: &serde_json::Value, newest_first: bool) -> Option<Vec<ModelChoice
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn the_last_good_list_outlives_its_keeping_and_an_error_does_not_count() {
+        let kept = Kept::default();
+        let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None }];
+        let old = Instant::now().checked_sub(KEEP + Duration::from_secs(1)).unwrap_or_else(Instant::now);
+        kept.0.lock().await.insert("a".into(), (old, one.clone(), None));
+        if old.elapsed() >= KEEP {
+            assert!(kept.get("a").await.is_none(), "too old to be used as fresh");
+        }
+        assert_eq!(kept.last_good("a").await, Some(one));
+        kept.put("b".into(), vec![], Some(Key::ModelsNotListed.into())).await;
+        assert_eq!(kept.last_good("b").await, None);
+        assert_eq!(kept.last_good("c").await, None);
+    }
 
     #[test]
     fn a_list_reads_its_ids_and_names() {

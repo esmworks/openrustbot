@@ -103,6 +103,8 @@ fn wire(provider: &str) -> (&'static str, &'static str) {
 pub fn endpoint(p: &Provider) -> (&'static str, String, Vec<(String, String)>) {
     let (api, address) = wire(&p.id);
     let base = p.base_url.clone().filter(|u| !u.trim().is_empty()).unwrap_or_else(|| address.to_owned());
+    // An own endpoint that is OpenAI's own address is spoken to as OpenAI is: its newer models answer only there.
+    let api = if p.id == "custom" && host_of(&base) == "api.openai.com" { "_openai-responses" } else { api };
     let mut headers = vec![];
     if !p.api_key.is_empty() {
         if api == "anthropic" {
@@ -671,9 +673,24 @@ fn session_meta(instructions: Option<String>) -> Value {
     } })
 }
 
+/// The host of an address, without its scheme, port or path.
+fn host_of(url: &str) -> &str {
+    let rest = url.trim().split_once("://").map_or(url.trim(), |(_, r)| r);
+    rest.split(['/', ':', '?']).next().unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_own_endpoint_at_openais_address_is_spoken_to_as_openai() {
+        let at = |url: &str| endpoint(&Provider { id: "custom".into(), api_key: String::new(), base_url: Some(url.into()) }).0;
+        assert_eq!(at("https://api.openai.com/v1"), "_openai-responses");
+        assert_eq!(at("https://api.openai.com:443/v1/"), "_openai-responses");
+        assert_eq!(at("http://localhost:11434/v1"), "openai");
+        assert_eq!(at("https://api.openai.com.example.net/v1"), "openai");
+    }
 
     #[test]
     fn a_turn_costs_what_the_session_total_rose_by() {

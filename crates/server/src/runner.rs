@@ -1469,6 +1469,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 End::Done if app.runners.started_by_person(chat) && app.hub.live_said_nothing(chat).await => &End::Failed(SAID_NOTHING.into()),
                 other => other,
             };
+            // A failed turn is told in the chat; the log says which bot, engine and model it was, to find the cause
+            // across chats. Its words are already free of keys.
+            if let End::Failed(why) = end {
+                tracing::warn!(chat, bot = row.bot.id, engine = row.engine, model = row.bot.model.as_deref().unwrap_or("default"), "a turn failed: {why}");
+            }
             // A reply that carries the bot's private line has it taken out as the turn ends (`Hub::end_turn`).
             if crate::canary::leaks(app, &row.bot.id, &app.hub.live_text(chat).await).await {
                 crate::canary::trip(app, chat, &row.bot.id, crate::canary::Tripped::Reply).await;

@@ -82,7 +82,7 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
 /// The punctuated words to show the model, for a provider whose transcription endpoint is known to take them; another
 /// that speaks the OpenAI shape may refuse a field it does not know, which would stop every recording.
 fn prompt_for(provider: &str, lang: Option<&str>) -> Option<&'static str> {
-    if !matches!(provider, "openai" | "groq") {
+    if provider != "openai" {
         return None;
     }
     lang.and_then(punctuated)
@@ -239,7 +239,6 @@ mod tests {
         assert_eq!(unechoed(" süt al ", None), "süt al");
         assert!(punctuated("xx").is_none());
         assert_eq!(prompt_for("openai", Some("de")), punctuated("de"));
-        assert!(prompt_for("groq", Some("tr")).is_some());
         assert_eq!(prompt_for("custom", Some("tr")), None, "an endpoint not known to take it is not sent it");
         assert_eq!(prompt_for("openai", None), None);
     }

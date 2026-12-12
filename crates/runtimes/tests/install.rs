@@ -113,6 +113,42 @@ async fn a_checked_archive_installs_once_and_again_when_changed() {
     assert_eq!(std::fs::read(&exe).unwrap(), CLI);
 }
 
+#[tokio::test]
+async fn a_download_the_server_failed_for_a_moment_is_tried_again() {
+    let data = tempfile::tempdir().unwrap();
+    let body = archive(&[("cli/bin/cli", CLI, 0o755)]);
+    let hits = Arc::new(AtomicUsize::new(0));
+    let (counted, served) = (hits.clone(), body.clone());
+    let app = axum::Router::new().route(
+        "/cli.tar.gz",
+        axum::routing::get(move || {
+            let n = counted.fetch_add(1, Ordering::SeqCst);
+            let body = served.clone();
+            async move {
+                use axum::response::IntoResponse;
+                if n == 0 { axum::http::StatusCode::BAD_GATEWAY.into_response() } else { body.into_response() }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/cli.tar.gz", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let p = pinned(data.path(), &url, &body);
+    let fast = Limits { pause: std::time::Duration::from_millis(10), ..Limits::default() };
+    runtimes::ensure(&reqwest::Client::new(), &p, fast).await.unwrap();
+    assert_eq!(hits.load(Ordering::SeqCst), 2, "asked again after the failure");
+}
+
+#[tokio::test]
+async fn a_download_that_is_not_there_is_not_tried_again() {
+    let data = tempfile::tempdir().unwrap();
+    let s = serve(vec![]).await;
+    let p = pinned(data.path(), &s.url.replace("cli.tar.gz", "gone.tar.gz"), b"");
+    let fast = Limits { pause: std::time::Duration::from_millis(10), ..Limits::default() };
+    let err = runtimes::ensure(&reqwest::Client::new(), &p, fast).await.unwrap_err();
+    assert!(format!("{err:#}").contains("404"), "{err:#}");
+}
+
 async fn refused(body: Vec<u8>, change: impl FnOnce(&mut Pinned), limits: Limits) -> String {
     let data = tempfile::tempdir().unwrap();
     let s = serve(body.clone()).await;
@@ -138,9 +174,9 @@ async fn an_archive_that_is_not_the_pinned_one_is_refused() {
     (p.artifact.sha256, p.artifact.sha512) = (None, Some(sha512));
     runtimes::ensure(&reqwest::Client::new(), &p, Limits::default()).await.unwrap();
 
-    let why = refused(body.clone(), |_| {}, Limits { download: 10, unpacked: 1 << 20 }).await;
+    let why = refused(body.clone(), |_| {}, Limits { download: 10, unpacked: 1 << 20, ..Limits::default() }).await;
     assert!(why.contains("larger than expected"), "{why}");
-    let why = refused(body, |_| {}, Limits { download: 1 << 20, unpacked: 4 }).await;
+    let why = refused(body, |_| {}, Limits { download: 1 << 20, unpacked: 4, ..Limits::default() }).await;
     assert!(why.contains("unpacks larger"), "{why}");
 }
 
