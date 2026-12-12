@@ -158,6 +158,13 @@
               ],
               "description": "What the bot said it does with the call (\"Checking the disk space\"), once it has said so."
             },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the call failed, in its tool's words and shortened, when it failed and the tool said why."
+            },
             "type": {
               "type": "string",
               "const": "tool"
@@ -580,6 +587,29 @@
         {
           "type": "object",
           "properties": {
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "person": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "profile.changed"
+            }
+          },
+          "required": [
+            "type",
+            "rev",
+            "person"
+          ],
+          "description": "The name, profile or picture of `person` changed, on another of their devices as likely as on this one; only\nthat person is sent it. A client that shows them reads `GET /api/profile` again."
+        },
+        {
+          "type": "object",
+          "properties": {
             "state": {
               "$ref": "#/$defs/ComputerState"
             },
@@ -802,6 +832,13 @@
                 "null"
               ],
               "description": "What the bot said it does with the call, in its own words, when it said so."
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the call failed, in its tool's words and shortened, when it failed and the tool said why."
             },
             "kind": {
               "type": "string",
@@ -5849,6 +5886,11 @@
           "type": "string",
           "description": "The voice that model speaks in (`alloy`, `tr-TR-Chirp3-HD-Kore`); empty is the provider's own.",
           "default": ""
+        },
+        "dictationLanguage": {
+          "type": "string",
+          "description": "The language recordings are written out in, two letters (`tr`); empty is the language the app shows.",
+          "default": ""
         }
       },
       "required": [
@@ -5874,6 +5916,13 @@
           "default": null
         },
         "speechVoice": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "dictationLanguage": {
           "type": [
             "string",
             "null"

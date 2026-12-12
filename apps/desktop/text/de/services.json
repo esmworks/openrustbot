@@ -32,6 +32,9 @@
   "services_voice": "Stimme",
   "services_voice_hint": "Der Name der Stimme, wie ihn der Anbieter schreibt; leer ist die eigene des Anbieters.",
   "services_voice_placeholder": "z. B. alloy oder tr-TR-Chirp3-HD-Kore",
+  "services_language": "Sprache",
+  "services_language_hint": "Die Sprache, in der Sie aufnehmen, zwei Buchstaben (tr, en); leer ist die Sprache der App.",
+  "services_language_placeholder": "z. B. de",
   "settings_section_services": "KI-Dienste",
   "settings_words_services": "embeddings bedeutungssuche suche sprache text zu sprache transkription diktat stimme tts stt whisper vorlesen bilder video erstellen zeichnen gemini imagen"
 }

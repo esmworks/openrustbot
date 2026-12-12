@@ -1,4 +1,5 @@
 {
+  "updates_server_needs_newer": "Bu sunucu OpenRustBot {{version}} ya da daha yenisini istiyor; kullanmaya devam etmek için uygulamayı güncelleyin.",
   "updates_bad_file": "İndirilen güncelleme sürümün açıklamasıyla uyuşmuyor; kullanılmadı.",
   "updates_bad_file_why": "İndirilen güncelleme açılamadı: {{why}}",
   "updates_bad_signature": "İndirilen uygulama bu uygulamayla aynı imzayı taşımıyor; yüklenmedi.",

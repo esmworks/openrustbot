@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "Запишіть чат як номер із кодом країни або як адресу групи, що закінчується на @g.us.",
   "voice_speech_model": "Модель синтезу мовлення має бути провайдером і моделлю, наприклад openai/gpt-4o-mini-tts, від провайдера, що надає мовлення.",
   "voice_speech_voice": "Назва голосу — не більше 100 символів в один рядок.",
+  "voice_dictation_language": "Мова диктування — дві літери, як-от tr або en.",
   "media_image_model": "Модель зображень має бути провайдером і моделлю, наприклад gemini/gemini-3.1-flash-image, від OpenAI, xAI або Google Gemini.",
   "media_video_model": "Модель відео має бути провайдером і моделлю, наприклад gemini/gemini-omni-1.1-flash, від xAI або Google Gemini.",
   "speech_off": "Спершу виберіть модель синтезу мовлення в налаштуваннях сервісів ШІ.",

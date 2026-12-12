@@ -32,6 +32,9 @@
   "services_voice": "Suara",
   "services_voice_hint": "Nama suara seperti yang ditulis penyedia; kosong berarti milik penyedia sendiri.",
   "services_voice_placeholder": "mis. alloy atau tr-TR-Chirp3-HD-Kore",
+  "services_language": "Bahasa",
+  "services_language_hint": "Bahasa yang Anda ucapkan dalam rekaman, dua huruf (tr, en); kosong berarti bahasa aplikasi.",
+  "services_language_placeholder": "mis. id",
   "settings_section_services": "Layanan AI",
   "settings_words_services": "embeddings makna pencarian suara teks ke suara transkripsi dikte tts stt whisper baca nyaring gambar video buat menggambar gemini imagen"
 }

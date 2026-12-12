@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "Viết cuộc trò chuyện là một số điện thoại kèm mã quốc gia, hoặc địa chỉ của một nhóm kết thúc bằng @g.us.",
   "voice_speech_model": "Mô hình chuyển văn bản thành giọng nói phải gồm một nhà cung cấp và một mô hình, như openai/gpt-4o-mini-tts, từ nhà cung cấp có phục vụ giọng nói.",
   "voice_speech_voice": "Tên giọng là một dòng tối đa 100 ký tự.",
+  "voice_dictation_language": "Ngôn ngữ đọc chính tả gồm hai chữ cái, như tr hoặc en.",
   "media_image_model": "Mô hình tạo ảnh phải là nhà cung cấp và mô hình, như gemini/gemini-3.1-flash-image, từ OpenAI, xAI hoặc Google Gemini.",
   "media_video_model": "Mô hình tạo video phải là nhà cung cấp và mô hình, như gemini/gemini-omni-1.1-flash, từ xAI hoặc Google Gemini.",
   "speech_off": "Hãy chọn mô hình chuyển văn bản thành giọng nói trong cài đặt Dịch vụ AI trước.",

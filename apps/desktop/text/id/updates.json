@@ -1,4 +1,5 @@
 {
+  "updates_server_needs_newer": "Server ini memerlukan OpenRustBot {{version}} atau yang lebih baru; perbarui aplikasi untuk terus memakainya.",
   "updates_bad_file": "Pembaruan yang diunduh tidak cocok dengan deskripsi rilis, jadi tidak dipakai.",
   "updates_bad_file_why": "Pembaruan yang diunduh tidak bisa dibuka: {{why}}",
   "updates_bad_signature": "Aplikasi yang diunduh tidak ditandatangani seperti yang ini, jadi tidak dipasang.",

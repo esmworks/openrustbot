@@ -192,6 +192,13 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
                     }
+                    if let wanted = store.needsNewerApp(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") {
+                        Text("This server needs OpenRustBot \(wanted) or newer; update the app to keep using it.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.amber)
+                            .frame(maxWidth: .infinity)
+                            .multilineTextAlignment(.center)
+                    }
                     if !store.connected, let problem = store.problem {
                         Text("Connection lost: \(problem)").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
                             .frame(maxWidth: .infinity)

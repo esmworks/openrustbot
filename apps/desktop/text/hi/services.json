@@ -32,6 +32,9 @@
   "services_voice": "आवाज़",
   "services_voice_hint": "आवाज़ का नाम जैसा प्रोवाइडर लिखता है; खाली होने पर प्रोवाइडर की अपनी आवाज़।",
   "services_voice_placeholder": "जैसे alloy या tr-TR-Chirp3-HD-Kore",
+  "services_language": "भाषा",
+  "services_language_hint": "रिकॉर्डिंग में आप जो भाषा बोलते हैं, दो अक्षर (tr, en); खाली हो तो ऐप की भाषा।",
+  "services_language_placeholder": "जैसे hi",
   "settings_section_services": "AI सेवाएँ",
   "settings_words_services": "एम्बेडिंग अर्थ खोज आवाज़ टेक्स्ट से आवाज़ ट्रांसक्रिप्शन बोलकर लिखना embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud चित्र तस्वीर वीडियो बनाना gemini imagen"
 }

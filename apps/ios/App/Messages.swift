@@ -195,11 +195,21 @@ struct PartsView: View {
                     }
                 case .tool(let t):
                     if open {
-                        Label(t.title.flatMap { $0.isEmpty ? nil : $0 } ?? t.name, glyph: icon(t.status), size: 16)
-                            .font(.system(size: 13))
-                            .foregroundStyle(t.status == .failed ? Palette.destructive : Palette.mutedText)
-                            .lineLimit(2)
-                            .padding(.horizontal, 8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(t.title.flatMap { $0.isEmpty ? nil : $0 } ?? t.name, glyph: icon(t.status), size: 16)
+                                .font(.system(size: 13))
+                                .foregroundStyle(t.status == .failed ? Palette.destructive : Palette.mutedText)
+                                .lineLimit(2)
+                            // Why it failed, in the tool's words, under the step.
+                            if t.status == .failed, let error = t.error {
+                                Text(verbatim: error)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Palette.mutedText)
+                                    .lineLimit(3)
+                                    .padding(.leading, 22)
+                            }
+                        }
+                        .padding(.horizontal, 8)
                     }
                 case .thought(let t):
                     if open, !t.text.isEmpty {

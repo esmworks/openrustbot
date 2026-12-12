@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "اكتب المحادثة رقمًا مع رمز بلده، أو عنوان مجموعة ينتهي بـ @g.us.",
   "voice_speech_model": "يجب أن يكون نموذج تحويل النص إلى كلام مزوّدًا ونموذجًا، مثل openai/gpt-4o-mini-tts، من مزوّد يقدّم الكلام.",
   "voice_speech_voice": "اسم الصوت 100 حرف على الأكثر، في سطر واحد.",
+  "voice_dictation_language": "لغة الإملاء حرفان، مثل tr أو en.",
   "media_image_model": "يجب أن يكون نموذج الصور مزوّدًا ونموذجًا، مثل gemini/gemini-3.1-flash-image، من OpenAI أو xAI أو Google Gemini.",
   "media_video_model": "يجب أن يكون نموذج الفيديو مزوّدًا ونموذجًا، مثل gemini/gemini-omni-1.1-flash، من xAI أو Google Gemini.",
   "speech_off": "اختر نموذج تحويل النص إلى كلام في إعدادات خدمات الذكاء الاصطناعي أولًا.",

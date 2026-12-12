@@ -656,7 +656,7 @@ mod tests {
         let me = || Author::Person { id: "p".into(), name: "Ada".into() };
         let bot = || Author::Bot { id: "b".into(), name: "Bot".into() };
         let said = |t: &str| Part::Text { text: t.into() };
-        let tool = |name: &str, status| Part::Tool { id: name.into(), name: name.into(), status, title: None };
+        let tool = |name: &str, status| Part::Tool { id: name.into(), name: name.into(), status, title: None, error: None };
         let messages = [
             message(me(), vec![said("Faturaları bul")], 1),
             message(bot(), vec![tool("mcp__gmail__search", ToolStatus::Completed), said("Buldum")], 2),

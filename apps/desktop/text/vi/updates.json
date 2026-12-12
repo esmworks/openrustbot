@@ -1,4 +1,5 @@
 {
+  "updates_server_needs_newer": "Máy chủ này cần OpenRustBot {{version}} trở lên; hãy cập nhật ứng dụng để tiếp tục dùng.",
   "updates_bad_file": "Bản cập nhật đã tải không khớp với mô tả của bản phát hành, nên không được dùng.",
   "updates_bad_file_why": "Không mở được bản cập nhật đã tải: {{why}}",
   "updates_bad_signature": "Ứng dụng đã tải không được ký giống ứng dụng này, nên không được cài đặt.",

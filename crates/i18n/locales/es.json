@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "Escribe el chat como un número con su prefijo de país, o la dirección de un grupo que termina en @g.us.",
   "voice_speech_model": "El modelo de texto a voz debe ser un proveedor y un modelo, como openai/gpt-4o-mini-tts, de un proveedor que ofrezca voz.",
   "voice_speech_voice": "El nombre de una voz tiene como máximo 100 caracteres, en una sola línea.",
+  "voice_dictation_language": "El idioma de dictado son dos letras, como tr o en.",
   "media_image_model": "El modelo de imágenes debe ser un proveedor y un modelo, como gemini/gemini-3.1-flash-image, de OpenAI, xAI o Google Gemini.",
   "media_video_model": "El modelo de vídeo debe ser un proveedor y un modelo, como gemini/gemini-omni-1.1-flash, de xAI o Google Gemini.",
   "speech_off": "Elige primero un modelo de texto a voz en los ajustes de Servicios de IA.",

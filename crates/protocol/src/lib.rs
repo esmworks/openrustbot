@@ -55,6 +55,9 @@ pub enum ServerMsg {
         /// What the bot said it does with the call ("Checking the disk space"), once it has said so.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// Why the call failed, in its tool's words and shortened, when it failed and the tool said why.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
     /// To a client that connects while a turn runs: the parts written so far, in order.
     #[serde(rename = "turn.snapshot")]
@@ -104,6 +107,10 @@ pub enum ServerMsg {
     /// browser; only that person is sent it. A client that shows the connections reads `GET /api/connections` again.
     #[serde(rename = "connections.changed")]
     ConnectionsChanged { rev: u64, person: String },
+    /// The name, profile or picture of `person` changed, on another of their devices as likely as on this one; only
+    /// that person is sent it. A client that shows them reads `GET /api/profile` again.
+    #[serde(rename = "profile.changed")]
+    ProfileChanged { rev: u64, person: String },
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     #[serde(rename = "computer")]
@@ -140,6 +147,7 @@ impl ServerMsg {
             | ServerMsg::MessagesDeleted { rev, .. }
             | ServerMsg::SkillSuggestionsChanged { rev, .. }
             | ServerMsg::ConnectionsChanged { rev, .. }
+            | ServerMsg::ProfileChanged { rev, .. }
             | ServerMsg::Chat { rev, .. } => Some(*rev),
             ServerMsg::TurnStarted { .. }
             | ServerMsg::Delta { .. }
@@ -266,6 +274,9 @@ pub enum Part {
         /// What the bot said it does with the call, in its own words, when it said so.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        /// Why the call failed, in its tool's words and shortened, when it failed and the tool said why.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
     /// What the bot thought before it went on, kept apart from its answer: other bots and search read only the
     /// `text` parts. Times are milliseconds since the epoch; `endedAt` is missing while the bot still writes it.
@@ -1266,6 +1277,9 @@ pub struct VoiceSettings {
     /// The voice that model speaks in (`alloy`, `tr-TR-Chirp3-HD-Kore`); empty is the provider's own.
     #[serde(default)]
     pub speech_voice: String,
+    /// The language recordings are written out in, two letters (`tr`); empty is the language the app shows.
+    #[serde(default)]
+    pub dictation_language: String,
 }
 
 /// `PATCH /api/voice`: only what is given changes.
@@ -1278,6 +1292,8 @@ pub struct EditVoiceSettings {
     pub speech: Option<String>,
     #[serde(default)]
     pub speech_voice: Option<String>,
+    #[serde(default)]
+    pub dictation_language: Option<String>,
 }
 
 /// `GET /api/media` and `PATCH /api/media`: which provider and model make the pictures and videos the person's bots

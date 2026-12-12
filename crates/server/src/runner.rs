@@ -1442,6 +1442,8 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             crate::bot_actions::titled(app, chat, id, title).await;
             app.hub.tool_title(chat, id, title).await
         }
+        // Kept on the step, and told with the `ToolEnded` that follows.
+        Event::ToolError { id, error } => app.hub.tool_error(chat, id, &crate::canary::scrub(error)).await,
         Event::ToolEnded { id, failed } => {
             let status = if *failed { ToolStatus::Failed } else { ToolStatus::Completed };
             app.hub.tool(chat, id, None, status).await

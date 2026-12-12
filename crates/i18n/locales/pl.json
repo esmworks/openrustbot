@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "Wpisz czat jako numer z numerem kierunkowym kraju albo adres grupy kończący się na @g.us.",
   "voice_speech_model": "Model zamiany tekstu na mowę musi być dostawcą i modelem, np. openai/gpt-4o-mini-tts, od dostawcy, który obsługuje mowę.",
   "voice_speech_voice": "Nazwa głosu ma najwyżej 100 znaków, w jednym wierszu.",
+  "voice_dictation_language": "Język dyktowania to dwie litery, np. tr lub en.",
   "media_image_model": "Model obrazów musi być dostawcą i modelem, np. gemini/gemini-3.1-flash-image, od OpenAI, xAI lub Google Gemini.",
   "media_video_model": "Model wideo musi być dostawcą i modelem, np. gemini/gemini-omni-1.1-flash, od xAI lub Google Gemini.",
   "speech_off": "Najpierw wybierz model zamiany tekstu na mowę w ustawieniach usług AI.",

@@ -381,6 +381,9 @@ impl Stream {
                 self.step_said(&id, u, queue);
                 // Some agents tell of a step only once it is over, with no update that ends it.
                 if let Some(status @ ("completed" | "failed")) = u.get("status").and_then(Value::as_str) {
+                    if status == "failed" && let Some(error) = crate::step_error::of_acp_update(u) {
+                        queue.push_back(Event::ToolError { id: id.clone(), error });
+                    }
                     queue.push_back(Event::ToolEnded { id, failed: status == "failed" });
                 }
             }
@@ -388,6 +391,9 @@ impl Stream {
                 let id: String = u.get("toolCallId").and_then(Value::as_str).unwrap_or_default().into();
                 self.step_said(&id, u, queue);
                 if let Some(status @ ("completed" | "failed")) = u.get("status").and_then(Value::as_str) {
+                    if status == "failed" && let Some(error) = crate::step_error::of_acp_update(u) {
+                        queue.push_back(Event::ToolError { id: id.clone(), error });
+                    }
                     queue.push_back(Event::ToolEnded { id, failed: status == "failed" });
                 }
             }
@@ -541,6 +547,7 @@ impl Recorder {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -627,6 +634,16 @@ mod tests {
         stream.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "kind": "read", "title": "Read", "status": "failed" }), &mut queue);
         let events: Vec<_> = queue.drain(..).collect();
         assert_eq!(events, [Event::ToolStarted { id: "t".into(), name: "read".into() }, Event::ToolEnded { id: "t".into(), failed: true }]);
+    }
+
+    #[test]
+    fn a_failed_step_says_why_in_the_words_its_update_carries() {
+        let (mut stream, mut queue) = (Stream::default(), VecDeque::new());
+        stream.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "kind": "read", "title": "Read" }), &mut queue);
+        queue.clear();
+        stream.update(&json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "failed", "content": [{ "type": "content", "content": { "type": "text", "text": "permission denied" } }] }), &mut queue);
+        let events: Vec<_> = queue.drain(..).collect();
+        assert_eq!(events, [Event::ToolError { id: "t".into(), error: "permission denied".into() }, Event::ToolEnded { id: "t".into(), failed: true }]);
     }
 
     #[test]

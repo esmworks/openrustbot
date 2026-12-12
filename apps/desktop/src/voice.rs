@@ -18,6 +18,9 @@ use std::path::PathBuf;
 
 /// A recording shorter than this is an accidental press, and is dropped.
 const SHORTEST: f64 = 0.6;
+/// The loudest a dictation may stay, in dBFS, and still be silence: a quiet room peaks well under it, speech well
+/// over. Silence sent to a speech model comes back as words it made up, so it is not sent.
+const SILENCE_DB: f32 = -50.0;
 
 /// A Lucide icon, drawn with Lucide's stroke like the ones in `shell`.
 macro_rules! lucide_icon {
@@ -54,6 +57,8 @@ pub(crate) enum Purpose {
 pub(crate) struct Voice {
     /// The recording in progress and what it is for.
     on: Option<(Recorder, Purpose, PathBuf)>,
+    /// The loudest peak heard in the recording so far, in dBFS.
+    loudest: f32,
     /// A recording is being turned into words.
     transcribing: bool,
     /// The person's settings, once loaded; dictation needs a chosen model.
@@ -136,6 +141,13 @@ fn button_for(s: &Host, p: &Pal, purpose: Purpose) -> El {
     }
 }
 
+/// Whether a recording whose loudest peak was `loudest` dBFS held no sound worth writing out. A recording whose
+/// level was never read (`f32::MIN`), or read only at the recorder's floor of -160, as before it publishes one, is
+/// not taken for silence: a real room is never that quiet.
+fn silent(loudest: f32) -> bool {
+    loudest > -159.0 && loudest < SILENCE_DB
+}
+
 impl Host {
     /// A press on a record button: starts a recording, or ends the one it started.
     pub(crate) fn voice_press(&mut self, purpose: Purpose, tx: &mut Tx) {
@@ -165,6 +177,7 @@ impl Host {
         }
         recorder.start();
         self.voice.on = Some((recorder, purpose, path));
+        self.voice.loudest = f32::MIN;
     }
 
     /// Ends the recording and uses what it caught.
@@ -179,6 +192,11 @@ impl Host {
             if let Err(why) = recording {
                 self.voice_say(t!("voice_failed", why = why));
             }
+            return;
+        }
+        if purpose == Purpose::Dictation && silent(self.voice.loudest) {
+            let _ = std::fs::remove_file(&file);
+            self.voice_say(t!("voice_nothing_heard").into());
             return;
         }
         match purpose {
@@ -254,6 +272,7 @@ impl Host {
     /// the view should be drawn again.
     pub(crate) fn voice_poll(&mut self, now: f64, tx: &mut Tx) -> bool {
         let Some((recorder, _, _)) = &self.voice.on else { return false };
+        self.voice.loudest = self.voice.loudest.max(recorder.level().peak_db());
         // A page over the chat ends the recording: words caught on, unseen, would surprise the person later.
         if self.screen != crate::panels::Screen::Chat {
             self.voice_finish();
@@ -294,6 +313,14 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dictation_that_stayed_quiet_is_silence_and_one_never_measured_is_not() {
+        assert!(silent(-70.0));
+        assert!(!silent(-20.0));
+        assert!(!silent(f32::MIN));
+        assert!(!silent(-160.0));
+    }
 
     #[test]
     fn a_recording_is_named_by_the_time_it_was_made() {

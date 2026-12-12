@@ -70,14 +70,17 @@ public struct ServerMsgTool: Codable, Sendable, Equatable {
     public var status: ToolStatus
     /// What the bot said it does with the call ("Checking the disk space"), once it has said so.
     public var title: String?
+    /// Why the call failed, in its tool's words and shortened, when it failed and the tool said why.
+    public var error: String?
 
-    public init(chat: String, turn: String, id: String, name: String, status: ToolStatus, title: String? = nil) {
+    public init(chat: String, turn: String, id: String, name: String, status: ToolStatus, title: String? = nil, error: String? = nil) {
         self.chat = chat
         self.turn = turn
         self.id = id
         self.name = name
         self.status = status
         self.title = title
+        self.error = error
     }
 }
 
@@ -255,6 +258,16 @@ public struct ServerMsgConnectionsChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgProfileChanged: Codable, Sendable, Equatable {
+    public var rev: UInt64
+    public var person: String
+
+    public init(rev: UInt64, person: String) {
+        self.rev = rev
+        self.person = person
+    }
+}
+
 public struct ServerMsgComputer: Codable, Sendable, Equatable {
     public var state: ComputerState
 
@@ -323,6 +336,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// A connection of `person` changed where no request of theirs could hear it, as when a sign-in finishes in the
     /// browser; only that person is sent it. A client that shows the connections reads `GET /api/connections` again.
     case connectionsChanged(ServerMsgConnectionsChanged)
+    /// The name, profile or picture of `person` changed, on another of their devices as likely as on this one; only
+    /// that person is sent it. A client that shows them reads `GET /api/profile` again.
+    case profileChanged(ServerMsgProfileChanged)
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     case computer(ServerMsgComputer)
@@ -361,6 +377,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "messages.deleted": self = .messagesDeleted(try ServerMsgMessagesDeleted(from: decoder))
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
+        case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         default: self = .unknown(tag)
@@ -392,6 +409,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .messagesDeleted(let v): try c.encode("messages.deleted", forKey: .tag); try v.encode(to: encoder)
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
+        case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
@@ -511,12 +529,15 @@ public struct PartTool: Codable, Sendable, Equatable {
     public var status: ToolStatus
     /// What the bot said it does with the call, in its own words, when it said so.
     public var title: String?
+    /// Why the call failed, in its tool's words and shortened, when it failed and the tool said why.
+    public var error: String?
 
-    public init(id: String, name: String, status: ToolStatus, title: String? = nil) {
+    public init(id: String, name: String, status: ToolStatus, title: String? = nil, error: String? = nil) {
         self.id = id
         self.name = name
         self.status = status
         self.title = title
+        self.error = error
     }
 }
 
@@ -3924,11 +3945,14 @@ public struct VoiceSettings: Codable, Sendable, Equatable {
     public var speech: String?
     /// The voice that model speaks in (`alloy`, `tr-TR-Chirp3-HD-Kore`); empty is the provider's own.
     public var speechVoice: String?
+    /// The language recordings are written out in, two letters (`tr`); empty is the language the app shows.
+    public var dictationLanguage: String?
 
-    public init(transcription: String, speech: String? = nil, speechVoice: String? = nil) {
+    public init(transcription: String, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil) {
         self.transcription = transcription
         self.speech = speech
         self.speechVoice = speechVoice
+        self.dictationLanguage = dictationLanguage
     }
 }
 
@@ -3937,11 +3961,13 @@ public struct EditVoiceSettings: Codable, Sendable, Equatable {
     public var transcription: String?
     public var speech: String?
     public var speechVoice: String?
+    public var dictationLanguage: String?
 
-    public init(transcription: String? = nil, speech: String? = nil, speechVoice: String? = nil) {
+    public init(transcription: String? = nil, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil) {
         self.transcription = transcription
         self.speech = speech
         self.speechVoice = speechVoice
+        self.dictationLanguage = dictationLanguage
     }
 }
 

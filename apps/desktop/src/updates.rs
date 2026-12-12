@@ -578,6 +578,34 @@ impl Host {
 }
 
 /// Settings › About: what the updates are doing, under the version shown above it.
+/// Over the composer while the server needs a newer app than this one: what the server asks for, and a press that
+/// looks for the update. Without it the app talks on to a server that no longer understands it.
+pub(crate) fn too_old_bar(s: &Host, p: &Pal) -> Option<El> {
+    let wanted = s.store.needs_newer_app(env!("CARGO_PKG_VERSION"))?;
+    Some(
+        rune::row()
+            .key("too-old-bar")
+            .mx(16.0)
+            .mb(8.0)
+            .px(12.0)
+            .py(8.0)
+            .gap(10.0)
+            .radius(12.0)
+            .fill(p.layer1)
+            .border(1.0, p.border)
+            .center_y()
+            .child(rune::icon(&crate::shell::ARROW_UP, 16.0).color(p.muted))
+            .child(
+                rune::text(t!("updates_server_needs_newer", version = wanted))
+                    .font(rune::TextStyle::new(13.0, 400.0))
+                    .color(p.muted)
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(button(p, "too-old-check", t!("updates_check"), Variant::Ghost, None, true).on_press(|s: &mut Host| s.check_updates_now())),
+    )
+}
+
 pub(crate) fn view(s: &Host, p: &Pal) -> El {
     let u = &s.updates;
     let why = |w: Why| match w {

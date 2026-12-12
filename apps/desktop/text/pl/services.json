@@ -32,6 +32,9 @@
   "services_voice": "Głos",
   "services_voice_hint": "Nazwa głosu tak, jak zapisuje ją dostawca; puste oznacza własny głos dostawcy.",
   "services_voice_placeholder": "np. alloy lub tr-TR-Chirp3-HD-Kore",
+  "services_language": "Język",
+  "services_language_hint": "Język, w którym mówisz w nagraniach, dwie litery (tr, en); puste to język aplikacji.",
+  "services_language_placeholder": "np. pl",
   "settings_section_services": "Usługi AI",
   "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud osadzenia wyszukiwanie według znaczenia mowa zamiana tekstu na mowę transkrypcja dyktowanie głos czytanie na głos obrazy wideo filmy tworzenie rysowanie gemini imagen"
 }

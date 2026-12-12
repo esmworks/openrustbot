@@ -12,10 +12,12 @@ use std::sync::Arc;
 
 /// The person's settings.
 pub async fn read(app: &App, person: &str) -> anyhow::Result<VoiceSettings> {
-    let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT transcription, speech, speech_voice FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
-    let (transcription, speech, speech_voice) = row.unwrap_or_default();
-    Ok(VoiceSettings { transcription, speech, speech_voice })
+    let row: Option<(String, String, String, String)> = sqlx::query_as("SELECT transcription, speech, speech_voice, dictation_language FROM people WHERE id = ?")
+        .bind(person)
+        .fetch_optional(&app.hub.read)
+        .await?;
+    let (transcription, speech, speech_voice, dictation_language) = row.unwrap_or_default();
+    Ok(VoiceSettings { transcription, speech, speech_voice, dictation_language })
 }
 
 /// The longest voice name kept.
@@ -37,6 +39,11 @@ fn audio_model(model: &str) -> Option<(&str, &str)> {
     let (provider, id) = engine::codezal::split_model(model)?;
     let probe = engine::codezal::Provider { id: provider.into(), api_key: String::new(), base_url: None };
     (engine::codezal::endpoint(&probe).0 != "anthropic").then_some((provider, id))
+}
+
+/// Two letters, as providers name a language (`tr`, `en`).
+pub(crate) fn is_language(l: &str) -> bool {
+    l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())
 }
 
 pub async fn get(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<VoiceSettings>, Failure> {
@@ -62,6 +69,13 @@ pub async fn edit(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
             return Err(bad(Key::VoiceSpeechVoice));
         }
         sqlx::query("UPDATE people SET speech_voice = ? WHERE id = ?").bind(v).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    }
+    if let Some(l) = edit.dictation_language.as_deref().map(str::trim) {
+        let l = l.to_ascii_lowercase();
+        if !l.is_empty() && !is_language(&l) {
+            return Err(bad(Key::VoiceDictationLanguage));
+        }
+        sqlx::query("UPDATE people SET dictation_language = ? WHERE id = ?").bind(&l).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
     }
     Ok(Json(read(&app, &me.id).await?))
 }

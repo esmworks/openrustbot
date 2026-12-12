@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "请把会话写成带国家区号的号码，或以 @g.us 结尾的群组地址。",
   "voice_speech_model": "文字转语音模型必须是提供方加模型，例如 openai/gpt-4o-mini-tts，并且该提供方提供语音服务。",
   "voice_speech_voice": "声音名称最多 100 个字符，单行。",
+  "voice_dictation_language": "听写语言为两个字母，例如 tr 或 en。",
   "media_image_model": "图像模型必须是提供方加模型，例如 gemini/gemini-3.1-flash-image，提供方为 OpenAI、xAI 或 Google Gemini。",
   "media_video_model": "视频模型必须是提供方加模型，例如 gemini/gemini-omni-1.1-flash，提供方为 xAI 或 Google Gemini。",
   "speech_off": "请先在“AI 服务”设置中选择文字转语音模型。",

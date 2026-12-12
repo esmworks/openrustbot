@@ -237,6 +237,31 @@ impl Host {
         }
     }
 
+    /// The server said the profile changed: read it again, quietly, so the name and picture here follow.
+    pub(crate) fn profile_changed_elsewhere(&self) {
+        let api = self.api.clone();
+        self.job(async move { Ok(Loaded::ProfileElsewhere(api.profile().await?)) });
+    }
+
+    /// A profile changed on another device, as now kept. A form being saved or edited here is left as it is, as
+    /// what the person writes wins over what came; a change from this device's own save is already shown.
+    pub(crate) fn profile_elsewhere(&mut self, mine: Option<MyProfile>) {
+        let Some(mine) = mine else { return };
+        let f = &self.settings.profile;
+        if f.busy || f.changed() {
+            return;
+        }
+        let photo = mine.has_photo;
+        if f.mine.as_ref() != Some(&mine) {
+            self.took_profile(mine);
+        }
+        // The picture may have changed alone.
+        if photo {
+            let api = self.api.clone();
+            self.job(async move { Ok(Loaded::ProfilePhoto(api.profile_photo().await?)) });
+        }
+    }
+
     fn took_profile(&mut self, mine: MyProfile) {
         if let Some(me) = &mut self.me {
             me.name = mine.name.clone();

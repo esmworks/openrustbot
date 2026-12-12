@@ -603,6 +603,7 @@
   "routine_trigger_whatsapp_chat": "Tulis obrolan sebagai nomor dengan kode negaranya, atau alamat grup berakhiran @g.us.",
   "voice_speech_model": "Model teks ke suara harus berupa penyedia dan model, seperti openai/gpt-4o-mini-tts, dari penyedia yang menyediakan suara.",
   "voice_speech_voice": "Nama suara paling banyak 100 karakter, dalam satu baris.",
+  "voice_dictation_language": "Bahasa dikte terdiri dari dua huruf, seperti tr atau en.",
   "media_image_model": "Model gambar harus berupa penyedia dan model, seperti gemini/gemini-3.1-flash-image, dari OpenAI, xAI, atau Google Gemini.",
   "media_video_model": "Model video harus berupa penyedia dan model, seperti gemini/gemini-omni-1.1-flash, dari xAI atau Google Gemini.",
   "speech_off": "Pilih model teks ke suara di pengaturan Layanan AI dulu.",

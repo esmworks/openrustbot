@@ -971,16 +971,16 @@ fn skill_loads(v: &Value) -> Vec<Output> {
 
 fn tool_results(v: &Value) -> Vec<Output> {
     let Some(content) = v.pointer("/message/content").and_then(Value::as_array) else { return vec![] };
-    content
-        .iter()
-        .filter(|c| c["type"] == "tool_result")
-        .map(|c| {
-            Output::Event(Event::ToolEnded {
-                id: c["tool_use_id"].as_str().unwrap_or_default().into(),
-                failed: c["is_error"].as_bool().unwrap_or(false),
-            })
-        })
-        .collect()
+    let mut out = Vec::new();
+    for c in content.iter().filter(|c| c["type"] == "tool_result") {
+        let id: String = c["tool_use_id"].as_str().unwrap_or_default().into();
+        let failed = c["is_error"].as_bool().unwrap_or(false);
+        if failed && let Some(error) = crate::step_error::of_claude_result(&c["content"]) {
+            out.push(Output::Event(Event::ToolError { id: id.clone(), error }));
+        }
+        out.push(Output::Event(Event::ToolEnded { id, failed }));
+    }
+    out
 }
 
 /// A command no access lets run, refused before the chat's gate or full access sees it.
@@ -1453,6 +1453,22 @@ mod tests {
         let ended = line(json!({ "type": "user", "parent_tool_use_id": null, "message": { "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": "done" }] } }));
         let out = parser.feed(&ended);
         assert!(matches!(out.as_slice(), [Output::Event(Event::ToolTitled { title, .. }), Output::Event(Event::ToolEnded { .. })] if title == "Look for the config"));
+    }
+
+    #[test]
+    fn a_failed_tool_result_says_why_before_it_ends() {
+        let v = json!({ "type": "user", "message": { "content": [
+            { "type": "tool_result", "tool_use_id": "a", "is_error": true, "content": [{ "type": "text", "text": "Exit code 2\nls: nope: No such file" }] },
+            { "type": "tool_result", "tool_use_id": "b", "is_error": true, "content": "  " },
+            { "type": "tool_result", "tool_use_id": "c", "content": "fine" },
+        ] } });
+        let events: Vec<_> = tool_results(&v).into_iter().filter_map(|o| if let Output::Event(e) = o { Some(e) } else { None }).collect();
+        assert_eq!(events, [
+            Event::ToolError { id: "a".into(), error: "Exit code 2 ls: nope: No such file".into() },
+            Event::ToolEnded { id: "a".into(), failed: true },
+            Event::ToolEnded { id: "b".into(), failed: true },
+            Event::ToolEnded { id: "c".into(), failed: false },
+        ]);
     }
 
     #[test]

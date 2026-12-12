@@ -32,6 +32,9 @@
   "services_voice": "声音",
   "services_voice_hint": "声音的名称，按提供方的写法；留空则使用提供方自己的声音。",
   "services_voice_placeholder": "例如 alloy 或 tr-TR-Chirp3-HD-Kore",
+  "services_language": "语言",
+  "services_language_hint": "你在录音中说的语言，两个字母（tr、en）；留空则为应用的语言。",
+  "services_language_placeholder": "例如 zh",
   "settings_section_services": "AI 服务",
   "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud 嵌入 语义 搜索 语音 朗读 转写 听写 声音 图片 图像 视频 生成 绘图 gemini imagen"
 }

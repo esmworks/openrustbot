@@ -113,6 +113,23 @@ async fn dictation_needs_a_chosen_model_and_returns_the_words() {
         }
     }
 
+    // The language the person chose for their recordings wins over the app's. An own endpoint is not shown the
+    // punctuated words, as it may refuse a field it does not know.
+    for bad in ["deu", "d1", "d e"] {
+        assert_eq!(s.http("PATCH", "/api/voice", Some(&json!({ "dictationLanguage": bad }).to_string()), &[]).await.0, 400, "{bad}");
+    }
+    let (status, body) = s.http("PATCH", "/api/voice", Some(&json!({ "dictationLanguage": " DE " }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(serde_json::from_str::<protocol::VoiceSettings>(&body).unwrap().dictation_language, "de");
+    assert_eq!(post_audio(&s, "?lang=tr", "audio/mp4", b"sound".to_vec()).await.0, 200);
+    {
+        let f = fake.lock().unwrap();
+        let sent = &f.asked.last().unwrap().1;
+        assert!(sent.contains("name=\"language\"\r\n\r\nde\r\n"), "{sent}");
+        assert!(!sent.contains("name=\"prompt\""), "{sent}");
+    }
+    s.http("PATCH", "/api/voice", Some(&json!({ "dictationLanguage": "" }).to_string()), &[]).await;
+
     // Not audio, or over the cap, is refused before the provider hears of it.
     let asked = fake.lock().unwrap().asked.len();
     assert_eq!(post_audio(&s, "", "application/pdf", vec![1; 10]).await.0, 400);
