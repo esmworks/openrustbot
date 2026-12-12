@@ -170,7 +170,7 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     assert!(!failed && said.contains("Code accepted ••••••"), "{said}");
     let code = seen.lock().unwrap()[2]["otp"].clone();
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    let raw = b"12345678901234567890";
+    let raw = &server::totp::Secret { bytes: b"12345678901234567890".to_vec(), digits: 6 };
     assert!([now, now - 30, now - 60].iter().any(|t| server::totp::code(raw, *t) == code), "{code}");
     assert!(!said.contains(&code));
     let (failed, said) = call(&s, &key, "browser_screenshot", json!({})).await.unwrap();

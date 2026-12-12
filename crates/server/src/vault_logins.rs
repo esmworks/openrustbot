@@ -21,7 +21,7 @@ const NOTE_MAX: usize = 500;
 pub struct Opened {
     pub view: VaultLogin,
     pub password: String,
-    pub totp: Option<Vec<u8>>,
+    pub totp: Option<crate::totp::Secret>,
 }
 
 fn bound(field: &str, id: &str, owner: &str, site: &str) -> Vec<u8> {
@@ -127,7 +127,7 @@ pub async fn put(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool) -
         return Err(Key::VaultLoginPassword.into());
     }
     let totp = match new.totp.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-        Some(t) => Some(crate::totp::encode(&crate::totp::parse(t).map_err(|why| Text::with(Key::VaultLoginTotp, [("why", why.to_owned())]))?)),
+        Some(t) => Some(crate::totp::kept(&crate::totp::parse(t).map_err(|why| Text::with(Key::VaultLoginTotp, [("why", why.to_owned())]))?)),
         None => None,
     };
     let note = new.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(|n| n.chars().take(NOTE_MAX).collect::<String>());

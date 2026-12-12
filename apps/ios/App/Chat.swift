@@ -730,9 +730,15 @@ struct ChatView: View {
 
     /// Sends the voice note being recorded, as the message's one file.
     func sendVoice() {
-        guard let note = voice.finish() else { return }
-        files.append(Picked(name: note.name, mime: "audio/mp4", data: note.data))
-        send()
+        switch voice.finish() {
+        case .note(let name, let data):
+            files.append(Picked(name: name, mime: "audio/mp4", data: data))
+            send()
+        case .silent:
+            error = String(localized: "Nothing was heard in the voice note, so it was not sent.")
+        case .tooShort:
+            break
+        }
     }
 
     func run(_ work: @escaping @Sendable () async throws -> Void) {
