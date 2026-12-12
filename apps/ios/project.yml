@@ -9,7 +9,7 @@ options:
 # The extensions must carry the app's own version to be installed with it.
 settings:
   base:
-    MARKETING_VERSION: "0.43.0"
+    MARKETING_VERSION: "0.44.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   OrbKit:
