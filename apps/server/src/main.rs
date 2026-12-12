@@ -396,12 +396,14 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         // Turns wait for this, so one started at once does not find the new version of its agent missing.
         app.installed.send_replace(false);
         let installed = app.installed.clone();
+        let told = app.clone();
         tokio::spawn(async move {
             match runtimes::client() {
                 Ok(client) => {
                     for pinned in install {
                         if let Err(e) = runtimes::ensure(&client, &pinned, runtimes::Limits::default()).await {
                             tracing::error!("{e:#}; the server tries again when it next starts");
+                            told.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pinned.name.clone(), format!("{e:#}"));
                         }
                     }
                 }

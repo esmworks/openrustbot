@@ -41,7 +41,15 @@ async fn a_skill_is_written_for_both_clis_changed_and_removed() {
     }
     let (_, body) = s.http("GET", &format!("/api/bots/{bot}/skills"), None, &[]).await;
     let list: Vec<protocol::Skill> = serde_json::from_str(&body).unwrap();
-    assert_eq!(list, [protocol::Skill { name: "weekly-report".into(), description: "Her cuma: \"kısa\" rapor".into() }]);
+    assert_eq!(list, [protocol::Skill { name: "weekly-report".into(), description: "Her cuma: \"kısa\" rapor".into(), unreadable: false }]);
+    // One written by hand without a header is listed, and said to be unreadable.
+    let loose = data.join(format!("workspaces/{bot}/.claude/skills/loose"));
+    std::fs::create_dir_all(&loose).unwrap();
+    std::fs::write(loose.join("SKILL.md"), "Just steps, no header").unwrap();
+    let (_, body) = s.http("GET", &format!("/api/bots/{bot}/skills"), None, &[]).await;
+    let list: Vec<protocol::Skill> = serde_json::from_str(&body).unwrap();
+    assert!(list.iter().any(|k| k.name == "loose" && k.unreadable), "{list:?}");
+    std::fs::remove_dir_all(&loose).unwrap();
 
     // A script next to it stays when the instructions change.
     std::fs::write(data.join(format!("workspaces/{bot}/.claude/skills/weekly-report/collect.sh")), "echo").unwrap();

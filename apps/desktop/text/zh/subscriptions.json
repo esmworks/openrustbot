@@ -7,6 +7,7 @@
   "subs_enter_code": "要输入的代码",
   "subs_failed": "登录未完成：{{error}}",
   "subs_hint": "使用 Claude、Codex 和 Gemini（Antigravity）的机器人通过这些登录运行在你自己的订阅上。登录在服务器上进行，并在那里为所有机器人保存一个登录；你只需在这台电脑或另一台设备上打开页面。",
+  "subs_install_failed": "无法安装 {{cli}}：{{error}}。服务器下次启动时会再试",
   "subs_manage": "管理",
   "subs_none": "此服务器没有可登录的订阅。",
   "subs_not_installed": "服务器上还没有 {{cli}}；服务器启动时会下载它",

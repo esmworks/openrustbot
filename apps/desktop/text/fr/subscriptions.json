@@ -7,6 +7,7 @@
   "subs_enter_code": "Le code à saisir",
   "subs_failed": "La connexion ne s’est pas terminée : {{error}}",
   "subs_hint": "Les bots sur Claude, Codex et Gemini (Antigravity) fonctionnent avec ces connexions à vos propres abonnements. La connexion s’effectue sur le serveur et y garde un seul identifiant pour tous les bots ; vous n’ouvrez que la page, sur cet ordinateur ou un autre appareil.",
+  "subs_install_failed": "{{cli}} n’a pas pu être installé : {{error}}. Le serveur réessaiera à son prochain démarrage",
   "subs_manage": "Gérer",
   "subs_none": "Ce serveur n’a aucun abonnement à connecter.",
   "subs_not_installed": "{{cli}} n’est pas encore sur le serveur ; il est téléchargé au démarrage du serveur",

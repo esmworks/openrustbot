@@ -51,5 +51,6 @@
   "skills_waiting.two": "اقتراحا مهارة ينتظران قرارك ({{count}})",
   "skills_waiting.zero": "{{count}} اقتراح مهارة ينتظر قرارك",
   "skills_when": "متى تُستخدم",
-  "skills_when_placeholder": "عند طلب تقرير أسبوعي"
+  "skills_when_placeholder": "عند طلب تقرير أسبوعي",
+  "skills_unreadable": "لا يحتوي ملف SKILL.md على ترويسة اسم ووصف يستطيع البوت قراءتها. عدّله لإضافتها."
 }

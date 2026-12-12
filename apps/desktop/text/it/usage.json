@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} turno · {{input}} in ingresso, {{output}} in uscita, {{cached}} dalla cache",
   "usage_model_detail.other": "{{engine}} · {{count}} turni · {{input}} in ingresso, {{output}} in uscita, {{cached}} dalla cache",
   "usage_monthly_limit": "Limite mensile ($)",
+  "usage_no_tokens_of.one": "{{count}} di questi non ha indicato i token",
+  "usage_no_tokens_of.other": "{{count}} di questi non hanno indicato i token",
   "usage_not_an_amount": "\"{{value}}\" non è un importo.",
   "usage_other_bot": "Un bot di un altro o eliminato",
   "usage_peak_day": "Giorno di picco: {{cost}}",

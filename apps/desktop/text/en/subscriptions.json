@@ -20,5 +20,6 @@
   "subs_waiting": "Waiting for the page; this updates on its own when you are done.",
   "subs_paste_label": "The code the page showed",
   "subs_send": "Send",
-  "subs_manage": "Manage"
+  "subs_manage": "Manage",
+  "subs_install_failed": "{{cli}} could not be installed: {{error}}. The server tries again when it next starts"
 }

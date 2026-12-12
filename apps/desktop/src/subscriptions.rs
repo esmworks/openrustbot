@@ -62,7 +62,10 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
         .center()
         .child(text(letter).font(TextStyle::new(15.0, 600.0)).color(p.text));
     let status = match (x.installed, x.signed_in) {
-        (false, _) => t!("subs_not_installed", cli = x.cli),
+        (false, _) => match &x.install_error {
+            Some(why) => t!("subs_install_failed", cli = x.cli, error = why),
+            None => t!("subs_not_installed", cli = x.cli),
+        },
         (true, true) => t!("subs_signed_in", cli = x.cli),
         (true, false) => t!("subs_signed_out", cli = x.cli),
     };

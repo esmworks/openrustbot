@@ -61,7 +61,7 @@ async fn each_turn_is_counted_by_bot_model_and_day_and_shown_on_the_day() {
     assert!(r.everyone);
     assert_eq!(r.days, 7);
     assert_eq!(r.daily.len(), 7);
-    assert_eq!((r.total.turns, r.total.unpriced), (2, 0));
+    assert_eq!((r.total.turns, r.total.unpriced, r.total.no_tokens), (2, 0, 0));
     assert!(close(r.total.cost_usd, 0.26), "{r:?}");
     assert_eq!(r.total.tokens.input, ("hello".len() + "spend 0.25 please".len()) as u64);
     assert_eq!(r.bots.len(), 1);
@@ -324,5 +324,31 @@ async fn use_kept_without_a_price_is_priced_once_the_list_knows_the_model() {
     assert!(costs[0].1.is_some_and(|c| c > 0.0), "{costs:?}");
     assert_eq!((costs[1].1, costs[2].1), (None, None), "no tokens, or a model still unknown, stays unpriced");
     assert_eq!(server::usage::reprice(&s.app).await.unwrap(), 0, "priced once");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_turn_that_told_no_tokens_is_counted_apart_from_one_without_a_price() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let s = Server::start(&data).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    for (turn, model, input) in [("t1", "no-such-model", 1000), ("t2", "claude-haiku-4-5", 0)] {
+        sqlx::query("INSERT INTO turn_usage (turn, model, bot, person, engine, input_tokens, cost_usd, at) VALUES (?, ?, ?, 'p', 'claude', ?, NULL, ?)")
+            .bind(turn)
+            .bind(model)
+            .bind(&bot)
+            .bind(input)
+            .bind(now)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    let r: UsageReport = get(&s, "/api/usage?days=7", None).await;
+    assert_eq!((r.total.turns, r.total.unpriced, r.total.no_tokens), (2, 2, 1), "{r:?}");
     s.shutdown().await;
 }

@@ -169,8 +169,13 @@ fn ranges(p: &Pal, days: u32) -> El {
 
 fn total(p: &Pal, r: &UsageReport) -> El {
     let mut words = plural!("usage_turns", r.total.turns);
-    if r.total.unpriced > 0 {
-        words.push_str(&format!(" · {}", plural!("usage_unpriced_of", r.total.unpriced)));
+    // A turn whose agent gave no token count cannot be priced later either, so it is told apart.
+    let unknown = r.total.unpriced.saturating_sub(r.total.no_tokens);
+    if unknown > 0 {
+        words.push_str(&format!(" · {}", plural!("usage_unpriced_of", unknown)));
+    }
+    if r.total.no_tokens > 0 {
+        words.push_str(&format!(" · {}", plural!("usage_no_tokens_of", r.total.no_tokens)));
     }
     let scope = if r.everyone { plural!("usage_scope_server", r.days) } else { plural!("usage_scope_yours", r.days) };
     col()

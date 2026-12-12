@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} Durchlauf · {{input}} Eingabe, {{output}} Ausgabe, {{cached}} aus dem Cache",
   "usage_model_detail.other": "{{engine}} · {{count}} Durchläufe · {{input}} Eingabe, {{output}} Ausgabe, {{cached}} aus dem Cache",
   "usage_monthly_limit": "Monatslimit ($)",
+  "usage_no_tokens_of.one": "{{count}} davon nannte keine Tokenzahl",
+  "usage_no_tokens_of.other": "{{count}} davon nannten keine Tokenzahl",
   "usage_not_an_amount": "„{{value}}“ ist kein Betrag.",
   "usage_other_bot": "Bot einer anderen Person oder ein gelöschter Bot",
   "usage_peak_day": "Spitzentag: {{cost}}",

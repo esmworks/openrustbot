@@ -7,6 +7,7 @@
   "subs_enter_code": "Il codice da inserire",
   "subs_failed": "L’accesso non è terminato: {{error}}",
   "subs_hint": "I bot su Claude, Codex e Gemini (Antigravity) girano con questi accessi ai tuoi abbonamenti. L’accesso avviene sul server e vi conserva un solo login per tutti i bot; tu apri soltanto la pagina, su questo computer o su un altro dispositivo.",
+  "subs_install_failed": "Impossibile installare {{cli}}: {{error}}. Il server riproverà al prossimo avvio",
   "subs_manage": "Gestisci",
   "subs_none": "Questo server non ha abbonamenti a cui accedere.",
   "subs_not_installed": "{{cli}} non è ancora sul server; viene scaricato all’avvio del server",

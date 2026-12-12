@@ -37,5 +37,6 @@
   "skills_title": "技能",
   "skills_waiting.other": "{{count}} 个技能建议等待你决定",
   "skills_when": "使用场景",
-  "skills_when_placeholder": "当被要求写周报时"
+  "skills_when_placeholder": "当被要求写周报时",
+  "skills_unreadable": "它的 SKILL.md 没有机器人能读取的名称和描述头部。请编辑以添加。"
 }

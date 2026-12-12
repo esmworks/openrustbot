@@ -2752,10 +2752,13 @@ public struct FileInfo: Codable, Sendable, Equatable {
 public struct Skill: Codable, Sendable, Equatable {
     public var name: String
     public var description: String
+    /// Its `SKILL.md` has no header that can be read, so the bot may not find it by its description.
+    public var unreadable: Bool?
 
-    public init(name: String, description: String) {
+    public init(name: String, description: String, unreadable: Bool? = nil) {
         self.name = name
         self.description = description
+        self.unreadable = unreadable
     }
 }
 
@@ -4861,12 +4864,15 @@ public struct UsageTotal: Codable, Sendable, Equatable {
     public var turns: UInt32
     /// Turns whose cost is not known: an engine that does not price, a model no list has, a turn cut short.
     public var unpriced: UInt32
+    /// Those of them whose agent said nothing of the tokens it used, so no price could ever be put on them.
+    public var noTokens: UInt32?
     public var tokens: Tokens
 
-    public init(costUsd: Double, turns: UInt32, unpriced: UInt32, tokens: Tokens) {
+    public init(costUsd: Double, turns: UInt32, unpriced: UInt32, noTokens: UInt32? = nil, tokens: Tokens) {
         self.costUsd = costUsd
         self.turns = turns
         self.unpriced = unpriced
+        self.noTokens = noTokens
         self.tokens = tokens
     }
 }

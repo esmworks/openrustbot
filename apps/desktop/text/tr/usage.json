@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} iş · {{input}} girdi, {{output}} çıktı, {{cached}} önbellekten",
   "usage_model_detail.other": "{{engine}} · {{count}} iş · {{input}} girdi, {{output}} çıktı, {{cached}} önbellekten",
   "usage_monthly_limit": "Aylık sınır ($)",
+  "usage_no_tokens_of.one": "{{count}} tanesi token sayısı vermedi",
+  "usage_no_tokens_of.other": "{{count}} tanesi token sayısı vermedi",
   "usage_not_an_amount": "\"{{value}}\" bir tutar değil.",
   "usage_other_bot": "Başkasının ya da silinmiş bot",
   "usage_peak_day": "En yüksek gün: {{cost}}",

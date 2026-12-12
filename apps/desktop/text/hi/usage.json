@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} टर्न · {{input}} इनपुट, {{output}} आउटपुट, {{cached}} कैश से",
   "usage_model_detail.other": "{{engine}} · {{count}} टर्न · {{input}} इनपुट, {{output}} आउटपुट, {{cached}} कैश से",
   "usage_monthly_limit": "मासिक सीमा ($)",
+  "usage_no_tokens_of.one": "इनमें से {{count}} ने टोकन संख्या नहीं दी",
+  "usage_no_tokens_of.other": "इनमें से {{count}} ने टोकन संख्या नहीं दी",
   "usage_not_an_amount": "“{{value}}” कोई राशि नहीं है।",
   "usage_other_bot": "किसी और का या हटाया गया बॉट",
   "usage_peak_day": "सबसे ज़्यादा खर्च वाला दिन: {{cost}}",

@@ -39,5 +39,6 @@
   "skills_waiting.one": "{{count}} proposition de compétence attend votre décision",
   "skills_waiting.other": "{{count}} propositions de compétence attendent votre décision",
   "skills_when": "Quand elle est utilisée",
-  "skills_when_placeholder": "Quand on demande un rapport hebdomadaire"
+  "skills_when_placeholder": "Quand on demande un rapport hebdomadaire",
+  "skills_unreadable": "Son SKILL.md n’a pas d’en-tête de nom et de description lisible par le bot. Modifiez-le pour en ajouter un."
 }
