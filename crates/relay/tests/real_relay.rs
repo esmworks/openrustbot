@@ -38,9 +38,9 @@ async fn the_relays_ice_servers_are_taken_and_stun_answers() {
     }
     let h = "turn.openrustbot.com";
     let ice = vec![
-        relay::signal::IceServer { urls: vec![format!("stun:{h}:3478")], username: None, credential: None },
+        relay::signal::IceServer { urls: vec![format!("stun:{h}:3480")], username: None, credential: None },
         relay::signal::IceServer {
-            urls: vec![format!("turn:{h}:3478?transport=udp"), format!("turn:{h}:3478?transport=tcp"), format!("turns:{h}:443?transport=tcp")],
+            urls: vec![format!("turn:{h}:3480?transport=udp"), format!("turn:{h}:3480?transport=tcp"), format!("turns:{h}:443?transport=tcp")],
             username: Some("0:made-up".into()),
             credential: Some("made-up".into()),
         },

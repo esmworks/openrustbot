@@ -9,8 +9,8 @@ public enum LeafbotApp {
     /// The page that signs the person in and hands this app back a code made for its PKCE challenge.
     public static let website = URL(string: "https://www.openrustbot.com")!
     /// The scheme the website's links back to this app use: the code its sign-in page sends back, and a server's
-    /// connect link. The website keeps it with the domain.
-    public static let returnScheme = "leafbot"
+    /// connect link. openrustbot.com's account service makes them as `openrustbot://`.
+    public static let returnScheme = "openrustbot"
 }
 
 /// A server of the person's account.
@@ -128,7 +128,7 @@ public struct Pkce: Sendable {
 }
 
 /// A connect code as the account shows it (`ABCDE-FGHJK`), from what was typed, pasted or scanned; case, spaces and
-/// dashes do not matter, and a `leafbot://connect?code=…` link gives its code.
+/// dashes do not matter, and an `openrustbot://connect?code=…` link gives its code.
 public func connectCode(_ raw: String) -> String? {
     var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     if text.contains("://") {

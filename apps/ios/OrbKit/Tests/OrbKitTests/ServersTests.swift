@@ -38,9 +38,9 @@ struct ServersTests {
 
     @Test func connectCodesAreReadAsTheAccountShowsThem() {
         #expect(connectCode("abcde fghjk") == "ABCDE-FGHJK")
-        #expect(connectCode("leafbot://connect?code=abcde-fghjk") == "ABCDE-FGHJK")
+        #expect(connectCode("openrustbot://connect?code=abcde-fghjk") == "ABCDE-FGHJK")
         #expect(connectCode("ABCDE-FGHJ0") == nil, "0 looks like O and is not used")
-        #expect(connectCode("leafbot://pair?url=https://a&code=x") == nil)
+        #expect(connectCode("openrustbot://pair?url=https://a&code=x") == nil)
         #expect(connectCode("ABCD") == nil)
     }
 
