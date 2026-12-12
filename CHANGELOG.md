@@ -6,6 +6,12 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- Opening a chat on the iPhone clears its notices from Notification Center, as what they said is read there.
+
 ## 0.45.0 — 2026-12-12
 
 ### Added
