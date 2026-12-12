@@ -69,6 +69,9 @@ pub struct Claude {
     turn_text: String,
     /// Whether the running turn was already sent again once.
     resent: bool,
+    /// The next turn starts without planning first, as one that answers another bot: no person is there to
+    /// approve a plan, and the asking bot waits for an answer.
+    plain_next: bool,
     /// When a turn told to stop has had time enough to end; after it, its process is ended.
     stop_by: Option<tokio::time::Instant>,
     /// What the CLI wrote while no turn ran (see [`unasked`]).
@@ -107,6 +110,7 @@ impl Claude {
             running: false,
             turn_text: String::new(),
             resent: false,
+            plain_next: false,
             stop_by: None,
             between: Default::default(),
             background: false,
@@ -149,6 +153,7 @@ impl Claude {
         self.turn_text = text.to_owned();
         self.resent = false;
         self.plan_again();
+        self.plain_next = false;
         self.send(user_line(text, &self.setup.workdir));
         Ok(())
     }
@@ -366,12 +371,19 @@ impl Claude {
         answer_later(gate, request, p.to_cli.clone(), move |decision| gate_reply(&id, &input, &decision, plan));
     }
 
-    /// A turn of a bot that plans first starts in plan mode, though the last one left it.
+    /// A turn of a bot that plans first starts in plan mode, though the last one left it; one that answers another
+    /// bot starts without it.
     fn plan_again(&mut self) {
         if self.setup.plan_first {
             let id = format!("plan-{}", self.parser.turns);
-            self.send(json!({ "type": "control_request", "request_id": id, "request": { "subtype": "set_permission_mode", "mode": "plan" } }));
+            let mode = if self.plain_next { "default" } else { "plan" };
+            self.send(json!({ "type": "control_request", "request_id": id, "request": { "subtype": "set_permission_mode", "mode": mode } }));
         }
+    }
+
+    /// The next turn answers another bot, so it does not plan first.
+    pub fn plain_next(&mut self) {
+        self.plain_next = true;
     }
 
     /// What the sandbox hides from the chat's commands, or `None` when they run without it: the home, which holds

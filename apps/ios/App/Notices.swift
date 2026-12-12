@@ -36,6 +36,11 @@ final class Notices {
         return try? await api.registerPush(phone).id
     }
 
+    /// The chat on screen stays so while the app is away, so the notices that came meanwhile go as it comes back.
+    func clearVisible() {
+        if let visibleChat { clear(visibleChat) }
+    }
+
     /// A chat's notices left in Notification Center go once the chat is on screen: what they said is read there.
     private func clear(_ chat: String) {
         Task {

@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.47.0 — 2026-12-12
+
+### Fixed
+
+- A bot that plans first no longer stops for a plan to be approved when another bot asks it something, as no person
+  is there to approve it.
+- Coming back to the iPhone app also clears the notices of the chat left open, which came while it was away.
+
 ## 0.46.0 — 2026-12-12
 
 ### Fixed
