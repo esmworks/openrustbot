@@ -244,6 +244,11 @@ impl Runners {
         Some(Waiting { runners: self, chat: chat.to_owned() })
     }
 
+    /// Whether any chat's turn is running now.
+    pub fn any_running(&self) -> bool {
+        !self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+    }
+
     /// Whether a person's message started the chat's running turn.
     pub fn started_by_person(&self, chat: &str) -> bool {
         self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)
@@ -388,12 +393,15 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     // What turns the fallback answered asked and got (a turn it failed told nothing), for the chat's own session, which saw none of it: told with
     // each turn it starts until one of them is answered. Kept in memory only, so a restart forgets it.
     let mut missed: Vec<String> = Vec::new();
+    // The chat's last turn was cut by the server's stop: the agent is told with its next turn, unless that continues it.
+    let mut cut = crate::cut_turn::was_cut(&app, &chat.id).await;
     let mut queue: VecDeque<(String, Origin)> = VecDeque::new();
     // The saved person's message each queued item came from, where it is one, lined up with the front of `queue`:
     // items queued without one may be missing at its end, which is filled in before an id is added or looked for.
     let mut queued_ids: VecDeque<Option<String>> = VecDeque::new();
     // Who learns how the running turn ends.
     let mut answering = Origin::Person;
+    let mut quiet_hold = crate::quiet_hold::QuietHold::default();
     let mut running = false;
     let mut session_saved = chat.session_started;
     // Keeps the running turn to the bot's limit on one turn.
@@ -485,6 +493,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             } else {
                 text
             };
+            let text = if std::mem::take(&mut cut) && plain != CONTINUE_PROMPT { format!("{}\n\n{text}", crate::cut_turn::CUT_NOTE) } else { text };
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other, which the CLI reads from the same folder.
             if let Some(want) = account_now(&app, &chat)
@@ -767,6 +776,27 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         }
                     };
                 }
+                // A routine's answer of only its quiet word is held back while it streams, as the run takes it out.
+                let event = match event {
+                    Some(event) if matches!(answering, Origin::Routine(_)) => match quiet_hold.pass(event) {
+                        crate::quiet_hold::Pass::Hold => None,
+                        crate::quiet_hold::Pass::Go { held, event } => {
+                            match held {
+                                Some((text, true)) => {
+                                    apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await;
+                                }
+                                Some((text, false)) => {
+                                    if let Err(e) = app.hub.unshown_text(&chat.id, &text).await {
+                                        tracing::error!(chat = chat.id, "cannot save a turn event: {e:#}");
+                                    }
+                                }
+                                None => {}
+                            }
+                            Some(event)
+                        }
+                    },
+                    other => other,
+                };
                 if let Some(event) = event
                     && let Some(message) = apply(&app, fallback_row.as_ref().unwrap_or(&chat), event).await
                 {

@@ -317,6 +317,31 @@ async fn a_turn_cut_by_a_restart_comes_back_interrupted_and_can_continue() {
 }
 
 #[tokio::test]
+async fn a_turn_cut_by_a_restart_is_told_to_the_agent_when_the_person_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n", "slow text long enough to outlive a restart").await;
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    s.shutdown().await;
+
+    let s = Server::start(dir.path()).await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n2", "something else").await;
+    let mut answer = feed.until_bot_message().await.1;
+    // The cut turn's own message is closed as the server starts.
+    while answer.status == MessageStatus::Interrupted {
+        answer = feed.until_bot_message().await.1;
+    }
+    assert!(text_of(&answer).contains("cut off part way when the server stopped"), "{}", text_of(&answer));
+    // Told once.
+    s.send(&chat, "n3", "and more").await;
+    let (_, answer) = feed.until_bot_message().await;
+    assert!(!text_of(&answer).contains("cut off"), "{}", text_of(&answer));
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn many_writers_at_once_never_meet_a_busy_database() {
     let dir = tempfile::tempdir().unwrap();
     let s = Arc::new(Server::start(dir.path()).await);

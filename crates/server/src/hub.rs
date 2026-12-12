@@ -1640,6 +1640,15 @@ impl Hub {
     }
 
     pub async fn text(&self, chat: &str, text: &str) -> anyhow::Result<()> {
+        self.add_text(chat, text, true).await
+    }
+
+    /// Adds to the running turn's answer without sending it to the apps: words that the turn's end takes out again.
+    pub async fn unshown_text(&self, chat: &str, text: &str) -> anyhow::Result<()> {
+        self.add_text(chat, text, false).await
+    }
+
+    async fn add_text(&self, chat: &str, text: &str, shown: bool) -> anyhow::Result<()> {
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
@@ -1648,7 +1657,9 @@ impl Hub {
             Some(Part::Text { text: t }) => t.push_str(text),
             _ => l.parts.push(Part::Text { text: text.into() }),
         }
-        let _ = self.tx.send(Arc::new(ServerMsg::Delta { chat: chat.into(), turn: l.turn.clone(), text: text.into() }));
+        if shown {
+            let _ = self.tx.send(Arc::new(ServerMsg::Delta { chat: chat.into(), turn: l.turn.clone(), text: text.into() }));
+        }
         if l.saved_at.elapsed() >= SAVE_EVERY {
             save_parts(conn, l).await?;
         }

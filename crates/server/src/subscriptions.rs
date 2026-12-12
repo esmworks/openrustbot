@@ -70,8 +70,9 @@ fn on_path(name: &Path) -> bool {
 async fn signed_in(app: &App, cli: &Cli) -> bool {
     match cli {
         Cli::Claude { bin, config_dir } => {
+            // A turn running now may be renewing the login as the CLI is asked: the last answer stands meanwhile.
             if let Some((at, yes)) = *app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-                && at.elapsed() < CLAUDE_STATUS_KEPT
+                && (at.elapsed() < CLAUDE_STATUS_KEPT || app.runners.any_running())
             {
                 return yes;
             }

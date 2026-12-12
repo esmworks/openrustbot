@@ -123,6 +123,8 @@ pub mod run_place;
 pub mod runner;
 mod handoff_steps;
 mod near_names;
+mod cut_turn;
+mod quiet_hold;
 mod runner_unasked;
 mod runner_watch;
 pub mod schedule;

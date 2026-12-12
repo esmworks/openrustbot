@@ -142,11 +142,23 @@ async fn a_download_the_server_failed_for_a_moment_is_tried_again() {
 #[tokio::test]
 async fn a_download_that_is_not_there_is_not_tried_again() {
     let data = tempfile::tempdir().unwrap();
-    let s = serve(vec![]).await;
-    let p = pinned(data.path(), &s.url.replace("cli.tar.gz", "gone.tar.gz"), b"");
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counted = hits.clone();
+    let app = axum::Router::new().route(
+        "/cli.tar.gz",
+        axum::routing::get(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            async { axum::http::StatusCode::NOT_FOUND }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/cli.tar.gz", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let p = pinned(data.path(), &url, b"");
     let fast = Limits { pause: std::time::Duration::from_millis(10), ..Limits::default() };
     let err = runtimes::ensure(&reqwest::Client::new(), &p, fast).await.unwrap_err();
     assert!(format!("{err:#}").contains("404"), "{err:#}");
+    assert_eq!(hits.load(Ordering::SeqCst), 1, "asked once");
 }
 
 async fn refused(body: Vec<u8>, change: impl FnOnce(&mut Pinned), limits: Limits) -> String {
