@@ -107,7 +107,7 @@ fn ics(name: &str, runs: &[(i64, Routine, String)], now: i64) -> String {
         let start = utc(*at);
         lines.extend([
             "BEGIN:VEVENT".to_owned(),
-            format!("UID:{}-{start}@routines.leafbot", routine.id),
+            format!("UID:{}-{start}@routines.openrustbot", routine.id),
             format!("DTSTAMP:{stamp}"),
             format!("DTSTART:{start}"),
             "DURATION:PT15M".to_owned(),

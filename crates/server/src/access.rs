@@ -41,7 +41,7 @@ pub enum Kind {
     /// The server's own account service (`apps/account`), which lists the members.
     Own,
     /// The openrustbot.com account, which tells of access changes only by its counter (`hosted`).
-    Leafbot,
+    Openrustbot,
 }
 
 /// The link while the server has one.
@@ -285,7 +285,7 @@ pub async fn pair(app: &App, given: &PairDevice) -> Result<DeviceToken, Failure>
 /// Trades a ticket from the account service for a device session, which lasts until the lease ends.
 pub async fn exchange(app: &App, given: &TicketDevice) -> Result<DeviceToken, Failure> {
     let claims = verify(app, &given.ticket).await?;
-    if app.link.lock().await.link.as_ref().is_some_and(|l| l.kind == Kind::Leafbot) {
+    if app.link.lock().await.link.as_ref().is_some_and(|l| l.kind == Kind::Openrustbot) {
         return crate::hosted::exchange(app, claims, given).await;
     }
     // A ticket written after the last list the server read: read it now, so a new member gets in at once.
@@ -360,7 +360,7 @@ pub async fn load(app: &App) -> anyhow::Result<()> {
     let secret = app.secrets.open(row.get::<&[u8], _>(3), SEAL_BOUND).ok_or_else(|| anyhow::anyhow!("the account link's secret cannot be read"))?;
     let jwks: ticket::Jwks = serde_json::from_str(row.get(4))?;
     let (issuer, server): (String, String) = (row.get(1), row.get(2));
-    let kind = if row.get::<&str, _>(5) == "leafbot" { Kind::Leafbot } else { Kind::Own };
+    let kind = if row.get::<&str, _>(5) == "openrustbot" { Kind::Openrustbot } else { Kind::Own };
     let host_key = match row.get::<Option<&[u8]>, _>(6) {
         Some(sealed) => {
             let text = app.secrets.open(sealed, SEAL_BOUND).ok_or_else(|| anyhow::anyhow!("the server's openrustbot.com key cannot be read"))?;
@@ -484,7 +484,7 @@ pub async fn poll(app: &App) -> anyhow::Result<()> {
     let (service, secret, keys_old) = {
         let state = app.link.lock().await;
         let Some(link) = &state.link else { return Ok(()) };
-        if link.kind == Kind::Leafbot {
+        if link.kind == Kind::Openrustbot {
             drop(state);
             return crate::hosted::poll(app).await;
         }

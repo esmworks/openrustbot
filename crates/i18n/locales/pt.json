@@ -127,7 +127,7 @@
   "invite_mail_failed": "O convite foi criado, mas não foi possível enviar o e-mail dele.",
   "invite_role": "Alguém é convidado ou definido como administrador ou membro.",
   "managers_only_people": "Somente o dono e os administradores convidam pessoas e mudam quem pode usar o servidor.",
-  "not_linked_leafbot": "Este servidor não está ligado a um serviço de contas hospedado.",
+  "not_linked_openrustbot": "Este servidor não está ligado a um serviço de contas hospedado.",
   "owner_manages_admins": "Somente o dono cria ou altera administradores.",
   "owner_not_invited": "O dono já está no servidor e não é convidado.",
   "owner_stays_owner": "O acesso do dono não muda aqui.",

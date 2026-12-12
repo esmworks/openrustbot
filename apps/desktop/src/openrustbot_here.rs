@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use client::Api;
 use relay::account::{Account, DEFAULT_ACCOUNT};
 
-use crate::leafbot::{self, Event};
+use crate::openrustbot::{self, Event};
 use crate::panels::Loaded;
 use crate::servers::{self, Open};
 use crate::{Host, Incoming};
@@ -75,16 +75,16 @@ pub(crate) fn earlier_app(id: &str) -> bool {
 
 impl Host {
     /// Links this computer's server to the account the app is signed in to, when it runs and is linked to none.
-    pub(crate) fn leafbot_link_here(&mut self) {
+    pub(crate) fn openrustbot_link_here(&mut self) {
         if rune::is_headless() {
             return;
         }
-        // A run on a scratch data folder keeps the sign-in of the person's own app (`leafbot::file`): it would put a
+        // A run on a scratch data folder keeps the sign-in of the person's own app (`openrustbot::file`): it would put a
         // new server on their real account each time. It links only to an account service of its own.
-        if crate::local_data_dir() != client::local::default_data_dir() && leafbot::account_url() == DEFAULT_ACCOUNT {
+        if crate::local_data_dir() != client::local::default_data_dir() && openrustbot::account_url() == DEFAULT_ACCOUNT {
             return;
         }
-        let saved = leafbot::saved();
+        let saved = openrustbot::saved();
         let Some(token) = saved.token.clone().filter(|_| saved.signed_in().is_some()) else { return };
         {
             let mut tried = TRIED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -108,18 +108,18 @@ impl Host {
                     }
                 },
             };
-            Some(Incoming::Panel(Loaded::Leafbot(Event::Here(link_here(&api, &account).await))))
+            Some(Incoming::Panel(Loaded::Openrustbot(Event::Here(link_here(&api, &account).await))))
         });
     }
 
     /// Asks the open server of another computer whether it is on an account, for the card to offer linking it. One
     /// opened through the account is on it already, and one whose key is not its owner's cannot say.
-    pub(crate) fn leafbot_check_open(&mut self) {
+    pub(crate) fn openrustbot_check_open(&mut self) {
         let Open::Remote(id) = self.open.clone() else { return };
-        if self.servers.relayed(&self.open) || leafbot::saved().signed_in().is_none() || open_link(&id) == Some(OpenLink::Linking) {
+        if self.servers.relayed(&self.open) || openrustbot::saved().signed_in().is_none() || open_link(&id) == Some(OpenLink::Linking) {
             return;
         }
-        let Ok(account) = leafbot::saved().account() else { return };
+        let Ok(account) = openrustbot::saved().account() else { return };
         let api = self.api.clone();
         self.spawn(async move {
             let state = match api.link_status().await {
@@ -128,20 +128,20 @@ impl Host {
                 // Linked to an account service of its own, or not the owner's to ask.
                 _ => None,
             };
-            Some(Incoming::Panel(Loaded::Leafbot(Event::OpenLink(id, state))))
+            Some(Incoming::Panel(Loaded::Openrustbot(Event::OpenLink(id, state))))
         });
     }
 
     /// Links the open server of another computer to the account, as the person asked on the card.
-    pub(crate) fn leafbot_link_open(&mut self) {
+    pub(crate) fn openrustbot_link_open(&mut self) {
         let Open::Remote(id) = &self.open else { return };
         let Some(remote) = self.servers.remotes.iter().find(|r| &r.id == id).cloned() else { return };
-        let Ok(account) = leafbot::saved().account() else { return };
+        let Ok(account) = openrustbot::saved().account() else { return };
         set_open_link(&remote.id, Some(OpenLink::Linking));
         let api = self.api.clone();
         self.spawn(async move {
             let linked = async {
-                let code = account.install_code(&remote.name).await.map_err(|e| leafbot::failed_text(&e))?;
+                let code = account.install_code(&remote.name).await.map_err(|e| openrustbot::failed_text(&e))?;
                 api.link(account.base(), &code).await.map_err(|e| format!("{e:#}"))
             }
             .await;
@@ -149,23 +149,23 @@ impl Host {
                 Ok(status) => OpenLink::Linked(status.server),
                 Err(why) => OpenLink::Failed(why),
             };
-            Some(Incoming::Panel(Loaded::Leafbot(Event::OpenLink(remote.id, Some(state)))))
+            Some(Incoming::Panel(Loaded::Openrustbot(Event::OpenLink(remote.id, Some(state)))))
         });
     }
 
-    pub(crate) fn leafbot_open_link_event(&mut self, remote: String, state: Option<OpenLink>) {
+    pub(crate) fn openrustbot_open_link_event(&mut self, remote: String, state: Option<OpenLink>) {
         let now_linked = matches!(state, Some(OpenLink::Linked(_))) && open_link(&remote) == Some(OpenLink::Linking);
         if let Some(OpenLink::Failed(why)) = &state {
             eprintln!("openrustbot-desktop: the open server was not linked to openrustbot.com: {why}");
         }
         set_open_link(&remote, state);
         // The account's list now has it.
-        if now_linked && !self.settings.leafbot.busy {
-            self.leafbot_load_servers();
+        if now_linked && !self.settings.openrustbot.busy {
+            self.openrustbot_load_servers();
         }
     }
 
-    pub(crate) fn leafbot_here_event(&mut self, result: Result<Option<String>, String>) {
+    pub(crate) fn openrustbot_here_event(&mut self, result: Result<Option<String>, String>) {
         let now = match result {
             Ok(Some(id)) => Here::Linked(id),
             Ok(None) => Here::Unknown,
@@ -176,8 +176,8 @@ impl Host {
         };
         *HERE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = now;
         // The account's list now shows this computer's server, or shows it as this computer.
-        if leafbot::saved().signed_in().is_some() && self.settings.leafbot.servers.is_some() && !self.settings.leafbot.busy {
-            self.leafbot_load_servers();
+        if openrustbot::saved().signed_in().is_some() && self.settings.openrustbot.servers.is_some() && !self.settings.openrustbot.busy {
+            self.openrustbot_load_servers();
         }
     }
 }
@@ -189,7 +189,7 @@ async fn link_here(api: &Api, account: &Account) -> Result<Option<String>, Strin
     if status.linked {
         return Ok(status.server.filter(|_| ours(account, status.service.as_deref())));
     }
-    let code = account.install_code(&servers::device_name()).await.map_err(|e| leafbot::failed_text(&e))?;
+    let code = account.install_code(&servers::device_name()).await.map_err(|e| openrustbot::failed_text(&e))?;
     let status = api.link(account.base(), &code).await.map_err(|e| format!("{e:#}"))?;
     Ok(status.server)
 }

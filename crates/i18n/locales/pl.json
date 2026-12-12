@@ -127,7 +127,7 @@
   "invite_mail_failed": "Zaproszenie zostało utworzone, ale nie udało się wysłać wiadomości z nim.",
   "invite_role": "Osobę zaprasza się lub ustawia jako administratora albo członka.",
   "managers_only_people": "Tylko właściciel i administratorzy zapraszają osoby i zmieniają, kto może korzystać z serwera.",
-  "not_linked_leafbot": "Ten serwer nie jest połączony z żadną hostowaną usługą kont.",
+  "not_linked_openrustbot": "Ten serwer nie jest połączony z żadną hostowaną usługą kont.",
   "owner_manages_admins": "Tylko właściciel tworzy administratorów i zmienia ich uprawnienia.",
   "owner_not_invited": "Właściciel jest już na serwerze i nie jest zapraszany.",
   "owner_stays_owner": "Dostęp właściciela nie zmienia się tutaj.",

@@ -51,12 +51,12 @@ impl Gate for Door {
 
     async fn host_key(&self) -> Option<SigningKey> {
         let state = self.app.link.lock().await;
-        state.link.as_ref().filter(|l| l.kind == Kind::Leafbot).and_then(|l| l.host_key.clone())
+        state.link.as_ref().filter(|l| l.kind == Kind::Openrustbot).and_then(|l| l.host_key.clone())
     }
 
     async fn admit(&self, ticket: &str, jkt: &str, device: &str, current: Option<&str>) -> Result<Admitted, Denial> {
         let app = &self.app;
-        if !app.link.lock().await.link.as_ref().is_some_and(|l| l.kind == Kind::Leafbot) {
+        if !app.link.lock().await.link.as_ref().is_some_and(|l| l.kind == Kind::Openrustbot) {
             return Err(Denial::Access);
         }
         let claims = verify(app, ticket).await.map_err(denial)?;
@@ -104,7 +104,7 @@ impl Gate for Door {
 /// The relay for the current link, and what tells this link from another: the server's id and key.
 async fn wanted(app: &App) -> Option<(String, String)> {
     let state = app.link.lock().await;
-    let link = state.link.as_ref().filter(|l| l.kind == Kind::Leafbot)?;
+    let link = state.link.as_ref().filter(|l| l.kind == Kind::Openrustbot)?;
     let key = hosted::public_key(link.host_key.as_ref()?);
     let url = match &app.config.relay {
         Some(url) => url.clone(),

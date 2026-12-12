@@ -14,7 +14,6 @@
 			<string>com.openrustbot.phone.pair</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>leafbot</string>
 				<string>openrustbot</string>
 			</array>
 		</dict>

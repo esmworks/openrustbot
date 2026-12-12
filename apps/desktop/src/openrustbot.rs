@@ -1,7 +1,7 @@
 //! The openrustbot.com account on this computer: signing in by an emailed code, the account's servers to add to the
 //! list, and what opening one of them takes (the sign-in and this computer's device key, see `tunnel`).
 //!
-//! The sign-in and the key live in `desktop-leafbot` beside the server list, readable by this user alone. A headless
+//! The sign-in and the key live in `desktop-openrustbot` beside the server list, readable by this user alone. A headless
 //! check reads and writes none, as with the list, so a scripted run never signs in or out.
 
 use std::path::PathBuf;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-use crate::leafbot_here::{self, Here, OpenLink};
+use crate::openrustbot_here::{self, Here, OpenLink};
 use crate::panels::{self, Loaded};
 use crate::servers::{Open, Remote};
 use crate::settings::{card, empty, item, tag};
@@ -23,7 +23,7 @@ use crate::text::t;
 use crate::{Host, Incoming};
 
 /// Where a server through openrustbot.com is kept in the list: its id there, not an address, since it has none.
-pub(crate) const RELAYED: &str = "leafbot:";
+pub(crate) const RELAYED: &str = "openrustbot:";
 
 /// The account service; `OPENRUSTBOT_ACCOUNT_URL` points a development build at another.
 pub(crate) fn account_url() -> String {
@@ -108,12 +108,12 @@ pub(crate) fn update(change: impl FnOnce(&mut Saved)) -> std::io::Result<Saved> 
     Ok(next)
 }
 
-/// `desktop-leafbot` in the app's own data folder; none for a headless check.
+/// `desktop-openrustbot` in the app's own data folder; none for a headless check.
 fn file() -> Option<PathBuf> {
     if std::env::args().any(|a| a == "--snap") {
         return None;
     }
-    Some(client::local::default_data_dir().join("desktop-leafbot"))
+    Some(client::local::default_data_dir().join("desktop-openrustbot"))
 }
 
 /// The account card's state.
@@ -138,18 +138,18 @@ pub enum Event {
     /// This computer's server linked to the account (its id there), left as it was (none), or not linked (why).
     Here(Result<Option<String>, String>),
     /// How the open server of another computer, by its id in the app's list, stands on the account.
-    OpenLink(String, Option<leafbot_here::OpenLink>),
+    OpenLink(String, Option<openrustbot_here::OpenLink>),
 }
 
 /// A failure of the account in words for the person.
 pub(crate) fn failed_text(f: &Failed) -> String {
     match f {
-        Failed::SignedOut => t!("leafbot_signed_out").into(),
-        Failed::Refused { code, .. } if code == "invalid_code" => t!("leafbot_invalid_code").into(),
-        Failed::Refused { status: 429, .. } => t!("leafbot_busy").into(),
-        Failed::Refused { code, .. } if code == "mail_unavailable" || code == "mail_failed" => t!("leafbot_mail_failed").into(),
-        Failed::Refused { status, code } => t!("leafbot_refused", code = if code.is_empty() { status.to_string() } else { code.clone() }),
-        Failed::Unreachable(why) => t!("leafbot_unreachable", why = why),
+        Failed::SignedOut => t!("openrustbot_signed_out").into(),
+        Failed::Refused { code, .. } if code == "invalid_code" => t!("openrustbot_invalid_code").into(),
+        Failed::Refused { status: 429, .. } => t!("openrustbot_busy").into(),
+        Failed::Refused { code, .. } if code == "mail_unavailable" || code == "mail_failed" => t!("openrustbot_mail_failed").into(),
+        Failed::Refused { status, code } => t!("openrustbot_refused", code = if code.is_empty() { status.to_string() } else { code.clone() }),
+        Failed::Unreachable(why) => t!("openrustbot_unreachable", why = why),
     }
 }
 
@@ -163,87 +163,87 @@ fn event_of<T>(result: Result<T, Failed>, ok: impl FnOnce(T) -> Event) -> Event 
 
 impl Host {
     /// The Connection page opened: the account's servers are read again when signed in.
-    pub(crate) fn leafbot_open(&mut self) {
-        if saved().signed_in().is_some() && !self.settings.leafbot.busy {
-            self.leafbot_load_servers();
+    pub(crate) fn openrustbot_open(&mut self) {
+        if saved().signed_in().is_some() && !self.settings.openrustbot.busy {
+            self.openrustbot_load_servers();
         }
     }
 
-    fn leafbot_spawn(&mut self, work: impl Future<Output = Event> + Send + 'static) {
-        self.settings.leafbot.busy = true;
+    fn openrustbot_spawn(&mut self, work: impl Future<Output = Event> + Send + 'static) {
+        self.settings.openrustbot.busy = true;
         self.said = None;
-        self.spawn(async move { Some(Incoming::Panel(Loaded::Leafbot(work.await))) });
+        self.spawn(async move { Some(Incoming::Panel(Loaded::Openrustbot(work.await))) });
     }
 
-    pub(crate) fn leafbot_send_code(&mut self) {
-        let email = self.settings.leafbot.email.text.trim().to_owned();
+    pub(crate) fn openrustbot_send_code(&mut self) {
+        let email = self.settings.openrustbot.email.text.trim().to_owned();
         if !email.contains('@') {
-            self.said = Some(t!("leafbot_email_needed").into());
+            self.said = Some(t!("openrustbot_email_needed").into());
             return;
         }
         let account = match Account::new(&account_url(), None) {
             Ok(a) => a,
             Err(e) => {
-                self.said = Some(t!("leafbot_unreachable", why = format!("{e:#}")));
+                self.said = Some(t!("openrustbot_unreachable", why = format!("{e:#}")));
                 return;
             }
         };
-        self.leafbot_spawn(async move { event_of(account.start_sign_in(&email).await, |_| Event::CodeSent) });
+        self.openrustbot_spawn(async move { event_of(account.start_sign_in(&email).await, |_| Event::CodeSent) });
     }
 
-    pub(crate) fn leafbot_sign_in(&mut self) {
-        let email = self.settings.leafbot.email.text.trim().to_owned();
-        let code = self.settings.leafbot.code.text.trim().to_owned();
+    pub(crate) fn openrustbot_sign_in(&mut self) {
+        let email = self.settings.openrustbot.email.text.trim().to_owned();
+        let code = self.settings.openrustbot.code.text.trim().to_owned();
         if code.chars().filter(char::is_ascii_digit).count() != 6 {
-            self.said = Some(t!("leafbot_code_needed").into());
+            self.said = Some(t!("openrustbot_code_needed").into());
             return;
         }
         let account = match Account::new(&account_url(), None) {
             Ok(a) => a,
             Err(e) => {
-                self.said = Some(t!("leafbot_unreachable", why = format!("{e:#}")));
+                self.said = Some(t!("openrustbot_unreachable", why = format!("{e:#}")));
                 return;
             }
         };
-        self.leafbot_spawn(async move { event_of(account.finish_sign_in(&email, &code).await, Event::SignedIn) });
+        self.openrustbot_spawn(async move { event_of(account.finish_sign_in(&email, &code).await, Event::SignedIn) });
     }
 
-    pub(crate) fn leafbot_load_servers(&mut self) {
+    pub(crate) fn openrustbot_load_servers(&mut self) {
         let account = match saved().account() {
             Ok(a) => a,
             Err(e) => {
-                self.said = Some(t!("leafbot_unreachable", why = format!("{e:#}")));
+                self.said = Some(t!("openrustbot_unreachable", why = format!("{e:#}")));
                 return;
             }
         };
-        self.leafbot_spawn(async move { event_of(account.servers().await, Event::Servers) });
+        self.openrustbot_spawn(async move { event_of(account.servers().await, Event::Servers) });
     }
 
     /// Forgets the sign-in here; the device key stays, so tickets go on naming this computer.
-    pub(crate) fn leafbot_sign_out(&mut self) {
-        let f = &mut self.settings.leafbot;
+    pub(crate) fn openrustbot_sign_out(&mut self) {
+        let f = &mut self.settings.openrustbot;
         f.servers = None;
         f.code_sent = false;
         f.code = TextEdit::new("");
         if let Err(e) = update(|s| s.token = None) {
-            self.said = Some(t!("leafbot_unsaved", error = e));
+            self.said = Some(t!("openrustbot_unsaved", error = e));
         }
     }
 
-    pub(crate) fn leafbot_event(&mut self, event: Event) {
+    pub(crate) fn openrustbot_event(&mut self, event: Event) {
         // Linking this computer's server runs beside the account card's own calls, so it leaves `busy` as it is.
         let event = match event {
-            Event::Here(result) => return self.leafbot_here_event(result),
-            Event::OpenLink(remote, state) => return self.leafbot_open_link_event(remote, state),
+            Event::Here(result) => return self.openrustbot_here_event(result),
+            Event::OpenLink(remote, state) => return self.openrustbot_open_link_event(remote, state),
             other => other,
         };
-        let f = &mut self.settings.leafbot;
+        let f = &mut self.settings.openrustbot;
         f.busy = false;
         match event {
             Event::CodeSent => {
                 f.code_sent = true;
                 f.code = TextEdit::new("");
-                self.said = Some(t!("leafbot_code_sent", email = f.email.text.trim()));
+                self.said = Some(t!("openrustbot_code_sent", email = f.email.text.trim()));
             }
             Event::SignedIn(signed) => {
                 f.code_sent = false;
@@ -254,18 +254,18 @@ impl Host {
                     s.key();
                 });
                 if let Err(e) = kept {
-                    self.said = Some(t!("leafbot_unsaved", error = e));
+                    self.said = Some(t!("openrustbot_unsaved", error = e));
                 }
-                self.leafbot_load_servers();
-                self.leafbot_link_here();
+                self.openrustbot_load_servers();
+                self.openrustbot_link_here();
             }
             Event::Servers(list) => {
                 f.servers = Some(list);
-                self.leafbot_check_open();
+                self.openrustbot_check_open();
             }
             Event::SignedOut => {
-                self.leafbot_sign_out();
-                self.said = Some(t!("leafbot_signed_out").into());
+                self.openrustbot_sign_out();
+                self.said = Some(t!("openrustbot_signed_out").into());
             }
             Event::Failed(why) => self.said = Some(why),
             Event::Here(_) | Event::OpenLink(..) => {}
@@ -273,7 +273,7 @@ impl Host {
     }
 
     /// Puts an account's server in the list, opened through the relay.
-    pub(crate) fn leafbot_add(&mut self, server: &Server) {
+    pub(crate) fn openrustbot_add(&mut self, server: &Server) {
         let remote = Remote {
             id: format!("s{:x}", crate::now_ms()),
             name: server.name.clone(),
@@ -283,7 +283,7 @@ impl Host {
         let name = remote.name.clone();
         self.servers.add(remote);
         self.said = Some(match self.servers.save() {
-            Ok(()) => t!("leafbot_server_added", name = name),
+            Ok(()) => t!("openrustbot_server_added", name = name),
             Err(e) => t!("servers_added_unsaved", name = name, error = e),
         });
     }
@@ -291,39 +291,39 @@ impl Host {
 
 fn role_text(role: &str) -> &'static str {
     match role {
-        "owner" => t!("leafbot_role_owner"),
-        "admin" => t!("leafbot_role_admin"),
-        _ => t!("leafbot_role_member"),
+        "owner" => t!("openrustbot_role_owner"),
+        "admin" => t!("openrustbot_role_admin"),
+        _ => t!("openrustbot_role_member"),
     }
 }
 
 /// The account on the Connection page: a sign-in form, or who is signed in and the servers to add.
 pub(crate) fn account_card(s: &Host, p: &Pal) -> El {
-    let f = &s.settings.leafbot;
+    let f = &s.settings.openrustbot;
     let busy = f.busy;
     let mut rows = Vec::new();
     match saved().signed_in().map(str::to_owned) {
         None => {
-            let mut form = rune::col().key("leafbot-form").w_full().px(16.0).py(16.0).gap(8.0);
+            let mut form = rune::col().key("openrustbot-form").w_full().px(16.0).py(16.0).gap(8.0);
             if f.code_sent {
-                form = form.child(panels::field(p, "leafbot-code", t!("leafbot_code_field"), &f.code, false, |s| &mut s.settings.leafbot.code));
+                form = form.child(panels::field(p, "openrustbot-code", t!("openrustbot_code_field"), &f.code, false, |s| &mut s.settings.openrustbot.code));
             } else {
-                form = form.child(panels::field(p, "leafbot-email", t!("leafbot_email_field"), &f.email, false, |s| &mut s.settings.leafbot.email));
+                form = form.child(panels::field(p, "openrustbot-email", t!("openrustbot_email_field"), &f.email, false, |s| &mut s.settings.openrustbot.email));
             }
-            let mut actions = rune::row().key("leafbot-actions").w_full().gap(8.0).center_y();
+            let mut actions = rune::row().key("openrustbot-actions").w_full().gap(8.0).center_y();
             if busy {
-                actions = actions.child(panels::faint(p, t!("leafbot_asking")));
+                actions = actions.child(panels::faint(p, t!("openrustbot_asking")));
             }
             actions = actions.child(rune::spacer());
             if f.code_sent {
                 actions = actions
-                    .child(button(p, "leafbot-back", t!("settings_cancel"), Variant::Ghost, None, !busy).on_press(|s: &mut Host| {
-                        s.settings.leafbot.code_sent = false;
+                    .child(button(p, "openrustbot-back", t!("settings_cancel"), Variant::Ghost, None, !busy).on_press(|s: &mut Host| {
+                        s.settings.openrustbot.code_sent = false;
                     }))
-                    .child(button(p, "leafbot-sign-in", t!("leafbot_sign_in"), Variant::Submit, None, !busy).on_press(|s: &mut Host| s.leafbot_sign_in()));
+                    .child(button(p, "openrustbot-sign-in", t!("openrustbot_sign_in"), Variant::Submit, None, !busy).on_press(|s: &mut Host| s.openrustbot_sign_in()));
             } else {
                 actions = actions.child(
-                    button(p, "leafbot-send", t!("leafbot_send_code"), Variant::Submit, None, !busy).on_press(|s: &mut Host| s.leafbot_send_code()),
+                    button(p, "openrustbot-send", t!("openrustbot_send_code"), Variant::Submit, None, !busy).on_press(|s: &mut Host| s.openrustbot_send_code()),
                 );
             }
             rows.push(form.child(actions));
@@ -331,13 +331,13 @@ pub(crate) fn account_card(s: &Host, p: &Pal) -> El {
         Some(email) => {
             rows.push(item(
                 p,
-                "leafbot-who",
+                "openrustbot-who",
                 None,
-                t!("leafbot_signed_in", email = email),
+                t!("openrustbot_signed_in", email = email),
                 None,
                 vec![
-                    button(p, "leafbot-refresh", t!("leafbot_refresh"), Variant::Neutral, None, !busy).on_press(|s: &mut Host| s.leafbot_load_servers()),
-                    button(p, "leafbot-sign-out", t!("leafbot_sign_out"), Variant::GhostMuted, None, !busy).on_press(|s: &mut Host| s.leafbot_sign_out()),
+                    button(p, "openrustbot-refresh", t!("openrustbot_refresh"), Variant::Neutral, None, !busy).on_press(|s: &mut Host| s.openrustbot_load_servers()),
+                    button(p, "openrustbot-sign-out", t!("openrustbot_sign_out"), Variant::GhostMuted, None, !busy).on_press(|s: &mut Host| s.openrustbot_sign_out()),
                 ],
             ));
             // The open server of another computer, when it is on no account yet.
@@ -345,31 +345,31 @@ pub(crate) fn account_card(s: &Host, p: &Pal) -> El {
                 Open::Remote(id) => s.servers.remotes.iter().find(|r| &r.id == id),
                 Open::Here | Open::Given => None,
             };
-            let open_state = open.and_then(|r| leafbot_here::open_link(&r.id));
+            let open_state = open.and_then(|r| openrustbot_here::open_link(&r.id));
             if let Some(remote) = open {
                 let link = |label: &str, enabled: bool| {
-                    button(p, "leafbot-link-open", label, Variant::Submit, None, enabled).on_press(|s: &mut Host| s.leafbot_link_open())
+                    button(p, "openrustbot-link-open", label, Variant::Submit, None, enabled).on_press(|s: &mut Host| s.openrustbot_link_open())
                 };
                 match &open_state {
                     Some(OpenLink::Linkable) => rows.push(item(
                         p,
-                        "leafbot-open",
+                        "openrustbot-open",
                         None,
                         remote.name.clone(),
-                        Some(t!("leafbot_open_not_linked").into()),
-                        vec![link(t!("leafbot_link_open"), true)],
+                        Some(t!("openrustbot_open_not_linked").into()),
+                        vec![link(t!("openrustbot_link_open"), true)],
                     )),
                     Some(OpenLink::Linking) => rows.push(item(
                         p,
-                        "leafbot-open",
+                        "openrustbot-open",
                         None,
                         remote.name.clone(),
-                        Some(t!("leafbot_open_not_linked").into()),
-                        vec![link(t!("leafbot_linking_open"), false)],
+                        Some(t!("openrustbot_open_not_linked").into()),
+                        vec![link(t!("openrustbot_linking_open"), false)],
                     )),
                     Some(OpenLink::Failed(why)) => {
-                        rows.push(item(p, "leafbot-open", None, remote.name.clone(), Some(t!("leafbot_open_not_linked").into()), vec![link(t!("leafbot_link_open"), true)]));
-                        rows.push(empty(p, "leafbot-open-failed", &t!("leafbot_link_open_failed", why = why)));
+                        rows.push(item(p, "openrustbot-open", None, remote.name.clone(), Some(t!("openrustbot_open_not_linked").into()), vec![link(t!("openrustbot_link_open"), true)]));
+                        rows.push(empty(p, "openrustbot-open-failed", &t!("openrustbot_link_open_failed", why = why)));
                     }
                     Some(OpenLink::Linked(_)) | None => {}
                 }
@@ -379,11 +379,11 @@ pub(crate) fn account_card(s: &Host, p: &Pal) -> El {
                 _ => None,
             };
             match &f.servers {
-                None if busy => rows.push(empty(p, "leafbot-loading", t!("leafbot_servers_loading"))),
+                None if busy => rows.push(empty(p, "openrustbot-loading", t!("openrustbot_servers_loading"))),
                 None => {}
-                Some(list) if list.is_empty() => rows.push(empty(p, "leafbot-none", t!("leafbot_servers_none"))),
+                Some(list) if list.is_empty() => rows.push(empty(p, "openrustbot-none", t!("openrustbot_servers_none"))),
                 Some(list) => {
-                    let here = match leafbot_here::here() {
+                    let here = match openrustbot_here::here() {
                         Here::Linked(id) => Some(id),
                         _ => None,
                     };
@@ -391,30 +391,30 @@ pub(crate) fn account_card(s: &Host, p: &Pal) -> El {
                         let base = format!("{RELAYED}{}", server.id);
                         let control = if here.as_deref() == Some(server.id.as_str()) {
                             // This computer's own server, which the window opens without the relay.
-                            tag(p, &format!("leafbot-here-{}", server.id), t!("leafbot_this_computer"))
+                            tag(p, &format!("openrustbot-here-{}", server.id), t!("openrustbot_this_computer"))
                         } else if open_id.as_deref() == Some(server.id.as_str()) {
                             // The server the window has open, reached by its own address.
-                            tag(p, &format!("leafbot-open-{}", server.id), t!("leafbot_open_now"))
-                        } else if leafbot_here::earlier_app(&server.id) {
+                            tag(p, &format!("openrustbot-open-{}", server.id), t!("openrustbot_open_now"))
+                        } else if openrustbot_here::earlier_app(&server.id) {
                             // The earlier Leaf Bot app's server: listed, and left to that app, which opens it.
-                            tag(p, &format!("leafbot-earlier-{}", server.id), t!("leafbot_earlier_app"))
+                            tag(p, &format!("openrustbot-earlier-{}", server.id), t!("openrustbot_earlier_app"))
                         } else if s.servers.remotes.iter().any(|r| r.base == base) {
-                            tag(p, &format!("leafbot-added-{}", server.id), t!("leafbot_added"))
+                            tag(p, &format!("openrustbot-added-{}", server.id), t!("openrustbot_added"))
                         } else {
                             let picked = server.clone();
-                            button(p, &format!("leafbot-add-{}", server.id), t!("leafbot_add"), Variant::Neutral, None, true)
-                                .on_press(move |s: &mut Host| s.leafbot_add(&picked))
+                            button(p, &format!("openrustbot-add-{}", server.id), t!("openrustbot_add"), Variant::Neutral, None, true)
+                                .on_press(move |s: &mut Host| s.openrustbot_add(&picked))
                         };
-                        rows.push(item(p, &format!("leafbot-server-{}", server.id), None, server.name.clone(), Some(role_text(&server.role).into()), vec![control]));
+                        rows.push(item(p, &format!("openrustbot-server-{}", server.id), None, server.name.clone(), Some(role_text(&server.role).into()), vec![control]));
                     }
                 }
             }
-            if let Here::Failed(why) = leafbot_here::here() {
-                rows.push(empty(p, "leafbot-here-failed", &t!("leafbot_here_failed", why = why)));
+            if let Here::Failed(why) = openrustbot_here::here() {
+                rows.push(empty(p, "openrustbot-here-failed", &t!("openrustbot_here_failed", why = why)));
             }
         }
     }
-    card(p, "leafbot", Some(t!("leafbot_title")), Some(t!("leafbot_hint").into()), rows)
+    card(p, "openrustbot", Some(t!("openrustbot_title")), Some(t!("openrustbot_hint").into()), rows)
 }
 
 #[cfg(test)]

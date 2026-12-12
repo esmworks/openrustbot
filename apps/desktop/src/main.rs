@@ -140,8 +140,8 @@ mod routine_steps;
 mod routine_trial;
 mod routine_triggers;
 mod servers;
-mod leafbot;
-mod leafbot_here;
+mod openrustbot;
+mod openrustbot_here;
 mod tunnel;
 mod shell;
 mod skills;
@@ -904,7 +904,7 @@ impl Host {
                     self.read_open_bot_models();
                     self.arrived();
                     // This computer's server goes on the account the app is signed in to, once it answers.
-                    self.leafbot_link_here();
+                    self.openrustbot_link_here();
                     self.load_push();
                     match arg("--open").as_deref() {
                         Some("settings") => self.open_settings(),

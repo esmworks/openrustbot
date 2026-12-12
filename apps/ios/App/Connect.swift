@@ -120,7 +120,7 @@ struct PairView: View {
             ManualView { manual($0) }
         }
         .sheet(isPresented: $showAccount) {
-            NavigationStack { LeafbotAccountView() }
+            NavigationStack { OpenRustBotAccountView() }
         }
     }
 

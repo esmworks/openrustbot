@@ -4,6 +4,6 @@ include <tunables/global>
 # Lets OpenRustBot's containers open user namespaces for the bots' bubblewrap sandboxes on hosts that restrict
 # them (kernel.apparmor_restrict_unprivileged_userns=1, as Ubuntu 23.10 and later do). Everything else stays as without
 # a profile; the container keeps its seccomp profile, dropped capabilities and no-new-privileges.
-profile leafbot-userns flags=(unconfined) {
+profile openrustbot-userns flags=(unconfined) {
   userns,
 }

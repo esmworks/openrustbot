@@ -1053,7 +1053,7 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
             })
             .collect(),
     };
-    vec![servers, crate::leafbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::ask_keys::card_of(s, p)]
+    vec![servers, crate::openrustbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::ask_keys::card_of(s, p)]
 }
 
 fn about(s: &Host, p: &Pal) -> Vec<El> {
@@ -1164,7 +1164,7 @@ impl Host {
             Tab::WhatsApp => self.open_whatsapp_page(),
             Tab::Import => self.load_leafbot_import(),
             Tab::Connection => {
-                self.leafbot_open();
+                self.openrustbot_open();
                 self.check_here();
             }
             _ => {}

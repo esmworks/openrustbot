@@ -356,12 +356,12 @@ pub struct Remote {
 impl Remote {
     /// The openrustbot.com id of a server reached through the relay, which is kept in place of an address.
     pub fn relayed(&self) -> Option<&str> {
-        self.base.strip_prefix(crate::leafbot::RELAYED)
+        self.base.strip_prefix(crate::openrustbot::RELAYED)
     }
 
     /// Where the lists say the server is.
     pub fn shown_address(&self) -> String {
-        if self.relayed().is_some() { t!("leafbot_relayed_address").into() } else { self.base.clone() }
+        if self.relayed().is_some() { t!("openrustbot_relayed_address").into() } else { self.base.clone() }
     }
 }
 

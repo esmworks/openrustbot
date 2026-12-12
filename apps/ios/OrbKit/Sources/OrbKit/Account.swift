@@ -4,7 +4,7 @@ import Security
 
 /// The openrustbot.com account service: where the phone signs in, finds the person's servers, and gets the tickets the
 /// relay tunnel to one of them proves.
-public enum LeafbotApp {
+public enum OpenRustBotApp {
     public static let account = URL(string: "https://api.openrustbot.com")!
     /// The page that signs the person in and hands this app back a code made for its PKCE challenge.
     public static let website = URL(string: "https://www.openrustbot.com")!
@@ -14,7 +14,7 @@ public enum LeafbotApp {
 }
 
 /// A server of the person's account.
-public struct LeafbotServer: Codable, Sendable, Equatable, Identifiable {
+public struct OpenRustBotServer: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String
     public var role: String
@@ -48,7 +48,7 @@ public struct AccountClient: Sendable {
     public var base: URL
     public var token: String?
 
-    public init(base: URL = LeafbotApp.account, token: String? = nil) {
+    public init(base: URL = OpenRustBotApp.account, token: String? = nil) {
         self.base = base
         self.token = token
     }
@@ -61,8 +61,8 @@ public struct AccountClient: Sendable {
         return try await call("POST", "/connect-codes/redeem", body: body, signed: false)
     }
 
-    public func servers() async throws -> [LeafbotServer] {
-        struct List: Decodable { var servers: [LeafbotServer] }
+    public func servers() async throws -> [OpenRustBotServer] {
+        struct List: Decodable { var servers: [OpenRustBotServer] }
         let list: List = try await call("GET", "/servers", body: Optional<[String: String]>.none)
         return list.servers
     }
@@ -120,7 +120,7 @@ public struct Pkce: Sendable {
     /// The website's page that signs in and sends the code back, in Turkish for a phone set to it.
     public func page(language: String = Api.language) -> URL {
         let prefix = language == "tr" ? "/tr" : ""
-        var parts = URLComponents(url: LeafbotApp.website, resolvingAgainstBaseURL: false)!
+        var parts = URLComponents(url: OpenRustBotApp.website, resolvingAgainstBaseURL: false)!
         parts.path = "\(prefix)/connect"
         parts.queryItems = [URLQueryItem(name: "challenge", value: challenge)]
         return parts.url!
@@ -132,7 +132,7 @@ public struct Pkce: Sendable {
 public func connectCode(_ raw: String) -> String? {
     var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     if text.contains("://") {
-        guard let parts = URLComponents(string: text), parts.scheme == LeafbotApp.returnScheme, parts.host == "connect",
+        guard let parts = URLComponents(string: text), parts.scheme == OpenRustBotApp.returnScheme, parts.host == "connect",
               let code = parts.queryItems?.first(where: { $0.name == "code" })?.value else { return nil }
         text = code
     }
@@ -180,7 +180,7 @@ public struct AccountKeys: Codable, Sendable, Equatable {
         guard status == errSecSuccess else { throw ServerError(message: "The sign-in could not be kept on this device (\(status)).") }
     }
 
-    static let account = "leafbot"
+    static let account = "openrustbot"
 
     public var client: AccountClient { AccountClient(token: signIn?.token) }
 }

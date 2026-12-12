@@ -259,7 +259,7 @@ pub struct Settings {
     /// Whether this computer's server runs, asked when the Bağlantı page opens; `None` until it answers.
     pub here_running: Option<bool>,
     /// The openrustbot.com account's sign-in and servers.
-    pub leafbot: crate::leafbot::Form,
+    pub openrustbot: crate::openrustbot::Form,
     pub usage: crate::usage::Usage,
     pub connect: crate::connect::Connect,
     /// The server's sign-ins to the subscriptions.
@@ -513,7 +513,7 @@ pub enum Loaded {
     /// Whether this computer's server runs, and the line to say when it was just asked to stop.
     HereRunning(bool, Option<String>),
     /// What the openrustbot.com account answered.
-    Leafbot(crate::leafbot::Event),
+    Openrustbot(crate::openrustbot::Event),
 }
 
 pub(crate) fn edit(text: &str) -> TextEdit {
@@ -801,7 +801,7 @@ impl Host {
                     self.said = said;
                 }
             }
-            Loaded::Leafbot(event) => self.leafbot_event(event),
+            Loaded::Openrustbot(event) => self.openrustbot_event(event),
             Loaded::Updates(event) => self.updates_event(event),
         }
     }

@@ -134,7 +134,7 @@
   "invite_mail_failed": "The invite was made, but its mail could not be sent.",
   "invite_role": "Someone is invited or set as an admin or a member.",
   "managers_only_people": "Only the owner and the admins invite people and change who may use the server.",
-  "not_linked_leafbot": "This server is not linked to a hosted account service.",
+  "not_linked_openrustbot": "This server is not linked to a hosted account service.",
   "owner_manages_admins": "Only the owner makes or changes admins.",
   "owner_not_invited": "The owner is on the server already and is not invited.",
   "owner_stays_owner": "The owner's access does not change here.",

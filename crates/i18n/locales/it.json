@@ -127,7 +127,7 @@
   "invite_mail_failed": "L'invito è stato creato, ma non è stato possibile inviare la sua email.",
   "invite_role": "Una persona viene invitata o impostata come amministratore o membro.",
   "managers_only_people": "Solo il proprietario e gli amministratori invitano persone e cambiano chi può usare il server.",
-  "not_linked_leafbot": "Questo server non è collegato a un servizio di account ospitato.",
+  "not_linked_openrustbot": "Questo server non è collegato a un servizio di account ospitato.",
   "owner_manages_admins": "Solo il proprietario crea o modifica gli amministratori.",
   "owner_not_invited": "Il proprietario è già sul server e non viene invitato.",
   "owner_stays_owner": "L'accesso del proprietario non cambia da qui.",

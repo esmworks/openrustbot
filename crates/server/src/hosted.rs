@@ -121,7 +121,7 @@ pub async fn link(app: &App, service: &str, code: &str) -> Result<LinkStatus, Fa
         let mut w = app.hub.writer().await;
         let mut tx = sqlx::Connection::begin(&mut *w).await.map_err(anyhow::Error::from)?;
         sqlx::query(
-            "INSERT INTO account_link (id, kind, service, issuer, server, secret, host_key, jwks, linked_at) VALUES (1, 'leafbot', ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO account_link (id, kind, service, issuer, server, secret, host_key, jwks, linked_at) VALUES (1, 'openrustbot', ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(service)
         .bind(service)
@@ -151,7 +151,7 @@ pub async fn link(app: &App, service: &str, code: &str) -> Result<LinkStatus, Fa
     let verifier = Arc::new(ticket::Verifier::new(service, &id, &jwks));
     *app.link.lock().await = LinkState {
         link: Some(Link {
-            kind: Kind::Leafbot,
+            kind: Kind::Openrustbot,
             service: service.to_owned(),
             issuer: service.to_owned(),
             server: id,
@@ -405,8 +405,8 @@ async fn host_call(app: &App, caller: &Caller) -> Result<(String, String), Failu
     }
     let state = app.link.lock().await;
     match &state.link {
-        Some(l) if l.kind == Kind::Leafbot => Ok((l.service.clone(), l.secret.clone())),
-        _ => Err(bad(Key::NotLinkedLeafbot)),
+        Some(l) if l.kind == Kind::Openrustbot => Ok((l.service.clone(), l.secret.clone())),
+        _ => Err(bad(Key::NotLinkedOpenrustbot)),
     }
 }
 

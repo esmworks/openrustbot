@@ -277,7 +277,7 @@ async fn the_desktop_apps_own_server_tells_the_account_it_is_one() {
 }
 
 #[tokio::test]
-async fn a_server_claimed_on_leafbot_app_lets_its_people_in_and_out() {
+async fn a_server_claimed_on_openrustbot_com_lets_its_people_in_and_out() {
     let a = Stand::start().await;
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start_with(dir.path(), |c| c.access_poll = Duration::from_millis(100)).await;

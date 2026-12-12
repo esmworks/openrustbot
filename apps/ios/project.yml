@@ -57,7 +57,7 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
-        # The `openrustbot://` links, the openrustbot.com website's among them, and `leafbot://` for links made before; the generated keys below are added to it.
+        # The `openrustbot://` links, the openrustbot.com website's among them; the generated keys below are added to it.
         INFOPLIST_FILE: Info.plist
         INFOPLIST_KEY_NSCameraUsageDescription: "The camera reads the QR code that connects this phone to your server."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "The microphone records the voice notes you send your bots."

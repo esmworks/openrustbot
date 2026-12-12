@@ -134,7 +134,7 @@
   "invite_mail_failed": "Davet oluşturuldu ama e-postası gönderilemedi.",
   "invite_role": "Biri yönetici ya da üye olarak davet edilir veya ayarlanır.",
   "managers_only_people": "Kişileri yalnızca sahip ve yöneticiler davet eder, kimin kullanacağını onlar değiştirir.",
-  "not_linked_leafbot": "Bu sunucu barındırılan bir hesap servisine bağlı değil.",
+  "not_linked_openrustbot": "Bu sunucu barındırılan bir hesap servisine bağlı değil.",
   "owner_manages_admins": "Yöneticileri yalnızca sahip atar ya da değiştirir.",
   "owner_not_invited": "Sahip zaten sunucuda; davet edilmez.",
   "owner_stays_owner": "Sahibin erişimi burada değişmez.",

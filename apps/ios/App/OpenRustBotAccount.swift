@@ -5,7 +5,7 @@ import UIKit
 
 /// Signing the phone in to openrustbot.com and what it then reaches: the servers of the account, which open through the
 /// relay without an address of their own.
-enum LeafbotAccount {
+enum OpenRustBotAccount {
     /// Spends a connect code for a sign-in of this phone; with no server on the phone yet and only one on the
     /// account, that one opens at once.
     @MainActor
@@ -35,11 +35,11 @@ enum LeafbotAccount {
 }
 
 /// The account's page: signing in, or the account's servers to open, and signing out.
-struct LeafbotAccountView: View {
+struct OpenRustBotAccountView: View {
     @Environment(Phone.self) private var phone
     @Environment(\.dismiss) private var dismiss
     @State private var keys = AccountKeys.load()
-    @State private var servers: [LeafbotServer]?
+    @State private var servers: [OpenRustBotServer]?
     @State private var problem: String?
     @State private var busy = false
     @State private var typed = ""
@@ -141,7 +141,7 @@ struct LeafbotAccountView: View {
             try? keys.save()
             problem = String(localized: "openrustbot.com signed this phone out; sign in again.")
         } catch {
-            problem = LeafbotAccount.words(error)
+            problem = OpenRustBotAccount.words(error)
         }
     }
 
@@ -150,7 +150,7 @@ struct LeafbotAccountView: View {
         let pkce = Pkce()
         busy = true
         problem = nil
-        let session = ASWebAuthenticationSession(url: pkce.page(), callback: .customScheme(LeafbotApp.returnScheme)) { url, error in
+        let session = ASWebAuthenticationSession(url: pkce.page(), callback: .customScheme(OpenRustBotApp.returnScheme)) { url, error in
             Task { @MainActor in
                 defer { busy = false }
                 // Closed without a code: the person changed their mind, nothing to say.
@@ -178,7 +178,7 @@ struct LeafbotAccountView: View {
     }
 
     func redeem(_ code: String, verifier: String?) async {
-        await LeafbotAccount.redeem(code, verifier: verifier, phone: phone)
+        await OpenRustBotAccount.redeem(code, verifier: verifier, phone: phone)
         keys = AccountKeys.load()
         if keys.signIn != nil {
             typed = ""

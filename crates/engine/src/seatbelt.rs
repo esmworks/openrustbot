@@ -128,7 +128,7 @@ mod tests {
         assert!(writes(&work.join("a.txt")), "its working folder");
         assert!(!writes(&outside.join("a.txt")), "nowhere else");
         assert!(!writes(&locked.join("a.txt")), "nor in a folder kept as it is");
-        assert!(!writes(&server.join("leafbot.db")), "nor in the server's data around its folder");
+        assert!(!writes(&server.join("openrustbot.sqlite")), "nor in the server's data around its folder");
         assert!(!outside.join("a.txt").exists() && !locked.join("a.txt").exists());
         // A terminal opens inside it (an agent runs commands in one).
         let pty = std::process::Command::new(SANDBOX_EXEC).args(["-p", &p, "/usr/bin/python3", "-c", "import pty; pty.openpty()"]).output().unwrap();

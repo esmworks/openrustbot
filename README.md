@@ -17,7 +17,7 @@ already holds ports 80 and 443, it installs without Caddy and says so (`--no-web
 
 On a machine with 8 GB of memory or more it also runs the bots' computers (see below), from
 `ghcr.io/esmworks/openrustbot-computer`: it checks that the kernel lets the sandboxes open user namespaces and has
-`/dev/net/tun`, loads the `leafbot-userns` AppArmor profile where Ubuntu needs it, and gives the computers half of the
+`/dev/net/tun`, loads the `openrustbot-userns` AppArmor profile where Ubuntu needs it, and gives the computers half of the
 memory left after a gigabyte, a gigabyte for each desktop. `--computer` and `--no-computer` choose by hand, and the
 choice is kept for updates. Where something is missing it installs the server without them, says what to change, and
 bots browse with the server's own Chromium.
@@ -120,12 +120,12 @@ files or reach another's browser. The server gives the service the same commands
 `orb-docker` and a socket in the `computer-socket` volume; the bots' files are in the `computer-data` volume.
 
 The service's container must be able to open user namespaces, which Ubuntu 23.10 and later refuse to containers unless
-an AppArmor profile allows it: `leafbot-userns`. `docker/install.sh` loads it, and so did the earlier Leaf Bot app's
-installer; on another Dokploy host, load it once, before the first deploy that has the service:
+an AppArmor profile allows it: `openrustbot-userns`. `docker/install.sh` loads it; on a Dokploy host, load it once, before the first deploy that has the service or that
+follows the profile's rename from `leafbot-userns`:
 
 ```bash
-sudo install -m 0644 docker/apparmor/leafbot-userns /etc/apparmor.d/leafbot-userns
-sudo apparmor_parser -r /etc/apparmor.d/leafbot-userns
+sudo install -m 0644 docker/apparmor/openrustbot-userns /etc/apparmor.d/openrustbot-userns
+sudo apparmor_parser -r /etc/apparmor.d/openrustbot-userns
 ```
 
 A host without AppArmor sets `OPENRUSTBOT_APPARMOR=unconfined` in the Environment tab instead. At most

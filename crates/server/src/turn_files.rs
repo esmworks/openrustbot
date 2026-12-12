@@ -113,9 +113,9 @@ fn git(repo: &Path, folder: &Path) -> Command {
         // A path is a file's name, never a pattern: a file called `*` is that file alone.
         .env("GIT_LITERAL_PATHSPECS", "1")
         .env("GIT_AUTHOR_NAME", "OpenRustBot")
-        .env("GIT_AUTHOR_EMAIL", "turns@leafbot.invalid")
+        .env("GIT_AUTHOR_EMAIL", "turns@openrustbot.invalid")
         .env("GIT_COMMITTER_NAME", "OpenRustBot")
-        .env("GIT_COMMITTER_EMAIL", "turns@leafbot.invalid")
+        .env("GIT_COMMITTER_EMAIL", "turns@openrustbot.invalid")
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     c

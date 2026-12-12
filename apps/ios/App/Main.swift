@@ -172,7 +172,7 @@ struct MainView: View {
         case .serverSettings:
             ServerSettingsView(api: api)
         case .account:
-            LeafbotAccountView()
+            OpenRustBotAccountView()
         case .editBot(let id):
             BotEditor(store: store, api: api, bot: id.flatMap { b in store.bots.first { $0.id == b } }, me: me, people: people) { _ in }
         case .discover(let part):

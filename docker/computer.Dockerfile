@@ -58,7 +58,7 @@ RUN sh /opt/orb/pack-extensions.sh \
 COPY --from=build /usr/local/bin/openrustbot-computer /usr/local/bin/openrustbot-computer
 # The host's side of this container's limits, which docker/install.sh takes out of the image it pulls: a server
 # installed from the script alone has no copy of the repository, and these stay the ones this image was tried with.
-COPY docker/seccomp.json docker/apparmor/leafbot-userns /opt/orb/host/
+COPY docker/seccomp.json docker/apparmor/openrustbot-userns /opt/orb/host/
 # The service runs as the same user id as the server, so the socket in their shared folder is theirs alone. Its own
 # folders start owned by it, and so do the volumes made from them.
 RUN useradd --uid 1000 --user-group --home-dir /data --no-create-home --shell /usr/sbin/nologin orb \

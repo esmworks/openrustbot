@@ -127,7 +127,7 @@
   "invite_mail_failed": "邀请已创建，但邮件发送失败。",
   "invite_role": "受邀者或被设置的角色是管理员或成员。",
   "managers_only_people": "只有所有者和管理员才能邀请用户，以及更改谁可以使用服务器。",
-  "not_linked_leafbot": "此服务器未关联到托管的账户服务。",
+  "not_linked_openrustbot": "此服务器未关联到托管的账户服务。",
   "owner_manages_admins": "只有所有者才能设置或更改管理员。",
   "owner_not_invited": "所有者已在服务器上，无需邀请。",
   "owner_stays_owner": "所有者的权限不能在这里更改。",

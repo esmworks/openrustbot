@@ -474,7 +474,7 @@ prepare_computer() {
   # The container's seccomp and AppArmor profiles, from the image they were made for.
   box=$(docker create "$image" 2>/dev/null) || box=
   if [ -z "$box" ] || ! { docker cp "$box:/opt/orb/host/seccomp.json" "$DIR/seccomp.json" &&
-    docker cp "$box:/opt/orb/host/leafbot-userns" "$DIR/leafbot-userns"; } >/dev/null 2>&1; then
+    docker cp "$box:/opt/orb/host/openrustbot-userns" "$DIR/openrustbot-userns"; } >/dev/null 2>&1; then
     [ -z "$box" ] || docker rm -f "$box" >/dev/null
     warn "$image içinde ana makine dosyaları yok (bu betikten eski bir imaj); botların bilgisayarı olmadan kuruluyor." \
       "$image has no host files (an image older than this script); installing without the bots' computers."
@@ -509,7 +509,7 @@ computer_host_ready() {
 # The AppArmor profile the container runs under, kept as OPENRUSTBOT_APPARMOR. Without AppArmor none is given. Where
 # AppArmor is on but leaves user namespaces alone (Debian 12), `unconfined`: Docker's default profile refuses the
 # mounts bubblewrap makes. Where it restricts them (Ubuntu 23.10 and later), the restriction covers unconfined
-# processes too, so only a profile that allows them works: leafbot-userns, loaded here.
+# processes too, so only a profile that allows them works: openrustbot-userns, loaded here.
 host_apparmor() {
   local enabled restricted value=
   enabled=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo N)
@@ -520,18 +520,18 @@ host_apparmor() {
     value=unconfined
   else
     # Tried first without loading, so a host whose AppArmor is too old for the profile keeps its state.
-    if ! command -v apparmor_parser >/dev/null 2>&1 || ! apparmor_parser -QK "$DIR/leafbot-userns" >/dev/null 2>&1; then
-      warn "AppArmor leafbot-userns profilini kabul etmedi (AppArmor 4 ister: Ubuntu 24.04 ve sonrası); botların bilgisayarı olmadan kuruluyor." \
-        "AppArmor did not take the leafbot-userns profile (it needs AppArmor 4: Ubuntu 24.04 and later); installing without the bots' computers."
+    if ! command -v apparmor_parser >/dev/null 2>&1 || ! apparmor_parser -QK "$DIR/openrustbot-userns" >/dev/null 2>&1; then
+      warn "AppArmor openrustbot-userns profilini kabul etmedi (AppArmor 4 ister: Ubuntu 24.04 ve sonrası); botların bilgisayarı olmadan kuruluyor." \
+        "AppArmor did not take the openrustbot-userns profile (it needs AppArmor 4: Ubuntu 24.04 and later); installing without the bots' computers."
       return 1
     fi
-    install -m 0644 "$DIR/leafbot-userns" /etc/apparmor.d/leafbot-userns
-    if ! apparmor_parser -r /etc/apparmor.d/leafbot-userns >/dev/null 2>&1; then
-      warn "leafbot-userns profili yüklenemedi; botların bilgisayarı olmadan kuruluyor." \
-        "The leafbot-userns profile could not be loaded; installing without the bots' computers."
+    install -m 0644 "$DIR/openrustbot-userns" /etc/apparmor.d/openrustbot-userns
+    if ! apparmor_parser -r /etc/apparmor.d/openrustbot-userns >/dev/null 2>&1; then
+      warn "openrustbot-userns profili yüklenemedi; botların bilgisayarı olmadan kuruluyor." \
+        "The openrustbot-userns profile could not be loaded; installing without the bots' computers."
       return 1
     fi
-    value=leafbot-userns
+    value=openrustbot-userns
   fi
   set_env OPENRUSTBOT_APPARMOR "$value"
 }

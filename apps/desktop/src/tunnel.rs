@@ -33,17 +33,17 @@ pub(crate) async fn open(server: String) -> Result<Endpoint, String> {
     if let Some(endpoint) = current(&server) {
         return Ok(endpoint);
     }
-    let mut saved = crate::leafbot::saved();
+    let mut saved = crate::openrustbot::saved();
     if saved.signed_in().is_none() {
-        return Err(t!("leafbot_not_signed_in").into());
+        return Err(t!("openrustbot_not_signed_in").into());
     }
     let had_key = saved.device_key.is_some();
     let key = saved.key();
     if !had_key {
         let made = key.to_bytes();
-        crate::leafbot::update(|s| s.device_key = Some(made)).map_err(|e| t!("leafbot_unsaved", error = e))?;
+        crate::openrustbot::update(|s| s.device_key = Some(made)).map_err(|e| t!("openrustbot_unsaved", error = e))?;
     }
-    let account = saved.account().map_err(|e| t!("leafbot_unreachable", why = format!("{e:#}")))?;
+    let account = saved.account().map_err(|e| t!("openrustbot_unreachable", why = format!("{e:#}")))?;
     let device = crate::servers::device_name();
     let to = server.clone();
     // The new tunnel is held aside until it is up: the window stays on the server it shows until then, and that
@@ -94,16 +94,16 @@ pub(crate) fn close() {
 /// Why there is no tunnel, in words for the person.
 pub(crate) fn trouble_text(trouble: &Trouble) -> String {
     match trouble {
-        Trouble::Offline => t!("leafbot_trouble_offline").into(),
-        Trouble::Denied(Denial::Ticket) => t!("leafbot_trouble_ticket").into(),
-        Trouble::Denied(Denial::Proof) => t!("leafbot_trouble_proof").into(),
-        Trouble::Denied(Denial::Access | Denial::Revoked) => t!("leafbot_trouble_access").into(),
-        Trouble::Denied(Denial::Expired) => t!("leafbot_trouble_expired").into(),
-        Trouble::Denied(Denial::Busy) => t!("leafbot_trouble_busy").into(),
-        Trouble::NotTheServer => t!("leafbot_trouble_not_the_server").into(),
-        Trouble::Silent => t!("leafbot_trouble_silent").into(),
-        Trouble::SignedOut => t!("leafbot_trouble_signed_out").into(),
-        Trouble::NoAccess => t!("leafbot_trouble_no_access").into(),
+        Trouble::Offline => t!("openrustbot_trouble_offline").into(),
+        Trouble::Denied(Denial::Ticket) => t!("openrustbot_trouble_ticket").into(),
+        Trouble::Denied(Denial::Proof) => t!("openrustbot_trouble_proof").into(),
+        Trouble::Denied(Denial::Access | Denial::Revoked) => t!("openrustbot_trouble_access").into(),
+        Trouble::Denied(Denial::Expired) => t!("openrustbot_trouble_expired").into(),
+        Trouble::Denied(Denial::Busy) => t!("openrustbot_trouble_busy").into(),
+        Trouble::NotTheServer => t!("openrustbot_trouble_not_the_server").into(),
+        Trouble::Silent => t!("openrustbot_trouble_silent").into(),
+        Trouble::SignedOut => t!("openrustbot_trouble_signed_out").into(),
+        Trouble::NoAccess => t!("openrustbot_trouble_no_access").into(),
         Trouble::Failed(why) => why.clone(),
     }
 }

@@ -127,7 +127,7 @@
   "invite_mail_failed": "Undangan sudah dibuat, tetapi emailnya tidak bisa dikirim.",
   "invite_role": "Seseorang diundang atau ditetapkan sebagai admin atau anggota.",
   "managers_only_people": "Hanya pemilik dan admin yang bisa mengundang orang dan mengubah siapa yang boleh memakai server.",
-  "not_linked_leafbot": "Server ini tidak tertaut ke layanan akun yang dihosting.",
+  "not_linked_openrustbot": "Server ini tidak tertaut ke layanan akun yang dihosting.",
   "owner_manages_admins": "Hanya pemilik yang bisa menjadikan atau mengubah admin.",
   "owner_not_invited": "Pemilik sudah ada di server dan tidak perlu diundang.",
   "owner_stays_owner": "Akses pemilik tidak berubah di sini.",

@@ -127,7 +127,7 @@
   "invite_mail_failed": "Lời mời đã được tạo nhưng không gửi được thư.",
   "invite_role": "Một người được mời hoặc đặt làm quản trị viên hoặc thành viên.",
   "managers_only_people": "Chỉ chủ sở hữu và các quản trị viên mới mời người và thay đổi ai được dùng máy chủ.",
-  "not_linked_leafbot": "Máy chủ này chưa liên kết với dịch vụ tài khoản được lưu trữ nào.",
+  "not_linked_openrustbot": "Máy chủ này chưa liên kết với dịch vụ tài khoản được lưu trữ nào.",
   "owner_manages_admins": "Chỉ chủ sở hữu mới thêm hoặc thay đổi quản trị viên.",
   "owner_not_invited": "Chủ sở hữu đã có trên máy chủ và không cần được mời.",
   "owner_stays_owner": "Quyền truy cập của chủ sở hữu không thay đổi ở đây.",

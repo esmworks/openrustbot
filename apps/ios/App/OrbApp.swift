@@ -41,7 +41,7 @@ struct OrbApp: App {
                 }
                 // A connect code of the openrustbot.com account, from a QR code on the website.
                 if let code = connectCode(url.absoluteString) {
-                    Task { await LeafbotAccount.redeem(code, verifier: nil, phone: phone) }
+                    Task { await OpenRustBotAccount.redeem(code, verifier: nil, phone: phone) }
                     return
                 }
                 guard let code = PairCode(link: url.absoluteString) else { return }

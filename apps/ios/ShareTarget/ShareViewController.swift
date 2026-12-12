@@ -215,7 +215,7 @@ final class ShareModel {
 
     func openApp(chat: String? = nil) {
         var link = URLComponents()
-        link.scheme = "leafbot"
+        link.scheme = "openrustbot"
         link.host = "share"
         if let chat = chat ?? (queued ? chosen : nil) { link.queryItems = [URLQueryItem(name: "chat", value: chat)] }
         if let url = link.url { openAppURL(url) }

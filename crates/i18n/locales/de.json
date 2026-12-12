@@ -127,7 +127,7 @@
   "invite_mail_failed": "Die Einladung wurde erstellt, aber ihre E-Mail konnte nicht gesendet werden.",
   "invite_role": "Jemand wird als Admin oder als Mitglied eingeladen oder festgelegt.",
   "managers_only_people": "Nur der Eigentümer und die Admins laden Personen ein und ändern, wer den Server nutzen darf.",
-  "not_linked_leafbot": "Dieser Server ist mit keinem gehosteten Kontodienst verbunden.",
+  "not_linked_openrustbot": "Dieser Server ist mit keinem gehosteten Kontodienst verbunden.",
   "owner_manages_admins": "Nur der Eigentümer macht Admins oder ändert sie.",
   "owner_not_invited": "Der Eigentümer ist schon auf dem Server und wird nicht eingeladen.",
   "owner_stays_owner": "Der Zugang des Eigentümers ändert sich hier nicht.",

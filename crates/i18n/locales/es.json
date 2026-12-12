@@ -127,7 +127,7 @@
   "invite_mail_failed": "Se creó la invitación, pero no se pudo enviar su correo.",
   "invite_role": "A alguien se le invita o se le asigna como administrador o miembro.",
   "managers_only_people": "Solo el propietario y los administradores invitan a personas y cambian quién puede usar el servidor.",
-  "not_linked_leafbot": "Este servidor no está vinculado a un servicio de cuentas alojado.",
+  "not_linked_openrustbot": "Este servidor no está vinculado a un servicio de cuentas alojado.",
   "owner_manages_admins": "Solo el propietario crea o cambia administradores.",
   "owner_not_invited": "El propietario ya está en el servidor y no se le invita.",
   "owner_stays_owner": "El acceso del propietario no cambia aquí.",
