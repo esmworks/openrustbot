@@ -485,6 +485,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             answering = from;
+            // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
+            quiet_hold = Default::default();
             let plain = text.clone();
             let text = if chat.handoff {
                 with_handoff(&app, &chat.id, person, &text).await

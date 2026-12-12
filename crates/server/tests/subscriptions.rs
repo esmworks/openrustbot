@@ -178,11 +178,15 @@ async fn someone_who_is_not_the_owner_or_an_admin_sees_which_are_signed_in_and_n
         .await
         .unwrap();
     let ada = [("Authorization", "Bearer d-ada.ada-secret")];
+    // A CLI the server could not install says why, to the owner only.
+    s.app.install_errors.lock().unwrap().insert("antigravity".into(), "install antigravity 1.0: the download answered 502".into());
+    let owners = one(&s, "antigravity").await;
+    assert!(!owners.installed && owners.install_error.as_deref().is_some_and(|e| e.contains("502")), "{owners:?}");
     let (status, body) = s.http("GET", "/api/subscriptions", None, &ada).await;
     assert_eq!(status, 200, "{body}");
     let seen: Vec<Subscription> = serde_json::from_str(&body).unwrap();
     assert_eq!(seen.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "antigravity"]);
-    assert!(seen.iter().all(|x| x.sign_in.is_none()));
+    assert!(seen.iter().all(|x| x.sign_in.is_none() && x.install_error.is_none()));
     assert_eq!(s.http("POST", "/api/subscriptions/codex/sign-in", None, &ada).await.0, 403);
     assert_eq!(s.http("POST", "/api/subscriptions/claude/code", Some(r#"{"code":"x"}"#), &ada).await.0, 403);
     assert_eq!(s.http("DELETE", "/api/subscriptions/claude/sign-in", None, &ada).await.0, 403);

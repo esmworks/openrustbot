@@ -1411,10 +1411,11 @@ mod tests {
     fn a_tool_server_codex_could_not_start_is_told_with_the_turn_once() {
         let mut c = Codex::new(CodexConfig::default(), ChatSetup::default());
         c.phase = Phase::Ready { start: None };
-        c.thread = Some("t".into());
-        let status = |status: &str| json!({ "threadId": "t", "name": "github", "status": status, "error": "401" });
+        // Said before the thread is known, with no thread.
+        let status = |status: &str| json!({ "threadId": null, "name": "github", "status": status, "error": "401" });
         c.notification("mcpServer/startupStatus/updated", &status("starting"));
         c.notification("mcpServer/startupStatus/updated", &status("failed"));
+        c.thread = Some("t".into());
         c.notification("mcpServer/startupStatus/updated", &status("failed"));
         assert!(c.queue.is_empty(), "told with the turn");
         c.running = true;

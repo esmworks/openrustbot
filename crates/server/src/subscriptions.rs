@@ -24,6 +24,9 @@ const KINDS: [(&str, &str, &str); 3] = [("claude", "Claude", "Claude Code"), ("c
 /// How long Claude Code's answer to whether it is signed in is kept: the page asks every few seconds while a sign-in
 /// runs, and each answer starts the CLI.
 const CLAUDE_STATUS_KEPT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long it is kept while turns run, which may be renewing the login as the CLI is asked; a server that is never
+/// idle still asks now and then.
+const CLAUDE_STATUS_KEPT_BUSY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// The sign-ins under way, by CLI, and Claude Code's last answer to whether it is signed in.
 #[derive(Default)]
@@ -72,7 +75,7 @@ async fn signed_in(app: &App, cli: &Cli) -> bool {
         Cli::Claude { bin, config_dir } => {
             // A turn running now may be renewing the login as the CLI is asked: the last answer stands meanwhile.
             if let Some((at, yes)) = *app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-                && (at.elapsed() < CLAUDE_STATUS_KEPT || app.runners.any_running())
+                && (at.elapsed() < CLAUDE_STATUS_KEPT || at.elapsed() < CLAUDE_STATUS_KEPT_BUSY && app.runners.any_running())
             {
                 return yes;
             }
@@ -155,7 +158,9 @@ pub async fn list_route(State(app): State<Arc<App>>, axum::Extension(caller): ax
     for k in KINDS {
         let mut one = subscription(&app, k).await;
         if !manager {
+            // The reason may name the server's folders.
             one.sign_in = None;
+            one.install_error = None;
         }
         out.push(one);
     }
