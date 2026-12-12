@@ -112,7 +112,7 @@
   "settings_here_stop_words": "Bu bilgisayardaki botlar ve rutinler, sunucusu yeniden açılana kadar çalışmaz. Verisi yerinde kalır; Aç'a basınca yeniden başlar.",
   "settings_last_used": "Son kullanım {{time}}",
   "settings_license": "Lisans",
-  "settings_license_own": "PolyForm Noncommercial 1.0.0 lisansıyla dağıtılır; ticari olmayan her kullanım serbesttir.",
+  "settings_license_own": "Apache 2.0 lisansıyla dağıtılır; ticari kullanım dahil her kullanım serbesttir.",
   "settings_loading": "Okunuyor…",
   "settings_look": "Görünüm",
   "settings_memory_budget": "Sabitlenen notlar her konuşmada bota mutlaka verilir ({{used}} / {{budget}} bayt dolu); diğerlerini bot ararken bulur.",

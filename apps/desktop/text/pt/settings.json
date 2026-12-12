@@ -112,7 +112,7 @@
   "settings_here_stop_words": "Os bots e as rotinas deste computador não rodam até o servidor dele ser aberto de novo. Os dados ficam; abri-lo o inicia outra vez.",
   "settings_last_used": "Último uso {{time}}",
   "settings_license": "Licença",
-  "settings_license_own": "Distribuído sob a licença PolyForm Noncommercial 1.0.0; qualquer uso não comercial é gratuito.",
+  "settings_license_own": "Distribuído sob a licença Apache 2.0; qualquer uso é gratuito, inclusive o comercial.",
   "settings_loading": "Carregando…",
   "settings_look": "Aparência",
   "settings_memory_budget": "As anotações fixadas são sempre entregues ao bot em toda conversa ({{used}} / {{budget}} bytes usados); as outras o bot encontra quando busca.",

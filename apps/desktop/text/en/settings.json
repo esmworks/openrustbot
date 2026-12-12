@@ -112,7 +112,7 @@
   "settings_here_stop_words": "The bots and routines on this computer do not run until its server is opened again. Its data stays; opening it starts it again.",
   "settings_last_used": "Last used {{time}}",
   "settings_license": "License",
-  "settings_license_own": "Distributed under the PolyForm Noncommercial 1.0.0 license; any non-commercial use is free.",
+  "settings_license_own": "Distributed under the Apache License 2.0; free for any use, commercial use included.",
   "settings_loading": "Loading…",
   "settings_look": "Appearance",
   "settings_memory_budget": "Pinned notes are always given to the bot in every conversation ({{used}} / {{budget}} bytes used); the bot finds the others when it searches.",

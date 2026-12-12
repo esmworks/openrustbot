@@ -109,7 +109,7 @@
   "settings_here_stop_words": "Bot dan rutin di komputer ini tidak berjalan sampai servernya dibuka lagi. Datanya tetap ada; membukanya akan memulainya lagi.",
   "settings_last_used": "Terakhir dipakai {{time}}",
   "settings_license": "Lisensi",
-  "settings_license_own": "Didistribusikan di bawah lisensi PolyForm Noncommercial 1.0.0; setiap penggunaan nonkomersial gratis.",
+  "settings_license_own": "Didistribusikan di bawah lisensi Apache 2.0; setiap penggunaan gratis, termasuk komersial.",
   "settings_loading": "Memuat…",
   "settings_look": "Tampilan",
   "settings_memory_budget": "Catatan yang disematkan selalu diberikan ke bot di setiap obrolan ({{used}} / {{budget}} byte terpakai); bot menemukan yang lain saat mencari.",

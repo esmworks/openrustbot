@@ -3,7 +3,7 @@ name = "openrustbot-desktop"
 description = "The OpenRustBot desktop app (macOS for now)."
 version = "0.47.0"
 edition = "2024"
-license = "PolyForm-Noncommercial-1.0.0"
+license = "Apache-2.0"
 publish = false
 
 # Its own workspace: Rune needs a newer toolchain and the patch block below, which the server must not take.
