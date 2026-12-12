@@ -537,7 +537,7 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
         let unpriced = !(t.used && t.priced);
         total.turns += 1;
         total.unpriced += unpriced as u32;
-        total.no_tokens += !t.counted as u32;
+        total.no_tokens += (unpriced && !t.counted) as u32;
         let b = bots.entry(t.bot.clone()).or_insert_with(|| BotUsage { bot: t.bot.clone(), ..Default::default() });
         b.turns += 1;
         b.unpriced += unpriced as u32;

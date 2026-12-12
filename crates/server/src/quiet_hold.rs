@@ -39,6 +39,9 @@ impl QuietHold {
                 Pass::Go { held: None, event: Event::Text(std::mem::take(&mut self.held)) }
             }
             event @ Event::Text(_) => Pass::Go { held: None, event },
+            // What the engine tells of the turn apart from its parts (its usage just before the end, a notice) leaves
+            // the words held as they are.
+            event @ (Event::Usage(_) | Event::Spent(_) | Event::Plan(_) | Event::Trouble(_) | Event::Notice(_)) => Pass::Go { held: None, event },
             event => {
                 // What follows the bot's next step starts a piece of its own.
                 self.holding = true;
@@ -63,6 +66,9 @@ mod tests {
         let mut h = QuietHold::default();
         assert_eq!(h.pass(text("NO_")), Pass::Hold);
         assert_eq!(h.pass(text("REPLY\n")), Pass::Hold);
+        // Its usage comes just before the end, and does not let it out.
+        let used = Event::Usage(engine::Usage::default());
+        assert_eq!(h.pass(used.clone()), Pass::Go { held: None, event: used });
         assert_eq!(h.pass(Event::Ended(End::Done)), Pass::Go { held: Some(("NO_REPLY\n".into(), false)), event: Event::Ended(End::Done) });
 
         assert_eq!(QuietHold::default().pass(text("No")), Pass::Go { held: None, event: text("No") });

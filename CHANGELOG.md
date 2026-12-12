@@ -6,6 +6,15 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A routine's quiet answer stays unshown when the turn's usage comes in just before its end.
+- Turns without a token count are counted only among those without a cost.
+- While turns keep running, Claude Code's sign-in is still asked about every ten minutes.
+- Why a CLI could not be installed is shown only to the people who manage the server, as it may name its folders.
+
 ## 0.43.0 — 2026-12-12
 
 ### Fixed
