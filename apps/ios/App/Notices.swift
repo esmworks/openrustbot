@@ -13,7 +13,9 @@ final class Notices {
 
     var token: Data?
     var opened: String?
-    var visibleChat: String?
+    var visibleChat: String? {
+        didSet { if let visibleChat, visibleChat != oldValue { clear(visibleChat) } }
+    }
     /// Whether the person said no to notices; Settings then points to the phone's own settings.
     var refused = false
 
@@ -32,6 +34,17 @@ final class Notices {
         let phone = PushRegister(token: NoticeSeal.hex(token), sealKey: NoticeSeal.base64url(SealKeyStore.make()),
                                  name: UIDevice.current.name, lang: Api.language)
         return try? await api.registerPush(phone).id
+    }
+
+    /// A chat's notices left in Notification Center go once the chat is on screen: what they said is read there.
+    private func clear(_ chat: String) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.deliveredNotifications()
+                .filter { $0.request.content.userInfo["chat"] as? String == chat }
+                .map(\.request.identifier)
+            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
     }
 
     /// A phone that leaves its last server forgets the key, so a server it pairs with next gets a new one.

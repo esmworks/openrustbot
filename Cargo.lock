@@ -640,7 +640,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "client"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "egress",
@@ -1170,7 +1170,7 @@ dependencies = [
 
 [[package]]
 name = "egress"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1225,7 +1225,7 @@ checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
 
 [[package]]
 name = "engine"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1833,7 +1833,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "serde_json",
 ]
@@ -2513,7 +2513,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "openrustbot-account"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2540,7 +2540,7 @@ dependencies = [
 
 [[package]]
 name = "openrustbot-computer"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "egress",
@@ -2552,7 +2552,7 @@ dependencies = [
 
 [[package]]
 name = "openrustbot-server"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2699,7 +2699,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "phone-tunnel"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "relay",
  "serde_json",
@@ -2878,7 +2878,7 @@ dependencies = [
 
 [[package]]
 name = "protocol"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "schemars",
  "serde",
@@ -3193,7 +3193,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "relay"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3613,7 +3613,7 @@ dependencies = [
 
 [[package]]
 name = "runtimes"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3992,7 +3992,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -4600,7 +4600,7 @@ dependencies = [
 
 [[package]]
 name = "ticket"
-version = "0.45.0"
+version = "0.46.0"
 dependencies = [
  "base64 0.22.1",
  "p256",
