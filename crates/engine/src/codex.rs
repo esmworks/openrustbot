@@ -396,8 +396,8 @@ impl Codex {
                 tracing::info!(reason = %params["reason"], "codex asked for more permissions; refused");
                 Ok(json!({ "permissions": {}, "scope": "turn" }))
             }
-            // The question has no one to answer it.
-            "item/tool/requestUserInput" => Ok(json!({ "answers": {} })),
+            // Codex's own question reaches no one here; each is answered with where to ask it so the person sees it.
+            "item/tool/requestUserInput" => Ok(unasked_questions(params)),
             // A tool of the server's own asking whether it may run is answered yes; anything else a server asks
             // is a form for a person.
             "mcpServer/elicitation/request" => {
@@ -1256,8 +1256,35 @@ fn put(params: &mut Value, key: &str, value: Value) {
 }
 
 
+/// What a question Codex asks through its own tool is answered with: no one sees it here, so the answer says where to
+/// ask instead, the server's `ask_user` tool, which shows it to the person, or the answer itself.
+const UNASKED: &str = "No one sees this question here. Ask it with the ask_user tool of openrustbot if you have it, which shows it \
+to the person; otherwise ask it in your answer, or decide yourself and say what you chose.";
+
+fn unasked_questions(params: &Value) -> Value {
+    let answers: serde_json::Map<String, Value> = params
+        .get("questions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|q| q.get("id").and_then(Value::as_str))
+        .map(|id| (id.to_owned(), json!({ "answers": [UNASKED] })))
+        .collect();
+    json!({ "answers": answers })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn codex_s_own_questions_are_each_told_where_to_ask_instead() {
+        let params = json!({ "isBlocking": true, "itemId": "i", "threadId": "t", "turnId": "u",
+            "questions": [{ "id": "q1", "header": "H", "question": "Which?" }, { "id": "q2", "header": "H", "question": "Why?" }] });
+        let answer = super::unasked_questions(&params);
+        assert_eq!(answer["answers"]["q1"]["answers"][0], super::UNASKED);
+        assert_eq!(answer["answers"].as_object().unwrap().len(), 2);
+        assert_eq!(super::unasked_questions(&json!({})), json!({ "answers": {} }));
+    }
+
     use super::*;
 
     #[test]

@@ -676,7 +676,7 @@ impl Parser {
                 }
                 out
             }
-            "control_request" => match refused(&v) {
+            "control_request" => match refused(&v).or_else(|| crate::claude_question::own_question(&v)) {
                 Some(refusal) => vec![refusal],
                 None if self.gated => ask(&v).into_iter().collect(),
                 None => allow(&v).into_iter().collect(),
@@ -1008,7 +1008,7 @@ fn allow(v: &Value) -> Option<Output> {
 }
 
 /// The line that answers a `can_use_tool` request: allowed with its input as asked, or refused with the reason.
-fn reply(request_id: &Value, input: &Value, decision: &Decision) -> Value {
+pub(crate) fn reply(request_id: &Value, input: &Value, decision: &Decision) -> Value {
     let response = match decision {
         Decision::Allow => json!({ "behavior": "allow", "updatedInput": input }),
         Decision::Deny(why) => json!({ "behavior": "deny", "message": why }),
