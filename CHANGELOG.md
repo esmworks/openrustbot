@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.45.0 — 2026-12-12
+
+### Added
+
+- Authenticator secrets whose codes have seven or eight digits are kept and used.
+
+### Fixed
+
+- A voice note on the iPhone that held only silence is not sent, where the model made up words for it; the chat says
+  so.
+
 ## 0.44.0 — 2026-12-12
 
 ### Fixed

@@ -22611,6 +22611,95 @@
         }
       }
     },
+    "Nothing was heard in the voice note, so it was not sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُسمع شيء في الملاحظة الصوتية، لذا لم تُرسل."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Sprachnotiz war nichts zu hören, daher wurde sie nicht gesendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se oyó nada en la nota de voz, así que no se envió."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n’a été entendu dans la note vocale, elle n’a donc pas été envoyée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वॉइस नोट में कुछ सुनाई नहीं दिया, इसलिए उसे नहीं भेजा गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada yang terdengar di pesan suara, jadi tidak dikirim."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nella nota vocale non si sentiva nulla, quindi non è stata inviata."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W notatce głosowej nic nie było słychać, więc jej nie wysłano."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada foi ouvido na nota de voz, por isso não foi enviada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В голосовой заметке ничего не слышно, поэтому она не отправлена."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesli notta hiçbir şey duyulmadı, bu yüzden gönderilmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У голосовій нотатці нічого не чути, тому її не надіслано."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không nghe thấy gì trong ghi chú giọng nói nên không gửi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音留言中没有听到任何声音，因此未发送。"
+          }
+        }
+      }
+    },
     "Nothing written yet" : {
       "extractionState" : "manual",
       "localizations" : {

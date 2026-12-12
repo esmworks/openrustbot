@@ -24,6 +24,21 @@ final class VoiceNote {
     private var ending: Ended?
     private var interruptions: NSObjectProtocol?
     private var file: URL?
+    /// The loudest the microphone heard, in decibels; −160 until it was first measured.
+    private var loudest: Float = -160
+    private var meter: Timer?
+
+    /// Below this the note held no voice: a model given silence makes up words for it.
+    static let silence: Float = -50
+
+    /// What a stopped recording gave.
+    enum Finished {
+        case note(name: String, data: Data)
+        /// Too short to hold words.
+        case tooShort
+        /// Long enough, but nothing was heard.
+        case silent
+    }
 
     /// Starts recording, once the person allowed the microphone; what went wrong otherwise. The first time, the
     /// phone asks for the microphone, and the person may start writing meanwhile: `wanted` says whether a note is
@@ -45,6 +60,7 @@ final class VoiceNote {
                 AVEncoderBitRateKey: 48_000,
             ]
             let recorder = try AVAudioRecorder(url: url, settings: settings)
+            recorder.isMeteringEnabled = true
             let ending = Ended { [weak self] in
                 guard let self, self.recording, self.stopped == nil else { return }
                 self.stopped = Date()
@@ -63,21 +79,34 @@ final class VoiceNote {
             file = url
             started = Date()
             recording = true
+            loudest = -160
+            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.measure() }
+            }
             return nil
         } catch {
             return String(localized: "The recording could not start: \(error.localizedDescription)")
         }
     }
 
-    /// Stops recording and gives the note's name and bytes; none when it was too short to hold words.
-    func finish() -> (name: String, data: Data)? {
+    private func measure() {
+        guard let recorder, recorder.isRecording else { return }
+        recorder.updateMeters()
+        loudest = max(loudest, recorder.peakPower(forChannel: 0))
+    }
+
+    /// Stops recording and gives the note's name and bytes, unless it was too short to hold words or held only
+    /// silence. One never measured is sent: nothing says it was quiet.
+    func finish() -> Finished {
         // From the start rather than the recorder's own clock, which reads nought once it stopped by itself (at the
         // longest note, or when a call took the microphone).
         let length = started.map { (stopped ?? Date()).timeIntervalSince($0) } ?? 0
+        measure()
         recorder?.stop()
         defer { reset() }
-        guard length >= 0.5, let file, let data = try? Data(contentsOf: file) else { return nil }
-        return (file.lastPathComponent, data)
+        guard length >= 0.5, let file, let data = try? Data(contentsOf: file) else { return .tooShort }
+        if loudest > -159 && loudest < Self.silence { return .silent }
+        return .note(name: file.lastPathComponent, data: data)
     }
 
     private func interrupted() {
@@ -93,6 +122,8 @@ final class VoiceNote {
     }
 
     private func reset() {
+        meter?.invalidate()
+        meter = nil
         if let file { try? FileManager.default.removeItem(at: file) }
         recorder = nil
         ending = nil
