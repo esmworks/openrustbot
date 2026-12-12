@@ -112,7 +112,7 @@
   "settings_here_stop_words": "Les bots et routines de cet ordinateur ne s’exécutent pas tant que son serveur n’est pas rouvert. Ses données restent ; l’ouvrir le redémarre.",
   "settings_last_used": "Dernière utilisation {{time}}",
   "settings_license": "Licence",
-  "settings_license_own": "Distribué sous la licence Apache 2.0 ; tout usage est libre, y compris commercial.",
+  "settings_license_own": "Distribué sous la licence MIT ; tout usage est libre, y compris commercial.",
   "settings_loading": "Chargement…",
   "settings_look": "Apparence",
   "settings_memory_budget": "Les notes épinglées sont toujours transmises au bot dans chaque conversation ({{used}} / {{budget}} octets utilisés) ; le bot retrouve les autres en cherchant.",

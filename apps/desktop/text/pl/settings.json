@@ -118,7 +118,7 @@
   "settings_here_stop_words": "Boty i rutyny na tym komputerze nie działają, dopóki jego serwer nie zostanie ponownie otwarty. Dane zostają; otwarcie uruchamia go ponownie.",
   "settings_last_used": "Ostatnio użyty {{time}}",
   "settings_license": "Licencja",
-  "settings_license_own": "Rozpowszechniane na licencji Apache 2.0; każde użycie jest bezpłatne, także komercyjne.",
+  "settings_license_own": "Rozpowszechniane na licencji MIT; każde użycie jest bezpłatne, także komercyjne.",
   "settings_loading": "Wczytywanie…",
   "settings_look": "Wygląd",
   "settings_memory_budget": "Przypięte notatki są zawsze przekazywane botowi w każdej rozmowie (użyto {{used}} / {{budget}} bajtów); pozostałe bot znajduje, gdy szuka.",

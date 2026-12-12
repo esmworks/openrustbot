@@ -112,7 +112,7 @@
   "settings_here_stop_words": "Die Bots und Routinen auf diesem Computer laufen nicht, bis sein Server wieder geöffnet wird. Seine Daten bleiben; beim Öffnen startet er wieder.",
   "settings_last_used": "Zuletzt verwendet {{time}}",
   "settings_license": "Lizenz",
-  "settings_license_own": "Verbreitet unter der Apache-Lizenz 2.0; jede Nutzung ist kostenlos, auch die kommerzielle.",
+  "settings_license_own": "Verbreitet unter der MIT-Lizenz; jede Nutzung ist kostenlos, auch die kommerzielle.",
   "settings_loading": "Wird geladen…",
   "settings_look": "Erscheinungsbild",
   "settings_memory_budget": "Angeheftete Notizen bekommt der Bot in jeder Unterhaltung immer ({{used}} / {{budget}} Bytes belegt); die übrigen findet der Bot, wenn er sucht.",

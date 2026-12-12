@@ -109,7 +109,7 @@
   "settings_here_stop_words": "在它的服务器再次打开之前，这台电脑上的机器人和例程不会运行。数据会保留；打开它会再次启动。",
   "settings_last_used": "上次使用 {{time}}",
   "settings_license": "许可证",
-  "settings_license_own": "依据 Apache 2.0 许可证分发；任何用途均免费，包括商业用途。",
+  "settings_license_own": "依据 MIT 许可证分发；任何用途均免费，包括商业用途。",
   "settings_loading": "正在加载…",
   "settings_look": "外观",
   "settings_memory_budget": "置顶笔记会在每次对话中始终提供给机器人（已用 {{used}} / {{budget}} 字节）；其余笔记机器人会在搜索时找到。",

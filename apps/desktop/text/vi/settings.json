@@ -109,7 +109,7 @@
   "settings_here_stop_words": "Các bot và quy trình trên máy tính này không chạy cho đến khi máy chủ của nó được mở lại. Dữ liệu của nó vẫn còn; mở nó sẽ khởi động lại.",
   "settings_last_used": "Dùng lần cuối {{time}}",
   "settings_license": "Giấy phép",
-  "settings_license_own": "Phân phối theo giấy phép Apache 2.0; mọi mục đích sử dụng đều miễn phí, kể cả thương mại.",
+  "settings_license_own": "Phân phối theo giấy phép MIT; mọi mục đích sử dụng đều miễn phí, kể cả thương mại.",
   "settings_loading": "Đang tải…",
   "settings_look": "Giao diện",
   "settings_memory_budget": "Ghi chú đã ghim luôn được đưa cho bot trong mọi cuộc trò chuyện (đã dùng {{used}} / {{budget}} byte); bot tìm những ghi chú còn lại khi nó tìm kiếm.",

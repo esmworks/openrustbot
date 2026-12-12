@@ -392,8 +392,7 @@ Rust Foundation.
 
 ## License
 
-OpenRustBot is licensed under the Apache License 2.0: anyone may use, change and pass it on, commercially too, and
-no account anywhere is needed to run it. The full text is in [LICENSE](LICENSE) and the notice a copy has to carry in
-[NOTICE](NOTICE). The license does not cover the OpenRustBot name and logo, so a modified version that is passed on
-needs a name of its own. Code copied from other projects keeps its own license; see
+OpenRustBot is licensed under the MIT License: anyone may use, change and pass it on, commercially too, and no
+account anywhere is needed to run it. The full text is in [LICENSE](LICENSE). The license covers the code, not the
+OpenRustBot name and logo, so a modified version that is passed on needs a name of its own ([NOTICE](NOTICE)). Code copied from other projects keeps its own license; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
