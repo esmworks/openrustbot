@@ -444,6 +444,8 @@ struct Host {
     suggestions_version: Option<u64>,
     /// Which count of "connections changed" events the connection list was last brought up to.
     connections_version: u64,
+    /// Which count of "profile changed" events the profile here was last brought up to.
+    profile_version: u64,
     /// The panel's "Yer" list, while open.
     place_open: bool,
     /// What the buttons under messages show between presses.
@@ -632,6 +634,7 @@ impl Host {
             suggestion_form: None,
             suggestions_version: None,
             connections_version: 0,
+            profile_version: 0,
             place_open: false,
             actions: actions::Actions::default(),
         }
@@ -1199,6 +1202,12 @@ impl Host {
                 self.load_connections();
             }
         }
+        // The person changed their name or picture on another device: the account menu and the profile page follow.
+        let version = self.store.profile_changes();
+        if self.profile_version != version {
+            self.profile_version = version;
+            self.profile_changed_elsewhere();
+        }
         let open = self.open_bot_id().map(str::to_owned);
         if open != self.panel_asked {
             self.panel_skills = None;
@@ -1522,7 +1531,7 @@ fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i64>, open: 
             protocol::Part::Thought { .. } => None,
             // The commands and tools a bot runs are how it works: folded away, and drawn as the timeline draws a
             // tool call once the person opens the turn. A running turn says it is working on the line under it.
-            protocol::Part::Tool { id, name, status, title } if open => Some(Part::Tool {
+            protocol::Part::Tool { id, name, status, title, error } if open => Some(Part::Tool {
                 id: id.clone(),
                 name: tool_rows::shown(name)?,
                 status: match status {
@@ -1533,7 +1542,8 @@ fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i64>, open: 
                 title: title.clone().unwrap_or_default(),
                 input: serde_json::json!({}),
                 files: Vec::new(),
-                metadata: serde_json::json!({}),
+                // A failed step's card says why in the tool's words.
+                metadata: error.as_deref().map_or_else(|| serde_json::json!({}), opencode_kit::model::tool_error_metadata),
             }),
             protocol::Part::Tool { .. } => None,
             // Until the timeline draws files, a line naming each.
@@ -2595,6 +2605,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .children(actions::pinned_bar(s, p))
                 .child(body)
+                .children(updates::too_old_bar(s, p))
                 .children(shell::paused_bar(s, p))
                 .children(shell::threads_bar(s, p))
                 .children(outbox::bar(s, p))
@@ -2905,7 +2916,7 @@ mod tests {
     #[test]
     fn the_commands_a_bot_runs_stay_out_of_the_chat_and_only_its_answer_shows() {
         let store = ChatStore::default();
-        let tool = |status| protocol::Part::Tool { id: "t".into(), name: "bash".into(), status, title: None };
+        let tool = |status| protocol::Part::Tool { id: "t".into(), name: "bash".into(), status, title: None, error: None };
         let answer = protocol::Part::Text { text: "Disk %96 dolu".into() };
 
         // Saved: only the answer is left of a turn that ran a command first.
@@ -2923,13 +2934,23 @@ mod tests {
         let all = [
             protocol::Part::Thought { text: "düşünüyor".into(), started_at: 1, ended_at: Some(2) },
             protocol::Part::Text { text: "Bakıyorum.".into() },
-            protocol::Part::Tool { id: "t".into(), name: "bash".into(), status: protocol::ToolStatus::Completed, title: Some("df".into()) },
+            protocol::Part::Tool { id: "t".into(), name: "bash".into(), status: protocol::ToolStatus::Completed, title: Some("df".into()), error: None },
             protocol::Part::Text { text: "Disk %96 dolu".into() },
         ];
+        // Folded, the words between the steps stay with the answer; the step and the thinking go.
         let folded = parts(&all, &store, Some(3), false);
-        assert!(matches!(folded.as_slice(), [Part::Text { text }] if text == "Disk %96 dolu"));
+        assert!(matches!(folded.as_slice(), [Part::Text { text: a }, Part::Text { text: b }] if a == "Bakıyorum." && b == "Disk %96 dolu"));
         let open = parts(&all, &store, Some(3), true);
         assert!(matches!(open.as_slice(), [Part::Reasoning { .. }, Part::Text { .. }, Part::Tool { .. }, Part::Text { .. }]));
+    }
+
+    #[test]
+    fn an_opened_turns_failed_step_carries_why_to_its_error_card() {
+        let store = ChatStore::default();
+        let failed = protocol::Part::Tool { id: "t".into(), name: "bash".into(), status: protocol::ToolStatus::Failed, title: Some("ls".into()), error: Some("ls: nope".into()) };
+        let open = parts(&[failed], &store, Some(3), true);
+        let [Part::Tool { metadata, .. }] = open.as_slice() else { panic!("{} parts", open.len()) };
+        assert_eq!(opencode_kit::model::tool_error(metadata), Some("ls: nope"));
     }
 
     #[test]
@@ -2940,6 +2961,7 @@ mod tests {
             name: name.into(),
             status: protocol::ToolStatus::Completed,
             title: None,
+            error: None,
         };
         let all = [tool("mcp__openrustbot__bots_list"), tool("mcp__openrustbot__ask_user"), tool("mcp__github__search_issues")];
         let open = parts(&all, &store, Some(3), true);

@@ -600,7 +600,14 @@ pub(crate) fn spoken(markdown: &str) -> String {
         if in_code || trimmed.starts_with('|') && trimmed.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')) {
             continue;
         }
-        let line = trimmed.trim_start_matches(['#', '>', ' ']).trim_start_matches("- ").trim_start_matches("* ");
+        // A rule or a heading's underline (`---`, `===`, `***`) says nothing.
+        if trimmed.len() >= 3 && (trimmed.chars().all(|c| matches!(c, '-' | ' ')) || trimmed.chars().all(|c| matches!(c, '=' | ' ')) || trimmed.chars().all(|c| matches!(c, '*' | ' '))) {
+            continue;
+        }
+        let line = trimmed.trim_start_matches(['#', '>', ' ']);
+        let line = ["- ", "* ", "+ "].iter().find_map(|m| line.strip_prefix(m)).unwrap_or(line);
+        // A task's box: what it says is the task.
+        let line = ["[ ] ", "[x] ", "[X] "].iter().find_map(|m| line.strip_prefix(m)).unwrap_or(line);
         out.push_str(&unlink(line).replace(['*', '_', '`', '|'], " "));
         out.push('\n');
     }
@@ -793,6 +800,8 @@ mod tests {
         assert!(!said.contains("https"));
         assert!(!said.contains("fn main"));
         assert!(!said.contains('*'));
+        let said = spoken("Başlık\n======\n+ bir\n- [ ] iki\n- [x] üç\n\n---\nson");
+        assert_eq!(said.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>(), ["Başlık", "bir", "iki", "üç", "son"]);
     }
 
     #[test]

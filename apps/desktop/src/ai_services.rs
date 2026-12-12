@@ -215,6 +215,17 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
             vec![inline_field(p, "services-speech-voice", t!("services_voice_placeholder"), &f.voice, voice_get, save)],
         ));
     }
+    // Speech to text keeps the language recordings are said in where speech keeps its voice.
+    if kind == Kind::Transcription {
+        rows.push(item(
+            p,
+            "language",
+            None,
+            t!("services_language"),
+            Some(t!("services_language_hint").into()),
+            vec![inline_field(p, "services-transcription-language", t!("services_language_placeholder"), &f.voice, voice_get, save)],
+        ));
+    }
     let mut actions = row().key("actions").w_full().px(16.0).py(12.0).gap(8.0).center_y().child(spacer());
     actions = actions.child(button(p, &format!("{}-clear", kind.key()), t!("services_clear"), Variant::Ghost, None, true).on_press(move |s: &mut Host| s.clear_service(kind)));
     if kind == Kind::Speech {
@@ -275,9 +286,9 @@ impl Host {
     }
 
     pub(crate) fn services_from_voice(&mut self, v: &protocol::VoiceSettings) {
-        self.settings.services.transcription = Service::from_saved(&v.transcription, "");
+        self.settings.services.transcription = Service::from_saved(&v.transcription, &v.dictation_language);
         self.settings.services.speech = Service::from_saved(&v.speech, &v.speech_voice);
-        self.services_kept(Kind::Transcription, &v.transcription, "");
+        self.services_kept(Kind::Transcription, &v.transcription, &v.dictation_language);
         self.services_kept(Kind::Speech, &v.speech, &v.speech_voice);
     }
 
@@ -295,7 +306,7 @@ impl Host {
             self.settings.services.sent = Some((sent_kind, sent_model, sent_voice));
             return;
         }
-        let kept = sent_model == model && (kind != Kind::Speech || sent_voice == voice);
+        let kept = sent_model == model && (!matches!(kind, Kind::Speech | Kind::Transcription) || sent_voice.eq_ignore_ascii_case(voice));
         self.said = Some(if kept { t!("services_saved") } else { t!("services_not_kept") }.into());
     }
 
@@ -327,7 +338,7 @@ impl Host {
         match kind {
             Kind::Embeddings => self.save_memory(Some(model), None),
             Kind::Transcription => {
-                let change = EditVoiceSettings { transcription: Some(model), ..Default::default() };
+                let change = EditVoiceSettings { transcription: Some(model), dictation_language: Some(voice), ..Default::default() };
                 self.job(async move { Ok(Loaded::Voice(api.edit_voice_settings(&change).await?)) });
             }
             Kind::Speech => {

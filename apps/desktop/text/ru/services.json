@@ -32,6 +32,9 @@
   "services_voice": "Голос",
   "services_voice_hint": "Название голоса так, как его пишет провайдер; если пусто, используется собственный голос провайдера.",
   "services_voice_placeholder": "например alloy или tr-TR-Chirp3-HD-Kore",
+  "services_language": "Язык",
+  "services_language_hint": "Язык, на котором вы говорите в записях, две буквы (tr, en); пусто — язык приложения.",
+  "services_language_placeholder": "напр. ru",
   "settings_section_services": "ИИ-сервисы",
   "settings_words_services": "эмбеддинги смысл поиск речь синтез речи транскрипция диктовка голос озвучка embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud изображения картинки видео создать рисовать gemini imagen"
 }

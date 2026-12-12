@@ -8,7 +8,7 @@ use axum::Json;
 use axum::extract::State;
 use base64::Engine as _;
 use i18n::Key;
-use protocol::{EditProfile, MyProfile, Person, Profile, ProfileFocus, ProfilePhoto};
+use protocol::{EditProfile, MyProfile, Person, Profile, ProfileFocus, ProfilePhoto, ServerMsg};
 use std::sync::Arc;
 
 pub const NAME_MAX: usize = 80;
@@ -45,7 +45,20 @@ pub async fn put(State(app): State<Arc<App>>, axum::Extension(me): axum::Extensi
     let mut w = app.hub.writer().await;
     sqlx::query("UPDATE people SET name = ?, profile = ? WHERE id = ?").bind(&name).bind(&text).bind(&me.id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     drop(w);
+    announce(&app, &me.id).await;
     Ok(Json(read(&app, &me.id).await?))
+}
+
+/// Tells the person's other devices that their profile changed, so they show it without being opened again.
+async fn announce(app: &App, person: &str) {
+    let mut conn = app.hub.writer().await;
+    match crate::hub::write_event(&mut conn, None, Some(person), |rev| ServerMsg::ProfileChanged { rev, person: person.into() }).await {
+        Ok(event) => {
+            drop(conn);
+            app.hub.publish(event);
+        }
+        Err(e) => tracing::warn!("cannot tell clients about a profile change: {e:#}"),
+    }
 }
 
 /// The edit trimmed and checked: a name, and every field within its length.
@@ -82,6 +95,7 @@ pub async fn put_photo(State(app): State<Arc<App>>, axum::Extension(me): axum::E
     let mut w = app.hub.writer().await;
     sqlx::query("UPDATE people SET photo = ? WHERE id = ?").bind(&photo).bind(&me.id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     drop(w);
+    announce(&app, &me.id).await;
     Ok(Json(read(&app, &me.id).await?))
 }
 

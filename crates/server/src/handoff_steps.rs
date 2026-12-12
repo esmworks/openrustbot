@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn a_bot_s_steps_are_told_in_one_line() {
-        let tool = |name: &str, title: Option<&str>, status| Part::Tool { id: name.into(), name: name.into(), status, title: title.map(Into::into) };
+        let tool = |name: &str, title: Option<&str>, status| Part::Tool { id: name.into(), name: name.into(), status, title: title.map(Into::into), error: None };
         let parts = [
             Part::Text { text: "Done.".into() },
             tool("Bash", Some("make test"), protocol::ToolStatus::Failed),

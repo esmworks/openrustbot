@@ -32,6 +32,9 @@
   "services_voice": "Voix",
   "services_voice_hint": "Le nom de la voix tel que l’écrit le fournisseur ; vide, c’est celle du fournisseur.",
   "services_voice_placeholder": "p. ex. alloy ou tr-TR-Chirp3-HD-Kore",
+  "services_language": "Langue",
+  "services_language_hint": "La langue parlée dans vos enregistrements, deux lettres (tr, en) ; vide, c’est celle de l’app.",
+  "services_language_placeholder": "ex. fr",
   "settings_section_services": "Services d’IA",
   "settings_words_services": "embeddings recherche sens parole synthèse vocale transcription dictée voix tts stt whisper lecture à voix haute images vidéo créer dessiner gemini imagen"
 }

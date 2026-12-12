@@ -632,6 +632,9 @@ impl Codex {
         }
         if done {
             let failed = matches!(item["status"].as_str(), Some("failed" | "declined"));
+            if failed && let Some(error) = crate::step_error::of_codex_item(item) {
+                self.queue.push_back(Event::ToolError { id: id.clone(), error });
+            }
             self.queue.push_back(Event::ToolEnded { id, failed });
         }
     }
@@ -1252,6 +1255,7 @@ fn put(params: &mut Value, key: &str, value: Value) {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1325,6 +1329,7 @@ mod tests {
         let m = &usage.models[0];
         assert_eq!((m.input_tokens, m.output_tokens, m.cache_read_tokens, m.cache_write_tokens), (3_378, 5, 10_368, 0));
     }
+
 
     #[test]
     fn the_kind_codex_names_on_a_failed_turn_decides_its_trouble() {

@@ -30,6 +30,8 @@ public final class ChatStore {
     public var live: LiveTurn? { chat.flatMap { lives[$0] } }
     /// The highest rev applied; sent as `since` on the next connection.
     public private(set) var lastRev: UInt64?
+    /// The oldest app version the server talks to, from its last `hello`.
+    public private(set) var minApp: String?
     /// What was kept turned out to be from another history; the feed subscribes again from the start.
     var startOver = false
     public private(set) var decodeErrors: [String] = []
@@ -197,6 +199,13 @@ public final class ChatStore {
             .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
     }
 
+    /// The version the server asks for when `mine` is older than the oldest it talks to; then the app must be
+    /// updated before it works with that server.
+    public func needsNewerApp(_ mine: String) -> String? {
+        guard let minApp, versionOlder(mine, minApp) else { return nil }
+        return minApp
+    }
+
     /// The card that waits for an answer in the chat; what is written there answers it.
     public var waitingCard: Card? {
         cards.values.first { $0.chat == chat && $0.state == .pending }
@@ -227,6 +236,7 @@ public final class ChatStore {
     public func apply(_ event: ServerMsg) {
         switch event {
         case .hello(let h):
+            minApp = h.minApp.isEmpty ? nil : h.minApp
             lives = [:]
             if let kept = lastRev, h.rev < kept {
                 // The server's history ends before what this phone kept, so what it kept came from another one (a
@@ -277,11 +287,12 @@ public final class ChatStore {
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
             if let i = l.parts.firstIndex(where: { if case .tool(let p) = $0 { p.id == t.id } else { false } }) {
+                // A title or an error once said stays; a later word on the call's status does not take it away.
                 if case .tool(let p) = l.parts[i] {
-                    l.parts[i] = .tool(PartTool(id: p.id, name: p.name, status: t.status))
+                    l.parts[i] = .tool(PartTool(id: p.id, name: p.name, status: t.status, title: t.title ?? p.title, error: t.error ?? p.error))
                 }
             } else {
-                l.parts.append(.tool(PartTool(id: t.id, name: t.name, status: t.status)))
+                l.parts.append(.tool(PartTool(id: t.id, name: t.name, status: t.status, title: t.title, error: t.error)))
             }
             lives[t.chat] = l
         case .turnSnapshot(let s):
@@ -346,6 +357,9 @@ public final class ChatStore {
             skillSuggestionsChanges += 1
         case .connectionsChanged(let c):
             // The phone does not show the connections; the rev still moves so a reconnect does not ask for it again.
+            advance(c.rev)
+        case .profileChanged(let c):
+            // The phone does not show the person's profile; the rev still moves so a reconnect does not ask for it again.
             advance(c.rev)
         case .thought:
             // The phone does not show what a bot thinks yet; its answer follows as text.
@@ -417,4 +431,19 @@ extension ChatStore {
     public func takeDraft(of chat: String) -> String {
         drafts.removeValue(forKey: chat) ?? ""
     }
+}
+
+/// Whether version `a` comes before `b`, both `major.minor.patch` (missing parts are 0, a `-pre` or `+build` tail is
+/// left out). A version that cannot be read is never older, so a strange one does not lock the app out.
+public func versionOlder(_ a: String, _ b: String) -> Bool {
+    func parts(_ v: String) -> [Int]? {
+        let core = v.trimmingCharacters(in: .whitespaces).drop { $0 == "v" }.split(whereSeparator: { $0 == "-" || $0 == "+" }).first ?? ""
+        let numbers = core.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        return numbers.contains(nil) || numbers.isEmpty ? nil : numbers.compactMap { $0 }
+    }
+    guard var x = parts(a), var y = parts(b) else { return false }
+    let n = max(x.count, y.count)
+    x += Array(repeating: 0, count: n - x.count)
+    y += Array(repeating: 0, count: n - y.count)
+    return x.lexicographicallyPrecedes(y)
 }

@@ -151,6 +151,7 @@ impl Script {
                 let id = format!("failing-{i}");
                 self.queue.push_back(Event::ToolStarted { id: id.clone(), name: "Bash".into() });
                 self.queue.push_back(Event::ToolTitled { id: id.clone(), title: "make test".into() });
+                self.queue.push_back(Event::ToolError { id: id.clone(), error: "make: *** [test] Error 1".into() });
                 self.queue.push_back(Event::ToolEnded { id, failed: true });
             }
         }
@@ -267,7 +268,7 @@ mod tests {
             match s.next_event().await.unwrap() {
                 Event::Text(t) => text.push_str(&t),
                 Event::ToolStarted { .. } => tools += 1,
-                Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
+                Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
                 Event::Usage(u) => assert_eq!(u.models[0].cost_usd, Some(0.01)),
                 Event::Ended(end) => {
                     assert_eq!(end, End::Done);

@@ -312,7 +312,7 @@ mod tests {
     #[test]
     fn a_chat_app_gets_the_words_after_the_last_step() {
         let say = |t: &str| Part::Text { text: t.into() };
-        let step = || Part::Tool { id: "1".into(), name: "calendar".into(), status: ToolStatus::Completed, title: None };
+        let step = || Part::Tool { id: "1".into(), name: "calendar".into(), status: ToolStatus::Completed, title: None, error: None };
         assert_eq!(answer_words(&[say("Let me check."), step(), say("You are free at 3."), say("Shall I book it?")]), "You are free at 3.\n\nShall I book it?");
         assert_eq!(answer_words(&[say("Before."), step(), say("  ")]), "Before.", "nothing after the step keeps all");
         assert_eq!(answer_words(&[say("Just words.")]), "Just words.");

@@ -32,6 +32,9 @@
   "services_voice": "Голос",
   "services_voice_hint": "Назва голосу так, як її пише провайдер; порожньо — власний голос провайдера.",
   "services_voice_placeholder": "напр. alloy або tr-TR-Chirp3-HD-Kore",
+  "services_language": "Мова",
+  "services_language_hint": "Мова, якою ви говорите в записах, дві літери (tr, en); порожньо — мова застосунку.",
+  "services_language_placeholder": "напр. uk",
   "settings_section_services": "Сервіси ШІ",
   "settings_words_services": "вбудовування пошук за змістом мовлення синтез мовлення розпізнавання диктування голос tts stt whisper читати вголос embeddings зображення картинки відео створити малювати gemini imagen"
 }

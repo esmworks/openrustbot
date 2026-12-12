@@ -34821,6 +34821,95 @@
         }
       }
     },
+    "This server needs OpenRustBot %@ or newer; update the app to keep using it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحتاج هذا الخادم إلى OpenRustBot %@ أو أحدث؛ حدّث التطبيق لمواصلة استخدامه."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server braucht OpenRustBot %@ oder neuer; aktualisieren Sie die App, um ihn weiter zu nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor necesita OpenRustBot %@ o posterior; actualiza la app para seguir usándolo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur demande OpenRustBot %@ ou plus récent ; mettez l’app à jour pour continuer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस सर्वर को OpenRustBot %@ या नया चाहिए; इसे इस्तेमाल करते रहने के लिए ऐप अपडेट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server ini memerlukan OpenRustBot %@ atau yang lebih baru; perbarui aplikasi untuk terus memakainya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo server richiede OpenRustBot %@ o successivo; aggiorna l’app per continuare a usarlo."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer wymaga OpenRustBot %@ lub nowszego; zaktualizuj aplikację, aby dalej z niego korzystać."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor precisa do OpenRustBot %@ ou mais recente; atualize o app para continuar usando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этому серверу нужен OpenRustBot %@ или новее; обновите приложение, чтобы продолжить."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucu OpenRustBot %@ ya da daha yenisini istiyor; kullanmaya devam etmek için uygulamayı güncelleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цьому серверу потрібен OpenRustBot %@ або новіший; оновіть застосунок, щоб і далі ним користуватися."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ này cần OpenRustBot %@ trở lên; hãy cập nhật ứng dụng để tiếp tục dùng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此服务器需要 OpenRustBot %@ 或更高版本；请更新应用以继续使用。"
+          }
+        }
+      }
+    },
     "Thread: %@ — %@" : {
       "extractionState" : "manual",
       "localizations" : {

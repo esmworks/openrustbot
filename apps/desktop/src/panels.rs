@@ -298,6 +298,8 @@ pub enum Loaded {
     Mail(protocol::MailSettings),
     /// The person's profile; none from a server too old to keep one.
     Profile(Option<protocol::MyProfile>),
+    /// The profile read again because another device changed it.
+    ProfileElsewhere(Option<protocol::MyProfile>),
     ProfileSaved(protocol::MyProfile),
     /// The person's picture as a data URL.
     ProfilePhoto(Option<String>),
@@ -552,6 +554,7 @@ impl Host {
             }
             Loaded::Providers(list) => self.settings.providers = Some(list),
             Loaded::Profile(mine) => self.profile_loaded(mine),
+            Loaded::ProfileElsewhere(mine) => self.profile_elsewhere(mine),
             Loaded::ProfileSaved(mine) => self.profile_saved(mine),
             Loaded::ProfilePhoto(url) => self.profile_photo_loaded(url),
             Loaded::ProfileFailed(why) => self.profile_failed(why),

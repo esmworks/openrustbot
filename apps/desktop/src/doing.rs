@@ -124,7 +124,7 @@ fn elapsed(secs: u64) -> String {
 /// gave, which says no more than that it works.
 fn open_tool(parts: &[Part]) -> Option<(&str, Option<&str>, &str)> {
     let i = parts.iter().rposition(|p| matches!(p, Part::Tool { .. }))?;
-    let Part::Tool { id, name, status, title } = parts.get(i)? else { return None };
+    let Part::Tool { id, name, status, title, .. } = parts.get(i)? else { return None };
     if matches!(status, ToolStatus::Completed | ToolStatus::Failed) {
         return None;
     }
@@ -257,7 +257,7 @@ mod tests {
     use super::*;
 
     fn tool(id: &str, name: &str, status: ToolStatus) -> Part {
-        Part::Tool { id: id.into(), name: name.into(), status, title: None }
+        Part::Tool { id: id.into(), name: name.into(), status, title: None, error: None }
     }
 
     fn step_words(parts: &[Part]) -> Option<&'static str> {
@@ -293,6 +293,7 @@ mod tests {
             name: "Bash".into(),
             status: ToolStatus::Running,
             title: Some(title.into()),
+            error: None,
         };
         assert_eq!(step_words(&[titled("Checking the disk space")]), Some("Checking the disk space"));
         assert_eq!(step_words(&[titled("  ")]), Some("Komut çalıştırıyor"));

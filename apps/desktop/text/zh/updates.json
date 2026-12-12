@@ -1,4 +1,5 @@
 {
+  "updates_server_needs_newer": "此服务器需要 OpenRustBot {{version}} 或更高版本；请更新应用以继续使用。",
   "updates_bad_file": "下载的更新与发布说明不符，因此没有使用。",
   "updates_bad_file_why": "无法打开下载的更新：{{why}}",
   "updates_bad_signature": "下载的应用与当前应用的签名不同，因此没有安装。",

@@ -20,6 +20,8 @@ pub struct LiveTurn {
 pub struct ChatStore {
     /// The highest `rev` applied; the next connection asks for what came after it.
     pub last_rev: Option<u64>,
+    /// The oldest app version the server talks to, from its last `hello`.
+    min_app: Option<String>,
     messages: HashMap<String, Vec<ChatMessage>>,
     live: HashMap<String, LiveTurn>,
     /// Messages sent from here that the server has not confirmed yet, by nonce.
@@ -36,6 +38,7 @@ pub struct ChatStore {
     /// How many times the skills bots proposed changed since this copy began; a screen that shows them reads
     /// `GET /api/skill-suggestions` again when it moves.
     suggestions_seen: u64,
+    profile_seen: u64,
     /// How many times the server said the person's connections changed; a screen that shows them reads
     /// `GET /api/connections` again when it moves.
     connections_seen: u64,
@@ -53,6 +56,12 @@ pub struct ChatStore {
 }
 
 impl ChatStore {
+    /// The version the server asks for when `mine` is older than the oldest it talks to; then the app must be
+    /// updated before it works with that server.
+    pub fn needs_newer_app(&self, mine: &str) -> Option<&str> {
+        self.min_app.as_deref().filter(|min| older(mine, min))
+    }
+
     /// Takes the lists of `GET /api/state`; later events keep them current.
     pub fn set_catalog(&mut self, bots: Vec<Bot>, groups: Vec<Group>, chats: Vec<Chat>) {
         self.bots = bots;
@@ -161,6 +170,11 @@ impl ChatStore {
         self.connections_seen
     }
 
+    /// How many times the server said the person's profile changed; a client that shows it reads it again.
+    pub fn profile_changes(&self) -> u64 {
+        self.profile_seen
+    }
+
     pub fn messages(&self, chat: &str) -> &[ChatMessage] {
         self.messages.get(chat).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -265,7 +279,8 @@ impl ChatStore {
             ServerMsg::TaskDeleted { id, .. } => self.tasks.retain(|t| t.id != id),
             // The person's chats with it stay, to read.
             ServerMsg::BotUnshared { id, .. } => self.bots.retain(|b| b.id != id),
-            ServerMsg::Hello { rev, .. } => {
+            ServerMsg::Hello { rev, min_app, .. } => {
+                self.min_app = Some(min_app).filter(|v| !v.is_empty());
                 self.live.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
                 self.connected_at = (rev > self.last_rev.unwrap_or(0)).then_some(rev);
@@ -314,22 +329,25 @@ impl ChatStore {
                     }
                 }
             }
-            ServerMsg::Tool { chat, turn, id, name, status, title } => {
+            ServerMsg::Tool { chat, turn, id, name, status, title, error } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
                     close_thought(&mut live.parts);
                     let existing = live.parts.iter_mut().find_map(|p| match p {
-                        Part::Tool { id: i, status: s, title: t, .. } if *i == id => Some((s, t)),
+                        Part::Tool { id: i, status: s, title: t, error: e, .. } if *i == id => Some((s, t, e)),
                         _ => None,
                     });
                     match existing {
-                        Some((s, t)) => {
+                        Some((s, t, e)) => {
                             *s = status;
                             // A title once said stays; a later word on the call's status does not take it away.
                             if title.is_some() {
                                 *t = title;
                             }
+                            if error.is_some() {
+                                *e = error;
+                            }
                         }
-                        None => live.parts.push(Part::Tool { id, name, status, title }),
+                        None => live.parts.push(Part::Tool { id, name, status, title, error }),
                     }
                 }
             }
@@ -363,6 +381,7 @@ impl ChatStore {
             }
             ServerMsg::SkillSuggestionsChanged { .. } => self.suggestions_seen += 1,
             ServerMsg::ConnectionsChanged { .. } => self.connections_seen += 1,
+            ServerMsg::ProfileChanged { .. } => self.profile_seen += 1,
             ServerMsg::Computer { state } => self.set_computer(state),
             ServerMsg::Plan { account, plan } => {
                 self.plans.insert(account, plan);
@@ -389,6 +408,20 @@ fn upsert<T>(list: &mut Vec<T>, item: T, id: impl Fn(&T) -> String) {
         Some(existing) => *existing = item,
         None => list.push(item),
     }
+}
+
+
+/// Whether version `a` comes before `b`, both `major.minor.patch` (missing parts are 0, a `-pre` or `+build` tail
+/// is left out). A version that cannot be read is never older, so a strange one does not lock the app out.
+pub fn older(a: &str, b: &str) -> bool {
+    fn parts(v: &str) -> Option<Vec<u64>> {
+        v.trim().trim_start_matches('v').split(['-', '+']).next()?.split('.').map(|n| n.parse().ok()).collect()
+    }
+    let (Some(mut a), Some(mut b)) = (parts(a), parts(b)) else { return false };
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a < b
 }
 
 #[cfg(test)]
@@ -448,6 +481,25 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_step_keeps_why_it_failed() {
+        let mut s = ChatStore::default();
+        s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "t".into(), bot: "b".into() });
+        let tool = |status, error: Option<&str>| ServerMsg::Tool {
+            chat: "c".into(),
+            turn: "t".into(),
+            id: "x".into(),
+            name: "Bash".into(),
+            status,
+            title: Some("ls".into()),
+            error: error.map(Into::into),
+        };
+        s.apply(tool(ToolStatus::Running, None));
+        s.apply(tool(ToolStatus::Failed, Some("ls: nope: No such file")));
+        assert!(matches!(&s.live("c").unwrap().parts[0],
+            Part::Tool { status: ToolStatus::Failed, error: Some(e), .. } if e == "ls: nope: No such file"));
+    }
+
+    #[test]
     fn live_turn_streams_then_gives_way_to_the_saved_message() {
         let mut s = ChatStore::default();
         s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "t".into(), bot: "b".into() });
@@ -459,6 +511,7 @@ mod tests {
             name: "Bash".into(),
             status,
             title: title.map(Into::into),
+            error: None,
         };
         s.apply(tool(ToolStatus::Running, None));
         s.apply(tool(ToolStatus::Running, Some("Checking the disk space")));
@@ -583,6 +636,20 @@ mod tests {
 
     fn kahya(avatar: &str) -> Bot {
         Bot { id: "b".into(), name: "Kahya".into(), avatar: Some(avatar.into()), ..Default::default() }
+    }
+
+    #[test]
+    fn an_app_older_than_the_server_asks_for_is_told_to_update() {
+        assert!(older("0.9.3", "0.10.0"));
+        assert!(older("0.37", "0.37.1"));
+        assert!(!older("0.37.0", "0.37.0"));
+        assert!(!older("1.0.0-beta", "0.99.0"));
+        assert!(!older("dev", "9.0.0"));
+        let mut s = ChatStore::default();
+        assert_eq!(s.needs_newer_app("0.1.0"), None);
+        s.apply(ServerMsg::Hello { rev: 0, min_app: "0.40.0".into(), server_version: "0.40.0".into() });
+        assert_eq!(s.needs_newer_app("0.39.2"), Some("0.40.0"));
+        assert_eq!(s.needs_newer_app("0.40.0"), None);
     }
 
     fn hello(rev: u64) -> ServerMsg {

@@ -62,6 +62,29 @@ struct StoreTests {
         #expect(store.unplacedCards(shown: store.messages).isEmpty, "shown in its turn, not twice")
     }
 
+    @Test func aStepKeepsItsTitleAndSaysWhyItFailed() throws {
+        let store = ChatStore()
+        store.select(chat: "c1")
+        store.apply(json: Data(#"{"type":"turn.started","chat":"c1","turn":"t1","bot":"b1"}"#.utf8))
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Bash","status":"running","title":"ls"}"#.utf8))
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Bash","status":"failed","error":"ls: nope"}"#.utf8))
+        #expect(store.decodeErrors.isEmpty)
+        #expect(store.live?.parts == [.tool(PartTool(id: "x", name: "Bash", status: .failed, title: "ls", error: "ls: nope"))])
+    }
+
+    @Test func anAppOlderThanTheServerAsksForIsToldToUpdate() throws {
+        #expect(versionOlder("0.9.3", "0.10.0"))
+        #expect(versionOlder("0.37", "0.37.1"))
+        #expect(!versionOlder("0.37.0", "0.37.0"))
+        #expect(!versionOlder("1.0.0-beta", "0.99.0"))
+        #expect(!versionOlder("", "9.0.0"))
+        let store = ChatStore()
+        #expect(store.needsNewerApp("0.1.0") == nil)
+        store.apply(json: Data(#"{"type":"hello","rev":0,"minApp":"0.40.0","serverVersion":"0.40.0"}"#.utf8))
+        #expect(store.needsNewerApp("0.39.2") == "0.40.0")
+        #expect(store.needsNewerApp("0.40.0") == nil)
+    }
+
     @Test func pendingCopyGoesWhenTheServerSavesIt() throws {
         let store = ChatStore()
         store.select(chat: "c1")

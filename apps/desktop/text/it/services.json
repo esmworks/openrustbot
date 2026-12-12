@@ -32,6 +32,9 @@
   "services_voice": "Voce",
   "services_voice_hint": "Il nome della voce come lo scrive il provider; vuoto è quella del provider.",
   "services_voice_placeholder": "ad es. alloy o tr-TR-Chirp3-HD-Kore",
+  "services_language": "Lingua",
+  "services_language_hint": "La lingua che parli nelle registrazioni, due lettere (tr, en); vuoto è la lingua dell’app.",
+  "services_language_placeholder": "es. it",
   "settings_section_services": "Servizi IA",
   "settings_words_services": "embeddings significato ricerca voce sintesi vocale trascrizione dettatura tts stt whisper leggi ad alta voce immagini video creare disegnare gemini imagen"
 }

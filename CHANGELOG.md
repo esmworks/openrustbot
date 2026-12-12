@@ -6,6 +6,26 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.38.0 — 2026-12-12
+
+### Added
+
+- A failed step says why, in its tool's words, under the step on the desktop and the iPhone; Claude, Codex and the
+  other agents all tell it.
+- Speech to text keeps a language of its own for recordings, for a person who speaks another language than the app
+  shows. OpenAI and Groq models are also shown a punctuated line in that language, which models follow when
+  punctuating.
+- A server that needs a newer app says so: a bar over the desktop's composer with a press that looks for the update,
+  and a line in the iPhone's chat.
+- A name, profile or picture changed on one device shows on the person's other devices without opening the profile
+  again.
+
+### Fixed
+
+- A dictation of silence is no longer sent to be written out, where the model made up words for it.
+- Read aloud no longer reads `+` list marks, task boxes or the lines under a heading.
+- The iPhone keeps a step's title once its status changes.
+
 ## 0.37.0 — 2026-12-12
 
 ### Fixed

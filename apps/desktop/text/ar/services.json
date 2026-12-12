@@ -32,6 +32,9 @@
   "services_voice": "الصوت",
   "services_voice_hint": "اسم الصوت كما يكتبه المزوّد؛ وإن تُرك فارغًا فصوت المزوّد نفسه.",
   "services_voice_placeholder": "مثل alloy أو tr-TR-Chirp3-HD-Kore",
+  "services_language": "اللغة",
+  "services_language_hint": "اللغة التي تتحدث بها في التسجيلات، حرفان (tr، en)؛ الفارغ يعني لغة التطبيق.",
+  "services_language_placeholder": "مثل tr",
   "settings_section_services": "خدمات الذكاء الاصطناعي",
   "settings_words_services": "تضمينات بحث بالمعنى كلام نص إلى كلام تفريغ إملاء صوت tts stt whisper قراءة بصوت عالٍ embeddings speech transcription dictation voice صور صورة فيديو إنشاء رسم gemini imagen"
 }

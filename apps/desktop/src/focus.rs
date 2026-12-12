@@ -32,7 +32,7 @@ mod tests {
         Part::Text { text: t.into() }
     }
     fn tool() -> Part {
-        Part::Tool { id: "t".into(), name: "Bash".into(), status: ToolStatus::Completed, title: None }
+        Part::Tool { id: "t".into(), name: "Bash".into(), status: ToolStatus::Completed, title: None, error: None }
     }
     fn thought(t: &str) -> Part {
         Part::Thought { text: t.into(), started_at: 1, ended_at: Some(2) }

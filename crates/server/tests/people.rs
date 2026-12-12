@@ -437,3 +437,18 @@ async fn a_shared_bot_runs_on_its_owners_key() {
     assert!(answer.error.as_deref().is_some_and(|e| e.contains("its owner needs to add one")), "{answer:?}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_profile_changed_on_one_device_is_told_to_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut feed = s.connect(None).await;
+    let edit = serde_json::json!({ "name": "Ada L", "profile": { "addressAs": "Ada" } }).to_string();
+    let (status, body) = s.http("PUT", "/api/profile", Some(&edit), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let told = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !matches!(feed.next().await, ServerMsg::ProfileChanged { .. }) {}
+    });
+    assert!(told.await.is_ok(), "the person's other devices were not told");
+    s.shutdown().await;
+}

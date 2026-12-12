@@ -60,6 +60,10 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
     if let Some(lang) = lang {
         form = form.text("language", lang.to_owned());
     }
+    let prompt = prompt_for(provider_id, lang);
+    if let Some(prompt) = prompt {
+        form = form.text("prompt", prompt);
+    }
     let mut request = app.http.post(format!("{base}/audio/transcriptions")).timeout(TIMEOUT).multipart(form);
     for (k, v) in &headers {
         request = request.header(k, v);
@@ -72,13 +76,57 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
         anyhow::bail!("{provider_id} answered {status}: {why}");
     }
     let text = v.get("text").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("the answer has no text"))?;
-    Ok(text.trim().to_owned())
+    Ok(unechoed(text, prompt))
 }
 
-/// Two letters of a locale, the way providers ask for a language.
-fn language_of(app: &App, person: &str, asked: Option<&str>) -> Option<String> {
+/// The punctuated words to show the model, for a provider whose transcription endpoint is known to take them; another
+/// that speaks the OpenAI shape may refuse a field it does not know, which would stop every recording.
+fn prompt_for(provider: &str, lang: Option<&str>) -> Option<&'static str> {
+    if !matches!(provider, "openai" | "groq") {
+        return None;
+    }
+    lang.and_then(punctuated)
+}
+
+/// A few punctuated words in `lang`, given to the model as what came before: a model shown punctuation writes it,
+/// where one shown nothing may give a run of words without a comma or a full stop.
+fn punctuated(lang: &str) -> Option<&'static str> {
+    Some(match lang {
+        "en" => "Hi, how are you? Fine, thanks. Let's go on.",
+        "tr" => "Merhaba, nasılsın? İyiyim, teşekkürler. Devam edelim.",
+        "de" => "Hallo, wie geht's? Gut, danke. Machen wir weiter.",
+        "es" => "Hola, ¿qué tal? Bien, gracias. Sigamos.",
+        "fr" => "Bonjour, ça va ? Oui, merci. Continuons.",
+        "it" => "Ciao, come stai? Bene, grazie. Andiamo avanti.",
+        "pt" => "Olá, tudo bem? Sim, obrigado. Vamos continuar.",
+        "pl" => "Cześć, jak się masz? Dobrze, dziękuję. Kontynuujmy.",
+        "ru" => "Привет, как дела? Хорошо, спасибо. Продолжим.",
+        "uk" => "Привіт, як справи? Добре, дякую. Продовжимо.",
+        "ar" => "مرحبًا، كيف حالك؟ بخير، شكرًا. لنكمل.",
+        "hi" => "नमस्ते, आप कैसे हैं? ठीक हूँ, धन्यवाद। आगे बढ़ते हैं।",
+        "id" => "Halo, apa kabar? Baik, terima kasih. Mari lanjut.",
+        "vi" => "Xin chào, bạn khỏe không? Khỏe, cảm ơn. Tiếp tục nhé.",
+        "zh" => "你好，最近怎么样？很好，谢谢。我们继续吧。",
+        _ => return None,
+    })
+}
+
+/// The words heard, without the given words when the model wrote them back: on a recording with little or no speech a
+/// model can return what it was shown as what came before.
+fn unechoed(text: &str, prompt: Option<&str>) -> String {
+    let text = text.trim();
+    match prompt {
+        Some(p) if text.contains(p) => text.replace(p, " ").split_whitespace().collect::<Vec<_>>().join(" "),
+        _ => text.to_owned(),
+    }
+}
+
+/// Two letters of a language, the way providers ask for one: the one the person chose for their recordings, else
+/// the one the app asked in, else the person's locale.
+async fn language_of(app: &App, person: &str, asked: Option<&str>) -> Option<String> {
+    let chosen = crate::voice_settings::read(app, person).await.ok().map(|v| v.dictation_language).filter(|l| crate::voice_settings::is_language(l));
     let asked = asked.map(str::trim).filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_alphabetic())).map(str::to_ascii_lowercase);
-    asked.or_else(|| app.known_locale_of(person).map(|l| l.tag().to_owned()))
+    chosen.or(asked).or_else(|| app.known_locale_of(person).map(|l| l.tag().to_owned()))
 }
 
 /// The lines `🎤 <words>` to add to a message that carries voice notes of `person`, one per note that could be
@@ -92,7 +140,7 @@ pub async fn voice_note_lines(app: &App, person: &str, files: &[(FileInfo, PathB
         Ok(s) if !s.transcription.is_empty() => {}
         _ => return vec![],
     }
-    let lang = language_of(app, person, None);
+    let lang = language_of(app, person, None).await;
     let mut lines = vec![];
     for (info, path) in notes {
         let audio = match tokio::fs::read(path).await {
@@ -156,7 +204,7 @@ pub async fn post(
         }
         audio.extend_from_slice(&chunk);
     }
-    let lang = language_of(&app, &me.id, query.lang.as_deref());
+    let lang = language_of(&app, &me.id, query.lang.as_deref()).await;
     let name = format!("recording.{}", extension_of(&mime));
     match transcribe(&app, &me.id, &name, &mime, audio, lang.as_deref()).await {
         Ok(text) => Ok(Json(Transcript { text })),
@@ -181,6 +229,20 @@ pub fn extension_of(mime: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_the_model_was_shown_and_wrote_back_are_not_taken_for_speech() {
+        let p = punctuated("tr");
+        assert_eq!(unechoed("  Merhaba, nasılsın? İyiyim, teşekkürler. Devam edelim. ", p), "");
+        assert_eq!(unechoed("Merhaba, nasılsın? İyiyim, teşekkürler. Devam edelim. Süt al.", p), "Süt al.");
+        assert_eq!(unechoed(" teşekkürler. ", p), "teşekkürler.");
+        assert_eq!(unechoed(" süt al ", None), "süt al");
+        assert!(punctuated("xx").is_none());
+        assert_eq!(prompt_for("openai", Some("de")), punctuated("de"));
+        assert!(prompt_for("groq", Some("tr")).is_some());
+        assert_eq!(prompt_for("custom", Some("tr")), None, "an endpoint not known to take it is not sent it");
+        assert_eq!(prompt_for("openai", None), None);
+    }
 
     #[test]
     fn voice_notes_are_told_by_the_name_a_chat_app_gives_them() {

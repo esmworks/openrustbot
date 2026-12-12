@@ -21,6 +21,8 @@ pub mod script;
 pub mod seatbelt;
 pub mod sign_in;
 pub mod skill_loads;
+mod step_error;
+pub use step_error::step_error;
 pub mod trouble;
 
 /// A turn that ended because the agent took as many steps as it may in one turn.
@@ -40,6 +42,8 @@ pub enum Event {
     ToolStarted { id: String, name: String },
     /// What the model says it does with a tool call it started ("Checking the disk space"), in its own words.
     ToolTitled { id: String, title: String },
+    /// Why a tool call failed, in its tool's words, sent just before the `ToolEnded` that says it failed.
+    ToolError { id: String, error: String },
     ToolEnded { id: String, failed: bool },
     /// A step loaded a skill: by its name, with the `SKILL.md` it read when it names one.
     SkillLoaded { skill: String, path: Option<String> },

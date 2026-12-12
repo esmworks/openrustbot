@@ -32,6 +32,9 @@
   "services_voice": "Giọng nói",
   "services_voice_hint": "Tên giọng như nhà cung cấp viết; để trống là giọng riêng của nhà cung cấp.",
   "services_voice_placeholder": "ví dụ alloy hoặc tr-TR-Chirp3-HD-Kore",
+  "services_language": "Ngôn ngữ",
+  "services_language_hint": "Ngôn ngữ bạn nói trong bản ghi, hai chữ cái (tr, en); để trống là ngôn ngữ của ứng dụng.",
+  "services_language_placeholder": "vd. vi",
   "settings_section_services": "Dịch vụ AI",
   "settings_words_services": "nhúng embeddings tìm theo ý nghĩa giọng nói văn bản thành giọng nói phiên âm đọc chính tả giọng tts stt whisper đọc to meaning search speech text to speech transcription dictation voice read aloud ảnh hình video tạo vẽ gemini imagen"
 }

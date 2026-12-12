@@ -496,6 +496,21 @@ async fn a_turn_whose_same_step_keeps_failing_is_stopped_and_says_why() {
 }
 
 #[tokio::test]
+async fn a_failed_step_tells_and_keeps_why_it_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    assert!(matches!(feed.next().await, ServerMsg::Hello { .. }));
+    s.send(&chat, "1", "failing 1").await;
+    let (seen, answer) = feed.until_bot_message().await;
+    let why = Some("make: *** [test] Error 1".to_owned());
+    assert!(seen.iter().any(|m| matches!(m, ServerMsg::Tool { status: protocol::ToolStatus::Failed, error, .. } if *error == why)), "{seen:?}");
+    assert!(answer.parts.iter().any(|p| matches!(p, Part::Tool { error, .. } if *error == why)), "{:?}", answer.parts);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_retry_of_the_models_service_is_told_in_the_chat_apart_from_the_answer() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

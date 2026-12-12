@@ -258,7 +258,8 @@ impl Hub {
             | ServerMsg::Task { person: whose, .. }
             | ServerMsg::TaskDeleted { person: whose, .. }
             | ServerMsg::SkillSuggestionsChanged { person: whose, .. }
-            | ServerMsg::ConnectionsChanged { person: whose, .. } => whose == person,
+            | ServerMsg::ConnectionsChanged { person: whose, .. }
+            | ServerMsg::ProfileChanged { person: whose, .. } => whose == person,
             ServerMsg::Bot { bot, .. } => owners.use_of(person, &bot.id).is_some(),
             // Only an id, and only for those who may no longer use the bot.
             ServerMsg::BotUnshared { id, .. } => owners.use_of(person, id).is_none(),
@@ -1687,23 +1688,33 @@ impl Hub {
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
         close_thought(&mut l.parts, now_ms());
         let existing = l.parts.iter_mut().find_map(|p| match p {
-            Part::Tool { id: i, name, status: s, title } if i == id => Some((name.clone(), s, title.clone())),
+            Part::Tool { id: i, name, status: s, title, error } if i == id => Some((name.clone(), s, title.clone(), error.clone())),
             _ => None,
         });
-        let (name, title) = match existing {
-            Some((n, s, title)) => {
+        let (name, title, error) = match existing {
+            Some((n, s, title, error)) => {
                 *s = status;
-                (n, title)
+                (n, title, error)
             }
             None => {
                 let n = name.unwrap_or("tool").to_owned();
-                l.parts.push(Part::Tool { id: id.into(), name: n.clone(), status, title: None });
-                (n, None)
+                l.parts.push(Part::Tool { id: id.into(), name: n.clone(), status, title: None, error: None });
+                (n, None, None)
             }
         };
-        let msg = ServerMsg::Tool { chat: chat.into(), turn: l.turn.clone(), id: id.into(), name, status, title };
+        let msg = ServerMsg::Tool { chat: chat.into(), turn: l.turn.clone(), id: id.into(), name, status, title, error };
         let _ = self.tx.send(Arc::new(msg));
         save_parts(conn, l).await
+    }
+
+    /// Keeps why the tool call `id` of the running turn failed; the step's end, which comes next, tells the clients.
+    pub async fn tool_error(&self, chat: &str, id: &str, why: &str) -> anyhow::Result<()> {
+        let mut inner = self.inner.lock().await;
+        let Some(l) = inner.live.get_mut(chat) else { return Ok(()) };
+        if let Some(Part::Tool { error, .. }) = l.parts.iter_mut().find(|p| matches!(p, Part::Tool { id: i, .. } if i == id)) {
+            *error = Some(why.to_owned());
+        }
+        Ok(())
     }
 
     /// Keeps what the bot said it does with the tool call `id` of the running turn, and tells the clients.
@@ -1711,17 +1722,17 @@ impl Hub {
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
-        let Some((name, status)) = l.parts.iter_mut().find_map(|p| match p {
-            Part::Tool { id: i, name, status, title: t } if i == id => {
+        let Some((name, status, error)) = l.parts.iter_mut().find_map(|p| match p {
+            Part::Tool { id: i, name, status, title: t, error } if i == id => {
                 *t = Some(title.to_owned());
-                Some((name.clone(), *status))
+                Some((name.clone(), *status, error.clone()))
             }
             _ => None,
         }) else {
             return Ok(());
         };
         let title = Some(title.to_owned());
-        let msg = ServerMsg::Tool { chat: chat.into(), turn: l.turn.clone(), id: id.into(), name, status, title };
+        let msg = ServerMsg::Tool { chat: chat.into(), turn: l.turn.clone(), id: id.into(), name, status, title, error };
         let _ = self.tx.send(Arc::new(msg));
         save_parts(conn, l).await
     }
@@ -1764,7 +1775,7 @@ impl Hub {
             .map(|p| match p {
                 Part::Text { text } if crate::canary::has_any(&text) => Part::Text { text: crate::canary::scrub(&text) },
                 Part::Thought { text, started_at, ended_at } if crate::canary::has_any(&text) => Part::Thought { text: crate::canary::scrub(&text), started_at, ended_at },
-                Part::Tool { id, name, status, title: Some(t) } if crate::canary::has_any(&t) => Part::Tool { id, name, status, title: Some(crate::canary::scrub(&t)) },
+                Part::Tool { id, name, status, title: Some(t), error } if crate::canary::has_any(&t) => Part::Tool { id, name, status, title: Some(crate::canary::scrub(&t)), error },
                 other => other,
             })
             .collect();

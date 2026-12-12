@@ -1,4 +1,5 @@
 {
+  "updates_server_needs_newer": "Dieser Server braucht OpenRustBot {{version}} oder neuer; aktualisieren Sie die App, um ihn weiter zu nutzen.",
   "updates_bad_file": "Das heruntergeladene Update passt nicht zur Beschreibung des Releases und wurde daher nicht verwendet.",
   "updates_bad_file_why": "Das heruntergeladene Update konnte nicht geöffnet werden: {{why}}",
   "updates_bad_signature": "Die heruntergeladene App ist nicht wie diese signiert und wurde daher nicht installiert.",
