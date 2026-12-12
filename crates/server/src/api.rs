@@ -444,7 +444,8 @@ pub(crate) async fn make_bot(app: &App, me: &Person, mut new: CreateBot) -> Resu
     };
     // A bot that names neither engine nor model starts on what the server's settings choose for new bots.
     let chosen = if new.engine.as_deref().is_none_or(str::is_empty) && new.model.is_none() {
-        crate::usage::new_bot_default(app).await?
+        // A chosen agent the server no longer has is passed over for the server's own engine: the person named none.
+        crate::usage::new_bot_default(app).await?.filter(|(engine, _)| engine::agents::spec(engine).is_none_or(|spec| app.config.agents.installed(spec)))
     } else {
         None
     };
@@ -455,8 +456,14 @@ pub(crate) async fn make_bot(app: &App, me: &Person, mut new: CreateBot) -> Resu
     let engine = match new.engine.as_deref() {
         None | Some("") => default_engine,
         Some(e @ ("claude" | "codezal" | "codex" | "script")) => e,
-        // Another coding agent. The creator is the bot's owner, who alone may choose such an engine.
-        Some(e) if engine::agents::spec(e).is_some() => e,
+        // Another coding agent. The creator is the bot's owner, who alone may choose such an engine. One the server
+        // does not have is refused here rather than at the bot's first message.
+        Some(e) if let Some(spec) = engine::agents::spec(e) => {
+            if !app.config.agents.installed(spec) {
+                return Err(bad(Text::with(Key::AgentNotInstalled, [("agent", spec.name.to_owned())])));
+            }
+            e
+        }
         // The engine API-key bots ran on before codezal; an app that still sends it gets the engine that replaced it.
         Some("pi") => "codezal",
         Some(other) => return Err(bad(Text::with(Key::UnknownEngine, [("engine", other.to_owned())]))),

@@ -140,10 +140,18 @@ async fn an_agent_that_is_not_installed_says_so_in_its_models_and_its_turns() {
     let (_, body) = s.http("GET", "/api/models/gemini", None, &[]).await;
     let list: protocol::ModelList = serde_json::from_str(&body).unwrap();
     assert!(list.models.is_empty() && list.error.as_deref().is_some_and(|e| e.contains("Gemini CLI is not installed")), "{body}");
+    // A new bot is refused on it at once, rather than at its first message.
     let body = json!({ "name": "Ikizler", "engine": "gemini" }).to_string();
+    let (status, body) = s.http("POST", "/api/bots", Some(&body), &[]).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("Gemini CLI is not installed"), "{body}");
+    // A bot moved onto it, as one whose agent was taken away after, says so in its turns.
+    let body = json!({ "name": "Ikizler", "engine": "claude" }).to_string();
     let (status, body) = s.http("POST", "/api/bots", Some(&body), &[]).await;
     assert_eq!(status, 200, "{body}");
     let created: protocol::Created = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", created.bot.id), Some(&json!({ "engine": "gemini" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
     let mut feed = s.connect(None).await;
     s.send(&created.chat.id, "n1", "selam").await;
     loop {
@@ -189,3 +197,4 @@ async fn an_agent_that_cannot_open_a_session_again_is_told_the_chat_by_the_serve
     assert!(second.contains("You: (Steps taken: bash: make test)"), "{second}");
     s.shutdown().await;
 }
+

@@ -6,6 +6,21 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A model list that cannot be read again shows the last one that was read, with why, instead of none.
+- A coding agent's download is tried again when the network or the download server fails for a moment.
+- A failed turn is written to the server's log with its bot, engine and model.
+- A new bot cannot be made on a coding agent the server does not have; a new-bot setting that names one falls back
+  to the server's own engine.
+- The server image draws Chinese, Japanese and Korean on the pages the bots' browser reads, and takes the security
+  fixes published since its base image was made.
+- A skill file saved with a byte-order mark is read; one whose header cannot be read is written to the log.
+- Notes taken from a conversation are written in the person's language.
+- An own endpoint at OpenAI's address is spoken to as OpenAI, whose newer models answer only there.
+
 ## 0.38.0 — 2026-12-12
 
 ### Added
@@ -13,8 +28,7 @@ start.
 - A failed step says why, in its tool's words, under the step on the desktop and the iPhone; Claude, Codex and the
   other agents all tell it.
 - Speech to text keeps a language of its own for recordings, for a person who speaks another language than the app
-  shows. OpenAI and Groq models are also shown a punctuated line in that language, which models follow when
-  punctuating.
+  shows. OpenAI's models are also shown a punctuated line in that language, which models follow when punctuating.
 - A server that needs a newer app says so: a bar over the desktop's composer with a press that looks for the update,
   and a line in the iPhone's chat.
 - A name, profile or picture changed on one device shows on the person's other devices without opening the profile

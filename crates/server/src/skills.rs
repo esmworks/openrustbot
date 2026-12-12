@@ -70,6 +70,8 @@ pub fn text(name: &str, description: &str, body: &str) -> String {
 
 /// The name, description and body of a `SKILL.md`, also one written by hand.
 pub fn parse(text: &str) -> Option<(String, String, String)> {
+    // An editor on Windows may start the file with a byte-order mark, which would hide the header.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let rest = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n"))?;
     let end = rest.find("\n---")?;
     let (header, after) = rest.split_at(end);
@@ -99,7 +101,11 @@ pub fn list(data_dir: &Path, bot: &str) -> anyhow::Result<Vec<protocol::Skill>> 
     for e in entries.flatten() {
         let folder = e.file_name().to_string_lossy().into_owned();
         let Ok(text) = std::fs::read_to_string(e.path().join("SKILL.md")) else { continue };
-        let (_, description, _) = parse(&text).unwrap_or_default();
+        let (_, description, _) = parse(&text).unwrap_or_else(|| {
+            // Still listed, as the bot's tools find it by its folder; its header is what cannot be read.
+            tracing::warn!("the skill {folder} of bot {bot} has no header that can be read");
+            Default::default()
+        });
         out.push(protocol::Skill { name: folder, description });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -149,6 +155,12 @@ pub fn remove(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skill_file_that_starts_with_a_byte_order_mark_is_read() {
+        let text = "\u{feff}---\r\nname: rapor\r\ndescription: Haftalık rapor\r\n---\r\nAdımlar";
+        assert_eq!(parse(text), Some(("rapor".into(), "Haftalık rapor".into(), "Adımlar".into())));
+    }
 
     #[test]
     fn skill_names_become_folder_names() {

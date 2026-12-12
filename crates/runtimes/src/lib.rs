@@ -76,12 +76,14 @@ pub struct Package {
 pub struct Limits {
     pub download: u64,
     pub unpacked: u64,
+    /// How long to wait before the first download tried again after the network failed it; the next waits twice.
+    pub pause: std::time::Duration,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         // The Claude package is about 90 MB packed and 430 MB unpacked, Codex's about 190 MB and 520 MB.
-        Limits { download: 400 << 20, unpacked: 1200 << 20 }
+        Limits { download: 400 << 20, unpacked: 1200 << 20, pause: std::time::Duration::from_secs(2) }
     }
 }
 
@@ -204,7 +206,20 @@ async fn install(client: &reqwest::Client, p: &Pinned, limits: Limits) -> anyhow
     let result = async {
         tracing::info!(cli = %p.name, version = %p.version, url = %p.artifact.url, "downloading");
         let archive = staging.join("archive.tar.gz");
-        download(client, &p.artifact, &archive, limits.download).await?;
+        let mut tries = 1;
+        loop {
+            match download(client, &p.artifact, &archive, limits.download).await {
+                Ok(()) => break,
+                // A network that dropped the download or a server that failed for a moment is asked again; a file
+                // that is not the pinned one would come back the same, so it is not.
+                Err(e) if tries < TRIES && passing(&e) => {
+                    tracing::warn!(cli = %p.name, "the download failed, trying again: {e:#}");
+                    tokio::time::sleep(limits.pause * tries).await;
+                    tries += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
         let (tree, artifact) = (staging.join("tree"), p.artifact.clone());
         tokio::task::spawn_blocking(move || unpack(&archive, &tree, &artifact, limits.unpacked)).await??;
         tokio::fs::rename(staging.join("tree"), &p.dir).await.with_context(|| format!("move the install to {}", p.dir.display()))?;
@@ -216,10 +231,32 @@ async fn install(client: &reqwest::Client, p: &Pinned, limits: Limits) -> anyhow
     result.with_context(|| format!("install {} {}", p.name, p.version))
 }
 
+/// How many times a download is tried.
+const TRIES: u32 = 3;
+
+/// Whether a download failed for a reason that may pass: the network, or the server answering 5xx or 429.
+fn passing(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.is::<reqwest::Error>()) || e.downcast_ref::<Answered>().is_some_and(|a| a.0 >= 500 || a.0 == 429)
+}
+
+/// A download's answer that was not a success, by its status.
+#[derive(Debug)]
+struct Answered(u16);
+
+impl std::fmt::Display for Answered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the download answered {}", self.0)
+    }
+}
+
+impl std::error::Error for Answered {}
+
 /// Writes the archive to `to`, checking its size as it comes and its digest at the end.
 async fn download(client: &reqwest::Client, artifact: &Artifact, to: &Path, limit: u64) -> anyhow::Result<()> {
     let mut response = client.get(&artifact.url).send().await?;
-    ensure!(response.status().is_success(), "the download answered {}", response.status());
+    if !response.status().is_success() {
+        return Err(Answered(response.status().as_u16()).into());
+    }
     if let Some(n) = response.content_length() {
         ensure!(n <= limit, "the download is larger than expected ({n} bytes)");
     }
