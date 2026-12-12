@@ -6,6 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.42.0 — 2026-12-12
+
+### Fixed
+
+- A question Codex or Claude Code asks through its own question tool, which no one sees on a server, is answered with
+  where to ask it so the person sees it: the bot's question card, or its answer.
+
 ## 0.41.0 — 2026-12-12
 
 ### Fixed
