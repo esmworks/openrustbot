@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# The iPhone app's way to a server through the leafbot.app relay: the relay's own client, built as a static library
+# The iPhone app's way to a server through the openrustbot.com relay: the relay's own client, built as a static library
 # the app links, so the phone proves the same things the desktop does with the same code.
 [lib]
 crate-type = ["staticlib", "rlib"]

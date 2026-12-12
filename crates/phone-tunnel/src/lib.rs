@@ -1,4 +1,4 @@
-//! The tunnel to a server of the person's leafbot.app account, for the iPhone app, behind a C interface.
+//! The tunnel to a server of the person's openrustbot.com account, for the iPhone app, behind a C interface.
 //!
 //! The app signs in to the account and lists its servers itself, over plain HTTPS. To open one it hands this library
 //! the account's sign-in, the server's id and the phone's Ed25519 key; the relay's client keeps a WebRTC connection
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn lb_key_thumbprint(key: *const u8) -> *mut c_char {
 }
 
 /// Starts keeping a tunnel to the account's server `server` and returns its handle, or 0 when it cannot start.
-/// `relay_url` and `account_url` may be null or empty for leafbot.app's own; `device` names the phone to the server.
+/// `relay_url` and `account_url` may be null or empty for openrustbot.com's own; `device` names the phone to the server.
 ///
 /// # Safety
 /// The strings are NUL-terminated UTF-8 or null; `key` points to the 32-byte Ed25519 seed.

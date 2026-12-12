@@ -9,7 +9,7 @@ impl Api {
     }
 
     /// Links the server to the account service `service` with `token` (the owner only). An install code with no
-    /// service goes to leafbot.app's.
+    /// service goes to openrustbot.com's.
     pub async fn link(&self, service: &str, token: &str) -> anyhow::Result<protocol::LinkStatus> {
         let body = protocol::LinkAccount { service: service.to_owned(), token: token.to_owned() };
         self.call(self.http.post(self.url("/api/link")).json(&body)).await

@@ -56,7 +56,7 @@ enum Command {
     /// Bring the owner's bots, groups, conversations and messages over from a backup of the earlier Leaf Bot app.
     /// Stop the server first. Running it again adds only what is new.
     ImportLeafbot(ImportArgs),
-    /// Link the running server to an account: to leafbot.app with an install code from its "Add a server" page, or to
+    /// Link the running server to an account: to openrustbot.com with an install code from its "Add a server" page, or to
     /// the server's own account service with the token from its server list. People the owner invites can then sign
     /// in to this server.
     Link {
@@ -65,14 +65,14 @@ enum Command {
         /// The running server, as this machine reaches it.
         #[arg(long, default_value = "http://127.0.0.1:7420")]
         server: String,
-        /// The account service. Left out with an install code, leafbot.app's (https://api.leafbot.app).
+        /// The account service. Left out with an install code, openrustbot.com's (https://api.openrustbot.com).
         #[arg(long, env = "OPENRUSTBOT_ACCOUNT_URL")]
         account: Option<String>,
         /// The install code or link token. Kept out of the command line when given as `OPENRUSTBOT_LINK_TOKEN`.
         #[arg(long, env = "OPENRUSTBOT_LINK_TOKEN", hide_env_values = true)]
         token: String,
     },
-    /// Link the running server to your leafbot.app account: it asks for your email and the code sent to it, and the
+    /// Link the running server to your openrustbot.com account: it asks for your email and the code sent to it, and the
     /// server then shows in the account's server list. In a container: `docker exec -it <container> openrustbot-server login`.
     Login {
         #[arg(long, env = "OPENRUSTBOT_DATA_DIR", default_value = "data")]
@@ -204,12 +204,12 @@ struct Args {
     /// service. Its host name is accepted like `--allow-host`.
     #[arg(long, env = "OPENRUSTBOT_PUBLIC_URL")]
     public_url: Option<String>,
-    /// The signalling relay devices reach this server through once it is linked to leafbot.app, like
-    /// `wss://signal.example.com/v1/signal`. Without it, leafbot.app's own.
+    /// The signalling relay devices reach this server through once it is linked to openrustbot.com, like
+    /// `wss://signal.example.com/v1/signal`. Without it, openrustbot.com's own.
     #[arg(long, env = "OPENRUSTBOT_RELAY_URL")]
     relay_url: Option<String>,
     /// Stop once the data is open, with exit code 3, when nothing here runs on its own (no routine that is on, no
-    /// follow-up, no chat app or leafbot.app link). The desktop app starts its server this way while its window
+    /// follow-up, no chat app or openrustbot.com link). The desktop app starts its server this way while its window
     /// shows another server.
     #[arg(long = "only-with-work")]
     only_with_work: bool,

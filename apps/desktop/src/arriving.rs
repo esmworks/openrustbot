@@ -3,7 +3,7 @@
 //! server it opens on has said who the person is and what their bots are, and has sent all it has saved (the
 //! chats' messages and cards come over the live feed, a little at a time), so the window shows everything at once
 //! rather than fill in piece by piece, and never shows one server's bots and then another's: a server through
-//! leafbot.app is opened only once its tunnel is up, and the window waits on this computer's server meanwhile.
+//! openrustbot.com is opened only once its tunnel is up, and the window waits on this computer's server meanwhile.
 //!
 //! The figures are any, picked at random, so nothing has to be read before they set off. The one going furthest
 //! sets off first so none runs through another; once there they breathe. A server that does not answer is not

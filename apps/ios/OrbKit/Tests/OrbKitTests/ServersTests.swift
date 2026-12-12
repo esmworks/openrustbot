@@ -33,7 +33,7 @@ struct ServersTests {
         #expect(a.place == "127.0.0.1:7498")
         #expect(b.place == "127.0.0.1:7499")
         #expect(SavedServer.direct(Credentials(url: "https://home.example/", token: "c")).place == "home.example")
-        #expect(SavedServer(name: "Home", relayed: "s1").place == "leafbot.app")
+        #expect(SavedServer(name: "Home", relayed: "s1").place == "openrustbot.com")
     }
 
     @Test func connectCodesAreReadAsTheAccountShowsThem() {

@@ -10607,7 +10607,7 @@
         "createdAt",
         "expiresAt"
       ],
-      "description": "An invite the leafbot.app account keeps for the server (`GET /api/account/invites`), as its host routes give it."
+      "description": "An invite the openrustbot.com account keeps for the server (`GET /api/account/invites`), as its host routes give it."
     },
     "HostInviteMade": {
       "type": "object",
@@ -10787,12 +10787,12 @@
       "properties": {
         "service": {
           "type": "string",
-          "description": "The account service, like `https://account.example.com`. Empty with an install code: leafbot.app's.",
+          "description": "The account service, like `https://account.example.com`. Empty with an install code: openrustbot.com's.",
           "default": ""
         },
         "token": {
           "type": "string",
-          "description": "A link token from the server's own account service, or an install code from leafbot.app."
+          "description": "A link token from the server's own account service, or an install code from openrustbot.com."
         }
       },
       "required": [

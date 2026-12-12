@@ -172,7 +172,7 @@ impl std::fmt::Display for NothingToRun {
 impl std::error::Error for NothingToRun {}
 
 /// Joins the server running on `data_dir`, or starts `server_bin` there only to keep work that runs on its own
-/// going (a routine, a follow-up, a chat app or leafbot.app link); `None` when it had none and stopped again.
+/// going (a routine, a follow-up, a chat app or openrustbot.com link); `None` when it had none and stopped again.
 pub async fn join_or_start_with_work(data_dir: &Path, server_bin: &Path) -> anyhow::Result<Option<Local>> {
     match join_or_start(data_dir, server_bin, &[protocol::ONLY_WITH_WORK_ARG]).await {
         Ok(local) => Ok(Some(local)),

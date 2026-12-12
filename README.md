@@ -5,7 +5,7 @@
 On Ubuntu (22.04 or later) or Debian (12 or later), with at least 1 GB of memory:
 
 ```sh
-curl -fsSL https://leafbot.app/install.sh | sudo bash
+curl -fsSL https://openrustbot.com/install.sh | sudo bash
 ```
 
 `docker/install.sh` installs Docker, pulls the server image (`ghcr.io/esmworks/openrustbot-server`), and puts Caddy
@@ -22,11 +22,11 @@ memory left after a gigabyte, a gigabyte for each desktop. `--computer` and `--n
 choice is kept for updates. Where something is missing it installs the server without them, says what to change, and
 bots browse with the server's own Chromium.
 
-The "Add a server" page of a leafbot.app account gives the same command with an install code in a line before the
+The "Add a server" page of an openrustbot.com account gives the same command with an install code in a line before the
 script, and the server joins that account at the end of the install:
 
 ```sh
-{ echo OPENRUSTBOT_INSTALL_CODE=ABCDE-FGHJK-LMNPQ-RSTUV; curl -fsSL https://leafbot.app/install.sh; } | sudo bash -s
+{ echo OPENRUSTBOT_INSTALL_CODE=ABCDE-FGHJK-LMNPQ-RSTUV; curl -fsSL https://openrustbot.com/install.sh; } | sudo bash -s
 ```
 
 The code is not an argument or a sudo variable, because sudo's log and `ps` show both. It lasts 15 minutes; one that
@@ -39,8 +39,8 @@ sudo openrustbot status        # the containers and whether the server answers
 sudo openrustbot logs          # logs (openrustbot, caddy)
 sudo openrustbot update        # the newest script and server; settings and data stay
 sudo openrustbot access-key    # the key the desktop app asks for
-sudo openrustbot login         # link to your leafbot.app account with your email and the code sent to it
-sudo openrustbot link          # link to a leafbot.app account with an install code
+sudo openrustbot login         # link to your openrustbot.com account with your email and the code sent to it
+sudo openrustbot link          # link to an openrustbot.com account with an install code
 sudo openrustbot claude-login  # Claude Code's login; type /login in it
 sudo openrustbot compose ...   # docker compose with this installation's files
 ```
@@ -101,10 +101,10 @@ The image carries Chromium for the bots' own browser, which runs without its own
    server.
 4. Deploy. The image is built on the server, so the first deploy takes a while; then the server downloads the agent
    CLIs, which needs the internet.
-5. Put the server on your leafbot.app account: in the service's container terminal, `openrustbot-server login` asks for
+5. Optionally, put the server on your openrustbot.com account: in the service's container terminal, `openrustbot-server login` asks for
    your email and the code sent to it. The account's server list then shows it, and the desktop app opens it from
    there. Alternatively, `cat /data/access-key` gives the key to add it in the desktop app by its address (Settings ›
-   Bağlantı); signed in to leafbot.app there, the app's Link to account button puts it on the account too. Then sign
+   Bağlantı); signed in to openrustbot.com there, the app's Link to account button puts it on the account too. Then sign
    the CLIs in from the app's Settings › Subscriptions.
 
 Everything the server keeps is in the `openrustbot-data` volume; back it up with Dokploy's volume backups or with
@@ -281,26 +281,26 @@ carries an address the phone can reach.
 The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodeproj`. It scans the QR code, or takes
 the same `openrustbot://pair?...` link opened or pasted, and keeps its session in the Keychain. Typing the address and the access key is the fallback.
 
-To let other people in, link the server to an OpenRustBot account on leafbot.app. On the machine it runs on (in a
+To let other people in, link the server to an OpenRustBot account on openrustbot.com. On the machine it runs on (in a
 container, `docker exec -it <container> openrustbot-server login`):
 
 ```sh
 openrustbot-server login
 ```
 
-It asks for the owner's email and the code leafbot.app sends to it, signs in once to make an install code for the
-server, links the server with it and signs out again. A desktop app signed in to leafbot.app does the same for a
+It asks for the owner's email and the code openrustbot.com sends to it, signs in once to make an install code for the
+server, links the server with it and signs out again. A desktop app signed in to openrustbot.com does the same for a
 server it has open by its address (Link to account on Settings › Bağlantı), and for its own server without being
 asked. An install code from the site's "Add a server" page works too: `openrustbot-server link` redeems it, read from
 `OPENRUSTBOT_LINK_TOKEN` so it stays out of the command line.
 
-The server gives itself an id, makes an Ed25519 key and signs the code with it; leafbot.app keeps the key and gives
+The server gives itself an id, makes an Ed25519 key and signs the code with it; openrustbot.com keeps the key and gives
 the server a token for its own calls. The id outlives an unlink, so a server linked again by the same owner comes
-back as the same server. People then come with short tickets leafbot.app signs for this server (checked against
-`https://api.leafbot.app/.well-known/jwks.json`, for the key the server holds now), and the person a ticket names is
+back as the same server. People then come with short tickets openrustbot.com signs for this server (checked against
+`https://api.openrustbot.com/.well-known/jwks.json`, for the key the server holds now), and the person a ticket names is
 made on first sight. The owner and the admins invite people by address and change or end their access through the
-server (`/api/account/invites`, `/api/account/members/{person}`), which passes it on to leafbot.app; only the owner
-brings in an admin. leafbot.app tells a server of access changes only by raising an access counter, which the server
+server (`/api/account/invites`, `/api/account/members/{person}`), which passes it on to openrustbot.com; only the owner
+brings in an admin. openrustbot.com tells a server of access changes only by raising an access counter, which the server
 reads once a minute: every session made from a ticket signed before the counter rose ends, and a session from a
 ticket lasts at most ten minutes, so a signed-out device loses the server within that. How the apps reach a server
 linked this way is not settled yet; for now they reach it at its own address.
@@ -353,7 +353,7 @@ OpenRustBot replaces the earlier Leaf Bot app (its Node server and Electron apps
 changes for someone coming from it:
 
 - The apps: a Mac app and an iPhone app. There is no Windows or Linux desktop app, no Android app, no Chrome
-  extension, and no web app; www.leafbot.app/bots and the earlier phone app cannot open this server. The iPhone app
+  extension, and no web app; www.openrustbot.com/bots and the earlier phone app cannot open this server. The iPhone app
   is a new app, not an update of the earlier one, so it is installed and paired again.
 - A server of your own: `docker/install.sh` installs into `/opt/openrustbot`, on loopback port 7420, and its `openrustbot`
   command takes the place of the earlier one at `/usr/local/bin/leafbot`. It does not read the earlier installation

@@ -185,7 +185,7 @@ mod tests {
             "https://google.com.tr/search",
             "https://mail.google.com",
             "https://example.com",
-            "https://leafbot.app",
+            "https://openrustbot.com",
             "ftp://faceb00k.com",
             "https://finance.example.com",
             "https://usbank.com",

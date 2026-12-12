@@ -1,4 +1,4 @@
-//! The server's end of the leafbot.app relay. A server linked to leafbot.app keeps a socket to the relay, so a device
+//! The server's end of the openrustbot.com relay. A server linked to openrustbot.com keeps a socket to the relay, so a device
 //! of one of its people reaches it with no address or open port of its own: the device's connection comes as a WebRTC
 //! connection, its proofs are checked here against the account's tickets, and each stream it opens goes to this
 //! server's own API.
@@ -45,7 +45,7 @@ impl Gate for Door {
         match hosted::host_ticket(&self.app).await? {
             Some(t) if !t.is_empty() => Ok(t),
             Some(_) => anyhow::bail!("the account service gave no ticket"),
-            None => anyhow::bail!("the server is not linked to leafbot.app"),
+            None => anyhow::bail!("the server is not linked to openrustbot.com"),
         }
     }
 
@@ -114,7 +114,7 @@ async fn wanted(app: &App) -> Option<(String, String)> {
     Some((url, format!("{}:{key}", link.server)))
 }
 
-/// Keeps the server at the relay while it is linked to leafbot.app, and away once the link goes or changes.
+/// Keeps the server at the relay while it is linked to openrustbot.com, and away once the link goes or changes.
 pub fn spawn(app: Arc<App>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut stopping = app.stopping.subscribe();

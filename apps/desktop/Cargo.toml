@@ -17,7 +17,7 @@ path = "src/main.rs"
 client = { path = "../../crates/client" }
 # The bots' browsers reaching the web through this computer, and only the public web from here.
 egress = { path = "../../crates/egress" }
-# Servers with no address of their own, reached through the leafbot.app relay, and the account that lets this
+# Servers with no address of their own, reached through the openrustbot.com relay, and the account that lets this
 # computer in.
 relay = { path = "../../crates/relay" }
 protocol = { path = "../../crates/protocol" }

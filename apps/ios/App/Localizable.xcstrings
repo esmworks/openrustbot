@@ -4514,91 +4514,91 @@
         }
       }
     },
-    "A code from leafbot.app, like ABCDE-FGHJK, signs this phone in without a browser." : {
+    "A code from openrustbot.com, like ABCDE-FGHJK, signs this phone in without a browser." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "رمز من leafbot.app، مثل ABCDE-FGHJK، يسجّل دخول هذا الهاتف دون متصفح."
+            "value" : "رمز من openrustbot.com، مثل ABCDE-FGHJK، يسجّل دخول هذا الهاتف دون متصفح."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Code von leafbot.app, z. B. ABCDE-FGHJK, meldet dieses Telefon ohne Browser an."
+            "value" : "Ein Code von openrustbot.com, z. B. ABCDE-FGHJK, meldet dieses Telefon ohne Browser an."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un código de leafbot.app, como ABCDE-FGHJK, inicia sesión en este teléfono sin navegador."
+            "value" : "Un código de openrustbot.com, como ABCDE-FGHJK, inicia sesión en este teléfono sin navegador."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un code de leafbot.app, comme ABCDE-FGHJK, connecte ce téléphone sans navigateur."
+            "value" : "Un code de openrustbot.com, comme ABCDE-FGHJK, connecte ce téléphone sans navigateur."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app से मिला कोड, जैसे ABCDE-FGHJK, इस फ़ोन को ब्राउज़र के बिना साइन इन कर देता है।"
+            "value" : "openrustbot.com से मिला कोड, जैसे ABCDE-FGHJK, इस फ़ोन को ब्राउज़र के बिना साइन इन कर देता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kode dari leafbot.app, seperti ABCDE-FGHJK, memasukkan ponsel ini tanpa browser."
+            "value" : "Kode dari openrustbot.com, seperti ABCDE-FGHJK, memasukkan ponsel ini tanpa browser."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un codice di leafbot.app, come ABCDE-FGHJK, fa accedere questo telefono senza browser."
+            "value" : "Un codice di openrustbot.com, come ABCDE-FGHJK, fa accedere questo telefono senza browser."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kod z leafbot.app, na przykład ABCDE-FGHJK, loguje ten telefon bez przeglądarki."
+            "value" : "Kod z openrustbot.com, na przykład ABCDE-FGHJK, loguje ten telefon bez przeglądarki."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um código do leafbot.app, como ABCDE-FGHJK, conecta este telefone sem navegador."
+            "value" : "Um código do openrustbot.com, como ABCDE-FGHJK, conecta este telefone sem navegador."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код с leafbot.app, например ABCDE-FGHJK, входит на этом телефоне без браузера."
+            "value" : "Код с openrustbot.com, например ABCDE-FGHJK, входит на этом телефоне без браузера."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app'ten alınan ABCDE-FGHJK gibi bir kod, bu telefonda tarayıcı olmadan giriş yapar."
+            "value" : "openrustbot.com'dan alınan ABCDE-FGHJK gibi bir kod, bu telefonda tarayıcı olmadan giriş yapar."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Код із leafbot.app, наприклад ABCDE-FGHJK, виконує вхід на цьому телефоні без браузера."
+            "value" : "Код із openrustbot.com, наприклад ABCDE-FGHJK, виконує вхід на цьому телефоні без браузера."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Một mã từ leafbot.app, như ABCDE-FGHJK, đăng nhập điện thoại này mà không cần trình duyệt."
+            "value" : "Một mã từ openrustbot.com, như ABCDE-FGHJK, đăng nhập điện thoại này mà không cần trình duyệt."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "来自 leafbot.app 的代码（如 ABCDE-FGHJK）可在不使用浏览器的情况下让此手机登录。"
+            "value" : "来自 openrustbot.com 的代码（如 ABCDE-FGHJK）可在不使用浏览器的情况下让此手机登录。"
           }
         }
       }
@@ -6383,91 +6383,91 @@
         }
       }
     },
-    "Add a server to your account on leafbot.app, then pull to refresh." : {
+    "Add a server to your account on openrustbot.com, then pull to refresh." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أضف خادمًا إلى حسابك على leafbot.app، ثم اسحب للتحديث."
+            "value" : "أضف خادمًا إلى حسابك على openrustbot.com، ثم اسحب للتحديث."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Füge deinem Konto auf leafbot.app einen Server hinzu und ziehe dann zum Aktualisieren nach unten."
+            "value" : "Füge deinem Konto auf openrustbot.com einen Server hinzu und ziehe dann zum Aktualisieren nach unten."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añade un servidor a tu cuenta en leafbot.app y luego desliza hacia abajo para actualizar."
+            "value" : "Añade un servidor a tu cuenta en openrustbot.com y luego desliza hacia abajo para actualizar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoutez un serveur à votre compte sur leafbot.app, puis tirez pour actualiser."
+            "value" : "Ajoutez un serveur à votre compte sur openrustbot.com, puis tirez pour actualiser."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपने leafbot.app खाते में एक सर्वर जोड़ें, फिर रीफ़्रेश करने के लिए नीचे खींचें।"
+            "value" : "अपने openrustbot.com खाते में एक सर्वर जोड़ें, फिर रीफ़्रेश करने के लिए नीचे खींचें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tambahkan server ke akun Anda di leafbot.app, lalu tarik ke bawah untuk menyegarkan."
+            "value" : "Tambahkan server ke akun Anda di openrustbot.com, lalu tarik ke bawah untuk menyegarkan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aggiungi un server al tuo account su leafbot.app, poi trascina per aggiornare."
+            "value" : "Aggiungi un server al tuo account su openrustbot.com, poi trascina per aggiornare."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dodaj serwer do swojego konta na leafbot.app, a potem pociągnij w dół, aby odświeżyć."
+            "value" : "Dodaj serwer do swojego konta na openrustbot.com, a potem pociągnij w dół, aby odświeżyć."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adicione um servidor à sua conta no leafbot.app e depois puxe para atualizar."
+            "value" : "Adicione um servidor à sua conta no openrustbot.com e depois puxe para atualizar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте сервер в свой аккаунт на leafbot.app, затем потяните вниз, чтобы обновить."
+            "value" : "Добавьте сервер в свой аккаунт на openrustbot.com, затем потяните вниз, чтобы обновить."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app hesabına bir sunucu ekle, sonra yenilemek için aşağı çek."
+            "value" : "openrustbot.com hesabına bir sunucu ekle, sonra yenilemek için aşağı çek."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Додайте сервер до свого облікового запису на leafbot.app, потім потягніть вниз, щоб оновити."
+            "value" : "Додайте сервер до свого облікового запису на openrustbot.com, потім потягніть вниз, щоб оновити."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hãy thêm một máy chủ vào tài khoản của bạn trên leafbot.app, rồi kéo xuống để làm mới."
+            "value" : "Hãy thêm một máy chủ vào tài khoản của bạn trên openrustbot.com, rồi kéo xuống để làm mới."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先在 leafbot.app 的账号中添加一台服务器，然后下拉刷新。"
+            "value" : "先在 openrustbot.com 的账号中添加一台服务器，然后下拉刷新。"
           }
         }
       }
@@ -11367,91 +11367,91 @@
         }
       }
     },
-    "Could not sign in to leafbot.app: %@" : {
+    "Could not sign in to openrustbot.com: %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر تسجيل الدخول إلى leafbot.app: %@"
+            "value" : "تعذّر تسجيل الدخول إلى openrustbot.com: %@"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Anmeldung bei leafbot.app ist fehlgeschlagen: %@"
+            "value" : "Die Anmeldung bei openrustbot.com ist fehlgeschlagen: %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo iniciar sesión en leafbot.app: %@"
+            "value" : "No se pudo iniciar sesión en openrustbot.com: %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossible de se connecter à leafbot.app : %@"
+            "value" : "Impossible de se connecter à openrustbot.com : %@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app में साइन इन नहीं हो सका: %@"
+            "value" : "openrustbot.com में साइन इन नहीं हो सका: %@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidak dapat masuk ke leafbot.app: %@"
+            "value" : "Tidak dapat masuk ke openrustbot.com: %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile accedere a leafbot.app: %@"
+            "value" : "Impossibile accedere an openrustbot.com: %@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się zalogować do leafbot.app: %@"
+            "value" : "Nie udało się zalogować do openrustbot.com: %@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível entrar no leafbot.app: %@"
+            "value" : "Não foi possível entrar no openrustbot.com: %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось войти в leafbot.app: %@"
+            "value" : "Не удалось войти в openrustbot.com: %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app'e giriş yapılamadı: %@"
+            "value" : "openrustbot.com'a giriş yapılamadı: %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося увійти в leafbot.app: %@"
+            "value" : "Не вдалося увійти в openrustbot.com: %@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không thể đăng nhập leafbot.app: %@"
+            "value" : "Không thể đăng nhập openrustbot.com: %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法登录 leafbot.app：%@"
+            "value" : "无法登录 openrustbot.com：%@"
           }
         }
       }
@@ -25014,91 +25014,91 @@
         }
       }
     },
-    "Reach your servers from anywhere: a server added to your leafbot.app account opens here without an address of its own." : {
+    "Reach your servers from anywhere: a server added to your openrustbot.com account opens here without an address of its own." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "صِل إلى خوادمك من أي مكان: يُفتح هنا أي خادم تضيفه إلى حسابك على leafbot.app دون حاجة إلى عنوان خاص به."
+            "value" : "صِل إلى خوادمك من أي مكان: يُفتح هنا أي خادم تضيفه إلى حسابك على openrustbot.com دون حاجة إلى عنوان خاص به."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erreiche deine Server von überall: Ein Server, der deinem Konto auf leafbot.app hinzugefügt wurde, öffnet sich hier ohne eigene Adresse."
+            "value" : "Erreiche deine Server von überall: Ein Server, der deinem Konto auf openrustbot.com hinzugefügt wurde, öffnet sich hier ohne eigene Adresse."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accede a tus servidores desde cualquier lugar: un servidor añadido a tu cuenta de leafbot.app se abre aquí sin necesitar una dirección propia."
+            "value" : "Accede a tus servidores desde cualquier lugar: un servidor añadido a tu cuenta de openrustbot.com se abre aquí sin necesitar una dirección propia."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accédez à vos serveurs de n’importe où : un serveur ajouté à votre compte leafbot.app s’ouvre ici sans adresse propre."
+            "value" : "Accédez à vos serveurs de n’importe où : un serveur ajouté à votre compte openrustbot.com s’ouvre ici sans adresse propre."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपने सर्वर तक कहीं से भी पहुँचें: आपके leafbot.app खाते में जोड़ा गया सर्वर बिना अपने पते के यहाँ खुल जाता है।"
+            "value" : "अपने सर्वर तक कहीं से भी पहुँचें: आपके openrustbot.com खाते में जोड़ा गया सर्वर बिना अपने पते के यहाँ खुल जाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jangkau server Anda dari mana saja: server yang ditambahkan ke akun leafbot.app Anda terbuka di sini tanpa alamat sendiri."
+            "value" : "Jangkau server Anda dari mana saja: server yang ditambahkan ke akun openrustbot.com Anda terbuka di sini tanpa alamat sendiri."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raggiungi i tuoi server da ovunque: un server aggiunto al tuo account leafbot.app si apre qui senza un indirizzo proprio."
+            "value" : "Raggiungi i tuoi server da ovunque: un server aggiunto al tuo account openrustbot.com si apre qui senza un indirizzo proprio."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Łącz się ze swoimi serwerami z dowolnego miejsca: serwer dodany do Twojego konta leafbot.app otwiera się tutaj bez własnego adresu."
+            "value" : "Łącz się ze swoimi serwerami z dowolnego miejsca: serwer dodany do Twojego konta openrustbot.com otwiera się tutaj bez własnego adresu."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acesse seus servidores de qualquer lugar: um servidor adicionado à sua conta do leafbot.app abre aqui sem precisar de endereço próprio."
+            "value" : "Acesse seus servidores de qualquer lugar: um servidor adicionado à sua conta do openrustbot.com abre aqui sem precisar de endereço próprio."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подключайтесь к своим серверам откуда угодно: сервер, добавленный в ваш аккаунт leafbot.app, открывается здесь без собственного адреса."
+            "value" : "Подключайтесь к своим серверам откуда угодно: сервер, добавленный в ваш аккаунт openrustbot.com, открывается здесь без собственного адреса."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucularına her yerden ulaş: leafbot.app hesabına eklenen bir sunucu, kendi adresi olmadan burada açılır."
+            "value" : "Sunucularına her yerden ulaş: openrustbot.com hesabına eklenen bir sunucu, kendi adresi olmadan burada açılır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Підключайтеся до своїх серверів звідусіль: сервер, доданий до вашого облікового запису leafbot.app, відкривається тут без власної адреси."
+            "value" : "Підключайтеся до своїх серверів звідусіль: сервер, доданий до вашого облікового запису openrustbot.com, відкривається тут без власної адреси."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Truy cập máy chủ của bạn từ bất cứ đâu: máy chủ được thêm vào tài khoản leafbot.app của bạn sẽ mở tại đây mà không cần địa chỉ riêng."
+            "value" : "Truy cập máy chủ của bạn từ bất cứ đâu: máy chủ được thêm vào tài khoản openrustbot.com của bạn sẽ mở tại đây mà không cần địa chỉ riêng."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "随时随地访问你的服务器：添加到 leafbot.app 账号的服务器无需单独的地址即可在此打开。"
+            "value" : "随时随地访问你的服务器：添加到 openrustbot.com 账号的服务器无需单独的地址即可在此打开。"
           }
         }
       }
@@ -29286,180 +29286,180 @@
         }
       }
     },
-    "Sign in on leafbot.app" : {
+    "Sign in on openrustbot.com" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تسجيل الدخول إلى leafbot.app"
+            "value" : "تسجيل الدخول إلى openrustbot.com"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei leafbot.app anmelden"
+            "value" : "Bei openrustbot.com anmelden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iniciar sesión en leafbot.app"
+            "value" : "Iniciar sesión en openrustbot.com"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se connecter à leafbot.app"
+            "value" : "Se connecter à openrustbot.com"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app पर साइन इन करें"
+            "value" : "openrustbot.com पर साइन इन करें"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Masuk di leafbot.app"
+            "value" : "Masuk di openrustbot.com"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedi a leafbot.app"
+            "value" : "Accedi an openrustbot.com"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zaloguj się na leafbot.app"
+            "value" : "Zaloguj się na openrustbot.com"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entrar no leafbot.app"
+            "value" : "Entrar no openrustbot.com"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войти на leafbot.app"
+            "value" : "Войти на openrustbot.com"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app'te giriş yap"
+            "value" : "openrustbot.com'da giriş yap"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Увійти на leafbot.app"
+            "value" : "Увійти на openrustbot.com"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đăng nhập leafbot.app"
+            "value" : "Đăng nhập openrustbot.com"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录 leafbot.app"
+            "value" : "登录 openrustbot.com"
           }
         }
       }
     },
-    "Sign out of leafbot.app" : {
+    "Sign out of openrustbot.com" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تسجيل الخروج من leafbot.app"
+            "value" : "تسجيل الخروج من openrustbot.com"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Von leafbot.app abmelden"
+            "value" : "Von openrustbot.com abmelden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerrar sesión en leafbot.app"
+            "value" : "Cerrar sesión en openrustbot.com"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se déconnecter de leafbot.app"
+            "value" : "Se déconnecter de openrustbot.com"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app से साइन आउट करें"
+            "value" : "openrustbot.com से साइन आउट करें"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keluar dari leafbot.app"
+            "value" : "Keluar dari openrustbot.com"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esci da leafbot.app"
+            "value" : "Esci da openrustbot.com"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wyloguj się z leafbot.app"
+            "value" : "Wyloguj się z openrustbot.com"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sair do leafbot.app"
+            "value" : "Sair do openrustbot.com"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выйти из leafbot.app"
+            "value" : "Выйти из openrustbot.com"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app oturumunu kapat"
+            "value" : "openrustbot.com oturumunu kapat"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вийти з leafbot.app"
+            "value" : "Вийти з openrustbot.com"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Đăng xuất khỏi leafbot.app"
+            "value" : "Đăng xuất khỏi openrustbot.com"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "退出 leafbot.app"
+            "value" : "退出 openrustbot.com"
           }
         }
       }
@@ -32329,269 +32329,269 @@
         }
       }
     },
-    "The connection through leafbot.app could not start." : {
+    "The connection through openrustbot.com could not start." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر بدء الاتصال عبر leafbot.app."
+            "value" : "تعذّر بدء الاتصال عبر openrustbot.com."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Verbindung über leafbot.app konnte nicht gestartet werden."
+            "value" : "Die Verbindung über openrustbot.com konnte nicht gestartet werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo iniciar la conexión a través de leafbot.app."
+            "value" : "No se pudo iniciar la conexión a través de openrustbot.com."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connexion via leafbot.app n’a pas pu démarrer."
+            "value" : "La connexion via openrustbot.com n’a pas pu démarrer."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app के ज़रिए कनेक्शन शुरू नहीं हो सका।"
+            "value" : "openrustbot.com के ज़रिए कनेक्शन शुरू नहीं हो सका।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Koneksi melalui leafbot.app tidak dapat dimulai."
+            "value" : "Koneksi melalui openrustbot.com tidak dapat dimulai."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non è stato possibile avviare la connessione tramite leafbot.app."
+            "value" : "Non è stato possibile avviare la connessione tramite openrustbot.com."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się nawiązać połączenia przez leafbot.app."
+            "value" : "Nie udało się nawiązać połączenia przez openrustbot.com."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível iniciar a conexão pelo leafbot.app."
+            "value" : "Não foi possível iniciar a conexão pelo openrustbot.com."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось запустить соединение через leafbot.app."
+            "value" : "Не удалось запустить соединение через openrustbot.com."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app üzerinden bağlantı başlatılamadı."
+            "value" : "openrustbot.com üzerinden bağlantı başlatılamadı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося запустити з’єднання через leafbot.app."
+            "value" : "Не вдалося запустити з’єднання через openrustbot.com."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không thể bắt đầu kết nối qua leafbot.app."
+            "value" : "Không thể bắt đầu kết nối qua openrustbot.com."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法通过 leafbot.app 建立连接。"
+            "value" : "无法通过 openrustbot.com 建立连接。"
           }
         }
       }
     },
-    "The connection through leafbot.app ended." : {
+    "The connection through openrustbot.com ended." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "انتهى الاتصال عبر leafbot.app."
+            "value" : "انتهى الاتصال عبر openrustbot.com."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Verbindung über leafbot.app wurde beendet."
+            "value" : "Die Verbindung über openrustbot.com wurde beendet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La conexión a través de leafbot.app terminó."
+            "value" : "La conexión a través de openrustbot.com terminó."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connexion via leafbot.app s’est terminée."
+            "value" : "La connexion via openrustbot.com s’est terminée."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app के ज़रिए कनेक्शन समाप्त हो गया।"
+            "value" : "openrustbot.com के ज़रिए कनेक्शन समाप्त हो गया।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Koneksi melalui leafbot.app berakhir."
+            "value" : "Koneksi melalui openrustbot.com berakhir."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connessione tramite leafbot.app è terminata."
+            "value" : "La connessione tramite openrustbot.com è terminata."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Połączenie przez leafbot.app zostało zakończone."
+            "value" : "Połączenie przez openrustbot.com zostało zakończone."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A conexão pelo leafbot.app terminou."
+            "value" : "A conexão pelo openrustbot.com terminou."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Соединение через leafbot.app завершено."
+            "value" : "Соединение через openrustbot.com завершено."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app üzerinden bağlantı sona erdi."
+            "value" : "openrustbot.com üzerinden bağlantı sona erdi."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "З’єднання через leafbot.app завершено."
+            "value" : "З’єднання через openrustbot.com завершено."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kết nối qua leafbot.app đã kết thúc."
+            "value" : "Kết nối qua openrustbot.com đã kết thúc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通过 leafbot.app 的连接已结束。"
+            "value" : "通过 openrustbot.com 的连接已结束。"
           }
         }
       }
     },
-    "The connection through leafbot.app failed." : {
+    "The connection through openrustbot.com failed." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "فشل الاتصال عبر leafbot.app."
+            "value" : "فشل الاتصال عبر openrustbot.com."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Verbindung über leafbot.app ist fehlgeschlagen."
+            "value" : "Die Verbindung über openrustbot.com ist fehlgeschlagen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Falló la conexión a través de leafbot.app."
+            "value" : "Falló la conexión a través de openrustbot.com."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connexion via leafbot.app a échoué."
+            "value" : "La connexion via openrustbot.com a échoué."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app के ज़रिए कनेक्शन विफल रहा।"
+            "value" : "openrustbot.com के ज़रिए कनेक्शन विफल रहा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Koneksi melalui leafbot.app gagal."
+            "value" : "Koneksi melalui openrustbot.com gagal."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La connessione tramite leafbot.app non è riuscita."
+            "value" : "La connessione tramite openrustbot.com non è riuscita."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Połączenie przez leafbot.app nie powiodło się."
+            "value" : "Połączenie przez openrustbot.com nie powiodło się."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A conexão pelo leafbot.app falhou."
+            "value" : "A conexão pelo openrustbot.com falhou."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Соединение через leafbot.app не удалось."
+            "value" : "Соединение через openrustbot.com не удалось."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app üzerinden bağlantı başarısız oldu."
+            "value" : "openrustbot.com üzerinden bağlantı başarısız oldu."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "З’єднання через leafbot.app не вдалося."
+            "value" : "З’єднання через openrustbot.com не вдалося."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kết nối qua leafbot.app thất bại."
+            "value" : "Kết nối qua openrustbot.com thất bại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通过 leafbot.app 的连接失败。"
+            "value" : "通过 openrustbot.com 的连接失败。"
           }
         }
       }
@@ -33753,91 +33753,91 @@
         }
       }
     },
-    "The server did not answer through leafbot.app in time." : {
+    "The server did not answer through openrustbot.com in time." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لم يردّ الخادم عبر leafbot.app في الوقت المناسب."
+            "value" : "لم يردّ الخادم عبر openrustbot.com في الوقت المناسب."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server hat nicht rechtzeitig über leafbot.app geantwortet."
+            "value" : "Der Server hat nicht rechtzeitig über openrustbot.com geantwortet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor no respondió a tiempo a través de leafbot.app."
+            "value" : "El servidor no respondió a tiempo a través de openrustbot.com."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur n’a pas répondu à temps via leafbot.app."
+            "value" : "Le serveur n’a pas répondu à temps via openrustbot.com."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सर्वर ने leafbot.app के ज़रिए समय पर जवाब नहीं दिया।"
+            "value" : "सर्वर ने openrustbot.com के ज़रिए समय पर जवाब नहीं दिया।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server tidak menjawab melalui leafbot.app tepat waktu."
+            "value" : "Server tidak menjawab melalui openrustbot.com tepat waktu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server non ha risposto in tempo tramite leafbot.app."
+            "value" : "Il server non ha risposto in tempo tramite openrustbot.com."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serwer nie odpowiedział przez leafbot.app na czas."
+            "value" : "Serwer nie odpowiedział przez openrustbot.com na czas."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor não respondeu a tempo pelo leafbot.app."
+            "value" : "O servidor não respondeu a tempo pelo openrustbot.com."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер не ответил через leafbot.app вовремя."
+            "value" : "Сервер не ответил через openrustbot.com вовремя."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu leafbot.app üzerinden zamanında yanıt vermedi."
+            "value" : "Sunucu openrustbot.com üzerinden zamanında yanıt vermedi."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер не відповів через leafbot.app вчасно."
+            "value" : "Сервер не відповів через openrustbot.com вчасно."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Máy chủ không phản hồi qua leafbot.app kịp thời."
+            "value" : "Máy chủ không phản hồi qua openrustbot.com kịp thời."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器未能及时通过 leafbot.app 响应。"
+            "value" : "服务器未能及时通过 openrustbot.com 响应。"
           }
         }
       }
@@ -34020,180 +34020,180 @@
         }
       }
     },
-    "The server is not connected to leafbot.app; is it running?" : {
+    "The server is not connected to openrustbot.com; is it running?" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "الخادم غير متصل بـ leafbot.app؛ هل هو قيد التشغيل؟"
+            "value" : "الخادم غير متصل بـ openrustbot.com؛ هل هو قيد التشغيل؟"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server ist nicht mit leafbot.app verbunden; läuft er?"
+            "value" : "Der Server ist nicht mit openrustbot.com verbunden; läuft er?"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor no está conectado a leafbot.app; ¿está en marcha?"
+            "value" : "El servidor no está conectado an openrustbot.com; ¿está en marcha?"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur n’est pas connecté à leafbot.app ; est-il en marche ?"
+            "value" : "Le serveur n’est pas connecté à openrustbot.com ; est-il en marche ?"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सर्वर leafbot.app से जुड़ा नहीं है; क्या वह चल रहा है?"
+            "value" : "सर्वर openrustbot.com से जुड़ा नहीं है; क्या वह चल रहा है?"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server tidak terhubung ke leafbot.app; apakah sedang berjalan?"
+            "value" : "Server tidak terhubung ke openrustbot.com; apakah sedang berjalan?"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server non è connesso a leafbot.app; è in esecuzione?"
+            "value" : "Il server non è connesso an openrustbot.com; è in esecuzione?"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serwer nie jest połączony z leafbot.app; czy działa?"
+            "value" : "Serwer nie jest połączony z openrustbot.com; czy działa?"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor não está conectado ao leafbot.app; ele está rodando?"
+            "value" : "O servidor não está conectado ao openrustbot.com; ele está rodando?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер не подключён к leafbot.app; он запущен?"
+            "value" : "Сервер не подключён к openrustbot.com; он запущен?"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu leafbot.app'e bağlı değil; çalışıyor mu?"
+            "value" : "Sunucu openrustbot.com'a bağlı değil; çalışıyor mu?"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер не підключений до leafbot.app; він запущений?"
+            "value" : "Сервер не підключений до openrustbot.com; він запущений?"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Máy chủ chưa kết nối với leafbot.app; nó có đang chạy không?"
+            "value" : "Máy chủ chưa kết nối với openrustbot.com; nó có đang chạy không?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器未连接到 leafbot.app；它在运行吗？"
+            "value" : "服务器未连接到 openrustbot.com；它在运行吗？"
           }
         }
       }
     },
-    "The server stays on your leafbot.app account; you can open it here again." : {
+    "The server stays on your openrustbot.com account; you can open it here again." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يبقى الخادم في حسابك على leafbot.app؛ يمكنك فتحه هنا من جديد."
+            "value" : "يبقى الخادم في حسابك على openrustbot.com؛ يمكنك فتحه هنا من جديد."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server bleibt in deinem Konto auf leafbot.app; du kannst ihn hier wieder öffnen."
+            "value" : "Der Server bleibt in deinem Konto auf openrustbot.com; du kannst ihn hier wieder öffnen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor sigue en tu cuenta de leafbot.app; puedes volver a abrirlo aquí."
+            "value" : "El servidor sigue en tu cuenta de openrustbot.com; puedes volver a abrirlo aquí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur reste sur votre compte leafbot.app ; vous pouvez le rouvrir ici."
+            "value" : "Le serveur reste sur votre compte openrustbot.com ; vous pouvez le rouvrir ici."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सर्वर आपके leafbot.app खाते में बना रहता है; आप उसे यहाँ फिर से खोल सकते हैं।"
+            "value" : "सर्वर आपके openrustbot.com खाते में बना रहता है; आप उसे यहाँ फिर से खोल सकते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Server tetap ada di akun leafbot.app Anda; Anda dapat membukanya lagi di sini."
+            "value" : "Server tetap ada di akun openrustbot.com Anda; Anda dapat membukanya lagi di sini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server resta nel tuo account leafbot.app; puoi riaprirlo qui."
+            "value" : "Il server resta nel tuo account openrustbot.com; puoi riaprirlo qui."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serwer pozostaje na Twoim koncie leafbot.app; możesz go tu ponownie otworzyć."
+            "value" : "Serwer pozostaje na Twoim koncie openrustbot.com; możesz go tu ponownie otworzyć."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor continua na sua conta do leafbot.app; você pode abri-lo aqui de novo."
+            "value" : "O servidor continua na sua conta do openrustbot.com; você pode abri-lo aqui de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер остаётся в вашем аккаунте leafbot.app; его можно снова открыть здесь."
+            "value" : "Сервер остаётся в вашем аккаунте openrustbot.com; его можно снова открыть здесь."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sunucu leafbot.app hesabında kalır; onu buradan yeniden açabilirsin."
+            "value" : "Sunucu openrustbot.com hesabında kalır; onu buradan yeniden açabilirsin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сервер залишається у вашому обліковому записі leafbot.app; його можна знову відкрити тут."
+            "value" : "Сервер залишається у вашому обліковому записі openrustbot.com; його можна знову відкрити тут."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Máy chủ vẫn nằm trong tài khoản leafbot.app của bạn; bạn có thể mở lại tại đây."
+            "value" : "Máy chủ vẫn nằm trong tài khoản openrustbot.com của bạn; bạn có thể mở lại tại đây."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器仍保留在你的 leafbot.app 账号中；你可以再次在此打开它。"
+            "value" : "服务器仍保留在你的 openrustbot.com 账号中；你可以再次在此打开它。"
           }
         }
       }
@@ -34732,91 +34732,91 @@
         }
       }
     },
-    "This phone is signed out of leafbot.app; sign in again in Settings." : {
+    "This phone is signed out of openrustbot.com; sign in again in Settings." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "سُجّل خروج هذا الهاتف من leafbot.app؛ سجّل الدخول من جديد في الإعدادات."
+            "value" : "سُجّل خروج هذا الهاتف من openrustbot.com؛ سجّل الدخول من جديد في الإعدادات."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Telefon ist von leafbot.app abgemeldet; melde dich in den Einstellungen erneut an."
+            "value" : "Dieses Telefon ist von openrustbot.com abgemeldet; melde dich in den Einstellungen erneut an."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este teléfono ha cerrado sesión en leafbot.app; vuelve a iniciar sesión en Ajustes."
+            "value" : "Este teléfono ha cerrado sesión en openrustbot.com; vuelve a iniciar sesión en Ajustes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce téléphone est déconnecté de leafbot.app ; reconnectez-vous dans Réglages."
+            "value" : "Ce téléphone est déconnecté de openrustbot.com ; reconnectez-vous dans Réglages."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "यह फ़ोन leafbot.app से साइन आउट हो गया है; सेटिंग्स में दोबारा साइन इन करें।"
+            "value" : "यह फ़ोन openrustbot.com से साइन आउट हो गया है; सेटिंग्स में दोबारा साइन इन करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ponsel ini telah keluar dari leafbot.app; masuk lagi di Pengaturan."
+            "value" : "Ponsel ini telah keluar dari openrustbot.com; masuk lagi di Pengaturan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo telefono è uscito da leafbot.app; accedi di nuovo in Impostazioni."
+            "value" : "Questo telefono è uscito da openrustbot.com; accedi di nuovo in Impostazioni."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ten telefon został wylogowany z leafbot.app; zaloguj się ponownie w Ustawieniach."
+            "value" : "Ten telefon został wylogowany z openrustbot.com; zaloguj się ponownie w Ustawieniach."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este telefone saiu do leafbot.app; entre de novo em Ajustes."
+            "value" : "Este telefone saiu do openrustbot.com; entre de novo em Ajustes."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот телефон вышел из leafbot.app; войдите снова в настройках."
+            "value" : "Этот телефон вышел из openrustbot.com; войдите снова в настройках."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu telefonun leafbot.app oturumu kapandı; Ayarlar'dan yeniden giriş yap."
+            "value" : "Bu telefonun openrustbot.com oturumu kapandı; Ayarlar'dan yeniden giriş yap."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цей телефон вийшов із leafbot.app; увійдіть знову в налаштуваннях."
+            "value" : "Цей телефон вийшов із openrustbot.com; увійдіть знову в налаштуваннях."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Điện thoại này đã đăng xuất khỏi leafbot.app; hãy đăng nhập lại trong Cài đặt."
+            "value" : "Điện thoại này đã đăng xuất khỏi openrustbot.com; hãy đăng nhập lại trong Cài đặt."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此手机已退出 leafbot.app；请在“设置”中重新登录。"
+            "value" : "此手机已退出 openrustbot.com；请在“设置”中重新登录。"
           }
         }
       }
@@ -36423,91 +36423,91 @@
         }
       }
     },
-    "Use a leafbot.app account" : {
+    "Use an openrustbot.com account" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "استخدام حساب leafbot.app"
+            "value" : "استخدام حساب openrustbot.com"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein leafbot.app-Konto verwenden"
+            "value" : "Ein openrustbot.com-Konto verwenden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar una cuenta de leafbot.app"
+            "value" : "Usar una cuenta de openrustbot.com"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser un compte leafbot.app"
+            "value" : "Utiliser un compte openrustbot.com"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app खाते का इस्तेमाल करें"
+            "value" : "openrustbot.com खाते का इस्तेमाल करें"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gunakan akun leafbot.app"
+            "value" : "Gunakan akun openrustbot.com"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa un account leafbot.app"
+            "value" : "Usa un account openrustbot.com"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Użyj konta leafbot.app"
+            "value" : "Użyj konta openrustbot.com"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usar uma conta do leafbot.app"
+            "value" : "Usar uma conta do openrustbot.com"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовать аккаунт leafbot.app"
+            "value" : "Использовать аккаунт openrustbot.com"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app hesabı kullan"
+            "value" : "openrustbot.com hesabı kullan"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Використати обліковий запис leafbot.app"
+            "value" : "Використати обліковий запис openrustbot.com"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dùng tài khoản leafbot.app"
+            "value" : "Dùng tài khoản openrustbot.com"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 leafbot.app 账号"
+            "value" : "使用 openrustbot.com 账号"
           }
         }
       }
@@ -40858,180 +40858,180 @@
         }
       }
     },
-    "leafbot.app could not be reached." : {
+    "openrustbot.com could not be reached." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر الوصول إلى leafbot.app."
+            "value" : "تعذّر الوصول إلى openrustbot.com."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app war nicht erreichbar."
+            "value" : "openrustbot.com war nicht erreichbar."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo contactar con leafbot.app."
+            "value" : "No se pudo contactar con openrustbot.com."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossible de joindre leafbot.app."
+            "value" : "Impossible de joindre openrustbot.com."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app तक पहुँचा नहीं जा सका।"
+            "value" : "openrustbot.com तक पहुँचा नहीं जा सका।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app tidak dapat dijangkau."
+            "value" : "openrustbot.com tidak dapat dijangkau."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile raggiungere leafbot.app."
+            "value" : "Impossibile raggiungere openrustbot.com."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się połączyć z leafbot.app."
+            "value" : "Nie udało się połączyć z openrustbot.com."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível acessar o leafbot.app."
+            "value" : "Não foi possível acessar o openrustbot.com."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось связаться с leafbot.app."
+            "value" : "Не удалось связаться с openrustbot.com."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app'e ulaşılamadı."
+            "value" : "openrustbot.com'a ulaşılamadı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося зв’язатися з leafbot.app."
+            "value" : "Не вдалося зв’язатися з openrustbot.com."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "không thể kết nối tới leafbot.app."
+            "value" : "không thể kết nối tới openrustbot.com."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法连接到 leafbot.app。"
+            "value" : "无法连接到 openrustbot.com。"
           }
         }
       }
     },
-    "leafbot.app signed this phone out; sign in again." : {
+    "openrustbot.com signed this phone out; sign in again." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "سجّل leafbot.app خروج هذا الهاتف؛ سجّل الدخول من جديد."
+            "value" : "سجّل openrustbot.com خروج هذا الهاتف؛ سجّل الدخول من جديد."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app hat dieses Telefon abgemeldet; melde dich erneut an."
+            "value" : "openrustbot.com hat dieses Telefon abgemeldet; melde dich erneut an."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app cerró la sesión de este teléfono; vuelve a iniciar sesión."
+            "value" : "openrustbot.com cerró la sesión de este teléfono; vuelve a iniciar sesión."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app a déconnecté ce téléphone ; reconnectez-vous."
+            "value" : "openrustbot.com a déconnecté ce téléphone ; reconnectez-vous."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app ने इस फ़ोन को साइन आउट कर दिया; दोबारा साइन इन करें।"
+            "value" : "openrustbot.com ने इस फ़ोन को साइन आउट कर दिया; दोबारा साइन इन करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app mengeluarkan ponsel ini; masuk lagi."
+            "value" : "openrustbot.com mengeluarkan ponsel ini; masuk lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app ha disconnesso questo telefono; accedi di nuovo."
+            "value" : "openrustbot.com ha disconnesso questo telefono; accedi di nuovo."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app wylogował ten telefon; zaloguj się ponownie."
+            "value" : "openrustbot.com wylogował ten telefon; zaloguj się ponownie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O leafbot.app desconectou este telefone; entre de novo."
+            "value" : "O openrustbot.com desconectou este telefone; entre de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app завершил сеанс этого телефона; войдите снова."
+            "value" : "openrustbot.com завершил сеанс этого телефона; войдите снова."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app bu telefonun oturumunu kapattı; yeniden giriş yap."
+            "value" : "openrustbot.com bu telefonun oturumunu kapattı; yeniden giriş yap."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app завершив сеанс цього телефона; увійдіть знову."
+            "value" : "openrustbot.com завершив сеанс цього телефона; увійдіть знову."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app đã đăng xuất điện thoại này; hãy đăng nhập lại."
+            "value" : "openrustbot.com đã đăng xuất điện thoại này; hãy đăng nhập lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "leafbot.app 已让此手机退出登录；请重新登录。"
+            "value" : "openrustbot.com 已让此手机退出登录；请重新登录。"
           }
         }
       }

@@ -5,7 +5,7 @@ use crate::App;
 
 /// Whether anything here runs on its own: a routine that is on (its schedule, page watch, webhook or mail
 /// trigger), a routine run waiting to go on, a bot's open follow-up, a Telegram, Slack, Discord or Teams link that
-/// is listened to, or a leafbot.app link that phones and other people reach this server through.
+/// is listened to, or an openrustbot.com link that phones and other people reach this server through.
 pub async fn has_work(app: &App) -> anyhow::Result<bool> {
     let runnable = crate::routines::RUNNABLE;
     let found: bool = sqlx::query_scalar(&format!(

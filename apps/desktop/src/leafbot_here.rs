@@ -1,11 +1,11 @@
-//! This computer's own server on the leafbot.app account. Once the app is signed in there, the server it runs here
+//! This computer's own server on the openrustbot.com account. Once the app is signed in there, the server it runs here
 //! is linked to the account with an install code the app asks for, as the person would link a server they set up
 //! elsewhere: the account then lists it beside their other servers, their other devices reach it through the relay,
 //! and the account's owner becomes its owner. The person signed in to the app already, so nothing is asked of them.
 //!
 //! It is tried at most once for each sign-in while the app runs: a server the owner unlinked in Settings stays so
 //! until the app starts again, and an account out of reach is not asked on every reconnect. A server linked already,
-//! to leafbot.app or to an account service of its own, is left as it is. It is linked whichever server the window
+//! to openrustbot.com or to an account service of its own, is left as it is. It is linked whichever server the window
 //! shows, as long as it runs; one that does not is tried when it is opened.
 //!
 //! A server of another computer the window has open, added by its address and key, is linked only when the person
@@ -156,7 +156,7 @@ impl Host {
     pub(crate) fn leafbot_open_link_event(&mut self, remote: String, state: Option<OpenLink>) {
         let now_linked = matches!(state, Some(OpenLink::Linked(_))) && open_link(&remote) == Some(OpenLink::Linking);
         if let Some(OpenLink::Failed(why)) = &state {
-            eprintln!("openrustbot-desktop: the open server was not linked to leafbot.app: {why}");
+            eprintln!("openrustbot-desktop: the open server was not linked to openrustbot.com: {why}");
         }
         set_open_link(&remote, state);
         // The account's list now has it.
@@ -170,7 +170,7 @@ impl Host {
             Ok(Some(id)) => Here::Linked(id),
             Ok(None) => Here::Unknown,
             Err(why) => {
-                eprintln!("openrustbot-desktop: this computer's server was not linked to leafbot.app: {why}");
+                eprintln!("openrustbot-desktop: this computer's server was not linked to openrustbot.com: {why}");
                 Here::Failed(why)
             }
         };
@@ -183,7 +183,7 @@ impl Host {
 }
 
 /// Links the server `api` reaches to `account` unless it is linked already; its id at the account when that is
-/// leafbot.app's.
+/// openrustbot.com's.
 async fn link_here(api: &Api, account: &Account) -> Result<Option<String>, String> {
     let status = api.link_status().await.map_err(|e| format!("{e:#}"))?;
     if status.linked {

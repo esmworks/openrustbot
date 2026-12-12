@@ -6750,7 +6750,7 @@ public struct HostInvites: Codable, Sendable, Equatable {
     }
 }
 
-/// An invite the leafbot.app account keeps for the server (`GET /api/account/invites`), as its host routes give it.
+/// An invite the openrustbot.com account keeps for the server (`GET /api/account/invites`), as its host routes give it.
 public struct HostInvite: Codable, Sendable, Equatable {
     public var id: String
     public var role: Role
@@ -6880,9 +6880,9 @@ public struct ServerSession: Codable, Sendable, Equatable {
 
 /// `POST /api/link`: the owner links the server to an account service with the token it gave.
 public struct LinkAccount: Codable, Sendable, Equatable {
-    /// The account service, like `https://account.example.com`. Empty with an install code: leafbot.app's.
+    /// The account service, like `https://account.example.com`. Empty with an install code: openrustbot.com's.
     public var service: String?
-    /// A link token from the server's own account service, or an install code from leafbot.app.
+    /// A link token from the server's own account service, or an install code from openrustbot.com.
     public var token: String
 
     public init(service: String? = nil, token: String) {

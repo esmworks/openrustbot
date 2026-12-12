@@ -26,7 +26,7 @@ public struct ServerError: Error, LocalizedError, Sendable {
     public var unauthorized: Bool { status == 401 }
 }
 
-/// Where a server is now. A server with an address keeps the same one; a server reached through the leafbot.app relay
+/// Where a server is now. A server with an address keeps the same one; a server reached through the openrustbot.com relay
 /// is at a port of this phone's loopback that changes, with its session, each time the tunnel is made again, so every
 /// request asks first.
 public final class ServerRoute: @unchecked Sendable {

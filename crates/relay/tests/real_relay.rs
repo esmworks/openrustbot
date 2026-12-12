@@ -1,4 +1,4 @@
-//! The relay and the account leafbot.app runs, reached over TLS as a server and a device reach them. Skipped unless
+//! The relay and the account openrustbot.com runs, reached over TLS as a server and a device reach them. Skipped unless
 //! `OPENRUSTBOT_REAL_RELAY=1`, since it needs the network; a made-up ticket must come back refused by the relay,
 //! not fail in TLS before it gets there.
 // A test crate: a panic here is a failed test, which is what it should be.
@@ -27,7 +27,7 @@ async fn the_real_account_is_reached_and_takes_no_made_up_sign_in() {
     assert!(matches!(refused, relay::account::Failed::SignedOut), "{refused:?}");
 }
 
-/// The ICE servers in the form leafbot.app's relay hands them out: STUN, TURN over UDP and TCP, and TURN over TLS.
+/// The ICE servers in the form openrustbot.com's relay hands them out: STUN, TURN over UDP and TCP, and TURN over TLS.
 /// The connection must take the list as it is, and STUN must give this computer's address as the internet sees it,
 /// which is what a server in a container or behind a router is reached by. The TURN credentials are made up, so this
 /// checks only that the list is taken, not a relayed connection.
@@ -36,7 +36,7 @@ async fn the_relays_ice_servers_are_taken_and_stun_answers() {
     if std::env::var("OPENRUSTBOT_REAL_RELAY").as_deref() != Ok("1") {
         return;
     }
-    let h = "turn.leafbot.app";
+    let h = "turn.openrustbot.com";
     let ice = vec![
         relay::signal::IceServer { urls: vec![format!("stun:{h}:3478")], username: None, credential: None },
         relay::signal::IceServer {

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Sets up the OpenRustBot server on a fresh Ubuntu or Debian machine in one go: Docker, the server from its
-# published image, HTTPS through Caddy, and the link to the owner's leafbot.app account. Running it again updates
+# published image, HTTPS through Caddy, and the link to the owner's openrustbot.com account. Running it again updates
 # the installation and keeps its settings and data. See "On a server of your own" in README.md.
 #
-#   curl -fsSL https://leafbot.app/install.sh | sudo bash
-#   curl -fsSL https://leafbot.app/install.sh | sudo bash -s -- --domain bot.example.com
+#   curl -fsSL https://openrustbot.com/install.sh | sudo bash
+#   curl -fsSL https://openrustbot.com/install.sh | sudo bash -s -- --domain bot.example.com
 #
 # Without --domain the server gets an sslip.io name made from its public IPv4 address. When another program
 # already answers on ports 80 and 443 (a hosting panel's proxy, a web server), it installs without Caddy: the
 # server then listens on the machine's loopback only, for that proxy or an SSH tunnel to reach.
 #
-# The account's "Add a server" page on leafbot.app gives the same command with an install code in a line before
+# The account's "Add a server" page on openrustbot.com gives the same command with an install code in a line before
 # the script, so the server joins the account at the end of the install and nobody types anything:
 #
-#   { echo OPENRUSTBOT_INSTALL_CODE=ABCDE-FGHJK-LMNPQ-RSTUV; curl -fsSL https://leafbot.app/install.sh; } | sudo bash -s
+#   { echo OPENRUSTBOT_INSTALL_CODE=ABCDE-FGHJK-LMNPQ-RSTUV; curl -fsSL https://openrustbot.com/install.sh; } | sudo bash -s
 #
 # The line sets a variable in the shell that runs the script. The code is not an argument or a sudo variable
 # because sudo's log and `ps` show both.
@@ -28,7 +28,7 @@ set -euo pipefail
 
 # Where the script and the server come from. Kept as single settings, so moving either to another address is a
 # change of one line.
-SCRIPT_URL=${OPENRUSTBOT_SCRIPT_URL:-https://leafbot.app/install.sh}
+SCRIPT_URL=${OPENRUSTBOT_SCRIPT_URL:-https://openrustbot.com/install.sh}
 IMAGE_REPO=${OPENRUSTBOT_IMAGE_REPO:-ghcr.io/esmworks/openrustbot-server}
 COMPUTER_REPO=${OPENRUSTBOT_COMPUTER_REPO:-ghcr.io/esmworks/openrustbot-computer}
 # Caddy pinned by digest: an image swapped under the tag cannot change what runs in front of the server.
@@ -42,7 +42,7 @@ WEB=
 COMPUTER=
 ASSUME_YES=
 LANG_GIVEN=
-# An install code from leafbot.app (see the top of the file); LINKED says whether it was redeemed.
+# An install code from openrustbot.com (see the top of the file); LINKED says whether it was redeemed.
 INSTALL_CODE=${OPENRUSTBOT_INSTALL_CODE:-}
 LINKED=
 
@@ -72,8 +72,8 @@ Komutlar:
   logs [servis]  Kayıtlar (openrustbot, caddy, computer)
   restart        Sunucuyu yeniden başlatır
   access-key     Masaüstü uygulamasının istediği erişim anahtarı
-  login          Sunucuyu leafbot.app hesabınıza bağlar: e-postanızı ve ona gelen kodu sorar
-  link           leafbot.app'teki "Sunucu ekle" sayfasından alınan kurulum koduyla sunucuyu hesaba bağlar
+  login          Sunucuyu openrustbot.com hesabınıza bağlar: e-postanızı ve ona gelen kodu sorar
+  link           openrustbot.com'daki "Sunucu ekle" sayfasından alınan kurulum koduyla sunucuyu hesaba bağlar
   claude-login   Claude Code girişini açar; içinde /login yazın
   compose ...    Bu kurulumun dosyalarıyla docker compose
 
@@ -101,8 +101,8 @@ Commands:
   logs [service] Logs (openrustbot, caddy, computer)
   restart        Restarts the server
   access-key     The access key the desktop app asks for
-  login          Links the server to your leafbot.app account: asks for your email and the code sent to it
-  link           Links the server to your account with an install code from leafbot.app's "Add a server" page
+  login          Links the server to your openrustbot.com account: asks for your email and the code sent to it
+  link           Links the server to your account with an install code from openrustbot.com's "Add a server" page
   claude-login   Opens Claude Code's login; type /login in it
   compose ...    docker compose with this installation's files
 
@@ -737,7 +737,7 @@ redeem_code() {
 # code that no longer works never fails the install: the summary then points at `openrustbot link`.
 link_account() {
   [ -n "$INSTALL_CODE" ] || return 0
-  step "Sunucu leafbot.app hesabınıza bağlanıyor" "Linking the server to your leafbot.app account"
+  step "Sunucu openrustbot.com hesabınıza bağlanıyor" "Linking the server to your openrustbot.com account"
   if ! valid_code "$INSTALL_CODE"; then
     warn "Komuttaki kurulum kodu geçersiz." "The install code in the command is not valid."
     return 0
@@ -755,8 +755,8 @@ link_interactive() {
   local code=${INSTALL_CODE:-}
   if [ -z "$code" ]; then
     [ -r /dev/tty ] || die "Kod sorulacak terminal yok; komutu bir terminalden çalıştırın." "No terminal to ask for the code on; run the command from a terminal."
-    say "leafbot.app'te hesabınızın \"Sunucu ekle\" sayfası bir kurulum kodu verir." \
-      "Your account's \"Add a server\" page on leafbot.app gives an install code."
+    say "openrustbot.com'da hesabınızın \"Sunucu ekle\" sayfası bir kurulum kodu verir." \
+      "Your account's \"Add a server\" page on openrustbot.com gives an install code."
     printf '%s ' "$(t 'Kurulum kodu:' 'Install code:')" >/dev/tty
     IFS= read -r code </dev/tty
   fi
@@ -856,11 +856,11 @@ summary() {
   fi
   printf '\n'
   if [ -n "$LINKED" ]; then
-    say "Sunucu leafbot.app hesabınıza bağlandı; davet ettiğiniz kişiler hesaplarıyla girebilir." \
-      "The server is linked to your leafbot.app account; people you invite sign in with their accounts."
+    say "Sunucu openrustbot.com hesabınıza bağlandı; davet ettiğiniz kişiler hesaplarıyla girebilir." \
+      "The server is linked to your openrustbot.com account; people you invite sign in with their accounts."
   else
-    say "leafbot.app hesabınıza bağlamak için: sudo openrustbot link" \
-      "To link it to your leafbot.app account: sudo openrustbot link"
+    say "İsteğe bağlı: davet ettiğiniz kişilerin hesaplarıyla girmesi için openrustbot.com hesabınıza bağlayın: sudo openrustbot link" \
+      "Optional: to let people you invite sign in with their accounts, link it to your openrustbot.com account: sudo openrustbot link"
   fi
   say "Claude Code girişi için (sunucu ilk açılışta indirdikten sonra): sudo openrustbot claude-login" \
     "For Claude Code's login (once the server has downloaded it on its first start): sudo openrustbot claude-login"

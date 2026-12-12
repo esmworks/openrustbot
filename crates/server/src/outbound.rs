@@ -48,7 +48,7 @@ fn builder(public: bool) -> reqwest::ClientBuilder {
                 .redirect(reqwest::redirect::Policy::none())
                 // A proxy would resolve the name itself and pass by the check below.
                 .no_proxy()
-                .user_agent(concat!("leafbot/", env!("CARGO_PKG_VERSION")));
+                .user_agent(concat!("openrustbot/", env!("CARGO_PKG_VERSION")));
     if public { b.dns_resolver(Arc::new(PublicOnly)) } else { b }
 }
 

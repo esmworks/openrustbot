@@ -3,7 +3,7 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// Signing the phone in to leafbot.app and what it then reaches: the servers of the account, which open through the
+/// Signing the phone in to openrustbot.com and what it then reaches: the servers of the account, which open through the
 /// relay without an address of their own.
 enum LeafbotAccount {
     /// Spends a connect code for a sign-in of this phone; with no server on the phone yet and only one on the
@@ -18,7 +18,7 @@ enum LeafbotAccount {
                 phone.add(SavedServer(name: only.name, relayed: only.id))
             }
         } catch {
-            phone.problem = String(localized: "Could not sign in to leafbot.app: \(words(error))")
+            phone.problem = String(localized: "Could not sign in to openrustbot.com: \(words(error))")
         }
     }
 
@@ -26,9 +26,9 @@ enum LeafbotAccount {
     static func words(_ error: Error) -> String {
         guard let e = error as? AccountError else { return error.localizedDescription }
         switch e.code {
-        case "unreachable": return String(localized: "leafbot.app could not be reached.")
+        case "unreachable": return String(localized: "openrustbot.com could not be reached.")
         case "invalid_code", "expired_code", "code_used": return String(localized: "The code is not valid; get a new one.")
-        case "unauthorized": return String(localized: "This phone is signed out of leafbot.app; sign in again in Settings.")
+        case "unauthorized": return String(localized: "This phone is signed out of openrustbot.com; sign in again in Settings.")
         default: return e.code
         }
     }
@@ -47,7 +47,7 @@ struct LeafbotAccountView: View {
     @State private var presenter = Presenter()
 
     var body: some View {
-        Page(title: "leafbot.app") {
+        Page(title: "openrustbot.com") {
             if let signIn = keys.signIn {
                 signedIn(signIn)
             } else {
@@ -61,7 +61,7 @@ struct LeafbotAccountView: View {
     @ViewBuilder var signedOut: some View {
         VStack(spacing: 10) {
             Mark()
-            Text("Reach your servers from anywhere: a server added to your leafbot.app account opens here without an address of its own.")
+            Text("Reach your servers from anywhere: a server added to your openrustbot.com account opens here without an address of its own.")
                 .font(.system(size: 16))
                 .foregroundStyle(Palette.mutedText)
                 .multilineTextAlignment(.center)
@@ -69,13 +69,13 @@ struct LeafbotAccountView: View {
         .frame(maxWidth: .infinity)
         if let problem { ProblemText(text: problem) }
         Button { signInOnWebsite() } label: {
-            if busy { ProgressView().tint(Palette.onPrimary) } else { Text("Sign in on leafbot.app") }
+            if busy { ProgressView().tint(Palette.onPrimary) } else { Text("Sign in on openrustbot.com") }
         }
         .buttonStyle(PrimaryButton())
         .disabled(busy)
         PageSection(
             title: String(localized: "Connect code"),
-            footer: String(localized: "A code from leafbot.app, like ABCDE-FGHJK, signs this phone in without a browser.")
+            footer: String(localized: "A code from openrustbot.com, like ABCDE-FGHJK, signs this phone in without a browser.")
         ) {
             HStack(spacing: 8) {
                 TextField("ABCDE-FGHJK", text: $typed)
@@ -97,7 +97,7 @@ struct LeafbotAccountView: View {
         if let problem { ProblemText(text: problem) }
         PageSection(
             title: String(localized: "Servers"),
-            footer: String(localized: "Add a server to your account on leafbot.app, then pull to refresh.")
+            footer: String(localized: "Add a server to your account on openrustbot.com, then pull to refresh.")
         ) {
             if let servers {
                 if servers.isEmpty {
@@ -125,7 +125,7 @@ struct LeafbotAccountView: View {
             }
         }
         PageSection {
-            PageRow(label: String(localized: "Sign out of leafbot.app"), symbol: .logOut, destructive: true) {
+            PageRow(label: String(localized: "Sign out of openrustbot.com"), symbol: .logOut, destructive: true) {
                 signOut()
             }
         }
@@ -139,7 +139,7 @@ struct LeafbotAccountView: View {
         } catch let e as AccountError where e.signedOut {
             keys.signIn = nil
             try? keys.save()
-            problem = String(localized: "leafbot.app signed this phone out; sign in again.")
+            problem = String(localized: "openrustbot.com signed this phone out; sign in again.")
         } catch {
             problem = LeafbotAccount.words(error)
         }

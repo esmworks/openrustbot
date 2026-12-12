@@ -222,8 +222,8 @@ pub struct Config {
     /// pages without a browser where they can, and browse in the Chrome on this computer rather than waking their own
     /// computer for it; a server elsewhere is left as it is.
     pub local: bool,
-    /// The signalling relay devices reach the server through when it is linked to leafbot.app and has no address
-    /// of its own. Without it, leafbot.app's relay, and only for a link to leafbot.app's account service: a link to
+    /// The signalling relay devices reach the server through when it is linked to openrustbot.com and has no address
+    /// of its own. Without it, openrustbot.com's relay, and only for a link to openrustbot.com's account service: a link to
     /// another account service has no relay that knows its tickets.
     pub relay: Option<String>,
 }

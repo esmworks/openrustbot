@@ -1,4 +1,4 @@
-//! The leafbot.app account on this computer: signing in by an emailed code, the account's servers to add to the
+//! The openrustbot.com account on this computer: signing in by an emailed code, the account's servers to add to the
 //! list, and what opening one of them takes (the sign-in and this computer's device key, see `tunnel`).
 //!
 //! The sign-in and the key live in `desktop-leafbot` beside the server list, readable by this user alone. A headless
@@ -22,7 +22,7 @@ use crate::settings::{card, empty, item, tag};
 use crate::text::t;
 use crate::{Host, Incoming};
 
-/// Where a server through leafbot.app is kept in the list: its id there, not an address, since it has none.
+/// Where a server through openrustbot.com is kept in the list: its id there, not an address, since it has none.
 pub(crate) const RELAYED: &str = "leafbot:";
 
 /// The account service; `OPENRUSTBOT_ACCOUNT_URL` points a development build at another.

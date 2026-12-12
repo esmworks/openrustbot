@@ -1,4 +1,4 @@
-//! The leafbot.app account. A server links to it with an install code its owner made there: it chooses its own id,
+//! The openrustbot.com account. A server links to it with an install code its owner made there: it chooses its own id,
 //! makes an Ed25519 key, signs the code with it and gets a machine token back. People come with tickets the account
 //! signs for this server. The account tells a server that someone's access changed only by raising an access counter
 //! (`epoch`), which the server reads with a ticket of its own, so every session made from a ticket signed before the
@@ -19,8 +19,8 @@ use sqlx::Row;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// The account service of leafbot.app, which also signs its tickets (`iss`).
-pub const DEFAULT_SERVICE: &str = "https://api.leafbot.app";
+/// The account service of openrustbot.com, which also signs its tickets (`iss`).
+pub const DEFAULT_SERVICE: &str = "https://api.openrustbot.com";
 
 /// What the account service answers on a refusal: `{"error":"<code>"}`.
 #[derive(Deserialize)]
@@ -60,7 +60,7 @@ fn unauthorized(message: impl Into<Text>) -> Failure {
     Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, message.into())
 }
 
-/// The id this server has on leafbot.app, made the first time and kept after an unlink.
+/// The id this server has on openrustbot.com, made the first time and kept after an unlink.
 async fn host_id(app: &App) -> anyhow::Result<String> {
     let kept: Option<String> = sqlx::query_scalar("SELECT host_id FROM host_identity").fetch_optional(&app.hub.read).await?;
     if let Some(id) = kept {
@@ -202,9 +202,9 @@ pub(crate) async fn host_ticket(app: &App) -> anyhow::Result<Option<String>> {
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         // Only the service's own refusal unlinks: something in front of it may answer 401 while it is down.
         if response.json::<Refusal>().await.is_ok_and(|r| r.error == "unauthorized") {
-            tracing::warn!("leafbot.app no longer knows this server; unlinking");
+            tracing::warn!("openrustbot.com no longer knows this server; unlinking");
             forget_link(app).await?;
-            app.link.lock().await.error = Some("leafbot.app no longer knows this server; link it again with a new install code.".into());
+            app.link.lock().await.error = Some("openrustbot.com no longer knows this server; link it again with a new install code.".into());
             return Ok(None);
         }
         app.link.lock().await.error = Some("The account service answered 401 in a way it does not; is something in front of it?".into());
@@ -261,7 +261,7 @@ async fn sync_epoch(app: &App, epoch: u64) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-/// Trades a leafbot.app ticket for a session. The ticket must be for the key this server holds now and from the
+/// Trades an openrustbot.com ticket for a session. The ticket must be for the key this server holds now and from the
 /// access counter it knows or a later one; the person is the one the account names, made on first sight. The session
 /// lasts as long as a connection may go without a fresh ticket.
 pub async fn exchange(app: &App, claims: TicketClaims, given: &TicketDevice) -> Result<DeviceToken, Failure> {
@@ -289,7 +289,7 @@ pub(crate) async fn renew(app: &App, claims: &TicketClaims, token: &str) -> Resu
     Ok(done == 1)
 }
 
-/// The person a ticket lets in, after the checks every leafbot.app ticket passes.
+/// The person a ticket lets in, after the checks every openrustbot.com ticket passes.
 async fn admit(app: &App, claims: &TicketClaims) -> Result<String, Failure> {
     let own = {
         let state = app.link.lock().await;
@@ -398,7 +398,7 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
     Ok(person)
 }
 
-/// The service and machine token of a leafbot.app link, for the owner or an admin.
+/// The service and machine token of an openrustbot.com link, for the owner or an admin.
 async fn host_call(app: &App, caller: &Caller) -> Result<(String, String), Failure> {
     if !matches!(caller.role, Role::Owner | Role::Admin) {
         return Err(forbidden(Key::ManagersOnlyPeople));

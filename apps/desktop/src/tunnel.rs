@@ -1,4 +1,4 @@
-//! The tunnel to the server open through leafbot.app. It runs on a runtime of its own: a window's runtime goes when
+//! The tunnel to the server open through openrustbot.com. It runs on a runtime of its own: a window's runtime goes when
 //! the window moves to another server, and the tunnel has to outlive the move that opens it. The window's feed asks
 //! [`current`] where the server is after each lost connection, so a tunnel made again, on another port or with
 //! another session, is followed as a local server started again is.

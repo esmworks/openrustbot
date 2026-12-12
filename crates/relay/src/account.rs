@@ -1,4 +1,4 @@
-//! The leafbot.app account as a device uses it: signing in by an emailed code, the servers the person may open, and
+//! The openrustbot.com account as a device uses it: signing in by an emailed code, the servers the person may open, and
 //! tickets for one of them bound to the device's key, which the tunnel then proves it holds.
 
 use crate::client::{Issued, Tickets};
@@ -7,8 +7,8 @@ use ed25519_dalek::SigningKey;
 use serde::Deserialize;
 use serde_json::json;
 
-/// The account service of leafbot.app.
-pub const DEFAULT_ACCOUNT: &str = "https://api.leafbot.app";
+/// The account service of openrustbot.com.
+pub const DEFAULT_ACCOUNT: &str = "https://api.openrustbot.com";
 
 /// Why the account did not do what was asked.
 #[derive(Debug, thiserror::Error)]

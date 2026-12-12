@@ -74,7 +74,7 @@ struct SignInField: ViewModifier {
 
 struct PairView: View {
     let problem: String?
-    /// Opens the leafbot.app account's page in the caller's own place; none shows it here, over the pairing screen.
+    /// Opens the openrustbot.com account's page in the caller's own place; none shows it here, over the pairing screen.
     var account: (() -> Void)?
     let pair: (PairCode) async -> Void
     let manual: (Credentials) -> Void
@@ -101,7 +101,7 @@ struct PairView: View {
                     .disabled(busy)
                 }
                 Button("Paste the link") { pasteLink() }.buttonStyle(GhostButton())
-                Button("Use a leafbot.app account") {
+                Button("Use an openrustbot.com account") {
                     if let account { account() } else { showAccount = true }
                 }
                 .buttonStyle(GhostButton())

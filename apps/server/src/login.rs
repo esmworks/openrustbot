@@ -18,7 +18,7 @@ pub(crate) async fn status(data_dir: &Path, server: &str) -> anyhow::Result<prot
     answer(response.map_err(|e| unreachable(server, &e))?).await
 }
 
-/// Links the running server at `server` to `service` (leafbot.app's when empty) with an install code or link token.
+/// Links the running server at `server` to `service` (openrustbot.com's when empty) with an install code or link token.
 pub(crate) async fn link(data_dir: &Path, server: &str, service: String, token: String) -> anyhow::Result<protocol::LinkStatus> {
     let response = reqwest::Client::new()
         .post(format!("{}/api/link", server.trim_end_matches('/')))
@@ -83,7 +83,7 @@ pub(crate) async fn login(data_dir: &Path, server: &str, account_url: &str, emai
     let _ = account.sign_out().await;
     let status = linked?;
     if account_url == relay::account::DEFAULT_ACCOUNT {
-        println!("OpenRustBot is connected to {email}'s account as \"{name}\"; it shows at https://leafbot.app/account.");
+        println!("OpenRustBot is connected to {email}'s account as \"{name}\"; it shows at https://openrustbot.com/account.");
     } else {
         println!("OpenRustBot is connected to {email}'s account at {account_url} as \"{name}\".");
     }

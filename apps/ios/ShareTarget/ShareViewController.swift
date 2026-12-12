@@ -193,7 +193,7 @@ final class ShareModel {
         }
         ShareDirectory.lastChat = chat
         guard let endpoint = ShareKey.load(server: directory.server)?.endpoint else {
-            // A server through leafbot.app is reached by the app; it sends the share as it opens.
+            // A server through openrustbot.com is reached by the app; it sends the share as it opens.
             return openApp(chat: chat)
         }
         stage = .sending

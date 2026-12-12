@@ -2,12 +2,12 @@ import CryptoKit
 import Foundation
 import Security
 
-/// The leafbot.app account service: where the phone signs in, finds the person's servers, and gets the tickets the
+/// The openrustbot.com account service: where the phone signs in, finds the person's servers, and gets the tickets the
 /// relay tunnel to one of them proves.
 public enum LeafbotApp {
-    public static let account = URL(string: "https://api.leafbot.app")!
+    public static let account = URL(string: "https://api.openrustbot.com")!
     /// The page that signs the person in and hands this app back a code made for its PKCE challenge.
-    public static let website = URL(string: "https://www.leafbot.app")!
+    public static let website = URL(string: "https://www.openrustbot.com")!
     /// The scheme the website's links back to this app use: the code its sign-in page sends back, and a server's
     /// connect link. The website keeps it with the domain.
     public static let returnScheme = "leafbot"
@@ -143,7 +143,7 @@ public func connectCode(_ raw: String) -> String? {
     return "\(code.prefix(5))-\(code.suffix(5))"
 }
 
-/// The phone's leafbot.app sign-in and the Ed25519 key its tickets are bound to, in the Keychain. The key stays through
+/// The phone's openrustbot.com sign-in and the Ed25519 key its tickets are bound to, in the Keychain. The key stays through
 /// a sign-out, so the servers keep knowing this phone.
 public struct AccountKeys: Codable, Sendable, Equatable {
     public var signIn: AccountSignIn?

@@ -218,7 +218,7 @@ struct MainView: View {
                 return
             } catch {
                 if (error as? ServerError)?.unauthorized == true {
-                    // A server through leafbot.app is the account's; signing in again reaches it, so it stays listed.
+                    // A server through openrustbot.com is the account's; signing in again reaches it, so it stays listed.
                     if server.relayed != nil {
                         store.problem = error.localizedDescription
                         return

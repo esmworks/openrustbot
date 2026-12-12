@@ -61,7 +61,7 @@ struct SectionStack: Layout {
 struct SettingsView: View {
     let server: SavedServer
     let me: Person?
-    /// Opens a page of the settings: the vault, the server's own settings, the leafbot.app account.
+    /// Opens a page of the settings: the vault, the server's own settings, the openrustbot.com account.
     let open: (MainView.Route) -> Void
     let signOut: () -> Void
     @Environment(Phone.self) private var phone
@@ -96,7 +96,7 @@ struct SettingsView: View {
                 }
                 PageRow(label: String(localized: "Add a server"), symbol: .plus) { adding = true }
                 RowDivider()
-                PageRow(label: "leafbot.app", symbol: .userRound) { open(.account) }
+                PageRow(label: "openrustbot.com", symbol: .userRound) { open(.account) }
             }
             if Notices.shared.refused {
                 PageSection(
@@ -110,7 +110,7 @@ struct SettingsView: View {
             }
             PageSection(footer: server.relayed == nil
                 ? String(localized: "To connect again, show a new QR code on the desktop.")
-                : String(localized: "The server stays on your leafbot.app account; you can open it here again.")) {
+                : String(localized: "The server stays on your openrustbot.com account; you can open it here again.")) {
                 PageRow(label: String(localized: "Remove this server from the phone"), symbol: .logOut, destructive: true) {
                     asking = true
                 }

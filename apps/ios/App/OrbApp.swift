@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 /// The servers the phone keeps live in the Keychain (`Phone`). One comes from pairing: the QR code the desktop shows,
 /// or the same link opened or pasted (`openrustbot://pair?...`); from signing in
-/// to leafbot.app and opening a server of the account; or from typing the address and the owner's access key. Launch
+/// to openrustbot.com and opening a server of the account; or from typing the address and the owner's access key. Launch
 /// arguments `-serverURL` and `-accessKey` open one in the simulator.
 @main
 struct OrbApp: App {
@@ -39,7 +39,7 @@ struct OrbApp: App {
                     Notices.shared.opened = chat
                     return
                 }
-                // A connect code of the leafbot.app account, from a QR code on the website.
+                // A connect code of the openrustbot.com account, from a QR code on the website.
                 if let code = connectCode(url.absoluteString) {
                     Task { await LeafbotAccount.redeem(code, verifier: nil, phone: phone) }
                     return

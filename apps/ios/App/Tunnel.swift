@@ -3,7 +3,7 @@ import OrbKit
 import PhoneTunnel
 import UIKit
 
-/// The relay tunnel to a server of the person's leafbot.app account, kept by the Rust library the desktop uses too. The
+/// The relay tunnel to a server of the person's openrustbot.com account, kept by the Rust library the desktop uses too. The
 /// app talks to the server at the loopback port the tunnel names; after the connection drops the tunnel is made again
 /// on another port with another session, so the app asks where the server is before each request.
 final class Tunnels: @unchecked Sendable {
@@ -19,7 +19,7 @@ final class Tunnels: @unchecked Sendable {
         let state = await Task.detached { Self.state(handle, wait: wait) }.value
         switch state {
         case .up(let endpoint): return endpoint
-        case .connecting: throw ServerError(message: String(localized: "The server did not answer through leafbot.app in time."))
+        case .connecting: throw ServerError(message: String(localized: "The server did not answer through openrustbot.com in time."))
         case .down(let why): throw ServerError(message: why)
         case .over(let why):
             // Trying again cannot help; the next request opens a new one, after the person has done something.
@@ -55,7 +55,7 @@ final class Tunnels: @unchecked Sendable {
                 guard key.count == AccountKeys.seedLength else { return 0 }
                 return lb_tunnel_open(nil, nil, token, server, key.bindMemory(to: UInt8.self).baseAddress, device)
             }
-            guard handle != 0 else { throw ServerError(message: String(localized: "The connection through leafbot.app could not start.")) }
+            guard handle != 0 else { throw ServerError(message: String(localized: "The connection through openrustbot.com could not start.")) }
             kept = (server, handle)
             return handle
         }
@@ -71,7 +71,7 @@ final class Tunnels: @unchecked Sendable {
     /// Blocks while the tunnel connects, so it runs off the main actor.
     private static func state(_ handle: UInt64, wait: Duration) -> State {
         let ms = UInt64(wait.components.seconds * 1000)
-        guard let raw = lb_tunnel_state(handle, ms) else { return .down(String(localized: "The connection through leafbot.app ended.")) }
+        guard let raw = lb_tunnel_state(handle, ms) else { return .down(String(localized: "The connection through openrustbot.com ended.")) }
         defer { lb_string_free(raw) }
         guard let object = try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8)) as? [String: Any] else {
             return .connecting
@@ -89,12 +89,12 @@ final class Tunnels: @unchecked Sendable {
         }
     }
 
-    static let signedOutWords = String(localized: "This phone is signed out of leafbot.app; sign in again in Settings.")
+    static let signedOutWords = String(localized: "This phone is signed out of openrustbot.com; sign in again in Settings.")
 
     /// Why there is no tunnel, in the person's language; the library gives a code.
     static func words(_ trouble: [String: Any]?) -> String {
         switch trouble?["code"] as? String {
-        case "offline": String(localized: "The server is not connected to leafbot.app; is it running?")
+        case "offline": String(localized: "The server is not connected to openrustbot.com; is it running?")
         case "ticket": String(localized: "The server did not accept the ticket.")
         case "proof": String(localized: "The server did not accept this phone's proof.")
         case "access", "noAccess": String(localized: "You no longer have access to this server.")
@@ -103,7 +103,7 @@ final class Tunnels: @unchecked Sendable {
         case "notTheServer": String(localized: "The other end could not prove it is the server, so the connection was not used.")
         case "silent": String(localized: "The server does not answer this app's connection; it may be another program or an older version.")
         case "signedOut": signedOutWords
-        default: (trouble?["why"] as? String) ?? String(localized: "The connection through leafbot.app failed.")
+        default: (trouble?["why"] as? String) ?? String(localized: "The connection through openrustbot.com failed.")
         }
     }
 }

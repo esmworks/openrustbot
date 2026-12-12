@@ -421,10 +421,10 @@ pub struct ServerSessions {
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkAccount {
-    /// The account service, like `https://account.example.com`. Empty with an install code: leafbot.app's.
+    /// The account service, like `https://account.example.com`. Empty with an install code: openrustbot.com's.
     #[serde(default)]
     pub service: String,
-    /// A link token from the server's own account service, or an install code from leafbot.app.
+    /// A link token from the server's own account service, or an install code from openrustbot.com.
     pub token: String,
 }
 
@@ -2023,7 +2023,7 @@ pub struct LocalServer {
 pub const LOCAL_SERVER_FILE: &str = "server.json";
 
 /// Asks a server to stop as soon as it has opened its data when nothing there runs on its own: no routine, routine
-/// run or follow-up waiting for its time, no chat app link, no leafbot.app link. The desktop app starts its own
+/// run or follow-up waiting for its time, no chat app link, no openrustbot.com link. The desktop app starts its own
 /// server this way while the window shows another server, so an idle one does not stay in memory for nothing.
 pub const ONLY_WITH_WORK_ARG: &str = "--only-with-work";
 

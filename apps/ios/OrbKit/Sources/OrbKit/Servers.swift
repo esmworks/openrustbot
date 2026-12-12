@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// A server this phone can open. One with an address is reached directly with its own key; one of the person's
-/// leafbot.app account has no address and is reached through the relay, with the account's sign-in.
+/// openrustbot.com account has no address and is reached through the relay, with the account's sign-in.
 public struct SavedServer: Codable, Sendable, Hashable, Identifiable {
     /// Made by this app, so the server's cache and push registration can be named before it is ever reached.
     public var id: String
@@ -10,7 +10,7 @@ public struct SavedServer: Codable, Sendable, Hashable, Identifiable {
     public var name: String
     /// The address and this device's key, for a server reached directly.
     public var credentials: Credentials?
-    /// The server's id in the leafbot.app account, for a server reached through the relay.
+    /// The server's id in the openrustbot.com account, for a server reached through the relay.
     public var relayed: String?
     /// This phone's entry in the server's notices, to take back when the phone opens another server: the key that
     /// opens the notices is the phone's own, and a server left behind would send words nothing on screen belongs to.
@@ -30,9 +30,9 @@ public struct SavedServer: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// Where it is, in words for the list: its host, with the port when the address names one so two servers on one
-    /// machine stay apart, or that it goes through leafbot.app.
+    /// machine stay apart, or that it goes through openrustbot.com.
     public var place: String {
-        guard let credentials else { return "leafbot.app" }
+        guard let credentials else { return "openrustbot.com" }
         guard let url = URL(string: credentials.url), let host = url.host() else { return credentials.url }
         return url.port.map { "\(host):\($0)" } ?? host
     }

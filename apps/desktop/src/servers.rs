@@ -105,7 +105,7 @@ impl Host {
             servers.remove(&id).then_some(name)
         });
         let saved = servers.save();
-        // A tunnel through leafbot.app is for the server it goes to; any other one does without it.
+        // A tunnel through openrustbot.com is for the server it goes to; any other one does without it.
         if !servers.relayed(&open) {
             crate::tunnel::close();
         }
@@ -354,7 +354,7 @@ pub struct Remote {
 }
 
 impl Remote {
-    /// The leafbot.app id of a server reached through the relay, which is kept in place of an address.
+    /// The openrustbot.com id of a server reached through the relay, which is kept in place of an address.
     pub fn relayed(&self) -> Option<&str> {
         self.base.strip_prefix(crate::leafbot::RELAYED)
     }
@@ -410,12 +410,12 @@ impl Servers {
         write_private(&file, &self.render())
     }
 
-    /// Whether `open` is a saved server reached through leafbot.app.
+    /// Whether `open` is a saved server reached through openrustbot.com.
     pub fn relayed(&self, open: &Open) -> bool {
         self.relayed_id(open).is_some()
     }
 
-    /// The leafbot.app id of `open`, when it is a saved server reached through leafbot.app.
+    /// The openrustbot.com id of `open`, when it is a saved server reached through openrustbot.com.
     pub fn relayed_id(&self, open: &Open) -> Option<String> {
         let Open::Remote(id) = open else { return None };
         self.remotes.iter().find(|r| &r.id == id)?.relayed().map(str::to_owned)

@@ -1,4 +1,4 @@
-//! A server linked to the leafbot.app account: claimed with an install code it signs with a key of its own, people
+//! A server linked to the openrustbot.com account: claimed with an install code it signs with a key of its own, people
 //! coming in with the account's tickets, invites and role changes passed on to the account, and access ending when
 //! the account's access counter rises or it forgets the server. The account is played by a stand-in that answers its
 //! host routes as the real one does.
@@ -368,7 +368,7 @@ async fn a_server_claimed_on_leafbot_app_lets_its_people_in_and_out() {
     assert_eq!(again.me.id, s.app.owner.id);
 }
 
-/// A relay that passes offers, answers and candidates between one server and its devices, as leafbot.app's does.
+/// A relay that passes offers, answers and candidates between one server and its devices, as openrustbot.com's does.
 /// Whether a server is connected is in the returned flag.
 async fn stand_in_relay() -> (String, Arc<Mutex<bool>>) {
     use futures_util::{SinkExt as _, StreamExt as _};

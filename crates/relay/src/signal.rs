@@ -1,4 +1,4 @@
-//! The messages a client and a server exchange with the leafbot.app signalling relay, and the socket that carries
+//! The messages a client and a server exchange with the openrustbot.com signalling relay, and the socket that carries
 //! them. The relay passes only the WebRTC handshake (SDP and ICE) between the two; the app's own data never goes
 //! through it. The shapes are the relay's: they must stay as it reads and writes them.
 
@@ -10,8 +10,8 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-/// The relay of leafbot.app.
-pub const DEFAULT_RELAY: &str = "wss://signal.leafbot.app/v1/signal";
+/// The relay of openrustbot.com.
+pub const DEFAULT_RELAY: &str = "wss://signal.openrustbot.com/v1/signal";
 
 /// Larger messages close the socket; an SDP with many candidates stays far below it.
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;

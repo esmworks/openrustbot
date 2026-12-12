@@ -258,7 +258,7 @@ pub struct Settings {
     pub server_busy: bool,
     /// Whether this computer's server runs, asked when the Bağlantı page opens; `None` until it answers.
     pub here_running: Option<bool>,
-    /// The leafbot.app account's sign-in and servers.
+    /// The openrustbot.com account's sign-in and servers.
     pub leafbot: crate::leafbot::Form,
     pub usage: crate::usage::Usage,
     pub connect: crate::connect::Connect,
@@ -512,7 +512,7 @@ pub enum Loaded {
     ServerRefused(String),
     /// Whether this computer's server runs, and the line to say when it was just asked to stop.
     HereRunning(bool, Option<String>),
-    /// What the leafbot.app account answered.
+    /// What the openrustbot.com account answered.
     Leafbot(crate::leafbot::Event),
 }
 

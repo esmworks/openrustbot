@@ -1,7 +1,7 @@
 //! Who reaches the server: the owner with the access key, a device paired with a QR code, and the people of the
 //! linked account, who come with a ticket the account service signed. Also the link itself, and the member list the
 //! server reads from its own account service, since in this version nothing tells it of a change. A link to the
-//! leafbot.app account works its own way (`hosted`).
+//! openrustbot.com account works its own way (`hosted`).
 
 use crate::api::Failure;
 use i18n::{Key, Text};
@@ -40,7 +40,7 @@ pub struct Caller {
 pub enum Kind {
     /// The server's own account service (`apps/account`), which lists the members.
     Own,
-    /// The leafbot.app account, which tells of access changes only by its counter (`hosted`).
+    /// The openrustbot.com account, which tells of access changes only by its counter (`hosted`).
     Leafbot,
 }
 
@@ -52,7 +52,7 @@ pub struct Link {
     pub server: String,
     /// The bearer token for the service's host routes.
     pub(crate) secret: String,
-    /// The Ed25519 key the server registered; leafbot.app links only.
+    /// The Ed25519 key the server registered; openrustbot.com links only.
     pub(crate) host_key: Option<ed25519_dalek::SigningKey>,
     pub(crate) verifier: Arc<ticket::Verifier>,
     pub(crate) keys_read: Option<Instant>,
@@ -363,8 +363,8 @@ pub async fn load(app: &App) -> anyhow::Result<()> {
     let kind = if row.get::<&str, _>(5) == "leafbot" { Kind::Leafbot } else { Kind::Own };
     let host_key = match row.get::<Option<&[u8]>, _>(6) {
         Some(sealed) => {
-            let text = app.secrets.open(sealed, SEAL_BOUND).ok_or_else(|| anyhow::anyhow!("the server's leafbot.app key cannot be read"))?;
-            let bytes: [u8; 32] = B64.decode(text)?.try_into().map_err(|_| anyhow::anyhow!("the server's leafbot.app key is not 32 bytes"))?;
+            let text = app.secrets.open(sealed, SEAL_BOUND).ok_or_else(|| anyhow::anyhow!("the server's openrustbot.com key cannot be read"))?;
+            let bytes: [u8; 32] = B64.decode(text)?.try_into().map_err(|_| anyhow::anyhow!("the server's openrustbot.com key is not 32 bytes"))?;
             Some(ed25519_dalek::SigningKey::from_bytes(&bytes))
         }
         None => None,
@@ -393,7 +393,7 @@ pub async fn link(app: &App, caller: &Caller, given: &LinkAccount) -> Result<Lin
     }
     let code = crate::hosted::is_install_code(&given.token);
     let given_service = given.service.trim().trim_end_matches('/');
-    // An install code is from leafbot.app unless another of its account services is named.
+    // An install code is from openrustbot.com unless another of its account services is named.
     let service = if given_service.is_empty() && code { crate::hosted::DEFAULT_SERVICE.to_owned() } else { given_service.to_owned() };
     if !(service.starts_with("https://") || service.starts_with("http://")) {
         return Err(bad(Key::AccountServiceAddress));

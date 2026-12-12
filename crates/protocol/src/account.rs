@@ -13,7 +13,7 @@ pub const TICKET_ALG: &str = "ES256";
 pub const TICKET_TTL_S: i64 = 60;
 /// Clock difference tolerated when checking `iat` and `exp`.
 pub const TICKET_SKEW_S: i64 = 30;
-/// On the leafbot.app account, a connection that has not shown a fresh ticket for this long is closed; a session
+/// On the openrustbot.com account, a connection that has not shown a fresh ticket for this long is closed; a session
 /// made from one of its tickets lasts as long, so a signed-out device loses the server within it even when no
 /// access counter rose.
 pub const TICKET_REFRESH_S: i64 = 600;
@@ -387,10 +387,10 @@ pub struct TicketClaims {
     /// The server's own id for the person, when the membership names one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
-    /// The device key the client proves it holds (RFC 7800), on the leafbot.app account's tickets.
+    /// The device key the client proves it holds (RFC 7800), on the openrustbot.com account's tickets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cnf: Option<Confirmation>,
-    /// The server's own Ed25519 public key (raw, base64url) as it registered it when it was linked, on the leafbot.app
+    /// The server's own Ed25519 public key (raw, base64url) as it registered it when it was linked, on the openrustbot.com
     /// account's tickets: a ticket made for a key the server no longer holds is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hkey: Option<String>,
@@ -476,7 +476,7 @@ fn decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// An invite the leafbot.app account keeps for the server (`GET /api/account/invites`), as its host routes give it.
+/// An invite the openrustbot.com account keeps for the server (`GET /api/account/invites`), as its host routes give it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HostInvite {

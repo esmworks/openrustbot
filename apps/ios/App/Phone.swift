@@ -2,7 +2,7 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// The servers this phone keeps and the one open, and what changes them: pairing, adding a server of the leafbot.app
+/// The servers this phone keeps and the one open, and what changes them: pairing, adding a server of the openrustbot.com
 /// account, switching, signing out. The screens read it from the environment.
 @MainActor
 @Observable

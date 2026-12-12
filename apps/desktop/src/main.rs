@@ -231,7 +231,7 @@ struct Host {
     /// The servers this app can open, and which one the window is on.
     servers: servers::Servers,
     open: servers::Open,
-    /// A server to move to once the window is up: one through leafbot.app, which has no address before its tunnel.
+    /// A server to move to once the window is up: one through openrustbot.com, which has no address before its tunnel.
     then_open: Option<servers::Open>,
     /// Another server is being checked or started; the lists wait for it.
     switching: bool,
@@ -463,7 +463,7 @@ impl Host {
         let servers = servers::Servers::load();
         // A server given at start wins over the one remembered; the list still offers the others.
         let remembered = std::env::var_os("OPENRUSTBOT_URL").is_none().then(|| servers.opened()).flatten();
-        // A server through leafbot.app has no address until its tunnel is up: the window opens on this computer's
+        // A server through openrustbot.com has no address until its tunnel is up: the window opens on this computer's
         // server and moves once the tunnel answers.
         let (remembered, then_open) = match remembered {
             Some(r) if r.relayed().is_some() => (None, Some(servers::Open::Remote(r.id.clone()))),
@@ -2081,7 +2081,7 @@ fn setup(s: &mut Host, waker: Waker) {
             rt.spawn(watch_local_server(data, notes.clone()));
         }
         // On a saved server, this computer's server still runs when it has work of its own (a routine, a follow-up,
-        // a chat app or leafbot.app link), so that work does not stop because another server was open when the app
+        // a chat app or openrustbot.com link), so that work does not stop because another server was open when the app
         // was last quit. One with nothing to run stops again at once rather than sit idle in memory; opening "Bu
         // bilgisayar" starts it as usual.
         if matches!(s.open, servers::Open::Remote(_)) && !headless {
