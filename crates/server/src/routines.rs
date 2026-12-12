@@ -491,6 +491,16 @@ async fn at_limit(app: &App, chat: &str) -> Option<String> {
 const CHECK_AGAIN: (u32, u32) = (5, 60);
 const CHECK_AGAIN_FOR: i64 = 3_600_000;
 
+/// How long after a run that could not start it is tried again.
+const START_AGAIN: i64 = 60_000;
+
+/// When to try again a run due at `first` that could not start at `now`: while that time is still on (as late as a
+/// run may start) and before the next time; none after.
+fn start_again(first: i64, now: i64, regular: Option<i64>) -> Option<i64> {
+    let at = now + START_AGAIN;
+    (at <= first + LATE_GRACE && regular.is_none_or(|r| at < r)).then_some(at)
+}
+
 /// The next look of a routine whose page held back the time it was due at `first`, at `now`: none once the hour is
 /// over or the next time comes first.
 fn look_again(minutes: Option<u32>, first: i64, now: i64, regular: Option<i64>) -> Option<i64> {
@@ -2327,7 +2337,14 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
                 Ok(Started::Taken) => Ok(false),
                 Err(e) => {
                     tracing::error!(routine = routine.id, "a routine run did not start: {e:#}");
-                    record_skip(app, &routine.id, slot, &format!("It could not start: {e:#}")).await.map(|_| false)
+                    // What failed may pass: the start is tried again while its time is still on.
+                    match start_again(first, now, regular) {
+                        Some(at) => {
+                            again = Some(at);
+                            Ok(false)
+                        }
+                        None => record_skip(app, &routine.id, slot, &format!("It could not start: {e:#}")).await.map(|_| false),
+                    }
                 }
             }
             }
@@ -2425,6 +2442,14 @@ pub fn spawn_scheduler(app: Arc<App>) -> tokio::task::JoinHandle<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_run_that_could_not_start_is_tried_again_while_its_time_is_on() {
+        let first = 1_000_000;
+        assert_eq!(start_again(first, first, None), Some(first + START_AGAIN));
+        assert_eq!(start_again(first, first + LATE_GRACE - START_AGAIN, None), Some(first + LATE_GRACE));
+        assert_eq!(start_again(first, first + LATE_GRACE, None), None, "too late");
+        assert_eq!(start_again(first, first, Some(first + START_AGAIN)), None, "the next time comes first");
+    }
 
     #[test]
     fn what_a_run_is_given_says_when_it_was_cut() {

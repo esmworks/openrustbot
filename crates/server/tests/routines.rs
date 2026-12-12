@@ -564,8 +564,12 @@ async fn a_failed_step_goes_its_other_way_and_a_quiet_bot_ends_the_run_without_a
     // of it, while what was there before stays.
     let before = chat_texts(&s, &chat).await;
     assert!(!before.is_empty());
+    let mut feed = s.connect(None).await;
     let (r, run) = run_with(&s, &bot, "hush", json!([{ "id": "x", "kind": "notify", "text": "y" }])).await;
     assert_eq!((run.status, run.outcome), (RunStatus::Done, Some(RunOutcome::Quiet)), "{run:?}");
+    // Its quiet word was not shown as it came in.
+    let (seen, _) = feed.until_bot_message().await;
+    assert!(!seen.iter().any(|m| matches!(m, protocol::ServerMsg::Delta { .. })), "{seen:?}");
     assert_eq!(statuses(&run), vec![(0, Done)]);
     assert_eq!(chat_texts(&s, &chat).await, before);
     let (_, body) = s.http("GET", &format!("/api/routines/{}/health", r.id), None, &[]).await;

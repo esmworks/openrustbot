@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.40.0 — 2026-12-12
+
+### Fixed
+
+- A routine's answer that it has nothing to report is no longer shown while it comes in, before the run takes it
+  out.
+- After the server stopped part way through a turn, the bot is told so with the next message, when the person goes
+  on rather than asking it to continue.
+- A routine run that could not start is tried again a minute later, while its time is still on.
+- Claude Code is not asked whether it is signed in while a turn runs; its last answer stands meanwhile.
+
 ## 0.39.0 — 2026-12-12
 
 ### Fixed
