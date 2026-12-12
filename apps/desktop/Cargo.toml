@@ -1,6 +1,6 @@
 [package]
 name = "openrustbot-desktop"
-description = "The OpenRustBot desktop app (macOS for now)."
+description = "The OpenRustBot desktop app for macOS, Windows and Linux."
 version = "0.47.0"
 edition = "2024"
 license = "MIT"
