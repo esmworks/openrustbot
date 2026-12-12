@@ -101,12 +101,12 @@ pub fn list(data_dir: &Path, bot: &str) -> anyhow::Result<Vec<protocol::Skill>> 
     for e in entries.flatten() {
         let folder = e.file_name().to_string_lossy().into_owned();
         let Ok(text) = std::fs::read_to_string(e.path().join("SKILL.md")) else { continue };
-        let (_, description, _) = parse(&text).unwrap_or_else(|| {
-            // Still listed, as the bot's tools find it by its folder; its header is what cannot be read.
-            tracing::warn!("the skill {folder} of bot {bot} has no header that can be read");
-            Default::default()
-        });
-        out.push(protocol::Skill { name: folder, description });
+        // Still listed, as the bot's tools find it by its folder; its header is what cannot be read, which is shown.
+        let (description, unreadable) = match parse(&text) {
+            Some((_, description, _)) => (description, false),
+            None => (String::new(), true),
+        };
+        out.push(protocol::Skill { name: folder, description, unreadable });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)

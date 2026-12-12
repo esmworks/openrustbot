@@ -7,6 +7,7 @@
   "subs_enter_code": "O código a digitar",
   "subs_failed": "O login não terminou: {{error}}",
   "subs_hint": "Os bots no Claude, no Codex e no Gemini (Antigravity) rodam com estes logins nas suas próprias assinaturas. O login roda no servidor e mantém um único login lá para todos os bots; você só abre a página, neste computador ou em outro dispositivo.",
+  "subs_install_failed": "Não foi possível instalar {{cli}}: {{error}}. O servidor tenta de novo na próxima vez que iniciar",
   "subs_manage": "Gerenciar",
   "subs_none": "Este servidor não tem assinaturas para entrar.",
   "subs_not_installed": "{{cli}} ainda não está no servidor; ele é baixado quando o servidor inicia",

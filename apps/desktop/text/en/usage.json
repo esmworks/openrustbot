@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} turn · {{input}} in, {{output}} out, {{cached}} from cache",
   "usage_model_detail.other": "{{engine}} · {{count}} turns · {{input}} in, {{output}} out, {{cached}} from cache",
   "usage_monthly_limit": "Monthly limit ($)",
+  "usage_no_tokens_of.one": "{{count}} of them gave no token count",
+  "usage_no_tokens_of.other": "{{count}} of them gave no token count",
   "usage_not_an_amount": "\"{{value}}\" is not an amount.",
   "usage_other_bot": "Someone else's or a deleted bot",
   "usage_peak_day": "Peak day: {{cost}}",

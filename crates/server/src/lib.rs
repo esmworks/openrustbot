@@ -242,6 +242,8 @@ pub struct App {
     /// False while the server program installs the agents it pins ([`App::wait_for_installs`]); a turn started
     /// meanwhile would find no agent to run.
     pub installed: tokio::sync::watch::Sender<bool>,
+    /// Why a pinned CLI could not be installed, by its name, as the subscriptions show it.
+    pub install_errors: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The keys of the agent processes for `/mcp`.
     pub mcp_keys: mcp::Keys,
     /// Where the agents reach `/mcp`: the bound port on the loopback address. Set once the server listens.
@@ -369,6 +371,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         stopping: tokio::sync::watch::Sender::new(false),
         draining: tokio::sync::watch::Sender::new(false),
         installed: tokio::sync::watch::Sender::new(true),
+        install_errors: Default::default(),
         mcp_keys: Default::default(),
         mcp_url: Default::default(),
         secrets,

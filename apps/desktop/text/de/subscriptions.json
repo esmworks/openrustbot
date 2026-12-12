@@ -7,6 +7,7 @@
   "subs_enter_code": "Der einzugebende Code",
   "subs_failed": "Die Anmeldung wurde nicht abgeschlossen: {{error}}",
   "subs_hint": "Bots mit Claude, Codex und Gemini (Antigravity) laufen mit diesen Anmeldungen bei deinen eigenen Abos. Die Anmeldung läuft auf dem Server und behält dort ein Login für jeden Bot; du öffnest nur die Seite, auf diesem Computer oder einem anderen Gerät.",
+  "subs_install_failed": "{{cli}} konnte nicht installiert werden: {{error}}. Der Server versucht es beim nächsten Start erneut",
   "subs_manage": "Verwalten",
   "subs_none": "Dieser Server hat keine Abos zum Anmelden.",
   "subs_not_installed": "{{cli}} ist noch nicht auf dem Server; es wird beim Start des Servers heruntergeladen",

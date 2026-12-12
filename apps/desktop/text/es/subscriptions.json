@@ -7,6 +7,7 @@
   "subs_enter_code": "El código que introducir",
   "subs_failed": "El inicio de sesión no terminó: {{error}}",
   "subs_hint": "Los bots en Claude, Codex y Gemini (Antigravity) funcionan con estos inicios de sesión en tus propias suscripciones. El inicio de sesión se ejecuta en el servidor y mantiene una sesión allí para todos los bots; tú solo abres la página, en este ordenador o en otro dispositivo.",
+  "subs_install_failed": "No se pudo instalar {{cli}}: {{error}}. El servidor lo intentará de nuevo al volver a iniciarse",
   "subs_manage": "Gestionar",
   "subs_none": "Este servidor no tiene suscripciones en las que iniciar sesión.",
   "subs_not_installed": "{{cli}} aún no está en el servidor; se descarga cuando el servidor arranca",

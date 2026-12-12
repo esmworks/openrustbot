@@ -7,6 +7,7 @@
   "subs_enter_code": "Kode yang dimasukkan",
   "subs_failed": "Proses masuk tidak selesai: {{error}}",
   "subs_hint": "Bot di Claude, Codex, dan Gemini (Antigravity) berjalan dengan login ke langganan Anda sendiri ini. Proses masuk berjalan di server dan menyimpan satu login di sana untuk setiap bot; Anda hanya membuka halamannya, di komputer ini atau perangkat lain.",
+  "subs_install_failed": "{{cli}} tidak dapat dipasang: {{error}}. Server mencoba lagi saat dijalankan berikutnya",
   "subs_manage": "Kelola",
   "subs_none": "Server ini tidak punya langganan untuk dimasuki.",
   "subs_not_installed": "{{cli}} belum ada di server; diunduh saat server dimulai",

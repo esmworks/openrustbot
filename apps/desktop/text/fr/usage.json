@@ -27,6 +27,8 @@
   "usage_model_detail.one": "{{engine}} · {{count}} tour · {{input}} en entrée, {{output}} en sortie, {{cached}} depuis le cache",
   "usage_model_detail.other": "{{engine}} · {{count}} tours · {{input}} en entrée, {{output}} en sortie, {{cached}} depuis le cache",
   "usage_monthly_limit": "Limite mensuelle ($)",
+  "usage_no_tokens_of.one": "{{count}} d’entre eux n’a donné aucun nombre de jetons",
+  "usage_no_tokens_of.other": "{{count}} d’entre eux n’ont donné aucun nombre de jetons",
   "usage_not_an_amount": "« {{value}} » n’est pas un montant.",
   "usage_other_bot": "Le bot de quelqu’un d’autre ou un bot supprimé",
   "usage_peak_day": "Jour le plus chargé : {{cost}}",

@@ -3931,6 +3931,11 @@
         },
         "description": {
           "type": "string"
+        },
+        "unreadable": {
+          "type": "boolean",
+          "description": "Its `SKILL.md` has no header that can be read, so the bot may not find it by its description.",
+          "default": false
         }
       },
       "required": [
@@ -7463,6 +7468,13 @@
           "format": "uint32",
           "minimum": 0,
           "description": "Turns whose cost is not known: an engine that does not price, a model no list has, a turn cut short."
+        },
+        "noTokens": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Those of them whose agent said nothing of the tokens it used, so no price could ever be put on them.",
+          "default": 0
         },
         "tokens": {
           "$ref": "#/$defs/Tokens"

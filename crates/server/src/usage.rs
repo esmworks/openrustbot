@@ -450,9 +450,10 @@ pub async fn set_person(app: &App, person: &str, l: SetLimits) -> Result<Limits,
 struct TurnSeen {
     bot: String,
     ended_at: i64,
-    /// Whether every model of the turn was priced, and whether it had any usage at all.
+    /// Whether every model of the turn was priced, whether it had any usage at all, and whether that told any tokens.
     priced: bool,
     used: bool,
+    counted: bool,
 }
 
 fn add_tokens(t: &mut Tokens, r: &sqlx::sqlite::SqliteRow) {
@@ -488,7 +489,7 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
     .fetch_all(&app.hub.read)
     .await?;
     for r in &rows {
-        turns.insert(r.get(0), TurnSeen { bot: r.get(1), ended_at: r.get(2), priced: true, used: false });
+        turns.insert(r.get(0), TurnSeen { bot: r.get(1), ended_at: r.get(2), priced: true, used: false, counted: false });
     }
 
     let mut total = UsageTotal::default();
@@ -510,8 +511,9 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
         let at: i64 = r.get("at");
         let bot_id: String = r.get("bot");
         // Usage of a turn that ended before the report's first day, or is still open, has no turn row here.
-        let seen = turns.entry(turn.clone()).or_insert_with(|| TurnSeen { bot: bot_id.clone(), ended_at: at, priced: true, used: false });
+        let seen = turns.entry(turn.clone()).or_insert_with(|| TurnSeen { bot: bot_id.clone(), ended_at: at, priced: true, used: false, counted: false });
         seen.used = true;
+        seen.counted |= ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"].iter().any(|c| r.get::<i64, _>(*c) > 0);
         seen.priced &= cost.is_some();
         let c = cost.unwrap_or(0.0);
         total.cost_usd += c;
@@ -535,6 +537,7 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
         let unpriced = !(t.used && t.priced);
         total.turns += 1;
         total.unpriced += unpriced as u32;
+        total.no_tokens += !t.counted as u32;
         let b = bots.entry(t.bot.clone()).or_insert_with(|| BotUsage { bot: t.bot.clone(), ..Default::default() });
         b.turns += 1;
         b.unpriced += unpriced as u32;

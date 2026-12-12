@@ -1574,6 +1574,9 @@ pub struct RewoundFile {
 pub struct Skill {
     pub name: String,
     pub description: String,
+    /// Its `SKILL.md` has no header that can be read, so the bot may not find it by its description.
+    #[serde(default)]
+    pub unreadable: bool,
 }
 
 /// A skill with its instructions (`GET /api/bots/{bot}/skills/{name}`).
@@ -4148,6 +4151,9 @@ pub struct UsageTotal {
     pub turns: u32,
     /// Turns whose cost is not known: an engine that does not price, a model no list has, a turn cut short.
     pub unpriced: u32,
+    /// Those of them whose agent said nothing of the tokens it used, so no price could ever be put on them.
+    #[serde(default)]
+    pub no_tokens: u32,
     pub tokens: Tokens,
 }
 

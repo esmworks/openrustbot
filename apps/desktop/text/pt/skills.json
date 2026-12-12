@@ -39,5 +39,6 @@
   "skills_waiting.one": "{{count}} proposta de habilidade aguarda a sua decisão",
   "skills_waiting.other": "{{count}} propostas de habilidade aguardam a sua decisão",
   "skills_when": "Quando ela é usada",
-  "skills_when_placeholder": "Quando pedirem um relatório semanal"
+  "skills_when_placeholder": "Quando pedirem um relatório semanal",
+  "skills_unreadable": "O SKILL.md não tem um cabeçalho de nome e descrição que o bot consiga ler. Edite-o para adicionar um."
 }

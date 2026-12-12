@@ -25,6 +25,7 @@
   "usage_loading": "Đang tải…",
   "usage_model_detail.other": "{{engine}} · {{count}} lượt · {{input}} vào, {{output}} ra, {{cached}} từ bộ nhớ đệm",
   "usage_monthly_limit": "Giới hạn hằng tháng ($)",
+  "usage_no_tokens_of.other": "{{count}} trong số đó không cho biết số token",
   "usage_not_an_amount": "\"{{value}}\" không phải là một số tiền.",
   "usage_other_bot": "Bot của người khác hoặc bot đã xóa",
   "usage_peak_day": "Ngày cao điểm: {{cost}}",

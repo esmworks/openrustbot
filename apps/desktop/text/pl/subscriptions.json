@@ -7,6 +7,7 @@
   "subs_enter_code": "Kod do wpisania",
   "subs_failed": "Logowanie nie zakończyło się: {{error}}",
   "subs_hint": "Boty na Claude, Codex i Gemini (Antigravity) działają na tych logowaniach do twoich własnych subskrypcji. Logowanie odbywa się na serwerze i przechowuje tam jedno logowanie dla wszystkich botów; ty tylko otwierasz stronę, na tym komputerze lub innym urządzeniu.",
+  "subs_install_failed": "Nie udało się zainstalować {{cli}}: {{error}}. Serwer spróbuje ponownie przy następnym uruchomieniu",
   "subs_manage": "Zarządzaj",
   "subs_none": "Ten serwer nie ma subskrypcji do zalogowania.",
   "subs_not_installed": "{{cli}} nie jest jeszcze na serwerze; zostanie pobrany przy jego starcie",

@@ -7,6 +7,7 @@
   "subs_enter_code": "Mã cần nhập",
   "subs_failed": "Đăng nhập không hoàn tất: {{error}}",
   "subs_hint": "Các bot trên Claude, Codex và Gemini (Antigravity) chạy bằng những đăng nhập này vào gói đăng ký của chính bạn. Việc đăng nhập chạy trên máy chủ và giữ một phiên đăng nhập ở đó cho mọi bot; bạn chỉ cần mở trang, trên máy tính này hoặc thiết bị khác.",
+  "subs_install_failed": "Không thể cài {{cli}}: {{error}}. Máy chủ sẽ thử lại khi khởi động lần sau",
   "subs_manage": "Quản lý",
   "subs_none": "Máy chủ này không có gói đăng ký nào để đăng nhập.",
   "subs_not_installed": "{{cli}} chưa có trên máy chủ; nó được tải về khi máy chủ khởi động",

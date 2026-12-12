@@ -37,5 +37,6 @@
   "skills_title": "Keterampilan",
   "skills_waiting.other": "{{count}} usulan keterampilan menunggu keputusan Anda",
   "skills_when": "Kapan dipakai",
-  "skills_when_placeholder": "Saat laporan mingguan diminta"
+  "skills_when_placeholder": "Saat laporan mingguan diminta",
+  "skills_unreadable": "SKILL.md-nya tidak punya kepala nama dan deskripsi yang bisa dibaca bot. Sunting untuk menambahkannya."
 }

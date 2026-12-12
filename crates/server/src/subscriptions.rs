@@ -135,11 +135,14 @@ async fn subscription(app: &App, (id, name, cli_name): (&'static str, &'static s
     if id == "claude" && sign_in.as_ref().is_some_and(|s| matches!(s.state, SignInState::Done | SignInState::Failed)) {
         app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
     }
+    let installed = !matches!(cli, Cli::Missing);
+    let install_error = if installed { None } else { app.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned() };
     Subscription {
         id: id.into(),
         name: name.into(),
         cli: cli_name.into(),
-        installed: !matches!(cli, Cli::Missing),
+        installed,
+        install_error,
         signed_in: signed_in(app, &cli).await,
         sign_in,
     }

@@ -25,6 +25,7 @@
   "usage_loading": "Memuat…",
   "usage_model_detail.other": "{{engine}} · {{count}} giliran · {{input}} masuk, {{output}} keluar, {{cached}} dari cache",
   "usage_monthly_limit": "Batas bulanan ($)",
+  "usage_no_tokens_of.other": "{{count}} di antaranya tidak memberi jumlah token",
   "usage_not_an_amount": "\"{{value}}\" bukan jumlah.",
   "usage_other_bot": "Bot milik orang lain atau bot yang dihapus",
   "usage_peak_day": "Hari puncak: {{cost}}",

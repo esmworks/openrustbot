@@ -37,5 +37,6 @@
   "skills_title": "Kỹ năng",
   "skills_waiting.other": "{{count}} đề xuất kỹ năng đang chờ bạn quyết định",
   "skills_when": "Khi nào dùng",
-  "skills_when_placeholder": "Khi được yêu cầu làm báo cáo tuần"
+  "skills_when_placeholder": "Khi được yêu cầu làm báo cáo tuần",
+  "skills_unreadable": "SKILL.md của nó không có phần đầu tên và mô tả mà bot đọc được. Hãy sửa để thêm vào."
 }

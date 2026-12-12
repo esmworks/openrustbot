@@ -353,9 +353,10 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
                                 .gap(2.0)
                                 .child(text(skill.name.clone()).font(TextStyle::new(14.0, 500.0)).color(p.text))
                                 .child(
-                                    text(skill.description.clone())
+                                    // A skill whose header cannot be read may not be found by the bot: said in its place.
+                                    text(if skill.unreadable { t!("skills_unreadable").to_string() } else { skill.description.clone() })
                                         .font(TextStyle::new(13.0, 400.0))
-                                        .color(p.muted)
+                                        .color(if skill.unreadable { p.danger } else { p.muted })
                                         .wrap()
                                         .max_lines(2),
                                 ),

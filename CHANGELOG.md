@@ -6,6 +6,16 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.41.0 — 2026-12-12
+
+### Fixed
+
+- The usage page tells turns whose agent gave no token count apart from turns whose price is not known yet, which
+  are priced once the price list has their model.
+- A skill whose file has no header the bot can read is marked in the desktop's skill list, rather than shown with an
+  empty description.
+- Subscriptions say why the server could not install a CLI, rather than only that it is not there yet.
+
 ## 0.40.0 — 2026-12-12
 
 ### Fixed

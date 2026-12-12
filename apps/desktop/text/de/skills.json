@@ -39,5 +39,6 @@
   "skills_waiting.one": "{{count}} Skill-Vorschlag wartet auf deine Entscheidung",
   "skills_waiting.other": "{{count}} Skill-Vorschläge warten auf deine Entscheidung",
   "skills_when": "Wann er verwendet wird",
-  "skills_when_placeholder": "Wenn ein Wochenbericht verlangt wird"
+  "skills_when_placeholder": "Wenn ein Wochenbericht verlangt wird",
+  "skills_unreadable": "Seine SKILL.md hat keinen Kopf mit Name und Beschreibung, den der Bot lesen kann. Bearbeite sie, um einen hinzuzufügen."
 }

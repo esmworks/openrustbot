@@ -16,6 +16,9 @@ pub struct Subscription {
     pub cli: String,
     /// Whether the CLI is on the server; it is downloaded when the server starts, so it may not be there yet.
     pub installed: bool,
+    /// Why the server could not install the CLI, while it is not there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_error: Option<String>,
     pub signed_in: bool,
     /// The sign-in under way, when one is.
     #[serde(default)]

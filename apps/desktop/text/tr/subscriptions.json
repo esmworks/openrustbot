@@ -20,5 +20,6 @@
   "subs_waiting": "Sayfa bekleniyor; işiniz bitince burası kendiliğinden güncellenir.",
   "subs_paste_label": "Sayfanın gösterdiği kod",
   "subs_send": "Gönder",
-  "subs_manage": "Yönet"
+  "subs_manage": "Yönet",
+  "subs_install_failed": "{{cli}} kurulamadı: {{error}}. Sunucu bir sonraki açılışında yeniden dener"
 }

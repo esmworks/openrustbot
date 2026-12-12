@@ -25,6 +25,7 @@
   "usage_loading": "正在加载…",
   "usage_model_detail.other": "{{engine}} · {{count}} 轮 · 输入 {{input}}，输出 {{output}}，缓存 {{cached}}",
   "usage_monthly_limit": "每月上限（$）",
+  "usage_no_tokens_of.other": "其中 {{count}} 个未给出令牌数",
   "usage_not_an_amount": "“{{value}}”不是金额。",
   "usage_other_bot": "他人的或已删除的机器人",
   "usage_peak_day": "峰值日：{{cost}}",
