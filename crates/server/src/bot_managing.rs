@@ -33,7 +33,8 @@ pub fn tools(manager: bool) -> Vec<Tool> {
             description: "Change your own settings when the person asks: name, description, model, effort, engine, \
                 color; a manager changes another of the person's bots too. Give only the fields to change; an empty string \
                 clears description, model, effort or reports_to. When you ask before your steps, new instructions are shown to the person on a card first. \
-                Another manager cannot be changed. Call models_list before you change a model.",
+                Another manager cannot be changed. Read the bot with bot_read first: new instructions replace the old \
+                whole, so start from the ones it has. Call models_list before you change a model.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -150,7 +151,7 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
 }
 
 /// Asks the person on a card; `None` is a yes, otherwise what to tell the bot.
-async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
+pub(crate) async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
     ask_with(app, caller, question, detail, Key::BotChangeAllow, Key::BotChangeDeny).await
 }
 
