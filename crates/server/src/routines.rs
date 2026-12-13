@@ -1217,6 +1217,21 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     latest.into_iter().find(|r| r.id == run).ok_or_else(|| Error::Refused(Key::RunNotRetried.into()))
 }
 
+/// Starts a new run of `routine` with what the failed run `failed` was started with (its time, values and given
+/// words), as the one try again of a run whose own prompt failed; the new run is not tried again.
+pub(crate) async fn run_again(app: &App, owner: &str, routine: &Routine, failed: &str) -> anyhow::Result<()> {
+    let (inputs, given): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT inputs, given FROM routine_runs WHERE id = ? AND routine = ?").bind(failed).bind(&routine.id).fetch_optional(&app.hub.read).await?.unwrap_or_default();
+    let inputs = inputs.and_then(|i| serde_json::from_str(&i).ok()).unwrap_or_else(|| routine.settings.inputs.clone());
+    match start(app, owner, routine, Start { slot: None, inputs, given }).await? {
+        Started::Run(run) => {
+            sqlx::query("UPDATE routine_runs SET retried = 1 WHERE id = ?").bind(&run.id).execute(&mut *app.hub.writer().await).await?;
+            Ok(())
+        }
+        Started::Busy | Started::Taken => anyhow::bail!("another run of the routine goes"),
+    }
+}
+
 /// What a run starts with besides its routine.
 struct Start {
     /// The time it was due; none for a run started by hand, by a call or with the server.
@@ -1234,14 +1249,40 @@ impl Start {
 
 /// Starts a run from the routine's outside address with the words that came with the call. Refused while the
 /// previous run still goes.
-pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: String) -> Result<RoutineRun, Error> {
+/// Starts a run for a call to the routine's address; none when the previous run still goes and the call waits in
+/// the routine's line, refused when the line is full.
+pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: String) -> Result<Option<RoutineRun>, Error> {
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Error::Refused(Key::BotPaused.into()));
     }
+    // Calls that came before it go first.
+    if crate::routine_queue::waiting(app, &routine.id).await > 0 {
+        return queued(app, &routine.id, &given).await;
+    }
+    let words = Some(given.clone()).filter(|g| !g.trim().is_empty());
+    match start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given: words }).await? {
+        Started::Run(run) => Ok(Some(*run)),
+        Started::Busy | Started::Taken => queued(app, &routine.id, &given).await,
+    }
+}
+
+async fn queued(app: &App, routine: &str, given: &str) -> Result<Option<RoutineRun>, Error> {
+    if crate::routine_queue::push(app, routine, given).await? {
+        Ok(None)
+    } else {
+        Err(Error::Refused(Text::with(Key::RoutineQueueFull, [("max", crate::routine_queue::QUEUE_MAX.to_string())])))
+    }
+}
+
+/// Starts a run for an item that waited in the routine's line; false while another run still goes.
+pub(crate) async fn run_queued(app: &App, owner: &str, routine: &Routine, given: String) -> anyhow::Result<bool> {
+    if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true) || b.archived == Some(true)) {
+        return Ok(true);
+    }
     let given = Some(given).filter(|g| !g.trim().is_empty());
     match start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given }).await? {
-        Started::Run(run) => Ok(*run),
-        Started::Busy | Started::Taken => Err(Error::Refused(Key::RunStillGoing.into())),
+        Started::Run(_) | Started::Taken => Ok(true),
+        Started::Busy => Ok(false),
     }
 }
 
@@ -1249,13 +1290,28 @@ pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: Str
 /// False when the previous run still goes; the trigger decides whether to try again.
 pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, given: String) -> anyhow::Result<bool> {
     let given = Some(given).filter(|g| !g.trim().is_empty());
-    // The item is taken as handled when the pre-check skips it, so it does not come up again.
+    // The pre-check asks a model, which may take a while: it runs apart, so other routines' items are not held up,
+    // and the item counts as taken. One it lets through waits in line when the routine is busy by then.
     if routine.settings.gate
-        && let Some(item) = &given
-        && let Some(why) = crate::routine_gate::skipped(app, routine, item).await
+        && let Some(item) = given.clone()
+        && let Some(arc) = app.runners.app()
     {
-        record_skip(app, &routine.id, now_ms(), &why).await?;
-        announce(app, &routine.id).await;
+        let (owner, routine) = (owner.to_owned(), routine.clone());
+        tokio::spawn(async move {
+            let app = &*arc;
+            let gone = async {
+                if let Some(why) = crate::routine_gate::skipped(app, &routine, &item).await {
+                    record_skip(app, &routine.id, now_ms(), &why).await?;
+                    announce(app, &routine.id).await;
+                } else if !run_queued(app, &owner, &routine, item.clone()).await? && !crate::routine_queue::push(app, &routine.id, &item).await? {
+                    record_skip(app, &routine.id, now_ms(), "Its line of items waiting was full.").await?;
+                }
+                anyhow::Ok(())
+            };
+            if let Err(e) = gone.await {
+                tracing::error!(routine = routine.id, "an item a pre-check looked at did not start: {e:#}");
+            }
+        });
         return Ok(true);
     }
     let started = start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given }).await?;
@@ -1511,7 +1567,12 @@ pub async fn finished(app: &App, run: &str, message: Option<&protocol::ChatMessa
                 }
             }
             protocol::MessageStatus::Stopped => Ended::Stopped,
-            _ => Ended::Failed(m.error.clone().unwrap_or_else(|| "The turn did not finish.".to_owned())),
+            _ => {
+                let why = m.error.clone().unwrap_or_else(|| "The turn did not finish.".to_owned());
+                let acted = m.parts.iter().any(|p| matches!(p, protocol::Part::Tool { .. }));
+                crate::routine_retry::engine_failed(run, &why, acted);
+                Ended::Failed(why)
+            }
         },
         None => Ended::Failed("The run's turn could not be saved.".to_owned()),
     };
@@ -1598,7 +1659,7 @@ async fn step_ended(app: &App, run: &str, ended: Ended) -> anyhow::Result<()> {
                 None => {
                     end_run(app, run, RunStatus::Failed, Some(RunOutcome::Failed), Some(&why), None).await?;
                     if step.is_none_or(|s| s.kind == StepKind::Agent) {
-                        crate::routine_retry::after_failure(app, &w.owner, &w.routine, &w.bot, run, &why).await;
+                        crate::routine_retry::after_failure(app, &w.owner, &w.routine, &w.bot, run).await;
                     }
                     crate::routine_health::tell_if_failing(app, &w.owner, &w.routine, &why).await;
                     announce(app, &w.routine).await;
@@ -2100,6 +2161,20 @@ async fn skip_step(app: &App, w: &Walk, position: u32, reason: &str) -> anyhow::
 
 /// Ends a run, once: a run already ended stays as it ended.
 async fn end_run(app: &App, run: &str, status: RunStatus, outcome: Option<RunOutcome>, reason: Option<&str>, message: Option<&str>) -> anyhow::Result<()> {
+    // What waits in the routine's line starts once this run has ended.
+    let lined: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM routine_queue q JOIN routine_runs r ON r.routine = q.routine WHERE r.id = ?)")
+        .bind(run)
+        .fetch_one(&app.hub.read)
+        .await
+        .unwrap_or(false);
+    let ended = end_run_now(app, run, status, outcome, reason, message).await;
+    if lined {
+        app.routines_changed.notify_one();
+    }
+    ended
+}
+
+async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<RunOutcome>, reason: Option<&str>, message: Option<&str>) -> anyhow::Result<()> {
     let outcome = outcome.map(|o| match o {
         RunOutcome::Ok => "ok",
         RunOutcome::Quiet => "quiet",
@@ -2275,6 +2350,10 @@ async fn go_on_from_wait(app: &App, run: &str, yes: bool, why: Option<&str>) -> 
     Ok(true)
 }
 
+/// How a step that waited in vain words why it stopped; the health of the routine counts these.
+pub(crate) const UNANSWERED_WORDS: &str = "No answer came within";
+pub(crate) const NOT_COME_WORDS: &str = "What the step waits for did not come within";
+
 /// Goes on with the runs whose wait ended by `now`; an approval nobody answered stops. Gives when the next wait
 /// ends.
 async fn resume_waiting(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
@@ -2289,8 +2368,8 @@ async fn resume_waiting(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         let at = r.get::<i64, _>(2) as usize;
         let step = at.checked_sub(1).and_then(|i| steps.get(i));
         let (yes, why) = match step {
-            Some(s) if s.kind == StepKind::Approval => (false, format!("No answer came within {} days.", s.days.unwrap_or(7))),
-            Some(s) if s.on.is_some() => (false, format!("What the step waits for did not come within {} days.", s.days.unwrap_or(7))),
+            Some(s) if s.kind == StepKind::Approval => (false, format!("{UNANSWERED_WORDS} {} days.", s.days.unwrap_or(7))),
+            Some(s) if s.on.is_some() => (false, format!("{NOT_COME_WORDS} {} days.", s.days.unwrap_or(7))),
             _ => (true, String::new()),
         };
         // An unanswered approval stops the run rather than taking the way a "no" would.
@@ -2640,6 +2719,7 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
     let next: Option<i64> = sqlx::query_scalar(&format!("SELECT MIN(next_run_at) FROM routines WHERE enabled = 1 AND {RUNNABLE}")).fetch_one(&app.hub.read).await?;
     let resume = resume_waiting(app, now).await?;
     let again = crate::routine_retry::due(app, now).await;
+    crate::routine_queue::due(app).await;
     Ok([next, resume, again].into_iter().flatten().min())
 }
 

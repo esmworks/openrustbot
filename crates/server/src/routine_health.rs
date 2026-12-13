@@ -45,11 +45,27 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
     for (position, count) in failed_steps {
         let Some(step) = usize::try_from(position - 1).ok().and_then(|i| routine.steps.get(i)) else { continue };
         let count = u32::try_from(count).unwrap_or(u32::MAX);
-        let waits = matches!(step.kind, StepKind::Wait | StepKind::Approval);
-        if waits && count >= WAITS_UNANSWERED {
-            out.push(HealthFinding { code: "wait-times-out".into(), step: Some(step.id.clone()), count, ..Default::default() });
-        } else if !waits && count >= STEP_FAILS && step.on_error.is_none() {
+        if count >= STEP_FAILS && step.on_error.is_none() && !matches!(step.kind, StepKind::Wait | StepKind::Approval) {
             out.push(HealthFinding { code: "step-fails".into(), step: Some(step.id.clone()), count, ..Default::default() });
+        }
+    }
+    // A wait that ran out stops its step with the reason the engine words for it; a "no" from the person is an answer.
+    let unanswered: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT s.position, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
+         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'stopped' AND s.position > 0
+         AND (s.reason LIKE ? OR s.reason LIKE ?) GROUP BY s.position",
+    )
+    .bind(&routine.id)
+    .bind(since)
+    .bind(format!("{}%", crate::routines::UNANSWERED_WORDS))
+    .bind(format!("{}%", crate::routines::NOT_COME_WORDS))
+    .fetch_all(&app.hub.read)
+    .await?;
+    for (position, count) in unanswered {
+        let Some(step) = usize::try_from(position - 1).ok().and_then(|i| routine.steps.get(i)) else { continue };
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        if count >= WAITS_UNANSWERED {
+            out.push(HealthFinding { code: "wait-times-out".into(), step: Some(step.id.clone()), count, ..Default::default() });
         }
     }
 

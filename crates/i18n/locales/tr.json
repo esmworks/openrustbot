@@ -677,5 +677,6 @@
   "routine_signin_lost": "{routine}: botun oturumu reddedildi, bu yüzden rutinin zamanları birkaç saat atlanıyor. Botun ayarlarından yeniden oturum açın; elle başlatılan bir çalışma iyi giderse zamanlar yeniden başlar.",
   "routine_keeps_failing": "{routine} son {count} çalışmasında başarısız oldu. Sonuncusu şunu söyledi: {why}\nRutinler'deki sayfasında her çalışma görünüyor; hâlâ başarısız olursa bunu bir hafta sonra yeniden söylerim.",
   "routine_trial_step": "Bu adım rutinin bot adımlarından biri değil.",
-  "routine_trial_replay": "Bu çalışma bu rutine ait değil."
+  "routine_trial_replay": "Bu çalışma bu rutine ait değil.",
+  "routine_queue_full": "Rutin meşgul ve onu bekleyen {max} çağrı zaten var; bunu daha sonra yeniden gönderin."
 }

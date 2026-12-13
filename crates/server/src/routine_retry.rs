@@ -15,9 +15,23 @@ const LIMIT_WAIT_MAX: i64 = 12 * 3_600_000;
 const SIGNIN_REST: i64 = 6 * 3_600_000;
 const SIGNIN_KEY: &str = "problem:signin";
 
-/// After a run ended failed at a bot step with `why`: sets when it is tried again, or notes a refused sign-in.
-pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str, why: &str) {
+/// The engine failures of runs' turns, by run, until the run's failure is handled: only these are tried again, not a
+/// failure the bot reported in its own words (a site that refused it is not a provider that was busy).
+static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, engine::trouble::Trouble>>> = std::sync::LazyLock::new(Default::default);
+
+/// Notes that the turn of `run` failed in its engine with `why`. A turn that called a tool may have done part of its
+/// work, which running it again could do twice, so it is not tried again; a refused sign-in is noted either way.
+pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
     let trouble = engine::trouble::classify(why);
+    if acted && trouble.kind != Kind::Auth {
+        return;
+    }
+    ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), trouble);
+}
+
+/// After a run ended failed: sets when it is tried again, or notes a refused sign-in, when its engine failed.
+pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str) {
+    let Some(trouble) = ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run) else { return };
     let now = crate::now_ms();
     let at = match trouble.kind {
         Kind::Overloaded | Kind::Network => Some(now + AGAIN_AFTER),
@@ -58,15 +72,23 @@ pub async fn due(app: &App, now: i64) -> Option<i64> {
         .await
         .unwrap_or_default();
     for (run, routine) in ready {
-        if let Err(e) = sqlx::query("UPDATE routine_runs SET resume_at = NULL WHERE id = ?").bind(&run).execute(&mut *app.hub.writer().await).await {
-            tracing::error!(run, "cannot take up a failed run again: {e:#}");
-            continue;
-        }
+        let position: Option<i64> = sqlx::query_scalar("UPDATE routine_runs SET resume_at = NULL WHERE id = ? RETURNING position")
+            .bind(&run)
+            .fetch_optional(&mut *app.hub.writer().await)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::error!(run, "cannot take up a failed run again: {e:#}");
+                None
+            });
+        let Some(position) = position else { continue };
         match crate::routines::get(app, &routine).await {
             // A run after it, a paused bot or a routine turned off leaves it as it failed.
-            Ok(Some((_, r))) if r.enabled => {
-                if let Err(e) = crate::routines::retry(app, &r, &run).await {
-                    tracing::info!(run, "a failed run was not tried again: {e:?}");
+            Ok(Some((owner, r))) if r.enabled => {
+                // A failed step after the run's own prompt is taken up where it failed; the prompt itself is a run to
+                // start again, with what the failed one was started with, and that one is not tried a third time.
+                let again = if position >= 1 { crate::routines::retry(app, &r, &run).await.map(|_| ()).map_err(|e| format!("{e:?}")) } else { crate::routines::run_again(app, &owner, &r, &run).await.map_err(|e| format!("{e:#}")) };
+                if let Err(e) = again {
+                    tracing::info!(run, "a failed run was not tried again: {e}");
                 }
             }
             Ok(_) => {}

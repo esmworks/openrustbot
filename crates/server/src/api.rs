@@ -2117,7 +2117,8 @@ async fn routine_hook(
         };
     }
     match crate::routines::run_from_hook(&app, &owner, &routine, given).await {
-        Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+        Ok(Some(run)) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+        Ok(None) => Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "queued": true }))).into_response()),
         Err(crate::notes::Error::Refused(why)) => Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Busy, why)),
         Err(e) => Err(e.into()),
     }

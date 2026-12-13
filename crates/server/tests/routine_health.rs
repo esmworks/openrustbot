@@ -93,3 +93,46 @@ async fn each_version_tells_how_its_own_runs_went() {
     assert_eq!(stats, [(1, 1, 0), (2, 0, 2)], "{versions:?}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Onay", "prompt": "Look", "schedule": { "type": "manual" }, "timezone": "UTC",
+                       "steps": [{ "id": "ok", "kind": "approval", "question": "Olur mu?", "days": 1 }] });
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    let wait = async || {
+        let (_, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), None, &[]).await;
+        let run: RoutineRun = serde_json::from_str(&body).unwrap();
+        for _ in 0..500 {
+            let (_, body) = s.http("GET", &format!("/api/routines/{}/runs", r.id), None, &[]).await;
+            if serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs.iter().any(|x| x.id == run.id && x.status == RunStatus::Waiting) {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the run did not wait");
+    };
+    let findings = async || {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/health", r.id), None, &[]).await;
+        serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings.into_iter().map(|f| (f.code, f.step, f.count)).collect::<Vec<_>>()
+    };
+    // Two answered "no" are answers.
+    for _ in 0..2 {
+        let run = wait().await;
+        s.http("POST", &format!("/api/routines/{}/waiting", r.id), Some(r#"{"yes":false}"#), &[]).await;
+        until_ended(&s, &r.id, &run.id).await;
+    }
+    assert_eq!(findings().await, []);
+    // Two that nobody answered are found.
+    for _ in 0..2 {
+        let run = wait().await;
+        server::routines::tick(&s.app, server::now_ms() + 2 * 86_400_000).await.unwrap();
+        until_ended(&s, &r.id, &run.id).await;
+    }
+    assert_eq!(findings().await, [("wait-times-out".to_owned(), Some("ok".to_owned()), 2)]);
+    s.shutdown().await;
+}

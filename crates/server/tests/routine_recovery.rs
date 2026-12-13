@@ -62,11 +62,41 @@ async fn an_overloaded_provider_is_tried_again_once_after_a_few_minutes() {
     let now = server::now_ms();
     assert!(at > now + 4 * 60_000 && at <= now + 5 * 60_000, "{at} {now}");
 
-    // At its time it runs again, fails the same way, and is not set to go a third time.
+    // At its time a run whose own prompt failed starts again with what it was given, fails the same way, and is not
+    // set to go a third time.
     server::routine_retry::due(&s.app, at).await;
-    let again = until_ended(&s, &r.id, &failed.id).await;
-    assert_eq!((again.status, again.resume_at), (RunStatus::Failed, None), "{again:?}");
-    assert_eq!(runs(&s, &r.id).await.len(), 1);
+    let mut all = runs(&s, &r.id).await;
+    for _ in 0..500 {
+        if all.len() == 2 && all.iter().all(|x| x.status != RunStatus::Running) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        all = runs(&s, &r.id).await;
+    }
+    assert_eq!(all.len(), 2, "{all:?}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let all = runs(&s, &r.id).await;
+    assert!(all.iter().all(|x| x.status == RunStatus::Failed && x.resume_at.is_none()), "{all:?}");
+
+    // A step after the prompt that fails the same way is taken up where it failed, in the same run.
+    let body = json!({ "name": "Adım", "prompt": "Look", "schedule": { "type": "manual" }, "timezone": "UTC",
+                       "steps": [{ "id": "x", "kind": "agent", "prompt": "fail-saying: 503 service unavailable" }] });
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    let stepped: Routine = serde_json::from_str(&body).unwrap();
+    let failed = run_by_hand(&s, &stepped).await;
+    let mut at = None;
+    for _ in 0..100 {
+        at = runs(&s, &stepped.id).await.into_iter().find(|x| x.id == failed.id).and_then(|x| x.resume_at);
+        if at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    server::routine_retry::due(&s.app, at.expect("a time to try the step again")).await;
+    let again = until_ended(&s, &stepped.id, &failed.id).await;
+    assert_eq!(runs(&s, &stepped.id).await.len(), 1);
+    let tries: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_run_turns WHERE run = ?").bind(&failed.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!((again.status, tries), (RunStatus::Failed, 3), "the prompt once and the step twice: {again:?}");
 
     // A failure that does not pass on its own is not tried again.
     let r = made(&s, &bot, "fail", json!({})).await;
