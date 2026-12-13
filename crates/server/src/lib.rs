@@ -97,6 +97,7 @@ pub mod oauth;
 pub mod outbound;
 mod pdf_read;
 mod paid_media;
+mod chat_file;
 mod made_files;
 mod image_create;
 mod video_create;

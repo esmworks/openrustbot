@@ -48,7 +48,8 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
     }
     let (id, rest) = head.strip_prefix(FILE_PART)?.split_once(':')?;
     let (size, name) = rest.split_once(':')?;
-    Some(file(p, id, name, size.parse().ok()?))
+    let size = size.parse().ok()?;
+    Some(crate::chat_media::sent(s, p, id, name, size).unwrap_or_else(|| file(p, id, name, size)))
 }
 
 /// A card that asks one question with options, of which one is chosen: answered with a press on an option.

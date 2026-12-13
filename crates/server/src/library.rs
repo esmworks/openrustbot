@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 mod folder;
 mod folders;
-pub use folder::file;
+pub use folder::{download, file, sees_in_bot_folder};
 pub use folders::change as change_folders;
 
 /// The most of each kind listed: the newest, so a long-used bot's library stays quick to read and to draw.

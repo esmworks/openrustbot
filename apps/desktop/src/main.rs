@@ -35,6 +35,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod bot_actions;
+mod chat_media;
 mod bot_mail;
 mod second_yes;
 mod conversation_reviews;
@@ -374,6 +375,8 @@ struct Host {
     focus_soon: Option<String>,
     /// A file a bot sent, looked at in the chat's place.
     preview: Option<file_preview::Preview>,
+    /// The pictures and videos the chats show (`chat_media`).
+    media: chat_media::ChatMedia,
     /// The model menu under the header's model button, what is searched in it, and the lists it read (`None`
     /// while one is read), by `claude` or provider.
     model_menu: Option<models::ModelMenu>,
@@ -593,6 +596,7 @@ impl Host {
             window_w: std::cell::Cell::new(0.0),
             focus_soon: None,
             preview: None,
+            media: Default::default(),
             model_menu: None,
             plan_menu: false,
             model_query: TextEdit::new(""),
@@ -1332,6 +1336,10 @@ impl Host {
         {
             return false;
         }
+        // The chat waits for the pictures and videos it shows.
+        if self.media.fetching() {
+            return false;
+        }
         // The account menu waits to know whether this computer's server runs.
         if self.account_menu && self.settings.here_running.is_none() {
             return false;
@@ -1470,7 +1478,7 @@ fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>,
                     completed,
                     error,
                     agent: Some(name.clone()),
-                    parts: parts(&m.parts, store, Some(m.created_at), open(&id)),
+                    parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))),
                     ..Default::default()
                 }));
                 after = Some(m.status);
@@ -1755,12 +1763,18 @@ impl TimelineHost for Host {
     /// A chat's address, from its menu's copied link, opens that chat; a web or mail address opens in the person's
     /// browser or mail program, and says so when it could not. Other links open nothing.
     fn open_link(&mut self, url: &str, _tx: &mut Tx) {
-        if let Some(chat) = chat_menu::chat_of_link(url) {
+        if let Some(path) = url.strip_prefix(session_view::style::CODE_LINK) {
+            self.open_named(path);
+        } else if let Some(chat) = chat_menu::chat_of_link(url) {
             let chat = chat.to_owned();
             self.open_chat_link(&chat);
         } else if system_open::may_open_link(url) {
             self.open_in_browser(url);
         }
+    }
+    /// A path in a reply's code opens the file it names.
+    fn code_links(&self, body: &str, live: bool) -> Option<std::rc::Rc<std::collections::HashSet<String>>> {
+        chat_media::code_links(body, live)
     }
     fn reply_actions(&self, p: &Pal, session: &str, message: &str) -> Vec<El> {
         actions::reply_buttons(self, p, session, message)
@@ -1883,7 +1897,7 @@ impl TimelineHost for Host {
         (n > 0).then(|| plural!("main_new_messages", n))
     }
     fn host_part(&self, p: &Pal, body: &str) -> Option<El> {
-        shell::divider(p, body).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body))
+        shell::divider(p, body).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
     }
     /// A card's state, the bot's colour and the store move with the version.
     fn host_part_version(&self) -> u64 {

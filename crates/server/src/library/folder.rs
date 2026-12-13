@@ -194,10 +194,14 @@ pub async fn file(
         return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::FileTooLarge, [("mb", (GIVE_MAX >> 20).to_string())])));
     }
     let bytes = tokio::fs::read(&real).await.map_err(anyhow::Error::from)?;
-    let name = parts.last().copied().unwrap_or("file");
+    Ok(download(parts.last().copied().unwrap_or("file"), bytes))
+}
+
+/// A file handed over as a download under `name`, with the type its name says: never shown as a page.
+pub fn download(name: &str, bytes: Vec<u8>) -> Response {
     let encoded: String =
         name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    Ok((
+    (
         [
             (header::CONTENT_TYPE, mime_of(name).to_owned()),
             (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}")),
@@ -205,7 +209,19 @@ pub async fn file(
         ],
         bytes,
     )
-        .into_response())
+        .into_response()
+}
+
+/// Whether `person` may take the entry at `parts` (from the bot's folder down) of a bot they use: what the library
+/// shows them, and their own part of `attachments`, where the files they sent and the files made for them are.
+pub async fn sees_in_bot_folder(app: &App, person: &str, bot: &str, parts: &[&str]) -> anyhow::Result<bool> {
+    if app.hub.use_of(person, bot).is_none() {
+        return Ok(false);
+    }
+    if let ["attachments", whose, _, ..] = parts {
+        return Ok(*whose == person && !parts.iter().any(|p| p.starts_with('.')));
+    }
+    Ok(Sight::of(app, person, bot).await?.shows(parts))
 }
 
 #[cfg(test)]

@@ -15,10 +15,25 @@ impl Api {
 
     /// A file of the bot's folder that its library lists, by its path there.
     pub async fn library_file(&self, bot: &str, path: &str) -> anyhow::Result<Vec<u8>> {
-        // Written out byte by byte so a name's spaces, `&` or `#` stay in the path.
-        let path: String =
-            path.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        let path = escaped(path);
         let res = self.checked(self.http.get(self.url(&format!("/api/bots/{bot}/library/file?path={path}")))).await?;
         Ok(res.bytes().await?.to_vec())
     }
+
+    /// A file a bot named in its reply in `chat`, by the path it wrote; `None` when it is larger than `most` bytes,
+    /// so a picture drawn without a press never brings a large file down.
+    pub async fn chat_file(&self, chat: &str, path: &str, most: u64) -> anyhow::Result<Option<Vec<u8>>> {
+        let path = escaped(path);
+        let res = self.checked(self.http.get(self.url(&format!("/api/chats/{chat}/file?path={path}")))).await?;
+        if res.content_length().is_some_and(|n| n > most) {
+            return Ok(None);
+        }
+        let bytes = res.bytes().await?;
+        Ok((bytes.len() as u64 <= most).then(|| bytes.to_vec()))
+    }
+}
+
+/// A path written out byte by byte, so a name's spaces, `&` or `#` stay in it.
+fn escaped(path: &str) -> String {
+    path.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }

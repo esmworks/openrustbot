@@ -324,6 +324,8 @@ pub enum Loaded {
     WhatsAppFailed(String),
     Voice(protocol::VoiceSettings),
     Media(protocol::MediaSettings),
+    /// A picture or a video in the chat, fetched to be shown there (`chat_media`).
+    Shown(String, crate::chat_media::Shown),
     /// The words of a dictation, or why there are none, with the chat it was started in.
     Dictated(Option<String>, Result<String, String>),
     Agents(Vec<protocol::AgentInfo>),
@@ -574,6 +576,7 @@ impl Host {
                 self.services_from_voice(&v);
                 self.voice_loaded(v);
             }
+            Loaded::Shown(key, shown) => self.media_arrived(key, shown),
             Loaded::Media(m) => {
                 self.services_from_media(&m);
                 self.settings.media = Some(m);

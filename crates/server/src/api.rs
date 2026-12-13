@@ -115,6 +115,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/bots/{bot}/library/folders", post(crate::library::change_folders))
         .route("/api/followups/{id}", axum::routing::delete(drop_followup))
         .route("/api/chats/{chat}/threads", get(chat_threads))
+        .route("/api/chats/{chat}/file", get(crate::chat_file::file))
         .route("/api/threads/{id}/stop", post(stop_thread))
         .route("/api/bots/{bot}/tables", get(bot_tables))
         .route("/api/tables/{id}/rows", get(crate::table_routes::rows).post(crate::table_routes::add))
@@ -1034,7 +1035,7 @@ pub(crate) async fn visible_chat(app: &App, me: &Person, chat: &str) -> Result<c
 
 /// A chat the person is in: their own, or a group chat they were added to. Most routes want `visible_chat`, the
 /// person's own; a group's members only write in it and stop its turn.
-async fn member_chat(app: &App, me: &Person, chat: &str) -> Result<crate::hub::ChatRow, Failure> {
+pub(crate) async fn member_chat(app: &App, me: &Person, chat: &str) -> Result<crate::hub::ChatRow, Failure> {
     match app.hub.chat(chat).await? {
         Some(c) if app.hub.can_see(&me.id, &c.id).await => Ok(c),
         _ => Err(not_found()),

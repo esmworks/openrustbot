@@ -25,21 +25,25 @@ pub enum Source {
     Sent(String),
     /// A file of a bot's folder, by its path there, as the bot's library lists it.
     Folder { bot: String, path: String },
+    /// A file a bot named in its reply in a chat, by the path it wrote.
+    Named { chat: String, path: String },
 }
 
 impl Source {
     /// The folder its copy is kept in, one for each file: a sent file's id, or for a file of a bot's folder a name made
     /// from its path, which may hold anything a name may.
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
+        let named = |kind: &str, of: &str, path: &str| {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            path.hash(&mut h);
+            let of: String = of.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+            format!("{kind}-{of}-{:016x}", h.finish())
+        };
         match self {
             Source::Sent(id) => id.clone(),
-            Source::Folder { bot, path } => {
-                use std::hash::{Hash, Hasher};
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                path.hash(&mut h);
-                let bot: String = bot.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-                format!("folder-{bot}-{:016x}", h.finish())
-            }
+            Source::Folder { bot, path } => named("folder", bot, path),
+            Source::Named { chat, path } => named("named", chat, path),
         }
     }
 }
@@ -78,11 +82,12 @@ fn kind(name: &str) -> Option<Kind> {
 /// copy is used; a file of a bot's folder each time, as the bot may have changed it since.
 pub async fn fetch(api: &Api, source: &Source, name: &str, save: bool) -> anyhow::Result<PathBuf> {
     let at = crate::cards::file_place(&source.place(), name, save).ok_or_else(|| anyhow::anyhow!(t!("main_file_no_place", name = name)))?;
-    let again = matches!(source, Source::Folder { .. });
+    let again = !matches!(source, Source::Sent(_));
     if save || again || !at.exists() {
         let bytes = match source {
             Source::Sent(id) => api.download(id).await?,
             Source::Folder { bot, path } => api.library_file(bot, path).await?,
+            Source::Named { chat, path } => api.chat_file(chat, path, u64::MAX).await?.unwrap_or_default(),
         };
         if let Some(dir) = at.parent() {
             tokio::fs::create_dir_all(dir).await?;
