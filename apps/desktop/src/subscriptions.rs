@@ -73,8 +73,8 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
     let busy = f.busy.as_deref() == Some(x.id.as_str());
     let running = x.sign_in.as_ref().is_some_and(|i| matches!(i.state, SignInState::Waiting | SignInState::Checking));
     let mut controls = vec![];
-    // Claude's accounts live on a page of their own, for whoever may see them. Signed in, the row only leads there,
-    // and another sign-in is offered on that page; signed out, it leads there too, quietly beside the sign-in, since
+    // Claude's accounts live on a page of their own, for whoever may see them. Signed in, the row leads there and
+    // can end the login, and another sign-in is offered on that page; signed out, it leads there too, quietly beside the sign-in, since
     // bots can run on a token or an API key added there without the server's sign-in.
     let manages = x.id == CLAUDE && !on_its_page && s.settings.accounts.list.is_some();
     if manages && !x.installed {
@@ -105,22 +105,10 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
                 button(p, &format!("subs-start-{}", x.id), label, variant, None, !busy)
                     .on_press(move |s: &mut Host| s.start_sign_in(id.clone())),
             );
-            // Signed in, the login can also be ended, after a word on what that stops.
-            if x.signed_in {
-                let (id, name) = (x.id.clone(), x.name.clone());
-                controls.push(
-                    button(p, &format!("subs-out-{}", x.id), t!("subs_sign_out"), Variant::GhostMuted, None, !busy).on_press(
-                        move |s: &mut Host| {
-                            s.asking = Some(Ask::Yes {
-                                title: t!("subs_sign_out_title", name = name).into(),
-                                words: t!("subs_sign_out_words", name = name),
-                                yes: t!("subs_sign_out"),
-                                then: YesFor::SignOutSubscription(id.clone()),
-                            });
-                        },
-                    ),
-                );
-            }
+        }
+        // Signed in, the login can also be ended, after a word on what that stops.
+        if x.signed_in {
+            controls.push(sign_out(p, x, busy));
         }
     }
     if x.sign_in.is_some() {
@@ -136,6 +124,19 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
         Some(sign_in) => col().key(format!("subs-open-{}", x.id)).w_full().child(head).child(sign_in_form(s, p, x, sign_in, busy)),
         None => head,
     }
+}
+
+/// The quiet button that ends a subscription's login, once the person has said yes to what that stops.
+fn sign_out(p: &Pal, x: &Subscription, busy: bool) -> El {
+    let (id, name) = (x.id.clone(), x.name.clone());
+    button(p, &format!("subs-out-{}", x.id), t!("subs_sign_out"), Variant::GhostMuted, None, !busy).on_press(move |s: &mut Host| {
+        s.asking = Some(Ask::Yes {
+            title: t!("subs_sign_out_title", name = name).into(),
+            words: t!("subs_sign_out_words", name = name),
+            yes: t!("subs_sign_out"),
+            then: YesFor::SignOutSubscription(id.clone()),
+        });
+    })
 }
 
 /// Under a subscription while it signs in: the page to open, then the code to enter there or the field for the code
