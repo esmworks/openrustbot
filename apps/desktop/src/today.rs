@@ -110,8 +110,11 @@ impl Host {
     }
 
     /// Opens a new routine for the bot with the words the person kept sending, named by their first words.
-    fn routine_from_idea(&mut self, bot: &str, text: &str) {
+    fn routine_from_idea(&mut self, bot: &str, text: &str, schedule: Option<&protocol::Schedule>) {
         self.open_routine(None, bot);
+        if let Some(schedule) = schedule {
+            self.routine_page.take_schedule(schedule);
+        }
         let name: String = text.split_whitespace().take(6).collect::<Vec<_>>().join(" ");
         let name: String = name.chars().take(60).collect();
         self.routine_page.name = rune::TextEdit::new(&name);
@@ -401,10 +404,13 @@ fn promises(s: &Host, p: &Pal, d: &Today) -> El {
 fn routine_ideas(s: &Host, p: &Pal, d: &Today) -> El {
     let mut b = boxed("today-ideas", p);
     for (i, idea) in d.routine_ideas.iter().enumerate() {
-        let said = t!("today_routine_idea_days", bot = bot_name(s, &idea.bot), days = idea.days);
-        let (bot, text) = (idea.bot.clone(), idea.text.clone());
+        let mut said = t!("today_routine_idea_days", bot = bot_name(s, &idea.bot), days = idea.days);
+        if let Some(schedule) = &idea.schedule {
+            said = t!("today_routine_idea_rhythm", said = said, schedule = crate::panels::schedule_words(schedule));
+        }
+        let (bot, text, schedule) = (idea.bot.clone(), idea.text.clone(), idea.schedule.clone());
         let make = session_view::dock::button(p, &format!("idea-make-{i}"), t!("today_routine_idea_make"), session_view::dock::Variant::Neutral, None, true)
-            .on_press(move |s: &mut Host| s.routine_from_idea(&bot, &text));
+            .on_press(move |s: &mut Host| s.routine_from_idea(&bot, &text, schedule.as_ref()));
         let gone = idea.text.clone();
         let later = session_view::dock::button(p, &format!("idea-later-{i}"), t!("today_routine_idea_later"), session_view::dock::Variant::Ghost, None, true)
             .on_press(move |s: &mut Host| {

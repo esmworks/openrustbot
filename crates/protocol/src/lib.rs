@@ -2268,6 +2268,7 @@ pub mod password_managers;
 pub mod database;
 pub mod library;
 pub mod plan;
+pub mod hook_apps;
 pub mod routine_parts;
 pub mod spaces;
 pub mod subscription;
@@ -2282,6 +2283,7 @@ pub use password_managers::{NewPasswordManager, PasswordManager, PasswordManager
 pub use api_docs::{ApiDocument, ApiDocumentList, NewApiDocument};
 pub use payment::{CardBrand, CardProblem, CardProblemReason, NewPaymentCard, PaymentCard, PaymentCardList};
 pub use computer::{ComputerControl, ComputerPhase, ComputerState};
+pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};

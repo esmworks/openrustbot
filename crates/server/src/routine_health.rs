@@ -24,8 +24,9 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
     let since = crate::now_ms() - LOOK_BACK_DAYS * DAY;
     let mut out = vec![];
 
-    let latest: Vec<Option<String>> = sqlx::query_scalar("SELECT outcome FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting') ORDER BY started_at DESC LIMIT 10")
+    let latest: Vec<Option<String>> = sqlx::query_scalar("SELECT outcome FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting') ORDER BY started_at DESC LIMIT ?")
         .bind(&routine.id)
+        .bind(crate::routines::STOP_AFTER_FAILURES.max(i64::from(FAILING_IN_A_ROW)))
         .fetch_all(&app.hub.read)
         .await?;
     let in_a_row = latest.iter().take_while(|o| o.as_deref() == Some("failed")).count() as u32;
@@ -132,8 +133,11 @@ pub async fn act(app: &App, owner: &str, routine: Routine, action: &protocol::Fi
     let mut steps = routine.steps.clone();
     let step = steps.iter_mut().find(|s| Some(&s.id) == action.step.as_ref() && matches!(s.kind, StepKind::Wait | StepKind::Approval) && s.days.is_some_and(|d| d < 30)).ok_or_else(refused)?;
     step.days = step.days.map(|d| (d * 2).min(30));
+    let id = routine.id.clone();
     let change = protocol::EditRoutine { steps: Some(steps), ..Default::default() };
     crate::routines::edit(app, owner, routine, &change).await?;
+    // Mended, it waits for runs under the longer wait to show again, rather than inviting a second doubling.
+    crate::routine_triggers::note(app, &id, &hidden_key(&action.code, action.step.as_deref()), crate::now_ms()).await;
     Ok(())
 }
 

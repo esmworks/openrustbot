@@ -494,6 +494,7 @@ pub fn problems(p: &Pal, h: &RoutineHealth) -> Vec<El> {
         .filter_map(|code| match code.as_str() {
             "email-needs-gmail" => Some(t!("routine_triggers_problem_email")),
             "calendar-needs-google" => Some(t!("routine_triggers_problem_calendar")),
+            "signin-lost" => Some(t!("routine_problem_signin")),
             _ => None,
         })
         .map(|words| text(words.to_owned()).key(format!("trigger-problem-{words}")).font(TextStyle::new(13.0, 400.0)).color(p.danger).wrap())

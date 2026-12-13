@@ -207,6 +207,8 @@ pub struct Settings {
     pub note_history: Option<protocol::NoteHistory>,
     /// When the person's routines run in the days ahead.
     pub upcoming: Option<protocol::UpcomingRuns>,
+    /// The person's routines whose runs need a look.
+    pub routines_health: Option<protocol::RoutinesHealth>,
     /// How far ahead the days of the routines look, once the person picked; see `routine_days::span`.
     pub upcoming_days: u32,
     /// The gaps the person's bots flagged, the one being answered, and its answer as written.
@@ -292,6 +294,12 @@ pub enum Loaded {
     Memory(protocol::MemorySettings),
     NoteHistory(protocol::NoteHistory),
     Upcoming(protocol::UpcomingRuns),
+    /// The person's routines that need a look.
+    RoutinesHealth(protocol::RoutinesHealth),
+    /// A copy of a routine, made off.
+    RoutineCopied(protocol::Routine),
+    /// A routine's finding hidden or mended, and its health after it.
+    FindingDone(String, protocol::RoutineHealth),
     MemoryFlags(protocol::MemoryFlags),
     Mail(protocol::MailSettings),
     /// The person's profile; none from a server too old to keep one.
@@ -567,6 +575,9 @@ impl Host {
             Loaded::Mail(m) => self.settings.mail = Some(m),
             Loaded::NoteHistory(h) => self.settings.note_history = Some(h),
             Loaded::Upcoming(u) => self.settings.upcoming = Some(u),
+            Loaded::RoutinesHealth(list) => self.routines_health_loaded(list),
+            Loaded::RoutineCopied(r) => self.routine_copied(r),
+            Loaded::FindingDone(routine, health) => self.finding_done(routine, health),
             Loaded::MemoryFlags(f) => self.settings.memory_flags = Some(f),
             Loaded::Voice(v) => {
                 self.services_from_voice(&v);
@@ -931,6 +942,7 @@ impl Host {
         let api = self.api.clone();
         let days = crate::routine_days::span(self);
         self.job(async move { Ok(Loaded::Upcoming(api.upcoming_runs(days).await?)) });
+        self.load_routines_health();
         self.load_access_changes(None);
     }
 
@@ -1115,6 +1127,7 @@ pub(crate) fn schedule_words(schedule: &protocol::Schedule) -> String {
         Daily { time } => t!("panels_daily", time = time),
         Weekdays { time } => t!("panels_weekdays", time = time),
         Weekly { days, time } => plural!("panels_weekly", days.len(), time = time),
+        Weeks { weeks, time, .. } => t!("panels_weeks", weeks = weeks, time = time),
         Monthly { day, time } => t!("panels_monthly", day = day, time = time),
         Interval { minutes, .. } => plural!("panels_interval", *minutes),
         Cron { expr } => t!("panels_cron", expr = expr),

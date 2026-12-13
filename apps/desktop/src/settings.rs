@@ -653,7 +653,8 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
             .on_press(move |s: &mut Host| s.open_routine(Some(&page), &bot_id))
         })
         .collect();
-    let mut out = vec![card(p, "routines", None, None, rows)];
+    let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
+    out.push(card(p, "routines", None, None, rows));
     out.extend(crate::routine_days::view(s, p));
     out.push(routine_feed(s, p));
     out

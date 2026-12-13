@@ -42,6 +42,8 @@ impl Host {
     pub(crate) fn trial_loaded(&mut self, trial: RoutineTrial) {
         let f = &mut self.routine_page;
         if f.saved.as_ref().is_some_and(|r| r.id == trial.routine) {
+            f.trial_more.recent.retain(|t| t.id != trial.id);
+            f.trial_more.recent.insert(0, trial.clone());
             f.trial = Some(trial);
         }
     }

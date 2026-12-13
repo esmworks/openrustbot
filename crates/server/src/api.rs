@@ -2096,11 +2096,11 @@ async fn routine_hook(
     }
     let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
     // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
-    if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, &given).await {
+    let event = crate::hook_signature::event_header(&headers);
+    if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, event.as_deref(), &given).await {
         return Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "run": run }))).into_response());
     }
     // A call the routine's filter turns away is answered, so its sender does not send it again, and runs nothing.
-    let event = crate::hook_signature::event_header(&headers);
     if let Some(filter) = routine.settings.hook_filter.as_deref()
         && !crate::routine_filter::passes(filter, |field| crate::hook_signature::call_values(&bytes, event.as_deref(), field))
     {
