@@ -89,6 +89,27 @@ async fn site() -> String {
                 Html(r#"<html><head><title>Saving</title></head><body><button onclick="fetch('/broken', { method: 'POST' })">Save</button></body></html>"#)
             }),
         )
+        // A row that is no control, so a read gives it no number, and a canvas that tells where it was pressed.
+        .route(
+            "/aim",
+            get(|| async {
+                Html(r#"<html><head><title>Aim</title><style>body{margin:0}</style></head><body>
+                        <div class="row" data-id="7" style="height:40px" onclick="document.getElementById('said').textContent = 'Row 7 opened'">Invoice 7</div>
+                        <canvas id="c" width="200" height="100" style="display:block" onclick="document.getElementById('said').textContent = 'Canvas at ' + event.offsetX + ',' + event.offsetY"></canvas>
+                        <p id="said">Nothing yet</p></body></html>"#)
+            }),
+        )
+        // A page whose button hands over a file, as an export does.
+        .route(
+            "/export",
+            get(|| async {
+                Html(r#"<html><head><title>Export</title></head><body><a id="x" href="/export.csv">Download the report</a></body></html>"#)
+            }),
+        )
+        .route(
+            "/export.csv",
+            get(|| async { ([("content-type", "text/csv"), ("content-disposition", "attachment; filename=\"report.csv\"")], "month,total\njan,12\n") }),
+        )
         .route("/broken", axum::routing::post(|| async { (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "no") }))
         .route(
             "/clicks",
@@ -1204,5 +1225,58 @@ async fn the_bot_sees_the_requests_of_its_steps_and_what_the_browser_said_of_the
     assert_eq!(none, "No such requests were made while your steps ran.");
     let (_, console) = call(&s, &key, "browser_console", json!({ "errors_only": true })).await;
     assert!(console.contains("404") && !console.contains("abc"), "{console}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_file_the_page_hands_over_is_put_in_the_chat_and_where_the_bot_reads_it() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot, _) = caller(&s).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/export") })).await;
+    assert!(!failed, "{page}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "target": "Download the report" })).await;
+    assert!(!failed && said.contains("The page downloaded \"report.csv\"") && said.contains("report.csv ("), "{said}");
+    let path = said.lines().find_map(|l| l.strip_prefix("- ").and_then(|l| l.split(" (").next())).expect("a path the bot reads");
+    let home = server::project_dir::bot_dir(&s.app.config.data_dir, &bot);
+    let file = if std::path::Path::new(path).is_absolute() { std::path::PathBuf::from(path) } else { home.join(path) };
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "month,total\njan,12\n");
+    let parts: Vec<String> = sqlx::query_scalar("SELECT parts FROM messages WHERE chat = ? AND author_id = ?").bind(&chat).bind(&bot).fetch_all(&s.app.hub.read).await.unwrap();
+    let shown = parts.iter().filter_map(|p| serde_json::from_str::<Vec<Value>>(p).ok()).flatten().find(|p| p["kind"] == "file").expect("a file part");
+    assert_eq!(shown["name"], "report.csv");
+    let left = std::fs::read_dir(s.app.config.data_dir.join("browser-downloads")).unwrap().flatten().flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten()).count();
+    assert_eq!(left, 0, "nothing stays behind in the browser's folder");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_bot_clicks_what_a_read_left_unnumbered_by_its_selector_or_a_point_of_the_picture() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, _, _) = caller(&s).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/aim") })).await;
+    assert!(!failed && !page.contains("Invoice 7\""), "the row is no control: {page}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "selector": "div.row[data-id='7']" })).await;
+    assert!(!failed && said.contains("Row 7 opened"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "selector": "p, div" })).await;
+    assert!(failed && said.contains("finds 2 shown elements"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "selector": "span" })).await;
+    assert!(failed && said.contains("finds no element"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "selector": "[[" })).await;
+    assert!(failed && said.contains("cannot be read"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "x": 30, "y": 60 })).await;
+    assert!(!failed && said.contains("Canvas at 30,20"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "x": 5000, "y": 60 })).await;
+    assert!(failed && said.contains("outside the page"), "{said}");
     s.shutdown().await;
 }

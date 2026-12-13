@@ -61,12 +61,25 @@ async fn site(seen: Seen) -> String {
         .route("/join", get(|| async { Html(JOIN_OR_SIGN_IN) }))
         .route("/labelled", get(|| async { Html(LABELLED_CODE) }))
         .route("/change", get(|| async { Html(CHANGE) }))
+        .route("/basic", get(basic))
         .route("/signed", axum::routing::post(posted(seen.clone(), "Signed in with")))
         .route("/coded", axum::routing::post(posted(seen, "Code accepted")));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
     base
+}
+
+/// A page behind the browser's own sign-in box: it opens only to ada's username and password.
+async fn basic(headers: axum::http::HeaderMap) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    use base64::Engine;
+    let given = headers.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Basic ")).and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+    if given.as_deref() == Some(b"ada@example.com:S3cret-Pass!".as_slice()) {
+        axum::response::Html("<html><head><title>Admin</title></head><body><p>Behind the box</p></body></html>").into_response()
+    } else {
+        (axum::http::StatusCode::UNAUTHORIZED, [("www-authenticate", "Basic realm=\"admin\"")], "no").into_response()
+    }
 }
 
 fn call(s: &Server, key: &str, tool: &str, args: Value) -> tokio::task::JoinHandle<(bool, String)> {
@@ -157,6 +170,12 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     assert!(failed && said.contains("turned off") && !said.contains("S3cret"), "{said}");
     let (_, read) = call(&s, &key, "browser_read", json!({})).await.unwrap();
     assert!(!read.contains("S3cret"), "{read}");
+
+    // A site that asks in the browser's own box gets the login there, and the bot never sees the password.
+    let (_, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/basic") })).await.unwrap();
+    assert!(page.contains("HTTP sign-in") && page.contains("browser_login"), "{page}");
+    let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+    assert!(!failed && said.contains("given to the site's HTTP sign-in") && said.contains("Behind the box") && !said.contains("S3cret"), "{said}");
 
     // A sign-in that asks for the username first gets the password when its field comes.
     call(&s, &key, "browser_open", json!({ "url": format!("{base}/two") })).await.unwrap();

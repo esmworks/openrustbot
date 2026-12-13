@@ -6,6 +6,22 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.48.0 — 2026-12-13
+
+### Added
+
+- The browser the server runs keeps a file a page gives to download, such as an export or an invoice behind a
+  sign-in, and puts it in the chat and in the bot's folder. A file larger than 25 MB is stopped.
+- A bot clicks an element by a CSS selector, or a point of its last screenshot, for rows, maps and canvases that a
+  page read gives no number.
+- A bot signs in to a site that asks in the browser's own sign-in box (HTTP Basic or Digest) with a login from the
+  vault, without seeing the password.
+- A bot called into a Discord channel reads what was said there in the two hours before, as it reads a Slack thread.
+
+### Changed
+
+- Answers in Microsoft Teams show their bold, italics, lists, links and code instead of the Markdown marks.
+
 ## 0.47.0 — 2026-12-12
 
 ### Fixed

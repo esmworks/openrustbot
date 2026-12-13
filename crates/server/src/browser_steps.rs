@@ -52,6 +52,7 @@ pub fn tools() -> Vec<Tool> {
                 "properties": {
                     "n": n.clone(),
                     "target": crate::browser_tools::target_schema(),
+                    "selector": crate::browser_tools::selector_schema(),
                     "to": { "type": "integer", "minimum": 1, "description": "The number of the element to drop it on." },
                     "to_target": { "type": "string", "description": "Instead of to: the words of the element to drop it on." }
                 }
@@ -61,7 +62,7 @@ pub fn tools() -> Vec<Tool> {
             name: "browser_hover",
             description: "Rest the pointer on an element by its number, for menus, tooltips and row actions that show only \
                           under the pointer. Returns the page afterwards, with new numbers.",
-            input_schema: json!({ "type": "object", "properties": { "n": n.clone(), "target": crate::browser_tools::target_schema() } }),
+            input_schema: json!({ "type": "object", "properties": { "n": n.clone(), "target": crate::browser_tools::target_schema(), "selector": crate::browser_tools::selector_schema() } }),
         },
         Tool {
             name: "browser_press",

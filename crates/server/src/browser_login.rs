@@ -37,7 +37,8 @@ pub fn tools() -> Vec<Tool> {
             name: "browser_login",
             description: "Sign in on the page you are on with a login the person keeps in their vault: the server types the \
                           username and password and presses Enter (submit false to leave that to you). You never see the \
-                          password. Only on the login's own site over https. With no login kept for the site, just call it: \
+                          password. A site that asks in the browser's own sign-in box (HTTP sign-in) is answered the same way. Only on the \
+                          login's own site over https. With no login kept for the site, just call it: \
                           the person is asked on one card for the username and the password (give account to fill the \
                           username in), and the login is kept in their vault. Do not ask for them in the chat. On a sign-in \
                           that asks for the username first, the password is typed when its field comes.",
@@ -79,7 +80,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     let bot = caller.bot.as_str();
     let account = args["account"].as_str().map(str::trim).filter(|a| !a.is_empty()).map(str::to_owned);
     let submit = args["submit"].as_bool().unwrap_or(true);
-    let (url, host) = with_page(app, bot, async |s| here(s).await).await?;
+    let (url, host) = with_page(app, bot, async |s| here_or_asked(s).await).await?;
     if !secure(&url) {
         bail!("The page is not on https, so nothing is typed into it from the vault.");
     }
@@ -205,6 +206,19 @@ pub(crate) async fn here(s: &mut Session) -> anyhow::Result<(String, String)> {
     let url = tree.pointer("/frameTree/frame/url").and_then(Value::as_str).unwrap_or_default().to_owned();
     let host = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
     Ok((url, host))
+}
+
+/// Where the page is, or, when the browser's own sign-in box stopped it, the address it was asked for: a browser
+/// that ends such a load in its error page is at no site of its own then.
+async fn here_or_asked(s: &mut Session) -> anyhow::Result<(String, String)> {
+    let (url, host) = here(s).await?;
+    match s.http_sign_in.clone() {
+        Some(asked) if asked != url && !url.starts_with("http") => {
+            let host = url::Url::parse(&asked).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
+            Ok((asked, host))
+        }
+        _ => Ok((url, host)),
+    }
 }
 
 /// https, or plain http on the person's own machine.
@@ -425,6 +439,29 @@ async fn press_enter(s: &mut Session) -> anyhow::Result<()> {
 }
 
 /// Presses Enter when asked, and gives what was done and the page afterwards.
+/// Answers the browser's own sign-in box (HTTP Basic or Digest) of the page at `url`, which has no field to type
+/// into: the page is asked for again with the username and password in its address, which the browser takes out and
+/// gives the site as the box would, and keeps for the site while it runs. Only the page's own address is asked for,
+/// on the login's own site (see [`sign_in`]), over https or on the person's own machine (see `call`).
+async fn http_sign_in(s: &mut Session, login: &Opened, url: &str) -> anyhow::Result<String> {
+    let mut with = url::Url::parse(url)?;
+    if with.set_username(&login.view.username).is_err() || with.set_password(Some(&login.password)).is_err() {
+        bail!("The page's address cannot carry a sign-in.");
+    }
+    s.hide.push((login.password.clone(), PASSWORD_HIDDEN));
+    s.http_sign_in = None;
+    s.quiet().await?;
+    s.call("Page.navigate", json!({ "url": with.as_str() })).await?;
+    let loaded = s.settle(REACT).await?;
+    let still = s.step_asks_http_sign_in();
+    let read = page(s, loaded).await?;
+    let who = &login.view.username;
+    if still {
+        bail!("The site's HTTP sign-in did not take the username {who} and its password; the login in the vault may be out of date.\n\n{read}");
+    }
+    Ok(format!("The username {who} and its password were given to the site's HTTP sign-in.\n\n{read}"))
+}
+
 pub(crate) async fn finish(s: &mut Session, submit: bool, done: String) -> anyhow::Result<String> {
     s.quiet().await?;
     if submit {
@@ -437,9 +474,12 @@ pub(crate) async fn finish(s: &mut Session, submit: bool, done: String) -> anyho
 
 async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: Option<u64>, submit: bool) -> anyhow::Result<String> {
     let site = login.view.site.as_str();
-    let (_, host) = here(s).await?;
+    let (url, host) = here_or_asked(s).await?;
     if !site_has(site, &host) {
         bail!("The page moved to {host}, which is not {site}; nothing was typed.");
+    }
+    if user_n.is_none() && pass_n.is_none() && s.http_sign_in.as_deref() == Some(url.as_str()) {
+        return http_sign_in(s, login, &url).await;
     }
     let pass = match pass_n {
         Some(n) => Some(numbered(s, n).await?),
