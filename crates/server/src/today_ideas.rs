@@ -29,7 +29,17 @@ fn same(text: &str) -> String {
 /// The words the person sent the same bot on `DAYS_MIN` days or more lately, the most days first, unless a routine of
 /// theirs already sends them. A routine's own run puts its words in the chat as the person's, with the run as the
 /// message's nonce: those are left out.
-pub async fn routine_ideas(app: &App, person: &str, now: i64) -> anyhow::Result<Vec<RoutineIdea>> {
+pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&str>) -> anyhow::Result<Vec<RoutineIdea>> {
+    // The person's own zone as their app gives it, else the zone of the routine they made last.
+    let timezone = match timezone.filter(|t| crate::schedule::time_zone(t).is_ok()) {
+        Some(t) => t.to_owned(),
+        None => sqlx::query_scalar("SELECT timezone FROM routines WHERE owner = ? ORDER BY created_at DESC LIMIT 1")
+            .bind(person)
+            .fetch_optional(&app.hub.read)
+            .await?
+            .unwrap_or_else(|| "UTC".to_owned()),
+    };
+    let tz = crate::schedule::time_zone(&timezone).ok();
     let rows = sqlx::query(
         "SELECT c.bot, m.chat, m.text, m.created_at FROM messages m JOIN chats c ON c.id = m.chat
          WHERE c.owner = ? AND m.author_kind = 'person' AND m.author_id = ? AND m.created_at >= ?
@@ -52,6 +62,7 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64) -> anyhow::Result<
         text: String,
         chat: String,
         days: BTreeSet<i64>,
+        times: Vec<i64>,
         last: i64,
     }
     let mut seen: HashMap<(String, String), Seen> = HashMap::new();
@@ -62,13 +73,18 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64) -> anyhow::Result<
             continue;
         }
         // Rows come newest first: the first seen is how the person last wrote it, and the chat they wrote it in.
-        let s = seen.entry(key).or_insert_with(|| Seen { text: text.trim().to_owned(), chat, days: BTreeSet::new(), last: at });
+        let s = seen.entry(key).or_insert_with(|| Seen { text: text.trim().to_owned(), chat, days: BTreeSet::new(), times: vec![], last: at });
         s.days.insert(at.div_euclid(DAY_MS));
+        s.times.push(at);
     }
     let mut ideas: Vec<RoutineIdea> = seen
         .into_iter()
         .filter(|(_, s)| s.days.len() >= DAYS_MIN)
-        .map(|((bot, _), s)| RoutineIdea { bot, chat: s.chat, text: s.text, days: s.days.len() as u32, last_at: s.last })
+        .map(|((bot, _), s)| {
+            let schedule = tz.as_ref().and_then(|tz| crate::routine_rhythm::found(&s.times, tz));
+            let timezone = schedule.as_ref().map(|_| timezone.clone());
+            RoutineIdea { bot, chat: s.chat, text: s.text, days: s.days.len() as u32, last_at: s.last, schedule, timezone }
+        })
         .collect();
     ideas.sort_by(|a, b| b.days.cmp(&a.days).then(b.last_at.cmp(&a.last_at)));
     ideas.truncate(IDEAS_MAX);

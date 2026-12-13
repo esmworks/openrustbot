@@ -133,6 +133,19 @@ pub struct HealthFinding {
     pub cost_usd: Option<f64>,
 }
 
+/// `POST /api/routines/{routine}/findings`: hides a finding for 30 days, or does what mends it where that is plain
+/// (`wait-times-out`: the step waits twice as long, at most 30 days).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FindingAction {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// Mend it rather than hide it.
+    #[serde(default)]
+    pub apply: bool,
+}
+
 /// How the runs made with one saved version of a routine went.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

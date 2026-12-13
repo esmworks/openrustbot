@@ -122,6 +122,7 @@ pub mod routine_gate;
 pub mod routine_health;
 pub mod routine_queue;
 pub mod routine_retry;
+pub mod routine_rhythm;
 pub mod routine_wait_events;
 pub mod routine_command;
 pub mod routine_filter;

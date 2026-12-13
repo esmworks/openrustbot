@@ -7,7 +7,7 @@ use sqlx::Row;
 
 use crate::App;
 
-pub async fn of(app: &App, person: &str, since: i64) -> anyhow::Result<Today> {
+pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> anyhow::Result<Today> {
     let read = &app.hub.read;
     // A card waits only while its turn runs; one left pending by a turn that is over waits for nobody.
     let ids: Vec<String> = sqlx::query_scalar(
@@ -72,7 +72,7 @@ pub async fn of(app: &App, person: &str, since: i64) -> anyhow::Result<Today> {
         .bind(person)
         .fetch_one(read)
         .await?;
-    let routine_ideas = crate::today_ideas::routine_ideas(app, person, crate::now_ms()).await?;
+    let routine_ideas = crate::today_ideas::routine_ideas(app, person, crate::now_ms(), timezone).await?;
     Ok(Today {
         waiting,
         bots,

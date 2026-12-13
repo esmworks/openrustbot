@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use protocol::{Routine, RoutineRun, RunStatus};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 async fn until_ended(s: &Server, routine: &str, run: &str) -> RoutineRun {
@@ -134,5 +134,15 @@ async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
         until_ended(&s, &r.id, &run.id).await;
     }
     assert_eq!(findings().await, [("wait-times-out".to_owned(), Some("ok".to_owned()), 2)]);
+
+    // Mending it gives the step twice the days; hiding it keeps it out of sight; another finding cannot be mended.
+    let act = async |body: Value| s.http("POST", &format!("/api/routines/{}/findings", r.id), Some(&body.to_string()), &[]).await;
+    assert_eq!(act(json!({ "code": "idle", "apply": true })).await.0, 400);
+    let (status, body) = act(json!({ "code": "wait-times-out", "step": "ok", "apply": true })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(server::routines::get(&s.app, &r.id).await.unwrap().unwrap().1.steps[0].days, Some(2));
+    let (status, body) = act(json!({ "code": "wait-times-out", "step": "ok" })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings, []);
     s.shutdown().await;
 }

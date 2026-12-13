@@ -2282,7 +2282,7 @@ pub use password_managers::{NewPasswordManager, PasswordManager, PasswordManager
 pub use api_docs::{ApiDocument, ApiDocumentList, NewApiDocument};
 pub use payment::{CardBrand, CardProblem, CardProblemReason, NewPaymentCard, PaymentCard, PaymentCardList};
 pub use computer::{ComputerControl, ComputerPhase, ComputerState};
-pub use routine_parts::{CheckKind, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
+pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
@@ -3733,6 +3733,12 @@ pub struct RoutineIdea {
     pub days: u32,
     /// Unix milliseconds.
     pub last_at: i64,
+    /// The schedule they kept sending them on, when they kept one: the usual hour and one weekday, working days or
+    /// every day, in `timezone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<Schedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
 }
 
 /// Someone new to the server (`Today.arrivals`).

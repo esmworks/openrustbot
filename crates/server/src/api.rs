@@ -82,6 +82,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/routines/{routine}/runs/{run}/retry", post(retry_routine_run))
         .route("/api/routines/health", get(routines_health))
         .route("/api/routines/{routine}/health", get(routine_health))
+        .route("/api/routines/{routine}/findings", post(act_on_finding))
         .route("/api/routines/{routine}/versions", get(routine_versions))
         .route("/api/routines/{routine}/trials", get(routine_trials).post(start_routine_trial))
         .route("/api/routines/{routine}/waiting", post(answer_routine))
@@ -2099,8 +2100,9 @@ async fn routine_hook(
         return Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "run": run }))).into_response());
     }
     // A call the routine's filter turns away is answered, so its sender does not send it again, and runs nothing.
+    let event = crate::hook_signature::event_header(&headers);
     if let Some(filter) = routine.settings.hook_filter.as_deref()
-        && !crate::routine_filter::passes(filter, |field| crate::hook_signature::values(&bytes, field))
+        && !crate::routine_filter::passes(filter, |field| crate::hook_signature::call_values(&bytes, event.as_deref(), field))
     {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "filtered": true }))).into_response());
     }
@@ -2152,6 +2154,18 @@ async fn routine_health(
     Path(id): Path<String>,
 ) -> Result<Json<protocol::RoutineHealth>, Failure> {
     own_routine(&app, &me, &id).await?;
+    Ok(Json(crate::routines::health(&app, &id).await?))
+}
+
+/// Hides or mends one of a routine's findings; the routine's health after it.
+async fn act_on_finding(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    Json(action): Json<protocol::FindingAction>,
+) -> Result<Json<protocol::RoutineHealth>, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    crate::routine_health::act(&app, &me.id, routine, &action).await?;
     Ok(Json(crate::routines::health(&app, &id).await?))
 }
 
@@ -2262,7 +2276,7 @@ async fn today(
     axum::extract::Query(query): axum::extract::Query<TodayQuery>,
 ) -> Result<Json<protocol::Today>, Failure> {
     let since = query.since.unwrap_or_else(|| crate::now_ms() - 24 * 3600 * 1000);
-    let mut day = crate::today::of(&app, &caller.person.id, since).await?;
+    let mut day = crate::today::of(&app, &caller.person.id, since, query.tz.as_deref()).await?;
     day.second = crate::second_yes::waiting_for(&app, &caller.person.id, caller.role).await?;
     if is_manager(&caller) {
         day.arrivals = crate::today_ideas::arrivals(&app, &caller.person.id, crate::now_ms()).await?;
@@ -2545,6 +2559,9 @@ async fn set_person_limits(
 struct TodayQuery {
     #[serde(default)]
     since: Option<i64>,
+    /// The person's time zone, so the rhythm of what they send by hand is read on their clock.
+    #[serde(default)]
+    tz: Option<String>,
 }
 
 async fn bot_shares(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(bot): Path<String>) -> Result<Json<protocol::BotShares>, Failure> {

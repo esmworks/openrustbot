@@ -294,3 +294,21 @@ async fn the_bot_builds_a_whole_routine_from_its_chat() {
     assert!(!failed && said.contains("\"gate\":true") && !said.contains("hookSecret\":\""), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_filter_reads_the_event_a_sender_names_in_a_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let bot = bot_of(&s).await;
+    let r = made(&s, &bot, "say \"tamam\"", json!([]), json!({ "hookFilter": "event=issues\naction=opened" })).await;
+    let hook = webhook(&s, &r).await;
+    let call = async |event: &str| {
+        let (status, body) = s.http("POST", &hook, Some(r#"{"action":"opened"}"#), &[("Content-Type", "application/json"), ("X-GitHub-Event", event)]).await;
+        (status, serde_json::from_str::<Value>(&body).unwrap())
+    };
+    let (status, body) = call("push").await;
+    assert_eq!((status, body["filtered"].clone()), (200, json!(true)));
+    let (status, body) = call("issues").await;
+    assert_eq!(status, 202, "{body}");
+    s.shutdown().await;
+}

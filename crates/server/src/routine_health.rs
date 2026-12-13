@@ -29,7 +29,10 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
         .fetch_all(&app.hub.read)
         .await?;
     let in_a_row = latest.iter().take_while(|o| o.as_deref() == Some("failed")).count() as u32;
-    if in_a_row >= FAILING_IN_A_ROW {
+    // One that turned itself off after its failures waits for the person; one still on keeps failing.
+    if !routine.enabled && i64::from(in_a_row) >= crate::routines::STOP_AFTER_FAILURES {
+        out.push(HealthFinding { code: "turned-off".into(), count: in_a_row, ..Default::default() });
+    } else if routine.enabled && in_a_row >= FAILING_IN_A_ROW {
         out.push(HealthFinding { code: "failing".into(), count: in_a_row, ..Default::default() });
     }
 
@@ -97,7 +100,41 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
             }
         }
     }
-    Ok(out)
+    let mut shown = vec![];
+    for f in out {
+        if !hidden(app, &routine.id, &f).await {
+            shown.push(f);
+        }
+    }
+    Ok(shown)
+}
+
+const HIDDEN_FOR: i64 = 30 * DAY;
+
+fn hidden_key(code: &str, step: Option<&str>) -> String {
+    format!("hidden:{code}:{}", step.unwrap_or(""))
+}
+
+async fn hidden(app: &App, routine: &str, f: &HealthFinding) -> bool {
+    crate::routine_triggers::noted(app, routine, &hidden_key(&f.code, f.step.as_deref())).await.is_some_and(|at| crate::now_ms() - at < HIDDEN_FOR)
+}
+
+/// Hides a finding for a while, or mends it where that is plain: a wait nobody answers in time waits twice as long.
+pub async fn act(app: &App, owner: &str, routine: Routine, action: &protocol::FindingAction) -> Result<(), crate::notes::Error> {
+    if !action.apply {
+        crate::routine_triggers::note(app, &routine.id, &hidden_key(&action.code, action.step.as_deref()), crate::now_ms()).await;
+        return Ok(());
+    }
+    let refused = || crate::notes::Error::Refused(i18n::Key::RoutineFindingApply.into());
+    if action.code != "wait-times-out" {
+        return Err(refused());
+    }
+    let mut steps = routine.steps.clone();
+    let step = steps.iter_mut().find(|s| Some(&s.id) == action.step.as_ref() && matches!(s.kind, StepKind::Wait | StepKind::Approval) && s.days.is_some_and(|d| d < 30)).ok_or_else(refused)?;
+    step.days = step.days.map(|d| (d * 2).min(30));
+    let change = protocol::EditRoutine { steps: Some(steps), ..Default::default() };
+    crate::routines::edit(app, owner, routine, &change).await?;
+    Ok(())
 }
 
 /// The person's routines whose runs need a look, the most pressing first: those failing, then the others with a

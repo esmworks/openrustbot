@@ -4983,13 +4983,19 @@ public struct RoutineIdea: Codable, Sendable, Equatable {
     public var days: UInt32
     /// Unix milliseconds.
     public var lastAt: Int64
+    /// The schedule they kept sending them on, when they kept one: the usual hour and one weekday, working days or
+    /// every day, in `timezone`.
+    public var schedule: Schedule?
+    public var timezone: String?
 
-    public init(bot: String, chat: String, text: String, days: UInt32, lastAt: Int64) {
+    public init(bot: String, chat: String, text: String, days: UInt32, lastAt: Int64, schedule: Schedule? = nil, timezone: String? = nil) {
         self.bot = bot
         self.chat = chat
         self.text = text
         self.days = days
         self.lastAt = lastAt
+        self.schedule = schedule
+        self.timezone = timezone
     }
 }
 

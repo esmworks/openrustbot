@@ -99,14 +99,14 @@ impl Host {
         let since = midnight(self.now_ms);
         self.job(async move {
             api.promise_done(&id).await?;
-            Ok(Loaded::Today(api.today(since).await?))
+            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
         });
     }
 
     pub(crate) fn ask_today(&self) {
         let api = self.api.clone();
         let since = midnight(self.now_ms);
-        self.job(async move { Ok(Loaded::Today(api.today(since).await?)) });
+        self.job(async move { Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?)) });
     }
 
     /// Opens a new routine for the bot with the words the person kept sending, named by their first words.

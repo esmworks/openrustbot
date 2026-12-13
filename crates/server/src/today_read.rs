@@ -21,7 +21,7 @@ pub fn tool() -> Tool {
 }
 
 pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<String> {
-    let day = crate::today::of(app, &caller.person, crate::now_ms()).await?;
+    let day = crate::today::of(app, &caller.person, crate::now_ms(), None).await?;
     let (_, tz) = crate::usage::zone(app).await?;
     let today = jiff::Timestamp::now().to_zoned_datetime(tz).date().to_string();
     let names = bot_names(app, &caller.person).await?;

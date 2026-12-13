@@ -7608,6 +7608,23 @@
           "type": "integer",
           "format": "int64",
           "description": "Unix milliseconds."
+        },
+        "schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The schedule they kept sending them on, when they kept one: the usual hour and one weekday, working days or\nevery day, in `timezone`."
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

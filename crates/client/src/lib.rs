@@ -533,8 +533,11 @@ impl Api {
         self.call(self.http.get(self.url(&format!("/api/routines/upcoming?days={days}")))).await
     }
 
-    pub async fn today(&self, since: i64) -> anyhow::Result<protocol::Today> {
-        self.call(self.http.get(self.url(&format!("/api/today?since={since}")))).await
+    /// `tz` is the person's time zone, in which the rhythm of what they send by hand is read.
+    pub async fn today(&self, since: i64, tz: &str) -> anyhow::Result<protocol::Today> {
+        // A zone name is letters, `/`, `_`, `-` and `+`; a `+` would read as a space in a query.
+        let tz: String = tz.chars().map(|c| if c.is_ascii_alphanumeric() || "/_-".contains(c) { c.to_string() } else { format!("%{:02X}", u32::from(c)) }).collect();
+        self.call(self.http.get(self.url(&format!("/api/today?since={since}&tz={tz}")))).await
     }
 
     /// What turns used and cost over the last `days` days (7, 30 or 90), on one bot or all.
@@ -995,6 +998,11 @@ impl Api {
     /// The person's routines that need a look, with what each shows.
     pub async fn routines_health(&self) -> anyhow::Result<protocol::RoutinesHealth> {
         self.call(self.http.get(self.url("/api/routines/health"))).await
+    }
+
+    /// Hides one of a routine's findings for a while, or mends it; the routine's health after it.
+    pub async fn act_on_finding(&self, routine: &str, action: &protocol::FindingAction) -> anyhow::Result<protocol::RoutineHealth> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/findings"))).json(action)).await
     }
 
     /// Gives the routine a new address that starts a run from outside; the old one stops working.
