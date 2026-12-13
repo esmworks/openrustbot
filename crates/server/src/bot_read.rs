@@ -164,6 +164,11 @@ async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
     if !bot.locked_dirs.is_empty() {
         lines.push(format!("Reads but changes nothing in: {}.", bot.locked_dirs.join(", ")));
     }
+    // Where the bot is reached is its owner's alone, as its page shows it only to them.
+    if bot.owner.as_deref().is_some_and(|o| o != caller.person) {
+        lines.push(format!("Connections it can use: {}.", connections_of(app, caller, bot).await));
+        return lines;
+    }
     match crate::bot_mail::address_of(app, &bot.id).await {
         Ok(Some(address)) => lines.push(format!("Mail address: {address}.")),
         Ok(None) => {}
@@ -179,9 +184,14 @@ async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
         }
     }
     lines.push(format!("Chat apps: {}.", if apps.is_empty() { "none".to_owned() } else { apps.join(", ") }));
-    let connections = crate::connections::for_chat(app, &caller.person, &bot.id).await;
-    lines.push(format!("Connections it can use: {}.", if connections.is_empty() { "none".to_owned() } else { connections.join(", ") }));
+    lines.push(format!("Connections it can use: {}.", connections_of(app, caller, bot).await));
     lines
+}
+
+/// The person's connections the bot can use, by name.
+async fn connections_of(app: &App, caller: &Caller, bot: &Bot) -> String {
+    let connections = crate::connections::for_chat(app, &caller.person, &bot.id).await;
+    if connections.is_empty() { "none".to_owned() } else { connections.join(", ") }
 }
 
 async fn skills(app: &App, bot: &Bot) -> anyhow::Result<String> {

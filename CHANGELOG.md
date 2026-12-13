@@ -6,6 +6,22 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- A manager bot reads another bot's whole setup in one step: what it runs on, whom it reports to, how it asks
+  before its steps, what it is given, its skills, its routines and its instructions in full. It no longer has to
+  ask each bot about itself. Any bot reads its own setup the same way. The server must be on this version.
+- A bot gives a routine a model of its own, lets its runs only look, or gives it a last day. In a turn the person's
+  own message did not start, a new model or lifting the hold to looking only waits for the person's yes.
+
+### Changed
+
+- The list of the other bots shows each bot's description, engine, model and manager.
+- Reading a routine shows its model, where its runs write, what else starts it and each of its steps.
+- A manager reads another manager's routines too. Changing them is still the person's.
+
 ## 0.49.0 — 2026-12-13
 
 ### Added

@@ -554,12 +554,23 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": daily })).await;
     assert!(failed && said.contains("manager too"), "{said}");
 
-    // A routine of its own model, that only looks, runs in its own chat; its model is kept and cleared.
+    // A routine's model, asked for where the person does not read the chat, waits for their yes when the bot asks
+    // before its steps; with no turn to show a card in, it is not made.
+    s.app.hub.update_bot(&me.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
     let made = json!({ "bot": "Deniz", "name": "Özet", "prompt": "Günü özetle.", "schedule": daily, "model": "claude-sonnet-5-5", "report_only": true });
+    let (failed, said) = call(&s, &key, "routine_create", made.clone()).await;
+    assert!(failed && said.contains("a card cannot show"), "{said}");
+    assert!(server::routines::list(&s.app, &owner).await.unwrap().iter().all(|r| r.bot != deniz.id));
+
+    // In the person's own turn it is made at once; a routine of its own model, that only looks, runs in its own chat.
+    s.app.hub.start_turn(&row).await.unwrap();
     let (failed, said) = call(&s, &key, "routine_create", made).await;
     assert!(!failed && said.contains("It runs in its own chat."), "{said}");
     let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();
     assert_eq!((routine.settings.model.as_deref(), routine.settings.report_only), (Some("claude-sonnet-5-5"), true));
+    let checked = protocol::RoutineSettings { check_url: Some("https://example.com/durum".into()), ..routine.settings.clone() };
+    let change = protocol::EditRoutine { settings: Some(checked), ..Default::default() };
+    let routine = server::routines::edit(&s.app, &owner, routine, &change).await.unwrap();
     let (_, list) = call(&s, &key, "routines_list", json!({ "bot": "Deniz" })).await;
     assert!(list.contains("; model claude-sonnet-5-5; only looks"), "{list}");
     let (_, read) = call(&s, &key, "routine_read", json!({ "bot": "Deniz", "id": routine.id })).await;
@@ -573,6 +584,9 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();
     assert_eq!((routine.settings.model.as_deref(), routine.settings.ends_on.as_deref()), (None, Some("2027-01-31")));
     assert!(routine.settings.report_only, "a change of the model keeps the routine's other settings");
+    assert_eq!(routine.settings.check_url.as_deref(), Some("https://example.com/durum"));
+    let (failed, said) = call(&s, &key, "routine_update", json!({ "bot": "Deniz", "id": routine.id, "report_only": false })).await;
+    assert!(!failed, "{said}");
     let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Cem", "name": "x", "prompt": "y", "schedule": daily, "model": "m" })).await;
     assert!(failed && said.contains("runs a script"), "{said}");
     s.shutdown().await;

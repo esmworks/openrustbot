@@ -1,7 +1,9 @@
 //! The tools a bot keeps its own routines with: list, read, make, change, run now, stop and delete them, and say that
 //! the run it is answering failed. A manager bot keeps the other bots' routines with them too, naming the bot, so it
 //! can fix a routine it finds wrong instead of asking that bot to. It reads another manager's as well, but changes
-//! only those of the bots that are not managers. A change leaves a line in the chat it was asked in,
+//! only those of the bots that are not managers. A change of what a routine's runs are let do, its model or lifting its
+//! hold to looking only, is made at once in a turn the person's own message started and waits for their yes on a card
+//! in any other, as a change of a bot's model does. A change leaves a line in the chat it was asked in,
 //! so the person sees it happen where they asked for it; a run asked for in the chat its result goes to starts once the
 //! bot has answered, so the run's line comes after the bot's word that it starts it.
 
@@ -346,6 +348,29 @@ fn settings_change(bot: &protocol::Bot, settings: &protocol::RoutineSettings, ar
     Ok(Some(settings))
 }
 
+/// What a call changes of what a routine's runs are let do, in words for the person's card; empty when nothing.
+fn hold_changes(name: &str, before: &protocol::RoutineSettings, after: &protocol::RoutineSettings) -> Vec<String> {
+    let mut lines = vec![];
+    if after.model != before.model {
+        lines.push(format!("Routine {name}: model {}", after.model.as_deref().unwrap_or("of the bot")));
+    }
+    if before.report_only && !after.report_only {
+        lines.push(format!("Routine {name}: its runs may change things again, not only look"));
+    }
+    lines
+}
+
+/// Asks the person on a card for the changes in `lines` when they do not read the chat now; `None` is a yes.
+async fn allowed(app: &App, caller: &Caller, whose: &Whose, lines: &[String]) -> anyhow::Result<Option<String>> {
+    if lines.is_empty() || crate::cards::person_here(app, caller).await {
+        return Ok(None);
+    }
+    let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
+    let locale = app.locale_of(&caller.person);
+    let question = i18n::Text::with(i18n::Key::BotChangeConfirm, [("bot", me.name), ("target", whose.bot.name.clone())]).render(locale);
+    crate::bot_managing::ask(app, caller, &question, &lines.join("\n")).await
+}
+
 /// Where a routine's runs write, as its bot is told after a change.
 fn place_note(r: &Routine) -> String {
     if r.settings.run_in == protocol::RunPlace::Own || crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
@@ -380,6 +405,11 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         layout: None,
         notes: None,
     };
+    if let Some(settings) = &new.settings
+        && let Some(why) = allowed(app, caller, &whose, &hold_changes(&new.name, &protocol::RoutineSettings::default(), settings)).await?
+    {
+        return Ok(format!("The routine {} was not made. {why}", new.name));
+    }
     let routine = crate::routines::create(app, &caller.person, &whose.bot, &new).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Created).await;
     let next = routine.next_run_at.map_or_else(|| "nothing is due".to_owned(), |at| format!("the first run is at {}", iso(at)));
@@ -414,6 +444,11 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         && change.settings.is_none();
     if nothing {
         bail!("Nothing to change: give a name, prompt, schedule, timezone, enabled, model, report_only or ends_on.");
+    }
+    if let Some(settings) = &change.settings
+        && let Some(why) = allowed(app, caller, &whose, &hold_changes(&routine.name, &routine.settings, settings)).await?
+    {
+        return Ok(format!("The routine {} was not changed. {why}", routine.name));
     }
     let routine = crate::routines::edit(app, &caller.person, routine, &change).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Updated).await;

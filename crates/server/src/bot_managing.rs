@@ -151,7 +151,7 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
 }
 
 /// Asks the person on a card; `None` is a yes, otherwise what to tell the bot.
-async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
+pub(crate) async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
     ask_with(app, caller, question, detail, Key::BotChangeAllow, Key::BotChangeDeny).await
 }
 
