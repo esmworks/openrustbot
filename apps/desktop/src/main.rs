@@ -719,6 +719,14 @@ impl Host {
         self.rebuild();
     }
 
+    /// Takes `chat`'s timeline to its end and has it follow from there: a message the person just sent stands
+    /// below whatever they were reading, so without this it lands out of sight when they had scrolled even a
+    /// little way up.
+    pub(crate) fn to_latest(&mut self, chat: &str, tx: &mut Tx) {
+        self.ends_mut().set_at_end(chat, true);
+        tx.scroll_to_bottom_instant(format!("scroll-{chat}"));
+    }
+
     /// The words of a message taken back return to the composer of its chat, to write again.
     pub(crate) fn rewound(&mut self, chat: &str, words: String) {
         if self.chat.as_deref() == Some(chat) && !words.is_empty() {
@@ -1961,6 +1969,9 @@ impl ComposerHost for Host {
         self.edit.focused = true;
         self.sync_secret();
         tx.instant();
+        if let Some(chat) = self.chat.clone() {
+            self.to_latest(&chat, tx);
+        }
     }
     fn composer_attachments(&self) -> &[Attachment] {
         &self.files

@@ -34,6 +34,7 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
         out = out.child(button(p, &format!("reply-{i}"), &option, Variant::Neutral, None, true).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
             s.send_in(chat.clone(), words.clone());
             tx.instant();
+            s.to_latest(&chat, tx);
         }));
     }
     Some(out)
