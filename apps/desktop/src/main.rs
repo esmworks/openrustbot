@@ -34,7 +34,6 @@
 // A release build on Windows is a windowed program: started from the Start menu it opens no console beside it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod bot_actions;
 mod chat_media;
 mod bot_mail;
 mod second_yes;

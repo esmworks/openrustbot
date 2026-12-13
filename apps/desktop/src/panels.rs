@@ -78,8 +78,6 @@ pub struct BotPanel {
     pub computer_status: Option<protocol::ComputerStatus>,
     /// What the bot keeps for itself to come back to.
     pub follow_ups: Option<Vec<protocol::FollowUp>>,
-    /// What the bot did, as far as it was read.
-    pub actions: Option<protocol::BotActions>,
     /// The bot's steps that need two people's yes, and the rule being written for it.
     pub second: Option<protocol::SecondRules>,
     pub second_rule: TextEdit,
@@ -472,8 +470,6 @@ pub enum Loaded {
     SubscriptionFailed(String),
     /// A bot's open follow-ups.
     FollowUps(String, Vec<protocol::FollowUp>),
-    /// A page of what a bot did; `true` for an older page, which goes under the first.
-    BotActions(String, protocol::BotActions, bool),
     MailRelay(protocol::MailRelay),
     AskKeys(Vec<protocol::AskKey>),
     /// What the person's other assistants have set up on this computer.
@@ -758,7 +754,6 @@ impl Host {
                     self.bot_panel.follow_ups = Some(list);
                 }
             }
-            Loaded::BotActions(bot, page, older) => self.bot_actions_loaded(bot, page, older),
             Loaded::MailRelay(relay) => self.mail_relay_loaded(relay),
             Loaded::AskKeys(keys) => self.ask_keys_loaded(keys),
             Loaded::Assistants(found) => self.assistants_found(found),
@@ -859,7 +854,6 @@ impl Host {
         self.load_computer_status(id.to_owned());
         self.read_form_models();
         self.load_follow_ups(id.to_owned());
-        self.load_bot_actions(id.to_owned(), None);
         self.load_bot_mailbox(id.to_owned());
         self.load_second_rules(id.to_owned());
         self.load_reviews(id.to_owned());

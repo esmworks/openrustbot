@@ -449,7 +449,6 @@ pub fn view(s: &Host, p: &Pal) -> El {
         sections.extend(crate::bot_mail::section(p, f));
         sections.extend(crate::second_yes::section(p, f));
         sections.extend(crate::conversation_reviews::section(p, f));
-        sections.extend(crate::bot_actions::section(p, f));
     }
     page(s, p, header(p, heading, archive, save), sections)
 }
