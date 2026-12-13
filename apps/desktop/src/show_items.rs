@@ -78,7 +78,7 @@ pub fn items(
         row().key("items-actions").w_full().gap(8.0).child(spacer()).children(actions.iter().enumerate().map(|(i, a)| {
             let (chat, words) = (chat.to_owned(), protocol::items::card_action_words(a, title));
             let kind = if i + 1 == actions.len() { Variant::Submit } else { Variant::Neutral };
-            button(p, &format!("items-action-{i}"), a.clone(), kind, None, true).on_press(move |s: &mut Host| s.press_item(chat.clone(), words.clone()))
+            button(p, &format!("items-action-{i}"), a, kind, None, true).on_press(move |s: &mut Host| s.press_item(chat.clone(), words.clone()))
         }))
     });
     col()
@@ -145,7 +145,7 @@ fn presses(p: &Pal, chat: &str, i: usize, item: &CardItem) -> Vec<El> {
         .map(|(j, a)| {
             let (chat, words) = (chat.to_owned(), item.action_words(a));
             let kind = if j + 1 == item.actions.len() { Variant::Submit } else { Variant::Neutral };
-            button(p, &format!("item-{i}-action-{j}"), a.clone(), kind, None, true).on_press(move |s: &mut Host| s.press_item(chat.clone(), words.clone()))
+            button(p, &format!("item-{i}-action-{j}"), a, kind, None, true).on_press(move |s: &mut Host| s.press_item(chat.clone(), words.clone()))
         })
         .collect();
     if link.is_some() || !actions.is_empty() {

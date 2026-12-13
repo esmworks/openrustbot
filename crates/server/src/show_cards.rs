@@ -338,7 +338,7 @@ mod tests {
         let below = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": ["a", "b"], "series": [{ "label": "s", "values": [3, -1] }] });
         assert!(super::spec(&below).is_err());
         let labels: Vec<String> = (0..9).map(|i| i.to_string()).collect();
-        let many = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": labels, "series": [{ "label": "s", "values": [1; 9] }] });
+        let many = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": labels, "series": [{ "label": "s", "values": vec![1; 9] }] });
         assert!(super::spec(&many).unwrap_err().to_string().contains("Other"));
     }
 }
