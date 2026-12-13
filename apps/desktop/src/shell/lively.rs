@@ -131,7 +131,7 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
     let (drawn, look) = follower(format!("{place}/{}", bot.id), (eyes.x / 100.0, eyes.y / 100.0));
     let seed = seed_of(&bot.id);
     let k = size / 100.0;
-    let eye_color = rune::color::hex(EYES).unwrap_or(rune::Color::BLACK);
+    let eye_color = rune::color::hex(EYES).unwrap_or(rune::Color::WHITE);
     let eye = |key: &'static str, cx: f32| {
         let (w, h) = (eyes.w * k, eyes.h * k);
         let lid = w * 0.75;

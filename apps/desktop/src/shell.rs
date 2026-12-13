@@ -497,8 +497,8 @@ pub(crate) fn face_ids() -> impl Iterator<Item = &'static str> {
     FACES.iter().map(|f| f.id)
 }
 
-/// The colour of a face's eyes.
-pub(crate) const EYES: &str = "#151515";
+/// The colour of a face's eyes: white, so they stand out on every colour a face can take.
+pub(crate) const EYES: &str = "#ffffff";
 
 /// A face's eyes in its 100 by 100 box: the middle between them, the gap between their centres, and each pill's
 /// width and height.

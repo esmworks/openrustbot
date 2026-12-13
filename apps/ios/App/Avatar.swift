@@ -55,7 +55,7 @@ struct BotAvatar: View {
     }
 }
 
-/// An object face in a bot's colour, its eyes dark.
+/// An object face in a bot's colour, its eyes white as on the desktop.
 struct FaceView: View {
     let face: Face
     let color: Color
@@ -69,7 +69,7 @@ struct FaceView: View {
             let (w, h) = (4 * face.eyes.scale, 11 * face.eyes.scale)
             for x in [face.eyes.x - face.eyes.spacing / 2, face.eyes.x + face.eyes.spacing / 2] {
                 let eye = Path(roundedRect: CGRect(x: x - w / 2, y: face.eyes.y - h / 2, width: w, height: h), cornerRadius: w / 2)
-                context.fill(eye.applying(fit), with: .color(Color(red: 0x15 / 255, green: 0x15 / 255, blue: 0x15 / 255)))
+                context.fill(eye.applying(fit), with: .color(.white))
             }
         }
     }
