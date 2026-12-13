@@ -110,7 +110,7 @@ fn tables() -> Vec<(&'static str, Value)> {
               "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul", "enabled": true, "steps": [],
               "createdByUserId": OWNER, "reportOnly": false, "model": "", "slackReaction": "", "lastRunAt": t("6"), "createdAt": t("2") },
             { "id": "r-fortnight", "botId": "b-claude", "name": "İki haftada bir", "prompt": "Faturalara bak", "inputs": {},
-              "schedule": { "type": "weekly", "days": [5], "time": "10:00", "weeks": 2, "anchor": "2026-11-06" }, "timezone": "Mars/Olympus",
+              "schedule": { "type": "weekly", "days": [5], "time": "10:00", "weeks": 6, "anchor": "2026-11-06" }, "timezone": "Mars/Olympus",
               "enabled": true, "steps": [{ "kind": "notify" }], "createdByUserId": null, "reportOnly": true, "model": "", "createdAt": t("2") },
             { "id": "r-flow", "botId": "b-claude", "name": "Fiyat takibi", "prompt": "{{urun}} fiyatına bak", "inputs": { "urun": "kahve" },
               "schedule": { "type": "daily", "time": "07:00" }, "timezone": "Europe/Istanbul", "createdByUserId": OWNER, "createdAt": t("2"),
@@ -458,12 +458,13 @@ async fn the_owners_notes_skills_and_routines_come_over_and_routines_wait() {
     let chat = state.chats.iter().find(|c| c.id == daily.chat).unwrap();
     assert_eq!(chat.routine.as_deref(), Some("r-daily"));
     let fortnight = routines.iter().find(|r| r.id == "r-fortnight").unwrap();
+    // Every six weeks is further apart than a schedule here runs.
     assert_eq!((&fortnight.schedule, fortnight.timezone.as_str()), (&protocol::Schedule::Unknown, "UTC"));
     let lost = &report.routines_changed.iter().find(|(n, _)| n == "İki haftada bir").unwrap().1;
     assert_eq!(lost, &[i18n::Key::ImportLostSchedule, i18n::Key::ImportLostTimeZone, i18n::Key::ImportLostStepsOther]);
     assert!(fortnight.steps.is_empty());
 
-    // A command step, a step's model, and the table, Slack and calendar starts come over; mail, and a check before running, do not.
+    // A command step, a step's model, and the table, Slack and calendar starts come over; mail, and a check before running that cannot be made here, do not.
     let new = routines.iter().find(|r| r.id == "r-new").unwrap();
     assert_eq!(new.steps.iter().map(|s| (s.kind, s.model.as_deref())).collect::<Vec<_>>(), [
         (protocol::StepKind::Agent, Some("claude-opus-4-1")),

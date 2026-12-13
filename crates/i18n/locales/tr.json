@@ -673,5 +673,6 @@
   "routine_otherwise_length": "Bir kontrol bir zamanı geri tuttuğunda yazılan not en çok {max} karakterdir.",
   "routine_check_bad": "{check}. kontrol kaydedilemez: {why}.",
   "routine_checks_max": "Bir rutin en çok {max} kontrol yapar.",
-  "routine_change_length": "Neyin değişeceğini en çok {max} karakterle yazın."
+  "routine_change_length": "Neyin değişeceğini en çok {max} karakterle yazın.",
+  "routine_signin_lost": "{routine}: botun oturumu reddedildi, bu yüzden rutinin zamanları birkaç saat atlanıyor. Botun ayarlarından yeniden oturum açın; elle başlatılan bir çalışma iyi giderse zamanlar yeniden başlar."
 }

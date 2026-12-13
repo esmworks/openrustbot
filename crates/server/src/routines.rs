@@ -1194,7 +1194,7 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     .fetch_optional(&app.hub.read)
     .await?;
     let taken = sqlx::query(
-        "UPDATE routine_runs SET status = 'running', ended_at = NULL, outcome = NULL, reason = NULL, backs = 0 WHERE id = ? AND status = 'failed'
+        "UPDATE routine_runs SET status = 'running', ended_at = NULL, outcome = NULL, reason = NULL, backs = 0, resume_at = NULL WHERE id = ? AND status = 'failed'
          AND NOT EXISTS (SELECT 1 FROM routine_runs WHERE routine = ? AND status IN ('running', 'waiting'))",
     )
     .bind(run)
@@ -1242,6 +1242,15 @@ pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: Str
 /// False when the previous run still goes; the trigger decides whether to try again.
 pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, given: String) -> anyhow::Result<bool> {
     let given = Some(given).filter(|g| !g.trim().is_empty());
+    // The item is taken as handled when the pre-check skips it, so it does not come up again.
+    if routine.settings.gate
+        && let Some(item) = &given
+        && let Some(why) = crate::routine_gate::skipped(app, routine, item).await
+    {
+        record_skip(app, &routine.id, now_ms(), &why).await?;
+        announce(app, &routine.id).await;
+        return Ok(true);
+    }
     let started = start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given }).await?;
     Ok(matches!(started, Started::Run(_)))
 }
@@ -1581,6 +1590,9 @@ async fn step_ended(app: &App, run: &str, ended: Ended) -> anyhow::Result<()> {
                 }
                 None => {
                     end_run(app, run, RunStatus::Failed, Some(RunOutcome::Failed), Some(&why), None).await?;
+                    if step.is_none_or(|s| s.kind == StepKind::Agent) {
+                        crate::routine_retry::after_failure(app, &w.owner, &w.routine, &w.bot, run, &why).await;
+                    }
                     announce(app, &w.routine).await;
                     Ok(())
                 }
@@ -2097,6 +2109,11 @@ async fn end_run(app: &App, run: &str, status: RunStatus, outcome: Option<RunOut
     .bind(run)
     .execute(&mut *app.hub.writer().await)
     .await?;
+    if status == RunStatus::Done
+        && let Ok(Some(routine)) = sqlx::query_scalar::<_, String>("SELECT routine FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await
+    {
+        crate::routine_retry::went_well(app, &routine).await;
+    }
     // A step still marked running when its run ends failed with it.
     sqlx::query("UPDATE routine_step_runs SET status = 'failed', reason = COALESCE(reason, ?), ended_at = ? WHERE run = ? AND status IN ('running', 'waiting')")
         .bind(reason)
@@ -2484,6 +2501,8 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
                 more => format!("The server was off or asleep at that time, and at {more} more of its times after it."),
             };
             record_skip(app, &routine.id, slot, &why).await.map(|_| false)
+        } else if let Some(why) = crate::routine_retry::signin_skip(app, &routine.id, now).await {
+            record_skip(app, &routine.id, slot, &why).await.map(|_| false)
         } else if let Some(why) = spending_limit(app, &routine).await {
             // A run would fail at once on the limit; skipping the slot says why without counting against the
             // routine as a failure.
@@ -2612,7 +2631,8 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
     }
     let next: Option<i64> = sqlx::query_scalar(&format!("SELECT MIN(next_run_at) FROM routines WHERE enabled = 1 AND {RUNNABLE}")).fetch_one(&app.hub.read).await?;
     let resume = resume_waiting(app, now).await?;
-    Ok([next, resume].into_iter().flatten().min())
+    let again = crate::routine_retry::due(app, now).await;
+    Ok([next, resume, again].into_iter().flatten().min())
 }
 
 /// Runs the schedule until the server stops: wakes at the next run, when a routine changes, and at least once a

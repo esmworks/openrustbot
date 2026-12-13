@@ -317,18 +317,21 @@ async fn since(app: &App, routine: &Routine, hours: Option<u32>) -> anyhow::Resu
 
 /// The number a rule reads in `text`: at its JSON path, after its words, or else the first number.
 pub fn number_in(text: &str, rule: &NumberRule) -> Option<f64> {
-    if !rule.path.is_empty() {
+    // A path on an answer that is not JSON is the words the number comes after.
+    let json = serde_json::from_str::<serde_json::Value>(text).is_ok();
+    if !rule.path.is_empty() && json {
         let found = crate::hook_signature::values(text.as_bytes(), &rule.path);
         return found.iter().find_map(|v| protocol::written_number(v));
     }
-    let rest = if rule.after.is_empty() {
-        text
-    } else {
-        let lower = text.to_lowercase();
-        let at = lower.find(&rule.after.to_lowercase())?;
-        &text[at + rule.after.len()..]
-    };
-    first_number(rest)
+    let after = if rule.after.is_empty() && !json { rule.path.as_str() } else { rule.after.as_str() };
+    if after.is_empty() {
+        return first_number(text);
+    }
+    // Looked for in the lower-case text, whose letters may take other lengths than the text's own.
+    let lower = text.to_lowercase();
+    let wanted = after.to_lowercase();
+    let at = lower.find(&wanted)?;
+    first_number(lower.get(at + wanted.len()..)?)
 }
 
 /// The first number written in `text`, with `.` or `,` as its decimal mark or thousands mark.
@@ -418,6 +421,8 @@ mod tests {
         assert_eq!(number_in("change -3.5%", &rule("", "")), Some(-3.5));
         assert_eq!(number_in("no digits here", &rule("", "")), None);
         assert_eq!(number_in("price unknown", &rule("", "total")), None);
+        // A path on a page that is not JSON is the words before the number; a dotted İ does not shift it.
+        assert_eq!(number_in("İndirimli fiyat: 42,5 TL", &rule("fiyat:", "")), Some(42.5));
     }
 
     #[test]

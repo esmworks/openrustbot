@@ -1,0 +1,110 @@
+//! A run whose bot step failed for a reason that passes on its own is taken up again once, by itself: a provider that
+//! was overloaded or out of reach a few minutes later, an account at its limit once the limit resets. A bot whose
+//! sign-in was refused does not get better by trying, so its routine's times are skipped for a while and the person is
+//! told once.
+
+use crate::App;
+use engine::trouble::Kind;
+use i18n::{Key, Text};
+
+/// How long after an overloaded provider or a lost connection the run is tried again.
+const AGAIN_AFTER: i64 = 5 * 60_000;
+/// The longest wait for a limit to reset; a limit further off leaves the run to the routine's next time.
+const LIMIT_WAIT_MAX: i64 = 12 * 3_600_000;
+/// How long a routine's times are skipped after its bot's sign-in was refused, before one tries again.
+const SIGNIN_REST: i64 = 6 * 3_600_000;
+const SIGNIN_KEY: &str = "problem:signin";
+
+/// After a run ended failed at a bot step with `why`: sets when it is tried again, or notes a refused sign-in.
+pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str, why: &str) {
+    let trouble = engine::trouble::classify(why);
+    let now = crate::now_ms();
+    let at = match trouble.kind {
+        Kind::Overloaded | Kind::Network => Some(now + AGAIN_AFTER),
+        Kind::Limit => {
+            let rested = match app.hub.bot(bot).await.ok().flatten() {
+                Some((_, b)) => crate::turn_trouble::all_rest_until(&app.runners.resting, &b, now),
+                None => None,
+            };
+            Some(rested.unwrap_or_else(|| crate::turn_trouble::rest_until(now, trouble.resets_at))).filter(|at| *at - now <= LIMIT_WAIT_MAX)
+        }
+        Kind::Auth => {
+            signin_lost(app, owner, routine, bot, now).await;
+            None
+        }
+        _ => None,
+    };
+    let Some(at) = at else { return };
+    // Not past the routine's next time, which does the work anyway, and only once a run.
+    let done = sqlx::query(
+        "UPDATE routine_runs SET resume_at = ?, retried = 1 WHERE id = ? AND status = 'failed' AND retried = 0
+         AND NOT EXISTS (SELECT 1 FROM routines o WHERE o.id = routine_runs.routine AND o.enabled = 1 AND o.next_run_at IS NOT NULL AND o.next_run_at <= ?)",
+    )
+    .bind(at)
+    .bind(run)
+    .bind(at)
+    .execute(&mut *app.hub.writer().await)
+    .await;
+    if let Err(e) = done {
+        tracing::error!(run, "cannot set when a failed run is tried again: {e:#}");
+    }
+}
+
+/// Takes up the failed runs whose time to try again came; the next such time.
+pub async fn due(app: &App, now: i64) -> Option<i64> {
+    let ready: Vec<(String, String)> = sqlx::query_as("SELECT id, routine FROM routine_runs WHERE status = 'failed' AND resume_at IS NOT NULL AND resume_at <= ?")
+        .bind(now)
+        .fetch_all(&app.hub.read)
+        .await
+        .unwrap_or_default();
+    for (run, routine) in ready {
+        if let Err(e) = sqlx::query("UPDATE routine_runs SET resume_at = NULL WHERE id = ?").bind(&run).execute(&mut *app.hub.writer().await).await {
+            tracing::error!(run, "cannot take up a failed run again: {e:#}");
+            continue;
+        }
+        match crate::routines::get(app, &routine).await {
+            // A run after it, a paused bot or a routine turned off leaves it as it failed.
+            Ok(Some((_, r))) if r.enabled => {
+                if let Err(e) = crate::routines::retry(app, &r, &run).await {
+                    tracing::info!(run, "a failed run was not tried again: {e:?}");
+                }
+            }
+            Ok(_) => {}
+            Err(e) => tracing::error!(run, "cannot read the routine of a failed run: {e:#}"),
+        }
+        crate::routines::announce(app, &routine).await;
+    }
+    sqlx::query_scalar("SELECT MIN(resume_at) FROM routine_runs WHERE status = 'failed' AND resume_at IS NOT NULL").fetch_one(&app.hub.read).await.ok().flatten()
+}
+
+/// Why the routine's time is skipped: its bot's sign-in was refused a short while ago.
+pub async fn signin_skip(app: &App, routine: &str, now: i64) -> Option<String> {
+    let at = crate::routine_triggers::noted(app, routine, SIGNIN_KEY).await?;
+    (now - at < SIGNIN_REST).then(|| "Its bot's sign-in was refused at a run a short while ago; it tries again in a few hours, or at once after a run by hand goes well.".to_owned())
+}
+
+/// A run that went well shows the sign-in works again.
+pub(crate) async fn went_well(app: &App, routine: &str) {
+    if crate::routine_triggers::noted(app, routine, SIGNIN_KEY).await.is_some() {
+        crate::routine_triggers::forget(app, routine, SIGNIN_KEY).await;
+    }
+}
+
+async fn signin_lost(app: &App, owner: &str, routine: &str, bot: &str, now: i64) {
+    let told = crate::routine_triggers::noted(app, routine, SIGNIN_KEY).await.is_some();
+    crate::routine_triggers::note(app, routine, SIGNIN_KEY, now).await;
+    if told {
+        return;
+    }
+    let said = async {
+        let (_, r) = crate::routines::get(app, routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
+        let (_, b) = app.hub.bot(bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
+        let chat = crate::run_place::chat_for_run(app, owner, &r).await?;
+        let text = Text::with(Key::RoutineSigninLost, [("routine", r.name.clone())]).render(app.locale_of(owner));
+        app.hub.add_bot_message(&chat, &b, &text).await?;
+        anyhow::Ok(())
+    };
+    if let Err(e) = said.await {
+        tracing::warn!(routine, "cannot tell that a routine's bot lost its sign-in: {e:#}");
+    }
+}

@@ -296,6 +296,7 @@ pub async fn problems(app: &App, routine: &str) -> Vec<String> {
         .filter_map(|k| match k.as_str() {
             "problem:email" => Some("email-needs-gmail".to_owned()),
             "problem:calendar" => Some("calendar-needs-google".to_owned()),
+            "problem:signin" => Some("signin-lost".to_owned()),
             _ => None,
         })
         .collect()

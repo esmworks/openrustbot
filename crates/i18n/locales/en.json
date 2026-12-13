@@ -673,5 +673,6 @@
   "routine_otherwise_length": "The note written when a check holds a time back is {max} characters at most.",
   "routine_check_bad": "Check {check} cannot be kept: {why}.",
   "routine_checks_max": "A routine makes {max} checks at most.",
-  "routine_change_length": "Write what to change, in {max} characters at most."
+  "routine_change_length": "Write what to change, in {max} characters at most.",
+  "routine_signin_lost": "{routine}: its bot's sign-in was refused, so the routine's times are skipped for a few hours. Sign in again in the bot's settings; a run by hand that goes well starts them again."
 }
