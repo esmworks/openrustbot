@@ -997,10 +997,11 @@ async fn a_bot_reads_types_clicks_goes_back_and_takes_a_picture_and_no_browser_o
     let (_, private) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/private") })).await;
     assert!(private.contains("browser's own sign-in box"), "{private}");
 
-    // A file the page offers is told; the server keeps none.
+    // A file the page offers is kept and put in the chat, as one that only comes after a press cannot be had by its
+    // address (the download test below goes through what is kept).
     let (_, files) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/files") })).await;
     let (failed, got) = call(&s, &key, "browser_click", json!({ "n": number_of(&files, "Report") })).await;
-    assert!(!failed && got.contains(&format!("offered the file \"report.csv\" ({base}/report.csv)")), "{got}");
+    assert!(!failed && got.contains("The page downloaded \"report.csv\"; it is shown in the chat"), "{got}");
 
     // A tab the page opens is told, and the bot stays on its own.
     let (_, opener) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/opens") })).await;
@@ -1036,7 +1037,13 @@ async fn a_bot_reads_types_clicks_goes_back_and_takes_a_picture_and_no_browser_o
     let (failed, said) = (shot["result"]["isError"] == true, shot["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned());
     assert!(!failed && said.contains("screenshot-") && said.contains("shown in the chat"), "{said}");
     let parts: Vec<String> = sqlx::query_scalar("SELECT parts FROM messages WHERE chat = ? AND author_id = ?").bind(&chat).bind(&bot).fetch_all(&s.app.hub.read).await.unwrap();
-    let file: Value = parts.iter().filter_map(|p| serde_json::from_str::<Vec<Value>>(p).ok()).flatten().find(|p| p["kind"] == "file").expect("a file part");
+    // By its name: the report the page downloaded earlier is in the chat as the bot's file too.
+    let file: Value = parts
+        .iter()
+        .filter_map(|p| serde_json::from_str::<Vec<Value>>(p).ok())
+        .flatten()
+        .find(|p| p["kind"] == "file" && p["name"].as_str().is_some_and(|n| n.starts_with("screenshot-")))
+        .expect("the screenshot's file part");
     assert_eq!(file["mime"], "image/png");
     let (info, path) = server::files::get(&s.app, &owner, file["id"].as_str().unwrap()).await.unwrap().expect("the file is the person's");
     let bytes = std::fs::read(path).unwrap();
