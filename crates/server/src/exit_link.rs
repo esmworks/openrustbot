@@ -9,7 +9,6 @@
 //! reason there is no way through the person's computer, upon which the service connects from itself.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -18,7 +17,7 @@ use axum::extract::State;
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use egress::{Code, Mux};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::io::DuplexStream;
 use tokio::sync::oneshot;
 
 use crate::App;
@@ -30,6 +29,7 @@ use crate::access::Caller;
 /// The WebSocket the desktop app offers its computer on.
 pub const PATH: &str = protocol::computer::EGRESS_PATH;
 /// The socket the computer service asks on, in the folder the two share.
+#[cfg(unix)]
 const DOOR: &str = "egress";
 /// A link that has carried nothing this long is asked whether it is still there.
 const PING: Duration = Duration::from_secs(20);
@@ -166,82 +166,101 @@ async fn carry(mut socket: WebSocket, mux: &Mux, mut frames: tokio::sync::mpsc::
     }
 }
 
-/// What the computer service asks: a way through for one connection of a computer's browser, or, as a computer
-/// starts, the time zone it is to keep (`zone`).
-#[derive(serde::Deserialize)]
-struct Ask {
-    /// The computer, as the service names it: `openrustbot-<bot>`.
-    computer: String,
-    #[serde(default)]
-    host: String,
-    #[serde(default)]
-    port: u16,
-    #[serde(default)]
-    zone: bool,
-}
-
 /// Where the computer service asks, when this server's computers run in one: beside the service's own socket.
 /// Names the computer service's socket where this server's computers run in one (`orb-docker`).
 pub(crate) const COMPUTER_SOCKET_ENV: &str = "OPENRUSTBOT_COMPUTER_SOCKET";
 
-fn door_path() -> Option<PathBuf> {
-    let socket = std::env::var_os(COMPUTER_SOCKET_ENV)?;
-    Some(PathBuf::from(socket).parent()?.join(DOOR))
-}
-
-/// Opens the door the computer service asks through, where its computers run in one; none otherwise.
+/// Opens the door the computer service asks through, where its computers run in one; none otherwise. The service
+/// runs only where there are Unix sockets, so a server on Windows has no door to open.
+#[cfg(unix)]
 pub fn spawn_computer_door(app: AppState) -> Option<tokio::task::JoinHandle<()>> {
-    let path = door_path()?;
-    let _ = std::fs::remove_file(&path);
-    let listener = match tokio::net::UnixListener::bind(&path) {
-        Ok(l) => l,
-        Err(e) => {
-            tracing::warn!(path = %path.display(), "the computers' browsers cannot be offered the way out through a person's computer: {e}");
-            return None;
-        }
-    };
-    Some(tokio::spawn(async move {
-        loop {
-            let Ok((conn, _)) = listener.accept().await else {
-                tokio::time::sleep(Duration::from_millis(200)).await;
-                continue;
-            };
-            let app = app.clone();
-            tokio::spawn(async move {
-                let _ = answer(&app, conn).await;
-            });
-        }
-    }))
+    door::spawn(app)
 }
 
-async fn answer(app: &AppState, conn: tokio::net::UnixStream) -> std::io::Result<()> {
-    let mut conn = BufReader::new(conn);
-    let mut line = String::new();
-    tokio::time::timeout(Duration::from_secs(5), (&mut conn).take(1024).read_line(&mut line)).await.map_err(std::io::Error::other)??;
-    let Ok(ask) = serde_json::from_str::<Ask>(&line) else {
-        return conn.get_mut().write_all(b"refused\n").await;
-    };
-    let owner = ask.computer.strip_prefix("openrustbot-").and_then(|bot| app.hub.bot_owner(bot));
-    if ask.zone {
-        let Some(owner) = owner else {
-            return conn.get_mut().write_all(b"\n").await;
-        };
-        let zone = crate::computer::zone_for(app, &owner).await;
-        return conn.get_mut().write_all(format!("{zone}\n").as_bytes()).await;
+#[cfg(not(unix))]
+pub fn spawn_computer_door(_app: AppState) -> Option<tokio::task::JoinHandle<()>> {
+    None
+}
+
+#[cfg(unix)]
+mod door {
+    use super::{AppState, COMPUTER_SOCKET_ENV, Code, DOOR};
+    use std::path::PathBuf;
+    use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+    /// What the computer service asks: a way through for one connection of a computer's browser, or, as a computer
+    /// starts, the time zone it is to keep (`zone`).
+    #[derive(serde::Deserialize)]
+    struct Ask {
+        /// The computer, as the service names it: `openrustbot-<bot>`.
+        computer: String,
+        #[serde(default)]
+        host: String,
+        #[serde(default)]
+        port: u16,
+        #[serde(default)]
+        zone: bool,
     }
-    let dialed = match owner {
-        Some(owner) => app.exits.dial(&owner, &ask.host, ask.port).await,
-        None => Err(Code::Unavailable),
-    };
-    match dialed {
-        Ok(mut through) => {
-            conn.get_mut().write_all(b"ok\n").await?;
-            // Bytes the service sent after its line, before hearing back, are in the reader's buffer.
-            let early = conn.buffer().to_vec();
-            through.write_all(&early).await?;
-            let mut conn = conn.into_inner();
-            tokio::io::copy_bidirectional(&mut conn, &mut through).await.map(|_| ())
+
+    fn door_path() -> Option<PathBuf> {
+        let socket = std::env::var_os(COMPUTER_SOCKET_ENV)?;
+        Some(PathBuf::from(socket).parent()?.join(DOOR))
+    }
+
+    pub(super) fn spawn(app: AppState) -> Option<tokio::task::JoinHandle<()>> {
+        let path = door_path()?;
+        let _ = std::fs::remove_file(&path);
+        let listener = match tokio::net::UnixListener::bind(&path) {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::warn!(path = %path.display(), "the computers' browsers cannot be offered the way out through a person's computer: {e}");
+                return None;
+            }
+        };
+        Some(tokio::spawn(async move {
+            loop {
+                let Ok((conn, _)) = listener.accept().await else {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    continue;
+                };
+                let app = app.clone();
+                tokio::spawn(async move {
+                    let _ = answer(&app, conn).await;
+                });
+            }
+        }))
+    }
+
+    async fn answer(app: &AppState, conn: tokio::net::UnixStream) -> std::io::Result<()> {
+        let mut conn = BufReader::new(conn);
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(5), (&mut conn).take(1024).read_line(&mut line)).await.map_err(std::io::Error::other)??;
+        let Ok(ask) = serde_json::from_str::<Ask>(&line) else {
+            return conn.get_mut().write_all(b"refused\n").await;
+        };
+        let owner = ask.computer.strip_prefix("openrustbot-").and_then(|bot| app.hub.bot_owner(bot));
+        if ask.zone {
+            let Some(owner) = owner else {
+                return conn.get_mut().write_all(b"\n").await;
+            };
+            let zone = crate::computer::zone_for(app, &owner).await;
+            return conn.get_mut().write_all(format!("{zone}\n").as_bytes()).await;
         }
-        Err(code) => conn.get_mut().write_all(format!("{}\n", code.word()).as_bytes()).await,
+        let dialed = match owner {
+            Some(owner) => app.exits.dial(&owner, &ask.host, ask.port).await,
+            None => Err(Code::Unavailable),
+        };
+        match dialed {
+            Ok(mut through) => {
+                conn.get_mut().write_all(b"ok\n").await?;
+                // Bytes the service sent after its line, before hearing back, are in the reader's buffer.
+                let early = conn.buffer().to_vec();
+                through.write_all(&early).await?;
+                let mut conn = conn.into_inner();
+                tokio::io::copy_bidirectional(&mut conn, &mut through).await.map(|_| ())
+            }
+            Err(code) => conn.get_mut().write_all(format!("{}\n", code.word()).as_bytes()).await,
+        }
     }
 }

@@ -1,7 +1,7 @@
 //! The app updates itself from OpenRustBot's releases on GitHub.
 //!
-//! Each release carries, per processor, a small description of the app (`openrustbot-desktop-mac-<arch>.json`: its
-//! version, file name, SHA-256 and size) next to the zipped app. The app reads the latest release's description at
+//! Each release carries, per system and processor, a small description of the app
+//! (`openrustbot-desktop-<system>-<arch>.json`: its version, file name, SHA-256 and size) next to the packed app. The app reads the latest release's description at
 //! start and every few hours. A newer version is downloaded, checked against the description, unpacked with `ditto`
 //! (which keeps the links and attributes a signature covers) and taken only when it is signed by the same developer
 //! as the running app, under the same bundle id, with the version the description names. The file and its
@@ -12,6 +12,9 @@
 //! started from the program beside this one, so a bundle swapped while the app runs would have the old app start the
 //! new server. A copy that cannot be replaced (unsigned, run from a disk image or macOS's read-only copy of a
 //! download, or in a folder the person cannot write) only says a new version is out and opens its page.
+//!
+//! Windows and Linux copies are not signed, so nothing could tell a new version from a forged one: they only say a new
+//! version is out and open its page, where the person takes it as they took this one.
 
 use crate::panels::Loaded;
 use crate::settings::{card, item};
@@ -131,9 +134,18 @@ pub fn newer(offered: &str, running: &str) -> bool {
     matches!((version(offered), version(running)), (Some(a), Some(b)) if a > b)
 }
 
-pub fn manifest_name(arch: &str) -> String {
-    format!("openrustbot-desktop-mac-{arch}.json")
+/// The name of the description for a system (`std::env::consts::OS`) and processor. Installed Macs look for
+/// `openrustbot-desktop-mac-<arch>.json`, so a Mac's name stays as it was.
+pub fn manifest_name(os: &str, arch: &str) -> String {
+    let system = if os == "macos" { "mac" } else { os };
+    format!("openrustbot-desktop-{system}-{arch}.json")
 }
+
+/// How this system's app is packed: a tarball on Linux, which keeps the programs' executable bit; a zip elsewhere.
+const ARCHIVE: &str = if cfg!(target_os = "linux") { ".tar.gz" } else { ".zip" };
+
+/// Set when the app is built for a release (`package.sh`): a copy built from source has no release to follow.
+const PACKAGED: bool = option_env!("OPENRUSTBOT_PACKAGED").is_some();
 
 pub fn parse_manifest(body: &[u8]) -> Result<Manifest, String> {
     let v: serde_json::Value = serde_json::from_slice(body).map_err(|e| format!("the release's description is not JSON: {e}"))?;
@@ -146,7 +158,7 @@ pub fn parse_manifest(body: &[u8]) -> Result<Manifest, String> {
     };
     // The name goes into a URL and a file path; the checksum is compared as text.
     let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && !s.starts_with('.');
-    if version(&m.version).is_none() || !plain(&m.name) || !m.name.ends_with(".zip") || m.sha256.len() != 64 || !m.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if version(&m.version).is_none() || !plain(&m.name) || !m.name.ends_with(ARCHIVE) || m.sha256.len() != 64 || !m.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("the release's description is not one this app reads".into());
     }
     Ok(m)
@@ -191,7 +203,7 @@ fn writable(dir: &Path) -> bool {
 
 fn place() -> Place {
     if !cfg!(target_os = "macos") {
-        return Place::None;
+        return if PACKAGED { Place::ByHand(Why::Unsigned) } else { Place::None };
     }
     let Some(app) = own_app() else { return Place::None };
     if transient(&app) {
@@ -221,7 +233,7 @@ fn http() -> Result<reqwest::Client, String> {
 
 /// The latest release's description, when it is newer than this app.
 async fn look(feed: &str) -> Result<Option<Manifest>, String> {
-    let url = format!("{feed}/latest/download/{}", manifest_name(std::env::consts::ARCH));
+    let url = format!("{feed}/latest/download/{}", manifest_name(std::env::consts::OS, std::env::consts::ARCH));
     let response = http()?.get(&url).timeout(Duration::from_secs(30)).send().await.map_err(|e| t!("updates_unreachable", why = e).to_string())?;
     let status = response.status();
     if !status.is_success() {
@@ -657,16 +669,25 @@ mod tests {
     #[test]
     fn a_description_is_read_and_held_to_its_shape() {
         let sum = "a".repeat(64);
-        let good = format!(r#"{{"version":"0.18.1","name":"OpenRustBot-0.18.1-aarch64-mac.zip","sha256":"{}","size":12}}"#, sum.to_uppercase());
+        let name = format!("OpenRustBot-0.18.1-aarch64-mac{ARCHIVE}");
+        let good = format!(r#"{{"version":"0.18.1","name":"{name}","sha256":"{}","size":12}}"#, sum.to_uppercase());
         let m = parse_manifest(good.as_bytes()).unwrap();
-        assert_eq!(m, Manifest { version: "0.18.1".into(), name: "OpenRustBot-0.18.1-aarch64-mac.zip".into(), sha256: sum.clone(), size: 12 });
-        for name in ["../x.zip", "a/b.zip", ".x.zip", "x.dmg", ""] {
+        assert_eq!(m, Manifest { version: "0.18.1".into(), name, sha256: sum.clone(), size: 12 });
+        let other = if ARCHIVE == ".zip" { "x.tar.gz" } else { "x.zip" };
+        for name in [format!("../x{ARCHIVE}"), format!("a/b{ARCHIVE}"), format!(".x{ARCHIVE}"), "x.dmg".into(), other.into(), String::new()] {
             let bad = format!(r#"{{"version":"0.18.1","name":"{name}","sha256":"{sum}","size":12}}"#);
             assert!(parse_manifest(bad.as_bytes()).is_err(), "{name}");
         }
-        assert!(parse_manifest(format!(r#"{{"version":"0.18.1","name":"a.zip","sha256":"{}","size":12}}"#, "z".repeat(64)).as_bytes()).is_err());
-        assert!(parse_manifest(br#"{"version":"0.18.1","name":"a.zip","sha256":"ab","size":12}"#).is_err());
+        assert!(parse_manifest(format!(r#"{{"version":"0.18.1","name":"a{ARCHIVE}","sha256":"{}","size":12}}"#, "z".repeat(64)).as_bytes()).is_err());
+        assert!(parse_manifest(format!(r#"{{"version":"0.18.1","name":"a{ARCHIVE}","sha256":"ab","size":12}}"#).as_bytes()).is_err());
         assert!(parse_manifest(b"not json").is_err());
+    }
+
+    #[test]
+    fn each_system_has_its_own_description_and_a_mac_keeps_its_name() {
+        assert_eq!(manifest_name("macos", "aarch64"), "openrustbot-desktop-mac-aarch64.json");
+        assert_eq!(manifest_name("windows", "x86_64"), "openrustbot-desktop-windows-x86_64.json");
+        assert_eq!(manifest_name("linux", "x86_64"), "openrustbot-desktop-linux-x86_64.json");
     }
 
     #[test]

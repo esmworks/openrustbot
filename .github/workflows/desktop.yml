@@ -1,0 +1,145 @@
+name: Desktop
+
+# Builds the desktop app for Windows and Linux, with the server beside it (apps/desktop/package.sh). The Mac app is
+# built and signed on a Mac (apps/desktop/bundle.sh); these two systems need machines of their own, as the app's
+# graphics and window libraries do not build for them from a Mac.
+#
+# A change to the app or the crates it is built from is built on both, so a break shows before a release. A published
+# release gets the two packages and their update descriptions attached: the release is made by hand after the tag is
+# pushed, so the files go to it then, never to a release this workflow would make itself. A release made before this
+# workflow existed can be given them by running it by hand with that tag, once the tag holds package.sh.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - apps/desktop/**
+      - apps/server/**
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths: *paths
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach the packages to (v1.2.3); empty builds only
+        required: false
+        default: ''
+
+permissions: {}
+
+# A newer push makes an earlier build moot; a release's build is let finish.
+concurrency:
+  group: desktop-${{ github.event_name }}-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.os }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows
+            arch: x86_64
+            runner: windows-2022
+          # The oldest supported Ubuntu: the app links the build machine's glibc and libcrypto, so an older one runs
+          # on more systems.
+          - os: linux
+            arch: x86_64
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: '0'
+      # The server's Rust, as in ci.yml and the server image; the desktop app takes its own from rust-toolchain.toml.
+      RUST_VERSION: '1.96'
+      # Rune's git checkouts hold paths longer than Windows' old limit, which git's own command handles.
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+      # A stripped proc-macro fails to load in a release build; set here too so the tests below reuse the build.
+      CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Long paths
+        if: matrix.os == 'windows'
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Disk space
+        # Two release builds, the server's and the app's, fill the runner's disk otherwise.
+        if: matrix.os == 'linux'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: System libraries
+        # libcrypto for the server's SQLCipher; udev for security keys; Wayland, xkbcommon and fontconfig for the
+        # window and its text.
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libssl-dev libudev-dev libwayland-dev libxkbcommon-dev libfontconfig1-dev
+      - name: Perl for OpenSSL
+        # The server builds OpenSSL from source on Windows; its build refuses the Perl that comes with Git Bash.
+        if: matrix.os == 'windows'
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          cd apps/desktop && rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop -> target
+          # Only main's builds are kept: a pull request or a tag reads them but would only crowd them out.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build and pack
+        run: apps/desktop/package.sh
+      - name: Updater tests
+        # The release build's dependencies are reused; only the app itself is built again, with its tests.
+        working-directory: apps/desktop
+        run: 'cargo test --release --locked -- updates::tests'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.os }}-${{ matrix.arch }}
+          path: apps/desktop/target/package/*
+          if-no-files-found: error
+          retention-days: 7
+
+  attach:
+    name: attach to the release
+    needs: build
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: package
+          merge-multiple: true
+      - name: Upload
+        # The descriptions must name the release's own version: an app that read another would be told of a version
+        # the release does not hold.
+        run: |
+          version=${TAG#v}
+          for description in package/openrustbot-desktop-*.json; do
+            grep -q "\"version\":\"$version\"" "$description" || { echo "$description is not for $version" >&2; exit 1; }
+          done
+          gh release upload "$TAG" package/* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
