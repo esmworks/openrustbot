@@ -84,6 +84,12 @@ impl ChatMedia {
         self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching))
     }
 
+    /// Forgets the files that could not be fetched, so the next drawing asks again: a connection that dropped while
+    /// they were fetched does not leave them unshown.
+    pub fn forget_missing(&self) {
+        self.shown.borrow_mut().retain(|_, s| !matches!(s, Shown::Missing));
+    }
+
     fn get(&self, key: &str) -> Option<Shown> {
         self.shown.borrow().get(key).cloned()
     }
@@ -169,6 +175,31 @@ pub fn looks_like_file(s: &str) -> bool {
 /// The last part of a path: the file's name.
 fn file_name(path: &str) -> Option<&str> {
     path.rsplit('/').next().filter(|n| !n.is_empty())
+}
+
+/// A reply's Markdown with a picture of the bot's folders written as a link to it: the timeline reads such a picture
+/// from this computer, where it is not, and would draw it broken. The picture itself is drawn under the reply
+/// ([`with_named`]) and the link opens it. A picture from the web is left as written.
+pub fn rewrite_markdown(src: &str) -> Option<String> {
+    let mut out = String::with_capacity(src.len());
+    let mut changed = false;
+    let mut rest = src;
+    while let Some(at) = rest.find("![") {
+        let after = &rest[at + 1..];
+        let local = after.find("](").and_then(|mid| {
+            let dest = &after[mid + 2..];
+            dest.find(')').map(|end| dest[..end].trim_start_matches('<').trim_end_matches('>'))
+        });
+        out.push_str(&rest[..at]);
+        if local.is_some_and(looks_like_file) {
+            changed = true;
+        } else {
+            out.push('!');
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    changed.then_some(out)
 }
 
 /// The inline code of a reply that names a file, drawn as a link to it; none while the reply is still coming.
@@ -381,6 +412,13 @@ mod tests {
         let parts = with_named("c1", vec![words.clone()]);
         let bodies: Vec<String> = parts.iter().map(|p| if let Part::Text { text } = p { text.clone() } else { String::new() }).collect();
         assert_eq!(bodies[1..], [named_body("c1", "a.mp4"), named_body("c1", "b.png")]);
+    }
+
+    #[test]
+    fn a_picture_of_the_bots_folders_is_written_as_a_link_and_one_from_the_web_as_it_was() {
+        assert_eq!(rewrite_markdown("Kapak:\n\n![kapak](/data/shared/p/k.png) bitti").as_deref(), Some("Kapak:\n\n[kapak](/data/shared/p/k.png) bitti"));
+        assert_eq!(rewrite_markdown("![logo](https://x.example/logo.png) and a!"), None);
+        assert_eq!(rewrite_markdown("nothing here"), None);
     }
 
     #[test]

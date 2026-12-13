@@ -888,6 +888,8 @@ impl Host {
             match item {
                 Incoming::Catalog(state) => self.catalog_read_again(state),
                 Incoming::State(state) => {
+                    // Back on the server: what could not be fetched before is asked for again.
+                    self.media.forget_missing();
                     self.store.set_catalog(state.bots, state.groups, state.chats);
                     self.store.set_routines(state.routines);
                     self.store.set_places(state.places);
@@ -1765,12 +1767,18 @@ impl TimelineHost for Host {
     fn open_link(&mut self, url: &str, _tx: &mut Tx) {
         if let Some(path) = url.strip_prefix(session_view::style::CODE_LINK) {
             self.open_named(path);
+        } else if chat_media::looks_like_file(url) {
+            // A Markdown link to a file the bot made opens it, as a path in its code does.
+            self.open_named(url);
         } else if let Some(chat) = chat_menu::chat_of_link(url) {
             let chat = chat.to_owned();
             self.open_chat_link(&chat);
         } else if system_open::may_open_link(url) {
             self.open_in_browser(url);
         }
+    }
+    fn rewrite_markdown(src: &str) -> Option<String> {
+        chat_media::rewrite_markdown(src)
     }
     /// A path in a reply's code opens the file it names.
     fn code_links(&self, body: &str, live: bool) -> Option<std::rc::Rc<std::collections::HashSet<String>>> {

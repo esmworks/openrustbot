@@ -287,7 +287,8 @@ impl RowSpec {
                         // A turn's place is only for its heading, which only a reader gets.
                         let (turn, more) = if s.assistive() { (turn_of(t, *message), s.more_above(&t.session)) } else { ((0, 0), false) };
                         let look = (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp(), opencode_i18n::locale().id(), crate::style::hover_none());
-                        let ver = (&t.session, id.as_str(), text.as_str(), [*above, *below, fold.past, s.fold_user_messages(), open, shutting, self.streaming, s.smooth_timeline()], quotes, (look, fold.viewport.to_bits(), [top.to_bits(), self.room_under(s).to_bits()], crate::scroller::device_scale().to_bits()), find_ver, (s.user_status_version(id), s.user_actions_version(), crate::copied::current(s)), &meta, (crate::style::content_w().to_bits(), turn, more, s.assistive()));
+                        // A file sent with the prompt is drawn by the host above the bubble and changes as it arrives.
+                        let ver = (&t.session, id.as_str(), text.as_str(), [*above, *below, fold.past, s.fold_user_messages(), open, shutting, self.streaming, s.smooth_timeline()], quotes, (look, fold.viewport.to_bits(), [top.to_bits(), self.room_under(s).to_bits()], crate::scroller::device_scale().to_bits()), find_ver, (s.user_status_version(id), s.user_actions_version(), crate::copied::current(s), text.contains(crate::HOST_PART).then(|| s.host_part_version())), &meta, (crate::style::content_w().to_bits(), turn, more, s.assistive()));
                         return rune::memo(self.key.clone(), ver, || {
                             ROW_BUILDS.set(ROW_BUILDS.get() + 1);
                             let run = Place { above: *above, below: *below, top: *top, fold: *fold };
