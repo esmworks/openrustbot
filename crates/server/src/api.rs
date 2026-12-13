@@ -193,6 +193,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/subscriptions", get(crate::subscriptions::list_route))
         .route("/api/subscriptions/{id}/sign-in", post(crate::subscriptions::start_route).delete(crate::subscriptions::cancel_route))
         .route("/api/subscriptions/{id}/code", post(crate::subscriptions::code_route))
+        .route("/api/subscriptions/{id}/sign-out", post(crate::subscriptions::sign_out_route))
         .route("/api/people", get(list_people))
         .route("/api/skill-suggestions", get(list_skill_suggestions))
         .route("/api/skill-suggestions/{id}/accept", post(accept_skill_suggestion))

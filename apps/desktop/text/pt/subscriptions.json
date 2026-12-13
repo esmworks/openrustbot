@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Abra a página e entre; ela então mostra um código. Cole-o abaixo.",
   "subs_try_again": "Tentar de novo",
   "subs_use_other": "Usar outra conta",
+  "subs_sign_out": "Sair",
+  "subs_sign_out_title": "Sair de {{name}}?",
+  "subs_sign_out_words": "O login do servidor em {{name}} é removido. Os bots que o usam não poderão responder até que alguém entre novamente.",
   "subs_waiting": "Esperando a página; isto se atualiza sozinho quando você terminar."
 }

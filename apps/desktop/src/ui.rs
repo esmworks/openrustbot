@@ -122,6 +122,8 @@ pub(crate) enum YesFor {
     DeleteProvider(String),
     /// A Claude account of the server's, by id.
     DeleteAiAccount(String),
+    /// Sign a server CLI out of its subscription, by the subscription's id.
+    SignOutSubscription(String),
     DeleteBrowserProfile(String),
     DeleteConnection(String),
     DeleteVaultKey(String),
@@ -427,6 +429,7 @@ impl Host {
             YesFor::LeaveBot => self.left_page(),
             YesFor::DeleteProvider(id) => self.delete_provider(id),
             YesFor::DeleteAiAccount(id) => self.delete_ai_account(id),
+            YesFor::SignOutSubscription(id) => self.sign_out_subscription(id),
             YesFor::DeleteBrowserProfile(id) => self.delete_browser_profile(id),
             YesFor::DeleteConnection(id) => self.delete_connection(id),
             YesFor::UnlinkWhatsApp(link) => self.unlink_whatsapp(link),

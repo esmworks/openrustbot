@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Mở trang và đăng nhập; sau đó nó hiện một mã. Hãy dán vào bên dưới.",
   "subs_try_again": "Thử lại",
   "subs_use_other": "Dùng tài khoản khác",
+  "subs_sign_out": "Đăng xuất",
+  "subs_sign_out_title": "Đăng xuất khỏi {{name}}?",
+  "subs_sign_out_words": "Phiên đăng nhập {{name}} của máy chủ sẽ bị xóa. Các bot dùng nó sẽ không trả lời được cho đến khi có người đăng nhập lại.",
   "subs_waiting": "Đang chờ trang; mục này tự cập nhật khi bạn xong."
 }

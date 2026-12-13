@@ -21,5 +21,8 @@
   "subs_step_open_paste": "打开页面并登录；它随后会显示一个代码。请把它粘贴到下面。",
   "subs_try_again": "重试",
   "subs_use_other": "使用其他账号",
+  "subs_sign_out": "退出登录",
+  "subs_sign_out_title": "退出 {{name}}？",
+  "subs_sign_out_words": "服务器上的 {{name}} 登录将被移除。使用它的机器人在有人重新登录之前无法回复。",
   "subs_waiting": "正在等待页面；完成后这里会自动更新。"
 }

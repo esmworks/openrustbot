@@ -221,6 +221,34 @@ pub async fn cancel_route(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /api/subscriptions/{id}/sign-out`: ends the CLI's login, and any sign-in under way that would put one back,
+/// so the bots on it stop running on that subscription.
+pub async fn sign_out_route(
+    State(app): State<Arc<App>>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    UrlPath(id): UrlPath<String>,
+) -> Result<Json<Subscription>, Failure> {
+    managers_only(&caller)?;
+    let k = kind(&id)?;
+    app.sign_ins.0.lock().await.remove(k.0);
+    let ended = match cli(&app, k.0) {
+        Cli::Claude { bin, config_dir } => engine::sign_in::claude_sign_out(&bin, config_dir.as_deref()).await,
+        Cli::Codex { login_home, bin } => engine::sign_in::codex_sign_out(&bin, &login_home).await,
+        Cli::Antigravity { home, .. } => engine::sign_in::antigravity_sign_out(&home),
+        Cli::Missing => return Err(bad(Text::with(Key::SubscriptionNotInstalled, [("cli", k.2.to_string())]))),
+    };
+    // Claude Code's last answer may say it is signed in; whatever the sign-out did, it is asked again.
+    if k.0 == "claude" {
+        app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    }
+    ended.map_err(|e| {
+        tracing::warn!(cli = k.2, "sign-out did not finish: {e:#}");
+        bad(Text::Raw(format!("{e:#}")))
+    })?;
+    tracing::info!(cli = k.2, "signed out");
+    Ok(Json(subscription(&app, k).await))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

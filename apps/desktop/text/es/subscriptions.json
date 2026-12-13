@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Abre la página e inicia sesión; luego muestra un código. Pégalo abajo.",
   "subs_try_again": "Reintentar",
   "subs_use_other": "Usar otra cuenta",
+  "subs_sign_out": "Cerrar sesión",
+  "subs_sign_out_title": "¿Cerrar sesión en {{name}}?",
+  "subs_sign_out_words": "Se elimina el inicio de sesión del servidor en {{name}}. Los bots que lo usan no podrán responder hasta que alguien vuelva a iniciar sesión.",
   "subs_waiting": "Esperando a la página; esto se actualiza solo cuando termines."
 }

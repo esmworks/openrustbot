@@ -4,7 +4,8 @@
 //! Antigravity print a link and read back the code the page shows after signing in.
 //!
 //! The CLI does the sign-in and keeps the login where it always does, and it renews the token itself; the server
-//! never reads, copies or logs the login, the link or the code. It only shows the link (when it is on the vendor's
+//! never reads, copies or logs the login, the link or the code. Signing out asks the CLI where it can, and otherwise
+//! removes the login file the CLI is known to keep. It only shows the link (when it is on the vendor's
 //! own host) and passes the pasted code to the CLI's standard input.
 
 use crate::PASSED_ENV;
@@ -130,6 +131,38 @@ pub async fn claude_signed_in(bin: &Path, config_dir: Option<&Path>) -> anyhow::
     Ok(status.get("loggedIn").and_then(Value::as_bool) == Some(true))
 }
 
+/// `claude auth logout`, in the config folder the bots run Claude Code with, so the login they share ends; the CLI
+/// knows where it keeps it (a file or the system keychain).
+pub async fn claude_sign_out(bin: &Path, config_dir: Option<&Path>) -> anyhow::Result<()> {
+    let mut cmd = command(bin);
+    claude_env(&mut cmd, config_dir);
+    cmd.args(["auth", "logout"]).stdin(Stdio::null()).env("NO_COLOR", "1");
+    run_to_end(cmd, bin, "Claude Code").await
+}
+
+/// Runs a CLI command that takes no input, and fails with what it said when it does not succeed.
+async fn run_to_end(mut cmd: Command, bin: &Path, name: &str) -> anyhow::Result<()> {
+    let out = tokio::time::timeout(Duration::from_secs(30), cmd.output())
+        .await
+        .map_err(|_| anyhow::anyhow!("{name} did not answer"))?
+        .map_err(|e| crate::cannot_start(bin, e))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(if out.stderr.is_empty() { &out.stdout } else { &out.stderr }).trim().to_owned();
+    let said: String = said.chars().take(500).collect();
+    anyhow::bail!("{name} did not sign out{}", if said.is_empty() { String::new() } else { format!(": {said}") })
+}
+
+/// Removes a login kept in a file; one that is not there is already gone.
+fn remove_login(file: &Path) -> anyhow::Result<()> {
+    match std::fs::remove_file(file) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(anyhow::anyhow!("the login could not be removed: {e}")),
+    }
+}
+
 // ----- Antigravity -----
 
 const GOOGLE_HOSTS: &[&str] = &["accounts.google.com"];
@@ -152,6 +185,12 @@ fn gemini_dir(home: &Path) -> PathBuf {
 /// Where Antigravity keeps its login once signed in.
 pub fn antigravity_login(home: &Path) -> PathBuf {
     gemini_dir(home).join("antigravity-acp").join("antigravity-oauth-token")
+}
+
+/// Ends Antigravity's login by removing its file (see [`ANTIGRAVITY_ENV`]). Its own `logout` takes none of the folder
+/// flags the bots run it with, so it would end some other login instead.
+pub fn antigravity_sign_out(home: &Path) -> anyhow::Result<()> {
+    remove_login(&antigravity_login(home))
 }
 
 /// `antigravity acp --login`. Told it runs over SSH, it prints the link rather than opening a browser, and reads the
@@ -418,6 +457,17 @@ pub async fn codex(bin: &Path, login_home: &Path) -> anyhow::Result<SignIn> {
 /// Where Codex keeps its login in a login home.
 pub fn codex_login(login_home: &Path) -> PathBuf {
     login_home.join("auth.json")
+}
+
+/// `codex logout` in the login home, then the login file is made sure to be gone, since that file is what says
+/// Codex is signed in: a Codex that cannot sign out (or says it was not signed in) still leaves no login behind.
+pub async fn codex_sign_out(bin: &Path, login_home: &Path) -> anyhow::Result<()> {
+    let mut cmd = command(bin);
+    cmd.env("CODEX_HOME", login_home).arg("logout").stdin(Stdio::null());
+    if let Err(e) = run_to_end(cmd, bin, "Codex").await {
+        tracing::info!("Codex's own sign-out did not finish, removing its login file: {e:#}");
+    }
+    remove_login(&codex_login(login_home))
 }
 
 async fn send(stdin: &mut ChildStdin, mut message: Value) -> anyhow::Result<()> {

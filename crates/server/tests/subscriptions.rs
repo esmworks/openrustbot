@@ -1,5 +1,6 @@
 //! The server's sign-ins to the subscriptions, against scripts that sign in the way the CLIs do: Codex with a device
-//! code over its app-server, Claude Code with a link and a pasted code. Only the owner and the admins reach them.
+//! code over its app-server, Claude Code with a link and a pasted code, and their sign-outs. Only the owner and the
+//! admins reach them.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -35,6 +36,7 @@ case "$1 $2" in
     printf 'If the browser did not open, visit:\nhttps://claude.ai/oauth/authorize?x=1\nPaste code here if prompted > '
     read code
     if [ "$code" = "good-code" ]; then touch "$dir/signed-in"; echo "Login successful."; else echo "Invalid code"; exit 1; fi ;;
+  "auth logout") rm -f "$dir/signed-in"; echo "Successfully logged out." ;;
 esac
 "#;
 
@@ -124,6 +126,15 @@ async fn the_owner_signs_codex_in_with_a_device_code_and_claude_with_a_pasted_co
     // Ended sign-ins are forgotten when the app closes them; one that is not there cannot start.
     assert_eq!(s.http("DELETE", "/api/subscriptions/claude/sign-in", None, &[]).await.0, 204);
     assert!(one(&s, "claude").await.sign_in.is_none());
+
+    // Signing out ends each login: Claude Code is asked to, and Codex's login file is gone either way.
+    let (status, body) = s.http("POST", "/api/subscriptions/claude/sign-out", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!serde_json::from_str::<Subscription>(&body).unwrap().signed_in && !claude_dir.join("signed-in").exists());
+    let (status, body) = s.http("POST", "/api/subscriptions/codex/sign-out", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!serde_json::from_str::<Subscription>(&body).unwrap().signed_in && !codex_home.join("auth.json").exists());
+    assert_eq!(s.http("POST", "/api/subscriptions/antigravity/sign-out", None, &[]).await.0, 400, "a CLI that is not there");
     let (status, body) = s.http("POST", "/api/subscriptions/antigravity/sign-in", None, &[]).await;
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("Antigravity"), "{body}");
@@ -190,5 +201,6 @@ async fn someone_who_is_not_the_owner_or_an_admin_sees_which_are_signed_in_and_n
     assert_eq!(s.http("POST", "/api/subscriptions/codex/sign-in", None, &ada).await.0, 403);
     assert_eq!(s.http("POST", "/api/subscriptions/claude/code", Some(r#"{"code":"x"}"#), &ada).await.0, 403);
     assert_eq!(s.http("DELETE", "/api/subscriptions/claude/sign-in", None, &ada).await.0, 403);
+    assert_eq!(s.http("POST", "/api/subscriptions/claude/sign-out", None, &ada).await.0, 403);
     s.shutdown().await;
 }

@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Buka halaman dan masuk; halaman lalu menampilkan kode. Tempelkan di bawah.",
   "subs_try_again": "Coba lagi",
   "subs_use_other": "Pakai akun lain",
+  "subs_sign_out": "Keluar",
+  "subs_sign_out_title": "Keluar dari {{name}}?",
+  "subs_sign_out_words": "Proses masuk server ke {{name}} dihapus. Bot yang memakainya tidak dapat menjawab sampai seseorang masuk lagi.",
   "subs_waiting": "Menunggu halaman; ini diperbarui sendiri saat Anda selesai."
 }

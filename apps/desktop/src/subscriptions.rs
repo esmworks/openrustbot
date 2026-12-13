@@ -7,6 +7,7 @@
 use crate::panels::{self, Loaded, Screen, Tab};
 use crate::settings::{card, empty, item};
 use crate::text::t;
+use crate::ui::{Ask, YesFor};
 use crate::Host;
 use protocol::subscription::{SignInState, Subscription};
 use rune::tok::type_;
@@ -104,6 +105,22 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
                 button(p, &format!("subs-start-{}", x.id), label, variant, None, !busy)
                     .on_press(move |s: &mut Host| s.start_sign_in(id.clone())),
             );
+            // Signed in, the login can also be ended, after a word on what that stops.
+            if x.signed_in {
+                let (id, name) = (x.id.clone(), x.name.clone());
+                controls.push(
+                    button(p, &format!("subs-out-{}", x.id), t!("subs_sign_out"), Variant::GhostMuted, None, !busy).on_press(
+                        move |s: &mut Host| {
+                            s.asking = Some(Ask::Yes {
+                                title: t!("subs_sign_out_title", name = name).into(),
+                                words: t!("subs_sign_out_words", name = name),
+                                yes: t!("subs_sign_out"),
+                                then: YesFor::SignOutSubscription(id.clone()),
+                            });
+                        },
+                    ),
+                );
+            }
         }
     }
     if x.sign_in.is_some() {
@@ -271,6 +288,13 @@ impl Host {
         let api = self.api.clone();
         let which = id.clone();
         self.subscription_job(id, async move { api.sign_in_code(&which, &code).await.map(|_| ()) });
+    }
+
+    pub(crate) fn sign_out_subscription(&mut self, id: String) {
+        self.settings.subs.code = TextEdit::new("");
+        let api = self.api.clone();
+        let which = id.clone();
+        self.subscription_job(id, async move { api.sign_out(&which).await.map(|_| ()) });
     }
 
     pub(crate) fn cancel_sign_in(&mut self, id: String) {

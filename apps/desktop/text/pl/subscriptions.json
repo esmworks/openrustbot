@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Otwórz stronę i zaloguj się; pokaże kod. Wklej go poniżej.",
   "subs_try_again": "Spróbuj ponownie",
   "subs_use_other": "Użyj innego konta",
+  "subs_sign_out": "Wyloguj",
+  "subs_sign_out_title": "Wylogować z {{name}}?",
+  "subs_sign_out_words": "Logowanie serwera do {{name}} zostanie usunięte. Boty, które z niego korzystają, nie odpowiedzą, dopóki ktoś nie zaloguje się ponownie.",
   "subs_waiting": "Czekam na stronę; zaktualizuje się sama, gdy skończysz."
 }

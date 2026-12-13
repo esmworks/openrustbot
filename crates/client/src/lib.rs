@@ -1105,6 +1105,11 @@ impl Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/subscriptions/{id}/sign-in")))).await
     }
 
+    /// Signs the CLI of `id` out of its subscription, so its bots stop running on it.
+    pub async fn sign_out(&self, id: &str) -> anyhow::Result<protocol::subscription::Subscription> {
+        self.call(self.http.post(self.url(&format!("/api/subscriptions/{id}/sign-out")))).await
+    }
+
     /// The AI accounts bots on Claude can run on, the server's own sign-in first; for the owner and the admins. The
     /// secret of an account is never sent back.
     pub async fn ai_accounts(&self) -> anyhow::Result<Vec<protocol::AiAccount>> {

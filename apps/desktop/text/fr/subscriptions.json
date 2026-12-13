@@ -21,5 +21,8 @@
   "subs_step_open_paste": "Ouvrez la page et connectez-vous ; elle affiche alors un code. Collez-le ci-dessous.",
   "subs_try_again": "Réessayer",
   "subs_use_other": "Utiliser un autre compte",
+  "subs_sign_out": "Se déconnecter",
+  "subs_sign_out_title": "Se déconnecter de {{name}} ?",
+  "subs_sign_out_words": "La connexion du serveur à {{name}} est supprimée. Les bots qui l'utilisent ne pourront plus répondre tant que personne ne se reconnecte.",
   "subs_waiting": "En attente de la page ; cela se met à jour tout seul quand vous avez fini."
 }
