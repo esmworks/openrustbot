@@ -82,6 +82,7 @@ pub async fn prepare(
         (known.authorization_endpoint.clone(), known.token_endpoint.clone(), known.revocation_endpoint.clone());
     let mut registration = None;
     let mut scope = asked.scope.map(str::to_owned).or(known.scope.clone());
+    let mut secret_basic = false;
     if auth_ep.is_none() || token_ep.is_none() {
         let prm = protected_resource(client, mcp_url, private_allowed, asked.resource_metadata).await;
         let issuer = match &prm {
@@ -105,6 +106,7 @@ pub async fn prepare(
         token_ep = meta.get("token_endpoint").and_then(Value::as_str).map(str::to_owned);
         revoke_ep = revoke_ep.or(meta.get("revocation_endpoint").and_then(Value::as_str).map(str::to_owned));
         registration = meta.get("registration_endpoint").and_then(Value::as_str).map(str::to_owned);
+        secret_basic = secret_in_header(&meta);
         let methods: Vec<String> = meta.get("code_challenge_methods_supported").and_then(Value::as_array).map(|m| m.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
         if !methods.is_empty() && !methods.iter().any(|m| m == "S256") {
             bail!("the authorization server does not support PKCE with S256, which signing in needs");
@@ -130,12 +132,20 @@ pub async fn prepare(
         scope,
         client_id,
         client_secret,
-        secret_basic: false,
+        secret_basic,
         extra: known.extra.clone(),
         access_token: None,
         refresh_token: None,
         expires_at: None,
     })
+}
+
+/// Whether the token endpoint takes the client's secret only in a Basic header, as X's does: it lists
+/// `client_secret_basic` and not `client_secret_post`. A server that takes both, or does not say, gets the secret in
+/// the form, which every server signed in to so far takes.
+fn secret_in_header(meta: &Value) -> bool {
+    let methods: Vec<&str> = meta.get("token_endpoint_auth_methods_supported").and_then(Value::as_array).map(|m| m.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    methods.contains(&"client_secret_basic") && !methods.contains(&"client_secret_post")
 }
 
 /// The MCP server's address as a resource: no fragment, no query.
@@ -296,25 +306,21 @@ pub async fn refresh(client: &reqwest::Client, state: &mut State) -> anyhow::Res
     token_request(client, state, form).await
 }
 
-async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Vec<(&'static str, String)>) -> anyhow::Result<()> {
-    let mut req = client.post(&state.token_endpoint).header("Accept", "application/json");
-    match (&state.client_secret, state.secret_basic) {
-        (Some(secret), true) => req = req.basic_auth(&state.client_id, Some(secret)),
-        (Some(secret), false) => {
-            form.push(("client_id", state.client_id.clone()));
-            form.push(("client_secret", secret.clone()));
-        }
-        (None, _) => form.push(("client_id", state.client_id.clone())),
-    }
-    let resp = req.form(&form).send().await.map_err(|e| Unreachable(format!("asking for a token: {}", outbound::why(e))))?;
-    let status = resp.status();
-    let v: Value = resp.json().await.unwrap_or_default();
-    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(Unreachable(format!("the authorization server answered {status}")).into());
-    }
-    if !status.is_success() {
-        bail!("the authorization server refused: {}", v.get("error_description").and_then(Value::as_str).or(v.get("error").and_then(Value::as_str)).unwrap_or(status.as_str()));
-    }
+async fn token_request(client: &reqwest::Client, state: &mut State, form: Vec<(&'static str, String)>) -> anyhow::Result<()> {
+    let v = match token_call(client, state, &form, state.secret_basic).await? {
+        Ok(v) => v,
+        // A refusal of the client rather than of the code may be the secret sent the way this server does not take:
+        // a sign-in kept from before the server's methods were read, or a server whose metadata does not say. The
+        // other way is tried once and kept when it works. A refused code or refresh token is not the client's fault.
+        Err(first) if state.client_secret.is_some() && first.error.as_deref() != Some("invalid_grant") => match token_call(client, state, &form, !state.secret_basic).await? {
+            Ok(v) => {
+                state.secret_basic = !state.secret_basic;
+                v
+            }
+            Err(second) => bail!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text),
+        },
+        Err(first) => bail!("the authorization server refused: {}", first.text),
+    };
     let access = v.get("access_token").and_then(Value::as_str).context("the authorization server gave no access token")?;
     state.access_token = Some(access.to_owned());
     // A server that rotates refresh tokens gives a new one; one that does not keeps the old one valid.
@@ -325,15 +331,57 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
     Ok(())
 }
 
+/// The token endpoint's refusal: its error code and what to show.
+struct Refusal {
+    error: Option<String>,
+    text: String,
+}
+
+/// One token request, with the client's secret in a Basic header or in the form. The outer error is an
+/// [`Unreachable`] server; the inner one its refusal.
+async fn token_call(client: &reqwest::Client, state: &State, form: &[(&'static str, String)], basic: bool) -> anyhow::Result<Result<Value, Refusal>> {
+    let mut form = form.to_vec();
+    let mut req = client.post(&state.token_endpoint).header("Accept", "application/json");
+    match &state.client_secret {
+        Some(secret) if basic => req = with_basic(req, &state.client_id, secret),
+        Some(secret) => {
+            form.push(("client_id", state.client_id.clone()));
+            form.push(("client_secret", secret.clone()));
+        }
+        None => form.push(("client_id", state.client_id.clone())),
+    }
+    let resp = req.form(&form).send().await.map_err(|e| Unreachable(format!("asking for a token: {}", outbound::why(e))))?;
+    let status = resp.status();
+    let v: Value = resp.json().await.unwrap_or_default();
+    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(Unreachable(format!("the authorization server answered {status}")).into());
+    }
+    if !status.is_success() {
+        let error = v.get("error").and_then(Value::as_str).map(str::to_owned);
+        let text = v.get("error_description").and_then(Value::as_str).map(str::to_owned).or(error.clone()).unwrap_or_else(|| status.as_str().to_owned());
+        return Ok(Err(Refusal { error, text }));
+    }
+    Ok(Ok(v))
+}
+
+/// The client's id and secret in a Basic header, each form-encoded first as OAuth 2.0 (RFC 6749, 2.3.1) asks.
+fn with_basic(req: reqwest::RequestBuilder, id: &str, secret: &str) -> reqwest::RequestBuilder {
+    let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+    req.basic_auth(enc(id), Some(enc(secret)))
+}
+
 /// Asks the authorization server to forget the tokens; best effort.
 pub async fn revoke(client: &reqwest::Client, state: &State) {
     let Some(ep) = &state.revocation_endpoint else { return };
     for token in [&state.refresh_token, &state.access_token].into_iter().flatten() {
-        let mut form = vec![("token", token.clone()), ("client_id", state.client_id.clone())];
-        if let Some(s) = &state.client_secret {
-            form.push(("client_secret", s.clone()));
+        let mut req = client.post(ep);
+        let mut form = vec![("token", token.clone())];
+        match &state.client_secret {
+            Some(s) if state.secret_basic => req = with_basic(req, &state.client_id, s),
+            Some(s) => form.extend([("client_id", state.client_id.clone()), ("client_secret", s.clone())]),
+            None => form.push(("client_id", state.client_id.clone())),
         }
-        if let Err(e) = client.post(ep).form(&form).send().await {
+        if let Err(e) = req.form(&form).send().await {
             tracing::info!("revoking a token: {}", outbound::why(e));
         }
     }
@@ -365,6 +413,53 @@ mod tests {
         assert_eq!(q["scope"], "mail.read mail.send");
         assert_eq!(q["access_type"], "offline");
         assert_eq!(q["state"], "n1");
+    }
+
+    #[test]
+    fn the_secret_goes_in_a_header_only_where_the_form_is_not_taken() {
+        let x = serde_json::json!({ "token_endpoint_auth_methods_supported": ["none", "client_secret_basic"] });
+        assert!(secret_in_header(&x));
+        let both = serde_json::json!({ "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"] });
+        assert!(!secret_in_header(&both));
+        assert!(!secret_in_header(&serde_json::json!({})));
+    }
+
+    /// A token endpoint that, like X's, takes the client only in a Basic header and refuses it in the form.
+    async fn header_only_token_endpoint() -> String {
+        use axum::{Router, http::HeaderMap, routing::post};
+        async fn token(headers: HeaderMap, axum::Form(form): axum::Form<std::collections::HashMap<String, String>>) -> axum::response::Response {
+            use axum::response::IntoResponse;
+            let want = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("cid:s%2Bcr%3At"));
+            if headers.get("authorization").and_then(|h| h.to_str().ok()) != Some(want.as_str()) || form.contains_key("client_secret") {
+                return (axum::http::StatusCode::UNAUTHORIZED, axum::Json(serde_json::json!({ "error": "unauthorized_client", "error_description": "Missing valid authorization header" }))).into_response();
+            }
+            if form.get("code").map(String::as_str) != Some("good") && form.get("refresh_token").map(String::as_str) != Some("rt") {
+                return (axum::http::StatusCode::BAD_REQUEST, axum::Json(serde_json::json!({ "error": "invalid_grant" }))).into_response();
+            }
+            axum::Json(serde_json::json!({ "access_token": "at", "refresh_token": "rt", "expires_in": 60 })).into_response()
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, Router::new().route("/token", post(token))).await.unwrap() });
+        format!("http://{addr}/token")
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_kept_with_the_secret_in_the_form_finishes_with_it_in_the_header() {
+        let mut state = State { token_endpoint: header_only_token_endpoint().await, client_id: "cid".into(), client_secret: Some("s+cr:t".into()), ..Default::default() };
+        let client = reqwest::Client::new();
+        exchange(&client, &mut state, "good", "v", "https://example.com/cb").await.unwrap();
+        assert_eq!(state.access_token.as_deref(), Some("at"));
+        assert!(state.secret_basic, "the way that worked is kept for the refreshes");
+        refresh(&client, &mut state).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_code_is_not_tried_again_with_the_secret_elsewhere() {
+        let mut state = State { token_endpoint: header_only_token_endpoint().await, client_id: "cid".into(), client_secret: Some("s+cr:t".into()), secret_basic: true, ..Default::default() };
+        let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
+        assert_eq!(e.to_string(), "the authorization server refused: invalid_grant");
+        assert!(state.secret_basic);
     }
 
     #[test]
