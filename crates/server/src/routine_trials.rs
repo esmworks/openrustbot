@@ -58,7 +58,7 @@ pub const ADVICE_ASK: &str = "Reply with one JSON object and nothing else (no co
     went wrong in the runs and what the change does, in two or three sentences to the person, in the language of the \
     instructions) and \"prompt\" (the whole corrected instructions, or null to keep them).";
 
-const TRIAL_COLUMNS: &str = "id, routine, kind, status, chat, started_at, ended_at, steps, answer, advice, error";
+const TRIAL_COLUMNS: &str = "id, routine, kind, status, chat, started_at, ended_at, steps, answer, advice, error, model, replay, step";
 
 fn trial_of(r: &sqlx::sqlite::SqliteRow) -> protocol::RoutineTrial {
     use protocol::{TrialKind, TrialStatus};
@@ -85,7 +85,20 @@ fn trial_of(r: &sqlx::sqlite::SqliteRow) -> protocol::RoutineTrial {
         answer: r.get(8),
         advice: r.get::<Option<String>, _>(9).and_then(|a| serde_json::from_str(&a).ok()),
         error: r.get(10),
+        model: r.get(11),
+        replay: r.get(12),
+        step: r.get(13),
     }
+}
+
+/// The model a trial that runs in `chat` was asked to try, if any.
+pub(crate) async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT model FROM routine_trials WHERE chat = ? AND status = 'running' AND model IS NOT NULL LIMIT 1")
+        .bind(chat)
+        .fetch_optional(&app.hub.read)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// A routine's latest trials, newest first.
@@ -136,8 +149,25 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
     if !crate::approvals::can_ask(engine) {
         return Err(Error::Refused(Text::with(Key::RoutineReportOnlyEngine, [("engine", engine.to_owned())])));
     }
-    let instructions = match (start.kind, start.prompt.as_deref()) {
-        (TrialKind::Rehearsal, Some(p)) => checked_prompt(p)?,
+    let rehearsal = start.kind == TrialKind::Rehearsal;
+    let model = if rehearsal { crate::routine_model::checked(engine, start.model.as_deref(), 0)? } else { None };
+    // One agent step's own instructions, tried alone.
+    let step = match start.step.as_deref().map(str::trim).filter(|s| !s.is_empty()).filter(|_| rehearsal) {
+        None => None,
+        Some(id) => Some(routine.steps.iter().find(|s| s.id == id && s.kind == protocol::StepKind::Agent).ok_or(Error::Refused(Key::RoutineTrialStep.into()))?),
+    };
+    // The words a past run of this routine was given, tried again with the instructions as they are now.
+    let replay = match start.replay.as_deref().filter(|_| rehearsal) {
+        None => None,
+        Some(run) => {
+            let given: Option<Option<String>> =
+                sqlx::query_scalar("SELECT given FROM routine_runs WHERE id = ? AND routine = ?").bind(run).bind(&routine.id).fetch_optional(&app.hub.read).await?;
+            Some((run.to_owned(), given.ok_or(Error::Refused(Key::RoutineTrialReplay.into()))?.unwrap_or_default()))
+        }
+    };
+    let instructions = match (start.kind, start.prompt.as_deref(), step) {
+        (TrialKind::Rehearsal, _, Some(step)) => step.prompt.clone(),
+        (TrialKind::Rehearsal, Some(p), None) => checked_prompt(p)?,
         _ => routine.prompt.clone(),
     };
     let person = app.hub.person(owner).await?.ok_or_else(|| anyhow::anyhow!("the routine's person is gone"))?;
@@ -163,12 +193,15 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         if running.is_some() {
             return Err(Error::Refused(Key::RoutineTrialRunning.into()));
         }
-        sqlx::query("INSERT INTO routine_trials (id, routine, kind, status, chat, started_at) VALUES (?, ?, ?, 'running', ?, ?)")
+        sqlx::query("INSERT INTO routine_trials (id, routine, kind, status, chat, started_at, model, replay, step) VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)")
             .bind(&id)
             .bind(&routine.id)
             .bind(kind)
             .bind(&chat.id)
             .bind(now_ms())
+            .bind(&model)
+            .bind(replay.as_ref().map(|(run, _)| run))
+            .bind(step.map(|s| &s.id))
             .execute(&mut *tx)
             .await?;
         sqlx::query(
@@ -180,12 +213,16 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         .await?;
         tx.commit().await?;
     }
+    // The agent starts again on the model the trial asked for, which it reads as it starts.
+    if model.is_some() {
+        app.runners.reload(&chat).await;
+    }
     let started = async {
         let (shown, prompt) = match start.kind {
             TrialKind::Advice => (Text::from(Key::RoutineAdviceAsked).render(app.locale_of(owner)), advice_words(app, routine).await?),
             _ => {
                 let filled = fill(&instructions, &routine.settings.inputs);
-                let words = run_words(app, routine, &filled, "", None, false).await?;
+                let words = run_words(app, routine, &filled, "", replay.as_ref().map(|(_, given)| given.as_str()).filter(|g| !g.trim().is_empty()), false).await?;
                 (filled, format!("{REHEARSAL_NOTE}\n\n{words}"))
             }
         };

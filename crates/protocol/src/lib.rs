@@ -2863,6 +2863,15 @@ pub struct RoutineTrial {
     pub advice: Option<RoutineAdvice>,
     #[serde(default)]
     pub error: Option<String>,
+    /// The model it ran on, when it was asked to try another than the routine's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The past run whose given words it was tried with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<String>,
+    /// The step whose instructions it tried alone, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
 }
 
 /// `GET /api/routines/{routine}/trials`, newest first.

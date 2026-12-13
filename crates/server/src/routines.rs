@@ -735,7 +735,10 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
     let settings: Option<String> =
         sqlx::query_scalar("SELECT settings FROM routines WHERE chat = ?1 OR trial_chat = ?1").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten();
     let own = settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).and_then(|s| s.model);
-    // A step with a model of its own, while it runs, comes before the routine's.
+    // A step with a model of its own, while it runs, comes before the routine's, and a trial's asked model before both.
+    if let Some(tried) = crate::routine_trials::model_of_chat(app, chat).await {
+        return Some(tried);
+    }
     crate::routine_model::of_chat(app, chat).await.or(own)
 }
 

@@ -1122,6 +1122,43 @@ async fn a_rehearsal_writes_down_what_it_would_change_and_advice_comes_from_the_
 }
 
 #[tokio::test]
+async fn a_rehearsal_can_try_another_model_a_past_runs_words_or_one_step_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+
+    // Another model, to compare: the trial runs on it and says so, and the next one is back on the routine's.
+    let (r, _) = run_with(&s, &bot, "which model", json!([])).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "model": "claude-other-1" })).await;
+    assert_eq!((t.answer.as_deref(), t.model.as_deref()), (Some("model: claude-other-1"), Some("claude-other-1")), "{t:?}");
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal" })).await;
+    assert!(!t.answer.as_deref().unwrap_or_default().contains("claude-other-1"), "{t:?}");
+
+    // One step alone.
+    let (r, _) = run_with(&s, &bot, "Look", json!([{ "id": "draft", "kind": "agent", "prompt": "say \"adım\"" }])).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "step": "draft" })).await;
+    assert_eq!((t.answer.as_deref(), t.step.as_deref()), (Some("adım"), Some("draft")), "{t:?}");
+    let (status, _) = s.http("POST", &format!("/api/routines/{}/trials", r.id), Some(r#"{"kind":"rehearsal","step":"nope"}"#), &[]).await;
+    assert_eq!(status, 400);
+
+    // The words a call gave a past run, tried with the instructions as they are now.
+    let (r, _) = run_with(&s, &bot, "recall", json!([])).await;
+    let (_, body) = s.http("POST", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
+    let token = serde_json::from_str::<Routine>(&body).unwrap().webhook.unwrap();
+    let (status, body) = s.http("POST", &format!("/api/hooks/routines/{}/{token}", r.id), Some("kahve siparişi"), &[]).await;
+    assert_eq!(status, 202, "{body}");
+    let called: RoutineRun = serde_json::from_str(&body).unwrap();
+    until_ended(&s, &r.id, &called.id).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "replay": called.id })).await;
+    assert!(t.answer.as_deref().unwrap_or_default().contains("kahve siparişi"), "{t:?}");
+    assert_eq!(t.replay.as_deref(), Some(called.id.as_str()));
+    let (status, _) = s.http("POST", &format!("/api/routines/{}/trials", r.id), Some(r#"{"kind":"rehearsal","replay":"nope"}"#), &[]).await;
+    assert_eq!(status, 400);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
