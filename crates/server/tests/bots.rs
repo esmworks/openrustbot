@@ -492,3 +492,88 @@ async fn a_manager_reads_another_bots_chats_in_parts_and_misses_nothing() {
     assert!(failed && said.contains("has no chat"), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let owner = row.owner.clone();
+    let me = row.bot.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() });
+    let cem = protocol::CreateBot {
+        name: "Cem".into(),
+        description: Some("Faturaları toplar.".into()),
+        instructions: Some("Cem keeps the books.\nHer cuma özet yaz.".into()),
+        ..Default::default()
+    };
+    let cem = s.app.hub.create_bot(&owner, &cem, "script").await.unwrap().bot;
+    let deniz = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Deniz".into(), ..Default::default() }, "claude").await.unwrap().bot;
+    let mira = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Mira".into(), ..Default::default() }, "script").await.unwrap().bot;
+    s.app.hub.update_bot(&mira.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
+    server::skills::put(&s.app.config.data_dir, &cem.id, "fact-check", "Checks each figure twice.", "Check.").unwrap();
+
+    // Any bot reads its own setup; only a manager reads another's.
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "me" })).await;
+    assert!(!failed && said.starts_with(&format!("{} (id {})", me.name, me.id)) && said.contains("Runs on: engine"), "{said}");
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "Cem" })).await;
+    assert!(failed && said.contains("Only a manager"), "{said}");
+    s.app.hub.update_bot(&me.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
+    s.app.hub.update_bot(&cem.id, &protocol::UpdateBot { reports_to: Some(me.id.clone()), model: Some("kendi".into()), ..Default::default() }).await.unwrap();
+
+    // The list says what each bot runs on and whom it reports to.
+    let (_, list) = call(&s, &key, "bots_list", json!({})).await;
+    assert!(list.contains(&format!("Cem (id {}) · script, kendi · reports to {}: Faturaları toplar.", cem.id, me.name)), "{list}");
+    assert!(list.contains("Mira (id") && list.contains(" · manager"), "{list}");
+
+    // The whole setup, the instructions uncut, without asking the bot.
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "cem" })).await;
+    assert!(!failed, "{said}");
+    for part in [
+        "Description: Faturaları toplar.",
+        "Runs on: engine script, model kendi",
+        &format!("Reports to: {}.", me.name),
+        "Asks first: no",
+        "Browser: off.",
+        "- fact-check: Checks each figure twice.",
+        "Routines: none.",
+        "Cem keeps the books.\nHer cuma özet yaz.",
+    ] {
+        assert!(said.contains(part), "{part} is not in {said}");
+    }
+    let (_, mine) = call(&s, &key, "bot_read", json!({ "bot": me.id })).await;
+    assert!(mine.contains("Its team, the bots that report to it: Cem."), "{mine}");
+
+    // Another manager is read, its routines too, but not changed.
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "Mira" })).await;
+    assert!(!failed && said.contains("· manager"), "{said}");
+    let (failed, said) = call(&s, &key, "routines_list", json!({ "bot": "Mira" })).await;
+    assert!(!failed && said.contains("Mira has no routines"), "{said}");
+    let daily = json!({ "type": "daily", "time": "09:00" });
+    let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": daily })).await;
+    assert!(failed && said.contains("manager too"), "{said}");
+
+    // A routine of its own model, that only looks, runs in its own chat; its model is kept and cleared.
+    let made = json!({ "bot": "Deniz", "name": "Özet", "prompt": "Günü özetle.", "schedule": daily, "model": "claude-sonnet-5-5", "report_only": true });
+    let (failed, said) = call(&s, &key, "routine_create", made).await;
+    assert!(!failed && said.contains("It runs in its own chat."), "{said}");
+    let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();
+    assert_eq!((routine.settings.model.as_deref(), routine.settings.report_only), (Some("claude-sonnet-5-5"), true));
+    let (_, list) = call(&s, &key, "routines_list", json!({ "bot": "Deniz" })).await;
+    assert!(list.contains("; model claude-sonnet-5-5; only looks"), "{list}");
+    let (_, read) = call(&s, &key, "routine_read", json!({ "bot": "Deniz", "id": routine.id })).await;
+    assert!(read.contains("Model: claude-sonnet-5-5") && read.contains("Its runs write in its own chat."), "{read}");
+    let (_, setup) = call(&s, &key, "bot_read", json!({ "bot": "Deniz" })).await;
+    assert!(setup.contains(&format!("- Özet (id {})", routine.id)), "{setup}");
+    let (failed, said) = call(&s, &key, "routine_update", json!({ "bot": "Deniz", "id": routine.id, "model": "bad model" })).await;
+    assert!(failed && said.contains("not a model Deniz can run on"), "{said}");
+    let (failed, said) = call(&s, &key, "routine_update", json!({ "bot": "Deniz", "id": routine.id, "model": "", "ends_on": "2027-01-31" })).await;
+    assert!(!failed, "{said}");
+    let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();
+    assert_eq!((routine.settings.model.as_deref(), routine.settings.ends_on.as_deref()), (None, Some("2027-01-31")));
+    assert!(routine.settings.report_only, "a change of the model keeps the routine's other settings");
+    let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Cem", "name": "x", "prompt": "y", "schedule": daily, "model": "m" })).await;
+    assert!(failed && said.contains("runs a script"), "{said}");
+    s.shutdown().await;
+}
