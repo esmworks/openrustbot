@@ -674,5 +674,6 @@
   "routine_check_bad": "{check}. kontrol kaydedilemez: {why}.",
   "routine_checks_max": "Bir rutin en çok {max} kontrol yapar.",
   "routine_change_length": "Neyin değişeceğini en çok {max} karakterle yazın.",
-  "routine_signin_lost": "{routine}: botun oturumu reddedildi, bu yüzden rutinin zamanları birkaç saat atlanıyor. Botun ayarlarından yeniden oturum açın; elle başlatılan bir çalışma iyi giderse zamanlar yeniden başlar."
+  "routine_signin_lost": "{routine}: botun oturumu reddedildi, bu yüzden rutinin zamanları birkaç saat atlanıyor. Botun ayarlarından yeniden oturum açın; elle başlatılan bir çalışma iyi giderse zamanlar yeniden başlar.",
+  "routine_keeps_failing": "{routine} son {count} çalışmasında başarısız oldu. Sonuncusu şunu söyledi: {why}\nRutinler'deki sayfasında her çalışma görünüyor; hâlâ başarısız olursa bunu bir hafta sonra yeniden söylerim."
 }

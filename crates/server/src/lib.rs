@@ -119,6 +119,7 @@ pub mod routine_conditions;
 pub mod routine_copy;
 pub mod routine_hook_post;
 pub mod routine_gate;
+pub mod routine_health;
 pub mod routine_retry;
 pub mod routine_wait_events;
 pub mod routine_command;

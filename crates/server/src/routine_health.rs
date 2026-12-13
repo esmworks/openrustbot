@@ -1,0 +1,190 @@
+//! What a routine's runs show that could be mended or done better, read from its runs with no AI: a routine that
+//! keeps failing, a step that fails with nowhere to go, waits nobody answers, runs that mostly say nothing while
+//! nothing is checked first, and a routine that is on but never runs. Also how each saved version's runs went, so
+//! an edit can be judged by its results.
+
+use crate::App;
+use protocol::{HealthFinding, Routine, RoutineAttention, RoutineHealth, RoutineVersion, RoutinesHealth, StepKind, VersionStats};
+use sqlx::Row;
+
+const DAY: i64 = 86_400_000;
+/// The days a finding looks back over, as the health card does.
+const LOOK_BACK_DAYS: i64 = 30;
+/// Failed runs in a row that make a routine failing.
+const FAILING_IN_A_ROW: u32 = 3;
+/// Failures of one step, or waits that ended unanswered, that make a finding.
+const STEP_FAILS: u32 = 3;
+const WAITS_UNANSWERED: u32 = 2;
+/// Runs, and the share of them that said nothing, that make a routine mostly quiet.
+const QUIET_RUNS_MIN: u32 = 5;
+const QUIET_SHARE: f64 = 0.8;
+
+/// The findings for `routine`, whose last 30 days `h` counted; the most pressing first.
+pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow::Result<Vec<HealthFinding>> {
+    let since = crate::now_ms() - LOOK_BACK_DAYS * DAY;
+    let mut out = vec![];
+
+    let latest: Vec<Option<String>> = sqlx::query_scalar("SELECT outcome FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting') ORDER BY started_at DESC LIMIT 10")
+        .bind(&routine.id)
+        .fetch_all(&app.hub.read)
+        .await?;
+    let in_a_row = latest.iter().take_while(|o| o.as_deref() == Some("failed")).count() as u32;
+    if in_a_row >= FAILING_IN_A_ROW {
+        out.push(HealthFinding { code: "failing".into(), count: in_a_row, ..Default::default() });
+    }
+
+    // A step that fails with no route for its failure ends the run each time.
+    let failed_steps: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT s.position, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
+         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'failed' AND s.position > 0 GROUP BY s.position",
+    )
+    .bind(&routine.id)
+    .bind(since)
+    .fetch_all(&app.hub.read)
+    .await?;
+    for (position, count) in failed_steps {
+        let Some(step) = usize::try_from(position - 1).ok().and_then(|i| routine.steps.get(i)) else { continue };
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        let waits = matches!(step.kind, StepKind::Wait | StepKind::Approval);
+        if waits && count >= WAITS_UNANSWERED {
+            out.push(HealthFinding { code: "wait-times-out".into(), step: Some(step.id.clone()), count, ..Default::default() });
+        } else if !waits && count >= STEP_FAILS && step.on_error.is_none() {
+            out.push(HealthFinding { code: "step-fails".into(), step: Some(step.id.clone()), count, ..Default::default() });
+        }
+    }
+
+    // Runs that only find nothing to say cost a turn each; a check before the run could skip them for free.
+    let checked_first = !routine.settings.checks.is_empty() || routine.settings.watch_url.is_some() || routine.settings.watch_tool.is_some() || routine.settings.gate;
+    if !checked_first && h.total >= QUIET_RUNS_MIN && f64::from(h.quiet) >= QUIET_SHARE * f64::from(h.total) {
+        let cost: Option<f64> = sqlx::query_scalar(
+            "SELECT SUM(u.cost_usd) FROM routine_run_turns t JOIN routine_runs r ON r.id = t.run JOIN turn_usage u ON u.turn = t.turn
+             WHERE r.routine = ? AND r.started_at >= ? AND r.outcome = 'quiet'",
+        )
+        .bind(&routine.id)
+        .bind(since)
+        .fetch_one(&app.hub.read)
+        .await?;
+        out.push(HealthFinding { code: "mostly-quiet".into(), count: h.quiet, cost_usd: cost.filter(|c| *c > 0.0), ..Default::default() });
+    }
+
+    if routine.enabled {
+        let row = sqlx::query("SELECT created_at, (SELECT MAX(started_at) FROM routine_runs WHERE routine = ?) FROM routines WHERE id = ?")
+            .bind(&routine.id)
+            .bind(&routine.id)
+            .fetch_optional(&app.hub.read)
+            .await?;
+        if let Some(row) = row {
+            let created: i64 = row.get(0);
+            let last: Option<i64> = row.get(1);
+            if created < since && last.is_none_or(|l| l < since) {
+                out.push(HealthFinding { code: "idle".into(), ..Default::default() });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The person's routines whose runs need a look, the most pressing first: those failing, then the others with a
+/// finding or a trigger that does not work.
+pub async fn of_owner(app: &App, owner: &str) -> anyhow::Result<RoutinesHealth> {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT r.id FROM routines r JOIN bots b ON b.id = r.bot WHERE r.owner = ? AND b.archived_at IS NULL ORDER BY r.name")
+        .bind(owner)
+        .fetch_all(&app.hub.read)
+        .await?;
+    let mut out = vec![];
+    for id in ids {
+        let h = crate::routines::health(app, &id).await?;
+        let mut findings = h.findings;
+        findings.extend(h.trigger_problems.into_iter().map(|code| HealthFinding { code, ..Default::default() }));
+        if !findings.is_empty() {
+            out.push(RoutineAttention { routine: id, findings });
+        }
+    }
+    let weight = |a: &RoutineAttention| if a.findings.iter().any(|f| f.code == "failing") { 0 } else { 1 };
+    out.sort_by_key(weight);
+    Ok(RoutinesHealth { routines: out })
+}
+
+/// Each version's runs: those started while it was the routine's, from its save to the next one's. A version saved
+/// before the oldest run kept has no count, since its runs are gone.
+pub async fn with_stats(app: &App, routine: &str, mut versions: Vec<RoutineVersion>) -> anyhow::Result<Vec<RoutineVersion>> {
+    let rows = sqlx::query("SELECT id, status, outcome, started_at, ended_at FROM routine_runs WHERE routine = ? AND status <> 'skipped'")
+        .bind(routine)
+        .fetch_all(&app.hub.read)
+        .await?;
+    let costs: std::collections::HashMap<String, f64> = sqlx::query_as::<_, (String, Option<f64>)>(
+        "SELECT t.run, SUM(u.cost_usd) FROM routine_run_turns t JOIN routine_runs r ON r.id = t.run JOIN turn_usage u ON u.turn = t.turn
+         WHERE r.routine = ? GROUP BY t.run",
+    )
+    .bind(routine)
+    .fetch_all(&app.hub.read)
+    .await?
+    .into_iter()
+    .map(|(run, cost)| (run, cost.unwrap_or(0.0)))
+    .collect();
+    let oldest = rows.iter().map(|r| r.get::<i64, _>(3)).min();
+    // Newest first: each version runs until the one before it in the list.
+    let mut until = i64::MAX;
+    for v in &mut versions {
+        let from = v.at;
+        if oldest.is_none_or(|o| until <= o) {
+            until = from;
+            continue;
+        }
+        let mut s = VersionStats::default();
+        let (mut took, mut measured) = (0i64, 0i64);
+        for r in rows.iter().filter(|r| (from..until).contains(&r.get::<i64, _>(3))) {
+            s.runs += 1;
+            match r.get::<Option<String>, _>(2).as_deref() {
+                Some("ok") => s.ok += 1,
+                Some("quiet") => s.quiet += 1,
+                Some(_) => s.failed += 1,
+                None => {}
+            }
+            if let Some(ended) = r.get::<Option<i64>, _>(4) {
+                took += (ended - r.get::<i64, _>(3)).max(0);
+                measured += 1;
+            }
+            s.cost_usd += costs.get(&r.get::<String, _>(0)).copied().unwrap_or(0.0);
+        }
+        s.avg_ms = (measured > 0).then(|| took / measured);
+        v.stats = Some(s);
+        until = from;
+    }
+    Ok(versions)
+}
+
+/// How long after telling that a routine keeps failing it is told again.
+const TOLD_AGAIN_AFTER: i64 = 7 * DAY;
+const TOLD_KEY: &str = "told:failing";
+
+/// After a run of `routine` failed: when its last runs all failed, tells the person once a week in its chat, with no
+/// AI, so a routine that breaks while nobody looks at it does not stay broken.
+pub(crate) async fn tell_if_failing(app: &App, owner: &str, routine: &str, why: &str) {
+    let latest: Vec<Option<String>> = sqlx::query_scalar("SELECT outcome FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting') ORDER BY started_at DESC LIMIT 10")
+        .bind(routine)
+        .fetch_all(&app.hub.read)
+        .await
+        .unwrap_or_default();
+    let in_a_row = latest.iter().take_while(|o| o.as_deref() == Some("failed")).count();
+    if in_a_row < FAILING_IN_A_ROW as usize {
+        return;
+    }
+    let now = crate::now_ms();
+    if crate::routine_triggers::noted(app, routine, TOLD_KEY).await.is_some_and(|at| now - at < TOLD_AGAIN_AFTER) {
+        return;
+    }
+    crate::routine_triggers::note(app, routine, TOLD_KEY, now).await;
+    let said = async {
+        let (_, r) = crate::routines::get(app, routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
+        let (_, bot) = app.hub.bot(&r.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
+        let chat = crate::run_place::chat_for_run(app, owner, &r).await?;
+        let why: String = why.chars().take(300).collect();
+        let text = i18n::Text::with(i18n::Key::RoutineKeepsFailing, [("routine", r.name.clone()), ("count", in_a_row.to_string()), ("why", why)]).render(app.locale_of(owner));
+        app.hub.add_bot_message(&chat, &bot, &text).await?;
+        anyhow::Ok(())
+    };
+    if let Err(e) = said.await {
+        tracing::warn!(routine, "cannot tell that a routine keeps failing: {e:#}");
+    }
+}

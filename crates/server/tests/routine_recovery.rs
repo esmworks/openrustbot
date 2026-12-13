@@ -49,7 +49,16 @@ async fn an_overloaded_provider_is_tried_again_once_after_a_few_minutes() {
     let r = made(&s, &bot, "fail-saying: the provider is overloaded", json!({})).await;
     let failed = run_by_hand(&s, &r).await;
     assert_eq!(failed.status, RunStatus::Failed, "{failed:?}");
-    let at = failed.resume_at.expect("a time to try again");
+    // The time to try again is set just after the run ends.
+    let mut at = failed.resume_at;
+    for _ in 0..100 {
+        if at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        at = runs(&s, &r.id).await.into_iter().find(|x| x.id == failed.id).and_then(|x| x.resume_at);
+    }
+    let at = at.expect("a time to try again");
     let now = server::now_ms();
     assert!(at > now + 4 * 60_000 && at <= now + 5 * 60_000, "{at} {now}");
 
@@ -75,6 +84,13 @@ async fn a_refused_sign_in_skips_the_routines_times_and_is_told_once() {
     let told = |texts: Vec<String>| texts.iter().filter(|t| t.contains("Kurtar") && t.contains("sign")).count();
     assert_eq!(run_by_hand(&s, &r).await.resume_at, None);
     let now = server::now_ms();
+    // Noted just after the run ends.
+    for _ in 0..100 {
+        if server::routine_retry::signin_skip(&s.app, &r.id, now).await.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(server::routine_retry::signin_skip(&s.app, &r.id, now).await.is_some());
     assert!(server::routine_retry::signin_skip(&s.app, &r.id, now + 7 * 3_600_000).await.is_none());
     run_by_hand(&s, &r).await;

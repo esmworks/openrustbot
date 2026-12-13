@@ -80,6 +80,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/routines/{routine}/copy", post(copy_routine))
         .route("/api/routines/{routine}/runs", get(routine_runs))
         .route("/api/routines/{routine}/runs/{run}/retry", post(retry_routine_run))
+        .route("/api/routines/health", get(routines_health))
         .route("/api/routines/{routine}/health", get(routine_health))
         .route("/api/routines/{routine}/versions", get(routine_versions))
         .route("/api/routines/{routine}/trials", get(routine_trials).post(start_routine_trial))
@@ -2151,6 +2152,11 @@ async fn routine_health(
 ) -> Result<Json<protocol::RoutineHealth>, Failure> {
     own_routine(&app, &me, &id).await?;
     Ok(Json(crate::routines::health(&app, &id).await?))
+}
+
+/// The person's routines whose runs need a look.
+async fn routines_health(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<protocol::RoutinesHealth>, Failure> {
+    Ok(Json(crate::routine_health::of_owner(&app, &me.id).await?))
 }
 
 async fn own_meeting(app: &App, me: &Person, id: &str) -> Result<protocol::Meeting, Failure> {

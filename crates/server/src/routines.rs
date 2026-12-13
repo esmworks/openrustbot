@@ -746,10 +746,11 @@ pub async fn versions(app: &App, routine: &str) -> anyhow::Result<Vec<RoutineVer
             .bind(routine)
             .fetch_all(&app.hub.read)
             .await?;
-    Ok(rows
+    let versions = rows
         .into_iter()
         .map(|(id, at, prompt, steps, model)| RoutineVersion { id, at, prompt, steps: serde_json::from_str(&steps).unwrap_or_default(), model, stats: None })
-        .collect())
+        .collect();
+    crate::routine_health::with_stats(app, routine, versions).await
 }
 
 /// Saves a routine for one of the owner's bots, with a chat of its own for its runs.
@@ -1145,6 +1146,9 @@ pub async fn health(app: &App, routine: &str) -> anyhow::Result<RoutineHealth> {
     h.cost_usd = cost.unwrap_or(0.0);
     h.cost_unknown = unknown > 0;
     h.trigger_problems = crate::routine_triggers::problems(app, routine).await;
+    if let Some((_, r)) = get(app, routine).await? {
+        h.findings = crate::routine_health::findings(app, &r, &h).await?;
+    }
     Ok(h)
 }
 
@@ -1593,6 +1597,7 @@ async fn step_ended(app: &App, run: &str, ended: Ended) -> anyhow::Result<()> {
                     if step.is_none_or(|s| s.kind == StepKind::Agent) {
                         crate::routine_retry::after_failure(app, &w.owner, &w.routine, &w.bot, run, &why).await;
                     }
+                    crate::routine_health::tell_if_failing(app, &w.owner, &w.routine, &why).await;
                     announce(app, &w.routine).await;
                     Ok(())
                 }
