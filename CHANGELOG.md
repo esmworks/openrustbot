@@ -6,6 +6,29 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.49.0 — 2026-12-13
+
+### Added
+
+- Pictures and videos show in the chat as themselves: a picture where it is, a video as its first frame with a play
+  mark, and a press opens either in the window's preview. This holds for a file sent with a message and for a file a
+  bot names in its reply by the path it wrote, such as a video it made with its own commands in the shared folder.
+  Any other file a reply names in its code, or links to, opens in the preview too.
+- The server hands over a file a bot names in a chat by its path, from that chat's own folders only: the bot's folder
+  as the library shows it to the person, the project folder and the chat owner's shared folder.
+- The desktop app is built for Windows and Linux on GitHub and attached to each release. Those copies are unsigned:
+  they say a new version is out and open its page instead of replacing themselves.
+
+### Changed
+
+- The account link, the phone's sign-in and the host's AppArmor profile are named openrustbot. A signed-in desktop
+  or phone signs in to openrustbot.com once more, and a server added through the relay is added again.
+- The shape faces' eyes are white, so they stand out on dark face colours.
+
+### Fixed
+
+- The server builds on Windows, where there is no Unix socket for the computer service.
+
 ## 0.48.0 — 2026-12-13
 
 ### Added
