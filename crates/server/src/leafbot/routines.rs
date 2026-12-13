@@ -276,11 +276,18 @@ fn steps(old: &[Value], own_bot: &str, engine: &str, others: &HashSet<String>, l
                 "end" => Otherwise::End,
                 _ => return Err(STEPS_CONDITION),
             };
-            // A JSON filter, or none at all ("something reached it"), is not said here.
-            if contains.is_empty() || !filter.is_empty() {
+            // None at all ("something reached it") is not said here.
+            if contains.is_empty() && filter.is_empty() {
                 return Err(STEPS_CONDITION);
             }
-            step.when = Some(StepWhen { contains, ask: String::new(), absent: w.get("absent").and_then(Value::as_bool).unwrap_or(false), otherwise });
+            step.when = Some(StepWhen {
+                contains,
+                filter: filter.to_owned(),
+                goto: None,
+                ask: String::new(),
+                absent: w.get("absent").and_then(Value::as_bool).unwrap_or(false),
+                otherwise,
+            });
         }
         out.push(step);
     }
@@ -521,7 +528,7 @@ mod tests {
         ]);
         assert_eq!((steps[0].bot.as_deref(), steps[0].on_error.as_deref(), steps[0].next.as_deref()), (Some("b-other"), Some("tell"), None));
         assert_eq!((steps[1].days, steps[1].on_reject.as_deref()), (Some(3), Some("end2")));
-        assert_eq!(steps[1].when, Some(StepWhen { contains: "taslak".into(), ask: String::new(), absent: false, otherwise: Otherwise::End }));
+        assert_eq!(steps[1].when, Some(StepWhen { contains: "taslak".into(), otherwise: Otherwise::End, ..Default::default() }));
         assert_eq!(steps[2].minutes, Some(30));
         assert_eq!((steps[5].with_before, steps[5].next.as_deref()), (true, Some("end")));
         assert!(!steps[6].with_before);

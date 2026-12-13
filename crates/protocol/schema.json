@@ -1881,6 +1881,44 @@
         {
           "type": "object",
           "properties": {
+            "weeks": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "days": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint8",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "time": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "weeks"
+            }
+          },
+          "required": [
+            "type",
+            "weeks",
+            "days",
+            "time",
+            "from"
+          ],
+          "description": "Every `weeks` weeks (2 to 4) on these days: the week that holds `from` (`2027-01-04`) runs, then every\n`weeks`th week after it and before it."
+        },
+        {
+          "type": "object",
+          "properties": {
             "day": {
               "type": "integer",
               "format": "uint8",
@@ -2119,13 +2157,28 @@
           ],
           "description": "The model an agent step on the routine's own bot runs on; none is the routine's, else the bot's.",
           "default": null
+        },
+        "on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitOn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a wait step waits for besides time; none waits `minutes`. It waits `days` at most, then the run stops."
+        },
+        "filter": {
+          "type": "string",
+          "description": "Which events a wait step takes, as a trigger's filter reads (`{{name}}` standing for an input): a call's JSON\nfields, a mail's `from`, `to`, `subject` and `text`, a reply's `text`."
         }
       },
       "required": [
         "id",
         "kind"
       ],
-      "description": "One step of a routine after its own prompt. A route (`next`, `onError`) names a later step's id, or for `next`\n`end`; none goes on to the step after it."
+      "description": "One step of a routine after its own prompt. A route (`next`, `onError`, `onReject`) names a step's id, or for\n`next` `end`; none goes on to the step after it. A route to the step itself or one before it goes back, at most\n[`routine_parts::BACKS_MAX`] times a run."
     },
     "StepKind": {
       "oneOf": [
@@ -2152,7 +2205,7 @@
         {
           "type": "string",
           "const": "wait",
-          "description": "The run waits a number of minutes, then goes on."
+          "description": "The run waits a number of minutes, then goes on; or, with `on`, until an event comes."
         },
         {
           "type": "string",
@@ -2174,6 +2227,17 @@
           "type": "string",
           "default": ""
         },
+        "filter": {
+          "type": "string",
+          "description": "A trigger's filter over the fields of the JSON that reached the step (`status=open`, `total>100`), `{{name}}`\nstanding for an input."
+        },
+        "goto": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step `otherwise: goto` goes to."
+        },
         "ask": {
           "type": "string",
           "description": "A yes/no question a model judges on what reached the step (and on the words the run was given), up to 500\ncharacters. No means the step does not run.",
@@ -2188,7 +2252,7 @@
           "default": "skip"
         }
       },
-      "description": "A step runs only when what reached it has (or, with `absent`, lacks) these words, and when the bot's model\nanswers `ask` with yes. The words are looked for without a bot; either part may be left empty."
+      "description": "A step runs only when what reached it has (or, with `absent`, lacks) these words, passes `filter`, and when the\nbot's model answers `ask` with yes. The words and the filter are looked at without a bot; any part may be left\nempty, but not all."
     },
     "Otherwise": {
       "oneOf": [
@@ -2205,9 +2269,38 @@
           "type": "string",
           "const": "end",
           "description": "The run ends there, well."
+        },
+        {
+          "type": "string",
+          "const": "goto",
+          "description": "The run goes on at the step `goto` names (an earlier one loops back)."
         }
       ],
       "description": "What a step's condition does when it does not hold."
+    },
+    "WaitOn": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "webhook",
+          "description": "A call to the routine's web address."
+        },
+        {
+          "type": "string",
+          "const": "mail",
+          "description": "A new mail in its owner's connected Gmail inbox."
+        },
+        {
+          "type": "string",
+          "const": "reply",
+          "description": "The person's reply in the run's chat."
+        }
+      ],
+      "description": "What a wait step waits for, besides time."
     },
     "RoutineSettings": {
       "type": "object",
@@ -2426,6 +2519,28 @@
           ],
           "description": "It also runs when a chat one of the person's WhatsApp links reads goes quiet after new messages.",
           "default": null
+        },
+        "hookPost": {
+          "type": "boolean",
+          "description": "A call to its web address is posted in its chat as its bot's message, as it came, with no AI and no run of\nthe prompt: for a sender whose words are the message (an alert, a form)."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineCheck"
+          },
+          "description": "More checks made with no AI before a run at its time, all of which must hold (at most\n[`routine_parts::CHECKS_MAX`]); with the `check_*` fields, those must hold too."
+        },
+        "otherwise": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Written in its chat with no AI when a time is skipped because a check held it back, after the last look; none\nsays nothing."
+        },
+        "gate": {
+          "type": "boolean",
+          "description": "Before a run that something from outside started (a call, a mail, a message, a watched page), a small model\nis asked whether it brings anything new to do; when it says no, the run is skipped with its reason."
         }
       },
       "description": "How a routine runs, besides what and when."
@@ -2641,6 +2756,164 @@
         "link"
       ],
       "description": "New WhatsApp messages as the trigger: a run starts once a chat the link reads has been quiet for `wait` seconds\nafter them (at once with none), and is given the messages that came since its last run for that chat. The filter's\nfields are `from` (the sender's number or name), `chat` (the chat's number, address or name) and `text`."
+    },
+    "RoutineCheck": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "absent": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string",
+          "description": "A page's or a number's address (https)."
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchedTool"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A tool's, or a number's when it reads one from a tool."
+        },
+        "table": {
+          "type": "string",
+          "description": "A table's id."
+        },
+        "filter": {
+          "type": "string",
+          "description": "A trigger's filter over what it found: a table's columns, a mail's `from`, `to`, `subject` and `text`, a\nmessage's `from`, `chat` and `text`, a JSON answer's fields."
+        },
+        "contains": {
+          "type": "string",
+          "description": "Words what it found must hold, without regard to case."
+        },
+        "path": {
+          "type": "string",
+          "description": "A file's path in the bot's folder."
+        },
+        "hours": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run."
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumberRule"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ask": {
+          "type": "string",
+          "description": "A yes/no question a small model answers on what the check found, up to 500 characters."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "A check made with no AI before a run at its time. With `absent` it holds when what it looks for is not there\n(not for a number). With `ask`, a small model also answers this yes/no question on what it found."
+    },
+    "CheckKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "page",
+          "description": "A page's text holds `contains` (or, when it is JSON, passes `filter`)."
+        },
+        {
+          "type": "string",
+          "const": "tool",
+          "description": "A read-only tool of a connection answers something that passes `filter` or holds `contains`; with neither,\nsomething not empty."
+        },
+        {
+          "type": "string",
+          "const": "table",
+          "description": "A row of a table of the person's passes `filter`."
+        },
+        {
+          "type": "string",
+          "const": "file",
+          "description": "A file or folder in the bot's own folder is there and not empty (`path`)."
+        },
+        {
+          "type": "string",
+          "const": "mail",
+          "description": "A mail that passes `filter` reached the bot's address within `hours`."
+        },
+        {
+          "type": "string",
+          "const": "whatsapp",
+          "description": "A WhatsApp message that passes `filter` reached the person's linked account within `hours`."
+        },
+        {
+          "type": "string",
+          "const": "number",
+          "description": "A number read from a page (`url`) or a tool, compared as `number` says."
+        }
+      ],
+      "description": "What a check before a run looks at."
+    },
+    "NumberRule": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        },
+        "above": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "It holds when the number is above this."
+        },
+        "below": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "It holds when the number is below this."
+        },
+        "away": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "It holds when the number is more than this many percent away from the average of the last `readings`\nreadings at the routine's times (either way)."
+        },
+        "readings": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many readings the average is over, [`READINGS_MIN`] to [`READINGS_MAX`]; none is 10."
+        }
+      },
+      "description": "How a check reads a number and when it holds. The number is found at `path` in a JSON answer (`data.price`), or\nafter the words `after`, or else it is the first number in the text; `1.234,5` and `1,234.5` both read."
     },
     "FlowPoint": {
       "type": "object",

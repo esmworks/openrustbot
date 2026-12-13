@@ -155,6 +155,16 @@ pub(crate) async fn table_holds_back(app: &App, owner: &str, check: &TableTrigge
     }
 }
 
+/// The rows of one of the person's tables, each as its cells by lower-case column name, for a check before a run.
+pub(crate) async fn table_rows(app: &App, owner: &str, table: &str) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
+    let table = tables::get(app, owner, table).await.map_err(|e| format!("{e:#}"))?.ok_or("the table is gone")?;
+    let rows = tables::all_rows(app, &table.id).await.map_err(|e| format!("{e:#}"))?;
+    Ok(rows
+        .iter()
+        .map(|row| table.columns.iter().zip(tables::cells(&table.columns, &row.values)).map(|(c, v)| (c.name.to_lowercase(), v)).collect())
+        .collect())
+}
+
 /// The table trigger's table is one of the person's and holds the columns its filter names.
 pub(crate) async fn check_table(app: &App, owner: &str, trigger: &TableTrigger) -> Result<(), Error> {
     let Some(table) = tables::get(app, owner, &trigger.table).await? else { return Err(Error::Refused(Key::RoutineTriggerTable.into())) };

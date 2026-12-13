@@ -77,6 +77,45 @@ fn ends_on_schema() -> Value {
     })
 }
 
+fn steps_schema() -> Value {
+    json!({
+        "type": "array",
+        "description": "What runs after its prompt, in order, at most 10; all of them at once (routine_read gives the \
+                        ones it has as JSON), [] for none. Each step: {\"id\":\"draft\",\"kind\":...}, an id of letters, \
+                        digits, - or _. Kinds and their fields: agent {prompt, bot?: another of the person's bots' id, \
+                        model?}; notify {text, withBefore: add what the step before gave}; fetch {url: https, {{name}} \
+                        only after the host}; extract {fields: name=path lines from the JSON before it}; wait {minutes} \
+                        or wait {on: \"webhook\"|\"mail\"|\"reply\", days, filter?} for an event; approval {question, \
+                        days, onReject?}; command {command, timeoutSeconds} (a shell command on the bot's computer; only \
+                        the person writes one, so keep theirs as they are). Any step: next (a step id, an earlier one loops, or \
+                        \"end\"), onError (agent, fetch, extract, command), when {contains?, filter?, ask?, absent, \
+                        otherwise: \"skip\"|\"end\"|\"goto\", goto?}. {{name}} in a step's text stands for an input."
+    })
+}
+
+fn settings_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "How it runs and what else starts it; only the keys given change, null clears one. Keys: \
+                        inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; runIn \
+                        \"chat\"|\"own\"; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
+                        tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
+                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-60; skipAtLimit; \
+                        hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter}; \
+                        table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; calendar \
+                        {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \
+                        is one condition a line: field=value, field!=value, field~=words, field>5, or field alone."
+    })
+}
+
+fn webhook_schema() -> Value {
+    json!({
+        "type": "boolean",
+        "description": "true gives it a web address that starts a run with the words of each call (a new address each \
+                        time); false takes the address away."
+    })
+}
+
 pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
@@ -136,6 +175,10 @@ pub fn tools() -> Vec<Tool> {
                     "model": model_schema(),
                     "report_only": report_only_schema(),
                     "ends_on": ends_on_schema(),
+                    "steps": steps_schema(),
+                    "settings": settings_schema(),
+                    "webhook": webhook_schema(),
+                    "enabled": { "type": "boolean", "description": "false makes it off, to turn on later. Default true." },
                     "bot": bot_schema()
                 },
                 "required": ["name", "prompt", "schedule"]
@@ -144,8 +187,9 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "routine_update",
             description: "Change one of your routines: its name, prompt, schedule, time zone, model, whether it only \
-                          looks, its last day, or whether it is on. Give only what changes. A manager changes another \
-                          bot's with bot.",
+                          looks, its last day, whether it is on, its steps, settings and triggers, or its web address. \
+                          Give only what changes; read it first with routine_read. A manager changes another bot's with \
+                          bot.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -158,9 +202,38 @@ pub fn tools() -> Vec<Tool> {
                     "model": model_schema(),
                     "report_only": report_only_schema(),
                     "ends_on": ends_on_schema(),
+                    "steps": steps_schema(),
+                    "settings": settings_schema(),
+                    "webhook": webhook_schema(),
                     "bot": bot_schema()
                 },
                 "required": ["id"]
+            }),
+        },
+        Tool {
+            name: "routine_copy",
+            description: "Make a copy of one of your routines, off, with the same prompt, schedule, steps and \
+                          settings, to change into a new one. Its web address is not copied.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The routine's id, from routines_list." },
+                    "name": { "type": "string", "description": "The copy's name; default: the routine's with (copy)." },
+                    "bot": bot_schema()
+                },
+                "required": ["id"]
+            }),
+        },
+        Tool {
+            name: "routine_set",
+            description: "While you answer a routine's run: keep named values for the steps after this one, which \
+                          read them as {{name}}. One line each, at most 500 characters, 20 values.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "values": { "type": "object", "description": "Names and values, like {\"ticket\":\"ABC-12\"}.", "additionalProperties": { "type": "string" } }
+                },
+                "required": ["values"]
             }),
         },
         Tool {
@@ -171,7 +244,11 @@ pub fn tools() -> Vec<Tool> {
                           result comes here after it.",
             input_schema: json!({
                 "type": "object",
-                "properties": { "id": { "type": "string", "description": "The routine's id, from routines_list." }, "bot": bot_schema() },
+                "properties": {
+                    "id": { "type": "string", "description": "The routine's id, from routines_list." },
+                    "rehearse": { "type": "boolean", "description": "true: a rehearsal instead, in its trials chat: what it reads is read, every step that would change something is only written down, and no run is recorded." },
+                    "bot": bot_schema()
+                },
                 "required": ["id"]
             }),
         },
@@ -327,48 +404,166 @@ fn checked_model(bot: &protocol::Bot, model: Option<String>) -> anyhow::Result<O
     Ok(Some(model))
 }
 
-/// The settings a call changes, over `settings`, or none when it changes none of them.
+/// Settings a bot does not set: the secret a webhook's sender signs with is the person's to paste.
+const PERSON_SETTINGS: &[&str] = &["hookSecret"];
+
+/// The settings a call changes, over `settings`, or none when it changes none of them. `settings` in the call names
+/// the fields that change, as the API writes them; a field it sets to null goes back to none.
 fn settings_change(bot: &protocol::Bot, settings: &protocol::RoutineSettings, args: &Value) -> anyhow::Result<Option<protocol::RoutineSettings>> {
     let model = clearable(args, "model");
     let ends_on = clearable(args, "ends_on");
     let report_only = args["report_only"].as_bool();
-    if model.is_none() && ends_on.is_none() && report_only.is_none() {
+    let given = args.get("settings").filter(|v| !v.is_null());
+    if model.is_none() && ends_on.is_none() && report_only.is_none() && given.is_none() {
         return Ok(None);
     }
-    let mut settings = settings.clone();
+    let mut out = settings.clone();
+    if let Some(given) = given {
+        let Some(given) = given.as_object() else { bail!("settings is an object of the fields that change.") };
+        if let Some(key) = given.keys().find(|k| PERSON_SETTINGS.contains(&k.as_str())) {
+            bail!("{key} is set by the person on the routine's page, not by a bot.");
+        }
+        let mut merged = serde_json::to_value(settings)?;
+        let Some(fields) = merged.as_object_mut() else { bail!("the routine's settings did not read as an object") };
+        for (k, v) in given {
+            fields.insert(k.clone(), v.clone());
+        }
+        out = serde_json::from_value(merged).map_err(|e| anyhow::anyhow!("The settings do not read: {e}. routine_read shows them as they are kept."))?;
+    }
     if let Some(model) = model {
-        settings.model = checked_model(bot, model)?;
+        out.model = model;
+    }
+    if out.model != settings.model {
+        out.model = checked_model(bot, out.model)?;
     }
     if let Some(day) = ends_on {
-        settings.ends_on = day;
+        out.ends_on = day;
     }
     if let Some(look) = report_only {
-        settings.report_only = look;
+        out.report_only = look;
     }
-    Ok(Some(settings))
+    Ok(Some(out))
 }
 
-/// What a call changes of what a routine's runs are let do, in words for the person's card; empty when nothing.
-fn hold_changes(name: &str, before: &protocol::RoutineSettings, after: &protocol::RoutineSettings) -> Vec<String> {
-    let mut lines = vec![];
-    if after.model != before.model {
-        lines.push(format!("Routine {name}: model {}", after.model.as_deref().unwrap_or("of the bot")));
+/// The steps a call gives, all of them at once, or none when it gives none.
+fn steps_of(args: &Value) -> anyhow::Result<Option<Vec<protocol::RoutineStep>>> {
+    match args.get("steps").filter(|v| !v.is_null()) {
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| anyhow::anyhow!("The steps do not read: {e}. Each is {{\"id\":…,\"kind\":…}} with its kind's fields.")),
+        None => Ok(None),
     }
-    if before.report_only && !after.report_only {
-        lines.push(format!("Routine {name}: its runs may change things again, not only look"));
-    }
-    lines
 }
 
-/// Asks the person on a card for the changes in `lines` when they do not read the chat now; `None` is a yes.
-async fn allowed(app: &App, caller: &Caller, whose: &Whose, lines: &[String]) -> anyhow::Result<Option<String>> {
-    if lines.is_empty() || crate::cards::person_here(app, caller).await {
+/// What a call changes of what a routine's runs are let do, in words for the person's card: `always` holds what the
+/// person confirms even while they read the chat (an answer sent to WhatsApp goes to other people), `away` what they
+/// confirm only when they do not.
+#[derive(Default)]
+struct Holds {
+    always: Vec<String>,
+    away: Vec<String>,
+}
+
+impl Holds {
+    fn is_empty(&self) -> bool {
+        self.always.is_empty() && self.away.is_empty()
+    }
+}
+
+fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::RoutineStep]), after: (&protocol::RoutineSettings, &[protocol::RoutineStep])) -> Holds {
+    use protocol::StepKind;
+    let ((sb, steps_b), (sa, steps_a)) = (before, after);
+    let mut h = Holds::default();
+    if sa.model != sb.model {
+        h.away.push(format!("Routine {name}: model {}", sa.model.as_deref().unwrap_or("of the bot")));
+    }
+    if sb.report_only && !sa.report_only {
+        h.away.push(format!("Routine {name}: its runs may change things again, not only look"));
+    }
+    let approvals = |steps: &[protocol::RoutineStep]| steps.iter().filter(|s| s.kind == StepKind::Approval).map(|s| (s.id.clone(), s.question.trim().to_owned(), s.when.is_some())).collect::<Vec<_>>();
+    let (ab, aa) = (approvals(steps_b), approvals(steps_a));
+    for (id, question, _) in &ab {
+        match aa.iter().find(|(i, _, _)| i == id) {
+            None => h.away.push(format!("Routine {name}: no longer asks the person \"{question}\"")),
+            Some((_, _, conditional)) if *conditional => h.away.push(format!("Routine {name}: asks \"{question}\" only when its condition holds")),
+            Some(_) => {}
+        }
+    }
+    // A route that goes past an approval step lets the run go on without the person's yes.
+    let routes_after: Vec<(&str, &str)> = steps_a.iter().flat_map(|s| [s.next.as_deref(), s.on_error.as_deref(), s.on_reject.as_deref()].into_iter().flatten().map(move |t| (s.id.as_str(), t))).collect();
+    let routes_before: Vec<(&str, &str)> = steps_b.iter().flat_map(|s| [s.next.as_deref(), s.on_error.as_deref(), s.on_reject.as_deref()].into_iter().flatten().map(move |t| (s.id.as_str(), t))).collect();
+    if !aa.is_empty() && routes_after.iter().any(|r| !routes_before.contains(r)) {
+        h.away.push(format!("Routine {name}: its steps take new routes, which may go past its approval"));
+    }
+    if sa.whatsapp.as_ref().is_some_and(|w| w.answer) && !sb.whatsapp.as_ref().is_some_and(|w| w.answer) {
+        h.always.push(format!("Routine {name}: its runs answer WhatsApp chats without you pressing Send"));
+    } else if sa.whatsapp.is_some() && sa.whatsapp != sb.whatsapp {
+        h.away.push(format!("Routine {name}: it reads WhatsApp messages and runs on them"));
+    }
+    if sa.send_to.is_some() && sa.send_to != sb.send_to {
+        let to = sa.send_to.as_ref().map(|p| format!("{} {}", p.app, p.channel)).unwrap_or_default();
+        h.away.push(format!("Routine {name}: its answers also go to {to}"));
+    }
+    if sa.hook_post && !sb.hook_post {
+        h.away.push(format!("Routine {name}: a call to its address is posted as the bot's message as it came"));
+    }
+    h
+}
+
+/// Refuses steps that bring a command the person did not write: a command runs on their computer as written, so only
+/// they add or change one, in the app. Commands already there may stay as they are, moved or not.
+fn commands_kept(name: &str, before: &[protocol::RoutineStep], after: &[protocol::RoutineStep]) -> anyhow::Result<()> {
+    use protocol::StepKind;
+    let theirs = |s: &protocol::RoutineStep| before.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
+    if let Some(s) = after.iter().find(|s| s.kind == StepKind::Command && !theirs(s)) {
+        bail!("Routine {name}: step {} is a command step, which only the person writes, in the app's routine editor. Leave it out or keep their command as it is.", s.id);
+    }
+    Ok(())
+}
+
+/// Asks the person on a card for the changes in `holds` (`None` is a yes): those they confirm always on a card of
+/// its own whatever the bot's mode, the others only when they do not read the chat now.
+async fn allowed(app: &App, caller: &Caller, whose: &Whose, holds: &Holds) -> anyhow::Result<Option<String>> {
+    if holds.is_empty() {
         return Ok(None);
     }
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
     let locale = app.locale_of(&caller.person);
     let question = i18n::Text::with(i18n::Key::BotChangeConfirm, [("bot", me.name), ("target", whose.bot.name.clone())]).render(locale);
-    crate::bot_managing::ask(app, caller, &question, &lines.join("\n")).await
+    let here = crate::cards::person_here(app, caller).await;
+    if !holds.always.is_empty() {
+        let mut lines = holds.always.clone();
+        if !here {
+            lines.extend(holds.away.iter().cloned());
+        }
+        let yes = crate::cards::confirm_always(app, caller, &question, &lines.join("\n"), i18n::Key::BotChangeAllow.into(), i18n::Key::BotChangeDeny.into()).await?;
+        return Ok(match yes {
+            crate::cards::Confirmed::Yes => None,
+            crate::cards::Confirmed::No => Some("The person did not allow it.".into()),
+            crate::cards::Confirmed::Expired => Some("Nobody answered the card in time.".into()),
+            crate::cards::Confirmed::Wrote(w) => Some(format!("The person wrote in the chat instead of pressing yes: {w:?}. Call again for a new card if they want it.")),
+        });
+    }
+    if here {
+        return Ok(None);
+    }
+    crate::bot_managing::ask(app, caller, &question, &holds.away.join("\n")).await
+}
+
+/// Gives the routine a web address or takes it away, as `webhook` in the call says; the line that tells the bot.
+async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Value) -> anyhow::Result<(Routine, String)> {
+    match args.get("webhook").and_then(Value::as_bool) {
+        Some(true) => {
+            let r = crate::routines::set_webhook(app, &caller.person, routine).await?;
+            let path = r.webhook.as_deref().map(|t| crate::routines::webhook_path(&r.id, t)).unwrap_or_default();
+            Ok((r, format!(" Its web address is POST {path} on the server; each call starts a run with the call's words.")))
+        }
+        Some(false) if routine.webhook.is_some() => {
+            if routine.steps.iter().any(|s| s.kind == protocol::StepKind::Wait && s.on == Some(protocol::WaitOn::Webhook)) {
+                bail!("A wait step of {} waits for a call to its address; change that step first.", routine.name);
+            }
+            Ok((crate::routines::clear_webhook(app, &caller.person, routine).await?, " Its web address no longer works.".into()))
+        }
+        _ => Ok((routine, String::new())),
+    }
 }
 
 /// Where a routine's runs write, as its bot is told after a change.
@@ -394,27 +589,35 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
             },
         },
     };
+    let settings = settings_change(&whose.bot, &protocol::RoutineSettings::default(), args)?;
+    let steps = steps_of(args)?;
     let new = protocol::NewRoutine {
         name: args["name"].as_str().unwrap_or_default().into(),
         prompt: args["prompt"].as_str().unwrap_or_default().into(),
         schedule,
         timezone,
-        enabled: Some(true),
-        steps: None,
-        settings: settings_change(&whose.bot, &protocol::RoutineSettings::default(), args)?,
+        enabled: Some(args["enabled"].as_bool().unwrap_or(true)),
+        steps,
+        settings,
         layout: None,
         notes: None,
     };
-    if let Some(settings) = &new.settings
-        && let Some(why) = allowed(app, caller, &whose, &hold_changes(&new.name, &protocol::RoutineSettings::default(), settings)).await?
-    {
+    let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
+    commands_kept(&new.name, &[], &after.1)?;
+    let holds = hold_changes(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1));
+    if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
     }
     let routine = crate::routines::create(app, &caller.person, &whose.bot, &new).await?;
+    let (routine, hook) = webhook_change(app, caller, routine, args).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Created).await;
-    let next = routine.next_run_at.map_or_else(|| "nothing is due".to_owned(), |at| format!("the first run is at {}", iso(at)));
+    let next = match (routine.enabled, routine.next_run_at) {
+        (false, _) => "it is off".to_owned(),
+        (true, Some(at)) => format!("the first run is at {}", iso(at)),
+        (true, None) => "nothing is due".to_owned(),
+    };
     Ok(format!(
-        "Made the routine {}{} (id {}): {} in {}; {next}.{}",
+        "Made the routine {}{} (id {}): {} in {}; {next}.{}{hook}",
         routine.name,
         if whose.other { format!(" for {}", whose.bot.name) } else { String::new() },
         routine.id,
@@ -434,23 +637,22 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         timezone: text_of(args, "timezone"),
         enabled: args["enabled"].as_bool(),
         settings: settings_change(&whose.bot, &routine.settings, args)?,
+        steps: steps_of(args)?,
         ..Default::default()
     };
-    let nothing = change.name.is_none()
-        && change.prompt.is_none()
-        && change.schedule.is_none()
-        && change.timezone.is_none()
-        && change.enabled.is_none()
-        && change.settings.is_none();
-    if nothing {
-        bail!("Nothing to change: give a name, prompt, schedule, timezone, enabled, model, report_only or ends_on.");
+    let webhook = args.get("webhook").and_then(Value::as_bool);
+    if change == EditRoutine::default() && webhook.is_none() {
+        bail!("Nothing to change: give a name, prompt, schedule, timezone, enabled, model, report_only, ends_on, steps, settings or webhook.");
     }
-    if let Some(settings) = &change.settings
-        && let Some(why) = allowed(app, caller, &whose, &hold_changes(&routine.name, &routine.settings, settings)).await?
-    {
+    let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
+    let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
+    commands_kept(&routine.name, &routine.steps, steps_after)?;
+    let holds = hold_changes(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after));
+    if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
     }
-    let routine = crate::routines::edit(app, &caller.person, routine, &change).await?;
+    let routine = if change == EditRoutine::default() { routine } else { crate::routines::edit(app, &caller.person, routine, &change).await? };
+    let (routine, hook) = webhook_change(app, caller, routine, args).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Updated).await;
     let state = match (routine.enabled, routine.next_run_at) {
         (false, _) => "it is off".to_owned(),
@@ -458,12 +660,40 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         (true, None) => "nothing is due".to_owned(),
     };
     Ok(format!(
-        "Changed the routine {}: {} in {}; {state}.{}",
+        "Changed the routine {}: {} in {}; {state}.{}{hook}",
         routine.name,
         crate::schedule::describe(&routine.schedule),
         routine.timezone,
         place_note(&routine)
     ))
+}
+
+pub async fn copy(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
+    let whose = whose(app, caller, args, Work::Change).await?;
+    let routine = routine_of(app, caller, &whose, args).await?;
+    let copy = crate::routine_copy::copy(app, &caller.person, &routine, text_of(args, "name")).await?;
+    mark(app, caller, &whose, &copy, RoutineChange::Created).await;
+    Ok(format!("Made {} (id {}), a copy of {}; it is off until it is turned on.", copy.name, copy.id, routine.name))
+}
+
+/// The most values a run keeps with `routine_set`.
+const SET_MAX: usize = 20;
+
+pub async fn set(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
+    let Some(run) = answering_run(app, caller).await? else {
+        bail!("You are not answering a routine's run here; routine_set keeps values for a run's later steps.");
+    };
+    let Some(given) = args.get("values").and_then(Value::as_object).filter(|v| !v.is_empty()) else { bail!("Give values as names and words.") };
+    let mut values = vec![];
+    for (name, value) in given {
+        let Some(value) = value.as_str().map(str::trim) else { bail!("The value of {name} is not words.") };
+        if value.contains('\n') || value.chars().count() > crate::routines::INPUT_VALUE_MAX {
+            bail!("The value of {name} is one line of {} characters at most.", crate::routines::INPUT_VALUE_MAX);
+        }
+        values.push(protocol::RoutineInput { name: name.trim().to_owned(), value: value.to_owned() });
+    }
+    let kept = crate::routine_copy::keep_values(app, &run, &values, SET_MAX).await?;
+    Ok(format!("Kept {} for the steps after this one; they read each as {{{{name}}}}.", kept.join(", ")))
 }
 
 pub async fn delete(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -490,6 +720,15 @@ async fn turn_of_run(app: &App, turn: &str) -> anyhow::Result<bool> {
 pub async fn run(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let whose = whose(app, caller, args, Work::Change).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
+    if args.get("rehearse").and_then(Value::as_bool) == Some(true) {
+        let start = protocol::StartTrial { kind: protocol::TrialKind::Rehearsal, ..Default::default() };
+        let trial = crate::routine_trials::start_trial(app, &caller.person, &routine, &start).await?;
+        return Ok(format!(
+            "A rehearsal of {} started in its trials chat (trial {}); nothing it would change is done. The person sees \
+             it on the routine's page.",
+            routine.name, trial.id
+        ));
+    }
     let answering = app.hub.running_turn(&caller.chat).await;
     // A run that starts runs could keep two routines starting each other for ever.
     if let Some(turn) = &answering
@@ -596,13 +835,26 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if !starts.is_empty() {
         out.push_str(&format!("\nIt also runs on {}.", starts.join(", ")));
     }
+    if let Some(token) = &r.webhook {
+        out.push_str(&format!("\nIts web address: POST {}", crate::routines::webhook_path(&r.id, token)));
+    }
     if !r.steps.is_empty() {
         let bots = app.hub.bots(&caller.person).await?;
         out.push_str("\nSteps after its prompt, in order:");
         for (n, step) in r.steps.iter().enumerate() {
             out.push_str(&format!("\n{}. {}", n + 1, step_line(step, &bots)));
         }
+        out.push_str(&format!("\nSteps as routine_update takes them: {}", serde_json::to_string(&r.steps)?));
     }
+    // The settings as routine_update takes them; the sender's signing secret is the person's, so only that it is set.
+    let mut settings = serde_json::to_value(&r.settings)?;
+    if let Some(fields) = settings.as_object_mut() {
+        if fields.remove("hookSecret").is_some_and(|v| !v.is_null()) {
+            out.push_str("\nIts address checks the sender's signature (the secret is set on its page).");
+        }
+        fields.retain(|_, v| !(v.is_null() || v == &json!(false) || v == &json!([]) || v == &json!("")));
+    }
+    out.push_str(&format!("\nSettings as routine_update takes them: {settings}"));
     let runs = crate::routines::runs(app, &r.id, RUNS_SHOWN).await?;
     if runs.is_empty() {
         out.push_str("\nIt has not run yet.");
@@ -636,7 +888,10 @@ fn step_line(step: &protocol::RoutineStep, bots: &[protocol::Bot]) -> String {
         StepKind::Notify => format!("notify: {}", first(&step.text)),
         StepKind::Fetch => format!("fetch: {}", step.url),
         StepKind::Extract => format!("extract: {} values", step.fields.lines().filter(|l| !l.trim().is_empty()).count()),
-        StepKind::Wait => format!("wait: {} minutes", step.minutes.unwrap_or_default()),
+        StepKind::Wait => match step.on {
+            Some(on) => format!("wait for {}: up to {} days", serde_json::to_value(on).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), step.days.unwrap_or(7)),
+            None => format!("wait: {} minutes", step.minutes.unwrap_or_default()),
+        },
         StepKind::Approval => format!("approval: {}", first(&step.question)),
         StepKind::Command => format!("command: {}", first(&step.command)),
         StepKind::Unknown => "a kind of step this server does not know".to_owned(),

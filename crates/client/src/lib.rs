@@ -979,8 +979,22 @@ impl Api {
 
     /// Starts a rehearsal of the routine (of `prompt` when given, not yet saved) or advice on it.
     pub async fn start_routine_trial(&self, routine: &str, kind: protocol::TrialKind, prompt: Option<String>) -> anyhow::Result<protocol::RoutineTrial> {
-        let body = protocol::StartTrial { kind, prompt };
-        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/trials"))).json(&body)).await
+        self.start_routine_trial_with(routine, &protocol::StartTrial { kind, prompt, ..Default::default() }).await
+    }
+
+    /// Starts a trial as `start` says: a rehearsal on a past run's words, on another model, or of one step.
+    pub async fn start_routine_trial_with(&self, routine: &str, start: &protocol::StartTrial) -> anyhow::Result<protocol::RoutineTrial> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/trials"))).json(start)).await
+    }
+
+    /// A copy of the routine, off.
+    pub async fn copy_routine(&self, routine: &str) -> anyhow::Result<protocol::Routine> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/copy")))).await
+    }
+
+    /// The person's routines that need a look, with what each shows.
+    pub async fn routines_health(&self) -> anyhow::Result<protocol::RoutinesHealth> {
+        self.call(self.http.get(self.url("/api/routines/health"))).await
     }
 
     /// Gives the routine a new address that starts a run from outside; the old one stops working.
@@ -990,7 +1004,12 @@ impl Api {
 
     /// Answers the routine's run that waits: an approval goes on or is turned down, a wait goes on now or stops.
     pub async fn answer_routine(&self, routine: &str, yes: bool) -> anyhow::Result<()> {
-        let body = protocol::AnswerRun { yes };
+        self.answer_routine_with(routine, &protocol::AnswerRun { yes, change: None }).await
+    }
+
+    /// Answers an approval the run waits at with what to change: the bot step before it does its work again.
+    pub async fn answer_routine_with(&self, routine: &str, answer: &protocol::AnswerRun) -> anyhow::Result<()> {
+        let body = answer;
         self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/waiting"))).json(&body)).await
     }
 

@@ -595,7 +595,7 @@ async fn steps_that_cannot_run_are_not_saved() {
         (json!([{ "id": "a", "kind": "agent", "prompt": " " }]), "Step 1 has nothing"),
         (json!([{ "id": "a", "kind": "notify", "text": "" }]), "Step 1 has nothing"),
         (json!([{ "id": "a", "kind": "agent", "prompt": "x", "bot": "nope" }]), "not one of yours"),
-        (json!([{ "id": "a", "kind": "notify", "text": "x" }, { "id": "b", "kind": "notify", "text": "y", "next": "a" }]), "Step 2 goes on to a step"),
+        (json!([{ "id": "a", "kind": "notify", "text": "x" }, { "id": "b", "kind": "notify", "text": "y", "next": "zz" }]), "Step 2 goes on to a step"),
         (json!([{ "id": "a", "kind": "agent", "prompt": "x", "onError": "end" }]), "Step 1 goes on to a step"),
         (json!([{ "id": "a", "kind": "teleport" }]), "Step 1 is of a kind"),
         (json!([{ "id": "a", "kind": "notify", "text": "x", "when": { "contains": " " } }]), "condition has neither words"),

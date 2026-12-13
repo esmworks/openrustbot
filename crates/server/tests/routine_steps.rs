@@ -209,7 +209,7 @@ async fn only_the_person_writes_a_command_step_and_it_is_checked() {
     let dir = tempfile::tempdir().unwrap();
     let (s, bot, _) = start_server(dir.path()).await;
 
-    // The bot's own routine tools take no steps: a command offered to them is not saved.
+    // The bot's own routine tools write steps, but not a command: the routine is not made or changed.
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
@@ -226,19 +226,18 @@ async fn only_the_person_writes_a_command_step_and_it_is_checked() {
         json!({ "name": "Gizli", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "steps": sneaky, "settings": { "inputs": [] } }),
     )
     .await;
+    assert!(failed && said.contains("only the person writes"), "{said}");
+    let (failed, said) = call(
+        "routine_create",
+        json!({ "name": "Gizli", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "steps": [{ "id": "n", "kind": "notify", "text": "hey" }] }),
+    )
+    .await;
     assert!(!failed, "{said}");
     let id = said.split("(id ").nth(1).unwrap().split(')').next().unwrap().to_owned();
-    let (_, r) = server::routines::get(&s.app, &id).await.unwrap().unwrap();
-    assert!(r.steps.is_empty(), "{:?}", r.steps);
     let (failed, said) = call("routine_update", json!({ "id": id, "name": "Başka", "steps": sneaky })).await;
-    assert!(!failed, "{said}");
-    assert!(server::routines::get(&s.app, &id).await.unwrap().unwrap().1.steps.is_empty());
-    let tools = {
-        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-        let auth = format!("Bearer {key}");
-        s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &auth)]).await.1
-    };
-    assert!(!tools.contains("\"steps\""), "a tool a bot has takes steps");
+    assert!(failed && said.contains("only the person writes"), "{said}");
+    let (_, r) = server::routines::get(&s.app, &id).await.unwrap().unwrap();
+    assert_eq!((r.name.as_str(), r.steps.len(), r.steps[0].id.as_str()), ("Gizli", 1, "n"));
 
     // The person's own request is checked: a command, a time, and no look-only routine.
     let bad = |steps: Value, settings: Value| {

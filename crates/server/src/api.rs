@@ -77,6 +77,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/bots/{bot}/routines", post(new_routine))
         .route("/api/routines/{routine}", axum::routing::patch(edit_routine).delete(delete_routine))
         .route("/api/routines/{routine}/run", post(run_routine))
+        .route("/api/routines/{routine}/copy", post(copy_routine))
         .route("/api/routines/{routine}/runs", get(routine_runs))
         .route("/api/routines/{routine}/runs/{run}/retry", post(retry_routine_run))
         .route("/api/routines/{routine}/health", get(routine_health))
@@ -1186,6 +1187,8 @@ pub(crate) async fn deliver_with(
                 tracing::error!(card = card.id, "cannot answer a card with the words written: {e:#}");
                 false
             }),
+            // A routine's run that waits here for the person's reply takes the words, without files, as theirs.
+            None if chat.owner == me.id && infos.is_empty() => crate::routine_wait_events::take_reply(app, &chat.id, text).await,
             None => false,
         };
         // A paused bot's words wait in the chat; resuming hands them over, also after a restart.
@@ -1941,6 +1944,12 @@ async fn delete_routine(State(app): State<AppState>, axum::Extension(me): axum::
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A copy of the routine, off, to change into a new one.
+async fn copy_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<Json<protocol::Routine>, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    Ok(Json(crate::routine_copy::copy(&app, &me.id, &routine, None).await?))
+}
+
 /// The body is optional: an empty one runs with the routine's own values.
 async fn run_routine(
     State(app): State<AppState>,
@@ -1994,7 +2003,10 @@ async fn answer_routine(
     Json(body): Json<protocol::AnswerRun>,
 ) -> Result<StatusCode, Failure> {
     let routine = own_routine(&app, &me, &id).await?;
-    crate::routines::answer(&app, &routine, body.yes).await?;
+    match body.change.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        Some(change) => crate::routines::ask_change(&app, &routine, change).await?,
+        None => crate::routines::answer(&app, &routine, body.yes).await?,
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2080,6 +2092,11 @@ async fn routine_hook(
     {
         return Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::HookSignature.into()));
     }
+    let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
+    // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
+    if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, &given).await {
+        return Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "run": run }))).into_response());
+    }
     // A call the routine's filter turns away is answered, so its sender does not send it again, and runs nothing.
     if let Some(filter) = routine.settings.hook_filter.as_deref()
         && !crate::routine_filter::passes(filter, |field| crate::hook_signature::values(&bytes, field))
@@ -2092,7 +2109,12 @@ async fn routine_hook(
     {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "repeated": true }))).into_response());
     }
-    let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
+    if routine.settings.hook_post {
+        return match crate::routine_hook_post::post(&app, &routine, &given).await {
+            Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+            Err(e) => Err(e.into()),
+        };
+    }
     match crate::routines::run_from_hook(&app, &owner, &routine, given).await {
         Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
         Err(crate::notes::Error::Refused(why)) => Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Busy, why)),

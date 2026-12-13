@@ -651,9 +651,9 @@ const READING_OWN: &[&str] = &[
     "list_waits",
 ];
 
-/// What a routine that only reports may also do: its bot's own notes and reminders, which change nothing of the
-/// person's. A rehearsal only writes these down.
-const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait"];
+/// What a routine that only reports may also do: its bot's own notes and reminders, and what it keeps of its run,
+/// which change nothing of the person's. A rehearsal only writes these down.
+const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait", "routine_set", "routine_failed"];
 
 /// Whether the server's own tool `name` runs in a chat held by `look`.
 pub fn look_allows_own(look: Look, name: &str) -> bool {

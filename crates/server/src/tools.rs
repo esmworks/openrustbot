@@ -514,6 +514,8 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "routine_read" => crate::routine_tools::read(app, caller, &args).await,
         "routine_stop" => crate::routine_tools::stop(app, caller, &args).await,
         "routine_failed" => crate::routine_tools::failed(app, caller, &args).await,
+        "routine_copy" => crate::routine_tools::copy(app, caller, &args).await,
+        "routine_set" => crate::routine_tools::set(app, caller, &args).await,
         "meetings_search" => meetings_search(app, caller, &args).await,
         "followup_add" => followup_add(app, caller, &args).await,
         "thread_start" => thread_start(app, caller, &args).await,

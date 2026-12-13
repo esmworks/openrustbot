@@ -1228,6 +1228,20 @@ public struct ScheduleWeekly: Codable, Sendable, Equatable {
     }
 }
 
+public struct ScheduleWeeks: Codable, Sendable, Equatable {
+    public var weeks: Int64
+    public var days: [Int64]
+    public var time: String
+    public var from: String
+
+    public init(weeks: Int64, days: [Int64], time: String, from: String) {
+        self.weeks = weeks
+        self.days = days
+        self.time = time
+        self.from = from
+    }
+}
+
 public struct ScheduleMonthly: Codable, Sendable, Equatable {
     public var day: Int64
     public var time: String
@@ -1282,6 +1296,9 @@ public enum Schedule: Codable, Sendable, Equatable {
     /// Monday to Friday.
     case weekdays(ScheduleWeekdays)
     case weekly(ScheduleWeekly)
+    /// Every `weeks` weeks (2 to 4) on these days: the week that holds `from` (`2027-01-04`) runs, then every
+    /// `weeks`th week after it and before it.
+    case weeks(ScheduleWeeks)
     /// On this day of the month; a month without it is skipped.
     case monthly(ScheduleMonthly)
     /// Every this many minutes (5 at least) from the last run. With `days`, only on those weekdays (0 = Sunday); with
@@ -1306,6 +1323,7 @@ public enum Schedule: Codable, Sendable, Equatable {
         case "daily": self = .daily(try ScheduleDaily(from: decoder))
         case "weekdays": self = .weekdays(try ScheduleWeekdays(from: decoder))
         case "weekly": self = .weekly(try ScheduleWeekly(from: decoder))
+        case "weeks": self = .weeks(try ScheduleWeeks(from: decoder))
         case "monthly": self = .monthly(try ScheduleMonthly(from: decoder))
         case "interval": self = .interval(try ScheduleInterval(from: decoder))
         case "cron": self = .cron(try ScheduleCron(from: decoder))
@@ -1322,6 +1340,7 @@ public enum Schedule: Codable, Sendable, Equatable {
         case .daily(let v): try c.encode("daily", forKey: .tag); try v.encode(to: encoder)
         case .weekdays(let v): try c.encode("weekdays", forKey: .tag); try v.encode(to: encoder)
         case .weekly(let v): try c.encode("weekly", forKey: .tag); try v.encode(to: encoder)
+        case .weeks(let v): try c.encode("weeks", forKey: .tag); try v.encode(to: encoder)
         case .monthly(let v): try c.encode("monthly", forKey: .tag); try v.encode(to: encoder)
         case .interval(let v): try c.encode("interval", forKey: .tag); try v.encode(to: encoder)
         case .cron(let v): try c.encode("cron", forKey: .tag); try v.encode(to: encoder)
@@ -1332,8 +1351,9 @@ public enum Schedule: Codable, Sendable, Equatable {
     }
 }
 
-/// One step of a routine after its own prompt. A route (`next`, `onError`) names a later step's id, or for `next`
-/// `end`; none goes on to the step after it.
+/// One step of a routine after its own prompt. A route (`next`, `onError`, `onReject`) names a step's id, or for
+/// `next` `end`; none goes on to the step after it. A route to the step itself or one before it goes back, at most
+/// [`routine_parts::BACKS_MAX`] times a run.
 public struct RoutineStep: Codable, Sendable, Equatable {
     public var id: String
     public var kind: StepKind
@@ -1369,8 +1389,13 @@ public struct RoutineStep: Codable, Sendable, Equatable {
     public var timeoutSeconds: UInt32?
     /// The model an agent step on the routine's own bot runs on; none is the routine's, else the bot's.
     public var model: String?
+    /// What a wait step waits for besides time; none waits `minutes`. It waits `days` at most, then the run stops.
+    public var on: WaitOn?
+    /// Which events a wait step takes, as a trigger's filter reads (`{{name}}` standing for an input): a call's JSON
+    /// fields, a mail's `from`, `to`, `subject` and `text`, a reply's `text`.
+    public var filter: String?
 
-    public init(id: String, kind: StepKind, prompt: String? = nil, bot: String? = nil, text: String? = nil, withBefore: Bool? = nil, when: StepWhen? = nil, next: String? = nil, onError: String? = nil, url: String? = nil, fields: String? = nil, minutes: UInt32? = nil, question: String? = nil, days: UInt32? = nil, onReject: String? = nil, command: String? = nil, timeoutSeconds: UInt32? = nil, model: String? = nil) {
+    public init(id: String, kind: StepKind, prompt: String? = nil, bot: String? = nil, text: String? = nil, withBefore: Bool? = nil, when: StepWhen? = nil, next: String? = nil, onError: String? = nil, url: String? = nil, fields: String? = nil, minutes: UInt32? = nil, question: String? = nil, days: UInt32? = nil, onReject: String? = nil, command: String? = nil, timeoutSeconds: UInt32? = nil, model: String? = nil, on: WaitOn? = nil, filter: String? = nil) {
         self.id = id
         self.kind = kind
         self.prompt = prompt
@@ -1389,6 +1414,8 @@ public struct RoutineStep: Codable, Sendable, Equatable {
         self.command = command
         self.timeoutSeconds = timeoutSeconds
         self.model = model
+        self.on = on
+        self.filter = filter
     }
 }
 
@@ -1433,18 +1460,26 @@ public enum StepKind: Codable, Sendable, Equatable {
     }
 }
 
-/// A step runs only when what reached it has (or, with `absent`, lacks) these words, and when the bot's model
-/// answers `ask` with yes. The words are looked for without a bot; either part may be left empty.
+/// A step runs only when what reached it has (or, with `absent`, lacks) these words, passes `filter`, and when the
+/// bot's model answers `ask` with yes. The words and the filter are looked at without a bot; any part may be left
+/// empty, but not all.
 public struct StepWhen: Codable, Sendable, Equatable {
     public var contains: String?
+    /// A trigger's filter over the fields of the JSON that reached the step (`status=open`, `total>100`), `{{name}}`
+    /// standing for an input.
+    public var filter: String?
+    /// The step `otherwise: goto` goes to.
+    public var goto: String?
     /// A yes/no question a model judges on what reached the step (and on the words the run was given), up to 500
     /// characters. No means the step does not run.
     public var ask: String?
     public var absent: Bool?
     public var otherwise: Otherwise?
 
-    public init(contains: String? = nil, ask: String? = nil, absent: Bool? = nil, otherwise: Otherwise? = nil) {
+    public init(contains: String? = nil, filter: String? = nil, goto: String? = nil, ask: String? = nil, absent: Bool? = nil, otherwise: Otherwise? = nil) {
         self.contains = contains
+        self.filter = filter
+        self.goto = goto
         self.ask = ask
         self.absent = absent
         self.otherwise = otherwise
@@ -1455,6 +1490,7 @@ public struct StepWhen: Codable, Sendable, Equatable {
 public enum Otherwise: Codable, Sendable, Equatable {
     case skip
     case end
+    case goto
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -1463,6 +1499,7 @@ public enum Otherwise: Codable, Sendable, Equatable {
         switch s {
         case "skip": self = .skip
         case "end": self = .end
+        case "goto": self = .goto
         default: self = .unknown(s)
         }
     }
@@ -1472,6 +1509,36 @@ public enum Otherwise: Codable, Sendable, Equatable {
         switch self {
         case .skip: try c.encode("skip")
         case .end: try c.encode("end")
+        case .goto: try c.encode("goto")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// What a wait step waits for, besides time.
+public enum WaitOn: Codable, Sendable, Equatable {
+    case webhook
+    case mail
+    case reply
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "webhook": self = .webhook
+        case "mail": self = .mail
+        case "reply": self = .reply
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .webhook: try c.encode("webhook")
+        case .mail: try c.encode("mail")
+        case .reply: try c.encode("reply")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -1543,8 +1610,20 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     public var calendar: CalendarTrigger?
     /// It also runs when a chat one of the person's WhatsApp links reads goes quiet after new messages.
     public var whatsapp: WhatsAppTrigger?
+    /// A call to its web address is posted in its chat as its bot's message, as it came, with no AI and no run of
+    /// the prompt: for a sender whose words are the message (an alert, a form).
+    public var hookPost: Bool?
+    /// More checks made with no AI before a run at its time, all of which must hold (at most
+    /// [`routine_parts::CHECKS_MAX`]); with the `check_*` fields, those must hold too.
+    public var checks: [RoutineCheck]?
+    /// Written in its chat with no AI when a time is skipped because a check held it back, after the last look; none
+    /// says nothing.
+    public var otherwise: String?
+    /// Before a run that something from outside started (a call, a mail, a message, a watched page), a small model
+    /// is asked whether it brings anything new to do; when it says no, the run is skipped with its reason.
+    public var gate: Bool?
 
-    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil) {
+    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil, hookPost: Bool? = nil, checks: [RoutineCheck]? = nil, otherwise: String? = nil, gate: Bool? = nil) {
         self.endsOn = endsOn
         self.inputs = inputs
         self.missed = missed
@@ -1571,6 +1650,10 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
         self.teams = teams
         self.calendar = calendar
         self.whatsapp = whatsapp
+        self.hookPost = hookPost
+        self.checks = checks
+        self.otherwise = otherwise
+        self.gate = gate
     }
 }
 
@@ -1783,6 +1866,111 @@ public struct WhatsAppTrigger: Codable, Sendable, Equatable {
         self.filter = filter
         self.answer = answer
         self.wait = wait
+    }
+}
+
+/// A check made with no AI before a run at its time. With `absent` it holds when what it looks for is not there
+/// (not for a number). With `ask`, a small model also answers this yes/no question on what it found.
+public struct RoutineCheck: Codable, Sendable, Equatable {
+    public var kind: CheckKind
+    public var absent: Bool?
+    /// A page's or a number's address (https).
+    public var url: String?
+    /// A tool's, or a number's when it reads one from a tool.
+    public var tool: WatchedTool?
+    /// A table's id.
+    public var table: String?
+    /// A trigger's filter over what it found: a table's columns, a mail's `from`, `to`, `subject` and `text`, a
+    /// message's `from`, `chat` and `text`, a JSON answer's fields.
+    public var filter: String?
+    /// Words what it found must hold, without regard to case.
+    public var contains: String?
+    /// A file's path in the bot's folder.
+    public var path: String?
+    /// How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run.
+    public var hours: UInt32?
+    public var number: NumberRule?
+    /// A yes/no question a small model answers on what the check found, up to 500 characters.
+    public var ask: String?
+
+    public init(kind: CheckKind, absent: Bool? = nil, url: String? = nil, tool: WatchedTool? = nil, table: String? = nil, filter: String? = nil, contains: String? = nil, path: String? = nil, hours: UInt32? = nil, number: NumberRule? = nil, ask: String? = nil) {
+        self.kind = kind
+        self.absent = absent
+        self.url = url
+        self.tool = tool
+        self.table = table
+        self.filter = filter
+        self.contains = contains
+        self.path = path
+        self.hours = hours
+        self.number = number
+        self.ask = ask
+    }
+}
+
+/// What a check before a run looks at.
+public enum CheckKind: Codable, Sendable, Equatable {
+    case page
+    case tool
+    case table
+    case file
+    case mail
+    case whatsapp
+    case number
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "page": self = .page
+        case "tool": self = .tool
+        case "table": self = .table
+        case "file": self = .file
+        case "mail": self = .mail
+        case "whatsapp": self = .whatsapp
+        case "number": self = .number
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .page: try c.encode("page")
+        case .tool: try c.encode("tool")
+        case .table: try c.encode("table")
+        case .file: try c.encode("file")
+        case .mail: try c.encode("mail")
+        case .whatsapp: try c.encode("whatsapp")
+        case .number: try c.encode("number")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// How a check reads a number and when it holds. The number is found at `path` in a JSON answer (`data.price`), or
+/// after the words `after`, or else it is the first number in the text; `1.234,5` and `1,234.5` both read.
+public struct NumberRule: Codable, Sendable, Equatable {
+    public var path: String?
+    public var after: String?
+    /// It holds when the number is above this.
+    public var above: Double?
+    /// It holds when the number is below this.
+    public var below: Double?
+    /// It holds when the number is more than this many percent away from the average of the last `readings`
+    /// readings at the routine's times (either way).
+    public var away: Double?
+    /// How many readings the average is over, [`READINGS_MIN`] to [`READINGS_MAX`]; none is 10.
+    public var readings: UInt32?
+
+    public init(path: String? = nil, after: String? = nil, above: Double? = nil, below: Double? = nil, away: Double? = nil, readings: UInt32? = nil) {
+        self.path = path
+        self.after = after
+        self.above = above
+        self.below = below
+        self.away = away
+        self.readings = readings
     }
 }
 
