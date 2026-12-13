@@ -120,15 +120,23 @@ files or reach another's browser. The server gives the service the same commands
 `orb-docker` and a socket in the `computer-socket` volume; the bots' files are in the `computer-data` volume.
 
 The service's container must be able to open user namespaces, which Ubuntu 23.10 and later refuse to containers unless
-an AppArmor profile allows it: `openrustbot-userns`. `docker/install.sh` loads it; on a Dokploy host, load it once, before the first deploy that has the service or that
-follows the profile's rename from `leafbot-userns`:
+an AppArmor profile allows it: `openrustbot-userns`. `docker/install.sh` loads it, and on a Dokploy server the
+one-shot `computer-apparmor` service does, before the computer service starts at each deploy: it writes the profile to
+the host's `/etc/apparmor.d`, loads it, and exits. It runs privileged and shares the host's processes, which it needs
+to reach the host's AppArmor; it runs only the script built into the image, `docker/apparmor/load-on-host.sh`.
+
+If a deploy stops with `service "computer-apparmor" didn't complete successfully`, its log says why. A host whose
+AppArmor is older than the profile (AppArmor 4, Ubuntu 24.04 and later) and that does not restrict user namespaces, such
+as Debian 12, sets `OPENRUSTBOT_APPARMOR=unconfined` in the Environment tab, and the service then loads nothing. A host
+that still shows `apparmor failed to apply profile: write ... attr/apparmor/exec: no such file or directory` for the
+computer service runs an older compose file; load the profile by hand once:
 
 ```bash
 sudo install -m 0644 docker/apparmor/openrustbot-userns /etc/apparmor.d/openrustbot-userns
 sudo apparmor_parser -r /etc/apparmor.d/openrustbot-userns
 ```
 
-A host without AppArmor sets `OPENRUSTBOT_APPARMOR=unconfined` in the Environment tab instead. At most
+At most
 `ORB_COMPUTER_MAX` computers (4) run at once, in `ORB_COMPUTER_MEMORY` (10g) together; one left unused sleeps after 30
 minutes. Where the service cannot start sandboxes, it says why in its log, and bots browse with the server's Chromium.
 

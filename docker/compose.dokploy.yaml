@@ -27,12 +27,15 @@ services:
   # privilege and no Docker socket. The server reaches it only through the socket in the volume they share; it is on a
   # network of its own, with the internet the desktops browse and nothing of the server's. Its AppArmor profile lets it
   # open user namespaces, which Ubuntu 23.10 and later refuse to containers otherwise: docker/apparmor/openrustbot-userns,
-  # loaded on the host once (see the README) unless OpenRustBot's installer already did. seccomp.json is Docker's default
-  # with the calls bubblewrap, pasta and nsenter make. /dev/net/tun is pasta's, which gives each sandbox its network.
+  # which computer-apparmor puts on the host before each start. seccomp.json is Docker's default with the calls
+  # bubblewrap, pasta and nsenter make. /dev/net/tun is pasta's, which gives each sandbox its network.
   computer:
     build:
       context: ..
       dockerfile: docker/computer.Dockerfile
+    depends_on:
+      computer-apparmor:
+        condition: service_completed_successfully
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -53,6 +56,28 @@ services:
     pids_limit: 8192
     shm_size: 1g
     stop_grace_period: 20s
+
+  # Docker refuses to start a container whose AppArmor profile the host has not loaded, and Dokploy only runs this file,
+  # so a fresh host would fail its first deploy, and every host each time the profile changes, until someone loaded the
+  # profile by hand. This runs before the computer service on every deploy, loads the profile shipped in the image, and
+  # exits; its log says what to do where the host cannot take it. It has to be privileged and share the host's processes
+  # to reach the host's AppArmor; it runs only the script built into the image (docker/apparmor/load-on-host.sh).
+  computer-apparmor:
+    build:
+      context: ..
+      dockerfile: docker/computer.Dockerfile
+    user: root
+    privileged: true
+    pid: host
+    entrypoint: ["/bin/sh", "/opt/orb/host/load-on-host.sh"]
+    environment:
+      OPENRUSTBOT_APPARMOR: ${OPENRUSTBOT_APPARMOR:-openrustbot-userns}
+    healthcheck:
+      disable: true
+    # A network rather than none: Dokploy's isolated deployments add a network to every service, which network_mode
+    # would refuse.
+    networks: [computer]
+    restart: "no"
 
 volumes:
   openrustbot-data:
