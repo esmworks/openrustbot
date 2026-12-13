@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} hesap",
   "discover_account_count.other": "{{count}} hesap",
+  "discover_account_name": "Bu hesabın adı",
+  "discover_account_name_hint": "Botlar hesapları bu adla ayırt eder; örneğin {{name}} @hesap.",
   "discover_accounts": "Hesaplar",
   "discover_add": "Ekle",
   "discover_add_account": "Başka hesap ekle",
@@ -99,6 +101,7 @@
   "discover_manage": "Yönet",
   "discover_manager_note": "Yönetici olarak eklenir: diğer botlarının sohbetlerini okuyabilir ve onlara iş verebilir.",
   "discover_manages": "diğer botlarını yönetir",
+  "discover_needs_account_name": "Önce bu hesaba bir ad ver.",
   "discover_needs_client": "{{name}} için önce uygulamanın istemci kimliği gerekiyor.",
   "discover_needs_secret": "{{name}} için uygulamanın istemci gizli anahtarı da gerekiyor.",
   "discover_needs_token": "Önce API anahtarını yapıştır.",

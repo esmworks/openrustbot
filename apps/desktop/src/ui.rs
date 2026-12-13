@@ -95,6 +95,8 @@ pub(crate) enum NameFor {
     /// A folder of a bot's library, in `parent` or at the top.
     NewLibraryFolder { bot: String, parent: Option<String> },
     RenameLibraryFolder { bot: String, folder: String },
+    /// One account of a service, by its connection's id.
+    RenameConnection(String),
 }
 
 /// What a yes in the box does.
@@ -381,6 +383,7 @@ impl Host {
             NameFor::RenameLibraryFolder { bot, folder } => {
                 self.change_library_folders(bot, protocol::LibraryFolderChange::Rename { folder, name });
             }
+            NameFor::RenameConnection(id) => self.rename_connection(id, name),
             NameFor::PageFolder => {
                 self.bot_panel.new_group = TextEdit::new(&name);
                 self.bot_panel.group = None;

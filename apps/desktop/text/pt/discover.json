@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} conta",
   "discover_account_count.other": "{{count}} contas",
+  "discover_account_name": "Nome desta conta",
+  "discover_account_name_hint": "Os bots distinguem as contas por este nome, por exemplo {{name}} @conta.",
   "discover_accounts": "Contas",
   "discover_add": "Adicionar",
   "discover_add_account": "Adicionar outra conta",
@@ -99,6 +101,7 @@
   "discover_manage": "Gerenciar",
   "discover_manager_note": "Ele é criado como gerente: pode ler as conversas dos seus outros bots e passar trabalho a eles.",
   "discover_manages": "gerencia os outros bots dele",
+  "discover_needs_account_name": "Dê um nome a esta conta primeiro.",
   "discover_needs_client": "{{name}} precisa primeiro do ID do cliente do seu app.",
   "discover_needs_secret": "{{name}} precisa também do segredo do cliente do seu app.",
   "discover_needs_token": "Cole primeiro a chave de API.",

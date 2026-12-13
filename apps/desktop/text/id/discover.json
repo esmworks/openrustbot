@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} akun",
   "discover_account_count.other": "{{count}} akun",
+  "discover_account_name": "Nama akun ini",
+  "discover_account_name_hint": "Bot membedakan akun dari nama ini, misalnya {{name}} @akun.",
   "discover_accounts": "Akun",
   "discover_add": "Tambah",
   "discover_add_account": "Tambah akun lain",
@@ -98,6 +100,7 @@
   "discover_manage": "Kelola",
   "discover_manager_note": "Dibuat sebagai manajer: ia bisa membaca obrolan bot Anda yang lain dan memberi mereka pekerjaan.",
   "discover_manages": "mengelola bot lainnya",
+  "discover_needs_account_name": "Beri nama akun ini dulu.",
   "discover_needs_client": "{{name}} memerlukan client ID aplikasi Anda terlebih dahulu.",
   "discover_needs_secret": "{{name}} memerlukan client secret aplikasi Anda juga.",
   "discover_needs_token": "Tempelkan kunci API dulu.",

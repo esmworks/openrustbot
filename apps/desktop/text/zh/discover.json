@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} 个账号",
   "discover_account_count.other": "{{count}} 个账号",
+  "discover_account_name": "此账户的名称",
+  "discover_account_name_hint": "机器人按此名称区分账户，例如 {{name}} @账户。",
   "discover_accounts": "账号",
   "discover_add": "添加",
   "discover_add_account": "添加另一个账号",
@@ -98,6 +100,7 @@
   "discover_manage": "管理",
   "discover_manager_note": "它会作为管理者创建：可以读取你其他机器人的会话并交给它们工作。",
   "discover_manages": "管理它的其他机器人",
+  "discover_needs_account_name": "请先为此账户命名。",
   "discover_needs_client": "{{name}} 需要先填写你应用的客户端 ID。",
   "discover_needs_secret": "{{name}} 还需要你应用的客户端密钥。",
   "discover_needs_token": "请先粘贴 API 密钥。",

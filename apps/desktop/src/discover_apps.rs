@@ -102,7 +102,7 @@ fn group_name(id: &str) -> &'static str {
     }
 }
 
-fn status_name(c: &Connection) -> &'static str {
+pub(crate) fn status_name(c: &Connection) -> &'static str {
     match c.status {
         ConnectionStatus::Connected => t!("discover_status_connected"),
         ConnectionStatus::Error => t!("discover_status_error"),
@@ -111,7 +111,7 @@ fn status_name(c: &Connection) -> &'static str {
 }
 
 /// The address a service is kept under, so accounts of one service at one address are one service.
-fn address_key(url: &str) -> String {
+pub(crate) fn address_key(url: &str) -> String {
     url.trim().trim_end_matches('/').to_lowercase()
 }
 
@@ -156,7 +156,7 @@ pub(crate) fn logo(p: &Pal, id: Option<&str>, name: &str, size: f32) -> El {
 }
 
 /// A small status dot with its words.
-fn status_line(p: &Pal, words: String, ok: bool) -> El {
+pub(crate) fn status_line(p: &Pal, words: String, ok: bool) -> El {
     row()
         .key("status")
         .gap(6.0)
@@ -362,7 +362,7 @@ fn app_lent(list: &Connections, e: &CatalogConnection) -> bool {
     })
 }
 
-fn block(p: &Pal, key: &str, title: &str, body: Vec<El>) -> El {
+pub(crate) fn block(p: &Pal, key: &str, title: &str, body: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .w_full()
@@ -452,6 +452,11 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
         _ => t!("discover_how_oauth", name = e.name),
     };
     let mut how_body = vec![text(how).color(p.muted).wrap()];
+    // A further account is named so the bots, which see the connection's name with its tools, tell the two apart.
+    if !accounts.is_empty() {
+        how_body.push(panels::field(p, "service-account-name", t!("discover_account_name"), &a.name, false, |s| &mut s.discover.apps.name));
+        how_body.push(text(t!("discover_account_name_hint", name = e.name)).font(type_::LABEL).color(p.muted).wrap());
+    }
     if e.auth == ConnectionAuth::Token {
         how_body.push(panels::field(p, "service-token", t!("discover_token"), &a.token, false, |s| &mut s.discover.apps.token));
         if let Some(help) = &e.token_help {
@@ -643,6 +648,9 @@ fn manage(s: &Host, p: &Pal, list: &Connections, c: &Connection) -> Vec<El> {
     if let Some(e) = c.error.as_deref().filter(|_| !ok) {
         out.push(text(e.to_owned()).color(p.warning).wrap());
     }
+    if let Some(accounts) = entry.and_then(|e| crate::discover_accounts::block(p, list, e, c)) {
+        out.push(accounts);
+    }
     out.push(bots_block(s, p, c));
     out.push(tools_block(p, c));
     out
@@ -793,13 +801,19 @@ impl Host {
         let Some(e) = list.catalog.iter().find(|e| e.id == id) else { return };
         let a = &self.discover.apps;
         let asks_client = e.needs_client && !app_lent(list, e);
+        let further = list.connections.iter().any(|c| c.catalog.as_deref() == Some(e.id.as_str()));
         let new = protocol::NewConnection {
             catalog: Some(e.id.clone()),
+            name: opt(&a.name).filter(|_| further),
             token: opt(&a.token).filter(|_| e.auth == ConnectionAuth::Token),
             client_id: opt(&a.client_id).filter(|_| asks_client),
             client_secret: opt(&a.client_secret).filter(|_| asks_client),
             ..Default::default()
         };
+        if further && new.name.is_none() {
+            self.say(t!("discover_needs_account_name"), None);
+            return;
+        }
         if e.auth == ConnectionAuth::Token && new.token.is_none() {
             self.say(t!("discover_needs_token"), None);
             return;

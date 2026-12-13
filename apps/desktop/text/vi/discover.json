@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} tài khoản",
   "discover_account_count.other": "{{count}} tài khoản",
+  "discover_account_name": "Tên của tài khoản này",
+  "discover_account_name_hint": "Bot phân biệt các tài khoản theo tên này, ví dụ {{name}} @tàikhoản.",
   "discover_accounts": "Tài khoản",
   "discover_add": "Thêm",
   "discover_add_account": "Thêm tài khoản khác",
@@ -98,6 +100,7 @@
   "discover_manage": "Quản lý",
   "discover_manager_note": "Nó được tạo làm bot quản lý: có thể đọc các cuộc trò chuyện của bot khác của bạn và giao việc cho chúng.",
   "discover_manages": "quản lý các bot khác của nó",
+  "discover_needs_account_name": "Hãy đặt tên cho tài khoản này trước.",
   "discover_needs_client": "{{name}} cần Client ID của ứng dụng bạn trước.",
   "discover_needs_secret": "{{name}} cũng cần client secret của ứng dụng bạn.",
   "discover_needs_token": "Hãy dán khóa API trước.",

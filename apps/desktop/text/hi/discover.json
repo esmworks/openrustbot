@@ -1,6 +1,8 @@
 {
   "discover_account_count.one": "{{count}} अकाउंट",
   "discover_account_count.other": "{{count}} अकाउंट",
+  "discover_account_name": "इस अकाउंट का नाम",
+  "discover_account_name_hint": "बॉट इसी नाम से अकाउंट पहचानते हैं, जैसे {{name}} @अकाउंट।",
   "discover_accounts": "अकाउंट",
   "discover_add": "जोड़ें",
   "discover_add_account": "एक और अकाउंट जोड़ें",
@@ -99,6 +101,7 @@
   "discover_manage": "प्रबंधित करें",
   "discover_manager_note": "यह मैनेजर के रूप में बनाया गया है: यह आपके दूसरे बॉट की बातचीत पढ़ सकता है और उन्हें काम सौंप सकता है।",
   "discover_manages": "अपने दूसरे बॉट को सँभालता है",
+  "discover_needs_account_name": "पहले इस अकाउंट को एक नाम दें।",
   "discover_needs_client": "{{name}} को पहले आपके ऐप की क्लाइंट ID चाहिए।",
   "discover_needs_secret": "{{name}} को आपके ऐप का क्लाइंट सीक्रेट भी चाहिए।",
   "discover_needs_token": "पहले API कुंजी चिपकाएँ।",
