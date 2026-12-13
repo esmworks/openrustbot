@@ -42,8 +42,8 @@ start.
 - A routine can be duplicated; the copy starts off.
 - An idea for a routine from words sent by hand comes with the rhythm they were sent on, and opens with that
   schedule.
-- Routines brought over from the earlier app keep their every-few-weeks schedules, waits on mail or a reply, ways back, and the
-  checks they can bring over.
+- Routines brought over from the earlier app keep their every-few-weeks schedules, waits on mail or a reply, ways
+  back, and the checks they can bring over.
 
 ### Changed
 
