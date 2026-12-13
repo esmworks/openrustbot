@@ -220,7 +220,7 @@ sd.onclick=send;ta.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&!e.shift
 document.body.append(host);
 // A page that writes its body anew takes the box with it; it comes back.
 setInterval(()=>{if(!host.isConnected&&document.body)document.body.append(host)},2000);
-if(new URLSearchParams(location.search).get('changed')){history.replaceState(null,'',base||'/');show(true);st.textContent=W.updated}};
+if(new URLSearchParams(location.search).get('changed')){try{history.replaceState(null,'',base||'/')}catch(e){}show(true);st.textContent=W.updated}};
 if(document.body)start();else addEventListener('DOMContentLoaded',start)})();"#;
 
 #[cfg(test)]

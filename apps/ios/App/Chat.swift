@@ -185,7 +185,7 @@ struct ChatView: View {
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
                     ForEach(store.unplacedCards(shown: Array(all.suffix(shown))), id: \.id) { card in
-                        CardView(card: card, api: api)
+                        CardView(card: card, api: api, store: store)
                     }
                     if let error {
                         Text(error).font(.system(size: 15)).foregroundStyle(Palette.destructive)

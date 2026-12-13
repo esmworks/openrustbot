@@ -96,7 +96,7 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint(Text("Open in chat"))
-                    CardView(card: card, api: api)
+                    CardView(card: card, api: api, store: store)
                 }
                 .padding(16)
             }
