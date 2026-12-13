@@ -16,5 +16,7 @@
   "cards_skip": "Geç",
   "cards_skipped": "Geçildi.",
   "cards_unchecked": "Hayır",
-  "cards_unknown": "Bu uygulamanın gösteremediği bir kart."
+  "cards_unknown": "Bu uygulamanın gösteremediği bir kart.",
+  "items_card_waits": "Önce bekleyen kartı yanıtlayın; şimdi gönderilen bir mesaj onun yanıtı sayılır.",
+  "items_open_link": "Aç"
 }

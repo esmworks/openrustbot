@@ -8,6 +8,7 @@
 //! server's. What it keeps with `localStorage` (or `window.openrustbot.storage`, or `window.leafbot.state` for a page
 //! written for the earlier Leaf Bot) is sent back here and handed to the page again the next time it opens.
 
+pub(crate) mod ask;
 mod icon;
 mod kit;
 pub(crate) mod preview;
@@ -646,23 +647,29 @@ pub async fn serve_page(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath
     if !crate::api::host_allowed(&app, &headers) {
         return plain(StatusCode::FORBIDDEN, "Unknown host.");
     }
-    let (page, kept) = match preview::draft(&token) {
-        // A page a bot is looking at before showing it (`page_preview`).
-        Some(d) => (d.page, d.kept),
+    let (page, kept, ask) = match preview::draft(&token) {
+        // A page a bot is looking at before showing it (`page_preview`), without the ask box.
+        Some(d) => (d.page, d.kept, String::new()),
         None => {
-            let found: Option<(String, String)> = match sqlx::query_as(&format!("SELECT a.id, a.page FROM apps a WHERE a.token = ? AND {OWNER_IN}")).bind(&token).fetch_optional(&app.hub.read).await {
+            let found: Option<(String, String, i64, Option<String>)> = match sqlx::query_as(&format!("SELECT a.id, a.page, a.updated_at, a.bot FROM apps a WHERE a.token = ? AND {OWNER_IN}")).bind(&token).fetch_optional(&app.hub.read).await {
                 Ok(f) => f,
                 Err(e) => {
                     tracing::error!("cannot read a page: {e}");
                     return plain(StatusCode::INTERNAL_SERVER_ERROR, "The page cannot be read now.");
                 }
             };
-            let Some((id, page)) = found else { return plain(StatusCode::NOT_FOUND, "This page is not here any more.") };
+            let Some((id, page, updated, bot)) = found else { return plain(StatusCode::NOT_FOUND, "This page is not here any more.") };
             let kept: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM app_state WHERE app = ?").bind(&id).fetch_all(&app.hub.read).await.unwrap_or_default();
-            (page, kept.into_iter().map(|(k, v)| (k, Value::String(v))).collect::<Map<String, Value>>())
+            // The box asks the page's bot; a page whose bot was deleted has none to ask.
+            let bot = match bot {
+                Some(bot) => app.hub.bot(&bot).await.ok().flatten().map(|(_, b)| b.name),
+                None => None,
+            };
+            let ask = bot.map(|name| ask::script(&name, updated)).unwrap_or_default();
+            (page, kept.into_iter().map(|(k, v)| (k, Value::String(v))).collect::<Map<String, Value>>(), ask)
         }
     };
-    let body = with_helper(&page, &helper(&kept));
+    let body = with_helper(&page, &format!("{}{ask}", helper(&kept)));
     let mut r = body.into_response();
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));

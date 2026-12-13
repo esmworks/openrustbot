@@ -1,5 +1,5 @@
-//! The cards a bot shows to be read, not answered: headline numbers, a chart over a few labels and a day's events
-//! on an hour track. Each is drawn from its spec alone; a value or an event tells more when the pointer rests on it.
+//! The cards a bot shows to be read, not answered: headline numbers, a chart over a few labels (or a ring of shares)
+//! and a day's events on an hour track. Each is drawn from its spec alone; a value or an event tells more when the pointer rests on it.
 
 use crate::shell::hex;
 use protocol::{CardStat, ChartKind, ChartSeries, TimelineEvent, Trend};
@@ -15,6 +15,11 @@ const LANE: f32 = 32.0;
 const LANE_GAP: f32 = 4.0;
 /// An event without an end is drawn this long, in minutes.
 const BARE_EVENT: u32 = 30;
+/// A donut's size, and its ring's width as a share of its radius.
+const RING: f32 = 132.0;
+const RING_WIDTH: f32 = 0.34;
+/// The chart colours in the server's order, for a donut from a server that gave its slices none.
+const SLICE_ORDER: [&str; 8] = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"];
 
 macro_rules! lucide {
     ($name:ident, $id:literal, $body:literal) => {
@@ -139,6 +144,11 @@ pub fn chart(
     series: &[ChartSeries],
     unit: Option<&str>,
 ) -> El {
+    if kind == ChartKind::Donut
+        && let Some(s) = series.first()
+    {
+        return donut(p, title, labels, s, unit);
+    }
     let shown = series.iter().flat_map(|s| s.values.iter().flatten().copied());
     let (lo, hi) = shown.fold((0.0f64, 0.0f64), |(a, b), v| (a.min(v), b.max(v)));
     let ticks = ticks(lo, hi);
@@ -254,6 +264,97 @@ pub fn chart(
         )
         .child(row().key("chart-body").w_full().gap(8.0).child(axis).child(plot))
         .children(legend)
+}
+
+/// The slices of a ring, as `(from, to)` turns of the circle (0 to 1, clockwise from the top), one for each value;
+/// a value of none or below zero is an empty slice.
+fn slices(values: &[Option<f64>]) -> Vec<(f32, f32)> {
+    let sum: f64 = values.iter().flatten().filter(|v| **v > 0.0).sum();
+    let mut at = 0.0f64;
+    values
+        .iter()
+        .map(|v| {
+            let share = if sum > 0.0 { v.filter(|v| *v > 0.0).unwrap_or(0.0) / sum } else { 0.0 };
+            let from = at;
+            at += share;
+            (from as f32, at as f32)
+        })
+        .collect()
+}
+
+/// One slice of a ring as a filled outline: the outer arc forwards and the inner one back, a point every few degrees.
+fn slice_points(from: f32, to: f32, outer: f32, inner: f32, centre: f32) -> Vec<[f32; 2]> {
+    let steps = (((to - from) * 96.0).ceil() as usize).max(2);
+    let at = |turn: f32, r: f32| {
+        let a = turn * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+        [centre + r * a.cos(), centre + r * a.sin()]
+    };
+    let arc = |r: f32| (0..=steps).map(move |i| at(from + (to - from) * i as f32 / steps as f32, r));
+    let mut points: Vec<[f32; 2]> = arc(outer).collect();
+    points.extend(arc(inner).collect::<Vec<_>>().into_iter().rev());
+    points
+}
+
+/// Shares of one series as a ring, with the total in its middle and each slice's label, value and share beside it.
+fn donut(p: &Pal, title: &str, labels: &[String], s: &ChartSeries, unit: Option<&str>) -> El {
+    let unit_words = unit.map(|u| format!(" {u}")).unwrap_or_default();
+    let ink = |i: usize| chart_color(p, s.colors.get(i).map_or(SLICE_ORDER[i % SLICE_ORDER.len()], String::as_str));
+    let parts = slices(&s.values);
+    let total: f64 = s.values.iter().flatten().filter(|v| **v > 0.0).sum();
+    let (outer, centre) = (50.0, 50.0);
+    let inner = outer * (1.0 - RING_WIDTH);
+    // An empty ring first, so slices of nothing still leave a ring to read.
+    let mut shape = Shape::new().view_box(100.0, 100.0).fill(slice_points(0.0, 1.0, outer, inner, centre), p.layer2);
+    for (i, (from, to)) in parts.iter().enumerate() {
+        if to > from {
+            // A hair between slices, so two close colours still read as two.
+            let gap = if parts.len() > 1 { 0.002 } else { 0.0 };
+            shape = shape.fill(slice_points(from + gap, (to - gap).max(from + gap), outer, inner, centre), ink(i));
+        }
+    }
+    let ring = el()
+        .key("donut-ring")
+        .w(RING)
+        .h(RING)
+        .child(canvas(shape).w(RING).h(RING))
+        .child(
+            col()
+                .key("donut-total")
+                .absolute(0.0, 0.0)
+                .w(RING)
+                .h(RING)
+                .center()
+                .child(text(number(total)).font(style(18.0, 600.0)).color(p.text))
+                .children(unit.map(|u| text(u.to_owned()).font(style(11.0, 400.0)).color(p.muted))),
+        );
+    let rows = labels.iter().enumerate().map(|(i, l)| {
+        let v = s.values.get(i).copied().flatten().unwrap_or(0.0);
+        let share = if total > 0.0 { format!("{}%", (v.max(0.0) / total * 100.0).round()) } else { String::new() };
+        row()
+            .key(format!("slice-{i}"))
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .help(format!("{l}: {}{unit_words} {share}", trim(format!("{v:.2}"))))
+            .child(el().w(10.0).h(10.0).radius(3.0).fill(ink(i)))
+            .child(text(l.clone()).font(style(13.0, 400.0)).color(p.text).truncate().grow(1.0).min_w(0.0))
+            .child(text(share).font(style(12.0, 400.0)).color(p.muted))
+            .child(text(format!("{}{unit_words}", trim(format!("{v:.2}")))).font(style(13.0, 500.0)).color(p.text))
+    });
+    col()
+        .key("chart")
+        .w_full()
+        .gap(12.0)
+        .child(heading(p, title))
+        .child(
+            row()
+                .key("donut-body")
+                .w_full()
+                .gap(16.0)
+                .center_y()
+                .child(ring)
+                .child(col().key("donut-slices").grow(1.0).min_w(0.0).gap(6.0).children(rows)),
+        )
 }
 
 /// `09:30` as minutes into the day.
@@ -389,5 +490,14 @@ mod tests {
     fn numbers_read_short() {
         assert_eq!((number(12.0), number(2.5), number(12500.0), number(3_400_000.0)), ("12".into(), "2.5".into(), "12.5k".into(), "3.4M".into()));
         assert_eq!((minutes("09:30"), minutes("24:00"), minutes("x")), (Some(570), Some(1440), None));
+    }
+
+    #[test]
+    fn a_ring_shares_its_turn_among_the_values() {
+        assert_eq!(slices(&[Some(1.0), None, Some(3.0)]), vec![(0.0, 0.25), (0.25, 0.25), (0.25, 1.0)]);
+        assert_eq!(slices(&[Some(0.0), Some(-2.0)]), vec![(0.0, 0.0), (0.0, 0.0)], "nothing to share leaves empty slices");
+        let outline = slice_points(0.0, 0.25, 50.0, 30.0, 50.0);
+        assert_eq!(outline.first().map(|p| [p[0].round(), p[1].round()]), Some([50.0, 0.0]), "a slice starts at the top");
+        assert_eq!(outline.last().map(|p| [p[0].round(), p[1].round()]), Some([50.0, 20.0]), "and comes back on the inner arc");
     }
 }

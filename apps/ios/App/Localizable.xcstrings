@@ -90,6 +90,28 @@
         }
       }
     },
+    "Answer the card that waits first; a message now would be taken as its answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bekleyen kartı yanıtlayın; şimdi gönderilen bir mesaj onun yanıtı sayılır."
+          }
+        }
+      }
+    },
+    "Open link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantıyı aç"
+          }
+        }
+      }
+    },
     "\"%@\" is not an amount." : {
       "extractionState" : "manual",
       "localizations" : {

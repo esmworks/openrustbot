@@ -302,6 +302,19 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
     })
 }
 
+/// A picture a card names by its path in `chat`'s folders (an item's picture): its pixels once they came, none while
+/// they come or when it is not a picture that can be shown.
+pub(crate) fn named_picture(s: &Host, chat: &str, path: &str) -> Option<Pixels> {
+    let name = file_name(path)?;
+    if kind(name)? != Kind::Picture {
+        return None;
+    }
+    match s.media(&Source::Named { chat: chat.to_owned(), path: path.to_owned() }, name, Kind::Picture) {
+        Shown::Ready { pixels, .. } => pixels,
+        _ => None,
+    }
+}
+
 /// A file sent with a message, when it is a picture or a video: drawn as itself instead of as a file's card.
 pub fn sent(s: &Host, p: &Pal, id: &str, name: &str, size: u64) -> Option<El> {
     let kind = kind(name)?;

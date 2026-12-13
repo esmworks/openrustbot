@@ -1,5 +1,5 @@
 //! The kit every page gets: `openrustbot.ui`, pieces a bot puts its numbers, tables and charts in (a page, a grid of
-//! cards, figures, label and amount lines, a table, bar, line and stacked charts, a funnel), the pieces a small work
+//! cards, figures, label and amount lines, a table, bar, line and stacked charts, a funnel, a donut of shares), the pieces a small work
 //! app is made of (buttons, tabs, a window over the page, a form made from a table's columns, a table's rows to list,
 //! change and move along stages), with the style they are drawn in. Left to itself a
 //! bot draws each page from nothing and the result goes by chance: charts whose text grows with their width, one
@@ -21,7 +21,7 @@ pub const SCRIPT: &str = concat!(
     include_str!("kit/charts.js"),
     include_str!("kit/data.js"),
     include_str!("kit/live.js"),
-    "return {page,grid,card,stat,stats,meter,rows,list,empty,button,tell,toast,tabs,dialog,table,form,records,board,bars,stack,line,funnel,spark,live,number,compact,date,words}})();"
+    "return {page,grid,card,stat,stats,meter,rows,list,empty,button,tell,toast,tabs,dialog,table,form,records,board,bars,stack,line,funnel,donut,spark,live,number,compact,date,words}})();"
 );
 /// The style, as one `<style>` element.
 pub const STYLE: &str = concat!("<style>", include_str!("kit/base.css"), include_str!("kit/data.css"), include_str!("kit/charts.css"), "</style>");

@@ -102,6 +102,11 @@ public struct Api: Sendable {
         try await raw("GET", "/api/files/\(id)", body: nil)
     }
 
+    /// A file a bot names by the path it wrote in `chat`, such as an item's picture on a card.
+    public func chatFile(chat: String, path: String) async throws -> Data {
+        try await raw("GET", "/api/chats/\(chat)/file", body: nil, query: [URLQueryItem(name: "path", value: path)])
+    }
+
     /// Sends a file for a later message.
     public func upload(name: String, mime: String, data: Data) async throws -> FileInfo {
         let reply = try await raw("POST", "/api/files", body: data, contentType: mime, query: [URLQueryItem(name: "name", value: name)])

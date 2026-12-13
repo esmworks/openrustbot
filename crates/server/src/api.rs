@@ -248,6 +248,9 @@ pub fn router(app: AppState) -> Router {
         .route(crate::apps::ROW_DELETE_PATH, post(crate::page_tables::delete))
         // The page's words to its bot, by the same token; see `apps::tell`.
         .route(crate::apps::tell::PATH, post(crate::apps::tell::tell))
+        // The ask box the server adds to the page, and the version it watches for; see `apps::ask`.
+        .route(crate::apps::ask::PATH, post(crate::apps::ask::ask))
+        .route(crate::apps::ask::VERSION_PATH, get(crate::apps::ask::version))
         .layer(middleware::from_fn(localize))
         .with_state(app)
 }

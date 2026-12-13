@@ -26,6 +26,10 @@ Work in this order:
   works only while the person presses something (call it in a click handler), a few times a minute. Use it for a
   choice you act on: approve, call, send a reminder. It never answers a card or approves a step that waits.
 - The page cannot make or delete a table, reach the person's account, or send anything elsewhere.
+- The server adds an ask button at the page's bottom right corner (44 px, 16 px from the edges): the person asks you
+  about the page there, or points at a part of it and asks for a change, and you get it in your chat with the file
+  and the part. Keep fixed controls of your own away from that corner. Show the page again after a change; the open
+  page reloads itself.
 
 ## The kit: `const ui = openrustbot.ui`
 
@@ -69,6 +73,8 @@ Charts (keep to one measure per chart; never two axes):
   change over time.
 - `ui.stack({labels, series: [{name, values}], unit})`: columns made of their parts.
 - `ui.funnel({data: [[step, count]], unit})`: steps with the share kept from the one before.
+- `ui.donut({data: [[label, value]], unit, total, totalLabel})`: shares of one whole (where money or time went),
+  as a ring with the total in its middle; up to 8 slices, the smallest put together past that.
 - `ui.spark(values)`: a small line beside a figure.
 - `ui.live(() => element or promise, {every})`: a part drawn again from fresh data every `every` seconds (30), with
   the time it was read.

@@ -6,6 +6,22 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- Every page a bot made has an ask button at its corner: the person asks the bot about the page, or presses Point,
+  picks a part of the page (a figure, a chart, a row) and asks for a change there. The bot gets the words in their
+  chat with the page's file and the part picked, and when it shows the page again the open page reloads itself. The
+  box answers no card and approves nothing, as the page's own buttons do, and a page a bot looks at before showing it
+  has none.
+- An items card for things to choose among: products with their price and the price before, places with their
+  rating and free times, payments, options side by side. Each has a picture from the bot's folder, a badge, a link,
+  choices and up to two buttons; a press sends the person's message in the words the card shows, and nothing while
+  another card waits. Chat apps get it as lines of text.
+- A donut chart, in the chat's chart card (`chart: "donut"`) and in the page kit (`ui.donut`): the shares of one
+  whole, with the total in the middle and each slice's share and amount beside it.
+
 ## 0.49.0 — 2026-12-13
 
 ### Added
