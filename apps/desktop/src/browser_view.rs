@@ -70,6 +70,12 @@ static FORWARD: Icon = lucide!("lb-browser-forward", r#"<path d="M5 12h14"/><pat
 static RELOAD: Icon = lucide!("lb-browser-reload", r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#);
 static PLUS: Icon = lucide!("lb-browser-new-tab", r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
 static CLOSE: Icon = lucide!("lb-browser-close-tab", r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
+static CHAT: Icon = lucide!("lb-browser-chat", r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>"#);
+
+/// The width of the chat beside the page, in points.
+const PANEL_W: f32 = 400.0;
+/// The narrowest window that shows the chat beside the page until the person says otherwise.
+const PANEL_ROOM: f32 = 1200.0;
 
 /// The words for the bot's browser tool running now.
 fn doing_words(tool: &str) -> &'static str {
@@ -111,22 +117,80 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let w = &s.desk.watched;
     let held = w.held();
     let ring = if held { crate::shell::hex("#f59e0b") } else { rune::Color::WHITE.alpha(0.08) };
+    let mine = s.open_bot_id() == Some(bot);
+    let side = mine && beside(s, window.0);
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
-    let screen = crate::computer::screen_in(s, p, bot, held, ring, (window.0 - 24.0, window.1 - bars - 16.0));
+    let room = window.0 - 24.0 - if side { PANEL_W } else { 0.0 };
+    let screen = crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0));
     let stage = col()
         .key("stage")
-        .w_full()
+        .grow(1.0)
+        .min_w(0.0)
         .h_full()
-        .child(tabs(p, w, held))
-        .children(w.watching.then(|| toolbar(p, w, held)))
+        .child(tabs(p, w, held, side))
+        .children(w.watching.then(|| toolbar(p, w, held, mine.then_some(side))))
         .child(el().key("page").w_full().grow(1.0).min_h(0.0).center().child(screen))
-        .child(foot(s, p, w, bot));
-    let reply = (s.open_bot_id() == Some(bot)).then(|| reply_card(s, p, w)).flatten();
-    el().key("stage-layers")
-        .w_full()
+        .child(foot(s, p, w, bot, side));
+    let reply = (mine && !side).then(|| reply_card(s, p, w)).flatten();
+    let page = el().key("stage-layers")
+        .grow(1.0)
+        .min_w(0.0)
         .h_full()
         .child(stage)
-        .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)))
+        .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)));
+    row().key("stage-pair").w_full().h_full().child(page).children(side.then(|| panel(s, p, bot)).flatten())
+}
+
+/// Whether the chat shows beside the page in a window `width` points wide: as the person last chose, else when the
+/// window has room for both.
+fn beside(s: &Host, width: f32) -> bool {
+    s.desk.chat_beside.unwrap_or(width >= PANEL_ROOM)
+}
+
+/// The bot's chat beside the page: what was said, as it is said, and the box to write to the bot.
+fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
+    let chat = s.chat.clone()?;
+    let name = s.store.bots().iter().find(|b| b.id == bot).map(|b| b.name.clone()).unwrap_or_default();
+    let head = row()
+        .key("browser-chat-head")
+        .w_full()
+        .h(TABS_H)
+        .pl(16.0)
+        .pr(150.0)
+        .pt(12.0)
+        .center_y()
+        .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0));
+    let said = !s.store.messages(&chat).is_empty() || s.store.pending(&chat).next().is_some() || s.store.live(&chat).is_some();
+    let body = said
+        .then(|| session_view::TimelineHost::with_transcript(s, &chat, |t| session_view::side_timeline_area(s, p, &chat, Some(t), PANEL_W)))
+        .flatten()
+        .unwrap_or_else(|| {
+            col().key("browser-chat-empty")
+                .w_full()
+                .grow(1.0)
+                .center()
+                .padding(24.0)
+                .child(text(t!("browser_chat_empty")).font(type_::BODY).color(p.muted).wrap())
+        });
+    let composer = row().key("browser-chat-composer").w_full().padding(12.0).child(note(p, &s.desk.watched, None));
+    Some(
+        row()
+            .key("browser-chat")
+            .w(PANEL_W)
+            .h_full()
+            .child(el().key("browser-chat-line").w(1.0).h_full().fill(rune::Color::WHITE.alpha(0.1)))
+            .child(
+                col()
+                    .key("browser-chat-column")
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .fill(crate::shell::hex("#151517"))
+                    .child(head)
+                    .child(col().key("browser-chat-body").w_full().grow(1.0).min_h(0.0).child(body))
+                    .child(composer),
+            ),
+    )
 }
 
 /// The longest part of the bot's reply shown over the page; the chat has all of it.
@@ -190,8 +254,8 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
 }
 
 /// The tabs, along the top of the window between its own buttons and the button that leaves the browser.
-fn tabs(p: &Pal, w: &Watched, held: bool) -> El {
-    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(150.0).pt(12.0).gap(6.0).center_y();
+fn tabs(p: &Pal, w: &Watched, held: bool, side: bool) -> El {
+    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(if side { 16.0 } else { 150.0 }).pt(12.0).gap(6.0).center_y();
     let Some(view) = w.view.as_ref().filter(|_| w.watching) else { return strip };
     for tab in &view.tabs {
         let shown = tab.id == view.shown;
@@ -245,7 +309,8 @@ fn tool(p: &Pal, key: &str, what: &'static Icon, label: &str, live: bool, ask: B
     if live { b.hover(rune::Color::WHITE.alpha(0.12)).on_press(move |s: &mut Host| s.browser_ask(ask.clone())) } else { b }
 }
 
-fn toolbar(p: &Pal, w: &Watched, held: bool) -> El {
+/// The bar under the tabs; `side` is whether the chat shows beside the page, when the open chat is the bot's.
+fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>) -> El {
     let (back, forward) = w.view.as_ref().map_or((false, false), |v| (v.back, v.forward));
     let field = text_input(&w.address, type_::BODY)
         .key("browser-address-input")
@@ -278,11 +343,29 @@ fn toolbar(p: &Pal, w: &Watched, held: bool) -> El {
         .child(tool(p, "forward", &FORWARD, t!("browser_forward"), held && forward, BrowserAsk::Forward))
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
         .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
+        .children(side.map(|shown| chat_toggle(p, shown)))
+}
+
+/// The button that shows or hides the chat beside the page.
+fn chat_toggle(p: &Pal, shown: bool) -> El {
+    let label = if shown { t!("browser_chat_hide") } else { t!("browser_chat_show") };
+    el().key("chat-toggle")
+        .role("button")
+        .label(label)
+        .w(32.0)
+        .h(32.0)
+        .ml(4.0)
+        .radius(6.0)
+        .center()
+        .fill(if shown { rune::Color::WHITE.alpha(0.14) } else { rune::Color::TRANSPARENT })
+        .hover(rune::Color::WHITE.alpha(0.2))
+        .child(icon(&CHAT, 16.0).color(p.text))
+        .on_press(move |s: &mut Host| s.desk.chat_beside = Some(!shown))
 }
 
 /// The foot of the browser: what the bot does in it, the button that changes hands, and the box to write to the bot
 /// when its chat is the one open.
-fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str) -> El {
+fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str, side: bool) -> El {
     let mine = s.open_bot_id() == Some(bot);
     let working = mine && s.chat.as_deref().is_some_and(|chat| s.store.live(chat).is_some());
     row()
@@ -293,7 +376,7 @@ fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str) -> El {
         .gap(12.0)
         .center()
         .child(control(p, w, working))
-        .children(mine.then(|| note(p, w)))
+        .children((mine && !side).then(|| note(p, w, Some(560.0))))
 }
 
 /// What the bot does in the browser, or that the person holds it, with the button that changes hands.
@@ -344,7 +427,8 @@ fn control(p: &Pal, w: &Watched, working: bool) -> El {
 
 /// A box to write to the bot in its chat without leaving its browser. A message gives the browser back first: the
 /// bot needs it to do what it is told.
-fn note(p: &Pal, w: &Watched) -> El {
+/// The box to write to the bot, `width` points wide, or as wide as its place when none.
+fn note(p: &Pal, w: &Watched, width: Option<f32>) -> El {
     let field = text_input(&w.note, type_::BODY)
         .key("browser-note-input")
         .label(t!("browser_message"))
@@ -357,8 +441,12 @@ fn note(p: &Pal, w: &Watched) -> El {
             s.send_from_browser();
             tx.instant();
         });
-    el().key("browser-note")
-        .w(560.0)
+    let boxed = el().key("browser-note");
+    let boxed = match width {
+        Some(width) => boxed.w(width),
+        None => boxed.w_full(),
+    };
+    boxed
         .min_w(0.0)
         .shrink()
         .h(44.0)

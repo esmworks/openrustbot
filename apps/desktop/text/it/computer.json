@@ -48,5 +48,8 @@
   "computer_wake_failed": "Impossibile riattivare il computer: {{error}}",
   "browser_working": "Il bot sta lavorando…",
   "browser_reply_open": "Apri nella chat",
-  "browser_reply_close": "Chiudi"
+  "browser_reply_close": "Chiudi",
+  "browser_chat_show": "Mostra la chat",
+  "browser_chat_hide": "Nascondi la chat",
+  "browser_chat_empty": "Scrivi al bot qui; anche la sua risposta appare qui."
 }

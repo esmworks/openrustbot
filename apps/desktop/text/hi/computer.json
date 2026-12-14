@@ -48,5 +48,8 @@
   "computer_wake_failed": "कंप्यूटर जगाया नहीं जा सका: {{error}}",
   "browser_working": "बॉट काम कर रहा है…",
   "browser_reply_open": "चैट में खोलें",
-  "browser_reply_close": "बंद करें"
+  "browser_reply_close": "बंद करें",
+  "browser_chat_show": "चैट दिखाएँ",
+  "browser_chat_hide": "चैट छिपाएँ",
+  "browser_chat_empty": "यहाँ बॉट को लिखें; उसका जवाब भी यहीं दिखेगा।"
 }

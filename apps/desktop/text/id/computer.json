@@ -48,5 +48,8 @@
   "computer_wake_failed": "Komputer tidak bisa dibangunkan: {{error}}",
   "browser_working": "Bot sedang bekerja…",
   "browser_reply_open": "Buka di obrolan",
-  "browser_reply_close": "Tutup"
+  "browser_reply_close": "Tutup",
+  "browser_chat_show": "Tampilkan obrolan",
+  "browser_chat_hide": "Sembunyikan obrolan",
+  "browser_chat_empty": "Tulis ke bot di sini; jawabannya juga muncul di sini."
 }

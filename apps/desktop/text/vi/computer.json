@@ -48,5 +48,8 @@
   "computer_wake_failed": "Không đánh thức được máy tính: {{error}}",
   "browser_working": "Bot đang làm việc…",
   "browser_reply_open": "Mở trong cuộc trò chuyện",
-  "browser_reply_close": "Đóng"
+  "browser_reply_close": "Đóng",
+  "browser_chat_show": "Hiện cuộc trò chuyện",
+  "browser_chat_hide": "Ẩn cuộc trò chuyện",
+  "browser_chat_empty": "Nhắn cho bot ở đây; câu trả lời cũng hiện ở đây."
 }

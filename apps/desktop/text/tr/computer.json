@@ -48,5 +48,8 @@
   "computer_wake_failed": "Bilgisayar uyandırılamadı: {{error}}",
   "browser_working": "Bot çalışıyor…",
   "browser_reply_open": "Sohbette aç",
-  "browser_reply_close": "Kapat"
+  "browser_reply_close": "Kapat",
+  "browser_chat_show": "Sohbeti göster",
+  "browser_chat_hide": "Sohbeti gizle",
+  "browser_chat_empty": "Bota buradan yazın; cevabı da burada görünür."
 }

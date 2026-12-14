@@ -48,5 +48,8 @@
   "computer_wake_failed": "Не вдалося розбудити комп’ютер: {{error}}",
   "browser_working": "Бот працює…",
   "browser_reply_open": "Відкрити в чаті",
-  "browser_reply_close": "Закрити"
+  "browser_reply_close": "Закрити",
+  "browser_chat_show": "Показати чат",
+  "browser_chat_hide": "Сховати чат",
+  "browser_chat_empty": "Напишіть боту тут; його відповідь теж з'явиться тут."
 }

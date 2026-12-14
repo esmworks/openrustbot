@@ -48,5 +48,8 @@
   "computer_wake_failed": "No se pudo despertar el ordenador: {{error}}",
   "browser_working": "El bot está trabajando…",
   "browser_reply_open": "Abrir en el chat",
-  "browser_reply_close": "Cerrar"
+  "browser_reply_close": "Cerrar",
+  "browser_chat_show": "Mostrar el chat",
+  "browser_chat_hide": "Ocultar el chat",
+  "browser_chat_empty": "Escribe al bot aquí; su respuesta también aparece aquí."
 }

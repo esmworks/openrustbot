@@ -48,5 +48,8 @@
   "computer_wake_failed": "无法唤醒电脑：{{error}}",
   "browser_working": "机器人正在工作…",
   "browser_reply_open": "在聊天中打开",
-  "browser_reply_close": "关闭"
+  "browser_reply_close": "关闭",
+  "browser_chat_show": "显示聊天",
+  "browser_chat_hide": "隐藏聊天",
+  "browser_chat_empty": "在这里给机器人发消息；它的回复也会显示在这里。"
 }

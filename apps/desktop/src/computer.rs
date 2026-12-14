@@ -94,6 +94,8 @@ pub struct Desk {
     pub browser: bool,
     /// The bot's browser as this window watches it.
     pub(crate) watched: crate::browser_view::Watched,
+    /// Whether the person showed or hid the chat beside the bot's browser; until they do, a wide window shows it.
+    pub(crate) chat_beside: Option<bool>,
     /// Opened from the view while it is drawn, so a card shown starts its screen without waiting for a change.
     link: RefCell<Option<Link>>,
     /// A wake or a change of control is on its way.
@@ -136,6 +138,7 @@ impl Default for Desk {
             full: None,
             browser: false,
             watched: crate::browser_view::Watched::default(),
+            chat_beside: None,
             link: RefCell::new(None),
             pending: false,
             took: None,

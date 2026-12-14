@@ -48,5 +48,8 @@
   "computer_wake_failed": "تعذّر إيقاظ الحاسوب: {{error}}",
   "browser_working": "البوت يعمل…",
   "browser_reply_open": "افتح في المحادثة",
-  "browser_reply_close": "إغلاق"
+  "browser_reply_close": "إغلاق",
+  "browser_chat_show": "إظهار المحادثة",
+  "browser_chat_hide": "إخفاء المحادثة",
+  "browser_chat_empty": "اكتب إلى البوت هنا؛ وسيظهر رده هنا أيضًا."
 }
