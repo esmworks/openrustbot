@@ -188,14 +188,15 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .child(tabs(p, w, live, side))
+        .child(tabs(p, w, live))
         .children(w.watching.then(|| toolbar(p, w, live, mine.then_some(side), shared.then(|| status(p, w, working)))))
         .child(page)
         .children(foot);
     let reply = (mine && !side).then(|| reply_card(s, p, w)).flatten();
+    let below = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 };
     let drawer = side.then(|| panel(s, p, bot)).flatten().map(|panel| {
         panel
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .pin(None, Some(below), Some(0.0), Some(0.0))
             .transition(rune::Transition::offset(PANEL_W, 0.0).combined(rune::Transition::opacity()))
     });
     el().key("stage-layers")
@@ -227,7 +228,7 @@ fn engine_page(s: &Host, bot: &str) -> Option<El> {
             s.desk.watched.typing = false;
         },
     );
-    Some(el().key("engine-frame").w_full().h_full().fill(rune::Color::WHITE).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)))
+    Some(el().key("engine-frame").w_full().h_full().fill(crate::shell::hex("#151517")).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)))
 }
 
 static ARROW: Icon = Icon {
@@ -308,13 +309,11 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
     let head = row()
         .key("browser-chat-head")
         .w_full()
-        .h(TABS_H)
+        .h(48.0)
         .pl(16.0)
-        .pr(150.0)
-        .pt(12.0)
+        .pr(8.0)
         .center_y()
         .gap(8.0)
-        .window_drag()
         .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
         .child(chat_toggle(p, true));
     let said = !s.store.messages(&chat).is_empty() || s.store.pending(&chat).next().is_some() || s.store.live(&chat).is_some();
@@ -412,8 +411,8 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
 }
 
 /// The tabs, along the top of the window between its own buttons and the button that leaves the browser.
-fn tabs(p: &Pal, w: &Watched, held: bool, side: bool) -> El {
-    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(if side { 16.0 } else { 150.0 }).pt(12.0).gap(6.0).center_y().window_drag();
+fn tabs(p: &Pal, w: &Watched, held: bool) -> El {
+    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(150.0).pt(12.0).gap(6.0).center_y().window_drag();
     let Some(view) = w.view.as_ref().filter(|_| w.watching) else { return strip };
     for tab in &view.tabs {
         let shown = tab.id == view.shown;
