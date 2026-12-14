@@ -24,9 +24,6 @@ use crate::{Host, Incoming};
 /// How long a server has to answer before it counts as not reached.
 const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
-/// How long this computer's server has to save its running turns and stop.
-const STOP_WITHIN: Duration = Duration::from_secs(15);
-
 impl Host {
     /// Moves the window to another server once that server answers; the one on screen stays until then.
     /// This computer's server is joined, or started when it is not running. A saved server is asked who its key
@@ -224,33 +221,6 @@ impl Host {
     pub(crate) fn check_here(&self) {
         let data = crate::local_data_dir();
         self.spawn(async move { Some(Incoming::Panel(Loaded::HereRunning(client::local::running(&data).await.is_some(), None))) });
-    }
-
-    /// Stops this computer's server while the window is on another one, as quitting would stop one the app started:
-    /// it saves running turns first. Its bots and routines wait until it is opened again; its data stays.
-    pub(crate) fn stop_here(&mut self) {
-        if self.open == Open::Here {
-            return;
-        }
-        self.settings.here_running = None;
-        let data = crate::local_data_dir();
-        self.spawn(async move {
-            if let Some(pid) = client::local::pid(&data) {
-                client::local::stop(pid);
-                let until = std::time::Instant::now() + STOP_WITHIN;
-                while client::local::alive(pid) && std::time::Instant::now() < until {
-                    tokio::time::sleep(Duration::from_millis(200)).await;
-                }
-                // Quitting the app must not later signal a pid that may by then be another program's.
-                let mut started = crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                if *started == Some(pid) {
-                    *started = None;
-                }
-            }
-            let running = client::local::running(&data).await.is_some();
-            let said = if running { t!("servers_here_not_stopped") } else { t!("servers_here_stopped") };
-            Some(Incoming::Panel(Loaded::HereRunning(running, Some(said.into()))))
-        });
     }
 }
 

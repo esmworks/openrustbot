@@ -147,10 +147,6 @@ pub async fn find_or_restart(data_dir: &Path, server_bin: &Path, extra: &[&str])
     join_or_start(data_dir, server_bin, extra).await.map(Found::Restarted)
 }
 
-/// A server started with [`protocol::ONLY_WITH_WORK_ARG`] that stopped because nothing on its data runs on its own.
-#[derive(Debug)]
-struct NothingToRun;
-
 /// The server would not open the folder's data: a newer version saved it.
 #[derive(Debug)]
 pub struct NewerData;
@@ -162,24 +158,6 @@ impl std::fmt::Display for NewerData {
 }
 
 impl std::error::Error for NewerData {}
-
-impl std::fmt::Display for NothingToRun {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the server has nothing to run on its own and stopped")
-    }
-}
-
-impl std::error::Error for NothingToRun {}
-
-/// Joins the server running on `data_dir`, or starts `server_bin` there only to keep work that runs on its own
-/// going (a routine, a follow-up, a chat app or openrustbot.com link); `None` when it had none and stopped again.
-pub async fn join_or_start_with_work(data_dir: &Path, server_bin: &Path) -> anyhow::Result<Option<Local>> {
-    match join_or_start(data_dir, server_bin, &[protocol::ONLY_WITH_WORK_ARG]).await {
-        Ok(local) => Ok(Some(local)),
-        Err(e) if e.is::<NothingToRun>() => Ok(None),
-        Err(e) => Err(e),
-    }
-}
 
 /// Joins the server running on `data_dir`, or starts `server_bin` on it (with `extra` arguments) and waits until
 /// it answers. The server runs in a process group of its own, writing to `<data>/server.log`, so it outlives
@@ -215,9 +193,6 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
             // Another app may have started one on the folder at the same moment; that one is joined.
             if let Some(local) = joined(data_dir).await {
                 return Ok(local);
-            }
-            if status.code() == Some(protocol::NOTHING_TO_RUN_EXIT) {
-                return Err(NothingToRun.into());
             }
             if status.code() == Some(protocol::NEWER_DATA_EXIT) {
                 return Err(NewerData.into());

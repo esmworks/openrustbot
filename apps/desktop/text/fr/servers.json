@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} retiré de la liste.",
   "servers_forgotten_unsaved": "{{name}} retiré de la liste, mais cela n’a pas pu être enregistré : {{error}}",
   "servers_here_failed": "Le serveur de cet ordinateur n’a pas pu être ouvert : {{error}}",
-  "servers_here_not_stopped": "Le serveur de cet ordinateur ne s’est pas arrêté ; réessayez dans un instant.",
-  "servers_here_stopped": "Le serveur de cet ordinateur s’est arrêté.",
   "servers_key_needed": "Cette adresse nécessite une clé d’accès. Sans clé, collez le lien d’appairage depuis la page Connexion du serveur.",
   "servers_no_answer.one": "{{name}} n’a pas répondu en {{count}} seconde.",
   "servers_no_answer.other": "{{name}} n’a pas répondu en {{count}} secondes.",

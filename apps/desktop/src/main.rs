@@ -2163,16 +2163,13 @@ fn setup(s: &mut Host, waker: Waker) {
         {
             rt.spawn(watch_local_server(data, notes.clone()));
         }
-        // On a saved server, this computer's server still runs when it has work of its own (a routine, a follow-up,
-        // a chat app or openrustbot.com link), so that work does not stop because another server was open when the app
-        // was last quit. One with nothing to run stops again at once rather than sit idle in memory; opening "Bu
-        // bilgisayar" starts it as usual.
+        // This computer's server is always on, also while the window shows a saved server: idle it holds little
+        // memory, and its bots, routines and links stay within reach of the phone.
         if matches!(s.open, servers::Open::Remote(_)) && !headless {
             rt.spawn(async {
                 let _one_at_a_time = RESTARTING.lock().await;
-                match client::local::join_or_start_with_work(&local_data_dir(), &client::local::server_bin()).await {
-                    Ok(Some(local)) => *STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = local.stop_on_quit,
-                    Ok(None) => {}
+                match client::local::join_or_start(&local_data_dir(), &client::local::server_bin(), &[]).await {
+                    Ok(local) => *STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = local.stop_on_quit,
                     Err(e) => tracing_note(&format!("this computer's server did not start: {e:#}")),
                 }
             });
@@ -2287,9 +2284,9 @@ async fn find_local_server(data: &std::path::Path, headless: bool, (inbox, waker
     Some(local.endpoint)
 }
 
-/// The pid of the server the desktop app started in local mode (now or before it was reopened); quitting stops it.
-/// It follows the server the feed finds, so a server started by hand in its place is not stopped, and a pid that
-/// ended is never signalled.
+/// The pid of the server the desktop app started in local mode (now or before it was reopened), which an update
+/// starts again on its new version; quitting leaves it running. It follows the server the feed finds, so a server
+/// started by hand in its place is not stopped, and a pid that ended is never signalled.
 static STARTED: Mutex<Option<u32>> = Mutex::new(None);
 
 pub(crate) fn local_data_dir() -> std::path::PathBuf {
@@ -2340,34 +2337,6 @@ fn local_server(data: &std::path::Path, notes: &mut Vec<String>) -> Endpoint {
 
 /// Stands for [`client::local::NewerData`] in [`local_server`]'s text errors.
 const NEWER_DATA: &str = "\u{0}newer data";
-
-/// Stops the server the desktop app started; one started by hand goes on. A headless check leaves it running: it only
-/// joins the server the person's own app may be using, and must not cut that app off when it quits.
-impl Host {
-    /// Whether to quit: when the server this app started stops with it while bots are at work, the person is asked
-    /// first, since their turns would stop half done.
-    fn may_quit(&self) -> bool {
-        let working = self.store.working();
-        let stops = STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some();
-        if working == 0 || !stops {
-            return true;
-        }
-        let asked = rune::MessageDialog::warning(plural!("main_quit_working_title", working))
-            .detail(t!("main_quit_working_body"))
-            .buttons([rune::MessageButton::destructive(t!("main_quit_working_quit")), rune::MessageButton::cancel(t!("main_quit_working_keep"))])
-            .try_show();
-        !asked.is_supported() || asked.clicked() == Some(0)
-    }
-}
-
-fn stop_started_server() {
-    if rune::is_headless() {
-        return;
-    }
-    if let Some(pid) = *STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
-        client::local::stop(pid);
-    }
-}
 
 fn tracing_note(msg: &str) {
     eprintln!("openrustbot-desktop: {msg}");
@@ -2907,12 +2876,7 @@ fn main() {
             rune::TrayEvent::Menu(id) if id == "open" => handle.open(),
             rune::TrayEvent::Menu(id) if id == "quit" => {
                 let quitting = handle.clone();
-                handle.update(move |s: &mut Host, _| {
-                    if s.may_quit() {
-                        stop_started_server();
-                        quitting.quit()
-                    }
-                });
+                handle.update(move |_: &mut Host, _| quitting.quit());
             }
             rune::TrayEvent::Menu(id) => {
                 let opener = handle.clone();
@@ -2938,7 +2902,6 @@ fn main() {
         }
     }
     app.run();
-    stop_started_server();
     // A new version that was downloaded and not restarted into goes in now, for the next start.
     if !headless {
         updates::install_on_quit();

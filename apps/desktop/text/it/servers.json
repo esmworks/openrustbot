@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} rimosso dall’elenco.",
   "servers_forgotten_unsaved": "{{name}} è stato rimosso dall’elenco ma non è stato possibile salvarlo: {{error}}",
   "servers_here_failed": "Impossibile aprire il server di questo computer: {{error}}",
-  "servers_here_not_stopped": "Il server di questo computer non si è fermato; riprova tra un momento.",
-  "servers_here_stopped": "Il server di questo computer si è fermato.",
   "servers_key_needed": "Questo indirizzo richiede una chiave di accesso. Senza chiave, incolla il link di abbinamento dalla pagina Connessione del server.",
   "servers_no_answer.one": "{{name}} non ha risposto entro {{count}} secondo.",
   "servers_no_answer.other": "{{name}} non ha risposto entro {{count}} secondi.",

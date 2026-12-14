@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} dihapus dari daftar.",
   "servers_forgotten_unsaved": "{{name}} dihapus dari daftar, tetapi hal ini tidak bisa disimpan: {{error}}",
   "servers_here_failed": "Server komputer ini tidak bisa dibuka: {{error}}",
-  "servers_here_not_stopped": "Server komputer ini tidak berhenti; coba lagi sebentar lagi.",
-  "servers_here_stopped": "Server komputer ini berhenti.",
   "servers_key_needed": "Alamat ini memerlukan kunci akses. Tanpa kunci, tempelkan tautan pemasangan dari halaman Koneksi server.",
   "servers_no_answer.other": "{{name}} tidak menjawab dalam {{count}} detik.",
   "servers_not_added": "{{name}} tidak ditambahkan: {{why}}.",

@@ -7,8 +7,6 @@
   "servers_forgotten": "Usunięto {{name}} z listy.",
   "servers_forgotten_unsaved": "Usunięto {{name}} z listy, ale nie udało się tego zapisać: {{error}}",
   "servers_here_failed": "Nie udało się otworzyć serwera tego komputera: {{error}}",
-  "servers_here_not_stopped": "Serwer tego komputera nie zatrzymał się; spróbuj za chwilę.",
-  "servers_here_stopped": "Serwer tego komputera został zatrzymany.",
   "servers_key_needed": "Ten adres wymaga klucza dostępu. Bez klucza wklej link parowania ze strony Połączenie serwera.",
   "servers_no_answer.few": "{{name}} nie odpowiedział w ciągu {{count}} sekund.",
   "servers_no_answer.many": "{{name}} nie odpowiedział w ciągu {{count}} sekund.",

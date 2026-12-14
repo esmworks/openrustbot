@@ -23,7 +23,5 @@
   "servers_this_computer": "This computer",
   "servers_why_error": "the server returned an error ({{detail}})",
   "servers_why_refused": "the server did not accept the key ({{detail}})",
-  "servers_why_unreachable": "the server could not be reached ({{detail}})",
-  "servers_here_stopped": "This computer's server stopped.",
-  "servers_here_not_stopped": "This computer's server did not stop; try again in a moment."
+  "servers_why_unreachable": "the server could not be reached ({{detail}})"
 }
