@@ -92,7 +92,10 @@ struct RoutineHealthPage: View {
         }
     }
 
-    func stepName(_ id: String?) -> String {
+    func stepName(_ id: String?) -> String { Self.stepName(id, in: steps) }
+
+    /// A step a finding is about, by its place and kind.
+    static func stepName(_ id: String?, in steps: [RoutineStep]) -> String {
         guard let id, let i = steps.firstIndex(where: { $0.id == id }) else { return id ?? "" }
         return RoutineStepsPage.label(of: steps[i], at: i)
     }
@@ -102,7 +105,7 @@ struct RoutineHealthPage: View {
             health = try await api.routineHealth(routine.id)
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 
@@ -132,7 +135,8 @@ struct RoutineHealthPage: View {
             return String(localized: "Most of its last \(n) runs had nothing to say; a check before them could save those turns.") + cost
         case "idle": return String(localized: "It has not run for 30 days.")
         case "signed-out": return String(localized: "Its bot's sign-in was refused, so its times are skipped; sign the bot's provider in again and run it by hand once.")
-        default: return f.code
+        // Today lists a trigger that cannot work among the findings, by the same codes the health page shows.
+        default: return problemWords(f.code)
         }
     }
 

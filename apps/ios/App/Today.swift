@@ -8,6 +8,8 @@ struct TodayView: View {
     let openChat: (String) -> Void
     let openRoutine: (String) -> Void
     @State private var today: Today?
+    /// The person's routines whose runs show something to mend, the most pressing first.
+    @State private var attention: [RoutineAttention] = []
     @State private var problem: String?
     @State private var loadedOnce = false
 
@@ -16,6 +18,7 @@ struct TodayView: View {
             if let today {
                 summary(today)
                 waitingSection(today)
+                attentionSection
                 botsSection(today)
                 runsSection(today)
                 weekSection(today)
@@ -43,8 +46,27 @@ struct TodayView: View {
         do {
             today = try await api.today(since: since)
             problem = nil
+            // A server that cannot say which routines need a look still shows the day.
+            attention = (try? await api.routinesHealth()) ?? attention
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
+        }
+    }
+
+    // MARK: Routines that need a look
+
+    @ViewBuilder
+    var attentionSection: some View {
+        let rows = attention.compactMap { a in store.routines.first { $0.id == a.routine }.map { (routine: $0, findings: a.findings) } }
+        if !rows.isEmpty {
+            PageSection(title: String(localized: "Routines that need a look")) {
+                ForEach(Array(rows.enumerated()), id: \.element.routine.id) { i, row in
+                    if i > 0 { RowDivider() }
+                    PageRow(label: row.routine.name,
+                            detail: row.findings.map { RoutineHealthPage.words($0, step: RoutineHealthPage.stepName($0.step, in: row.routine.steps ?? [])) }.joined(separator: "\n"),
+                            symbol: .circleAlert) { openRoutine(row.routine.id) }
+                }
+            }
         }
     }
 

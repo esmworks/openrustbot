@@ -85,7 +85,8 @@ struct RoutineStepsPage: View {
     static func summary(of step: RoutineStep, in steps: [RoutineStep], bots: [Bot]) -> String {
         let text: String? = switch step.kind {
         case .agent: step.prompt
-        case .notify: step.text ?? (step.withBefore == true ? String(localized: "What the step before gave") : nil)
+        // The server writes a field a step does not use as empty, not as missing.
+        case .notify: step.text.flatMap { $0.isEmpty ? nil : $0 } ?? (step.withBefore == true ? String(localized: "What the step before gave") : nil)
         case .fetch: step.url
         case .extract: step.fields
         case .wait: waitWords(step)

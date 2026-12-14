@@ -140,7 +140,8 @@ struct RoutineEditor: View {
                 }
             }
         }
-        .task { await loadRuns() }
+        // The runs are read again as the server's feed moves, so a run started here is seen to end.
+        .task(id: store.lastRev) { await loadRuns() }
     }
 
     // MARK: Parts
@@ -237,7 +238,8 @@ struct RoutineEditor: View {
             runs = try await api.routineRuns(routine.id)
             runsProblem = nil
         } catch {
-            runsProblem = error.localizedDescription
+            // A read the page dropped as it went away, or as a newer one began, is no failure.
+            if !Task.isCancelled { runsProblem = error.localizedDescription }
         }
     }
 

@@ -143,7 +143,8 @@ struct RoutineTrialsPage: View {
             trials = try await api.routineTrials(routine.id)
             if runs.isEmpty { runs = (try? await api.routineRuns(routine.id)) ?? [] }
         } catch {
-            problem = error.localizedDescription
+            // The reading again while a trial runs is dropped as soon as none runs; that is no failure.
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 

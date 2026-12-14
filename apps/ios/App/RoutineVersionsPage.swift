@@ -42,7 +42,7 @@ struct RoutineVersionsPage: View {
             }
         }
         .task {
-            do { versions = try await api.routineVersions(routine.id) } catch { problem = error.localizedDescription }
+            do { versions = try await api.routineVersions(routine.id) } catch { if !Task.isCancelled { problem = error.localizedDescription } }
         }
     }
 
