@@ -969,6 +969,9 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
         }
     }
     // Right under what the page is about, where it is seen before the steps.
+    if let Some(templates) = crate::routine_templates::picker(s, p) {
+        sections.insert(1.min(sections.len()), templates);
+    }
     if let Some(more) = crate::routine_trial_options::panel(s, p) {
         sections.insert(1.min(sections.len()), more);
     }

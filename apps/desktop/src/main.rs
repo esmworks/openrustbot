@@ -142,6 +142,7 @@ mod routine_hook_apps;
 mod routine_settings;
 mod routine_step_more;
 mod routine_steps;
+mod routine_templates;
 mod routine_trial;
 mod routine_trial_options;
 mod routine_weeks;
