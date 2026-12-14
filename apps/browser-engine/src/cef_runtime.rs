@@ -280,8 +280,8 @@ wrap_app! {
             // The server that runs the bots drives their tabs over a DevTools port on this computer only; port 0
             // lets Chromium pick a free one and write it to `DevToolsActivePort` in the profile, as the server's
             // headless browser does.
-            if std::env::var_os("OPENRUSTBOT_ENGINE_DEVTOOLS").is_some_and(|v| v == "1") {
-                cmd.append_switch_with_value(Some(&"remote-debugging-port".into()), Some(&"0".into()));
+            if let Some(port) = std::env::var("OPENRUSTBOT_ENGINE_DEVTOOLS").ok().filter(|p| p.parse::<u16>().is_ok()) {
+                cmd.append_switch_with_value(Some(&"remote-debugging-port".into()), Some(&port.as_str().into()));
                 cmd.append_switch_with_value(Some(&"remote-debugging-address".into()), Some(&"127.0.0.1".into()));
             }
             // Route script-initiated pop-ups through `TabLifeSpanHandler::on_before_popup` (which
