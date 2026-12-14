@@ -679,5 +679,8 @@
   "routine_trial_step": "Bu adım rutinin bot adımlarından biri değil.",
   "routine_trial_replay": "Bu çalışma bu rutine ait değil.",
   "routine_queue_full": "Rutin meşgul ve onu bekleyen {max} çağrı zaten var; bunu daha sonra yeniden gönderin.",
-  "routine_finding_apply": "Bu bulgu kendi başına düzeltilemez; rutini değiştirin."
+  "routine_finding_apply": "Bu bulgu kendi başına düzeltilemez; rutini değiştirin.",
+  "routines_per_bot": "Bir botun en çok {max} rutini olabilir; önce artık gerekmeyen birini silin.",
+  "routine_ended": "Rutinin son günü geçti; rutini açmak için son günü ileri alın.",
+  "push_routine_signed_out_body": "“{name}” rutini bekliyor: botunun oturumu reddedildi. Çalışması için yeniden oturum açın."
 }

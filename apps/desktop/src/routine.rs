@@ -1639,7 +1639,10 @@ fn runs(s: &Host, p: &Pal) -> El {
         // The latest run, failed at a step after its own prompt, can go on from there.
         let retried = i == 0 && failed && r.steps.iter().any(|st| st.position > 0 && st.status == protocol::StepStatus::Failed);
         let mut words = col().key("run-words").grow(1.0).min_w(0.0).gap(2.0).child(
-            text(format!("{} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r)))
+            text(match r.repeats {
+                Some(n) => format!("{} · {} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r), plural!("routine_status_skipped_times", n)),
+                None => format!("{} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r)),
+            })
                 .font(TextStyle::new(14.0, 500.0))
                 .color(if failed { shell::hex("#ef4444") } else { p.text }),
         );

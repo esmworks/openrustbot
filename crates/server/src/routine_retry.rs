@@ -29,6 +29,17 @@ pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
     ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), trouble);
 }
 
+/// Whether the run failed on something that passes by itself, or that the person mends outside the routine: a usage
+/// limit, a refused sign-in, the provider busy or out of reach. Such a failure does not count toward switching the
+/// routine off; its instructions are not what is wrong.
+pub(crate) fn passing_failure(run: &str) -> bool {
+    ENGINE_FAILED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(run)
+        .is_some_and(|t| matches!(t.kind, Kind::Limit | Kind::Auth | Kind::Overloaded | Kind::Network))
+}
+
 /// After a run ended failed: sets when it is tried again, or notes a refused sign-in, when its engine failed.
 pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str) {
     let Some(trouble) = ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run) else { return };
@@ -101,8 +112,14 @@ pub async fn due(app: &App, now: i64) -> Option<i64> {
 
 /// Why the routine's time is skipped: its bot's sign-in was refused a short while ago.
 pub async fn signin_skip(app: &App, routine: &str, now: i64) -> Option<String> {
+    signed_out_since(app, routine, now).await?;
+    Some("Its bot's sign-in was refused at a run a short while ago; it tries again in a few hours, or at once after a run by hand goes well.".to_owned())
+}
+
+/// When the routine's bot's sign-in was refused, while its runs still wait for it.
+pub async fn signed_out_since(app: &App, routine: &str, now: i64) -> Option<i64> {
     let at = crate::routine_triggers::noted(app, routine, SIGNIN_KEY).await?;
-    (now - at < SIGNIN_REST).then(|| "Its bot's sign-in was refused at a run a short while ago; it tries again in a few hours, or at once after a run by hand goes well.".to_owned())
+    (now - at < SIGNIN_REST).then_some(at)
 }
 
 /// A run that went well shows the sign-in works again.
@@ -124,6 +141,7 @@ async fn signin_lost(app: &App, owner: &str, routine: &str, bot: &str, now: i64)
         let chat = crate::run_place::chat_for_run(app, owner, &r).await?;
         let text = Text::with(Key::RoutineSigninLost, [("routine", r.name.clone())]).render(app.locale_of(owner));
         app.hub.add_bot_message(&chat, &b, &text).await?;
+        crate::push::routine_signed_out(app, &chat, &r.name).await;
         anyhow::Ok(())
     };
     if let Err(e) = said.await {

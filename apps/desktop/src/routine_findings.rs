@@ -24,6 +24,7 @@ pub fn finding_words(f: &HealthFinding, step: Option<String>) -> String {
         "wait-times-out" => plural!("routine_finding_wait_times_out", f.count, step = step),
         "mostly-quiet" => plural!("routine_finding_mostly_quiet", f.count),
         "idle" => t!("routine_finding_idle").into(),
+        "signed-out" => t!("routine_finding_signed_out").into(),
         other => other.to_owned(),
     }
 }
@@ -191,7 +192,7 @@ impl Host {
     /// How much a routine needs a look: 2 when it fails or switched itself off, 1 for another finding, 0 for none.
     pub(crate) fn routine_trouble(&self, routine: &str) -> u8 {
         let Some(a) = self.settings.routines_health.as_ref().and_then(|l| l.routines.iter().find(|a| a.routine == routine)) else { return 0 };
-        if a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails")) {
+        if a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails" | "signed-out")) {
             2
         } else {
             u8::from(!a.findings.is_empty())
@@ -203,7 +204,7 @@ impl Host {
         let Some(list) = self.settings.routines_health.as_ref() else { return false };
         list.routines.iter().any(|a| {
             !self.settings.routines_looked.contains(&a.routine)
-                && a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails"))
+                && a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails" | "signed-out"))
                 && self.store.routines().iter().any(|r| r.id == a.routine && r.bot == bot)
         })
     }

@@ -45,6 +45,8 @@ use std::time::Duration;
 /// How late a run may start after its time, when the server was off or busy.
 pub const LATE_GRACE: i64 = 15 * 60_000;
 const NAME_MAX: usize = 100;
+/// Routines one bot may have: more is a list no one reads, and each wakes the scheduler.
+pub const PER_BOT_MAX: i64 = 50;
 pub(crate) const PROMPT_MAX: usize = 20_000;
 /// Runs kept in a routine's history.
 const RUNS_KEPT: i64 = 200;
@@ -141,6 +143,26 @@ pub(crate) fn checked_name(name: &str) -> Result<String, Error> {
         return Err(Error::Refused(Text::with(Key::RoutineNameLength, [("max", NAME_MAX.to_string())])));
     }
     Ok(name.into())
+}
+
+/// Ends the runs of a routine that wait for an approval or an event, as it was switched off or its last day passed: a
+/// card answered later would start a step of a routine that no longer runs.
+pub(crate) async fn end_held(app: &App, routine: &str, why: &str) {
+    let held: Vec<String> = match sqlx::query_scalar("SELECT id FROM routine_runs WHERE routine = ? AND status = 'waiting'").bind(routine).fetch_all(&app.hub.read).await {
+        Ok(held) => held,
+        Err(e) => {
+            tracing::error!(routine, "cannot read the runs a routine holds: {e:#}");
+            return;
+        }
+    };
+    for run in held {
+        if let Err(e) = stop_waiting(app, &run, why).await {
+            tracing::error!(routine, run, "cannot end a held run: {e:#}");
+        }
+    }
+    if let Err(e) = sqlx::query("DELETE FROM routine_queue WHERE routine = ?").bind(routine).execute(&mut *app.hub.writer().await).await {
+        tracing::error!(routine, "cannot drop the calls queued for a routine: {e:#}");
+    }
 }
 
 pub(crate) fn checked_prompt(prompt: &str) -> Result<String, Error> {
@@ -620,6 +642,14 @@ pub(crate) fn next_within(s: &Schedule, tz: &jiff::tz::TimeZone, after: i64, las
     }
 }
 
+/// Whether the routine's last day is what keeps it from running again: its schedule would go on without it.
+fn ended(routine: &Routine) -> bool {
+    let Some(end) = routine.settings.ends_on.as_deref() else { return false };
+    let Ok(tz) = schedule::time_zone(&routine.timezone) else { return false };
+    let now = now_ms();
+    next_within(&routine.schedule, &tz, now, routine.last_run_at, Some(end)).is_none() && schedule::next_run(&routine.schedule, &tz, now, routine.last_run_at).is_some()
+}
+
 /// How many more times of `routine` came after `slot` and before `now`, counted up to a thousand.
 fn missed_since(routine: &Routine, slot: i64, now: i64) -> u32 {
     let Ok(tz) = schedule::time_zone(&routine.timezone) else { return 0 };
@@ -640,7 +670,7 @@ fn missed_since(routine: &Routine, slot: i64, now: i64) -> u32 {
 /// What a run is told of the times skipped since the routine last ran: how many, and the last one's reason.
 async fn skipped_since_last(app: &App, routine: &str, this_run: &str) -> anyhow::Result<Option<String>> {
     let row: Option<(i64, Option<String>)> = sqlx::query_as(
-        "SELECT COUNT(*), (SELECT reason FROM routine_runs WHERE routine = ?1 AND status = 'skipped' ORDER BY slot DESC LIMIT 1)
+        "SELECT COALESCE(SUM(repeats), 0), (SELECT reason FROM routine_runs WHERE routine = ?1 AND status = 'skipped' ORDER BY slot DESC LIMIT 1)
          FROM routine_runs WHERE routine = ?1 AND status = 'skipped'
          AND slot > COALESCE((SELECT MAX(slot) FROM routine_runs WHERE routine = ?1 AND status != 'skipped' AND id != ?2), 0)",
     )
@@ -763,6 +793,10 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
         return Err(Error::Refused(Key::RoutineOwnerOnly.into()));
     }
     let name = checked_name(&new.name)?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routines WHERE bot = ?").bind(&bot.id).fetch_one(&app.hub.read).await.map_err(anyhow::Error::from)?;
+    if count >= PER_BOT_MAX {
+        return Err(Error::Refused(Text::with(Key::RoutinesPerBot, [("max", PER_BOT_MAX.to_string())])));
+    }
     let prompt = checked_prompt(&new.prompt)?;
     let steps = checked_steps(app, owner, &bot.id, new.steps.as_deref().unwrap_or_default()).await?;
     let settings = checked_settings(&new.settings.clone().unwrap_or_default())?;
@@ -841,6 +875,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     if let Some(name) = &change.name {
         routine.name = checked_name(name)?;
     }
+    let was_on = routine.enabled;
     if let Some(prompt) = &change.prompt {
         routine.prompt = checked_prompt(prompt)?;
     }
@@ -898,6 +933,10 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     } else if replan || routine.next_run_at.is_none() {
         routine.next_run_at = plan(&routine.schedule, &routine.timezone, routine.last_run_at, routine.settings.ends_on.as_deref())?;
     }
+    // Switched on with its last day gone, it would never run: said, rather than kept on silently.
+    if routine.enabled && !was_on && routine.next_run_at.is_none() && ended(&routine) {
+        return Err(Error::Refused(Key::RoutineEnded.into()));
+    }
     let mut conn = app.hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     sqlx::query(
@@ -929,6 +968,10 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     app.hub.publish(event);
     app.routines_changed.notify_one();
     crate::routine_triggers::saved(app, &routine, was_watching_mail).await;
+    if was_on && !routine.enabled {
+        // Boxed: ending a held run can switch a failing routine off, which comes back here.
+        Box::pin(end_held(app, &routine.id, "The routine was switched off.")).await;
+    }
     // Its chat's agent is started again once no turn runs: on the new model, or held to looking only (or let go).
     if (routine.settings.model != old_model || routine.settings.report_only != old_look)
         && let Ok(Some(chat)) = app.hub.chat(&routine.chat).await
@@ -1000,7 +1043,7 @@ pub(crate) async fn run_exists(app: &App, run: &str) -> bool {
 pub async fn runs(app: &App, routine: &str, limit: i64) -> anyhow::Result<Vec<RoutineRun>> {
     let rows = sqlx::query(
         "SELECT id, routine, slot, started_at, ended_at, status, reason, message, outcome, resume_at,
-                COALESCE(chat, (SELECT o.chat FROM routines o WHERE o.id = routine)) AS chat
+                COALESCE(chat, (SELECT o.chat FROM routines o WHERE o.id = routine)) AS chat, repeats
          FROM routine_runs WHERE routine = ? ORDER BY started_at DESC, rowid DESC LIMIT ?",
     )
     .bind(routine)
@@ -1067,6 +1110,7 @@ pub(crate) fn run_of(r: &sqlx::sqlite::SqliteRow) -> RoutineRun {
         steps: Vec::new(),
         resume_at: r.try_get::<Option<i64>, _>(9).ok().flatten(),
         chat: r.try_get::<Option<String>, _>("chat").ok().flatten(),
+        repeats: r.try_get::<i64, _>("repeats").ok().filter(|n| *n > 1).map(|n| n as u32),
     }
 }
 
@@ -1107,7 +1151,7 @@ fn step_status_of(s: &str) -> StepStatus {
 /// How the routine's runs of the last 30 days went.
 pub async fn health(app: &App, routine: &str) -> anyhow::Result<RoutineHealth> {
     let since = now_ms() - HEALTH_DAYS * 86_400_000;
-    let rows = sqlx::query("SELECT status, outcome, started_at, ended_at FROM routine_runs WHERE routine = ? AND started_at >= ?")
+    let rows = sqlx::query("SELECT status, outcome, started_at, ended_at, repeats FROM routine_runs WHERE routine = ? AND started_at >= ?")
         .bind(routine)
         .bind(since)
         .fetch_all(&app.hub.read)
@@ -1117,7 +1161,7 @@ pub async fn health(app: &App, routine: &str) -> anyhow::Result<RoutineHealth> {
     for r in &rows {
         let status: String = r.get(0);
         if status == "skipped" {
-            h.skipped += 1;
+            h.skipped += r.try_get::<i64, _>(4).unwrap_or(1).max(1) as u32;
             continue;
         }
         h.total += 1;
@@ -1365,6 +1409,7 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
         steps: Vec::new(),
         resume_at: None,
         chat: Some(chat.id.clone()),
+        repeats: None,
     };
     // One statement on the writer, so a run started by hand and one at its time cannot both start.
     let mut conn = app.hub.writer().await;
@@ -2213,6 +2258,7 @@ async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<Ru
         tokio::spawn(async move { send_result(&app, &run).await });
     }
     if outcome == Some("failed")
+        && !crate::routine_retry::passing_failure(run)
         && let Err(e) = stop_if_failing(app, run).await
     {
         tracing::warn!(run, "cannot tell whether the routine keeps failing: {e:#}");
@@ -2534,6 +2580,19 @@ async fn record_look(app: &App, routine: &str, first: i64, reason: &str) -> anyh
 
 async fn record_skip(app: &App, routine: &str, slot: i64, reason: &str) -> anyhow::Result<()> {
     let now = now_ms();
+    // The same reason as the routine's latest line, a skip too: that line counts this time as well.
+    let folded = sqlx::query(
+        "UPDATE routine_runs SET repeats = repeats + 1, ended_at = ? WHERE id =
+         (SELECT id FROM routine_runs WHERE routine = ? ORDER BY started_at DESC, rowid DESC LIMIT 1) AND status = 'skipped' AND reason = ?",
+    )
+    .bind(now)
+    .bind(routine)
+    .bind(reason)
+    .execute(&mut *app.hub.writer().await)
+    .await?;
+    if folded.rows_affected() > 0 {
+        return Ok(());
+    }
     sqlx::query(
         "INSERT INTO routine_runs (id, routine, slot, started_at, ended_at, status, reason) VALUES (?, ?, ?, ?, ?, 'skipped', ?)
          ON CONFLICT (routine, slot) DO NOTHING",
@@ -2686,6 +2745,8 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         if ran {
             routine.last_run_at = Some(slot);
         }
+        // Past its last day it switches itself off, so the list shows it off rather than on with no next time.
+        let over = routine.next_run_at.is_none() && ended(&routine);
         let mut conn = app.hub.writer().await;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         // The next time is the schedule's as it was read; an edit made meanwhile set its own, which stays.
@@ -2701,6 +2762,9 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         if kept == 0 && ran {
             sqlx::query("UPDATE routines SET last_run_at = ? WHERE id = ?").bind(slot).bind(&routine.id).execute(&mut *tx).await?;
         }
+        if over && kept > 0 {
+            sqlx::query("UPDATE routines SET enabled = 0 WHERE id = ?").bind(&routine.id).execute(&mut *tx).await?;
+        }
         sqlx::query(
             "DELETE FROM routine_runs WHERE routine = ? AND status NOT IN ('running', 'waiting') AND id NOT IN
              (SELECT id FROM routine_runs WHERE routine = ? ORDER BY started_at DESC LIMIT ?)",
@@ -2712,6 +2776,9 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         .await?;
         tx.commit().await?;
         drop(conn);
+        if over && kept > 0 && !ran {
+            end_held(app, &routine.id, "The routine's last day passed.").await;
+        }
         // The routine as it is now, which an edit or a delete made meanwhile may have changed; a deleted one is not
         // shown again.
         announce(app, &routine.id).await;

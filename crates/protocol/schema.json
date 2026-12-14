@@ -6544,6 +6544,15 @@
           ],
           "description": "The chat it writes in: the bot's main chat or the routine's own.",
           "default": null
+        },
+        "repeats": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "For a skipped one: how many of its times in a row were skipped for the same reason, this line standing for\nthem all; none for one."
         }
       },
       "required": [

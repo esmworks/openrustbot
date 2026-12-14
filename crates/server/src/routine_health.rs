@@ -37,6 +37,11 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
         out.push(HealthFinding { code: "failing".into(), count: in_a_row, ..Default::default() });
     }
 
+    // Its bot's sign-in was refused: its times wait until it works again, which only the person can mend.
+    if routine.enabled && crate::routine_retry::signed_out_since(app, &routine.id, crate::now_ms()).await.is_some() {
+        out.push(HealthFinding { code: "signed-out".into(), count: 1, ..Default::default() });
+    }
+
     // A step that fails with no route for its failure ends the run each time.
     let failed_steps: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT s.position, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run

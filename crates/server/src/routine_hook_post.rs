@@ -29,6 +29,7 @@ pub async fn post(app: &App, routine: &Routine, given: &str) -> Result<RoutineRu
         steps: vec![],
         resume_at: None,
         chat: Some(chat.clone()),
+        repeats: None,
     };
     {
         let mut conn = app.hub.writer().await;

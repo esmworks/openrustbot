@@ -4297,8 +4297,11 @@ public struct RoutineRun: Codable, Sendable, Equatable {
     public var resumeAt: Int64?
     /// The chat it writes in: the bot's main chat or the routine's own.
     public var chat: String?
+    /// For a skipped one: how many of its times in a row were skipped for the same reason, this line standing for
+    /// them all; none for one.
+    public var repeats: UInt32?
 
-    public init(id: String, routine: String, slot: Int64? = nil, startedAt: Int64, endedAt: Int64? = nil, status: RunStatus, reason: String? = nil, message: String? = nil, outcome: RunOutcome? = nil, steps: [StepRun]? = nil, resumeAt: Int64? = nil, chat: String? = nil) {
+    public init(id: String, routine: String, slot: Int64? = nil, startedAt: Int64, endedAt: Int64? = nil, status: RunStatus, reason: String? = nil, message: String? = nil, outcome: RunOutcome? = nil, steps: [StepRun]? = nil, resumeAt: Int64? = nil, chat: String? = nil, repeats: UInt32? = nil) {
         self.id = id
         self.routine = routine
         self.slot = slot
@@ -4311,6 +4314,7 @@ public struct RoutineRun: Codable, Sendable, Equatable {
         self.steps = steps
         self.resumeAt = resumeAt
         self.chat = chat
+        self.repeats = repeats
     }
 }
 

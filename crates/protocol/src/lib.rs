@@ -3138,6 +3138,10 @@ pub struct RoutineRun {
     /// The chat it writes in: the bot's main chat or the routine's own.
     #[serde(default)]
     pub chat: Option<String>,
+    /// For a skipped one: how many of its times in a row were skipped for the same reason, this line standing for
+    /// them all; none for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]

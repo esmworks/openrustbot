@@ -2094,6 +2094,10 @@ async fn routine_hook(
     {
         return Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::HookSignature.into()));
     }
+    // GitHub's first call to a new address only checks it is there; it starts nothing.
+    if headers.get("x-github-event").is_some_and(|e| e == "ping") {
+        return Ok((StatusCode::OK, Json(serde_json::json!({ "pong": true }))).into_response());
+    }
     let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
     // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
     let event = crate::hook_signature::event_header(&headers);
