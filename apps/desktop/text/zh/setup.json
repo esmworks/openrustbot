@@ -11,7 +11,6 @@
   "setup_bots_adding": "正在添加…",
   "setup_bots_title": "从一个现成的机器人开始",
   "setup_bots_words": "常见工作的机器人自带技能和例行任务。想加多少都可以；它们也都在“发现”里。",
-  "setup_eyebrow": "设置 {{server}}",
   "setup_finish": "完成",
   "setup_loading": "正在读取…",
   "setup_model_no_ai": "先连接一个 AI 才能看到它的模型。",

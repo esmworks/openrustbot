@@ -509,7 +509,6 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
                 .max_w(WIDTH)
                 .px(24.0)
                 .gap(14.0)
-                .child(text(t!("setup_eyebrow", server = server)).font(TextStyle::new(13.0, 500.0)).color(p.muted))
                 .child(progress(p, now)),
         );
     let bottom = col()

@@ -37,6 +37,8 @@ const GAP: f64 = 0.11;
 const GIVE_UP_MS: i64 = 15_000;
 /// The app's own colour, that of its icon: its round green bot stands in for the name's "o".
 const MASCOT_COLOR: &str = "#56b47f";
+/// How many letter heights wide the name is drawn, its bot included, so it is made smaller where it would not fit.
+const SIGN_EMS: f32 = 6.6;
 
 impl Host {
     /// The window may have what it opened for: the server it stays on has said who the person is and its first
@@ -76,6 +78,11 @@ fn size_for(count: usize, width: f32) -> f32 {
     let n = count.max(1) as f32;
     let fit = ((width - PADDING) / (n + (n - 1.0) / 4.0)).floor();
     fit.clamp(MIN_SIZE, MAX_SIZE)
+}
+
+/// The name's letter height: a little over a figure's, and no wider than the window.
+fn sign_size(figure: f32, width: f32) -> f32 {
+    (figure * 1.1).min((width - PADDING) / SIGN_EMS).round()
 }
 
 /// As many as fit across `width` while each stays large enough to read, at most `COUNT`.
@@ -172,7 +179,7 @@ fn wordmark(p: &Pal, size: f32) -> El {
         .center_y()
         .gap(size * 0.02)
         .looping(LoopSpec::sequence(Sequence::new(sign_up()).delay(0.25)))
-        .child(letters("arriving-sign-head", "Leaf B"))
+        .child(letters("arriving-sign-head", "OpenRustB"))
         .child(el().key("arriving-sign-o").w(face).h(face).child(shell::lively(&bot, face, Some(Doing::Idle), "arriving")))
         .child(letters("arriving-sign-tail", "t"))
 }
@@ -222,7 +229,7 @@ pub(crate) fn view(p: &Pal, width: f32) -> El {
         .window_drag()
         .center()
         .gap((size * 0.7).round())
-        .child(wordmark(p, (size * 1.1).round()))
+        .child(wordmark(p, sign_size(size, width)))
         .child(line)
 }
 
@@ -240,6 +247,14 @@ mod tests {
             assert!((MIN_SIZE..=MAX_SIZE).contains(&size), "{width}");
         }
         assert_eq!(count_for(2400.0), COUNT);
+    }
+
+    #[test]
+    fn the_name_stays_inside_a_narrow_window_and_a_little_over_a_figure_in_a_wide_one() {
+        for width in [360.0_f32, 600.0, 900.0] {
+            assert!(sign_size(size_for(count_for(width), width), width) * SIGN_EMS <= width - PADDING + 1.0, "{width}");
+        }
+        assert_eq!(sign_size(MAX_SIZE, 2400.0), (MAX_SIZE * 1.1).round());
     }
 
     #[test]
