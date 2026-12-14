@@ -159,6 +159,9 @@ const TABS_H: f32 = 52.0;
 const TOOLBAR_H: f32 = 44.0;
 const FOOT_H: f32 = 64.0;
 
+/// The widest the box to write to the bot and the bot's reply over it float over the page.
+const FLOAT_W: f32 = 720.0;
+
 /// The bot's own browser filling the window, laid out as a browser is: its tabs along the top beside the window's
 /// buttons, the address bar, the page as large as the window allows, and at its foot what the bot does, the button
 /// that changes hands and the box to write to the bot.
@@ -178,11 +181,7 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         Some(page) => el().key("page").w_full().grow(1.0).min_h(0.0).child(page),
         None => el().key("page").w_full().grow(1.0).min_h(0.0).center().child(crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0))),
     };
-    let foot = match (shared, mine && !side) {
-        (false, _) => Some(foot(s, p, w, bot, side)),
-        (true, true) => Some(row().key("foot").w_full().h(FOOT_H).px(16.0).center().child(note(p, w, Some(560.0)))),
-        (true, false) => None,
-    };
+    let foot = (!shared).then(|| foot(s, p, w, bot, side));
     let stage = col()
         .key("stage")
         .grow(1.0)
@@ -192,7 +191,23 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         .children(w.watching.then(|| toolbar(p, w, live, mine.then_some(side), shared.then(|| status(p, w, working)))))
         .child(page)
         .children(foot);
-    let reply = (mine && !side).then(|| reply_card(s, p, w)).flatten();
+    let float_w = (window.0 - 48.0).clamp(280.0, FLOAT_W);
+    let mut reply = (mine && !side).then(|| reply_card(s, p, w, float_w)).flatten();
+    let floating = (shared && mine && !side).then(|| {
+        col()
+            .key("float-layer")
+            .pin(Some(0.0), None, Some(0.0), Some(16.0))
+            .items_center()
+            .gap(10.0)
+            .children(reply.take())
+            .child(
+                el().key("browser-note-float")
+                    .radius(22.0)
+                    .fill(crate::shell::hex("#1c1c1e"))
+                    .shadow(0.0, 18.0, rune::Color::BLACK.alpha(0.35))
+                    .child(note(p, w, Some(float_w))),
+            )
+    });
     let below = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 };
     let drawer = side.then(|| panel(s, p, bot)).flatten().map(|panel| {
         panel
@@ -204,6 +219,7 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         .h_full()
         .child(stage)
         .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)))
+        .children(floating)
         .children(drawer)
 }
 
@@ -365,7 +381,7 @@ const REPLY_SHOWN: usize = 600;
 
 /// The bot's newest reply in its chat, written since the browser was opened, over the page: the person who writes to
 /// the bot from here sees its answer without leaving the page.
-fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
+fn reply_card(s: &Host, p: &Pal, w: &Watched, width: f32) -> Option<El> {
     let chat = s.chat.as_deref()?;
     if s.store.live(chat).is_some() {
         return None;
@@ -405,7 +421,7 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
     Some(
         col()
             .key("browser-reply")
-            .w(720.0)
+            .w(width)
             .min_w(0.0)
             .shrink()
             .px(16.0)

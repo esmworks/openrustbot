@@ -231,6 +231,9 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             with_page(app, bot, async |s| {
                 let Some((x, y)) = locate(s, n).await? else { bail!("Element {n} has no size to point at.") };
                 s.quiet().await?;
+                if let Some(glide) = s.point(x, y, false) {
+                    tokio::time::sleep(glide).await;
+                }
                 s.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y })).await?;
                 let loaded = s.settle(REACT).await?;
                 page(s, loaded).await
