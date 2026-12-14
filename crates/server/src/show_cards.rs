@@ -186,7 +186,7 @@ fn donut(labels: &[String], series: &mut [ChartSeries], args: &Value) -> anyhow:
     if !s.values.iter().flatten().any(|v| *v > 0.0) {
         bail!("A donut needs a value above zero.");
     }
-    let named: Vec<Option<&'static str>> = (0..labels.len()).map(|i| args["slice_colors"][i].as_str().and_then(color_of)).collect();
+    let named: Vec<Option<&'static str>> = (0..labels.len()).map(|i| args.get("slice_colors").and_then(|c| c.get(i)).and_then(Value::as_str).and_then(color_of)).collect();
     s.colors = colors(&named);
     Ok(())
 }
@@ -254,7 +254,7 @@ pub fn tool() -> crate::mcp::Tool {
         },
         "required": ["kind"]
     });
-    if let Some(props) = input_schema["properties"].as_object_mut() {
+    if let Some(props) = input_schema.get_mut("properties").and_then(Value::as_object_mut) {
         props.extend(crate::show_items::schema_properties());
     }
     crate::mcp::Tool {
