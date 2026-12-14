@@ -1,7 +1,21 @@
 {
-  "this_mac_switch": "Use this Mac's screen",
-  "this_mac_switch_hint": "The bot may look at your screen and use the mouse and keyboard here, in the apps you have open. A bot set to ask before acting asks first. While it uses the screen, the menu bar says so and can stop it.",
   "this_mac_stopped": "{{bot}} no longer uses this Mac's screen.",
   "this_mac_tray_stop": "{{bot}} uses the screen · Stop",
-  "island_on_screen": "Using your screen"
+  "island_on_screen": "Using your screen",
+  "this_mac_section": "This Mac",
+  "this_mac_words": "screen computer use mouse keyboard screen recording accessibility control",
+  "this_mac_title": "This Mac's screen",
+  "this_mac_ask": "Let bots ask to use this Mac's screen",
+  "this_mac_ask_hint": "When a bot needs an app or a file that is only on this Mac, it asks in its chat: this once, always, or not. It then sees the screen and clicks and types here.",
+  "this_mac_elsewhere": "Only bots on this Mac's own server can; this window is on another server now.",
+  "this_mac_permissions": "macOS permissions",
+  "this_mac_permissions_hint": "macOS asks for these the first time a bot looks or clicks. After allowing one, quit and open the app again.",
+  "this_mac_capture": "Screen Recording",
+  "this_mac_control": "Accessibility",
+  "this_mac_permission_given": "Allowed",
+  "this_mac_permission_missing": "Not allowed yet",
+  "this_mac_permission_open": "Open System Settings",
+  "this_mac_always": "Bots that don't ask",
+  "this_mac_always_none": "None yet. A bot you answer “Always for this bot” on its card is listed here.",
+  "this_mac_forget": "Ask again"
 }

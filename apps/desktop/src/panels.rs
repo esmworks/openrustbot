@@ -170,6 +170,7 @@ pub enum Tab {
     Connection,
     Import,
     About,
+    ThisMac,
 }
 
 /// The settings screen.

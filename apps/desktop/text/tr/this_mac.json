@@ -1,7 +1,21 @@
 {
-  "this_mac_switch": "Bu Mac'in ekranını kullansın",
-  "this_mac_switch_hint": "Bot ekranınıza bakabilir, burada açık uygulamalarda fareyi ve klavyeyi kullanabilir. Önce sorması ayarlı bir bot önce sorar. Ekranı kullanırken menü çubuğu bunu gösterir ve oradan durdurabilirsiniz.",
   "this_mac_stopped": "{{bot}} artık bu Mac'in ekranını kullanmıyor.",
   "this_mac_tray_stop": "{{bot}} ekranı kullanıyor · Durdur",
-  "island_on_screen": "Ekranınızı kullanıyor"
+  "island_on_screen": "Ekranınızı kullanıyor",
+  "this_mac_section": "Bu Mac",
+  "this_mac_words": "ekran bilgisayar kullanımı fare klavye ekran kaydı erişilebilirlik kontrol",
+  "this_mac_title": "Bu Mac'in ekranı",
+  "this_mac_ask": "Botlar bu Mac'in ekranını kullanmak için sorabilsin",
+  "this_mac_ask_hint": "Bir bot yalnızca bu Mac'te olan bir uygulamaya ya da dosyaya ihtiyaç duyunca sohbetinde sorar: bu sefer, her zaman ya da izin verme. Sonra ekranı görür, burada tıklar ve yazar.",
+  "this_mac_elsewhere": "Bunu yalnızca bu Mac'in kendi sunucusundaki botlar yapabilir; bu pencere şu an başka bir sunucuda.",
+  "this_mac_permissions": "macOS izinleri",
+  "this_mac_permissions_hint": "macOS bunları bir bot ilk kez baktığında ya da tıkladığında sorar. Birine izin verdikten sonra uygulamadan çıkıp yeniden açın.",
+  "this_mac_capture": "Ekran Kaydı",
+  "this_mac_control": "Erişilebilirlik",
+  "this_mac_permission_given": "İzin verildi",
+  "this_mac_permission_missing": "Henüz izin yok",
+  "this_mac_permission_open": "Sistem Ayarları'nı aç",
+  "this_mac_always": "Sormadan kullanan botlar",
+  "this_mac_always_none": "Henüz yok. Kartında “Bu bota hep izin ver” dediğiniz bot burada listelenir.",
+  "this_mac_forget": "Yine sorsun"
 }

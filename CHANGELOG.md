@@ -10,8 +10,10 @@ start.
 
 ### Added
 
-- A bot can use this Mac's screen: a switch on its page lets it look at the screen and use the mouse and keyboard in
-  the apps open here, as well as its own computer. Only the person's own bots get it, only on the desktop app's own
+- A bot can use this Mac's screen: when it needs an app or a file that is only here, it asks on a card in its chat
+  (this once, always, or not), then looks at the screen and uses the mouse and keyboard in the apps open here, as well
+  as its own computer. Settings › This Mac turns asking off, shows the macOS permissions and the bots that no longer
+  ask. Only the person's own bots get it, only on the desktop app's own
   server, and only in a turn the person's own message started, never a routine's, another bot's or a page's. A bot
   that asks before its steps asks first. While a bot uses the screen, the strip at the top says so and the menu bar
   can stop it, also part way through a step. Its own computer stays asleep until a step needs it.

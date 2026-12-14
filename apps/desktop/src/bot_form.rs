@@ -271,7 +271,7 @@ pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
 }
 
 /// A card with a setting's name, what it means and its switch; a press anywhere on it flips the switch.
-pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, rune::Color)>, on: bool) -> El {
+fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, rune::Color)>, on: bool) -> El {
     card(p, key, title, hint, status).role("switch").child(shell::switch(p, &format!("{key}-switch"), on))
 }
 

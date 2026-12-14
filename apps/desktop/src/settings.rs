@@ -47,6 +47,7 @@ impl Sections {
             Section { tab: Tab::Routines, name: t!("settings_section_routines"), group: bots, icon: &shell::CLOCK, words: t!("settings_words_routines") },
             Section { tab: Tab::Groups, name: t!("settings_section_groups"), group: bots, icon: &shell::FOLDER, words: t!("settings_words_groups") },
             Section { tab: Tab::WhatsApp, name: t!("whatsapp_title"), group: bots, icon: &shell::MESSAGE_CIRCLE, words: t!("whatsapp_words") },
+            Section { tab: Tab::ThisMac, name: t!("this_mac_section"), group: bots, icon: &shell::MONITOR, words: t!("this_mac_words") },
             Section { tab: Tab::People, name: t!("settings_section_people"), group: people, icon: &shell::USERS, words: t!("settings_words_people") },
             Section { tab: Tab::Notices, name: t!("settings_section_notices"), group: people, icon: &shell::BELL, words: t!("settings_words_notices") },
             Section { tab: Tab::Usage, name: t!("settings_section_usage"), group: server, icon: &shell::CHART, words: t!("settings_words_usage") },
@@ -242,6 +243,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Connection => connection(s, p),
         Tab::Import => crate::leafbot_import::view(s, p).into_iter().chain(std::iter::once(crate::assistant_import::card_of(s, p))).collect(),
         Tab::About => about(s, p),
+        Tab::ThisMac => crate::this_mac::settings(s, p),
     };
     col()
         .key("settings-main")

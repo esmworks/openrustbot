@@ -144,7 +144,7 @@ pub struct KeyError {
 }
 
 /// `GET`, as a WebSocket: the desktop app on the machine of the server's own offers that machine's screen to the bots
-/// of the person signed in, each of them chosen on that machine (`MacTell::Offer`), and carries out their steps on it.
+/// of the person signed in (`MacTell::Offer`), and carries out their steps on it.
 pub const THIS_MAC_PATH: &str = "/api/computer/this-mac";
 
 /// The longest side of a picture of this machine's screen sent to a bot, in pixels; the steps' places are in it.
@@ -216,12 +216,25 @@ pub struct MacAsk {
     pub step: MacStep,
 }
 
+/// From the server on the WebSocket: the person let the bot use the screen from now on, on a card in its chat; the
+/// app keeps it among those that need not ask.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MacAlways {
+    pub always: String,
+}
+
 /// From the app on the WebSocket.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum MacTell {
-    /// The bots that may use the screen now; each offer replaces the last.
-    Offer { bots: Vec<String> },
+    /// Each offer replaces the last. With `ask`, every bot of the person's may use the screen once they say yes on a
+    /// card in its chat; `bots` use it without asking.
+    Offer {
+        bots: Vec<String>,
+        #[serde(default)]
+        ask: bool,
+    },
     /// The step was taken: the screen afterwards, a PNG in base64, and its size.
     Done { id: i64, png: String, width: u32, height: u32 },
     Failed { id: i64, why: String },
