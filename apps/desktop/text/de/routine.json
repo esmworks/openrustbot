@@ -8,7 +8,6 @@
   "routine_cancel": "Abbrechen",
   "routine_check_again": "Erneut prüfen",
   "routine_check_again_every": "Alle {{minutes}} Minuten",
-  "routine_check_again_hint": "Lässt die Seite einen Zeitpunkt nicht laufen, wird sie erneut geprüft, höchstens eine Stunde lang und nicht über den nächsten Zeitpunkt hinaus.",
   "routine_check_again_never": "Gar nicht: Zeit überspringen",
   "routine_cron_fields": "Ein Cron-Ausdruck hat fünf Felder: Minute Stunde Tag Monat Wochentag.",
   "routine_date_at": "{{day}}. {{month}} {{clock}}",

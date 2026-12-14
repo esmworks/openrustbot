@@ -8,7 +8,6 @@
   "routine_cancel": "Annuler",
   "routine_check_again": "Revérifier",
   "routine_check_again_every": "Toutes les {{minutes}} minutes",
-  "routine_check_again_hint": "Si la page empêche un horaire de s'exécuter, elle est revérifiée, pendant une heure au plus et sans dépasser l'horaire suivant.",
   "routine_check_again_never": "Non : sauter l'horaire",
   "routine_cron_fields": "Une expression cron comporte cinq champs : minute heure jour mois jour de la semaine.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

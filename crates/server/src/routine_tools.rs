@@ -102,7 +102,7 @@ fn settings_schema() -> Value {
                         inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; runIn \
                         \"chat\"|\"own\"; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
-                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-60; skipAtLimit; \
+                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter}; \
                         table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; calendar \
                         {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \
@@ -763,7 +763,7 @@ pub async fn run(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
             if waited.is_err() {
                 return tracing::warn!(chat, routine = routine.id, "a routine asked to run waited too long for the answer that asked for it");
             }
-            if let Err(e) = crate::routines::run_now(&app, &owner, &routine, &[]).await {
+            if let Err(e) = crate::routines::run_now(&app, &owner, &routine, &[], None).await {
                 // The bot has said it starts, so the chat says it did not.
                 tracing::warn!(chat, routine = routine.id, "a routine asked to run in its chat did not start: {e}");
                 let _ = app.hub.add_system_message(&chat, &format!("The routine {} did not start: {e}", routine.name)).await;
@@ -775,7 +775,7 @@ pub async fn run(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
             name
         ));
     }
-    crate::routines::run_now(app, &caller.person, &routine, &[]).await?;
+    crate::routines::run_now(app, &caller.person, &routine, &[], None).await?;
     Ok(if place == caller.chat {
         format!("{} started in this chat; its result comes here.", routine.name)
     } else if place == routine.chat {

@@ -274,9 +274,10 @@ impl Host {
             self.said = Some(t!("routine_settings_save_first").into());
             return;
         }
+        let given = Some(self.routine_page.run_given.text.trim().to_owned()).filter(|g| !g.is_empty());
         let api = self.api.clone();
         self.act(async move {
-            api.run_routine_with(&id, inputs).await?;
+            api.run_routine_with(&id, inputs, given).await?;
             Ok(Loaded::Told(t!("panels_routine_started").into()))
         });
     }
@@ -517,7 +518,7 @@ pub fn fields(s: &Host, p: &Pal, interval: bool, popups: &mut Vec<El>) -> El {
 }
 
 /// The minutes a routine may wait to look at the page again, and none.
-const CHECK_AGAIN: [u32; 4] = [5, 10, 15, 30];
+const CHECK_AGAIN: [u32; 6] = [5, 10, 15, 30, 60, 180];
 
 fn check_again_label(minutes: Option<u32>) -> String {
     match minutes {
@@ -549,7 +550,7 @@ fn check_again(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
             set.check_again = choices.iter().copied().find(|c| check_again_label(*c) == chosen).flatten();
             set.check_again_open = false;
         });
-    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_hint"))).child(select.build(ui::kit(p), popups))
+    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_until"))).child(select.build(ui::kit(p), popups))
 }
 
 /// "Girdiler": a name and a value on each line, and a run with these values.
@@ -592,7 +593,8 @@ fn inputs(s: &Host, p: &Pal) -> El {
             }
         }),
     );
-    if f.saved.is_some() && !d.inputs.is_empty() {
+    if f.saved.is_some() {
+        c = c.child(boxed(p, "set-run-given".into(), t!("routine_run_given"), t!("routine_run_given_example"), &f.run_given, |s: &mut Host| &mut s.routine_page.run_given));
         buttons = buttons.child(small_button(p, "set-run-with", t!("routine_settings_run_with"), &shell::PLAY, true).on_press(|s: &mut Host| s.run_with_inputs()));
     }
     c.child(buttons.child(spacer()))

@@ -964,9 +964,10 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/routines/{routine}/run")))).await
     }
 
-    /// Starts a run now with these values for the routine's `{{name}}` inputs.
-    pub async fn run_routine_with(&self, routine: &str, inputs: Vec<protocol::RoutineInput>) -> anyhow::Result<protocol::RoutineRun> {
-        let body = protocol::RunRoutine { inputs };
+    /// Starts a run now with these values for the routine's `{{name}}` inputs, and words given to it as a call to its
+    /// address gives them.
+    pub async fn run_routine_with(&self, routine: &str, inputs: Vec<protocol::RoutineInput>, given: Option<String>) -> anyhow::Result<protocol::RoutineRun> {
+        let body = protocol::RunRoutine { inputs, given };
         self.call(self.http.post(self.url(&format!("/api/routines/{routine}/run"))).json(&body)).await
     }
 

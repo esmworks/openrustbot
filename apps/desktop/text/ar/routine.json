@@ -8,7 +8,6 @@
   "routine_cancel": "إلغاء",
   "routine_check_again": "التحقق مجددًا",
   "routine_check_again_every": "كل {{minutes}} دقيقة",
-  "routine_check_again_hint": "إذا لم تسمح الصفحة بتشغيل موعد، يُعاد التحقق منها لمدة ساعة على الأكثر ودون تجاوز الموعد التالي.",
   "routine_check_again_never": "لا: تخطَّ الموعد",
   "routine_cron_fields": "يتكوّن تعبير cron من خمسة حقول: الدقيقة الساعة اليوم الشهر يوم الأسبوع.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

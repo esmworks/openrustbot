@@ -8,7 +8,6 @@
   "routine_cancel": "Vazgeç",
   "routine_check_again": "Yeniden bak",
   "routine_check_again_every": "{{minutes}} dakikada bir",
-  "routine_check_again_hint": "Sayfa bir zamanın çalışmasına izin vermezse yeniden bakılır; en çok bir saat boyunca ve sonraki zamanı geçmeden.",
   "routine_check_again_never": "Bakma: o zamanı atla",
   "routine_cron_fields": "Cron ifadesi beş alandan oluşur: dakika saat gün ay haftagünü.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

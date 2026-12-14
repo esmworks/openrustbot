@@ -8,7 +8,6 @@
   "routine_cancel": "Annulla",
   "routine_check_again": "Ricontrolla",
   "routine_check_again_every": "Ogni {{minutes}} minuti",
-  "routine_check_again_hint": "Se la pagina non lascia partire un orario, viene ricontrollata, per un'ora al massimo e non oltre l'orario successivo.",
   "routine_check_again_never": "No: salta l'orario",
   "routine_cron_fields": "Un’espressione cron ha cinque campi: minuto ora giorno mese giorno della settimana.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

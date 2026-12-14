@@ -545,8 +545,8 @@ async fn at_limit(app: &App, chat: &str) -> Option<String> {
 
 /// How often in minutes a routine held back by the page it checks first may look again, and for how long after its
 /// time: a page that is late by a little still lets that time run, and a look every few seconds would load the site.
-const CHECK_AGAIN: (u32, u32) = (5, 60);
-const CHECK_AGAIN_FOR: i64 = 3_600_000;
+const CHECK_AGAIN: (u32, u32) = (5, 180);
+const CHECK_AGAIN_FOR: i64 = 12 * 3_600_000;
 
 /// How long after a run that could not start it is tried again.
 const START_AGAIN: i64 = 60_000;
@@ -1209,11 +1209,12 @@ pub async fn turn_taken(app: &App, run: &str, turn: &str) {
 
 /// Starts a run now, outside the schedule, with `inputs` in place of the routine's own values. Refused while the
 /// previous run still goes.
-pub async fn run_now(app: &App, owner: &str, routine: &Routine, inputs: &[RoutineInput]) -> Result<RoutineRun, Error> {
+pub async fn run_now(app: &App, owner: &str, routine: &Routine, inputs: &[RoutineInput], given: Option<&str>) -> Result<RoutineRun, Error> {
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Error::Refused(Key::BotPaused.into()));
     }
-    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given: None };
+    let given = given.map(str::trim).filter(|g| !g.is_empty()).map(given_cut);
+    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given };
     match start(app, owner, routine, start_with).await? {
         Started::Run(run) => Ok(*run),
         Started::Busy => Err(Error::Refused(Key::RunStillGoing.into())),
@@ -2857,12 +2858,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_held_back_time_is_looked_at_again_within_the_hour_and_before_the_next_time() {
+    fn a_held_back_time_is_looked_at_again_within_twelve_hours_and_before_the_next_time() {
         let m = 60_000;
         assert_eq!(look_again(None, 0, 0, None), None);
         assert_eq!(look_again(Some(10), 0, 0, None), Some(10 * m));
-        assert_eq!(look_again(Some(10), 0, 50 * m, None), Some(60 * m));
-        assert_eq!(look_again(Some(10), 0, 51 * m, None), None, "past the hour");
+        assert_eq!(look_again(Some(180), 0, 540 * m, None), Some(720 * m));
+        assert_eq!(look_again(Some(10), 0, 711 * m, None), None, "past twelve hours");
         assert_eq!(look_again(Some(10), 0, 0, Some(10 * m)), None, "the next time comes first");
         assert_eq!(look_again(Some(10), 0, 0, Some(11 * m)), Some(10 * m));
     }

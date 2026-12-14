@@ -24,7 +24,7 @@ const KEEP_DAYS: i64 = 60;
 pub const MINUTES_MAX: u32 = 1440;
 
 pub const EMAIL_FIELDS: &[&str] = &["from", "to", "subject", "text"];
-pub const SLACK_FIELDS: &[&str] = &["from", "text", "emoji"];
+pub const SLACK_FIELDS: &[&str] = &["from", "text", "emoji", "bot"];
 pub const TEAMS_FIELDS: &[&str] = &["from", "text"];
 pub const CALENDAR_FIELDS: &[&str] = &["title", "guest", "organizer", "description"];
 pub const WHATSAPP_FIELDS: &[&str] = &["from", "chat", "text"];
@@ -361,6 +361,8 @@ pub struct SlackPost<'a> {
     pub ts: &'a str,
     pub from: &'a str,
     pub text: &'a str,
+    /// Another app wrote it, not a person: `bot=yes` or `bot=no` in a filter.
+    pub by_app: bool,
 }
 
 /// A Teams conversation's id without the thread it names (`;messageid=…`): a reply belongs to its channel.
@@ -413,6 +415,7 @@ pub async fn slack_message(app: &App, routines: &[(String, Routine)], post: &Sla
     let value = |field: &str| match field {
         "from" => vec![post.from.to_owned()],
         "text" => vec![post.text.to_owned()],
+        "bot" => vec![if post.by_app { "yes" } else { "no" }.to_owned()],
         _ => vec![],
     };
     let given = cut(&format!("New message in the Slack channel {}\nFrom: {}\n\n{}", post.channel, post.from, post.text));

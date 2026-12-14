@@ -187,6 +187,8 @@ pub struct RoutinePage {
     pub trial_more: crate::routine_trial_options::Options,
     /// The saved version whose changes show under its line in the versions list.
     pub version_diff: Option<String>,
+    /// Words a run started from the settings is given, as a call to its address would give them.
+    pub run_given: TextEdit,
     /// Where the flow view's boxes sit once dragged, and its notes, as they are being changed.
     pub layout: std::collections::BTreeMap<String, protocol::FlowPoint>,
     pub notes: Vec<canvas::NoteDraft>,

@@ -8,7 +8,6 @@
   "routine_cancel": "Hủy",
   "routine_check_again": "Kiểm tra lại",
   "routine_check_again_every": "Mỗi {{minutes}} phút",
-  "routine_check_again_hint": "Nếu trang không cho một lần chạy, trang được kiểm tra lại, tối đa một giờ và không quá lần kế tiếp.",
   "routine_check_again_never": "Không: bỏ qua lần này",
   "routine_cron_fields": "Biểu thức cron có năm trường: phút giờ ngày tháng thứ.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

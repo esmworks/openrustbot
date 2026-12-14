@@ -8,7 +8,6 @@
   "routine_cancel": "Anuluj",
   "routine_check_again": "Sprawdź ponownie",
   "routine_check_again_every": "Co {{minutes}} min",
-  "routine_check_again_hint": "Gdy strona nie pozwala uruchomić czasu, jest sprawdzana ponownie, najwyżej przez godzinę i nie dłużej niż do następnego czasu.",
   "routine_check_again_never": "Nie: pomiń ten czas",
   "routine_cron_fields": "Wyrażenie cron ma pięć pól: minuta godzina dzień miesiąc dzień tygodnia.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

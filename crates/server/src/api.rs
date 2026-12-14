@@ -1962,10 +1962,13 @@ async fn run_routine(
     let routine = own_routine(&app, &me, &id).await?;
     let ask: protocol::RunRoutine = if body.iter().all(u8::is_ascii_whitespace) {
         Default::default()
-    } else {
+    } else if body.trim_ascii_start().first() == Some(&b'{') {
         serde_json::from_slice(&body).map_err(|e| bad(Text::with(Key::RoutineRunBody, [("why", e.to_string())])))?
+    } else {
+        // Plain words are what the run is given, as a script that has text at hand sends it.
+        protocol::RunRoutine { given: Some(String::from_utf8_lossy(&body).into_owned()), ..Default::default() }
     };
-    Ok(Json(crate::routines::run_now(&app, &me.id, &routine, &ask.inputs).await?))
+    Ok(Json(crate::routines::run_now(&app, &me.id, &routine, &ask.inputs, ask.given.as_deref()).await?))
 }
 
 async fn routine_versions(

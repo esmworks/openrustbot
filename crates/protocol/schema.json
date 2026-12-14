@@ -2407,7 +2407,7 @@
           ],
           "format": "uint32",
           "minimum": 0,
-          "description": "When the page or table checked first holds a time back, it is looked at again this many minutes later (5 to\n60), for up to an hour after the time, before the next time comes; none: the time is skipped."
+          "description": "When the page or table checked first holds a time back, it is looked at again this many minutes later (5 to\n180), for up to 12 hours after the time, before the next time comes; none: the time is skipped."
         },
         "reportOnly": {
           "type": "boolean",

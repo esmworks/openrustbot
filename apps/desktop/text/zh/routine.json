@@ -8,7 +8,6 @@
   "routine_cancel": "取消",
   "routine_check_again": "再次检查",
   "routine_check_again_every": "每 {{minutes}} 分钟",
-  "routine_check_again_hint": "如果页面不让某次运行，会再次检查，最多一小时，且不晚于下一次时间。",
   "routine_check_again_never": "不：跳过该时间",
   "routine_cron_fields": "cron 表达式有五个字段：分 时 日 月 星期。",
   "routine_date_at": "{{month}}{{day}}日 {{clock}}",

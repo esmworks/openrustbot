@@ -8,7 +8,6 @@
   "routine_cancel": "रद्द करें",
   "routine_check_again": "फिर से देखें",
   "routine_check_again_every": "हर {{minutes}} मिनट",
-  "routine_check_again_hint": "अगर पेज किसी समय को चलने नहीं देता, तो उसे फिर से देखा जाता है, अधिकतम एक घंटे तक और अगले समय से पहले।",
   "routine_check_again_never": "नहीं: समय छोड़ दें",
   "routine_cron_fields": "cron एक्सप्रेशन में पाँच फ़ील्ड होते हैं: मिनट घंटा दिन महीना सप्ताह का दिन।",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

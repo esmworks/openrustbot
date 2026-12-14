@@ -1578,7 +1578,7 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     /// address), `whatsapp` (a message to the person's linked account), either one; none: nothing is waited for.
     public var checkArrived: [String]?
     /// When the page or table checked first holds a time back, it is looked at again this many minutes later (5 to
-    /// 60), for up to an hour after the time, before the next time comes; none: the time is skipped.
+    /// 180), for up to 12 hours after the time, before the next time comes; none: the time is skipped.
     public var checkAgainMinutes: UInt32?
     /// Its runs only look and report: every step of its bot that would change something is refused.
     public var reportOnly: Bool?

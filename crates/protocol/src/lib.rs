@@ -2577,7 +2577,7 @@ pub struct RoutineSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub check_arrived: Vec<String>,
     /// When the page or table checked first holds a time back, it is looked at again this many minutes later (5 to
-    /// 60), for up to an hour after the time, before the next time comes; none: the time is skipped.
+    /// 180), for up to 12 hours after the time, before the next time comes; none: the time is skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_again_minutes: Option<u32>,
     /// Its runs only look and report: every step of its bot that would change something is refused.
@@ -2779,6 +2779,9 @@ pub struct AnswerRun {
 pub struct RunRoutine {
     #[serde(default)]
     pub inputs: Vec<RoutineInput>,
+    /// Words the run reads as given from outside, as a call to its address gives them; read as data, not orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<String>,
 }
 
 /// A saved state of what a routine does, kept each time its prompt, steps or model changed.
