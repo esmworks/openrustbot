@@ -209,6 +209,13 @@ pub struct Settings {
     pub upcoming: Option<protocol::UpcomingRuns>,
     /// The person's routines whose runs need a look.
     pub routines_health: Option<protocol::RoutinesHealth>,
+    /// Routines that need a look and were opened since, so their bot's mark goes; one that recovers is forgotten, so
+    /// a later failure marks it again.
+    pub routines_looked: std::collections::BTreeSet<String>,
+    /// When the list of routines that need a look was last asked for, Unix milliseconds.
+    pub routines_health_at: i64,
+    /// The routines list shows only those that need a look.
+    pub routines_needing_look: bool,
     /// How far ahead the days of the routines look, once the person picked; see `routine_days::span`.
     pub upcoming_days: u32,
     /// The gaps the person's bots flagged, the one being answered, and its answer as written.

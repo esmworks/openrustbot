@@ -88,8 +88,24 @@ pub fn picker(s: &Host, p: &Pal) -> El {
         HookSign::Token => t!("routine_hook_sign_token", app = a.name),
         HookSign::Secret => t!("routine_hook_sign_secret", app = a.name),
     };
-    out = out.child(events).child(text(sign).font(type_::LABEL).color(p.muted).wrap());
+    out = out.child(events).child(text(setup_words(a.app)).font(type_::LABEL).color(p.text).wrap()).child(text(sign).font(type_::LABEL).color(p.muted).wrap());
     out
+}
+
+/// Where in the app the routine's address goes.
+fn setup_words(app: &str) -> &'static str {
+    match app {
+        "github" => t!("routine_hook_setup_github"),
+        "gitlab" => t!("routine_hook_setup_gitlab"),
+        "stripe" => t!("routine_hook_setup_stripe"),
+        "shopify" => t!("routine_hook_setup_shopify"),
+        "linear" => t!("routine_hook_setup_linear"),
+        "sentry" => t!("routine_hook_setup_sentry"),
+        "pagerduty" => t!("routine_hook_setup_pagerduty"),
+        "calendly" => t!("routine_hook_setup_calendly"),
+        "typeform" => t!("routine_hook_setup_typeform"),
+        _ => t!("routine_hook_setup_other"),
+    }
 }
 
 /// Whether a call is posted in the chat as it came, with no run.
@@ -112,6 +128,7 @@ mod tests {
             for e in a.events {
                 assert_ne!(event_words(e.id), e.id, "{}/{}", a.app, e.id);
             }
+            assert_ne!(setup_words(a.app), t!("routine_hook_setup_other"), "{}", a.app);
         }
     }
 }

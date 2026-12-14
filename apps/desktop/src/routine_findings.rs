@@ -36,9 +36,24 @@ fn step_name(s: &Host, f: &HealthFinding) -> Option<String> {
     Some(t!("routine_step_titled", n = n + 1, title = crate::routine_flow::step_title(s, st)))
 }
 
+/// What the person can send their routine's bot about a finding: the bot reads the routine and its runs and says why,
+/// asking before it changes anything. None for a finding a button already settles.
+pub fn question(f: &HealthFinding, name: &str, step: Option<String>) -> Option<String> {
+    let step = step.or_else(|| f.step.clone()).unwrap_or_default();
+    Some(match f.code.as_str() {
+        "failing" => t!("routine_finding_ask_failing", name = name),
+        "turned-off" => t!("routine_finding_ask_turned_off", name = name),
+        "step-fails" => t!("routine_finding_ask_step_fails", name = name, step = step),
+        "mostly-quiet" => t!("routine_finding_ask_mostly_quiet", name = name),
+        "idle" => t!("routine_finding_ask_idle", name = name),
+        _ => return None,
+    })
+}
+
 /// The findings on a routine's page, each with what can be done about it.
 pub fn lines(s: &Host, p: &Pal, h: &RoutineHealth) -> Vec<El> {
-    let Some(routine) = s.routine_page.saved.as_ref().map(|r| r.id.clone()) else { return vec![] };
+    let Some(saved) = s.routine_page.saved.as_ref() else { return vec![] };
+    let (routine, bot, name) = (saved.id.clone(), saved.bot.clone(), saved.name.clone());
     h.findings
         .iter()
         .enumerate()
@@ -56,6 +71,10 @@ pub fn lines(s: &Host, p: &Pal, h: &RoutineHealth) -> Vec<El> {
             if f.code == "turned-off" {
                 let r = routine.clone();
                 line = line.child(small_button(p, &format!("finding-{i}-on"), t!("routine_finding_turn_on"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.routine(r.clone(), "toggle")));
+            }
+            if let Some(words) = question(f, &name, step_name(s, f)) {
+                let bot = bot.clone();
+                line = line.child(small_button(p, &format!("finding-{i}-ask"), t!("routine_finding_ask"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.ask_bot(&bot, &words)));
             }
             let (r, a) = (routine.clone(), action(f, false));
             line.child(small_button(p, &format!("finding-{i}-hide"), t!("routine_finding_hide"), &shell::X, true).on_press(move |s: &mut Host| s.act_on_finding(r.clone(), a.clone())))
@@ -150,13 +169,50 @@ impl Host {
 
     /// Reads which of the person's routines need a look.
     pub(crate) fn load_routines_health(&mut self) {
+        self.settings.routines_health_at = self.now_ms;
         let api = self.api.clone();
         // A server from before this list has none to give, which is no failure to show.
         self.job(async move { Ok(Loaded::RoutinesHealth(api.routines_health().await.unwrap_or_default())) });
     }
 
     pub(crate) fn routines_health_loaded(&mut self, list: RoutinesHealth) {
+        self.settings.routines_looked.retain(|id| list.routines.iter().any(|a| &a.routine == id));
         self.settings.routines_health = Some(list);
+    }
+
+    /// Asks again for the routines that need a look when a routine moved, at most once a minute: a run that failed or
+    /// came right is what changes the list.
+    pub(crate) fn routine_health_moved(&mut self) {
+        if self.now_ms - self.settings.routines_health_at >= 60_000 {
+            self.load_routines_health();
+        }
+    }
+
+    /// How much a routine needs a look: 2 when it fails or switched itself off, 1 for another finding, 0 for none.
+    pub(crate) fn routine_trouble(&self, routine: &str) -> u8 {
+        let Some(a) = self.settings.routines_health.as_ref().and_then(|l| l.routines.iter().find(|a| a.routine == routine)) else { return 0 };
+        if a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails")) {
+            2
+        } else {
+            u8::from(!a.findings.is_empty())
+        }
+    }
+
+    /// Whether one of the bot's routines failed and was not opened since: the bot's face in the sidebar shows it.
+    pub(crate) fn bot_routine_failing(&self, bot: &str) -> bool {
+        let Some(list) = self.settings.routines_health.as_ref() else { return false };
+        list.routines.iter().any(|a| {
+            !self.settings.routines_looked.contains(&a.routine)
+                && a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails"))
+                && self.store.routines().iter().any(|r| r.id == a.routine && r.bot == bot)
+        })
+    }
+
+    /// Opens the bot's chat with the words in its text box, for the person to read and send; nothing goes until they
+    /// do.
+    pub(crate) fn ask_bot(&mut self, bot: &str, words: &str) {
+        self.ask_draft = Some((bot.to_owned(), words.to_owned()));
+        self.open_bot_chat(bot);
     }
 
     /// Answers the approval the run waits at with what to change.

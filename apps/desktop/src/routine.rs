@@ -185,6 +185,8 @@ pub struct RoutinePage {
     pub trial_hidden: Option<String>,
     /// More ways to rehearse, and the latest rehearsals to compare.
     pub trial_more: crate::routine_trial_options::Options,
+    /// The saved version whose changes show under its line in the versions list.
+    pub version_diff: Option<String>,
     /// Where the flow view's boxes sit once dragged, and its notes, as they are being changed.
     pub layout: std::collections::BTreeMap<String, protocol::FlowPoint>,
     pub notes: Vec<canvas::NoteDraft>,
@@ -542,6 +544,9 @@ impl Host {
     /// Opens a routine's page, or a new routine's for `bot`.
     pub(crate) fn open_routine(&mut self, routine: Option<&str>, bot: &str) {
         self.mark_seen();
+        if let Some(id) = routine {
+            self.settings.routines_looked.insert(id.to_owned());
+        }
         self.said = None;
         self.chats_menu = false;
         self.model_menu = None;
@@ -1670,9 +1675,10 @@ pub(crate) fn open_for_snapshot(s: &mut Host, kind: &str, name: &str) -> bool {
             }
             true
         }
-        // `routine-list:<name>` in the list view, `routine-settings:<name>` with its settings open, and
-        // `routine-step:<name>#<n>` with its nth step's window open.
-        "routine-list" | "routine-settings" | "routine-step" => {
+        // `routine-list:<name>` in the list view, `routine-settings:<name>` with its settings open,
+        // `routine-versions:<name>` with its versions and the newest one's changes open, and `routine-step:<name>#<n>`
+        // with its nth step's window open.
+        "routine-list" | "routine-settings" | "routine-versions" | "routine-step" => {
             let (name, step) = name.rsplit_once('#').map_or((name, None), |(n, i)| (n, i.parse::<usize>().ok()));
             let found = s.store.routines().iter().find(|r| r.name == name).map(|r| (r.id.clone(), r.bot.clone()));
             if let Some((id, bot)) = found {
@@ -1680,6 +1686,10 @@ pub(crate) fn open_for_snapshot(s: &mut Host, kind: &str, name: &str) -> bool {
                 match kind {
                     "routine-list" => s.routine_page.view = View::List,
                     "routine-settings" => s.open_sheet(Sheet::Settings),
+                    "routine-versions" => {
+                        s.routine_page.version_diff = Some(String::new());
+                        s.open_sheet(Sheet::Versions(None));
+                    }
                     _ => s.open_box(Target::Step(step.unwrap_or(1).saturating_sub(1))),
                 }
             }

@@ -239,6 +239,10 @@ impl Host {
     pub(crate) fn versions_loaded(&mut self, routine: String, list: Vec<RoutineVersion>) {
         let f = &mut self.routine_page;
         if f.saved.as_ref().is_some_and(|r| r.id == routine) && matches!(f.sheet, Some(Sheet::Versions(_))) {
+            // A look opened by name shows the newest save's changes.
+            if f.version_diff.as_deref() == Some("") {
+                f.version_diff = list.first().map(|v| v.id.clone());
+            }
             f.sheet = Some(Sheet::Versions(Some(list)));
         }
     }
@@ -773,6 +777,15 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
                     .child(text(about.join(" · ")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
                     .child(text(first).font(TextStyle::new(14.0, 400.0)).color(p.text).truncate()),
             );
+        // The oldest version kept has none before it to compare with.
+        let before = list.get(n + 1);
+        if before.is_some() {
+            let id = v.id.clone();
+            line = line.child(small_button(p, &format!("version-{}-diff", v.id), t!("routine_diff_show"), &shell::HISTORY, true).on_press(move |s: &mut Host| {
+                let f = &mut s.routine_page;
+                f.version_diff = if f.version_diff.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+            }));
+        }
         line = if n == 0 {
             line.child(text(t!("routine_settings_version_now")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
         } else {
@@ -780,6 +793,9 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
             line.child(small_button(p, &format!("version-{}-restore", v.id), t!("routine_settings_version_restore"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(v.clone())))
         };
         out = out.child(line);
+        if let Some(before) = before.filter(|_| s.routine_page.version_diff.as_deref() == Some(v.id.as_str())) {
+            out = out.child(crate::routine_version_diff::view(s, p, &v.id, before, v));
+        }
     }
     out
 }

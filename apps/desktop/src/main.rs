@@ -29,7 +29,9 @@
 //! `meeting:<title>` and `meeting-new` show the meetings page, one meeting and the form for a new one; `--table <name>`
 //! with `--open bot:<name>` opens that table of the bot (`--table-edit` with its first cell open for writing), `--open tool:apps`
 //! the apps. `--open discover:<part>` shows Keşfet on `connections`, `bots` or `skills`; see
-//! `discover::open_for_snapshot` for its pages.
+//! `discover::open_for_snapshot` for its pages. `--open routine-new:<bot>` opens a new routine of that bot, and
+//! `routine-list:<name>`, `routine-settings:<name>`, `routine-versions:<name>` and `routine-step:<name>#<n>` a saved one
+//! in its list view, with its settings, with its versions and the newest one's changes, or with one step's window.
 
 // A release build on Windows is a windowed program: started from the Start menu it opens no console beside it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -145,6 +147,7 @@ mod routine_steps;
 mod routine_templates;
 mod routine_trial;
 mod routine_trial_options;
+mod routine_version_diff;
 mod routine_weeks;
 mod routine_triggers;
 mod servers;
@@ -353,6 +356,8 @@ struct Host {
     voice: voice::Voice,
     /// The line a panel shows at its top: what was done, or why not.
     said: Option<String>,
+    /// Words to put in the text box of the bot's chat that opens next, by bot (`ask_bot`).
+    ask_draft: Option<(String, String)>,
     /// The bots' computers: the screen this window shows, and whether it fills the window.
     desk: computer::Desk,
     /// The links that bring the computers' security-key requests, and the requests waiting for the person.
@@ -574,6 +579,7 @@ impl Host {
             follow_system: arg("--theme").is_none() && settings::saved_theme().as_deref() == Some("system"),
             files: Vec::new(),
             drafts: Default::default(),
+            ask_draft: None,
             finder_open: false,
             finder: TextEdit::new(""),
             picked: 0,
@@ -779,6 +785,12 @@ impl Host {
             self.edit.focused = true;
             self.files = files;
         }
+        if self.ask_draft.as_ref().is_some_and(|(bot, _)| self.open_bot_id() == Some(bot.as_str()))
+            && let Some((_, words)) = self.ask_draft.take()
+        {
+            self.edit = TextEdit::new(&words);
+            self.edit.focused = true;
+        }
         if !self.track_entry() {
             self.mark_seen();
         }
@@ -907,6 +919,7 @@ impl Host {
                     self.media.forget_missing();
                     self.store.set_catalog(state.bots, state.groups, state.chats);
                     self.store.set_routines(state.routines);
+                    self.load_routines_health();
                     self.store.set_places(state.places);
                     self.people = state.people;
                     let known = |id: &String| self.store.chats().iter().any(|c| &c.id == id);
@@ -1103,6 +1116,7 @@ impl Host {
                     // A routine's run moved on: the page open on it shows where.
                     if let ServerMsg::Routine { routine, .. } = &event {
                         self.routine_moved(&routine.id);
+                        self.routine_health_moved();
                     }
                     // A routine's trial answers in a chat of its own: its card shows how it ended.
                     if let ServerMsg::Message { message, .. } = &event {

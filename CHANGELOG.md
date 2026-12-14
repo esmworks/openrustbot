@@ -36,7 +36,15 @@ start.
   runs out, runs that mostly have nothing to say, 30 idle days, and a routine that turned itself off. A wait that
   runs out can be made to wait twice as long in one press, and any finding hidden for 30 days. Settings lists the
   routines that need a look, and the routine's chat is told once a week when one keeps failing.
-- Each saved version of a routine says how its runs went.
+- Each saved version of a routine says how its runs went, and shows what its save changed: the instruction lines
+  taken out and put in, the steps and the model.
+- A finding can be taken to the routine's bot: its chat opens with a question about it in the text box, to send or
+  not. A bot whose routine fails carries a red mark in the sidebar until the routine is opened, and Settings can list
+  only the routines that need a look.
+- A new routine can start from a template: a reply drafted and approved, follow-ups on unanswered mail, an urgent
+  mail alert, preparing before a meeting and writing up after one, a morning brief, a weekly report, and a bug
+  report answered when its issue closes.
+- Picking an app for a routine's web address says where in that app the address goes.
 - A rehearsal can use another model, the words a past run was given, or one bot step alone, and the last rehearsals
   show side by side.
 - A routine can be duplicated; the copy starts off.
