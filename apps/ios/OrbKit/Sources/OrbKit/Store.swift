@@ -163,6 +163,11 @@ public final class ChatStore {
         return all.filter { $0.runningTurn != nil } + all.filter { $0.runningTurn == nil }
     }
 
+    /// A routine the phone was given in an answer, before the server's message about it arrives.
+    public func putRoutine(_ routine: Routine) {
+        upsert(&routines, routine) { $0.id }
+    }
+
     public func setCatalog(bots: [Bot], groups: [Group], chats: [Chat], routines: [Routine] = [], places: [BotPlace] = []) {
         self.bots = bots
         self.groups = groups.sorted { $0.position < $1.position }

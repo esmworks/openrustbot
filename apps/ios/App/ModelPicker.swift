@@ -11,6 +11,8 @@ struct ModelPicker: View {
     @Binding var model: String
     /// One of the efforts; empty runs at the server's default, medium.
     @Binding var effort: String
+    /// Whether the effort is chosen here too; a routine's model takes its bot's effort.
+    var showsEffort = true
     @State private var list: ModelList?
     @State private var failure: String?
 
@@ -40,7 +42,7 @@ struct ModelPicker: View {
                     PageRow(label: String(localized: "No models listed"))
                 }
             }
-            if !takes.isEmpty {
+            if showsEffort, !takes.isEmpty {
                 RowDivider()
                 // A bot that names no effort runs at medium, the server's default, or at the first it takes.
                 let shown = effort.isEmpty ? (takes.contains("medium") ? "medium" : takes.first ?? "") : effort

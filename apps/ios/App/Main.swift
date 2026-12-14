@@ -184,7 +184,7 @@ struct MainView: View {
             AppsView(store: store, api: api)
         case .routine(let bot, let id):
             RoutineEditor(store: store, api: api, bot: bot, routine: id.flatMap { r in store.routines.first { $0.id == r } },
-                          openChat: { path.append(.chat($0)) })
+                          openChat: { path.append(.chat($0)) }, openRoutine: openRoutine)
         }
     }
 
