@@ -169,7 +169,7 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let mine = s.open_bot_id() == Some(bot);
     let side = mine && beside(s, window.0);
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
-    let room = window.0 - 24.0 - if side { PANEL_W } else { 0.0 };
+    let room = window.0 - 24.0;
     let engine = engine_page(s, bot);
     let shared = engine.is_some();
     let live = held || shared;
@@ -193,13 +193,17 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         .child(page)
         .children(foot);
     let reply = (mine && !side).then(|| reply_card(s, p, w)).flatten();
-    let page = el().key("stage-layers")
-        .grow(1.0)
-        .min_w(0.0)
+    let drawer = side.then(|| panel(s, p, bot)).flatten().map(|panel| {
+        panel
+            .pin(None, Some(0.0), Some(0.0), Some(0.0))
+            .transition(rune::Transition::offset(PANEL_W, 0.0).combined(rune::Transition::opacity()))
+    });
+    el().key("stage-layers")
+        .w_full()
         .h_full()
         .child(stage)
-        .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)));
-    row().key("stage-pair").w_full().h_full().child(page).children(side.then(|| panel(s, p, bot)).flatten())
+        .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)))
+        .children(drawer)
 }
 
 /// The bot's page drawn by the browser engine of this app, when the bot's browser is in it: it fills the room, and the
@@ -329,6 +333,7 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
             .key("browser-chat")
             .w(PANEL_W)
             .h_full()
+            .shadow(0.0, 24.0, rune::Color::BLACK.alpha(0.45))
             .child(el().key("browser-chat-line").w(1.0).h_full().fill(rune::Color::WHITE.alpha(0.1)))
             .child(
                 col()
@@ -366,7 +371,7 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
     if words.is_empty() {
         return None;
     }
-    let all = words.join("\n\n");
+    let all = words.join("\n\n").replace("**", "");
     let mut shown: String = all.chars().take(REPLY_SHOWN).collect();
     if shown.len() < all.len() {
         shown.push('…');
@@ -385,7 +390,7 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
     let head = row().key("reply-head").w_full().center_y().gap(8.0)
         .child(text(name.clone()).font(type_::LABEL).color(p.muted).single_line().grow(1.0).min_w(0.0))
         .child(close);
-    let open = button(p, "reply-open", t!("browser_reply_open"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.close_computer());
+    let open = button(p, "reply-open", t!("browser_reply_open"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.desk.chat_beside = Some(true));
     Some(
         col()
             .key("browser-reply")
@@ -399,7 +404,7 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
             .fill(crate::shell::hex("#1c1c1e"))
             .border(1.0, rune::Color::WHITE.alpha(0.12))
             .child(head)
-            .child(text(shown).font(type_::BODY).color(p.text))
+            .child(text(shown).font(type_::BODY).color(p.text).wrap().w_full().min_w(0.0))
             .child(row().key("reply-actions").child(open)),
     )
 }
