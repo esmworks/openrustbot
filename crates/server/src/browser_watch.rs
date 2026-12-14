@@ -32,11 +32,15 @@ const EVENTS_KEPT: usize = 64;
 /// How good the browser's JPEG pictures are, out of 100.
 const QUALITY: u8 = 80;
 /// Keeps the page from stretching past its top or bottom under the person's wheel, as Chrome on a Mac does: the
-/// picture would show the stretch, a blank band, with no page under it. The style sheet is adopted from a world of
-/// its own, so the page's markup is left as it is.
-const NO_STRETCH: &str = "(()=>{const s=new CSSStyleSheet();s.replaceSync('html{overscroll-behavior:none!important}');\
-document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];})()";
-const WORLD: &str = "openrustbot-view";
+/// picture shows a blank band above the page, and with no wheel event that says the gesture ended, the band stays.
+/// The style sheet is adopted from a world of the server's own, so the page's markup is left as it is, and once.
+const NO_STRETCH: &str = "(()=>{const rule='html{overscroll-behavior:none!important}';\
+if([...document.adoptedStyleSheets].some(s=>s.cssRules.length===1&&s.cssRules[0].cssText.includes('overscroll-behavior: none'))){return}\
+const s=new CSSStyleSheet();s.replaceSync(rule);document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];})()";
+const VIEW_WORLD: &str = "orb-view";
+/// A wheel that comes this long after the last one starts a new gesture, which may be on a new page.
+const WHEEL_GESTURE: Duration = Duration::from_millis(300);
+
 
 /// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
 pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
@@ -81,6 +85,8 @@ struct Watch {
     newest: Option<Vec<u8>>,
     /// Whether the viewer has drawn the last picture it was sent, and so is sent the next.
     wanted: bool,
+    /// When the person last turned the wheel.
+    wheeled: Option<Instant>,
     hold: Hold,
     /// Which take is the latest: one given back may still be ending while the next waits.
     take: u64,
@@ -105,6 +111,7 @@ impl Watch {
             input: Input::default(),
             newest: None,
             wanted: true,
+            wheeled: None,
             hold: Hold::No,
             take: 0,
             orders: None,
@@ -198,9 +205,10 @@ impl Watch {
     async fn connect(&mut self, at: (u16, String)) {
         self.peer = None;
         match Peer::open(&at).await {
-            Ok(peer) => {
+            Ok((peer, first)) => {
                 self.view.shown = at.1;
                 self.peer = Some(peer);
+                self.newest = first.or(self.newest.take());
             }
             Err(e) => tracing::debug!(bot = self.bot, "the bot's tab could not be watched: {e:#}"),
         }
@@ -220,8 +228,17 @@ impl Watch {
                     }
                     let events = self.input.events(m);
                     let Some(peer) = self.peer.as_mut() else { continue };
+                    let wheel = |p: &Value| p.get("type").and_then(Value::as_str) == Some("mouseWheel");
+                    if events.iter().any(|(_, p)| wheel(p)) {
+                        if self.wheeled.is_none_or(|at| at.elapsed() > WHEEL_GESTURE)
+                            && let Err(e) = peer.no_stretch().await
+                        {
+                            tracing::debug!(bot = self.bot, "the page may stretch under the wheel: {e:#}");
+                        }
+                        self.wheeled = Some(Instant::now());
+                    }
                     // Sent without waiting for each answer, so a wheel or a moving mouse keeps up with the person.
-                    for (method, params) in events.into_iter().filter(|(_, p)| held || p.get("type").and_then(Value::as_str) == Some("mouseWheel")) {
+                    for (method, params) in events.into_iter().filter(|(_, p)| held || wheel(p)) {
                         if let Err(e) = peer.send(method, params).await {
                             tracing::debug!(bot = self.bot, "the person's input did not reach the page: {e:#}");
                             self.peer = None;
@@ -292,8 +309,7 @@ impl Watch {
             tracing::debug!(bot = self.bot, "the watched tab stopped answering: {e:#}");
             self.peer = None;
         }
-        use base64::Engine;
-        if let Some(jpeg) = e.pointer("/params/data").and_then(Value::as_str).and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok()) {
+        if let Some(jpeg) = e.get("params").and_then(jpeg_of) {
             self.newest = Some(jpeg);
         }
     }
@@ -442,23 +458,32 @@ struct Peer {
     at: (u16, String),
 }
 
+/// The picture in a screenshot's or a screencast frame's `data`.
+fn jpeg_of(v: &Value) -> Option<Vec<u8>> {
+    use base64::Engine;
+    v.get("data").and_then(Value::as_str).and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
+}
+
 impl Peer {
-    async fn open(at: &(u16, String)) -> anyhow::Result<Peer> {
+    /// Watches tab `at`, and gives its picture as it is now: the browser sends a picture only when the page changes,
+    /// so a page that stands still would show none.
+    async fn open(at: &(u16, String)) -> anyhow::Result<(Peer, Option<Vec<u8>>)> {
         let tcp = tokio::time::timeout(ANSWER_MAX, tokio::net::TcpStream::connect(("127.0.0.1", at.0))).await.context("The browser did not answer")??;
         let url = format!("ws://127.0.0.1:{}/devtools/page/{}", at.0, at.1);
         let (ws, _) = tokio::time::timeout(ANSWER_MAX, tokio_tungstenite::client_async(url.as_str(), tcp)).await.context("The tab did not answer")??;
         let mut peer = Peer { ws, next_id: 0, events: VecDeque::new(), at: at.clone() };
-        peer.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": NO_STRETCH, "worldName": WORLD })).await?;
-        let frame = peer.main_frame().await?;
-        let world = peer.call("Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": WORLD })).await?;
-        peer.call("Runtime.evaluate", json!({ "expression": NO_STRETCH, "contextId": world.get("executionContextId") })).await?;
+        let first = peer.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": QUALITY })).await.ok().and_then(|r| jpeg_of(&r));
         peer.call("Page.startScreencast", json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
-        Ok(peer)
+        Ok((peer, first))
     }
 
-    async fn main_frame(&mut self) -> anyhow::Result<String> {
+    /// Keeps the page the tab shows now from stretching under the wheel ([`NO_STRETCH`]).
+    async fn no_stretch(&mut self) -> anyhow::Result<()> {
         let tree = self.call("Page.getFrameTree", json!({})).await?;
-        tree.pointer("/frameTree/frame/id").and_then(Value::as_str).map(str::to_owned).context("The tab has no page")
+        let frame = tree.pointer("/frameTree/frame/id").cloned().context("The tab has no page")?;
+        let world = self.call("Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": VIEW_WORLD })).await?;
+        self.call("Runtime.evaluate", json!({ "expression": NO_STRETCH, "contextId": world.get("executionContextId") })).await?;
+        Ok(())
     }
 
     /// Sends `method` without waiting for its answer, which is passed over when it comes.

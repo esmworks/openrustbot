@@ -1606,5 +1606,21 @@ async fn one_who_watches_scrolls_the_page_with_the_wheel_quickly_and_the_page_ne
     let took = wheeled.elapsed();
     println!("wheel to picture: {took:?}, {pictures} pictures");
     assert!(took < std::time::Duration::from_secs(3), "the picture took {took:?} to follow the wheel");
+
+    // On a page opened after that, wheeled up hard at its top, the page stays put too.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/tall?again") })).await;
+    assert!(!failed, "{page}");
+    next_top(&mut tx, &mut rx, &mut pictures, "the new page's top is shown", &red).await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    for _ in 0..40 {
+        for bytes in notch(8) {
+            tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
+        }
+    }
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_millis(1500);
+    while tokio::time::Instant::now() < settled {
+        let Ok(top) = tokio::time::timeout_at(settled, next_top(&mut tx, &mut rx, &mut pictures, "pictures go on coming", &|_| true)).await else { break };
+        assert!(red(top), "the new page stretched past its top: its top row is {top:?}");
+    }
     s.shutdown().await;
 }
