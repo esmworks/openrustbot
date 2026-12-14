@@ -105,6 +105,8 @@ start.
 
 ### Fixed
 
+- The Mac app no longer leaves an ended process behind for every link or file it opens and every file it shows in
+  the Finder; they piled up in the process table until the app quit.
 - The account service counts a sign-in code's tries in the same step that checks them, and sends one code when
   several are asked for at once. Requests sent together no longer each get a free guess, and one code signs in once.
 - On the account service, only the owner makes, changes or removes an admin, as on the server.

@@ -14,7 +14,18 @@ pub(crate) fn open(target: impl AsRef<std::ffi::OsStr>) -> io::Result<()> {
     } else {
         "xdg-open"
     };
-    Command::new(program).arg(target).spawn().map(|_| ())
+    started(Command::new(program).arg(target)).map(|_| ())
+}
+
+/// Starts the program and collects its end on a thread of its own: a child nobody waits for stays in the process
+/// table as a zombie until the app quits, one for every link or file opened. Waiting does not hold the program up.
+fn started(command: &mut Command) -> io::Result<u32> {
+    let mut child = command.spawn()?;
+    let pid = child.id();
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(pid)
 }
 
 /// Opens a web or mail address the server or a bot gave: anything else (a file, an app's own scheme) is refused, as
@@ -30,12 +41,12 @@ pub(crate) fn open_link(url: &str) -> io::Result<()> {
 pub(crate) fn reveal(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     {
-        Command::new("open").arg("-R").arg(path).spawn().map(|_| ())
+        started(Command::new("open").arg("-R").arg(path)).map(|_| ())
     }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn().map(|_| ())
+        started(Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display()))).map(|_| ())
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
@@ -78,8 +89,10 @@ pub(crate) fn may_open_link(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{may_open_link, open_link, runs_a_program};
+    use super::{may_open_link, open_link, runs_a_program, started};
     use std::path::Path;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn a_file_that_runs_a_program_is_told_apart_from_one_that_is_only_shown() {
@@ -99,6 +112,21 @@ mod tests {
         for url in ["file:///etc/passwd", "javascript:alert(1)", "vscode://file/x", "ssh://host", "/Applications/Calculator.app", "https:", "https://", "mailto:", "https://a.com/\nb", "-https://a.com", ""] {
             assert!(!may_open_link(url), "{url:?}");
             assert!(open_link(url).is_err(), "{url:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_handed_the_system_is_collected_once_it_ends() {
+        let pid = started(&mut Command::new("/usr/bin/true")).unwrap().to_string();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let out = Command::new("ps").args(["-o", "stat=", "-p", &pid]).output().unwrap();
+            if String::from_utf8_lossy(&out.stdout).trim().is_empty() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the ended program stays in the process table");
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 }
