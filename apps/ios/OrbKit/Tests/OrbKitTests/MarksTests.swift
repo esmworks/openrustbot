@@ -48,13 +48,26 @@ struct MarksTests {
         #expect(Marks.words(change(.unknown("x")), at: 0, live: false) == .routineUpdated)
     }
 
-    @Test func whatComesBackOverTheExchangeWeSentOverIsItsAnswer() {
-        let list = [between("m1", chat: "x", sent: true), between("m2", chat: "x", sent: false), between("m3", chat: "y", sent: false)]
-        #expect(Marks.words(list, at: 0, live: false) == .sentTo)
-        #expect(Marks.words(list, at: 1, live: false) == .answeredBy)
-        #expect(Marks.words(list, at: 2, live: false) == .cameFrom, "another exchange")
-        #expect(Marks.words(list, at: 9, live: false) == nil)
+    @Test func anAnswerToAnAskShownHereDrawsNoLineOfItsOwn() {
+        var shown: Set<String> = []
+        #expect(Marks.draws(between("m1", chat: "x", sent: true), shown: &shown), "the ask")
+        #expect(!Marks.draws(between("m2", chat: "x", sent: false), shown: &shown), "its answer, counted on the ask's line")
+        #expect(Marks.draws(between("m3", chat: "y", sent: false), shown: &shown), "a message another bot started")
+        #expect(Marks.draws(between("m4", chat: "x", sent: true), shown: &shown), "the next ask")
+        #expect(Marks.words([between("m", chat: "x", sent: false)], at: 0, live: false) == .exchange)
         #expect(Marks.words([bot("m")], at: 0, live: false) == nil)
+    }
+
+    @Test func aLineShowsOnlyItsOwnAskOfTheExchange() {
+        func said(_ id: String, _ bot: String, _ at: Int64) -> ChatMessage {
+            ChatMessage(id: id, chat: "x", author: .bot(AuthorBot(id: bot, name: bot)), parts: [.text(PartText(text: "words"))], createdAt: at, status: .done)
+        }
+        // `asker` writes to `own` twice; `own` answers the first ask twice and the second once.
+        let messages = [said("a1", "asker", 10), said("r1", "own", 20), said("r2", "own", 25), said("a2", "asker", 30), said("r3", "own", 40)]
+        func ids(_ at: Int64) -> [String] { Marks.ask(messages, own: "own", at: at).map(\.id) }
+        #expect(ids(10) == ["a1", "r1", "r2"], "the line is written just after its ask")
+        #expect(ids(31) == ["a2", "r3"])
+        #expect(ids(5).isEmpty, "a line older than every ask")
     }
 
     @Test func aBotIsNamedWhereItIsNotPlainFromTheChat() {

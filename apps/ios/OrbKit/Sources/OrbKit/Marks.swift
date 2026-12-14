@@ -8,20 +8,25 @@ public enum MarkWords: Sendable, Equatable {
     case routineUpdated
     case routineDeleted
     case routineStopped
-    case sentTo
-    case answeredBy
-    case cameFrom
+    /// A message between this chat's bot and another, drawn as a line that counts the messages of the ask and opens
+    /// in place to show them.
+    case exchange
 }
 
 /// Which messages of a chat draw a line for what happened in it rather than a bubble for what was said
 /// (`ChatEvent`), and the words of each line. Every function reads the saved messages of one chat, so they can be
 /// tested without a store or a screen.
 public enum Marks {
-    /// Whether `m` draws a line. `shown` holds the routine runs whose line is drawn already: a later step of the same
-    /// run draws nothing, and neither does an event this app does not know.
+    /// Whether `m` draws a line. `shown` holds the routine runs and the exchanges whose line is drawn already: a later
+    /// step of the same run draws nothing, nor does an answer from a bot this chat asked, which the line of the ask
+    /// counts, nor an event this app does not know.
     public static func draws(_ m: ChatMessage, shown: inout Set<String>) -> Bool {
         switch m.event {
         case .routineRun(let r): return shown.insert(r.run).inserted
+        case .botMessage(let b):
+            let asked = "asked:\(b.chat)"
+            if b.sent { shown.insert(asked) } else if shown.contains(asked) { return false }
+            return true
         case .unknown, nil: return false
         default: return true
         }
@@ -41,10 +46,24 @@ public enum Marks {
         return !messages.dropFirst(at + 1).contains { if case .bot = $0.author { true } else { false } }
     }
 
-    /// Whether a line before `at` says a message went over the exchange chat `between`.
-    public static func askedHere(_ messages: [ChatMessage], at: Int, between: String) -> Bool {
-        messages.prefix(at).contains {
-            if case .botMessage(let b) = $0.event, b.sent, b.chat == between { true } else { false }
+    /// The messages of one ask in an exchange, the chat in which another bot writes to `own`: the last message that
+    /// bot wrote there at or before `at`, the time of the line that tells of it (the ask is saved before its line), and
+    /// what came after it until that bot wrote there again. An exchange holds every ask between the two, so a line
+    /// shows only its own.
+    public static func ask(_ messages: [ChatMessage], own: String, at: Int64) -> ArraySlice<ChatMessage> {
+        func asks(_ m: ChatMessage) -> Bool {
+            if m.event == nil, case .bot(let b) = m.author { b.id != own } else { false }
+        }
+        guard let start = messages.lastIndex(where: { $0.createdAt <= at && asks($0) }) else { return [] }
+        let end = messages[(start + 1)...].firstIndex(where: asks) ?? messages.endIndex
+        return messages[start..<end]
+    }
+
+    /// What the bots said in an ask: their messages with words, not lines from the server.
+    public static func said(_ messages: ArraySlice<ChatMessage>) -> [ChatMessage] {
+        messages.filter { m in
+            guard m.event == nil, case .bot = m.author else { return false }
+            return m.parts.contains { if case .text(let t) = $0 { !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } else { false } }
         }
     }
 
@@ -60,10 +79,7 @@ public enum Marks {
             case .stopped: return .routineStopped
             default: return .routineUpdated
             }
-        case .botMessage(let b):
-            if b.sent { return .sentTo }
-            // Where this chat sent the message first, what comes back over the same exchange is its answer.
-            return askedHere(messages, at: at, between: b.chat) ? .answeredBy : .cameFrom
+        case .botMessage: return .exchange
         case .unknown, nil: return nil
         }
     }

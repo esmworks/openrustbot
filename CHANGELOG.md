@@ -115,7 +115,8 @@ start.
 
 - A message a bot sends another is one line in its chat, "2 messages · Deneme", that opens in place to show what was
   asked and what came back, each under its bot's face and name; the answer no longer draws a line of its own, and a
-  dot shows while the other bot is still at it. The whole chat in which the two talk opens from there.
+  dot shows while the other bot is still at it. The whole chat in which the two talk opens from there. The desktop
+  app and the iPhone app show it alike.
 
 - A question asked about the screen (⌥Space) goes to the bot's main chat instead of a chat of its own, so it stays
   with the rest of the talk with that bot. The panel shows only its own part of that chat.
