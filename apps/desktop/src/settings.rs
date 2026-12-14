@@ -402,7 +402,7 @@ pub(crate) fn choose<O: AsRef<str>>(
 }
 
 /// The model providers codezal bots use: those with a key, then those that can be given one.
-fn providers(s: &Host, p: &Pal) -> Vec<El> {
+pub(crate) fn providers(s: &Host, p: &Pal) -> Vec<El> {
     let Some(list) = &s.settings.providers else { return vec![panels::faint(p, t!("settings_loading"))] };
     let (on, off): (Vec<&protocol::Provider>, Vec<&protocol::Provider>) = list.iter().partition(|x| x.set);
     let mut rows: Vec<El> = on.iter().map(|x| provider(s, p, x)).collect();

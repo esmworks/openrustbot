@@ -109,7 +109,6 @@ mod discover_accounts;
 mod discover_bots;
 mod discover_skills;
 mod logos;
-mod first_steps;
 mod library;
 mod library_folders;
 mod mascots;
@@ -123,6 +122,7 @@ mod models;
 mod panels;
 mod places;
 mod settings;
+mod setup;
 mod mail_settings;
 mod memory_settings;
 mod person_invite;
@@ -353,6 +353,8 @@ struct Host {
     /// The box making a bot from a name and a face, while it is open.
     new_bot_box: Option<panels::BotPanel>,
     settings: panels::Settings,
+    /// The setup this server is given once (`setup`).
+    setup: setup::Setup,
     /// Recording in the composer, and the speech-to-text model.
     voice: voice::Voice,
     /// The line a panel shows at its top: what was done, or why not.
@@ -517,6 +519,7 @@ impl Host {
     /// A window on `endpoint` with nothing read from it yet. `from_args` makes the first one; opening another
     /// server makes a new one, so nothing of the last server's people, bots or chats stays behind.
     fn with(endpoint: Endpoint, local_data: Option<PathBuf>, notes: Vec<String>, servers: servers::Servers, open: servers::Open) -> Self {
+        setup::note_start();
         let prefs = prefs::Prefs::load();
         // The language now shown: `from_args` chose it, and a pick in Settings since then stays when another server is
         // opened, as a `--locale` given at start would not let it.
@@ -592,6 +595,7 @@ impl Host {
             bot_panel: Default::default(),
             new_bot_box: None,
             settings: Default::default(),
+            setup: Default::default(),
             voice: Default::default(),
             said: None,
             desk: computer::Desk::default(),
@@ -682,8 +686,6 @@ impl Host {
     /// Sends `typed` in `chat`. The files and the reply waiting in the composer go only with a message in the chat
     /// on screen; the chat beside it has neither.
     pub(crate) fn send_in(&mut self, chat: String, typed: String) {
-        // The first message is the last of the first steps.
-        self.close_first_steps();
         let main = self.chat.as_deref() == Some(chat.as_str());
         // Not connected: the message waits over the composer, with its files, to be sent once the app is.
         if self.me.is_none() {
@@ -938,6 +940,7 @@ impl Host {
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.
                     self.read_open_bot_models();
                     self.arrived();
+                    self.check_setup();
                     // This computer's server goes on the account the app is signed in to, once it answers.
                     self.openrustbot_link_here();
                     self.load_push();
@@ -1374,6 +1377,9 @@ impl Host {
         }
         // The account menu waits to know whether this computer's server runs.
         if self.account_menu && self.settings.here_running.is_none() {
+            return false;
+        }
+        if !setup::ready(self) {
             return false;
         }
         let pairing = arg("--open").as_deref() == Some("pair");
@@ -2438,6 +2444,10 @@ fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
         return true;
     }
+    // The setup takes the whole window: the shortcuts would change the screen under it.
+    if setup::shown(s) {
+        return false;
+    }
     if ev.is_command('k') {
         s.toggle_finder();
     } else if ev.is_command('.') && s.screen == panels::Screen::Chat {
@@ -2596,6 +2606,17 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         return el().key("root").w_full().h_full().child(arriving::view(p, width)).children(ui::top(s, p));
     }
     let leading = cx.chrome_insets().leading;
+    if setup::shown(s) {
+        // A server's setup covers the window until it is finished or skipped.
+        return el()
+            .key("root")
+            .w_full()
+            .h_full()
+            .child(setup::view(s, p, leading))
+            .children(models::menu(s, p))
+            .children(session_view::overlays(s, p, cx))
+            .children(ui::top(s, p));
+    }
     // The panel needs room beside the list and a readable chat, and beside a chat open next to it; a narrower window
     // shows it again once widened.
     s.window_w.set(cx.window_size().0 / s.prefs.zoom.max(0.5));

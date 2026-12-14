@@ -821,6 +821,7 @@ impl Host {
             Loaded::Openrustbot(event) => self.openrustbot_event(event),
             Loaded::Updates(event) => self.updates_event(event),
         }
+        self.consider_setup();
     }
 
     pub(crate) fn open_bot(&mut self, id: &str) {

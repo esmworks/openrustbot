@@ -1966,7 +1966,6 @@ pub fn empty_chat(s: &Host, p: &Pal, chat: &str) -> Option<El> {
                     .child(text(bot.name.clone()).font(style(20.0, 600.0)).color(p.text))
                     .child(text(hint).font(style(14.0, 400.0)).color(p.muted).wrap().align(rune::Align::Center)),
             )
-            .children(crate::first_steps::card(s, p)),
     )
 }
 
