@@ -33,8 +33,9 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
     Ok(match row {
         Some((_, _, true)) => Some(Look::Trial),
         Some((_, settings, _)) if settings.as_deref().and_then(|s| serde_json::from_str::<RoutineSettings>(s).ok()).is_some_and(|s| s.report_only) => Some(Look::Report),
-        // The main chat while a run of a routine that only looks goes on there.
-        _ => crate::run_place::running_settings(app, chat).await?.filter(|s| s.report_only).map(|_| Look::Report),
+        // The main chat while a run of a routine that only looks goes on there, whichever run's turn it answers: the
+        // agent is started held, so the hold is the chat's until that run waits or ends.
+        _ => crate::run_place::running_settings(app, chat).await?.iter().any(|s| s.report_only).then_some(Look::Report),
     })
 }
 

@@ -3,8 +3,10 @@
 //!
 //! A routine with a model of its own, or one that only looks, holds the main chat to that while one of its runs goes
 //! on there: the chat's agent is started again on the routine's model or held to looking when the run starts or comes
-//! back from waiting, and let go when it waits or ends (`hold_for_run`). What the person writes in the main chat
-//! while such a run goes on is answered under the same hold.
+//! back from waiting, and let go when it waits or ends (`hold_for_run`). An agent is started on one model and held or
+//! not as a whole, so what the person writes in the main chat meanwhile, and the turns of other runs going on there,
+//! are answered under the same hold: looking only while any of those runs only looks, on the model of the oldest of
+//! them that has one.
 //!
 //! The routine's own chat is still where it writes when the person has no main chat with the bot, or when a chat app
 //! (Telegram, Slack, Discord, Teams) writes into the main chat: the app is sent each bot message there as it is
@@ -18,17 +20,17 @@ fn holds(settings: &RoutineSettings) -> bool {
     settings.report_only || settings.model.as_deref().is_some_and(|m| !m.trim().is_empty())
 }
 
-/// The settings of the routine whose run goes on in `chat` now, when that chat is not the routine's own (whose
-/// settings hold there always).
-pub async fn running_settings(app: &App, chat: &str) -> anyhow::Result<Option<RoutineSettings>> {
-    let settings: Option<String> = sqlx::query_scalar(
+/// The settings of the routines whose runs go on in `chat` now, oldest run first, leaving out a routine whose own
+/// chat it is (its settings hold there always). Several routines may run in the main chat at once.
+pub async fn running_settings(app: &App, chat: &str) -> anyhow::Result<Vec<RoutineSettings>> {
+    let settings: Vec<String> = sqlx::query_scalar(
         "SELECT o.settings FROM routine_runs r JOIN routines o ON o.id = r.routine
-          WHERE r.chat = ?1 AND r.status = 'running' AND o.chat != ?1 LIMIT 1",
+          WHERE r.chat = ?1 AND r.status = 'running' AND o.chat != ?1 ORDER BY r.started_at, r.id",
     )
     .bind(chat)
-    .fetch_optional(&app.hub.read)
+    .fetch_all(&app.hub.read)
     .await?;
-    Ok(settings.map(|s| serde_json::from_str(&s)).transpose()?)
+    Ok(settings.iter().map(|s| serde_json::from_str(s)).collect::<Result<_, _>>()?)
 }
 
 /// Has the agent of the chat run `run` writes in started again once no turn runs, when its routine holds that chat to

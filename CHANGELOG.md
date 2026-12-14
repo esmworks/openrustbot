@@ -91,7 +91,7 @@ start.
 
 - Every routine's runs write in the bot's main chat, so the person reads their bot in one place; a chat apart is
   one they open themselves. A model of the routine's own, or looking only, holds the main chat while its run goes
-  on and lets go when it waits or ends. The choice of a chat of its own, or a new one for each run, is gone, and
+  on, the person's own messages there included, and lets go when it waits or ends. The choice of a chat of its own, or a new one for each run, is gone, and
   routines that had it run in the main chat. A routine's own chat shows in the chats menu only while it holds
   something unread or a question, as when a chat app writes into the main chat and the run wrote there instead.
 - The list of the other bots shows each bot's description, engine, model and manager.

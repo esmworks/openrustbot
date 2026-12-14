@@ -1252,8 +1252,10 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     }
     assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
 
-    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart.
-    let body = json!({ "name": "Bekleyen", "prompt": "Başla.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart. Its model holds
+    // the main chat while it runs and lets go once it waits, so the person is answered on the bot's own.
+    let body = json!({ "name": "Bekleyen", "prompt": "which model, run", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+        "settings": { "model": "haiku" },
         "steps": [{ "id": "w", "kind": "wait", "minutes": 30 }, { "id": "n", "kind": "notify", "text": "bitti" }] });
     let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
     let r: Routine = serde_json::from_str(&body).unwrap();
@@ -1262,6 +1264,18 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     let started: RoutineRun = serde_json::from_str(&body).unwrap();
     let waiting = until_status(&s, &r.id, &started.id, RunStatus::Waiting).await;
     assert_eq!(waiting.chat.as_deref(), Some(chat.as_str()));
+    assert_eq!(first_output(&waiting), "model: haiku", "{waiting:?}");
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
+    s.send(&chat, "w-1", "which model, me").await;
+    let mut said = vec![];
+    for _ in 0..500 {
+        said = chat_texts(&s, &chat).await;
+        if said.last().is_some_and(|t| t.starts_with("model: ") && said.len() > 1 && said[said.len() - 2] == "which model, me") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(said.last().map(String::as_str), Some("model: none"), "{said:?}");
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"settings":{"runIn":"own"}}"#), &[]).await;
     assert_eq!(status, 200, "{body}");
     wait_over(dir.path(), &started.id).await;
@@ -1270,6 +1284,45 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     assert_eq!(statuses(&done), [(0, Done), (1, Done), (2, Done)], "{done:?}");
     assert_eq!(chat_texts(&s, &chat).await.last().map(String::as_str), Some("bitti"));
     assert!(chat_texts(&s, &r.chat).await.is_empty());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn runs_going_on_together_in_the_main_chat_hold_it_while_any_of_them_only_looks() {
+    use sqlx::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let mut made = vec![];
+    for (name, settings) in [("Düz", json!({ "model": "m-plain" })), ("Bakan", json!({ "reportOnly": true, "model": "m-looks" }))] {
+        let body = json!({ "name": name, "prompt": "x", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings });
+        let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        made.push(serde_json::from_str::<Routine>(&body).unwrap());
+    }
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    // Whichever started first, the one that only looks holds the chat, and the oldest run's model is the chat's.
+    for (first, second) in [(&made[0], &made[1]), (&made[1], &made[0])] {
+        sqlx::query("DELETE FROM routine_runs").execute(&mut conn).await.unwrap();
+        for (n, r) in [first, second].into_iter().enumerate() {
+            sqlx::query("INSERT INTO routine_runs (id, routine, started_at, status, chat) VALUES (?, ?, ?, 'running', ?)")
+                .bind(format!("run-{n}"))
+                .bind(&r.id)
+                .bind(1_000 + n as i64)
+                .bind(&chat)
+                .execute(&mut conn)
+                .await
+                .unwrap();
+        }
+        let look = server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap();
+        assert_eq!(look, Some(server::routine_trials::Look::Report), "{} first", first.name);
+        assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, first.settings.model, "{} first", first.name);
+    }
+    // Once none goes on there, the chat is the person's again.
+    sqlx::query("UPDATE routine_runs SET status = 'waiting'").execute(&mut conn).await.unwrap();
+    assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
     s.shutdown().await;
 }
 

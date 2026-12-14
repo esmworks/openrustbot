@@ -796,8 +796,8 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
         return Some(step);
     }
     // In the main chat, the model of the routine whose run goes on there now.
-    let running = crate::run_place::running_settings(app, chat).await.ok().flatten().and_then(|s| s.model).filter(|m| !m.trim().is_empty());
-    running.or(own)
+    let running = crate::run_place::running_settings(app, chat).await.unwrap_or_default();
+    running.into_iter().find_map(|s| s.model.filter(|m| !m.trim().is_empty())).or(own)
 }
 
 /// A routine's kept versions, newest first.
@@ -2005,7 +2005,6 @@ async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option<String>, m
                     step_started(app, &w.run, at, Some(&step.id)).await?;
                     // A waiting run holds no model: the chat's agent is on its own again when it comes back.
                     crate::routine_model::release(app, &w.run).await;
-                    crate::run_place::hold_for_run(app, &w.run).await;
                     let (until, question) = if step.kind == StepKind::Wait && step.on.is_some() {
                         (now_ms() + i64::from(step.days.unwrap_or(7)) * 86_400_000, None)
                     } else if step.kind == StepKind::Wait {
@@ -2034,6 +2033,8 @@ async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option<String>, m
                         .execute(&mut *conn)
                         .await?;
                     drop(conn);
+                    // Once it waits, the chat's agent lets go of the routine's model or hold.
+                    crate::run_place::hold_for_run(app, &w.run).await;
                     announce(app, &w.routine).await;
                     app.routines_changed.notify_one();
                     return Ok(());
