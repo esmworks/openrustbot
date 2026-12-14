@@ -2651,6 +2651,10 @@
         "filter": {
           "type": "string",
           "default": ""
+        },
+        "own": {
+          "type": "boolean",
+          "description": "Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail\nstarts its run as it arrives."
         }
       },
       "description": "A filter is one condition a line, all of which must hold: `field=value` (the same, without regard to case),\n`field!=value`, `field~=text` (holds the text) or `field` alone (is not empty). Empty means always.\nMail's fields are `from`, `to`, `subject` and `text`."

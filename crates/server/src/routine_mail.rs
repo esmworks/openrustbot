@@ -1,4 +1,5 @@
-//! The email trigger: new mail in the routine owner's Gmail inbox, found by asking Gmail every [`EVERY`].
+//! The email trigger: new mail in the routine owner's Gmail inbox, found by asking Gmail every [`EVERY`]; or, with
+//! `own`, mail to the bot's own address, read from what the server keeps of it as it arrives.
 //!
 //! Mail counts from when the trigger was turned on (`since:email` in `routine_events`), so what is in the inbox
 //! already never starts a run. Each poll asks for the inbox's mail since then, reads each message it has not read
@@ -109,9 +110,77 @@ fn passes(filter: &str, mail: &Mail) -> bool {
     })
 }
 
+/// Refuses mail to the bot's own address for a bot that has none.
+pub async fn check_own(app: &App, bot: &str, t: Option<&protocol::EmailTrigger>) -> Result<(), crate::notes::Error> {
+    if t.is_some_and(|t| t.own) && crate::bot_mail::address_of(app, bot).await?.is_none() {
+        return Err(crate::notes::Error::Refused(i18n::Key::RoutineMailNoAddress.into()));
+    }
+    Ok(())
+}
+
+/// A mail reached `bot`'s own address: the routines that watch it look now, not at the next poll.
+pub async fn arrived(app: &App, bot: &str) {
+    let now = crate::now_ms();
+    for (owner, routine) in triggers::with(app, "email", None).await.into_iter().filter(|(_, r)| r.bot == bot && own(r)) {
+        if let Err(e) = poll_own(app, &owner, &routine, now).await {
+            tracing::debug!(routine = routine.id, "cannot read the bot's mail: {e:#}");
+        }
+    }
+}
+
+fn own(routine: &Routine) -> bool {
+    routine.settings.email.as_ref().is_some_and(|t| t.own)
+}
+
+/// The mail kept for the routine's bot since the trigger came on, oldest first, offered to its filter as Gmail's is.
+async fn poll_own(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<()> {
+    let Some(since) = triggers::noted(app, &routine.id, "since:email").await else {
+        triggers::note(app, &routine.id, "since:email", now).await;
+        return Ok(());
+    };
+    let rows: Vec<(String, String, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT id, from_addr, from_name, to_addr, subject, text, received_at FROM bot_mails WHERE bot = ? AND received_at >= ?
+         ORDER BY received_at, rowid LIMIT ?",
+    )
+    .bind(&routine.bot)
+    .bind(since)
+    .bind(BATCH as i64)
+    .fetch_all(&app.hub.read)
+    .await?;
+    let filter = routine.settings.email.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
+    let mut upto = since;
+    for (id, from_addr, from_name, to, subject, text, at) in rows {
+        let key = format!("botmail:{id}");
+        if !triggers::seen(app, &routine.id, &key).await {
+            let from = if from_name.trim().is_empty() { from_addr } else { format!("{from_name} <{from_addr}>") };
+            let mail = Mail { id, at, from, to, subject, text };
+            if !passes(filter, &mail) {
+                let _ = triggers::claim(app, &routine.id, &key).await;
+            } else {
+                let given = triggers::cut(&format!("New email to your address\nFrom: {}\nTo: {}\nSubject: {}\n\n{}", mail.from, mail.to, mail.subject, mail.text));
+                if triggers::fire(app, owner, routine, &key, given).await == Fired::Later {
+                    // The previous run still goes: this mail and those after it are offered again later.
+                    break;
+                }
+            }
+        }
+        upto = at;
+    }
+    if upto > since {
+        triggers::note(app, &routine.id, "since:email", upto).await;
+    }
+    Ok(())
+}
+
 /// Looks in each owner's inbox for the routines that watch mail.
 pub async fn poll(app: &App, now: i64) {
     for (owner, routine) in triggers::with(app, "email", None).await {
+        if own(&routine) {
+            if let Err(e) = poll_own(app, &owner, &routine, now).await {
+                tracing::debug!(routine = routine.id, "cannot read the bot's mail: {e:#}");
+            }
+            continue;
+        }
         match tokio::time::timeout(ONE_POLL, poll_one(app, &owner, &routine, now)).await {
             Ok(Ok(())) => triggers::forget(app, &routine.id, "problem:email").await,
             Ok(Err(why)) => {

@@ -57,7 +57,7 @@ fn channel_id(id: &str) -> bool {
 /// The triggers of `s`, checked for what can be known without the database.
 pub(crate) fn checked(s: &RoutineSettings) -> Result<Kept, Error> {
     let email = match &s.email {
-        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))? }),
+        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))?, own: t.own }),
         None => None,
     };
     let table = match &s.table {

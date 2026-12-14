@@ -19,6 +19,8 @@ const MINUTES_MAX: u32 = 1440;
 /// The four triggers as they are being written.
 pub struct Draft {
     email: bool,
+    /// Mail to the bot's own address instead of the person's Gmail inbox.
+    email_own: bool,
     email_filter: TextEdit,
     table: bool,
     /// The chosen table's id.
@@ -72,6 +74,7 @@ impl Draft {
         let wa = s.whatsapp.clone().unwrap_or_default();
         Draft {
             email: s.email.is_some(),
+            email_own: s.email.as_ref().is_some_and(|e| e.own),
             email_filter: TextEdit::new(s.email.as_ref().map_or("", |e| e.filter.as_str())),
             table: s.table.is_some(),
             table_id: table.table,
@@ -113,7 +116,7 @@ impl Draft {
     /// Writes the triggers into `out`, or says why they cannot be.
     pub fn apply(&self, out: &mut RoutineSettings) -> Result<(), String> {
         let filter = |e: &TextEdit| e.text.trim().to_owned();
-        out.email = self.email.then(|| EmailTrigger { filter: filter(&self.email_filter) });
+        out.email = self.email.then(|| EmailTrigger { filter: filter(&self.email_filter), own: self.email_own });
         out.table = None;
         if self.table {
             if self.table_id.is_empty() {
@@ -225,6 +228,9 @@ pub fn section(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
     let mut out = col().key("routine-triggers").w_full().gap(12.0);
     out = out.child(switch_card(p, "trg-email", t!("routine_triggers_email"), t!("routine_triggers_email_hint"), d.email, |d: &mut Settings| d.triggers.email = !d.triggers.email));
     if d.email {
+        out = out.child(switch_card(p, "trg-email-own", t!("routine_triggers_email_own"), t!("routine_triggers_email_own_hint"), d.email_own, |d: &mut Settings| {
+            d.triggers.email_own = !d.triggers.email_own
+        }));
         out = out.child(filter_field(
             p,
             "trg-email-filter",

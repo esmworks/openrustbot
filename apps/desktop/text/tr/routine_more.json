@@ -186,6 +186,8 @@
   "routine_trial_rehearse_with": "Bunlarla prova et",
   "routine_trial_step": "Neyi prova eder",
   "routine_trial_whole": "Bütün rutin",
+  "routine_triggers_email_own": "Botun kendi adresine gelen posta",
+  "routine_triggers_email_own_hint": "Açıkken botun adresine gelen posta, Gmail bağlantısı gerekmeden, geldiği anda bir çalışma başlatır. Kapalıyken Gmail gelen kutunuza düşen yeni posta başlatır.",
   "routine_version_prompt_only": "Yalnız talimat",
   "routine_version_runs.one": "{{count}} çalışma: {{ok}} tamam, {{failed}} başarısız",
   "routine_version_runs.other": "{{count}} çalışma: {{ok}} tamam, {{failed}} başarısız",

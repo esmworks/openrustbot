@@ -1770,9 +1770,13 @@ public enum RunPlace: Codable, Sendable, Equatable {
 /// Mail's fields are `from`, `to`, `subject` and `text`.
 public struct EmailTrigger: Codable, Sendable, Equatable {
     public var filter: String?
+    /// Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail
+    /// starts its run as it arrives.
+    public var own: Bool?
 
-    public init(filter: String? = nil) {
+    public init(filter: String? = nil, own: Bool? = nil) {
         self.filter = filter
+        self.own = own
     }
 }
 

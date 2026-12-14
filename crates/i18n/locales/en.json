@@ -683,5 +683,6 @@
   "routines_per_bot": "A bot can have at most {max} routines; delete one it no longer needs first.",
   "routine_ended": "The routine's last day has passed; move it later to switch the routine on.",
   "push_routine_signed_out_body": "Routine “{name}” waits: its bot's sign-in was refused. Sign in again to let it run.",
-  "routine_report_open_run": "Open the run"
+  "routine_report_open_run": "Open the run",
+  "routine_mail_no_address": "Mail to the bot's own address needs the bot to have one: give it an address in its settings first."
 }

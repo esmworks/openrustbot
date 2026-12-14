@@ -889,7 +889,7 @@ mod tests {
             hook_filter: Some("action=opened".into()),
             send_to: Some(protocol::ResultPlace { app: "slack".into(), channel: "C1".into() }),
             run_in: RunPlace::Own,
-            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into() }),
+            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into(), own: true }),
             table: Some(protocol::TableTrigger { table: "t1".into(), filter: "Status=new".into() }),
             slack: Some(protocol::SlackTrigger { channel: "C0123ABCD".into(), filter: String::new(), reactions: true }),
             teams: Some(protocol::TeamsTrigger { channel: "19:abc@thread.tacv2".into(), filter: "text~=order".into() }),

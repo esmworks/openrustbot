@@ -828,6 +828,7 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
         crate::routine_checks::check_tool(app, owner, &bot.id, w).await?;
     }
     crate::routine_conditions::check_owned(app, owner, &bot.id, &settings.checks).await?;
+    crate::routine_mail::check_own(app, &bot.id, settings.email.as_ref()).await?;
     if let Some(t) = &settings.whatsapp {
         crate::routine_whatsapp::check(app, owner, t).await?;
     }
@@ -923,6 +924,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
             crate::routine_checks::check_tool(app, owner, &routine.bot, w).await?;
         }
         crate::routine_conditions::check_owned(app, owner, &routine.bot, &settings.checks).await?;
+        crate::routine_mail::check_own(app, &routine.bot, settings.email.as_ref()).await?;
         // The link is checked again on every change: one the person unlinked must not stay watched.
         if let Some(t) = &settings.whatsapp {
             crate::routine_whatsapp::check(app, owner, t).await?;

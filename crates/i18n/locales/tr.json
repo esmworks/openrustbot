@@ -683,5 +683,6 @@
   "routines_per_bot": "Bir botun en çok {max} rutini olabilir; önce artık gerekmeyen birini silin.",
   "routine_ended": "Rutinin son günü geçti; rutini açmak için son günü ileri alın.",
   "push_routine_signed_out_body": "“{name}” rutini bekliyor: botunun oturumu reddedildi. Çalışması için yeniden oturum açın.",
-  "routine_report_open_run": "Çalışmayı aç"
+  "routine_report_open_run": "Çalışmayı aç",
+  "routine_mail_no_address": "Botun kendi adresine gelen posta için botun bir adresi olmalı: önce botun ayarlarından ona bir adres verin."
 }

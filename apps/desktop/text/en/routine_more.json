@@ -186,6 +186,8 @@
   "routine_trial_rehearse_with": "Rehearse with these",
   "routine_trial_step": "What it rehearses",
   "routine_trial_whole": "The whole routine",
+  "routine_triggers_email_own": "Mail to the bot's own address",
+  "routine_triggers_email_own_hint": "On, mail sent to the bot's address starts a run as it arrives, with no Gmail connection. Off, new mail in your Gmail inbox does.",
   "routine_version_prompt_only": "Instructions only",
   "routine_version_runs.one": "{{count}} run: {{ok}} done, {{failed}} failed",
   "routine_version_runs.other": "{{count}} runs: {{ok}} done, {{failed}} failed",

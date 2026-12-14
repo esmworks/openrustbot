@@ -103,7 +103,7 @@ fn settings_schema() -> Value {
                         \"chat\"|\"own\"|\"each\" (a new chat for each run); sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
                         [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-180; skipAtLimit; \
-                        hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter}; \
+                        hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own} (own: mail to your own address, not the person's Gmail); \
                         table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; calendar \
                         {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \
                         is one condition a line: field=value, field!=value, field~=words, field>5, or field alone."

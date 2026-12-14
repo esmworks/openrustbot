@@ -2650,6 +2650,10 @@ pub struct RoutineSettings {
 pub struct EmailTrigger {
     #[serde(default)]
     pub filter: String,
+    /// Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail
+    /// starts its run as it arrives.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 /// A table row as the trigger: the filter's fields are the table's column names.
