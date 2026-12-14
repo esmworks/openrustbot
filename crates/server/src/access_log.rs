@@ -55,8 +55,9 @@ fn routine_fields(before: &protocol::Routine, after: &protocol::Routine) -> Vec<
 }
 
 /// Writes the line for a change to a routine: made, changed, paused, resumed or deleted, with the names of what an
-/// edit changed; `before` is the routine before an edit. An edit that changed nothing it does writes nothing.
-pub async fn routine(app: &App, actor: &protocol::Person, routine: &protocol::Routine, before: Option<&protocol::Routine>, deleted: bool) {
+/// edit changed; `before` is the routine before an edit. An edit that changed nothing it does writes nothing. No
+/// `actor` is the server itself, as when it turns off a routine that keeps failing.
+pub async fn routine(app: &App, actor: Option<&protocol::Person>, routine: &protocol::Routine, before: Option<&protocol::Routine>, deleted: bool) {
     let (action, fields) = match (before, deleted) {
         (_, true) => ("routine.deleted", vec![]),
         (None, false) => ("routine.created", vec![]),
@@ -76,7 +77,12 @@ pub async fn routine(app: &App, actor: &protocol::Person, routine: &protocol::Ro
             (action, fields)
         }
     };
-    record(app, Some(actor), action, &routine.id, Some(&routine.name), &fields).await;
+    record(app, actor, action, &routine.id, Some(&routine.name), &fields).await;
+}
+
+/// The person `id` as the record names them; none when they are gone.
+pub async fn person(app: &App, id: &str) -> Option<protocol::Person> {
+    app.hub.person(id).await.ok().flatten().map(|p| crate::api::who_is(&p))
 }
 
 /// A line as kept: id, at, actor, actor's name, action, target, name, fields.

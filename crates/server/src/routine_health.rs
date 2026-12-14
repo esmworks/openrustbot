@@ -140,7 +140,9 @@ pub async fn act(app: &App, owner: &str, routine: Routine, action: &protocol::Fi
     step.days = step.days.map(|d| (d * 2).min(30));
     let id = routine.id.clone();
     let change = protocol::EditRoutine { steps: Some(steps), ..Default::default() };
-    crate::routines::edit(app, owner, routine, &change).await?;
+    let before = routine.clone();
+    let mended = crate::routines::edit(app, owner, routine, &change).await?;
+    crate::access_log::routine(app, crate::access_log::person(app, owner).await.as_ref(), &mended, Some(&before), false).await;
     // Mended, it waits for runs under the longer wait to show again, rather than inviting a second doubling.
     crate::routine_triggers::note(app, &id, &hidden_key(&action.code, action.step.as_deref()), crate::now_ms()).await;
     Ok(())

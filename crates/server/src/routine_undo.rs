@@ -58,7 +58,7 @@ pub async fn rewind(app: &App, chat: &str, since: i64) -> Vec<protocol::RewoundR
     let mut said = Vec::new();
     for (id, owner, routine, kind, before) in rows {
         let before: Option<Routine> = before.and_then(|b| serde_json::from_str(&b).ok());
-        let (name, how) = match undo(app, &owner, &routine, &kind, before.as_ref()).await {
+        let (name, how) = match undo(app, &owner, &routine, &kind, before.as_ref(), crate::access_log::person(app, &owner).await.as_ref()).await {
             Ok(done) => done,
             Err(e) => {
                 tracing::warn!(routine, "cannot undo what a bot did to a routine: {e:#}");
@@ -73,11 +73,13 @@ pub async fn rewind(app: &App, chat: &str, since: i64) -> Vec<protocol::RewoundR
     said
 }
 
-async fn undo(app: &App, owner: &str, id: &str, kind: &str, before: Option<&Routine>) -> anyhow::Result<(String, String)> {
+/// Takes back one change, written in the record of changes as the person's, who rewound the chat.
+async fn undo(app: &App, owner: &str, id: &str, kind: &str, before: Option<&Routine>, person: Option<&protocol::Person>) -> anyhow::Result<(String, String)> {
     let now = crate::routines::get(app, id).await?.map(|(_, r)| r);
     match (kind, now, before) {
         ("created", Some(made), _) => {
             crate::routines::delete(app, owner, id).await?;
+            crate::access_log::routine(app, person, &made, None, true).await;
             Ok((made.name, "removed".into()))
         }
         ("changed", Some(now), Some(b)) => {
@@ -92,7 +94,9 @@ async fn undo(app: &App, owner: &str, id: &str, kind: &str, before: Option<&Rout
                 layout: Some(b.layout.clone()),
                 notes: Some(b.notes.clone()),
             };
+            let was = now.clone();
             let back = crate::routines::edit(app, owner, now, &back).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            crate::access_log::routine(app, person, &back, Some(&was), false).await;
             Ok((back.name, "restored".into()))
         }
         ("deleted", None, Some(b)) => {
@@ -109,6 +113,7 @@ async fn undo(app: &App, owner: &str, id: &str, kind: &str, before: Option<&Rout
                 notes: Some(b.notes.clone()),
             };
             let made = crate::routines::create(app, owner, &bot, &new).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            crate::access_log::routine(app, person, &made, None, false).await;
             Ok((made.name, "restored".into()))
         }
         // Gone since, or made again since: nothing to take back.

@@ -526,7 +526,8 @@ async fn add_starter(
     let timezone = given.timezone.filter(|t| crate::schedule::time_zone(t).is_ok()).unwrap_or_else(|| "UTC".into());
     for r in starter.routines {
         let new = protocol::NewRoutine { name: r.name, prompt: r.prompt, schedule: r.schedule, timezone: timezone.clone(), enabled: Some(false), steps: None, settings: None, layout: None, notes: None };
-        crate::routines::create(&app, &me.id, &made.bot, &new).await?;
+        let routine = crate::routines::create(&app, &me.id, &made.bot, &new).await?;
+        crate::access_log::routine(&app, Some(&who_is(&me)), &routine, None, false).await;
     }
     Ok(Json(made))
 }
@@ -1938,7 +1939,7 @@ async fn new_routine(
     let new = body(b)?;
     let bot = own_bot(&app, &me, &bot).await?;
     let made = crate::routines::create(&app, &me.id, &bot, &new).await?;
-    crate::access_log::routine(&app, &who_is(&me), &made, None, false).await;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &made, None, false).await;
     Ok(Json(made))
 }
 
@@ -1952,21 +1953,23 @@ async fn edit_routine(
     let routine = own_routine(&app, &me, &id).await?;
     let before = routine.clone();
     let changed = crate::routines::edit(&app, &me.id, routine, &change).await?;
-    crate::access_log::routine(&app, &who_is(&me), &changed, Some(&before), false).await;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &changed, Some(&before), false).await;
     Ok(Json(changed))
 }
 
 async fn delete_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     let routine = own_routine(&app, &me, &id).await?;
     crate::routines::delete(&app, &me.id, &id).await?;
-    crate::access_log::routine(&app, &who_is(&me), &routine, None, true).await;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &routine, None, true).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// A copy of the routine, off, to change into a new one.
 async fn copy_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<Json<protocol::Routine>, Failure> {
     let routine = own_routine(&app, &me, &id).await?;
-    Ok(Json(crate::routine_copy::copy(&app, &me.id, &routine, None).await?))
+    let copy = crate::routine_copy::copy(&app, &me.id, &routine, None).await?;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &copy, None, false).await;
+    Ok(Json(copy))
 }
 
 /// The body is optional: an empty one runs with the routine's own values.

@@ -492,6 +492,28 @@ async fn a_routine_run_that_outside_words_started_asks_before_each_step_that_cha
     let q = question(&card);
     assert!(q.question.contains("Words from outside started this routine run"), "{}", q.question);
     assert_eq!(q.options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["allow", "deny"]);
+
+    // The server's own tools are held as well, whatever engine calls them; what only reads is not.
+    let owner = s.app.hub.chat(&chat).await.unwrap().unwrap().owner;
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: called.chat.clone().unwrap(), bot: bot.clone(), person: owner });
+    let tool = async |name: &str, args: serde_json::Value| -> (bool, String) {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+        assert_eq!(status, 200, "{text}");
+        let r: serde_json::Value = serde_json::from_str(&text).unwrap();
+        (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    };
+    let (failed, text) = tool("tasks_list", json!({})).await;
+    assert!(!failed, "{text}");
+    let asked = async {
+        let card = pending(&mut feed).await;
+        assert!(question(&card).question.contains("Words from outside"), "{}", question(&card).question);
+        answer_with(&s, &card, "deny").await.0
+    };
+    let ((failed, text), answered) = tokio::join!(tool("task_create", json!({ "title": "Kahve al" })), asked);
+    assert_eq!(answered, 200);
+    assert!(failed, "{text}");
+
     assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
     let said = answer(&called.id).await;
     assert!(said.contains("permit: refused"), "{said}");

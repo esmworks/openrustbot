@@ -2,7 +2,10 @@
 //! an item a trigger found, an event a wait step waited for) does nothing that changes anything without the person's
 //! yes, whatever the bot's mode and allow rules: someone else wrote those words, and they may be written to steer the
 //! bot. What only reads, and what the run keeps of itself, go on as before. The words the person gives a run of
-//! their own are theirs and hold nothing back.
+//! their own, or their reply to a run that waits for it, are theirs and hold nothing back.
+//!
+//! An engine's own steps are held by the chat's gate (`approvals`); the server's own tools by `tools::guard`, as not
+//! every engine asks its gate about them. A step that asks another bot is held in the chat where that bot answers.
 
 use crate::App;
 
@@ -16,9 +19,9 @@ pub async fn hold_agent(app: &App, chat: &str) {
     }
 }
 
-/// Whether a run that outside words started or took further runs in `chat` now.
+/// Whether a run that outside words started or took further runs in `chat` now, or asks another bot there.
 pub async fn holds(app: &App, chat: &str) -> bool {
-    match sqlx::query_scalar::<_, i64>("SELECT 1 FROM routine_runs WHERE chat = ? AND outside = 1 AND status = 'running' LIMIT 1")
+    match sqlx::query_scalar::<_, i64>("SELECT 1 FROM routine_runs WHERE (chat = ?1 OR asking = ?1) AND outside = 1 AND status = 'running' LIMIT 1")
         .bind(chat)
         .fetch_optional(&app.hub.read)
         .await

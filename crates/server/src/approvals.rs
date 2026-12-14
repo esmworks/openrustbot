@@ -723,7 +723,7 @@ impl engine::PermissionGate for Gate {
         let (app, chat, bot, owner, secrets) = (self.app.clone(), self.chat.clone(), self.bot.clone(), self.owner.clone(), self.secrets.clone());
         Box::pin(async move {
             let Some(app) = app.upgrade() else { return Decision::Deny("The server is stopping.".into()) };
-            match decide(&app, &chat, &bot, &owner, &secrets, request).await {
+            match decide(&app, &chat, &bot, &owner, &secrets, request, false).await {
                 Ok(d) => d,
                 Err(e) => {
                     tracing::error!(chat, bot, "cannot decide a permission request: {e:#}");
@@ -734,7 +734,17 @@ impl engine::PermissionGate for Gate {
     }
 }
 
-async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], request: PermissionRequest) -> anyhow::Result<Decision> {
+/// Asks the person on a card about one of the server's own tools a routine run that someone else's words started
+/// calls (`routine_outside`): `tools::guard` asks here, as not every engine asks its gate about those tools.
+pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool: &str, args: &Value) -> anyhow::Result<Decision> {
+    let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
+    let request = PermissionRequest { tool: format!("mcp__{}__{tool}", engine::MCP_SERVER_NAME), command: None, input: args.clone(), summary: None };
+    decide(&app, chat, bot, owner, &[], request, true).await
+}
+
+/// Decides one request. `own_asked` is a call of the server's own tool that `tools::guard` asks about; at the gate
+/// such a tool of a run that someone else's words started goes on, to be asked there once whatever the engine.
+async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.
     let raw = format!("{} {}", request.command.as_deref().unwrap_or_default(), request.input);
     if crate::canary::leaks(app, bot, &raw).await {
@@ -770,6 +780,9 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     // for the person, the server's own tools too.
     let outside = !plan && crate::routine_outside::holds(app, chat).await;
     if outside && look_allows(Look::Report, &request) {
+        return Ok(Decision::Allow);
+    }
+    if outside && !own_asked && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
         return Ok(Decision::Allow);
     }
     let asks = outside

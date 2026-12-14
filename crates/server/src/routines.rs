@@ -1904,7 +1904,7 @@ async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option<String>, m
                             let Some(app) = app.runners.app() else { return Ok(()) };
                             let (run, routine_bot, chat, owner, bot) = (w.run.clone(), w.bot.clone(), w.chat.clone(), w.owner.clone(), bot.clone());
                             tokio::spawn(async move {
-                                let ended = match ask_bot(&app, &owner, &routine_bot, &chat, &bot, &words).await {
+                                let ended = match ask_bot(&app, &run, &owner, &routine_bot, &chat, &bot, &words).await {
                                     Ok(text) if text.trim() == QUIET => Ended::Quiet(None),
                                     Ok(text) => Ended::Done(text, None),
                                     Err(why) => Ended::Failed(why),
@@ -2167,9 +2167,11 @@ async fn redo_prompt(app: &App, routine: &Routine, w: &Walk) -> anyhow::Result<(
 
 /// Takes the run that waits at a wait step for an event further with what came, as the step's result. False when it
 /// no longer waited: one statement takes it, so an event and an answer cannot both go on.
-pub(crate) async fn resume_with(app: &App, run: &str, came: String) -> anyhow::Result<bool> {
-    // What came is someone else's words: from here on the run changes nothing without a card.
-    let taken = sqlx::query("UPDATE routine_runs SET status = 'running', resume_at = NULL, outside = 1 WHERE id = ? AND status = 'waiting'")
+/// `outside` is whether someone other than the person wrote what came: from there on the run changes nothing without
+/// a card.
+pub(crate) async fn resume_with(app: &App, run: &str, came: String, outside: bool) -> anyhow::Result<bool> {
+    let taken = sqlx::query("UPDATE routine_runs SET status = 'running', resume_at = NULL, outside = MAX(outside, ?) WHERE id = ? AND status = 'waiting'")
+        .bind(outside)
         .bind(run)
         .execute(&mut *app.hub.writer().await)
         .await?;
@@ -2177,7 +2179,7 @@ pub(crate) async fn resume_with(app: &App, run: &str, came: String) -> anyhow::R
         return Ok(false);
     }
     let chat: Option<String> = sqlx::query_scalar("SELECT chat FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await?.flatten();
-    if let Some(chat) = chat {
+    if outside && let Some(chat) = chat {
         crate::routine_outside::hold_agent(app, &chat).await;
     }
     step_ended_or_fail(app, run, Ended::Done(came, None)).await;
@@ -2186,7 +2188,7 @@ pub(crate) async fn resume_with(app: &App, run: &str, came: String) -> anyhow::R
 
 /// Asks another of the person's bots for a run's step, in the chat the routine's bot writes to it in, and copies
 /// its answer into the routine's chat. Gives the answer, or why there is none.
-async fn ask_bot(app: &App, owner: &str, routine_bot: &str, chat: &str, bot: &str, words: &str) -> Result<String, String> {
+async fn ask_bot(app: &App, run: &str, owner: &str, routine_bot: &str, chat: &str, bot: &str, words: &str) -> Result<String, String> {
     let fail = |e: anyhow::Error| format!("{e:#}");
     let (_, to) = app.hub.bot(bot).await.map_err(fail)?.ok_or("The bot the step asks is gone.")?;
     if to.archived == Some(true) {
@@ -2197,6 +2199,22 @@ async fn ask_bot(app: &App, owner: &str, routine_bot: &str, chat: &str, bot: &st
     }
     let (_, me) = app.hub.bot(routine_bot).await.map_err(fail)?.ok_or("The routine's bot is gone.")?;
     let there = app.hub.exchange_chat(owner, &to, &me).await.map_err(fail)?;
+    // While it answers, what it does there is held as the run is, when someone else's words started the run.
+    let set_asking = |chat: Option<String>| async move {
+        sqlx::query("UPDATE routine_runs SET asking = ? WHERE id = ?").bind(chat).bind(run).execute(&mut *app.hub.writer().await).await.map_err(|e| format!("{e:#}"))
+    };
+    set_asking(Some(there.id.clone())).await?;
+    if crate::routine_outside::holds(app, &there.id).await {
+        crate::routine_outside::hold_agent(app, &there.id).await;
+    }
+    let answer = ask_bot_there(app, &there, me, &to, chat, words).await;
+    let _ = set_asking(None).await;
+    answer
+}
+
+/// Hands the words to the bot `to` in the chat `there` and waits for its answer, which is shown in `chat` too.
+async fn ask_bot_there(app: &App, there: &crate::hub::ChatRow, me: protocol::Bot, to: &protocol::Bot, chat: &str, words: &str) -> Result<String, String> {
+    let fail = |e: anyhow::Error| format!("{e:#}");
     let (tx, rx) = tokio::sync::oneshot::channel();
     let from = crate::runner::FromBot {
         bot: protocol::Bot::default(),
@@ -2205,7 +2223,7 @@ async fn ask_bot(app: &App, owner: &str, routine_bot: &str, chat: &str, bot: &st
         budget: std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()),
         reply: crate::runner::Reply::Wait(tx),
     };
-    crate::tools::post_to_bot(app, &there, me, words, from).await.map_err(fail)?;
+    crate::tools::post_to_bot(app, there, me, words, from).await.map_err(fail)?;
     let answer = match tokio::time::timeout(crate::tools::ASK_WAIT, rx).await {
         Ok(Ok(answer)) => answer,
         Ok(Err(_)) => return Err(format!("{} stopped before it answered.", to.name)),
@@ -2216,7 +2234,7 @@ async fn ask_bot(app: &App, owner: &str, routine_bot: &str, chat: &str, bot: &st
     }
     let text = crate::runner::answer_text(&answer);
     if text.trim() != QUIET
-        && let Err(e) = app.hub.add_bot_message(chat, &to, &text).await
+        && let Err(e) = app.hub.add_bot_message(chat, to, &text).await
     {
         tracing::warn!(chat, "cannot show a bot's answer in a routine's chat: {e:#}");
     }
@@ -2409,7 +2427,9 @@ async fn stop_if_failing(app: &App, run: &str) -> anyhow::Result<()> {
         return Ok(());
     }
     let off = EditRoutine { enabled: Some(false), ..Default::default() };
+    let before = found.clone();
     let stopped = edit(app, &owner, found, &off).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    crate::access_log::routine(app, None, &stopped, Some(&before), false).await;
     tracing::warn!(routine = stopped.id, "turned a routine off after {STOP_AFTER_FAILURES} failed runs in a row");
     let text = format!("Routine turned off after {STOP_AFTER_FAILURES} failed runs in a row: {}", stopped.name);
     let event = protocol::ChatEvent::Routine { routine: stopped.id.clone(), name: stopped.name.clone(), change: protocol::RoutineChange::Stopped };
