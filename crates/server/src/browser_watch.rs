@@ -1,8 +1,9 @@
 //! The bot's browser on the server as its owner watches it: the page live as the bot works in it, what the bot is
 //! doing, its tabs and its history, while the bot goes on. The pictures come over a connection of the watcher's own to
 //! the tab the bot drives, so watching never waits for the bot's step, nor makes the bot wait. They go to the app as
-//! the browser made them, JPEG in binary frames, the newest only, so nothing is opened or packed again on the way.
-//! The app's mouse and keys come back as RFB's messages, with no handshake before them. The person takes the
+//! the browser made them, JPEG in binary frames, so nothing is opened or packed again on the way. One is on its way
+//! at a time: the app asks for the next with RFB's update request once it has drawn one, and meanwhile a newer picture
+//! replaces the one waiting. The app's mouse and keys come back as RFB's messages, with no handshake before them. The person takes the
 //! browser as the bot's steps take it (`browser::with_page`): the bot's step under way ends first, and its next ones
 //! wait until the person gives it back. Only while they hold it do their mouse, keys and buttons reach the page.
 
@@ -30,6 +31,12 @@ const ANSWER_MAX: Duration = Duration::from_secs(10);
 const EVENTS_KEPT: usize = 64;
 /// How good the browser's JPEG pictures are, out of 100.
 const QUALITY: u8 = 80;
+/// Keeps the page from stretching past its top or bottom under the person's wheel, as Chrome on a Mac does: the
+/// picture would show the stretch, a blank band, with no page under it. The style sheet is adopted from a world of
+/// its own, so the page's markup is left as it is.
+const NO_STRETCH: &str = "(()=>{const s=new CSSStyleSheet();s.replaceSync('html{overscroll-behavior:none!important}');\
+document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];})()";
+const WORLD: &str = "openrustbot-view";
 
 /// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
 pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
@@ -72,6 +79,8 @@ struct Watch {
     input: Input,
     /// The newest picture the browser sent and the viewer has not had: one that comes after it replaces it.
     newest: Option<Vec<u8>>,
+    /// Whether the viewer has drawn the last picture it was sent, and so is sent the next.
+    wanted: bool,
     hold: Hold,
     /// Which take is the latest: one given back may still be ending while the next waits.
     take: u64,
@@ -95,6 +104,7 @@ impl Watch {
             viewer: Viewer::shaken(),
             input: Input::default(),
             newest: None,
+            wanted: true,
             hold: Hold::No,
             take: 0,
             orders: None,
@@ -200,13 +210,18 @@ impl Watch {
         let said = self.viewer.push(data).map_err(|e| anyhow::anyhow!("the viewer's stream: {e}"))?;
         for m in said {
             match m {
-                Said::Chosen | Said::Hello | Said::Update { .. } => {}
-                // Only the person who holds the browser uses its mouse and keys; a watcher's are dropped.
-                Said::Input(m) if self.hold == Hold::Yes => {
-                    self.acted = Instant::now();
+                Said::Chosen | Said::Hello => {}
+                Said::Update { .. } => self.wanted = true,
+                // The person who holds the browser uses its mouse and keys; one who watches only scrolls the page.
+                Said::Input(m) => {
+                    let held = self.hold == Hold::Yes;
+                    if held {
+                        self.acted = Instant::now();
+                    }
+                    let events = self.input.events(m);
                     let Some(peer) = self.peer.as_mut() else { continue };
                     // Sent without waiting for each answer, so a wheel or a moving mouse keeps up with the person.
-                    for (method, params) in self.input.events(m) {
+                    for (method, params) in events.into_iter().filter(|(_, p)| held || p.get("type").and_then(Value::as_str) == Some("mouseWheel")) {
                         if let Err(e) = peer.send(method, params).await {
                             tracing::debug!(bot = self.bot, "the person's input did not reach the page: {e:#}");
                             self.peer = None;
@@ -214,7 +229,6 @@ impl Watch {
                         }
                     }
                 }
-                Said::Input(_) => {}
             }
         }
         Ok(())
@@ -309,8 +323,11 @@ impl Watch {
     }
 
     async fn flush(&mut self, socket: &mut WebSocket) -> anyhow::Result<()> {
-        if let Some(jpeg) = self.newest.take() {
+        if self.wanted
+            && let Some(jpeg) = self.newest.take()
+        {
             send(socket, jpeg).await?;
+            self.wanted = false;
         }
         self.view.held = self.hold == Hold::Yes;
         self.view.waiting = self.hold == Hold::Asked;
@@ -431,8 +448,17 @@ impl Peer {
         let url = format!("ws://127.0.0.1:{}/devtools/page/{}", at.0, at.1);
         let (ws, _) = tokio::time::timeout(ANSWER_MAX, tokio_tungstenite::client_async(url.as_str(), tcp)).await.context("The tab did not answer")??;
         let mut peer = Peer { ws, next_id: 0, events: VecDeque::new(), at: at.clone() };
+        peer.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": NO_STRETCH, "worldName": WORLD })).await?;
+        let frame = peer.main_frame().await?;
+        let world = peer.call("Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": WORLD })).await?;
+        peer.call("Runtime.evaluate", json!({ "expression": NO_STRETCH, "contextId": world.get("executionContextId") })).await?;
         peer.call("Page.startScreencast", json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
         Ok(peer)
+    }
+
+    async fn main_frame(&mut self) -> anyhow::Result<String> {
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        tree.pointer("/frameTree/frame/id").and_then(Value::as_str).map(str::to_owned).context("The tab has no page")
     }
 
     /// Sends `method` without waiting for its answer, which is passed over when it comes.

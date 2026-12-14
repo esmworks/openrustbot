@@ -297,6 +297,13 @@ async fn site() -> String {
             "/drawn-red",
             get(|| async { Html(r#"<html><head><title>Red</title></head><body style="margin:0;background:#e00000"></body></html>"#) }),
         )
+        // A page far taller than the window, red at its top and blue further down, to scroll.
+        .route(
+            "/tall",
+            get(|| async {
+                Html(r#"<html><head><title>Tall</title></head><body style="margin:0;background:#fff"><div style="height:2400px;background:#e00000"></div><div style="height:4000px;background:#0000e0"></div></body></html>"#)
+            }),
+        )
         // A page the person works by hand while they hold the browser.
         .route(
             "/by-hand",
@@ -731,7 +738,10 @@ async fn the_owner_watches_the_bot_browse_and_takes_the_browser_only_when_they_a
             loop {
                 match rx.next().await.unwrap().unwrap() {
                     tungstenite::Message::Text(text) => said.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
-                    tungstenite::Message::Binary(data) => last = Some(opened(&data)),
+                    tungstenite::Message::Binary(data) => {
+                        last = Some(opened(&data));
+                        tx.send(tungstenite::Message::Binary(client::rfb::next_picture().into())).await.unwrap();
+                    }
                     _ => continue,
                 }
                 if last.as_ref().is_some_and(|p| ok(p, said)) {
@@ -1510,5 +1520,91 @@ async fn on_the_desktop_apps_server_a_bot_browses_without_waking_its_computer_an
     let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/second") })).await;
     assert!(!failed && page.contains("This is the second page"), "after a failed move the bot browses here again: {page}");
     assert_eq!(woken(), before, "and its computer is left alone");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn one_who_watches_scrolls_the_page_with_the_wheel_quickly_and_the_page_never_stretches_past_its_top() {
+    use futures_util::{SinkExt, StreamExt};
+    use protocol::computer::BrowserSays;
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/tall") })).await;
+    assert!(!failed, "{page}");
+
+    let path = protocol::computer::browser_screen_path(&bot);
+    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+    let (ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let (mut tx, mut rx) = ws.split();
+    let mut pictures = 0;
+    // The colour along the middle of the picture's top row, once a picture that `ok` takes has come; each picture is
+    // answered with the request for the next, as the app does once it has drawn one.
+    async fn next_top(
+        tx: &mut (impl futures_util::Sink<tungstenite::Message, Error = tungstenite::Error> + Unpin),
+        rx: &mut (impl futures_util::Stream<Item = Result<tungstenite::Message, tungstenite::Error>> + Unpin),
+        pictures: &mut usize,
+        what: &str,
+        ok: &dyn Fn([u8; 3]) -> bool,
+    ) -> [u8; 3] {
+        let wait = async {
+            loop {
+                match rx.next().await.unwrap().unwrap() {
+                    tungstenite::Message::Binary(data) => {
+                        *pictures += 1;
+                        let p = image::load_from_memory_with_format(&data, image::ImageFormat::Jpeg).unwrap().into_rgb8();
+                        tx.send(tungstenite::Message::Binary(client::rfb::next_picture().into())).await.unwrap();
+                        let top = p.get_pixel(p.width() / 2, 2).0;
+                        if ok(top) {
+                            return top;
+                        }
+                    }
+                    tungstenite::Message::Text(text) => {
+                        if let BrowserSays::Failed { error } = serde_json::from_str::<BrowserSays>(&text).unwrap() {
+                            panic!("{what}: {error}");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"))
+    }
+    let red = |c: [u8; 3]| c[0] > 180 && c[1] < 80 && c[2] < 80;
+    let blue = |c: [u8; 3]| c[2] > 180 && c[0] < 80 && c[1] < 80;
+    next_top(&mut tx, &mut rx, &mut pictures, "the top of the page is shown", &red).await;
+
+    // Wheeled up at the very top, the page stays where it is: no blank band opens above it.
+    let notch = |bit: u8| [client::rfb::pointer(bit, 640, 400), client::rfb::pointer(0, 640, 400)];
+    for _ in 0..12 {
+        for bytes in notch(8) {
+            tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
+        }
+    }
+    let settled = tokio::time::Instant::now() + std::time::Duration::from_millis(1500);
+    while tokio::time::Instant::now() < settled {
+        let Ok(top) = tokio::time::timeout_at(settled, next_top(&mut tx, &mut rx, &mut pictures, "pictures go on coming", &|_| true)).await else { break };
+        assert!(red(top), "the page stretched past its top: its top row is {top:?}");
+    }
+
+    // Wheeled down, the page scrolls past its red part while it is only watched, and the picture shows it soon.
+    let wheeled = std::time::Instant::now();
+    for _ in 0..24 {
+        for bytes in notch(16) {
+            tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
+        }
+    }
+    next_top(&mut tx, &mut rx, &mut pictures, "the page scrolled down to its blue part", &blue).await;
+    let took = wheeled.elapsed();
+    println!("wheel to picture: {took:?}, {pictures} pictures");
+    assert!(took < std::time::Duration::from_secs(3), "the picture took {took:?} to follow the wheel");
     s.shutdown().await;
 }

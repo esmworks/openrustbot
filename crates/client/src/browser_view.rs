@@ -33,7 +33,10 @@ impl Api {
         loop {
             tokio::select! {
                 msg = rx.next() => match msg {
-                    Some(Ok(tungstenite::Message::Binary(data))) if watching => on(Screen::Jpeg(&data)),
+                    Some(Ok(tungstenite::Message::Binary(data))) if watching => {
+                        on(Screen::Jpeg(&data));
+                        tx.send(tungstenite::Message::Binary(rfb::next_picture().into())).await?;
+                    }
                     Some(Ok(tungstenite::Message::Binary(data))) => {
                         let (events, out) = screen.push(&data)?;
                         if !out.is_empty() {
