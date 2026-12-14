@@ -40,15 +40,25 @@ impl Watched {
     }
 }
 
-static BACK: Icon = lucide("lb-arrow-left", r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#);
-static FORWARD: Icon = lucide("lb-arrow-right", r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#);
-static RELOAD: Icon = lucide("lb-rotate-cw", r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#);
-static PLUS: Icon = lucide("lb-plus", r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
-static CLOSE: Icon = lucide("lb-x", r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
-
-const fn lucide(name: &'static str, body: &'static str) -> Icon {
-    Icon { name, view: 24.0, body }
+macro_rules! lucide {
+    ($id:literal, $body:literal) => {
+        Icon {
+            name: $id,
+            view: 24.0,
+            body: concat!(
+                r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</g>"
+            ),
+        }
+    };
 }
+
+static BACK: Icon = lucide!("lb-browser-back", r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#);
+static FORWARD: Icon = lucide!("lb-browser-forward", r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#);
+static RELOAD: Icon = lucide!("lb-browser-reload", r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#);
+static PLUS: Icon = lucide!("lb-browser-new-tab", r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
+static CLOSE: Icon = lucide!("lb-browser-close-tab", r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 
 /// The words for the bot's browser tool running now.
 fn doing_words(tool: &str) -> &'static str {
@@ -63,7 +73,7 @@ fn doing_words(tool: &str) -> &'static str {
 
 /// A tab's name on its chip: its title, else its address, cut to fit.
 fn tab_name(title: &str, url: &str) -> String {
-    let name = if !title.trim().is_empty() {
+    let name = if !title.trim().is_empty() && title != "about:blank" {
         title.trim()
     } else if url.is_empty() || url == "about:blank" {
         t!("browser_untitled")
@@ -77,27 +87,35 @@ fn tab_name(title: &str, url: &str) -> String {
     cut
 }
 
-/// The bot's own browser filling the window.
+/// The height of the row of tabs, beside the window's buttons, of the address bar under it, and of the bar at the
+/// foot with what the bot does and the box to write to it.
+const TABS_H: f32 = 52.0;
+const TOOLBAR_H: f32 = 44.0;
+const FOOT_H: f32 = 64.0;
+
+/// The bot's own browser filling the window, laid out as a browser is: its tabs along the top beside the window's
+/// buttons, the address bar, the page as large as the window allows, and at its foot what the bot does, the button
+/// that changes hands and the box to write to the bot.
 pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let w = &s.desk.watched;
     let held = w.held();
-    let ring = if held { crate::shell::hex("#f59e0b") } else { p.accent.alpha(0.6) };
-    let screen = crate::computer::screen_el(s, p, bot, held, ring, (window.0, window.1 - 140.0));
-    let width = s.desk.drawn.get().0;
-    let mut stage = col().key("stage").items_center().gap(10.0);
-    if w.watching {
-        stage = stage.child(tabs(p, w, held, width)).child(toolbar(p, w, held, width));
-    }
-    stage = stage.child(screen).child(control(p, w, width));
-    if s.open_bot_id() == Some(bot) {
-        stage = stage.child(note(p, w, width));
-    }
-    stage
+    let ring = if held { crate::shell::hex("#f59e0b") } else { rune::Color::WHITE.alpha(0.08) };
+    let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
+    let screen = crate::computer::screen_in(s, p, bot, held, ring, (window.0 - 24.0, window.1 - bars - 16.0));
+    col()
+        .key("stage")
+        .w_full()
+        .h_full()
+        .child(tabs(p, w, held))
+        .children(w.watching.then(|| toolbar(p, w, held)))
+        .child(el().key("page").w_full().grow(1.0).min_h(0.0).center().child(screen))
+        .child(foot(s, p, w, bot))
 }
 
-fn tabs(p: &Pal, w: &Watched, held: bool, width: f32) -> El {
-    let Some(view) = &w.view else { return el().key("tabs").h(32.0) };
-    let mut strip = row().key("tabs").w(width).h(32.0).gap(6.0).center_y();
+/// The tabs, along the top of the window between its own buttons and the button that leaves the browser.
+fn tabs(p: &Pal, w: &Watched, held: bool) -> El {
+    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(150.0).pt(12.0).gap(6.0).center_y();
+    let Some(view) = w.view.as_ref().filter(|_| w.watching) else { return strip };
     for tab in &view.tabs {
         let shown = tab.id == view.shown;
         let (pick, shut) = (tab.id.clone(), tab.id.clone());
@@ -105,12 +123,13 @@ fn tabs(p: &Pal, w: &Watched, held: bool, width: f32) -> El {
             .key(format!("tab-{}", tab.id))
             .role("button")
             .label(tab_name(&tab.title, &tab.url))
-            .h(28.0)
-            .px(10.0)
-            .gap(6.0)
-            .radius(6.0)
+            .h(30.0)
+            .px(12.0)
+            .gap(8.0)
+            .radius(8.0)
             .center_y()
             .min_w(0.0)
+            .max_w(220.0)
             .shrink()
             .fill(if shown { rune::Color::WHITE.alpha(0.14) } else { rune::Color::WHITE.alpha(0.05) })
             .child(text(tab_name(&tab.title, &tab.url)).font(type_::LABEL).color(if shown { p.text } else { p.muted }).single_line());
@@ -149,7 +168,7 @@ fn tool(p: &Pal, key: &str, what: &'static Icon, label: &str, live: bool, ask: B
     if live { b.hover(rune::Color::WHITE.alpha(0.12)).on_press(move |s: &mut Host| s.browser_ask(ask.clone())) } else { b }
 }
 
-fn toolbar(p: &Pal, w: &Watched, held: bool, width: f32) -> El {
+fn toolbar(p: &Pal, w: &Watched, held: bool) -> El {
     let (back, forward) = w.view.as_ref().map_or((false, false), |v| (v.back, v.forward));
     let field = text_input(&w.address, type_::BODY)
         .key("browser-address-input")
@@ -173,18 +192,33 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, width: f32) -> El {
     let field = row().key("browser-address-value").w_full().min_w(0.0).clip_rounded(0.0).child(field.grow(1.0).shrink().min_w(0.0));
     row()
         .key("toolbar")
-        .w(width)
-        .h(36.0)
+        .w_full()
+        .h(TOOLBAR_H)
+        .px(12.0)
         .gap(4.0)
         .center_y()
         .child(tool(p, "back", &BACK, t!("browser_back"), held && back, BrowserAsk::Back))
         .child(tool(p, "forward", &FORWARD, t!("browser_forward"), held && forward, BrowserAsk::Forward))
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
-        .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).px(10.0).radius(6.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
+        .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
+}
+
+/// The foot of the browser: what the bot does in it, the button that changes hands, and the box to write to the bot
+/// when its chat is the one open.
+fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str) -> El {
+    row()
+        .key("foot")
+        .w_full()
+        .h(FOOT_H)
+        .px(16.0)
+        .gap(12.0)
+        .center()
+        .child(control(p, w))
+        .children((s.open_bot_id() == Some(bot)).then(|| note(p, w)))
 }
 
 /// What the bot does in the browser, or that the person holds it, with the button that changes hands.
-fn control(p: &Pal, w: &Watched, width: f32) -> El {
+fn control(p: &Pal, w: &Watched) -> El {
     let view = w.view.as_ref();
     let (phase, words) = if !w.watching || view.is_some_and(|v| v.held) {
         (crate::computer::Phase::Mine, t!("browser_in_use"))
@@ -197,10 +231,10 @@ fn control(p: &Pal, w: &Watched, width: f32) -> El {
     };
     let status = row()
         .key("in-control")
-        .gap(6.0)
+        .gap(8.0)
         .center_y()
-        .grow(1.0)
         .min_w(0.0)
+        .shrink()
         .child(crate::computer::dot(p, phase))
         .child(text(words).font(type_::LABEL).color(p.text).single_line());
     let change = if !w.watching {
@@ -211,12 +245,25 @@ fn control(p: &Pal, w: &Watched, width: f32) -> El {
         let waiting = view.is_some_and(|v| v.waiting);
         button(p, "take", t!("browser_take"), Variant::Submit, None, !waiting).on_press(|s: &mut Host| s.browser_ask(BrowserAsk::Take))
     };
-    row().key("control").w(width).h(40.0).gap(12.0).center_y().child(status).child(change)
+    row()
+        .key("control")
+        .h(44.0)
+        .pl(14.0)
+        .pr(4.0)
+        .gap(12.0)
+        .radius(22.0)
+        .center_y()
+        .min_w(0.0)
+        .shrink()
+        .fill(rune::Color::WHITE.alpha(0.08))
+        .border(1.0, rune::Color::WHITE.alpha(0.12))
+        .child(status)
+        .child(change)
 }
 
 /// A box to write to the bot in its chat without leaving its browser. A message gives the browser back first: the
 /// bot needs it to do what it is told.
-fn note(p: &Pal, w: &Watched, width: f32) -> El {
+fn note(p: &Pal, w: &Watched) -> El {
     let field = text_input(&w.note, type_::BODY)
         .key("browser-note-input")
         .label(t!("browser_message"))
@@ -230,10 +277,13 @@ fn note(p: &Pal, w: &Watched, width: f32) -> El {
             tx.instant();
         });
     el().key("browser-note")
-        .w(width)
-        .px(12.0)
-        .py(8.0)
-        .radius(10.0)
+        .w(560.0)
+        .min_w(0.0)
+        .shrink()
+        .h(44.0)
+        .px(16.0)
+        .center_y()
+        .radius(22.0)
         .fill(rune::Color::WHITE.alpha(0.08))
         .border(1.0, rune::Color::WHITE.alpha(0.14))
         .child(row().key("browser-note-value").w_full().min_w(0.0).clip_rounded(0.0).child(field.grow(1.0).shrink().min_w(0.0)))
@@ -314,6 +364,7 @@ mod tests {
         assert_eq!(tab_name("Example Domain", "https://example.com/"), "Example Domain");
         assert_eq!(tab_name(" ", "https://example.com/"), "https://example.com/");
         assert_eq!(tab_name("", "about:blank"), t!("browser_untitled"));
+        assert_eq!(tab_name("about:blank", "about:blank"), t!("browser_untitled"));
         assert_eq!(tab_name(&"a".repeat(40), ""), format!("{}…", "a".repeat(28)));
     }
 

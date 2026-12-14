@@ -723,7 +723,11 @@ pub fn paste(s: &mut Host, words: &str, tx: &mut Tx) {
 
 /// The screen drawn as large as the window allows, with the mouse and keyboard on it when `mine`.
 pub(crate) fn screen_el(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Color, window: (f32, f32)) -> El {
-    let room = (window.0 - 48.0, window.1 - 140.0);
+    screen_in(s, p, bot, mine, ring, (window.0 - 48.0, window.1 - 140.0))
+}
+
+/// The screen drawn as large as `room` allows.
+pub(crate) fn screen_in(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Color, room: (f32, f32)) -> El {
     let scale = (room.0 / SCREEN_W).min(room.1 / SCREEN_H).max(0.1);
     let (w, h) = (SCREEN_W * scale, SCREEN_H * scale);
     s.desk.drawn.set((w, h));
