@@ -2630,6 +2630,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     // nothing is drawn over it. The bot's computer over the whole window hides its place on every screen.
     web_pane::set_shown(s.desk.full.is_none() && (apps::page_in_sight(s) || file_preview::in_sight(s)));
     session_view::scroller::set_device_scale(cx.env().scale);
+    s.desk.device_scale.set(cx.env().scale);
     shell::register_theme();
     session_view::themes::set_active(&s.prefs.accent.theme());
     let p: &Pal = pal(if s.follow_system { cx.system_dark() } else { s.dark });

@@ -35,6 +35,10 @@ pub struct Engine {
     opening: Vec<Opening>,
     /// The tabs open for the server.
     tabs: Vec<u64>,
+    /// Each tab's context and DevTools target, to find the tab a bot's browser shows.
+    named: Vec<(u64, String, Option<String>)>,
+    /// Stands in for the pane while the engine does not run, so a drawn page always has one to talk to.
+    idle: Option<BrowserHost>,
 }
 
 struct Opening {
@@ -185,14 +189,16 @@ impl Host {
                     }
                     return;
                 };
-                let tab = host.open_tab_with_context(&url, Vec::new(), ContextKind::RemoteServer { server_id: context, proxy: None }, false, true);
+                let tab = host.open_tab_with_context(&url, Vec::new(), ContextKind::RemoteServer { server_id: context.clone(), proxy: None }, false, true);
                 self.engine.tabs.push(tab);
+                self.engine.named.push((tab, context, None));
                 host.set_visible_tabs(&self.engine.tabs);
                 self.engine.opening.push(Opening { id, tab, request: None });
             }
             EngineAsk::Close { tab } => {
                 self.engine.opening.retain(|o| o.tab != tab);
                 self.engine.tabs.retain(|t| *t != tab);
+                self.engine.named.retain(|(t, ..)| *t != tab);
                 if let Some(host) = self.engine.run.as_mut().and_then(|r| r.host.as_mut()) {
                     host.close_tab(tab);
                     host.set_visible_tabs(&self.engine.tabs);
@@ -247,6 +253,7 @@ impl Host {
             self.engine_tell(EngineTell::Failed { id: opening.id, why: "The browser engine closed.".into() });
         }
         self.engine.queued.clear();
+        self.engine.named.clear();
         self.engine.run = None;
     }
 
@@ -262,6 +269,7 @@ impl Host {
         let Some(host) = run.host.as_mut() else { return false };
         let changed = host.poll();
         let mut tells = Vec::new();
+        let named = &mut self.engine.named;
         self.engine.opening.retain_mut(|o| {
             if o.request.is_none() {
                 if host.tab_open_in_engine(o.tab) {
@@ -280,6 +288,9 @@ impl Host {
             }
             let Some(answer) = o.request.and_then(|r| host.take_cdp_response(r)) else { return true };
             let target = answer.ok().and_then(|tree| tree.pointer("/frameTree/frame/id").and_then(|v| v.as_str()).map(str::to_owned));
+            if let (Some(target), Some(named)) = (&target, named.iter_mut().find(|(t, ..)| *t == o.tab)) {
+                named.2 = Some(target.clone());
+            }
             tells.push((o.tab, match target {
                 Some(target) => EngineTell::Opened { id: o.id, tab: o.tab, target, port },
                 None => EngineTell::Failed { id: o.id, why: "The tab gave no DevTools target.".into() },
@@ -293,5 +304,37 @@ impl Host {
             self.engine_tell(tell);
         }
         changed
+    }
+}
+
+impl Engine {
+    /// The engine's tab the bot's browser shows: the one whose DevTools target the server shows, else the bot's
+    /// newest.
+    pub(crate) fn tab_of(&self, bot: &str, shown: Option<&str>) -> Option<u64> {
+        let host = self.run.as_ref()?.host.as_ref()?;
+        let bots = self.named.iter().filter(|(_, context, _)| context == bot || context.strip_prefix(bot).is_some_and(|rest| rest.starts_with('-')));
+        let mut newest = None;
+        for (tab, _, target) in bots {
+            if host.tab(*tab).is_none() {
+                continue;
+            }
+            if shown.is_some() && target.as_deref() == shown {
+                return Some(*tab);
+            }
+            newest = Some(*tab);
+        }
+        newest
+    }
+
+    /// The pane that talks to the engine, or a stand-in while it does not run.
+    pub(crate) fn host_mut(&mut self) -> &mut BrowserHost {
+        match self.run.as_mut().and_then(|r| r.host.as_mut()) {
+            Some(host) => host,
+            None => self.idle.get_or_insert_with(BrowserHost::new),
+        }
+    }
+
+    pub(crate) fn host(&self) -> Option<&BrowserHost> {
+        self.run.as_ref()?.host.as_ref()
     }
 }

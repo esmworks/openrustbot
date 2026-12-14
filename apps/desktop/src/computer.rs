@@ -107,6 +107,10 @@ pub struct Desk {
     wheel: (f32, f32),
     /// The screen's drawn size, for the wheel, which says where it is but not how large the screen is.
     pub(crate) drawn: Cell<(f32, f32)>,
+    /// Device pixels to a point in the window, for the engine's page drawn at the screen's own resolution.
+    pub(crate) device_scale: Cell<f32>,
+    /// The bot's page was drawn by the engine in the last view: its mouse and keys go to the engine itself.
+    pub(crate) engine_page: Cell<bool>,
     /// The card was drawn in the last view: a window too narrow for the panel keeps no screen open for it.
     pub card_shown: Cell<bool>,
     /// Whether the server can run computers, once asked: every bot has one where it can, and none where it cannot.
@@ -145,6 +149,8 @@ impl Default for Desk {
             buttons: 0,
             wheel: (0.0, 0.0),
             drawn: Cell::new((SCREEN_W, SCREEN_H)),
+            device_scale: Cell::new(2.0),
+            engine_page: Cell::new(false),
             card_shown: Cell::new(false),
             available: Cell::new(None),
             asked: Cell::new(None),
@@ -968,7 +974,7 @@ fn keystrokes(ev: &KeyEvent) -> Vec<Vec<u8>> {
 /// Keys while the computer fills the window: with control they go to the computer, ⌘V excepted, which pastes this
 /// Mac's clipboard there (`on_paste`); without it Escape leaves the full screen.
 pub fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.desk.full.is_none() || (s.desk.browser && s.desk.watched.typing) {
+    if s.desk.full.is_none() || (s.desk.browser && (s.desk.watched.typing || s.desk.engine_page.get())) {
         return false;
     }
     if s.in_control() {

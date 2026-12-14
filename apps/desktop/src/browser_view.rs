@@ -121,7 +121,10 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let side = mine && beside(s, window.0);
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
     let room = window.0 - 24.0 - if side { PANEL_W } else { 0.0 };
-    let screen = crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0));
+    let screen = match engine_page(s, bot, held, ring) {
+        Some(page) => page,
+        None => crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0)),
+    };
     let stage = col()
         .key("stage")
         .grow(1.0)
@@ -139,6 +142,37 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
         .child(stage)
         .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)));
     row().key("stage-pair").w_full().h_full().child(page).children(side.then(|| panel(s, p, bot)).flatten())
+}
+
+/// The bot's page drawn by the browser engine of this app, when the bot's browser is in it: it fills the room, and the
+/// person's mouse and keys reach it directly. A press on it while the bot has the browser takes the browser first.
+#[cfg(target_os = "macos")]
+fn engine_page(s: &Host, bot: &str, held: bool, ring: rune::Color) -> Option<El> {
+    let shown = s.desk.watched.view.as_ref().map(|v| v.shown.as_str());
+    let tab = s.engine.tab_of(bot, shown);
+    s.desk.engine_page.set(tab.is_some());
+    let tab = tab?;
+    let zoom = s.prefs.zoom.max(0.01);
+    let page = s.engine.host()?.surface_el(
+        "engine-page",
+        tab,
+        s.desk.device_scale.get() / zoom,
+        zoom,
+        |s: &mut Host| s.engine.host_mut(),
+        |s: &mut Host, _| {
+            if !s.desk.watched.held() {
+                s.browser_ask(BrowserAsk::Take);
+            }
+            s.desk.watched.typing = false;
+        },
+    );
+    Some(el().key("engine-frame").w_full().h_full().radius(8.0).clip_rounded(8.0).border(if held { 2.0 } else { 1.0 }, ring).fill(rune::Color::BLACK).child(page))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn engine_page(s: &Host, _: &str, _: bool, _: rune::Color) -> Option<El> {
+    s.desk.engine_page.set(false);
+    None
 }
 
 /// Whether the chat shows beside the page in a window `width` points wide: as the person last chose, else when the
