@@ -19,24 +19,34 @@ pub enum Line<'a> {
 pub fn lines<'a>(before: &'a str, after: &'a str) -> Vec<Line<'a>> {
     let a: Vec<&str> = before.lines().collect();
     let b: Vec<&str> = after.lines().collect();
-    // The longest run both share, by a table of the longest shared tail from each pair of lines.
-    let mut tail = vec![vec![0u32; b.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() {
-        for j in (0..b.len()).rev() {
-            tail[i][j] = if a[i] == b[j] { tail[i + 1][j + 1] + 1 } else { tail[i + 1][j].max(tail[i][j + 1]) };
+    let width = b.len() + 1;
+    // The longest run of lines both share from each pair of places onward, one row of `width` per line of `a`.
+    let mut tail = vec![0u32; (a.len() + 1) * width];
+    let at = |tail: &[u32], i: usize, j: usize| tail.get(i * width + j).copied().unwrap_or(0);
+    for (i, x) in a.iter().enumerate().rev() {
+        for (j, y) in b.iter().enumerate().rev() {
+            let n = if x == y { at(&tail, i + 1, j + 1) + 1 } else { at(&tail, i + 1, j).max(at(&tail, i, j + 1)) };
+            if let Some(cell) = tail.get_mut(i * width + j) {
+                *cell = n;
+            }
         }
     }
     let (mut i, mut j, mut out) = (0, 0, Vec::new());
-    while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i] == b[j] {
-            i += 1;
-            j += 1;
-        } else if i < a.len() && (j == b.len() || tail[i + 1][j] >= tail[i][j + 1]) {
-            out.push(Line::Out(a[i]));
-            i += 1;
-        } else {
-            out.push(Line::In(b[j]));
-            j += 1;
+    loop {
+        match (a.get(i), b.get(j)) {
+            (Some(x), Some(y)) if x == y => {
+                i += 1;
+                j += 1;
+            }
+            (Some(x), y) if y.is_none() || at(&tail, i + 1, j) >= at(&tail, i, j + 1) => {
+                out.push(Line::Out(x));
+                i += 1;
+            }
+            (_, Some(y)) => {
+                out.push(Line::In(y));
+                j += 1;
+            }
+            (_, None) => break,
         }
     }
     out
