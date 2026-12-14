@@ -315,7 +315,7 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         }
         match runtimes::pinned(&args.data_dir, name) {
             Ok(pinned) => {
-                let bin = pinned.executable();
+                let bin = pinned.current_executable();
                 if wanted {
                     install.push(pinned);
                 }
@@ -393,29 +393,76 @@ async fn serve(args: Args) -> anyhow::Result<()> {
     }
     // After the server has made its data folder, and only once it starts.
     if !install.is_empty() {
+        runtimes::remote_blocked::load_kept(&args.data_dir);
+        let mut ready = true;
+        for pinned in &install {
+            match pinned.prepare() {
+                Ok(linked) => ready &= linked,
+                Err(e) => {
+                    tracing::error!(cli = %pinned.name, "{e:#}");
+                    ready = false;
+                }
+            }
+        }
         // Turns wait for this, so one started at once does not find the new version of its agent missing.
-        app.installed.send_replace(false);
+        if !ready {
+            app.installed.send_replace(false);
+        }
         let installed = app.installed.clone();
         let told = app.clone();
+        let data_dir = args.data_dir.clone();
         tokio::spawn(async move {
             match runtimes::client() {
                 Ok(client) => {
-                    for pinned in install {
-                        if let Err(e) = runtimes::ensure(&client, &pinned, runtimes::Limits::default()).await {
-                            tracing::error!("{e:#}; the server tries again when it next starts");
-                            told.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pinned.name.clone(), format!("{e:#}"));
-                        }
+                    for pinned in &install {
+                        take(&client, &told, pinned).await;
                     }
+                    installed.send_replace(true);
+                    keep_off_blocked(client, data_dir, install).await;
                 }
-                Err(e) => tracing::error!("{e:#}"),
+                Err(e) => {
+                    tracing::error!("{e:#}");
+                    installed.send_replace(true);
+                }
             }
-            installed.send_replace(true);
         });
     }
     // Fetched by the server program only, so tests and imports never reach the network for it.
     server::prices::spawn_refresh(app.clone());
     tracing::info!(file = %args.data_dir.join("access-key").display(), "access key");
     server::serve(app, std::time::Duration::from_secs(args.drain_secs)).await
+}
+
+/// Installs the pinned CLI and links it once it starts; when that fails, the install before it is run meanwhile.
+async fn take(client: &reqwest::Client, app: &server::App, pinned: &runtimes::Pinned) {
+    let taken = match runtimes::ensure(client, pinned, runtimes::Limits::default()).await {
+        Ok(_) => pinned.take_pinned().await,
+        Err(e) => Err(e),
+    };
+    let Err(e) = taken else { return };
+    match pinned.fall_back() {
+        Ok(Some(version)) => tracing::warn!(cli = %pinned.name, %version, "{e:#}; running the earlier install meanwhile; the server tries again when it next starts"),
+        Ok(None) => {
+            tracing::error!("{e:#}; the server tries again when it next starts");
+            app.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pinned.name.clone(), format!("{e:#}"));
+        }
+        Err(link) => tracing::error!(cli = %pinned.name, "{e:#}; {link:#}"),
+    }
+}
+
+/// Reads the published list of broken versions now and then, and moves each CLI off a version it names.
+async fn keep_off_blocked(client: reqwest::Client, data_dir: PathBuf, install: Vec<runtimes::Pinned>) {
+    loop {
+        if let Err(e) = runtimes::remote_blocked::refresh(&client, runtimes::remote_blocked::SOURCE, &data_dir).await {
+            tracing::debug!("the list of broken CLI versions was not read: {e:#}");
+        }
+        for pinned in &install {
+            if let Err(e) = pinned.leave_blocked() {
+                tracing::error!(cli = %pinned.name, "{e:#}");
+            }
+        }
+        tokio::time::sleep(runtimes::remote_blocked::EVERY).await;
+    }
 }
 
 /// Says so when a CLI installed here is a version known to break with this server.

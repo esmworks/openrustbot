@@ -190,6 +190,14 @@ before the download is done says so. Pinned builds exist for macOS and for Linux
 x64; elsewhere, give the CLIs. Backups leave `runtimes/` out; it is downloaded again on the next start. A CLI given by
 path whose version is known to break with this server is warned about in the log.
 
+The agents run each CLI through `<data>/runtimes/<name>/current-<platform>`, a link to one install beside it. A new
+version is linked only after it starts and names its version with `--version`; turns wait for that, and the chats at
+work go on with the program they started. When the new version cannot be downloaded or does not start, the install
+before it is run until the next start tries again. The one install it replaced is kept, older ones are removed. A
+version found broken after a release goes in `crates/runtimes/blocked.json` on `main`: servers read that list at start
+and every six hours (keeping the last one read in `<data>/runtimes/blocked.json`) and move off a version it names to
+the newest earlier install that is not named. The list only names versions; it cannot make a server download anything.
+
 ## Languages
 
 The server's error texts come in English or Turkish, as the request's `Accept-Language` asks; English when it asks

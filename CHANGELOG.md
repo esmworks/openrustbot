@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- A new version of an agent CLI is used only once it starts; when it cannot be downloaded or does not start, the
+  server runs the one before it instead of leaving bots without their agent. A version found broken after a release
+  can be stopped on every server from a published list, and the server moves back to the version before it. One
+  earlier version is kept, older ones are removed.
 - The phone edits all of a routine the desktop does, except where its boxes sit on the canvas: its steps with their
   conditions and where each goes next, its triggers, webhook and settings, its checks before a run and its inputs. It
   runs a routine with other values, tries a failed run again from where it stopped, rehearses it, asks for better
