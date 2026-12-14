@@ -148,6 +148,14 @@ machines or Docker's containers) share the person's machine, as many run at once
 person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
 on any server.
 
+A bot can also use the screen of the Mac the desktop app runs on, beside its own computer: the switch "Use this Mac's
+screen" on its page, offered for the person's own bots while the window is on this Mac's server, gives it the tools
+`mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`. The choice is kept on this Mac only.
+The app takes each step itself, so the screen is used only while the app runs, and it needs the Screen Recording and
+Accessibility permissions. A bot set to ask before its steps asks before each one except looking. While a bot uses the
+screen, the strip at the top of the screen says so and the menu bar can stop it. A chat of someone the bot is shared
+with never gets these tools.
+
 ## The desktop app and its local server
 
 Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this computer: it joins the server already

@@ -1,0 +1,7 @@
+{
+  "this_mac_switch": "Bu Mac'in ekranını kullansın",
+  "this_mac_switch_hint": "Bot ekranınıza bakabilir, burada açık uygulamalarda fareyi ve klavyeyi kullanabilir. Önce sorması ayarlı bir bot önce sorar. Ekranı kullanırken menü çubuğu bunu gösterir ve oradan durdurabilirsiniz.",
+  "this_mac_stopped": "{{bot}} artık bu Mac'in ekranını kullanmıyor.",
+  "this_mac_tray_stop": "{{bot}} ekranı kullanıyor · Durdur",
+  "island_on_screen": "Ekranınızı kullanıyor"
+}

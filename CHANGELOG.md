@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- A bot can use this Mac's screen: a switch on its page lets it look at the screen and use the mouse and keyboard in
+  the apps open here, as well as its own computer. Only the person's own bots get it, only on the desktop app's own
+  server, and a bot that asks before its steps asks first. While a bot uses the screen, the strip at the top says so
+  and the menu bar can stop it.
 - The bots' computers no longer fill the machine: on the desktop app's own server only as many run at once as fit
   beside the person's own work, and when one more is needed, the one left alone longest goes to sleep for it. A
   computer in use, controlled or watched is never put to sleep for another. A server's computer service that already

@@ -431,6 +431,7 @@ pub fn view(s: &Host, p: &Pal) -> El {
             .collect();
         let profile = crate::browser_profiles::bot_picker(p, f).filter(|_| !creating);
         sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, &managers, profile));
+        sections.extend(crate::this_mac::bot_switch(s, p, bot.filter(|_| !creating)));
     }
     if !creating && let Some(l) = &f.limits {
         sections.push(limits(p, f, l));

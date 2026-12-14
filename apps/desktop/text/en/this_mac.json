@@ -1,0 +1,7 @@
+{
+  "this_mac_switch": "Use this Mac's screen",
+  "this_mac_switch_hint": "The bot may look at your screen and use the mouse and keyboard here, in the apps you have open. A bot set to ask before acting asks first. While it uses the screen, the menu bar says so and can stop it.",
+  "this_mac_stopped": "{{bot}} no longer uses this Mac's screen.",
+  "this_mac_tray_stop": "{{bot}} uses the screen · Stop",
+  "island_on_screen": "Using your screen"
+}

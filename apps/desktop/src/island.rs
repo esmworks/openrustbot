@@ -91,6 +91,8 @@ impl Answer {
 pub struct Work {
     pub chat: String,
     pub bot: Bot,
+    /// It is using this Mac's screen (`this_mac`).
+    pub screen: bool,
 }
 
 /// What the window gives the strip.
@@ -251,8 +253,12 @@ fn gather(s: &Host) -> Feed {
         let Some(bot) = chats.get(chat.id.as_str()) else { continue };
         let asks = cards.iter().any(|c| c.chat == chat.id);
         if !asks && store.live(&chat.id).is_some() && !work.iter().any(|w| w.bot.id == bot.id) {
-            work.push(Work { chat: chat.id.clone(), bot: (*bot).clone() });
+            work.push(Work { chat: chat.id.clone(), bot: (*bot).clone(), screen: false });
         }
+    }
+    let users: Vec<String> = s.screen_users().into_iter().map(|b| b.id).collect();
+    for w in &mut work {
+        w.screen = users.contains(&w.bot.id);
     }
     let (bar, notch) = menu_bar();
     Feed { cards, work, bar, notch }
@@ -605,7 +611,7 @@ fn compact(st: &Island, at_work: bool) -> El {
         };
         (
             row().gap(6.0).center_y().min_w(0.0).child(faces(&bots, size)).child(line(name)),
-            row().gap(6.0).center_y().child(working_dot()).child(line(t!("island_working").into())),
+            row().gap(6.0).center_y().child(working_dot()).child(line(doing(f.work.iter().any(|w| w.screen)).into())),
         )
     } else {
         let bots: Vec<&Bot> = f.cards.iter().map(|c| &c.bot).collect();
@@ -861,12 +867,17 @@ fn workers(f: &Feed) -> El {
                 .child(text(w.bot.name.clone()).font(style(14.0, 500.0)).color(Color::WHITE).truncate().min_w(0.0))
                 .child(spacer())
                 .child(working_dot())
-                .child(text(t!("island_working")).font(style(12.0, 500.0)).color(white(0.6)))
+                .child(text(doing(w.screen)).font(style(12.0, 500.0)).color(white(0.6)))
                 .on_press(move |st: &mut Island| st.open_in_app(chat.clone())),
         );
     }
     let foot = row().key("island-foot").w_full().px(12.0).pb(10.0).child(spacer()).child(quiet_button("island-later", t!("island_later").into()).on_press(|st: &mut Island| st.fold()));
     shape("island-shape", 360.0, None, 24.0).child(list).child(foot)
+}
+
+/// What a bot at work is shown doing: using the person's screen, which they should know, or only working.
+fn doing(screen: bool) -> &'static str {
+    if screen { t!("island_on_screen") } else { t!("island_working") }
 }
 
 #[cfg(test)]
