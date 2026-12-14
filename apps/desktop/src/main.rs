@@ -1499,7 +1499,8 @@ fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>,
     let mut before = None;
     // The routine runs whose line is drawn, so a run's later steps draw no line of their own.
     let mut runs_shown = Vec::new();
-    for m in &saved {
+    let live_words = store.live(chat).is_some_and(|l| has_words(&l.parts));
+    for (at, m) in saved.iter().enumerate() {
         if let Some(marks) = marks {
             if needs_day(before, m.created_at) {
                 let words = format!("{}day:{}", session_view::HOST_PART, shell::day_label(m.created_at, marks.now));
@@ -1538,6 +1539,10 @@ fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>,
                     parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))),
                     ..Default::default()
                 }));
+                if m.reaction.is_some() && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
+                    let words = format!("{}{}{chat}:{}", session_view::HOST_PART, actions::KEPT_REACTION, m.id);
+                    messages.push(Message::Notice(Notice { id: format!("reaction-{}", m.id), kind: NoticeKind::Text(words) }));
+                }
                 after = Some(m.status);
             }
             // The server speaking in a group chat, such as that the bots stopped handing over to each other.
@@ -1571,6 +1576,24 @@ fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>,
         messages.push(Message::Notice(Notice { id: format!("note-{i}"), kind: NoticeKind::Text(note.clone()) }));
     }
     Transcript { session: chat.to_owned(), messages }
+}
+
+/// Whether a bot's reply with words comes in `later` (or runs now, `live_words`) before the person writes again: the
+/// timeline then draws the turn's footer under that reply, not under the message before `later`.
+fn answered_after(later: &[&protocol::ChatMessage], live_words: bool) -> bool {
+    for m in later {
+        match &m.author {
+            _ if m.event.is_some() => {}
+            Author::Bot { .. } if has_words(&m.parts) => return true,
+            Author::Bot { .. } | Author::System => {}
+            _ => return false,
+        }
+    }
+    live_words
+}
+
+fn has_words(parts: &[protocol::Part]) -> bool {
+    parts.iter().any(|p| matches!(p, protocol::Part::Text { text } if !text.trim().is_empty()))
 }
 
 /// `ended` is when the message was saved, for a finished turn; `None` for the turn running now. A turn shows only
@@ -1966,7 +1989,7 @@ impl TimelineHost for Host {
         (n > 0).then(|| plural!("main_new_messages", n))
     }
     fn host_part(&self, p: &Pal, body: &str) -> Option<El> {
-        shell::divider(p, body).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
+        shell::divider(p, body).or_else(|| actions::kept_reaction(self, p, body)).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
     }
     /// A card's state, the bot's colour and the store move with the version.
     fn host_part_version(&self) -> u64 {
@@ -3151,6 +3174,24 @@ mod tests {
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
         assert_eq!(lines(&t), ["user ask", "bot cut !", "line Devamı", "bot rest", "line Yeni cevap", "bot run"]);
+    }
+
+    #[test]
+    fn an_emoji_on_a_reply_that_another_follows_keeps_its_own_line() {
+        crate::text::for_tests();
+        let mut store = ChatStore::default();
+        for m in [
+            said("ask", person("me", "Ben"), MessageStatus::Done),
+            protocol::ChatMessage { reaction: Some("👍".into()), ..said("liked", bot("b", "Claude"), MessageStatus::Done) },
+            said("answer", bot("b", "Claude"), MessageStatus::Done),
+            said("again", person("me", "Ben"), MessageStatus::Done),
+            protocol::ChatMessage { reaction: Some("❤️".into()), ..said("last", bot("b", "Claude"), MessageStatus::Done) },
+        ] {
+            store.add_pending(m);
+        }
+        let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
+        let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
+        assert_eq!(shown, ["user ask", "bot liked", "line reaction:c:liked", "line Yeni cevap", "bot answer", "user again", "bot last"]);
     }
 
     #[test]

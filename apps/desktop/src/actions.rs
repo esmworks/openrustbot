@@ -296,8 +296,13 @@ pub fn reply_badges(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
         return out;
     }
     let Some(emoji) = current else { return Vec::new() };
-    let chip = row()
-        .key(format!("reaction-{id}"))
+    vec![reaction_chip(p, format!("reaction-{id}"), emoji, message)]
+}
+
+/// The emoji the person put on a bot's message, pressed to take it off.
+fn reaction_chip(p: &Pal, key: String, emoji: String, message: String) -> El {
+    row()
+        .key(key)
         .role("button")
         .label(t!("actions_reaction_chip", emoji = emoji))
         .help(t!("actions_remove_reaction").to_owned())
@@ -310,8 +315,19 @@ pub fn reply_badges(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
         .hover(p.hover)
         .press(p.pressed)
         .child(text(emoji).font(TextStyle::new(13.0, 400.0)))
-        .on_press(move |s: &mut Host| react(s, message.clone(), None));
-    vec![chip]
+        .on_press(move |s: &mut Host| react(s, message.clone(), None))
+}
+
+/// Starts the line under a bot's message that keeps the person's emoji in view when another reply of the same turn
+/// follows it: the timeline gives a turn one footer, under its last reply, so the emoji would go with the footer.
+pub const KEPT_REACTION: &str = "reaction:";
+
+/// The line under message `id` of `chat`, written by the transcript as [`KEPT_REACTION`]`chat:id`.
+pub fn kept_reaction(s: &Host, p: &Pal, body: &str) -> Option<El> {
+    let (chat, id) = body.strip_prefix(session_view::HOST_PART)?.strip_prefix(KEPT_REACTION)?.split_once(':')?;
+    let message = s.store.messages(chat).iter().find(|m| m.id == id)?;
+    let emoji = message.reaction.clone()?;
+    Some(row().key(format!("kept-reaction-{id}")).w_full().child(reaction_chip(p, format!("reaction-{id}"), emoji, message.id.clone())))
 }
 
 /// The emoji the bot put on the person's prompt `id`, in view under it. Only the bot takes it off, so it is no button.
