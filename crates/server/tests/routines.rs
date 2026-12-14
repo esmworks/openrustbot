@@ -1157,6 +1157,26 @@ async fn a_rehearsal_can_try_another_model_a_past_runs_words_or_one_step_alone()
     assert_eq!(t.replay.as_deref(), Some(called.id.as_str()));
     let (status, _) = s.http("POST", &format!("/api/routines/{}/trials", r.id), Some(r#"{"kind":"rehearsal","replay":"nope"}"#), &[]).await;
     assert_eq!(status, 400);
+
+    // Several past runs' words, one rehearsal after another, each with its own.
+    let (status, body) = s.http("POST", &format!("/api/hooks/routines/{}/{token}", r.id), Some("çay siparişi"), &[]).await;
+    assert_eq!(status, 202, "{body}");
+    let second: RoutineRun = serde_json::from_str(&body).unwrap();
+    until_ended(&s, &r.id, &second.id).await;
+    let first = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "replays": [second.id, called.id] })).await;
+    assert!(first.answer.as_deref().unwrap_or_default().contains("çay siparişi"), "{first:?}");
+    let mut next = None;
+    for _ in 0..1000 {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/trials", r.id), None, &[]).await;
+        let list: protocol::RoutineTrials = serde_json::from_str(&body).unwrap();
+        next = list.trials.into_iter().find(|t| t.replay.as_deref() == Some(called.id.as_str()) && t.started_at >= first.started_at && t.id != first.id);
+        if next.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let next = trial_ended(&s, &r.id, &next.expect("the next rehearsal started").id).await;
+    assert!(next.answer.as_deref().unwrap_or_default().contains("kahve siparişi"), "{next:?}");
     s.shutdown().await;
 }
 

@@ -39,6 +39,8 @@ pub async fn is_trial_chat(app: &App, chat: &str) -> bool {
 /// Trials kept of a routine, and the most listed.
 const TRIALS_KEPT: i64 = 20;
 const TRIALS_LISTED: i64 = 10;
+/// How many past runs' words one ask may rehearse, one after another.
+pub const REPLAYS_MAX: usize = 5;
 /// The most steps one trial writes down: a bot stuck in a loop does not fill the row.
 const TRIAL_STEPS_MAX: usize = 200;
 const TRIAL_STEP_SUMMARY_MAX: usize = 500;
@@ -156,8 +158,17 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         None => None,
         Some(id) => Some(routine.steps.iter().find(|s| s.id == id && s.kind == protocol::StepKind::Agent).ok_or(Error::Refused(Key::RoutineTrialStep.into()))?),
     };
+    // Several past runs' words: the first now, the others one by one as each ends.
+    let replays: Vec<String> = start.replays.iter().map(|r| r.trim().to_owned()).filter(|r| !r.is_empty()).take(REPLAYS_MAX).collect();
+    let (first, then) = match replays.split_first().filter(|_| rehearsal) {
+        Some((first, rest)) => {
+            let then = (!rest.is_empty()).then(|| protocol::StartTrial { replay: None, replays: rest.to_vec(), ..start.clone() });
+            (Some(first.as_str()), then.map(|t| serde_json::to_string(&t)).transpose().map_err(anyhow::Error::from)?)
+        }
+        None => (start.replay.as_deref(), None),
+    };
     // The words a past run of this routine was given, tried again with the instructions as they are now.
-    let replay = match start.replay.as_deref().filter(|_| rehearsal) {
+    let replay = match first.filter(|_| rehearsal) {
         None => None,
         Some(run) => {
             let given: Option<Option<String>> =
@@ -193,7 +204,7 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         if running.is_some() {
             return Err(Error::Refused(Key::RoutineTrialRunning.into()));
         }
-        sqlx::query("INSERT INTO routine_trials (id, routine, kind, status, chat, started_at, model, replay, step) VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO routine_trials (id, routine, kind, status, chat, started_at, model, replay, step, then_start) VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)")
             .bind(&id)
             .bind(&routine.id)
             .bind(kind)
@@ -202,6 +213,7 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
             .bind(&model)
             .bind(replay.as_ref().map(|(run, _)| run))
             .bind(step.map(|s| &s.id))
+            .bind(&then)
             .execute(&mut *tx)
             .await?;
         sqlx::query(
@@ -301,7 +313,29 @@ pub async fn trial_finished(app: &App, id: &str, message: Option<&protocol::Chat
         Some(m) => Err(m.error.clone().unwrap_or_else(|| "The turn did not finish.".to_owned())),
         None => Err("The trial's answer could not be saved.".to_owned()),
     };
+    let stopped = ended.as_ref().err().is_some_and(|e| e == "The trial was stopped.");
     end_trial(app, id, ended).await;
+    // A stopped rehearsal stops the ones that were to follow it.
+    if !stopped {
+        start_next(app, id).await;
+    }
+}
+
+/// Starts the rehearsal that was to follow this one, with the next past run's words.
+async fn start_next(app: &App, id: &str) {
+    let result: anyhow::Result<()> = async {
+        let row: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT routine, then_start FROM routine_trials WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await?;
+        let Some((routine, Some(next))) = row else { return Ok(()) };
+        let next: protocol::StartTrial = serde_json::from_str(&next)?;
+        let Some((owner, routine)) = crate::routines::get(app, &routine).await? else { return Ok(()) };
+        start_trial(app, &owner, &routine, &next).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        tracing::warn!(trial = id, "cannot start the rehearsal that was to follow: {e:#}");
+    }
 }
 
 async fn end_trial(app: &App, id: &str, ended: Result<String, String>) {

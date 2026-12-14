@@ -2901,6 +2901,10 @@ pub struct StartTrial {
     /// what the instructions make of them now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<String>,
+    /// Rehearsals with each of these past runs' words, one after another (at most five), each a trial of its own,
+    /// so what the instructions make of several real inputs can be compared; in place of `replay`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replays: Vec<String>,
     /// A rehearsal on this model instead of the routine's, to compare it with one on the routine's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,

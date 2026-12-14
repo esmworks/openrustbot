@@ -15,7 +15,8 @@ use crate::text::t;
 
 /// How many past runs and earlier rehearsals are offered and shown.
 const RUNS_OFFERED: usize = 5;
-const COMPARED: usize = 3;
+/// As many as one ask can rehearse, so all of a batch sit side by side.
+const COMPARED: usize = RUNS_OFFERED;
 /// What a compared rehearsal shows of its answer.
 const ANSWER_SHOWN: usize = 280;
 
@@ -25,6 +26,8 @@ pub struct Options {
     pub open: bool,
     pub model: TextEdit,
     pub replay: Option<String>,
+    /// Rehearse with every past run offered, one after another, instead of one.
+    pub replay_all: bool,
     pub step: Option<String>,
     pub recent: Vec<RoutineTrial>,
 }
@@ -46,6 +49,11 @@ fn made_with(s: &Host, t: &RoutineTrial) -> String {
     if parts.is_empty() { t!("routine_trial_as_written").to_owned() } else { parts.join(" · ") }
 }
 
+/// The past runs a rehearsal may take words from: the latest ones that ran, newest first.
+fn offered_runs(s: &Host) -> Vec<String> {
+    s.routine_page.runs.iter().flatten().filter(|r| r.status != protocol::RunStatus::Skipped).take(RUNS_OFFERED).map(|r| r.id.clone()).collect()
+}
+
 fn chip(p: &Pal, key: String, words: &str, on: bool) -> El {
     button(p, &key, words, if on { Variant::Neutral } else { Variant::Ghost }, None, true)
 }
@@ -62,10 +70,25 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
     );
     out = out.child(toggle.child(spacer()));
     if o.open {
-        let mut runs = row().key("trial-runs").gap(6.0).wrap().child(chip(p, "trial-run-none".into(), t!("routine_trial_no_past_run"), o.replay.is_none()).on_press(|s: &mut Host| s.routine_page.trial_more.replay = None));
-        for r in f.runs.iter().flatten().take(RUNS_OFFERED) {
+        let none = o.replay.is_none() && !o.replay_all;
+        let mut runs = row().key("trial-runs").gap(6.0).wrap().child(chip(p, "trial-run-none".into(), t!("routine_trial_no_past_run"), none).on_press(|s: &mut Host| {
+            let o = &mut s.routine_page.trial_more;
+            (o.replay, o.replay_all) = (None, false);
+        }));
+        let offered = offered_runs(s);
+        for id in &offered {
+            let Some(r) = f.runs.iter().flatten().find(|r| &r.id == id) else { continue };
             let id = r.id.clone();
-            runs = runs.child(chip(p, format!("trial-run-{}", r.id), &shell::short_time(r.started_at, s.now_ms), o.replay.as_deref() == Some(&r.id)).on_press(move |s: &mut Host| s.routine_page.trial_more.replay = Some(id.clone())));
+            runs = runs.child(chip(p, format!("trial-run-{}", r.id), &shell::short_time(r.started_at, s.now_ms), !o.replay_all && o.replay.as_deref() == Some(&r.id)).on_press(move |s: &mut Host| {
+                let o = &mut s.routine_page.trial_more;
+                (o.replay, o.replay_all) = (Some(id.clone()), false);
+            }));
+        }
+        if offered.len() >= 2 {
+            runs = runs.child(chip(p, "trial-run-all".into(), &t!("routine_trial_all_past_runs", count = offered.len()), o.replay_all).on_press(|s: &mut Host| {
+                let o = &mut s.routine_page.trial_more;
+                (o.replay, o.replay_all) = (None, true);
+            }));
         }
         let mut steps = row().key("trial-steps").gap(6.0).wrap().child(chip(p, "trial-step-none".into(), t!("routine_trial_whole"), o.step.is_none()).on_press(|s: &mut Host| s.routine_page.trial_more.step = None));
         for (n, st) in f.steps.iter().enumerate().filter(|(_, st)| st.kind == StepKind::Agent) {
@@ -89,7 +112,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
     }
     let done: Vec<&RoutineTrial> = o.recent.iter().filter(|t| t.kind == TrialKind::Rehearsal && t.status == TrialStatus::Done).take(COMPARED).collect();
     if done.len() >= 2 {
-        let mut side = row().key("trial-compare").w_full().gap(8.0).items_start();
+        let mut side = row().key("trial-compare").w_full().gap(8.0).wrap().items_start();
         for t in done {
             let answer = t.answer.as_deref().unwrap_or_default().trim();
             let mut shown: String = answer.chars().take(ANSWER_SHOWN).collect();
@@ -103,7 +126,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
                     .role("button")
                     .label(t!("routine_trial_open_chat"))
                     .grow(1.0)
-                    .min_w(0.0)
+                    .min_w(220.0)
                     .gap(4.0)
                     .px(12.0)
                     .py(10.0)
@@ -130,7 +153,9 @@ impl Host {
         let o = &f.trial_more;
         let model = Some(o.model.text.trim().to_owned()).filter(|m| !m.is_empty());
         let prompt = (o.step.is_none() && f.prompt.text != saved.prompt).then(|| f.prompt.text.clone());
-        let start = protocol::StartTrial { kind: TrialKind::Rehearsal, prompt, replay: o.replay.clone(), model, step: o.step.clone() };
+        let replays = if o.replay_all { offered_runs(self) } else { vec![] };
+        let replay = if o.replay_all { None } else { o.replay.clone() };
+        let start = protocol::StartTrial { kind: TrialKind::Rehearsal, prompt, replay, replays, model, step: o.step.clone() };
         let (api, id) = (self.api.clone(), saved.id.clone());
         self.routine_page.full = false;
         self.act(async move { Ok(Loaded::Trial(api.start_routine_trial_with(&id, &start).await?)) });
