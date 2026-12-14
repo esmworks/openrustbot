@@ -176,7 +176,7 @@ pub async fn enabled(app: &App, bot: &str) -> bool {
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
     let args = &numbers_read(args);
-    let mut done = run(app, caller, name, args).await;
+    let mut done = crate::browser_move::after_step(app, &caller.bot, run(app, caller, name, args).await).await;
     // Files the page gave to download in this step, or after the last, are put in the chat and told with the page.
     let kept = crate::browser_downloads::keep(app, caller).await;
     if !kept.is_empty() {
@@ -191,6 +191,30 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
         Err(e) if hidden.is_empty() => Err(e),
         Err(e) => Err(anyhow::anyhow!("{}", mask(format!("{e:#}"), &hidden))),
     }
+}
+
+/// Opens `url` in the bot's browser and reads it.
+async fn open_page(s: &mut Session, url: &str) -> anyhow::Result<String> {
+    s.quiet().await?;
+    let r = s.call("Page.navigate", json!({ "url": url })).await?;
+    if let Some(e) = r.get("errorText").and_then(Value::as_str) {
+        // The browser swaps in its error page; let it settle so the next call finds a page.
+        s.wait_loaded(Duration::from_secs(5)).await?;
+        // Some browsers end the load there instead of showing the site's error page.
+        if e.contains("ERR_INVALID_AUTH_CREDENTIALS") {
+            s.http_sign_in = Some(url.to_owned());
+            bail!("The page could not be opened: the site asks for a username and password in the browser's own sign-in box (HTTP sign-in); browser_login answers it from the person's vault.");
+        }
+        bail!("The page could not be opened: {e}");
+    }
+    let shown = s.settle(Duration::ZERO).await?;
+    s.seen = None;
+    page(s, shown).await
+}
+
+/// Opens `url` again in the browser the bot browses in now (`browser_move`).
+pub(crate) async fn reopen(app: &App, bot: &str, url: &str) -> anyhow::Result<String> {
+    with_page(app, bot, async |s| open_page(s, url).await).await
 }
 
 /// `args` with an element's number given as text ("3") taken as the number it names, as a model sometimes writes it.
@@ -280,23 +304,7 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
         "browser_open" => {
             let url = check_url(args["url"].as_str().context("url is needed")?)?;
             let site = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_owned()));
-            let read = with_page(app, bot, async |s| {
-                s.quiet().await?;
-                let r = s.call("Page.navigate", json!({ "url": url })).await?;
-                if let Some(e) = r.get("errorText").and_then(Value::as_str) {
-                    // The browser swaps in its error page; let it settle so the next call finds a page.
-                    s.wait_loaded(Duration::from_secs(5)).await?;
-                    // Some browsers end the load there instead of showing the site's error page.
-                    if e.contains("ERR_INVALID_AUTH_CREDENTIALS") {
-                        s.http_sign_in = Some(url.clone());
-                        bail!("The page could not be opened: the site asks for a username and password in the browser's own sign-in box (HTTP sign-in); browser_login answers it from the person's vault.");
-                    }
-                    bail!("The page could not be opened: {e}");
-                }
-                let shown = s.settle(Duration::ZERO).await?;
-                s.seen = None;
-                page(s, shown).await
-            })
+            let read = with_page(app, bot, async |s| open_page(s, &url).await)
             .await?;
             Ok(match site_notes(app, caller, site.as_deref()).await {
                 Some(notes) => format!("{notes}\n\n{read}"),

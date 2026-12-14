@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- On the desktop app's own server a bot browses in a headless Chrome on the Mac instead of waking its computer for a
+  page: the browser is downloaded once, about 100 MB, the first time a bot needs one. When a site turns it away, the
+  page is opened again in the Chrome on the bot's computer at once, and the bot goes on there for a while.
+
 - A server the person runs gets a setup over the whole window the first time it is opened without an AI: the AI
   its bots work with (a subscription's sign-in or a provider's key, on that server), the model of the person's main
   bot, and ready-made bots to start with. On a computer the app has not run on it always comes up, showing a login

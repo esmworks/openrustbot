@@ -8,8 +8,16 @@ use super::*;
 use serde_json::Value;
 
 /// Whether the bot's `browser_*` tools drive the Chrome on its computer's desktop. Where Docker is gone from this
-/// server they fall back to a browser on the server, so a bot that browsed before is not left without one.
+/// server they fall back to a browser on the server, so a bot that browsed before is not left without one. On the
+/// desktop app's own server a bot browses in the headless shell on the Mac (`browser_shell`), which wakes no computer,
+/// unless a site turned it away (`browser_move`) or there is none.
 pub async fn on_desktop(app: &App, bot: &str) -> bool {
+    could_use(app, bot).await
+        && (!app.config.local || app.browsers.moved.holds(bot) || crate::browser_shell::binary(app).await.is_err())
+}
+
+/// Whether the bot has a computer with the desktop and its Chrome to browse in.
+pub async fn could_use(app: &App, bot: &str) -> bool {
     app.hub.bot(bot).await.ok().flatten().is_some_and(|(_, b)| screen_tools::desktop_wanted(&b))
         && app.computers.with_desk(bot, |d| d.desktop != Some(false))
         && app.computers.usable().await

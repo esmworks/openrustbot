@@ -164,6 +164,14 @@ machines or Docker's containers) share the person's machine, as many run at once
 person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
 on any server.
 
+On the desktop app's own server a bot browses in a headless Chrome on the Mac, so opening a page does not wake its
+computer: Google's Chrome for Testing headless shell, pinned by version and digest, downloaded into the data folder the
+first time a bot needs a browser (about 100 MB, once for all bots) unless the Mac already has a headless Chromium. Until
+it is there, a bot browses in its computer's Chrome. When a site turns the headless browser away (a refusal or a bot
+check that does not pass), the page is opened again in the Chrome on the bot's computer in the same step, and the bot
+browses there for the next 30 minutes it keeps at it. Sign-ins go along as cookies, through the bot's browser profile;
+what a site keeps only in the page's own storage stays with the browser it was made in.
+
 A bot can also use the screen of the Mac the desktop app runs on, beside its own computer, with the tools
 `mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`, offered to the person's own bots
 while the window is on this Mac's server. The first time in a turn it asks on a card in its chat: this once, always for
