@@ -22,12 +22,17 @@ pub enum Look {
 
 /// Whether `chat`'s bot may only look, and why.
 pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>> {
-    let row: Option<(String, Option<String>)> =
-        sqlx::query_as("SELECT chat, settings FROM routines WHERE chat = ?1 OR trial_chat = ?1 LIMIT 1").bind(chat).fetch_optional(&app.hub.read).await?;
+    // A routine's own chat, its trial chat, or the chat one of its runs was given alone (which names the routine).
+    let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
+        "SELECT chat, settings, trial_chat IS ?1 FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1",
+    )
+    .bind(chat)
+    .fetch_optional(&app.hub.read)
+    .await?;
     Ok(match row {
         None => None,
-        Some((own, _)) if own != chat => Some(Look::Trial),
-        Some((_, settings)) => settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).filter(|s| s.report_only).map(|_| Look::Report),
+        Some((_, _, true)) => Some(Look::Trial),
+        Some((_, settings, _)) => settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).filter(|s| s.report_only).map(|_| Look::Report),
     })
 }
 

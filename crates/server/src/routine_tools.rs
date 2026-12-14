@@ -100,7 +100,7 @@ fn settings_schema() -> Value {
         "type": "object",
         "description": "How it runs and what else starts it; only the keys given change, null clears one. Keys: \
                         inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; runIn \
-                        \"chat\"|\"own\"; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
+                        \"chat\"|\"own\"|\"each\" (a new chat for each run); sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
                         [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter}; \
@@ -570,7 +570,9 @@ async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Val
 
 /// Where a routine's runs write, as its bot is told after a change.
 fn place_note(r: &Routine) -> String {
-    if r.settings.run_in == protocol::RunPlace::Own || crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
+    if r.settings.run_in == protocol::RunPlace::Each {
+        " Each run gets a new chat of its own.".into()
+    } else if crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
         " It runs in its own chat.".into()
     } else {
         String::new()
@@ -818,7 +820,9 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if let Some(day) = &r.settings.ends_on {
         out.push_str(&format!("\nLast day it runs on: {day}."));
     }
-    let place = if r.settings.run_in == protocol::RunPlace::Own || crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
+    let place = if r.settings.run_in == protocol::RunPlace::Each {
+        "a new chat for each run"
+    } else if crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
         "its own chat"
     } else {
         "the bot's main chat with the person"

@@ -1734,11 +1734,13 @@ public struct ResultPlace: Codable, Sendable, Equatable {
     }
 }
 
-/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, or the
-/// routine's own chat, which keeps its runs apart.
+/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, the
+/// routine's own chat, which keeps its runs apart, or a new chat for each run, named with the routine and the day,
+/// so a run that waits for an answer or an approval is talked over on its own.
 public enum RunPlace: Codable, Sendable, Equatable {
     case chat
     case own
+    case each
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -1747,6 +1749,7 @@ public enum RunPlace: Codable, Sendable, Equatable {
         switch s {
         case "chat": self = .chat
         case "own": self = .own
+        case "each": self = .each
         default: self = .unknown(s)
         }
     }
@@ -1756,6 +1759,7 @@ public enum RunPlace: Codable, Sendable, Equatable {
         switch self {
         case .chat: try c.encode("chat")
         case .own: try c.encode("own")
+        case .each: try c.encode("each")
         case .unknown(let s): try c.encode(s)
         }
     }

@@ -1211,6 +1211,34 @@ async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
 }
 
 #[tokio::test]
+async fn a_routine_may_give_each_run_a_chat_of_its_own_which_the_person_may_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Tek tek", "prompt": "Tek yaz", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul",
+                       "settings": { "runIn": "each" } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    assert_eq!(r.settings.run_in, protocol::RunPlace::Each);
+    let first = run_now(&s, &r.id).await;
+    let second = run_now(&s, &r.id).await;
+    let (a, b) = (first.chat.clone().unwrap(), second.chat.clone().unwrap());
+    assert!(a != b && a != r.chat && a != chat && b != chat, "each run has a chat of its own");
+    let (title, routine): (String, Option<String>) = sqlx::query_as("SELECT title, routine FROM chats WHERE id = ?").bind(&a).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(title.starts_with("Tek tek · ") && routine.as_deref() == Some(r.id.as_str()), "{title}");
+    assert_eq!(chat_texts(&s, &a).await.first().map(String::as_str), Some("Tek yaz"));
+    assert!(chat_texts(&s, &r.chat).await.is_empty(), "the routine's own chat is not where its runs write");
+    // A run's chat may be deleted once its run is over; the routine's own may not.
+    let (status, body) = s.http("DELETE", &format!("/api/chats/{a}"), None, &[]).await;
+    assert!(status < 300, "{status} {body}");
+    let (status, _) = s.http("DELETE", &format!("/api/chats/{}", r.chat), None, &[]).await;
+    assert!(status >= 400);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_or_must() {
     use protocol::StepStatus::*;
     let dir = tempfile::tempdir().unwrap();

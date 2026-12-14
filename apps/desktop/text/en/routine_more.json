@@ -131,6 +131,8 @@
   "routine_run_given": "Words to give the run",
   "routine_run_given_example": "Optional: the run reads them as a call to its address would give them",
   "routine_run_retries_at": "Tried again by itself {{time}}.",
+  "routine_settings_each": "A new chat for each run",
+  "routine_settings_each_hint": "Each run is talked over in a chat of its own, named with the routine and the day; the oldest go to the archive.",
   "routine_status_skipped_times.one": "{{count}} time",
   "routine_status_skipped_times.other": "{{count}} times in a row",
   "routine_step_back_to": "Back to {{step}}",

@@ -48,6 +48,8 @@ pub struct Draft {
     pub send_channel: TextEdit,
     /// Its runs write in its own chat rather than the bot's main chat.
     pub apart: bool,
+    /// Each run gets a new chat of its own, not the routine's one.
+    pub each: bool,
     pub model: TextEdit,
     pub watch: TextEdit,
     /// The connection tool watched instead of a page.
@@ -92,7 +94,8 @@ impl Draft {
             send_app: s.send_to.as_ref().map(|p| p.app.clone()).unwrap_or_default(),
             send_app_open: false,
             send_channel: TextEdit::new(s.send_to.as_ref().map_or("", |p| p.channel.as_str())),
-            apart: s.run_in == RunPlace::Own,
+            apart: matches!(s.run_in, RunPlace::Own | RunPlace::Each),
+            each: s.run_in == RunPlace::Each,
             model: TextEdit::new(s.model.as_deref().unwrap_or("")),
             watch: TextEdit::new(s.watch_url.as_deref().unwrap_or("")),
             watch_tool: crate::routine_watch_tool::Draft::of(s),
@@ -177,7 +180,11 @@ impl Draft {
             send_to: Some(self.send_channel.text.trim())
                 .filter(|c| !c.is_empty() && !self.send_app.is_empty())
                 .map(|c| protocol::ResultPlace { app: self.send_app.clone(), channel: c.to_owned() }),
-            run_in: if self.apart { RunPlace::Own } else { RunPlace::Chat },
+            run_in: match (self.each, self.apart) {
+                (true, _) => RunPlace::Each,
+                (false, true) => RunPlace::Own,
+                (false, false) => RunPlace::Chat,
+            },
             hook_post: self.hook_post,
             otherwise: otherwise.filter(|_| checks),
             checks: more,
@@ -384,11 +391,25 @@ pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, on: bool,
 /// the switch says, so the switch shows on and says why.
 fn apart_card(p: &Pal, d: &Draft) -> El {
     let forced = d.report_only || !d.model.text.trim().is_empty();
-    if forced {
+    let apart = if forced {
         switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_forced"), true, |_| {})
     } else {
-        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_hint"), d.apart, |d| d.apart = !d.apart)
+        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_hint"), d.apart, |d| {
+            d.apart = !d.apart;
+            d.each &= d.apart;
+        })
+    };
+    if !(forced || d.apart) {
+        return apart;
     }
+    col().key("set-apart-group").w_full().gap(10.0).child(apart).child(switch_card(
+        p,
+        "set-each",
+        t!("routine_settings_each"),
+        t!("routine_settings_each_hint"),
+        d.each,
+        |d| d.each = !d.each,
+    ))
 }
 
 /// A quiet card, as the page's other groups.

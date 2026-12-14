@@ -448,6 +448,7 @@ pub(crate) fn checked_settings(s: &RoutineSettings) -> Result<RoutineSettings, E
         hook_secret: s.hook_secret.as_deref().map(str::trim).filter(|k| !k.is_empty()).map(|k| k.chars().take(300).collect()),
         run_in: match s.run_in {
             protocol::RunPlace::Own => protocol::RunPlace::Own,
+            protocol::RunPlace::Each => protocol::RunPlace::Each,
             _ => protocol::RunPlace::Chat,
         },
         email: triggers.email,
@@ -767,7 +768,12 @@ pub(crate) async fn keep_version(tx: &mut sqlx::SqliteConnection, routine: &Rout
 /// routine's own for the routine that runs (or is tried) there.
 pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
     let settings: Option<String> =
-        sqlx::query_scalar("SELECT settings FROM routines WHERE chat = ?1 OR trial_chat = ?1").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten();
+        sqlx::query_scalar("SELECT settings FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1")
+            .bind(chat)
+            .fetch_optional(&app.hub.read)
+            .await
+            .ok()
+            .flatten();
     let own = settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).and_then(|s| s.model);
     // A step with a model of its own, while it runs, comes before the routine's, and a trial's asked model before both.
     if let Some(tried) = crate::routine_trials::model_of_chat(app, chat).await {
@@ -1408,8 +1414,10 @@ enum Started {
 /// Records a run with its own copy of the steps and hands its prompt to the chat it writes in.
 async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow::Result<Started> {
     let slot = with.slot;
-    let chat_id = crate::run_place::chat_for_run(app, owner, routine).await?;
-    let Some(chat) = app.hub.chat(&chat_id).await? else { anyhow::bail!("the routine's chat is gone") };
+    // A chat for this run alone is made once the run is sure to start, so a time that is taken leaves none behind.
+    let each = routine.settings.run_in == protocol::RunPlace::Each;
+    let chat_id = if each { new_id() } else { crate::run_place::chat_for_run(app, owner, routine).await? };
+    let chat = if each { None } else { Some(app.hub.chat(&chat_id).await?.ok_or_else(|| anyhow::anyhow!("the routine's chat is gone"))?) };
     let person = app.hub.person(owner).await?.ok_or_else(|| anyhow::anyhow!("the routine's owner is gone"))?;
     let run = RoutineRun {
         id: new_id(),
@@ -1423,7 +1431,7 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
         outcome: None,
         steps: Vec::new(),
         resume_at: None,
-        chat: Some(chat.id.clone()),
+        chat: Some(chat_id.clone()),
         repeats: None,
     };
     // One statement on the writer, so a run started by hand and one at its time cannot both start.
@@ -1440,7 +1448,7 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
     .bind(serde_json::to_string(&routine.steps)?)
     .bind(serde_json::to_string(&with.inputs)?)
     .bind(&with.given)
-    .bind(&chat.id)
+    .bind(&chat_id)
     .bind(&run.routine)
     .execute(&mut *conn)
     .await?;
@@ -1452,6 +1460,16 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
         return Ok(if busy { Started::Busy } else { Started::Taken });
     }
     drop(conn);
+    let chat = match chat {
+        Some(chat) => chat,
+        None => match crate::run_place::make_run_chat(app, owner, routine, &chat_id, run.started_at).await {
+            Ok(chat) => chat,
+            Err(e) => {
+                finished(app, &run.id, None).await;
+                return Err(e);
+            }
+        },
+    };
     step_started(app, &run.id, 0, None).await?;
     if let Err(e) = hand_over(app, routine, &run, &chat, &person, &with).await {
         // Otherwise the routine would count as busy until the server restarts.

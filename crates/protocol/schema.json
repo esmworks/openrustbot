@@ -2640,9 +2640,10 @@
       "type": "string",
       "enum": [
         "chat",
-        "own"
+        "own",
+        "each"
       ],
-      "description": "Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, or the\nroutine's own chat, which keeps its runs apart."
+      "description": "Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, the\nroutine's own chat, which keeps its runs apart, or a new chat for each run, named with the routine and the day,\nso a run that waits for an answer or an approval is talked over on its own."
     },
     "EmailTrigger": {
       "type": "object",

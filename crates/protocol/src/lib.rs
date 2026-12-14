@@ -2494,14 +2494,16 @@ pub enum Missed {
     Unknown,
 }
 
-/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, or the
-/// routine's own chat, which keeps its runs apart.
+/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, the
+/// routine's own chat, which keeps its runs apart, or a new chat for each run, named with the routine and the day,
+/// so a run that waits for an answer or an approval is talked over on its own.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RunPlace {
     #[default]
     Chat,
     Own,
+    Each,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
