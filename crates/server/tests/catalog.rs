@@ -28,6 +28,7 @@ async fn bots_groups_and_chats_are_made_changed_and_streamed() {
     // The first start's own bot and chat, from the backlog.
     let before = state(&s).await;
     assert_eq!(before.bots.len(), 1);
+    assert_eq!(before.bots[0].avatar.as_deref(), Some("object:mascot-forest"), "the first bot wears the app's own figure");
 
     let work: Group = json(&s, "POST", "/api/groups", serde_json::json!({ "name": " İş " })).await;
     assert_eq!(work.name, "İş");

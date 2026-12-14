@@ -275,7 +275,7 @@ fn note(p: &Pal, key: &str, words: String, done: bool) -> El {
 
 fn ai_step(s: &Host, p: &Pal, server: &str) -> Vec<El> {
     let mut out = vec![
-        figures(&["mascot-forest", "mascot-planet", "mascot-headphones"], 64.0),
+        figures(&["mascot-lilac", "mascot-planet", "mascot-headphones"], 64.0),
         heading(p, t!("setup_ai_title").into(), t!("setup_ai_words", server = server)),
     ];
     let names: Vec<String> = s

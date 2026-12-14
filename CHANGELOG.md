@@ -14,6 +14,7 @@ start.
   its bots work with (a subscription's sign-in or a provider's key, on that server), the model of the person's main
   bot, and ready-made bots to start with. On a computer the app has not run on it always comes up, showing a login
   the server found already as connected. It replaces the first steps in an empty chat.
+- A new server's first bot wears the app's green figure rather than a drawn face. Bots made before keep theirs.
 - The phone edits all of a routine the desktop does, except where its boxes sit on the canvas: its steps with their
   conditions and where each goes next, its triggers, webhook and settings, its checks before a run and its inputs. It
   runs a routine with other values, tries a failed run again from where it stopped, rehearses it, asks for better
