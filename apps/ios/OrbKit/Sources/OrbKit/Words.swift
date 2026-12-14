@@ -43,6 +43,95 @@ public func shownWords(_ text: String) -> AttributedString {
     return shown
 }
 
+/// A part of a bot's words that the phone draws on its own: a run of words, or a table, which a line of text cannot
+/// draw and which reads as rows of pipes when it is left as written.
+public enum WordBlock: Equatable, Sendable {
+    case words(String)
+    case table(WordTable)
+}
+
+/// A Markdown table: the header's cells and each row's, as written, without the pipes around them.
+public struct WordTable: Equatable, Sendable {
+    public var header: [String]
+    public var rows: [[String]]
+}
+
+/// A bot's words in the parts the phone draws apart: runs of words, each for `shownWords`, and the tables between
+/// them. A table is a line of cells with the line of dashes under it that Markdown asks for, and the lines of cells
+/// after; lines inside a fenced code block are never one.
+public func wordBlocks(_ text: String) -> [WordBlock] {
+    let lines = text.components(separatedBy: "\n")
+    var blocks: [WordBlock] = []
+    var words: [String] = []
+    var fenced = false
+    var i = 0
+    func endWords() {
+        let joined = words.joined(separator: "\n").trimmingCharacters(in: .newlines)
+        if !joined.isEmpty { blocks.append(.words(joined)) }
+        words = []
+    }
+    while i < lines.count {
+        let line = lines[i]
+        let start = line.drop { $0 == " " }
+        if start.hasPrefix("```") || start.hasPrefix("~~~") { fenced.toggle() }
+        if !fenced, line.contains("|"), i + 1 < lines.count, isRule(lines[i + 1]) {
+            let header = cells(line)
+            var rows: [[String]] = []
+            i += 2
+            while i < lines.count, lines[i].contains("|"), !lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
+                var row = cells(lines[i])
+                // A row cut short or too long is laid out under the header's cells.
+                row = Array(row.prefix(header.count)) + Array(repeating: "", count: max(0, header.count - row.count))
+                rows.append(row)
+                i += 1
+            }
+            endWords()
+            blocks.append(.table(WordTable(header: header, rows: rows)))
+            continue
+        }
+        words.append(line)
+        i += 1
+    }
+    endWords()
+    return blocks
+}
+
+/// The line under a table's header: cells of dashes, each with a colon at either end where the column is aligned.
+private func isRule(_ line: String) -> Bool {
+    let parts = cells(line)
+    guard line.contains("-"), !parts.isEmpty else { return false }
+    return parts.allSatisfy { cell in
+        let dashes = cell.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+        return !dashes.isEmpty && dashes.allSatisfy { $0 == "-" }
+    }
+}
+
+/// A table line's cells, without the pipes at its ends; a pipe written as `\|` stays in its cell.
+private func cells(_ line: String) -> [String] {
+    var trimmed = line.trimmingCharacters(in: .whitespaces)
+    if trimmed.hasPrefix("|") { trimmed.removeFirst() }
+    if trimmed.hasSuffix("|") && !trimmed.hasSuffix("\\|") { trimmed.removeLast() }
+    var cells: [String] = []
+    var cell = ""
+    var escaped = false
+    for c in trimmed {
+        if escaped {
+            cell.append(c == "|" ? "|" : "\\\(c)")
+            escaped = false
+        } else if c == "\\" {
+            escaped = true
+        } else if c == "|" {
+            cells.append(cell.trimmingCharacters(in: .whitespaces))
+            cell = ""
+        } else {
+            cell.append(c)
+        }
+    }
+    if escaped { cell.append("\\") }
+    cells.append(cell.trimmingCharacters(in: .whitespaces))
+    return cells
+}
+
 /// A line's block marks as what they stand for.
 private func block(_ line: String) -> String {
     let trimmed = line.drop { $0 == " " }

@@ -134,7 +134,7 @@ struct ExchangeLine: View {
                             BotAvatar(id: author.id, name: bot?.name ?? author.name, avatar: bot?.avatar, color: bot?.color, size: 16)
                             Text(verbatim: bot?.name ?? author.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedText).lineLimit(1)
                         }
-                        Text(shownWords(words(m))).font(.system(size: 15)).foregroundStyle(Palette.foreground)
+                        BotWords(text: words(m)).font(.system(size: 15)).foregroundStyle(Palette.foreground)
                             .padding(.leading, 22)
                             .textSelection(.enabled)
                     }

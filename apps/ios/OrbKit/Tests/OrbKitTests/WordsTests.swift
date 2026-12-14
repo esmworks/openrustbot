@@ -22,4 +22,20 @@ struct WordsTests {
         #expect(String(shownWords("Fiyat 3.5 TL, #etiket ve %d").characters) == "Fiyat 3.5 TL, #etiket ve %d")
         #expect(String(shownWords("1. bir\n2. iki").characters) == "1. bir\n2. iki")
     }
+
+    @Test func aTableIsDrawnApartFromTheWordsAroundIt() {
+        let text = "Rapor\n\n| Alan | Değer |\n|---|:--:|\n| Ciro | 49.151,03 |\n| Not | a \\| b |\n| Kısa |\n\nKontroller tamam."
+        #expect(wordBlocks(text) == [
+            .words("Rapor"),
+            .table(WordTable(header: ["Alan", "Değer"], rows: [["Ciro", "49.151,03"], ["Not", "a | b"], ["Kısa", ""]])),
+            .words("Kontroller tamam."),
+        ])
+    }
+
+    @Test func pipesWithoutARuleUnderThemOrInCodeStayWords() {
+        #expect(wordBlocks("a | b\nc | d") == [.words("a | b\nc | d")])
+        let code = "```\n| a | b |\n|---|---|\n```"
+        #expect(wordBlocks(code) == [.words(code)])
+        #expect(wordBlocks("") == [])
+    }
 }
