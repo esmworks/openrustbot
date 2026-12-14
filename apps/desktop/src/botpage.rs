@@ -430,7 +430,8 @@ pub fn view(s: &Host, p: &Pal) -> El {
             .map(|b| (b.id.clone(), b.name.clone()))
             .collect();
         let profile = crate::browser_profiles::bot_picker(p, f).filter(|_| !creating);
-        sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, &managers, profile));
+        let here = s.open == crate::servers::Open::Here;
+        sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, &managers, profile, here));
     }
     if !creating && let Some(l) = &f.limits {
         sections.push(limits(p, f, l));

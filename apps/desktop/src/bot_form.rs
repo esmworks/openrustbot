@@ -301,7 +301,8 @@ fn card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, run
 }
 
 /// Settings most bots leave alone, folded away until asked for.
-pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, managers: &[(String, String)], browser_profile: Option<El>) -> El {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, managers: &[(String, String)], browser_profile: Option<El>, here: bool) -> El {
     let toggle = row()
         .key("advanced-toggle")
         .role("button")
@@ -343,7 +344,12 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, manag
     let locked = bot.filter(|b| b.project_dir.is_some() || !b.locked_dirs.is_empty()).map(|b| {
         rule_list(p, "locked", t!("botpage_locked_title"), t!("botpage_locked_hint"), &b.locked_dirs, &f.locked_dir, |s| &mut s.bot_panel.locked_dir, Rules::Locked)
     });
-    out = out.children(doc).children(folder).children(locked).children(browser_profile).children(reset_computer(f, p, bot.is_some()));
+    let own_computer = bot.filter(|_| here).map(|b| {
+        let on = b.computer == Some(true);
+        switch_card(p, "own-computer", t!("botpage_computer_own"), t!("botpage_computer_own_hint"), None, on)
+            .on_press(move |s: &mut Host| s.set_own_computer(!on))
+    });
+    out = out.children(doc).children(folder).children(locked).children(browser_profile).children(own_computer).children(reset_computer(f, p, bot.is_some()));
     out.child(
         switch_card(p, "manager", t!("botpage_manager"), t!("botpage_manager_hint"), None, f.manager)
             .on_press(|s: &mut Host| s.bot_panel.manager = !s.bot_panel.manager),
@@ -615,6 +621,13 @@ impl Host {
     pub(crate) fn set_approval(&mut self, mode: &str) {
         let (api, id) = (self.api.clone(), self.bot_panel.bot.clone());
         let change = protocol::UpdateBot { approval: Some(mode.to_owned()), ..Default::default() };
+        self.act(async move { Ok(Loaded::Bot(api.update_bot(&id, &change).await?)) });
+    }
+
+    /// Gives the bot a computer of its own on this computer's server, or takes it, at once; its files stay.
+    pub(crate) fn set_own_computer(&mut self, on: bool) {
+        let (api, id) = (self.api.clone(), self.bot_panel.bot.clone());
+        let change = protocol::UpdateBot { computer: Some(on), ..Default::default() };
         self.act(async move { Ok(Loaded::Bot(api.update_bot(&id, &change).await?)) });
     }
 

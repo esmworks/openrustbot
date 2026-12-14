@@ -553,9 +553,11 @@ async fn update_bot(
 /// held words handed over. The app's page and a manager bot's tools change bots through this.
 pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &str, mut change: UpdateBot) -> Result<protocol::Bot, Failure> {
     let bot = bot.to_owned();
-    // Every bot has a computer. Apps from before still send their switch; taking a computer away removed it with
-    // its files, so what they say is let go.
-    change.computer = None;
+    // On a server elsewhere every bot has a computer, and apps from before still send their switch, so what they say
+    // is let go. On the desktop app's own server the owner gives a bot its computer or takes it; its files stay.
+    if !app.config.local {
+        change.computer = None;
+    }
     let current = usable_bot(app, me, &bot, Use::Edit).await?;
     // The group is the owner's sidebar; archiving and the manager's reach change the bot for everyone. Anyone who
     // may edit it may pause it.
@@ -703,6 +705,9 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     let moved = change.browser_profile.is_some() && crate::browser_profiles::place(&me.id, &current.id, updated.browser_profile.as_deref()) != crate::browser_profiles::place(&me.id, &current.id, current.browser_profile.as_deref());
     if change.browser == Some(false) || moved {
         app.browsers.close(&bot).await;
+    }
+    if change.computer == Some(false) {
+        app.computers.stop(app, &bot).await;
     }
     // Archiving stops the computer; its files stay.
     if change.archived == Some(true) {

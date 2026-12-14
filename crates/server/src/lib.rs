@@ -364,6 +364,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     let secrets = secrets::Sealer::load(&config.data_dir, config.secret_key.as_deref())?;
     let (writer, read) = db::open(&config.data_dir, secrets.database_key()).await?;
     let hub = hub::Hub::new(writer, read);
+    hub.every_bot_has_a_computer.store(!config.local, std::sync::atomic::Ordering::Relaxed);
     let owner = hub.ensure_owner(matches!(config.engine, EngineChoice::Script)).await?;
     hub.load_owners().await?;
     let closed = hub.interrupt_leftover_turns().await?;

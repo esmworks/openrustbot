@@ -1510,6 +1510,8 @@ async fn on_the_desktop_apps_server_a_bot_browses_without_waking_its_computer_an
     let asked = || std::fs::read_to_string(dir.path().join("docker/log")).unwrap_or_default();
     let (key, _, bot, _) = caller(&s).await;
     turn_browser(&s, &bot, true).await;
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "computer": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "the owner gives the bot a computer of its own: {body}");
 
     let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/") })).await;
     assert!(!failed && page.contains("Welcome home"), "{page}");

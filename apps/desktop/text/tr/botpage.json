@@ -96,5 +96,7 @@
   "botpage_unsaved_words": "Kaydedilmemiş değişiklikler atılsın mı?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Ya da kendiniz yazın"
+  "botpage_emoji_write": "Ya da kendiniz yazın",
+  "botpage_computer_own": "Kendi bilgisayarı",
+  "botpage_computer_own_hint": "Bu bota bu Mac'ten ayrı bir Linux makinesi. Botlar onsuz da bu Mac'te çalışır; ayrı tutmak istediğin bir bota ver. Kapatınca dosyaları kalır."
 }

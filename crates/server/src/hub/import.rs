@@ -251,7 +251,7 @@ impl Hub {
         told.dedup();
         for bot in told {
             let row = sqlx::query(&format!("SELECT {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(bot).fetch_one(&mut *tx).await?;
-            let bot = bot_from(&row, 0);
+            let bot = bot_from(&row, 0, self.every_computer());
             events.push(write_event(&mut tx, None, Some(owner), |rev| ServerMsg::Bot { rev, bot }).await?);
         }
         for m in &data.messages {

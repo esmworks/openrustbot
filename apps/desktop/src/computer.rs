@@ -493,7 +493,7 @@ const THUMB_W: f32 = 84.0;
 /// of its screen, kept to one line so the panel's other sections stay in sight. A press opens the screen full.
 pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
     if bot.computer != Some(true) {
-        return None;
+        return browser_card(p, bot);
     }
     if s.desk.asked.get().is_none_or(|at| at.elapsed() >= ASK_AGAIN_AFTER) {
         s.desk.asked.set(Some(std::time::Instant::now()));

@@ -64,7 +64,7 @@ pub fn is_tool(name: &str) -> bool {
 /// Whether the bot is offered its computer's tools: every bot is, on a server where computers can run. A call that
 /// comes anyway reaches docker and says what is wrong with it.
 pub async fn enabled(app: &App, bot: &str) -> bool {
-    app.hub.bot(bot).await.ok().flatten().is_some() && app.computers.usable().await
+    app.hub.bot(bot).await.ok().flatten().is_some_and(|(_, b)| b.computer == Some(true)) && app.computers.usable().await
 }
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
