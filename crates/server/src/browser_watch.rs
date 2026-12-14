@@ -69,6 +69,9 @@ struct Watch {
     input: Input,
     shown: Option<Picture>,
     fresh: Option<Picture>,
+    /// The newest picture the browser sent, still as it came: one is opened only when the viewer is sent it, and one
+    /// that came after it replaces it unopened.
+    newest: Option<String>,
     wanted: bool,
     zlib: flate2::Compress,
     hold: Hold,
@@ -95,6 +98,7 @@ impl Watch {
             input: Input::default(),
             shown: None,
             fresh: None,
+            newest: None,
             wanted: false,
             zlib: flate2::Compress::new(flate2::Compression::fast(), true),
             hold: Hold::No,
@@ -217,8 +221,9 @@ impl Watch {
                 Said::Input(m) if self.hold == Hold::Yes => {
                     self.acted = Instant::now();
                     let Some(peer) = self.peer.as_mut() else { continue };
+                    // Sent without waiting for each answer, so a wheel or a moving mouse keeps up with the person.
                     for (method, params) in self.input.events(m) {
-                        if let Err(e) = peer.call(method, params).await {
+                        if let Err(e) = peer.send(method, params).await {
                             tracing::debug!(bot = self.bot, "the person's input did not reach the page: {e:#}");
                             self.peer = None;
                             break;
@@ -285,13 +290,12 @@ impl Watch {
         }
         let Some(peer) = self.peer.as_mut() else { return };
         let id = e.pointer("/params/sessionId").cloned().unwrap_or(Value::Null);
-        if let Err(e) = peer.call("Page.screencastFrameAck", json!({ "sessionId": id })).await {
+        if let Err(e) = peer.send("Page.screencastFrameAck", json!({ "sessionId": id })).await {
             tracing::debug!(bot = self.bot, "the watched tab stopped answering: {e:#}");
             self.peer = None;
         }
-        let png = e.pointer("/params/data").and_then(Value::as_str).unwrap_or_default();
-        if let Some(p) = decode(png) {
-            self.fresh = Some(p);
+        if let Some(png) = e.pointer("/params/data").and_then(Value::as_str) {
+            self.newest = Some(png.to_owned());
         }
     }
 
@@ -319,10 +323,21 @@ impl Watch {
         }
     }
 
+    /// The picture to send next: the newest the browser sent, else the one the viewer asked for whole again.
+    fn next_picture(&mut self) -> Option<Picture> {
+        match self.newest.take().and_then(|png| decode(&png)) {
+            Some(now) => {
+                self.fresh = None;
+                Some(now)
+            }
+            None => self.fresh.take(),
+        }
+    }
+
     async fn flush(&mut self, socket: &mut WebSocket) -> anyhow::Result<()> {
         if self.wanted
             && self.viewer.ready()
-            && let Some(now) = self.fresh.take()
+            && let Some(now) = self.next_picture()
         {
             if let Some(update) = update(self.shown.as_ref(), &now, &mut self.zlib) {
                 send(socket, update).await?;
@@ -453,10 +468,16 @@ impl Peer {
         Ok(peer)
     }
 
-    async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
+    /// Sends `method` without waiting for its answer, which is passed over when it comes.
+    async fn send(&mut self, method: &str, params: Value) -> anyhow::Result<u64> {
         self.next_id += 1;
         let id = self.next_id;
         self.ws.send(Message::Text(json!({ "id": id, "method": method, "params": params }).to_string().into())).await?;
+        Ok(id)
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
+        let id = self.send(method, params).await?;
         let end = tokio::time::Instant::now() + ANSWER_MAX;
         loop {
             let msg = tokio::time::timeout_at(end, self.ws.next()).await.context("The browser did not answer")?.context("The tab closed")??;
