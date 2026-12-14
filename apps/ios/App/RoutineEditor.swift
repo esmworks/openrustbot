@@ -140,9 +140,19 @@ struct RoutineEditor: View {
                 }
             }
         }
-        // The runs are read again as the server's feed moves, so a run started here is seen to end.
-        .task(id: store.lastRev) { await loadRuns() }
+        .task { await loadRuns() }
+        .task(id: runsGoing) {
+            // A run that is working is read again until it ends, so one started here is seen to finish; one that
+            // waits for a reply or a mail can wait for days and is left to the next time the page opens.
+            guard runsGoing else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                await loadRuns()
+            }
+        }
     }
+
+    var runsGoing: Bool { runs?.contains { $0.status == .running } == true }
 
     // MARK: Parts
 
@@ -311,7 +321,6 @@ struct RoutineEditor: View {
         act {
             let copy = try await api.copyRoutine(routine.id)
             store.putRoutine(copy)
-            dismiss()
             openRoutine(copy.id)
         }
     }

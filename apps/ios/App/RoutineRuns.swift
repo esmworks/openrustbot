@@ -29,7 +29,7 @@ struct RoutineRunsSection: View {
                 }
                 ForEach(runs, id: \.id) { run in
                     RowDivider()
-                    PageRow(label: Self.status(of: run), value: Self.started(run), detail: Self.detail(of: run), symbol: Self.symbol(of: run)) {
+                    PageRow(label: Self.status(of: run), value: Self.started(run), detail: Self.detail(of: run, steps: routine.steps ?? []), symbol: Self.symbol(of: run)) {
                         openChat(run.chat ?? routine.chat)
                     }
                     if run.status == .failed {
@@ -69,11 +69,12 @@ struct RoutineRunsSection: View {
     }
 
     /// Why a run failed or was skipped, the step it is at, and when a failed one is tried again by itself.
-    static func detail(of run: RoutineRun) -> String? {
+    /// What a run is at and why it stopped. The step is counted among the routine's own steps, not among those the
+    /// run has reached so far; while it follows its instructions, before the first step, no step is named.
+    static func detail(of run: RoutineRun, steps: [RoutineStep]) -> String? {
         var lines: [String] = []
-        let steps = run.steps ?? []
-        if steps.count > 1, let last = steps.last, run.status != .done {
-            lines.append(String(localized: "At step \(Int(last.position) + 1) of \(steps.count)"))
+        if run.status != .done, let id = run.steps?.last?.step, let at = steps.firstIndex(where: { $0.id == id }) {
+            lines.append(String(localized: "At step \(at + 1) of \(steps.count)"))
         }
         if run.status == .failed || run.status == .skipped, let reason = run.reason, !reason.isEmpty {
             lines.append(reason)

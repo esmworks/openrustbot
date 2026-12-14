@@ -184,13 +184,26 @@ struct MainView: View {
             AppsView(store: store, api: api)
         case .routine(let bot, let id):
             RoutineEditor(store: store, api: api, bot: bot, routine: id.flatMap { r in store.routines.first { $0.id == r } },
-                          openChat: { path.append(.chat($0)) }, openRoutine: openRoutine)
+                          openChat: { path.append(.chat($0)) }, openRoutine: { swapRoutine($0) })
+            // A copy put in this page's place would otherwise keep the page, and with it what the first routine's
+            // page had read and typed.
+            .id(id)
         }
     }
 
     func openRoutine(_ id: String) {
         guard let routine = store.routines.first(where: { $0.id == id }) else { return }
         path.append(.routine(bot: routine.bot, id: id))
+    }
+
+    /// A routine opened from another one's page, its copy, takes that page's place in one change of the path:
+    /// closing the page and opening the next as two changes left an empty page on screen.
+    func swapRoutine(_ id: String) {
+        guard let routine = store.routines.first(where: { $0.id == id }) else { return }
+        var next = path
+        if case .routine = next.last { next.removeLast() }
+        next.append(.routine(bot: routine.bot, id: id))
+        path = next
     }
 
     func connect() async {
