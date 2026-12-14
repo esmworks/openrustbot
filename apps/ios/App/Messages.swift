@@ -191,7 +191,7 @@ struct PartsView: View {
                 switch part {
                 case .text(let t):
                     if open || keep[i], !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Bubble { Text(shownWords(t.text)) }
+                        Bubble { BotWords(text: t.text) }
                     }
                 case .tool(let t):
                     if open {

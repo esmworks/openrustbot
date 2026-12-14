@@ -145,6 +145,9 @@ start.
 
 ### Fixed
 
+- The iPhone app draws a bot's Markdown tables as tables, a bold header over rows with lines between them, instead of
+  lines of pipes and dashes. A table of more than three columns scrolls sideways.
+
 - `openrustbot update` on a server installed in Docker stops with what to do instead of failing on an option the new
   script did not know, and every command there says so, rather than that nothing is installed.
 - A published page's words never drive this Mac's screen, even when the person writes in the chat before the page's
