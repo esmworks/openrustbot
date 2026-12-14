@@ -11,6 +11,11 @@
 //! does. Three things stay closed even then: a command no access lets run ([`crate::safety`]), the folders the person
 //! keeps as they are ([`crate::locked`]), and the server's own data folder, which holds its database, its keys and
 //! every other person's chats. The chat's own folders inside the data folder stay open, as it works there.
+//!
+//! How surely the data stays closed depends on the engine. Claude's commands run in a sandbox that hides it and closes
+//! what is in it to writes, though not a new file beside the folders that lead down to the chat's own. Codex, the
+//! agents that speak the Agent Client Protocol and codezal's steps are refused when they name it ([`ServerData`]); a
+//! command that builds the path as it runs is not seen there, and Codex runs the commands it knows only read unasked.
 
 use crate::ChatSetup;
 use serde_json::Value;
@@ -50,13 +55,25 @@ impl ServerData {
         crate::agents::request_paths(params).iter().any(|p| self.closes(p)) || self.closes_command(command)
     }
 
-    /// Whether a command names a path the chat is kept from, written as an absolute, home or parent path. A path
-    /// the command builds as it runs is not seen; where there is a sandbox, it keeps the data from the commands too.
+    /// Whether a command names a path the chat is kept from: the data folder written out (quoted or with `\ ` where
+    /// it has a space, from the root or the home), other than one of the chat's own folders in it, or any absolute,
+    /// home or parent path word that leads into it. A path the command builds as it runs is not seen; where there is
+    /// a sandbox, it keeps the data from the commands too.
     pub fn closes_command(&self, command: &str) -> bool {
-        command
-            .split(|c: char| c.is_whitespace() || "'\"=;|&<>()`,".contains(c))
-            .filter(|w| w.starts_with('/') || w.starts_with('~') || w.starts_with("../") || *w == "..")
-            .any(|w| self.closes(w))
+        // As the shell reads it: the quotes and the escaped spaces gone.
+        let text: String = command.replace("\\ ", " ").chars().filter(|c| !matches!(c, '"' | '\'')).collect();
+        let open: Vec<String> = self.open.iter().filter_map(|o| o.strip_prefix(&self.data).ok()).map(|r| r.display().to_string()).collect();
+        // Where the name goes on: the data folder itself, or a thing in it outside the chat's own folders.
+        let past = |rest: &str| {
+            let ends = |s: &str| s.chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || ";|&<>()`,".contains(c));
+            ends(rest) && !open.iter().any(|rel| rest.strip_prefix('/').and_then(|r| r.strip_prefix(rel.as_str())).is_some_and(ends))
+        };
+        let named = data_forms(&self.data).iter().any(|form| text.match_indices(form.as_str()).any(|(at, _)| past(&text[at + form.len()..])));
+        named
+            || text
+                .split(|c: char| c.is_whitespace() || "=;|&<>()`,".contains(c))
+                .filter(|w| w.starts_with('/') || w.starts_with('~') || w.starts_with("../") || *w == "..")
+                .any(|w| self.closes(w))
     }
 
     /// Whether a tool's input (its path fields and any absolute or home path in it) names a path the chat is kept
@@ -64,6 +81,27 @@ impl ServerData {
     pub fn closes_input(&self, input: &Value) -> bool {
         self.closes_request(&serde_json::json!({ "toolCall": { "rawInput": input } }))
     }
+}
+
+/// The ways a command may write the data folder: as given, as the system sees it, and from the home.
+fn data_forms(data: &Path) -> Vec<String> {
+    let mut forms = vec![data.display().to_string()];
+    if let Ok(real) = std::fs::canonicalize(data) {
+        forms.push(real.display().to_string());
+    }
+    if let Some(home) = crate::platform::home() {
+        for full in forms.clone() {
+            if let Ok(rel) = Path::new(&full).strip_prefix(&home) {
+                let rel = rel.display();
+                forms.extend([format!("~/{rel}"), format!("$HOME/{rel}"), format!("${{HOME}}/{rel}")]);
+            }
+        }
+    }
+    forms.iter_mut().for_each(|f| *f = f.trim_end_matches('/').to_owned());
+    forms.retain(|f| !f.is_empty());
+    forms.sort();
+    forms.dedup();
+    forms
 }
 
 /// What in `dir` to close to keep everything in it closed but the `open` folders and what is inside them: `dir` itself
@@ -154,5 +192,21 @@ mod tests {
         assert!(closed.closes_request(&run(format!("cd /tmp && cat '{}'", p("data/access-key")))), "a command naming the data");
         assert!(!closed.closes_request(&run(format!("cd {} && git status", p("Documents/site")))), "a command elsewhere");
         assert!(!closed.closes_command(&format!("ls {}", p("data/workspaces/b"))), "its own folder named in a command");
+        assert!(closed.closes_command(&format!("ls {}", p("data"))), "the data folder itself");
+        assert!(!closed.closes_command(&format!("ls {}2/a", p("data"))), "a folder beside it whose name begins the same");
+    }
+
+    #[test]
+    fn a_data_folder_with_a_space_is_seen_quoted_or_escaped() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("Application Support/orb");
+        let setup = ChatSetup { workdir: data.join("workspaces/b"), server_dir: data.clone(), whole_computer: true, ..Default::default() };
+        let closed = ServerData::of(&setup).unwrap();
+        let (d, escaped) = (data.display().to_string(), data.display().to_string().replace(' ', "\\ "));
+        assert!(closed.closes_command(&format!("cat \"{d}/secret-key\"")));
+        assert!(closed.closes_command(&format!("cat '{d}'/access-key")));
+        assert!(closed.closes_command(&format!("sqlite3 {escaped}/openrustbot.sqlite .tables")));
+        assert!(!closed.closes_command(&format!("cat \"{d}/workspaces/b/notes.md\"")), "its own folder");
+        assert!(!closed.closes_command("cd ~/Documents/site && git status"));
     }
 }

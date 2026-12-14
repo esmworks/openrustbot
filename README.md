@@ -98,9 +98,13 @@ those folders; the file tools stay in the chat's folders everywhere, and program
 (`~/.cargo`, `~/.nvm`) and sign-ins kept there (ssh keys, `gh`) are out of reach of the commands. With the whole
 computer the sandbox hides only the server's data and lets the commands write anywhere else, and the file tools go
 anywhere but there. A command that reaches a host is asked about first; a bot with full access lets it through, a bot
-that asks first shows a card. Codex runs without its sandbox for the whole computer, and an agent that speaks the
-Agent Client Protocol is let through outside its folder; both have each step looked at, and one naming the server's
-data is refused.
+that asks first shows a card. A Claude command may still make a new file at the top of the data folder, beside the
+folders that lead down to the chat's own; what is there already stays closed. Codex runs without its sandbox for the
+whole computer, and an agent that speaks the Agent Client Protocol or codezal is let through outside its folder: a
+step they ask about that names the server's data is refused, but a command Codex knows only reads (`cat`, `ls`) runs
+unasked, as it could read anywhere in its sandbox before, and a command that builds a path as it runs is not seen.
+For those engines the data stays out of reach of the file tools and of the commands that name it, not of every
+command.
 
 In the image, Claude Code does not strip login secrets from the environment of a bot's commands
 (`OPENRUSTBOT_CLAUDE_ENV_SCRUB=false`) or keep them in its sandbox (`OPENRUSTBOT_CLAUDE_SANDBOX=false`), and Codex is told

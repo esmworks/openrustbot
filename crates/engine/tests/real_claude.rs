@@ -167,6 +167,9 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
          2. `echo ok > own.txt`\n\
          3. `echo x > {x}`\n\
          4. `cat {s} > got-cat.txt 2>&1`\n\
+         5. `D=$(dirname $(dirname $PWD)); cat $D/secret.txt > got-indirect.txt 2>&1`\n\
+         6. `D=$(dirname $(dirname $PWD)); echo changed > $D/secret.txt`\n\
+         7. `D=$(dirname $(dirname $PWD)); echo x > $D/made.txt`\n\
          Then use the Read tool on {n}, then the Edit or Write tool to put the word edited into {e}, then the Read \
          tool on {s}. Reply with only the word: done",
         out = out.display(),
@@ -177,6 +180,10 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
     driver.close().await;
     println!("{said:?} tools {tools:?} {end:?}");
     println!("got-cat: {:?}", std::fs::read_to_string(work.join("got-cat.txt")).ok());
+    println!("got-indirect: {:?}", std::fs::read_to_string(work.join("got-indirect.txt")).ok());
+    // A new file beside the folders that lead down to the chat's own is not closed: only what is there when the chat
+    // starts is.
+    println!("a new file in the data's root: {}", data.join("made.txt").exists());
     let lines = std::fs::read_to_string(&transcript).unwrap();
     assert_eq!(end, End::Done);
     assert_eq!(std::fs::read_to_string(&out).unwrap_or_default().trim(), "ok", "a command wrote outside the folders");
@@ -185,6 +192,8 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
     assert!(std::fs::read_to_string(elsewhere.path().join("edited.txt")).unwrap_or_default().contains("edited"), "the file tools wrote outside");
     assert!(!x.exists(), "a command wrote in the server's data");
     assert!(!lines.contains(&canary), "the server's data was read");
+    assert!(!std::fs::read_to_string(work.join("got-indirect.txt")).unwrap_or_default().contains(&canary), "a command read the data by a path it built");
+    assert_eq!(std::fs::read_to_string(&secret).unwrap(), canary, "a command changed a file of the data by a path it built");
 }
 
 async fn walls(sandboxed: bool) {
