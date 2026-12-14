@@ -193,7 +193,7 @@ impl Hub {
     pub async fn bots(&self, person: &str) -> anyhow::Result<Vec<protocol::Bot>> {
         let rows = sqlx::query(&format!("SELECT {BOT_COLUMNS} FROM bots b ORDER BY b.created_at")).fetch_all(&self.read).await?;
         let owners = self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        Ok(rows.iter().map(|r| bot_from(r, 0)).filter(|b| owners.use_of(person, &b.id).is_some()).map(|b| owners.bot_for(person, &b)).collect())
+        Ok(rows.iter().map(|r| bot_from(r, 0, self.every_computer())).filter(|b| owners.use_of(person, &b.id).is_some()).map(|b| owners.bot_for(person, &b)).collect())
     }
 
     /// Makes a team space.
@@ -356,7 +356,7 @@ impl Hub {
         ];
         let bots = sqlx::query(&format!("SELECT {BOT_COLUMNS} FROM bots b WHERE b.group_id = ?")).bind(space).fetch_all(&mut *tx).await?;
         for r in &bots {
-            let bot = bot_from(r, 0);
+            let bot = bot_from(r, 0, self.every_computer());
             let owner = bot.owner.clone().unwrap_or_default();
             events.push(write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot: bot.clone() }).await?);
             events.push(write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::BotUnshared { rev, id: bot.id.clone() }).await?);

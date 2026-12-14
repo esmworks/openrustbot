@@ -389,6 +389,8 @@ pub enum Loaded {
     SetupRead(crate::setup::SetupRead),
     /// The browser opened under this id is on the bot's computer, so the computer's screen shows it.
     BrowserOnComputer(u64),
+    /// What the server said of the bot's browser that the screen opened under this id shows.
+    BrowserSaid(u64, protocol::computer::BrowserSays),
     /// The library of a bot's chats with this person.
     Library(String, protocol::Library),
     /// The bot's computer as the server saw it after the screen opened under this id dropped (none when it did not
@@ -658,6 +660,7 @@ impl Host {
             Loaded::ComputerFailed(words) => self.computer_failed(words),
             Loaded::ScreenLink(id, state) => self.screen_link(id, state),
             Loaded::BrowserOnComputer(id) => self.browser_on_computer(id),
+            Loaded::BrowserSaid(id, says) => self.browser_said(id, says),
             Loaded::Library(bot, library) => self.library_loaded(bot, library),
             Loaded::ScreenChecked(id, state, was_live) => self.screen_checked(id, state, was_live),
             Loaded::Refused(why, folder) => self.refused(why, folder),

@@ -29,7 +29,13 @@ pub const SANDBOX_ENV: &str = "OPENRUSTBOT_BROWSER_SANDBOX";
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// One DevTools call, and the wait for the browser to say where it listens.
 const CALL: Duration = Duration::from_secs(30);
-const START: Duration = Duration::from_secs(20);
+/// How long the watcher's pointer takes to reach where the bot is about to click.
+const POINTER_GLIDE: Duration = Duration::from_millis(250);
+/// How long the person leaves the shared page alone before the bot's next step in it goes on.
+const PERSON_PAUSE: Duration = Duration::from_secs(2);
+/// The longest the bot's step waits for that pause.
+const PERSON_PAUSE_MOST: Duration = Duration::from_secs(15);
+pub(crate) const START: Duration = Duration::from_secs(20);
 /// How long a page may take to load before the agent is given what is there.
 const LOAD: Duration = Duration::from_secs(20);
 /// How often a step that waits looks again at the time when the page sends nothing.
@@ -176,10 +182,19 @@ pub(crate) fn check_url(given: &str) -> anyhow::Result<String> {
 // ---- The DevTools connection --------------------------------------------------------------------------------------
 
 /// What a DevTools connection runs over: a local port, or a pipe into the bot's computer.
-trait Wire: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+/// Where a bot's browser runs: the headless browser this server starts, the engine of the desktop app on this
+/// computer, or the Chrome on the bot's computer.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Place {
+    Here,
+    Engine,
+    Desktop,
+}
+
+pub(crate) trait Wire: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
 impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Wire for T {}
 
-type Socket = tokio_tungstenite::WebSocketStream<Box<dyn Wire>>;
+pub(crate) type Socket = tokio_tungstenite::WebSocketStream<Box<dyn Wire>>;
 
 pub(crate) struct Session {
     /// The headless browser the server started; none for the Chrome on the bot's computer, which is not the
@@ -218,6 +233,10 @@ pub(crate) struct Session {
     /// The tab driven, by its DevTools id, and the tabs in the order the bot was shown them (`browser_tabs`).
     pub(crate) target: String,
     pub(crate) tabs: Vec<String>,
+    /// The bot's tabs in the engine the desktop app lends this computer's own server (`engine_link`).
+    pub(crate) engine: Option<crate::browser_engine::Tabs>,
+    /// The watcher's view of the bot's browser, told where the bot's mouse goes while a step runs.
+    pub(crate) watcher: Option<tokio::sync::watch::Sender<Seen>>,
     /// What every tab of the browser the server started is told to say of itself (`browser_identity`); none for the
     /// Chrome on the bot's computer, which already is Chrome with a window.
     identity: Option<Value>,
@@ -260,7 +279,7 @@ pub(crate) struct Session {
 static SESSIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Session {
-    fn new(local: Option<(Child, u32)>, ws: Socket, strays: Option<crate::browser_upkeep::Strays>, port: Option<u16>, page: &str) -> Session {
+    pub(crate) fn new(local: Option<(Child, u32)>, ws: Socket, strays: Option<crate::browser_upkeep::Strays>, port: Option<u16>, page: &str) -> Session {
         let target = page.rsplit('/').next().unwrap_or_default().to_owned();
         Session {
             local,
@@ -278,12 +297,14 @@ impl Session {
             tabs_before: None,
             media: (None, false),
             dragged: None,
-            seen: None,
+            watcher: None,
             chooser: None,
             hide: vec![],
             port,
             exit: None,
             tabs: vec![target.clone()],
+            engine: None,
+            seen: None,
             target,
             identity: None,
             wall: crate::browser_check::Spent::default(),
@@ -302,7 +323,7 @@ impl Session {
     /// Gets the tab driven ready: its events told, and on the server a window of the same size whose downloads go to
     /// the bot's own folder for them (`browser_downloads`), or are refused where that cannot be; on the computer it is
     /// brought in front, and what it keeps goes to the computer's Downloads folder.
-    async fn prepare(&mut self) -> anyhow::Result<()> {
+    pub(crate) async fn prepare(&mut self) -> anyhow::Result<()> {
         self.call("Page.enable", json!({})).await?;
         // Told when the tab's page crashes, which otherwise shows only as calls left unanswered.
         let _ = self.call("Inspector.enable", json!({})).await;
@@ -310,6 +331,10 @@ impl Session {
         if self.desktop() {
             let _ = self.call("Page.bringToFront", json!({})).await;
             let _ = self.call("Page.setDownloadBehavior", json!({ "behavior": "allow", "downloadPath": "/root/Downloads" })).await;
+        } else if self.engine.is_some() {
+            // The app's engine is a browser with a window: its size and what it says of itself are its own.
+            let _ = self.call("Page.setDownloadBehavior", json!({ "behavior": "deny" })).await;
+            let _ = self.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": CONSENT, "worldName": "orb-consent" })).await;
         } else {
             self.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false })).await?;
             let behavior = self.downloads.as_ref().map(crate::browser_downloads::Downloads::behavior);
@@ -353,6 +378,7 @@ impl Session {
         if let Some(strays) = self.strays.as_mut() {
             strays.drive(target);
         }
+        app.browsers.show(bot, self.shown());
         self.prepare().await
     }
 
@@ -656,8 +682,37 @@ impl Session {
         self.broken
     }
 
+    /// The port of the browser the server started and the tab the bot drives in it; none on the computer's Chrome.
+    pub(crate) fn shown(&self) -> Option<(u16, String)> {
+        self.port.map(|port| (port, self.target.clone()))
+    }
+
     pub(crate) fn desktop(&self) -> bool {
-        self.local.is_none()
+        self.local.is_none() && self.engine.is_none()
+    }
+
+    /// Shows the person watching where the bot's mouse goes, and whether it clicks there; says how long to wait before
+    /// clicking while someone watches, so the pointer is seen reaching the point.
+    pub(crate) fn point(&self, x: f64, y: f64, click: bool) -> Option<Duration> {
+        let seen = self.watcher.as_ref()?;
+        let at = [x as f32, y as f32];
+        seen.send_if_modified(|s| {
+            let moved = s.pointer != Some(at);
+            s.pointer = Some(at);
+            if click {
+                s.clicks += 1;
+            }
+            moved || click
+        });
+        (!click && seen.receiver_count() > 0).then_some(POINTER_GLIDE)
+    }
+
+    pub(crate) fn place(&self) -> Place {
+        match (&self.local, &self.engine) {
+            (_, Some(_)) => Place::Engine,
+            (Some(_), None) => Place::Here,
+            (None, None) => Place::Desktop,
+        }
     }
 
     fn dead(&mut self) -> bool {
@@ -667,7 +722,7 @@ impl Session {
     /// Ends the browser. One that still answers is asked to close first, so it writes the cookies and the pages' own
     /// storage it holds to its profile: ended outright it loses them, and the bot is signed out of what it signed in
     /// to last.
-    async fn kill(mut self) {
+    pub(crate) async fn kill(mut self) {
         // Taken first: the browser may close its connection before it answers, which marks the session broken.
         let answers = self.local.is_some() && !self.broken;
         if answers {
@@ -683,6 +738,9 @@ impl Session {
             None => {
                 let _ = self.ws.close(None).await;
             }
+        }
+        if let Some(tabs) = self.engine.take() {
+            tabs.close();
         }
     }
 }
@@ -715,11 +773,15 @@ fn sandboxed(root: bool, setting: Option<&str>) -> bool {
 /// signed in to before stays, and one beside it for each other profile, so a page never keeps the sign-ins of a
 /// profile the bot left.
 fn profile_dir(app: &App, bot: &str, folder: &str) -> anyhow::Result<PathBuf> {
+    Ok(app.config.data_dir.join("browsers").join(folder_name(bot, folder)?))
+}
+
+/// The name of the bot's browser folder on the profile it is on, which the app's engine also names its context by.
+pub(crate) fn folder_name(bot: &str, folder: &str) -> anyhow::Result<String> {
     if bot.is_empty() || !bot.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         bail!("This bot has no usable id.");
     }
-    let name = if folder.is_empty() { bot.to_owned() } else { format!("{bot}-{folder}") };
-    Ok(app.config.data_dir.join("browsers").join(name))
+    Ok(if folder.is_empty() { bot.to_owned() } else { format!("{bot}-{folder}") })
 }
 
 async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
@@ -868,6 +930,26 @@ pub struct Browsers {
     slots: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
     pub(crate) shell: Arc<crate::browser_shell::Shell>,
     pub(crate) moved: crate::browser_move::Moved,
+    /// Where each bot's browser shows its page and what the bot does in it, for the owner watching it
+    /// (`browser_watch`), who must not wait for the bot's step to see it.
+    seen: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<Seen>>>,
+    /// The page each bot's watched browser shows the person now, by its title and address.
+    looked_at: std::sync::Mutex<HashMap<String, (String, String)>>,
+    /// When the person last used each bot's page in the app's engine, where they and the bot share the browser.
+    touched: std::sync::Mutex<HashMap<String, std::time::Instant>>,
+}
+
+/// A bot's browser as its watcher follows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Seen {
+    /// The port of the browser the server started and the tab the bot drives; none while no such browser runs.
+    pub at: Option<(u16, String)>,
+    /// The bot's browser tool running now.
+    pub doing: Option<String>,
+    /// Where the bot's mouse is on the page, in its CSS pixels.
+    pub pointer: Option<[f32; 2]>,
+    /// How many times the bot has clicked.
+    pub clicks: u64,
 }
 
 impl Browsers {
@@ -880,6 +962,81 @@ impl Browsers {
 
     async fn slot(&self, bot: &str) -> Arc<Mutex<Slot>> {
         self.slots.lock().await.entry(bot.to_owned()).or_default().clone()
+    }
+
+    pub(crate) fn seen_of(&self, bot: &str) -> tokio::sync::watch::Sender<Seen> {
+        let mut all = self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.entry(bot.to_owned()).or_insert_with(|| tokio::sync::watch::channel(Seen::default()).0).clone()
+    }
+
+    /// Follows the bot's browser: where its page is, and what the bot does in it.
+    pub(crate) fn watch(&self, bot: &str) -> tokio::sync::watch::Receiver<Seen> {
+        self.seen_of(bot).subscribe()
+    }
+
+    /// The watched browser shows the person the page titled `title` at `url` now, or no page at all.
+    pub(crate) fn touch(&self, bot: &str) {
+        self.touched.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(bot.to_owned(), std::time::Instant::now());
+    }
+
+    /// Waits until the person has left the bot's page alone for a moment, so the bot's step does not click or type
+    /// into what they are doing; never longer than a while, so a person who keeps at it does not stop the bot.
+    async fn let_the_person_pause(&self, bot: &str) {
+        let started = std::time::Instant::now();
+        loop {
+            let last = self.touched.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).copied();
+            let Some(left) = last.and_then(|at| PERSON_PAUSE.checked_sub(at.elapsed())) else { return };
+            if started.elapsed() >= PERSON_PAUSE_MOST {
+                return;
+            }
+            tokio::time::sleep(left.max(Duration::from_millis(50))).await;
+        }
+    }
+
+    pub(crate) fn looked_at(&self, bot: &str, page: Option<(String, String)>) {
+        let mut all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match page {
+            Some(page) => all.insert(bot.to_owned(), page),
+            None => all.remove(bot),
+        };
+    }
+
+    /// The page the person watching the bot's browser looks at, as words the bot reads before theirs: what they write
+    /// there is most likely about it.
+    pub(crate) fn looked_at_note(&self, bot: &str) -> Option<String> {
+        if !self.watched(bot) {
+            return None;
+        }
+        let all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (title, url) = all.get(bot)?;
+        let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+        Some(format!(
+            "[The person is looking at your browser and wrote this there, while it showed \"{title}\" ({url}). They may \
+             have gone to that page themselves: read it before you answer about it.]\n\n"
+        ))
+    }
+
+    /// Someone watches the bot's browser now.
+    fn watched(&self, bot: &str) -> bool {
+        self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).is_some_and(|s| s.receiver_count() > 0)
+    }
+
+    /// The bot's browser shows its page at `at` now, or runs no more.
+    pub(crate) fn show(&self, bot: &str, at: Option<(u16, String)>) {
+        self.seen_of(bot).send_if_modified(|s| {
+            let changed = s.at != at;
+            s.at = at;
+            changed
+        });
+    }
+
+    /// The bot's browser tool running now, or none.
+    pub(crate) fn doing(&self, bot: &str, tool: Option<&str>) {
+        self.seen_of(bot).send_if_modified(|s| {
+            let changed = s.doing.as_deref() != tool;
+            s.doing = tool.map(str::to_owned);
+            changed
+        });
     }
 
     /// The files the bot's browser downloaded since last asked, and what is told of downloads that ended in none.
@@ -911,29 +1068,35 @@ impl Browsers {
         {
             session.kill().await;
         }
+        self.show(bot, None);
     }
 
     /// Closes the browsers nobody has used for `idle`.
     pub async fn close_idle(&self, idle: Duration) {
-        let slots: Vec<_> = self.slots.lock().await.values().cloned().collect();
-        for slot in slots {
-            // One in use now is not idle.
+        let slots: Vec<_> = self.slots.lock().await.iter().map(|(bot, slot)| (bot.clone(), slot.clone())).collect();
+        for (bot, slot) in slots {
+            // One in use now is not idle, nor one its owner watches.
+            if self.watched(&bot) {
+                continue;
+            }
             let Ok(mut slot) = slot.try_lock() else { continue };
             if slot.session.as_ref().is_some_and(|s| s.last_used.elapsed() >= idle)
                 && let Some(session) = slot.session.take()
             {
                 session.kill().await;
+                self.show(&bot, None);
             }
         }
     }
 
     /// Closes every browser.
     pub async fn close_all(&self) {
-        let slots: Vec<_> = self.slots.lock().await.drain().map(|(_, s)| s).collect();
-        for slot in slots {
+        let slots: Vec<_> = self.slots.lock().await.drain().collect();
+        for (bot, slot) in slots {
             if let Some(session) = slot.lock().await.session.take() {
                 session.kill().await;
             }
+            self.show(&bot, None);
         }
     }
 
@@ -973,8 +1136,18 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     if desktop {
         app.browsers.moved.keep(bot);
     }
+    let place = if desktop {
+        Place::Desktop
+    } else if app.engine_link.lends() {
+        Place::Engine
+    } else {
+        Place::Here
+    };
     // On the computer the owner sees the bot at work, and the computer is not put to sleep under it.
     let _busy = desktop.then(|| app.computers.hold(app, bot));
+    if place == Place::Engine {
+        app.browsers.let_the_person_pause(bot).await;
+    }
     let slot = app.browsers.slot(bot).await;
     // The browser is held by the step before this one, or by the person who opened it in the app
     // (`browser_screen`), who can keep it long: the wait ends within the engines' limit on one tool call, so the step
@@ -987,14 +1160,25 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         );
     };
     // A session on a computer that went to sleep since is gone with it, though nothing has failed on it yet.
-    let dead = slot.session.as_mut().is_some_and(|s| s.dead() || s.desktop() != desktop || (s.desktop() && !app.computers.is_running(bot)));
+    let dead = slot.session.as_mut().is_some_and(|s| {
+        s.dead()
+            || s.place() != place
+            || (s.desktop() && !app.computers.is_running(bot))
+            || s.engine.as_ref().is_some_and(|tabs| tabs.gone(&app.engine_link))
+    });
     if dead && let Some(session) = slot.session.take() {
         session.kill().await;
     }
     if slot.session.is_none() {
-        slot.session = Some(if desktop { launch_desktop(app, bot).await? } else { launch(app, bot).await? });
+        slot.session = Some(match place {
+            Place::Desktop => launch_desktop(app, bot).await?,
+            Place::Engine => crate::browser_engine::launch(app, bot).await?,
+            Place::Here => launch(app, bot).await?,
+        });
     }
     let Some(session) = slot.session.as_mut() else { bail!("The browser did not start.") };
+    session.watcher = Some(app.browsers.seen_of(bot));
+    app.browsers.show(bot, session.shown());
     session.last_used = Instant::now();
     // A handle lasts the step it was taken in.
     session.objects.clear();
@@ -1024,8 +1208,10 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         && let Some(dead) = slot.session.take()
     {
         dead.kill().await;
+        app.browsers.show(bot, None);
         return done.map_err(|e| e.context("The browser stopped working and was closed; the next browser call starts a new one"));
     }
+    app.browsers.show(bot, slot.session.as_ref().and_then(Session::shown));
     done
 }
 
@@ -1203,7 +1389,7 @@ pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String
         out = format!("{note}\n\n{out}");
     }
     let refused = matches!(wall.now, crate::browser_check::Wall::Blocked | crate::browser_check::Wall::Check);
-    s.turned_away = (refused && !s.desktop()).then(|| read.get("url").and_then(Value::as_str).unwrap_or_default().to_owned()).filter(|u| u.starts_with("http"));
+    s.turned_away = (refused && s.place() == Place::Here).then(|| read.get("url").and_then(Value::as_str).unwrap_or_default().to_owned()).filter(|u| u.starts_with("http"));
     if !s.dialogs.is_empty() {
         out = format!("{}\n\n{out}", std::mem::take(&mut s.dialogs).join("\n"));
     }

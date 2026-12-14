@@ -46,6 +46,7 @@ mod browser_press;
 pub mod browser_requests;
 pub mod browser_steps;
 pub mod browser_tabs;
+mod browser_watch;
 pub mod browser_tools;
 pub mod browser_card;
 pub mod browser_contact;
@@ -151,6 +152,8 @@ pub mod search;
 pub mod self_setup;
 pub mod tables;
 pub mod this_mac;
+pub mod engine_link;
+pub mod browser_engine;
 pub mod page_tables;
 pub mod table_routes;
 pub mod secrets;
@@ -269,6 +272,8 @@ pub struct App {
     pub install_errors: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The screen of this machine, offered by the desktop app to the bots chosen on it.
     pub this_mac: this_mac::ThisMac,
+    /// The browser engine the desktop app lends this computer's own server.
+    pub engine_link: engine_link::EngineLink,
     /// The keys of the agent processes for `/mcp`.
     pub mcp_keys: mcp::Keys,
     /// Where the agents reach `/mcp`: the bound port on the loopback address. Set once the server listens.
@@ -364,6 +369,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     let secrets = secrets::Sealer::load(&config.data_dir, config.secret_key.as_deref())?;
     let (writer, read) = db::open(&config.data_dir, secrets.database_key()).await?;
     let hub = hub::Hub::new(writer, read);
+    hub.every_bot_has_a_computer.store(!config.local, std::sync::atomic::Ordering::Relaxed);
     let owner = hub.ensure_owner(matches!(config.engine, EngineChoice::Script)).await?;
     hub.load_owners().await?;
     let closed = hub.interrupt_leftover_turns().await?;
@@ -400,6 +406,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         installed: tokio::sync::watch::Sender::new(true),
         install_errors: Default::default(),
         this_mac: Default::default(),
+        engine_link: Default::default(),
         mcp_keys: Default::default(),
         mcp_url: Default::default(),
         secrets,

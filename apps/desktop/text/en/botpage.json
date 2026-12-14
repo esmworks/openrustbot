@@ -96,5 +96,7 @@
   "botpage_unsaved_words": "Discard the unsaved changes?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Or write one"
+  "botpage_emoji_write": "Or write one",
+  "botpage_computer_own": "Its own computer",
+  "botpage_computer_own_hint": "A separate Linux machine for this bot, apart from this Mac. Bots work on this Mac without it; give one to a bot you want kept apart. Turned off, its files stay."
 }

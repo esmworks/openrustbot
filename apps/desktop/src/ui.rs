@@ -148,8 +148,6 @@ pub(crate) enum YesFor {
     ResetComputer(String),
     /// A saved server, by id: this app forgets it and its key.
     ForgetServer(String),
-    /// This computer's server, while the window is on another one.
-    StopHere,
     /// Take someone off the server, by their id.
     RemovePerson(String),
     /// Make a person an admin, or a member again.
@@ -460,7 +458,6 @@ impl Host {
                 });
             }
             YesFor::ForgetServer(id) => self.forget_server(&id),
-            YesFor::StopHere => self.stop_here(),
             YesFor::RemovePerson(person) => self.remove_person(person),
             YesFor::SetPersonRole(person, role) => self.set_person_role(person, role),
             YesFor::DisconnectChatApp(app) => self.disconnect_chat_app(app),

@@ -7,8 +7,6 @@
   "servers_forgotten": "أُزيل {{name}} من القائمة.",
   "servers_forgotten_unsaved": "أُزيل {{name}} من القائمة لكن تعذّر حفظ ذلك: {{error}}",
   "servers_here_failed": "تعذّر فتح خادم هذا الحاسوب: {{error}}",
-  "servers_here_not_stopped": "لم يتوقف خادم هذا الحاسوب؛ حاول مرة أخرى بعد قليل.",
-  "servers_here_stopped": "توقف خادم هذا الحاسوب.",
   "servers_key_needed": "يحتاج هذا العنوان إلى مفتاح وصول. وبلا مفتاح، الصق رابط الاقتران من صفحة الاتصال في الخادم.",
   "servers_no_answer.few": "لم يرد {{name}} خلال {{count}} ثوانٍ.",
   "servers_no_answer.many": "لم يرد {{name}} خلال {{count}} ثانية.",

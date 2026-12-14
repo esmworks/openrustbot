@@ -571,6 +571,11 @@ fn update_request(incremental: bool, x: u16, y: u16, w: u16, h: u16) -> Vec<u8> 
     out
 }
 
+/// A request for the next picture of the screen, once the last is drawn.
+pub fn next_picture() -> Vec<u8> {
+    vec![3, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+
 /// The mouse at x, y with these buttons down: bit 0 left, 1 middle, 2 right, 3 and 4 the wheel up and down, 5 and 6
 /// the wheel left and right.
 pub fn pointer(buttons: u8, x: u16, y: u16) -> Vec<u8> {

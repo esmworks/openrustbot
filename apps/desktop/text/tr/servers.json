@@ -23,7 +23,5 @@
   "servers_this_computer": "Bu bilgisayar",
   "servers_why_error": "sunucu bir hata verdi ({{detail}})",
   "servers_why_refused": "sunucu anahtarı kabul etmedi ({{detail}})",
-  "servers_why_unreachable": "sunucuya ulaşılamadı ({{detail}})",
-  "servers_here_stopped": "Bu bilgisayarın sunucusu durdu.",
-  "servers_here_not_stopped": "Bu bilgisayarın sunucusu durmadı; birazdan yeniden deneyin."
+  "servers_why_unreachable": "sunucuya ulaşılamadı ({{detail}})"
 }

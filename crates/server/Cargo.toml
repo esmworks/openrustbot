@@ -75,6 +75,8 @@ rcgen = "0.14"
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
 hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 serde.workspace = true
+# Opens the JPEG pictures of the watched browser, to see what they show.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 # Free space under the data folder, for the server's own check (`doctor.rs`).
 [target.'cfg(unix)'.dependencies]

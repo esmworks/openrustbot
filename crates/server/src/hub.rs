@@ -26,6 +26,9 @@ pub struct Hub {
     owners: std::sync::RwLock<Owners>,
     /// The bots waiting on a card's answer.
     pub cards: crate::cards::Waiters,
+    /// Whether every bot has a computer, as on a server elsewhere; on the desktop app's own server a bot has one only
+    /// when its owner gives it, as the bots work on that computer itself.
+    pub every_bot_has_a_computer: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default)]
@@ -158,7 +161,7 @@ const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position))";
 
 /// A bot from the thirty-four columns of [`BOT_COLUMNS`], starting at `at`.
-fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize) -> protocol::Bot {
+fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
         name: r.get(at + 1),
@@ -176,8 +179,7 @@ fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize) -> protocol::Bot {
         paused: r.get::<Option<i64>, _>(at + 13).map(|_| true),
         effort: r.get(at + 14),
         browser: (r.get::<i64, _>(at + 15) != 0).then_some(true),
-        // Every bot has a computer; the column is kept for the servers of older versions that share this database.
-        computer: Some(true),
+        computer: (every_computer || r.get::<i64, _>(at + 16) != 0).then_some(true),
         computer_image: r.get::<Option<String>, _>(at + 17).filter(|i| !i.is_empty()),
         approval: Some(r.get::<String, _>(at + 18)).filter(|a| a == "ask" || a == "plan"),
         allow_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
@@ -201,9 +203,15 @@ fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize) -> protocol::Bot {
 }
 
 impl Hub {
+    fn every_computer(&self) -> bool {
+        self.every_bot_has_a_computer.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl Hub {
     pub fn new(conn: SqliteConnection, read: SqlitePool) -> Self {
         let (tx, _) = broadcast::channel(1024);
-        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default() }
+        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default(), every_bot_has_a_computer: std::sync::atomic::AtomicBool::new(true) }
     }
 
     /// The single writer connection, for the modules that keep their own tables (notes). Held briefly.
@@ -366,7 +374,7 @@ impl Hub {
         }
         let row = sqlx::query(&format!("SELECT b.owner, {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(bot).fetch_one(&mut *tx).await?;
         let owner: String = row.get(0);
-        let updated = bot_from(&row, 1);
+        let updated = bot_from(&row, 1, self.every_computer());
         let shown = write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot: updated.clone() }).await?;
         let gone = write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::BotUnshared { rev, id: bot.to_owned() }).await?;
         tx.commit().await?;
@@ -382,7 +390,7 @@ impl Hub {
             .bind(id)
             .fetch_optional(&self.read)
             .await?;
-        Ok(row.map(|r| (r.get(0), bot_from(&r, 1))))
+        Ok(row.map(|r| (r.get(0), bot_from(&r, 1, self.every_computer()))))
     }
 
     pub fn bot_owner(&self, id: &str) -> Option<String> {
@@ -462,7 +470,7 @@ impl Hub {
         .fetch_optional(&self.read)
         .await?;
         Ok(row.map(|r| {
-            let bot = bot_from(&r, 7);
+            let bot = bot_from(&r, 7, self.every_computer());
             ChatRow {
                 id: r.get(0),
                 owner: r.get(1),
@@ -837,7 +845,7 @@ impl Hub {
         }
         let row = sqlx::query(&format!("SELECT b.owner, {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(id).fetch_one(&mut *tx).await?;
         let owner: String = row.get(0);
-        let bot = bot_from(&row, 1);
+        let bot = bot_from(&row, 1, self.every_computer());
         let mut events = vec![write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot: bot.clone() }).await?];
         // Into a space or out of one, the bot opens to people or closes to them: those who may no longer use it hear so.
         if change.group.is_some() {
@@ -938,7 +946,7 @@ impl Hub {
         sqlx::query("DELETE FROM groups WHERE id = ?").bind(id).execute(&mut *tx).await?;
         let mut events = Vec::new();
         for r in &rows {
-            let bot = protocol::Bot { group: None, ..bot_from(r, 0) };
+            let bot = protocol::Bot { group: None, ..bot_from(r, 0, self.every_computer()) };
             let owner = bot.owner.clone().unwrap_or_else(|| owner.clone());
             events.push(write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot: bot.clone() }).await?);
             // A space's bots go back to their owners' own lists, closed to the space's members.

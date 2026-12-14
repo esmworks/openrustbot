@@ -35,7 +35,7 @@ pub async fn step_on_desktop(app: &App, bot: &str) -> bool {
 
 /// Whether the bot has a computer with the desktop and its Chrome to browse in.
 pub async fn could_use(app: &App, bot: &str) -> bool {
-    app.hub.bot(bot).await.ok().flatten().is_some_and(|(_, b)| screen_tools::desktop_wanted(&b))
+    app.hub.bot(bot).await.ok().flatten().is_some_and(|(_, b)| b.computer == Some(true) && screen_tools::desktop_wanted(&b))
         && app.computers.with_desk(bot, |d| d.desktop != Some(false))
         && app.computers.usable().await
 }

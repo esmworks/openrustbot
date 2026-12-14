@@ -7,8 +7,6 @@
   "servers_forgotten": "已将 {{name}} 从列表中移除。",
   "servers_forgotten_unsaved": "已将 {{name}} 从列表中移除，但无法保存此更改：{{error}}",
   "servers_here_failed": "无法打开这台电脑的服务器：{{error}}",
-  "servers_here_not_stopped": "这台电脑的服务器没有停止；请稍后再试。",
-  "servers_here_stopped": "这台电脑的服务器已停止。",
   "servers_key_needed": "此地址需要访问密钥。如果没有密钥，请粘贴服务器连接页面中的配对链接。",
   "servers_no_answer.other": "{{name}} 在 {{count}} 秒内没有响应。",
   "servers_not_added": "未添加 {{name}}：{{why}}。",

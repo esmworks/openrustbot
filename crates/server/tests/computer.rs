@@ -74,6 +74,32 @@ async fn patch(s: &Server, bot: &str, change: Value) -> (u16, String) {
     .await
 }
 
+#[tokio::test]
+async fn on_the_desktop_apps_server_a_bot_has_a_computer_only_when_its_owner_gives_it_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake_dir = dir.path().join("fake");
+    std::fs::create_dir_all(&fake_dir).unwrap();
+    let fake = Fake::new(&fake_dir);
+    let s = Server::start_with(&dir.path().join("data"), |c| c.local = true).await;
+    s.app.computers.use_docker(fake.program());
+    let (key, _, bot, _) = caller(&s).await;
+    let computer_tools = |names: Vec<String>| names.into_iter().filter(|n| n.starts_with("computer_")).count();
+
+    assert_eq!(s.app.hub.bot(&bot).await.unwrap().unwrap().1.computer, None, "the bots work on this computer itself");
+    assert_eq!(computer_tools(tool_names(&s, &key).await), 0);
+
+    assert_eq!(turn_computer(&s, &bot, true).await.computer, Some(true));
+    let names = tool_names(&s, &key).await;
+    assert!(names.contains(&"computer_run".to_owned()), "{names:?}");
+    let (failed, said) = call(&s, &key, "computer_run", json!({ "command": "echo hi" })).await;
+    assert!(!failed, "{said}");
+
+    assert_eq!(turn_computer(&s, &bot, false).await.computer, None);
+    assert_eq!(computer_tools(tool_names(&s, &key).await), 0);
+    assert!(!fake.log().iter().any(|l| l.starts_with("volume rm")), "its files stay: {:?}", fake.log());
+    s.shutdown().await;
+}
+
 async fn turn_computer(s: &Server, bot: &str, on: bool) -> protocol::Bot {
     let (status, body) = patch(s, bot, json!({ "computer": on })).await;
     assert_eq!(status, 200, "{body}");

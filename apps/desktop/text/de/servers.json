@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} aus der Liste entfernt.",
   "servers_forgotten_unsaved": "{{name}} aus der Liste entfernt, aber das konnte nicht gespeichert werden: {{error}}",
   "servers_here_failed": "Der Server dieses Computers konnte nicht geöffnet werden: {{error}}",
-  "servers_here_not_stopped": "Der Server dieses Computers wurde nicht gestoppt; versuche es gleich noch einmal.",
-  "servers_here_stopped": "Der Server dieses Computers wurde gestoppt.",
   "servers_key_needed": "Diese Adresse braucht einen Zugriffsschlüssel. Ohne Schlüssel füge den Kopplungslink von der Verbindungsseite des Servers ein.",
   "servers_no_answer.one": "{{name}} hat nicht innerhalb von {{count}} Sekunde geantwortet.",
   "servers_no_answer.other": "{{name}} hat nicht innerhalb von {{count}} Sekunden geantwortet.",

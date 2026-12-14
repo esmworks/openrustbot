@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} को सूची से हटा दिया गया।",
   "servers_forgotten_unsaved": "{{name}} को सूची से हटा दिया गया, लेकिन यह सहेजा नहीं जा सका: {{error}}",
   "servers_here_failed": "इस कंप्यूटर का सर्वर खोला नहीं जा सका: {{error}}",
-  "servers_here_not_stopped": "इस कंप्यूटर का सर्वर रुका नहीं; थोड़ी देर में फिर कोशिश करें।",
-  "servers_here_stopped": "इस कंप्यूटर का सर्वर रुक गया।",
   "servers_key_needed": "इस पते के लिए एक्सेस की चाहिए। की न हो तो सर्वर के कनेक्शन पेज से पेयरिंग लिंक चिपकाएँ।",
   "servers_no_answer.one": "{{name}} ने {{count}} सेकंड में जवाब नहीं दिया।",
   "servers_no_answer.other": "{{name}} ने {{count}} सेकंड में जवाब नहीं दिया।",

@@ -144,6 +144,7 @@ pub fn router(app: AppState) -> Router {
         .route(&protocol::computer::browser_screen_path("{bot}"), get(crate::browser_screen::screen))
         .route("/api/bots/{bot}/computer/keys", get(crate::computer::keys::keys))
         .route(protocol::computer::THIS_MAC_PATH, get(crate::this_mac::socket))
+        .route(protocol::computer::ENGINE_PATH, get(crate::engine_link::socket))
         .route(crate::exit_link::PATH, get(crate::exit_link::socket))
         .route("/api/bots/{bot}/limits", get(bot_limits).put(set_bot_limits))
         .route("/api/bots/{bot}/instructions/check", post(crate::instructions_doc::check_now))
@@ -552,9 +553,11 @@ async fn update_bot(
 /// held words handed over. The app's page and a manager bot's tools change bots through this.
 pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &str, mut change: UpdateBot) -> Result<protocol::Bot, Failure> {
     let bot = bot.to_owned();
-    // Every bot has a computer. Apps from before still send their switch; taking a computer away removed it with
-    // its files, so what they say is let go.
-    change.computer = None;
+    // On a server elsewhere every bot has a computer, and apps from before still send their switch, so what they say
+    // is let go. On the desktop app's own server the owner gives a bot its computer or takes it; its files stay.
+    if !app.config.local {
+        change.computer = None;
+    }
     let current = usable_bot(app, me, &bot, Use::Edit).await?;
     // The group is the owner's sidebar; archiving and the manager's reach change the bot for everyone. Anyone who
     // may edit it may pause it.
@@ -702,6 +705,9 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     let moved = change.browser_profile.is_some() && crate::browser_profiles::place(&me.id, &current.id, updated.browser_profile.as_deref()) != crate::browser_profiles::place(&me.id, &current.id, current.browser_profile.as_deref());
     if change.browser == Some(false) || moved {
         app.browsers.close(&bot).await;
+    }
+    if change.computer == Some(false) {
+        app.computers.stop(app, &bot).await;
     }
     // Archiving stops the computer; its files stay.
     if change.archived == Some(true) {
@@ -1131,7 +1137,8 @@ pub(crate) async fn deliver(
     files: Vec<(protocol::FileInfo, std::path::PathBuf)>,
     reply_to: Option<&str>,
 ) -> Result<protocol::Sent, Failure> {
-    deliver_with(app, me, chat, nonce, text, files, reply_to, None).await
+    let looked_at = (chat.owner == me.id).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
+    deliver_with(app, me, chat, nonce, text, files, reply_to, looked_at.as_deref()).await
 }
 
 /// [`deliver`], with `aside` put before the words the bot reads (not before those saved in the chat): where the

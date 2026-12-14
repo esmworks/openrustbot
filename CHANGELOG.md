@@ -15,10 +15,25 @@ start.
   otherwise stays quiet with nothing left in the chat. A bot can put an emoji on the message it answers, now and then,
   and for a thanks or an ok may answer with the emoji alone. The desktop and iPhone apps show the bot's emoji under
   the person's message. Group chats and guests on chat apps get neither.
+- The bot's browser in the app can be watched while the bot works in it: the page is shown live with what the bot is
+  doing, its tabs, an address field, back, forward and reload, and the bot goes on meanwhile. On a Mac that has the
+  app's own Chromium engine (its download on first use is still to come), the page is drawn by it, and the person and
+  the bot use it together: the person clicks, types
+  and scrolls in it at any time, and the bot's next step waits until they pause. Sites that check for a person,
+  such as Cloudflare's, let the person through, as the engine is a real browser. The bot's mouse is shown gliding to
+  where it points and clicks. The bot's chat slides over the page from the right, and with it hidden a box to write
+  to the bot floats over the page, with the bot's last reply above it. Elsewhere "Take over" gives the person the
+  page's mouse and keys while the bot's browser steps wait.
+- On the desktop app's own server a bot has a computer of its own only when its owner gives it one, in the bot's
+  advanced settings: the bots work on the Mac itself. Turned off, a bot's computer stops and keeps its files.
+- This Mac's server is always on: quitting the app no longer stops it, and it runs fully while the window shows
+  another server, so the bots, routines and links on this Mac stay within reach of the phone. The button that stopped
+  it is gone.
 
 - On the desktop app's own server a bot browses in a headless Chrome on the Mac instead of waking its computer for a
-  page: the browser is downloaded once, about 100 MB, the first time a bot needs one. When a site turns it away, the
-  page is opened again in the Chrome on the bot's computer at once, and the bot goes on there for a while.
+  page: the browser is downloaded once, about 100 MB, the first time a bot needs one. When a site turns it away and
+  the bot has a computer of its own, the page is opened again in the Chrome on that computer at once, and the bot
+  goes on there for a while.
 
 - A server the person runs gets a setup over the whole window the first time it is opened without an AI: the AI
   its bots work with (a subscription's sign-in or a provider's key, on that server), the model of the person's main

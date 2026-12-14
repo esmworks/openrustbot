@@ -69,6 +69,77 @@ pub fn browser_screen_path(bot: &str) -> String {
     format!("/api/bots/{bot}/browser/screen")
 }
 
+/// `?watch=1` on [`browser_screen_path`]: the owner watches the bot at work in its browser, and takes its mouse and
+/// keyboard only when they ask. The server's binary frames are the page's pictures, each a whole JPEG as the browser
+/// made it; the app's are RFB's client messages (pointer, key, cut text) with no handshake before them. JSON text
+/// frames go both ways: [`BrowserSays`] from the server, [`BrowserSays::Watching`] first of all; [`BrowserAsk`] from the
+/// app. A server that sends no [`BrowserSays::Watching`] knows nothing of watching: it speaks RFB's handshake and
+/// screen, and the browser is the person's from the start.
+pub const BROWSER_WATCH_QUERY: &str = "watch=1";
+
+/// What the server tells the app watching the bot's browser.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BrowserSays {
+    /// The person watches; the bot goes on browsing.
+    Watching,
+    View(BrowserView),
+    /// What the person asked could not be done.
+    Failed { error: String },
+    /// The browser closed: the bot left it unused, or it stopped.
+    Closed,
+}
+
+/// The bot's browser as the watching app shows it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct BrowserView {
+    /// The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait.
+    pub held: bool,
+    /// The person asked for the browser, and the bot's step in it ends first.
+    pub waiting: bool,
+    /// The bot's browser tool running now, by its name.
+    pub doing: Option<String>,
+    pub tabs: Vec<BrowserTab>,
+    /// The id of the tab on the screen: the one the bot drives.
+    pub shown: String,
+    pub back: bool,
+    pub forward: bool,
+    /// Where the bot's mouse is on the page, in the page's CSS pixels, once it has moved there.
+    #[serde(default)]
+    pub pointer: Option<[f32; 2]>,
+    /// How many times the bot has clicked: a new count is a click where the pointer is.
+    #[serde(default)]
+    pub clicks: u64,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct BrowserTab {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] are done only while the person
+/// holds it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BrowserAsk {
+    Take,
+    Release,
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    /// An address, or words to search for.
+    Open { address: String },
+    NewTab,
+    Select { tab: String },
+    Close { tab: String },
+    /// The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next
+    /// step in the browser waits for them to pause.
+    Touch,
+}
+
 /// A viewer's id as the server takes it.
 pub fn valid_viewer(viewer: &str) -> bool {
     (8..=64).contains(&viewer.len()) && viewer.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
@@ -238,6 +309,37 @@ pub enum MacTell {
     /// The step was taken: the screen afterwards, a PNG in base64, and its size.
     Done { id: i64, png: String, width: u32, height: u32 },
     Failed { id: i64, why: String },
+    #[serde(other)]
+    Unknown,
+}
+
+/// The WebSocket on which the desktop app lends the server the Chromium engine it runs and draws, on this computer's
+/// own server: the server asks for a bot's tab, then drives it over the engine's DevTools port as any browser it runs.
+pub const ENGINE_PATH: &str = "/api/computer/engine";
+
+/// From the server on the engine WebSocket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum EngineAsk {
+    /// Opens a tab at `url` in the context named `context`, which keeps its sign-ins in a folder of its own.
+    Open { id: i64, context: String, url: String },
+    /// Closes the tab; the engine quits once it has none.
+    Close { tab: u64 },
+    #[serde(other)]
+    Unknown,
+}
+
+/// From the app on the engine WebSocket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum EngineTell {
+    /// The app can run the engine: each link starts with it.
+    Offer,
+    /// The tab is open: its number in the app, its DevTools target and the engine's DevTools port.
+    Opened { id: i64, tab: u64, target: String, port: u16 },
+    Failed { id: i64, why: String },
+    /// The tab closed in the app, by the person or with the engine.
+    Closed { tab: u64 },
     #[serde(other)]
     Unknown,
 }

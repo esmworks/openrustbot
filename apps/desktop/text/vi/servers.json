@@ -7,8 +7,6 @@
   "servers_forgotten": "Đã gỡ {{name}} khỏi danh sách.",
   "servers_forgotten_unsaved": "Đã gỡ {{name}} khỏi danh sách nhưng không thể lưu thay đổi này: {{error}}",
   "servers_here_failed": "Không thể mở máy chủ của máy tính này: {{error}}",
-  "servers_here_not_stopped": "Máy chủ của máy tính này chưa dừng; hãy thử lại sau giây lát.",
-  "servers_here_stopped": "Máy chủ của máy tính này đã dừng.",
   "servers_key_needed": "Địa chỉ này cần khóa truy cập. Nếu không có khóa, hãy dán liên kết ghép nối từ trang Kết nối của máy chủ.",
   "servers_no_answer.other": "{{name}} không phản hồi trong {{count}} giây.",
   "servers_not_added": "Chưa thêm {{name}}: {{why}}.",

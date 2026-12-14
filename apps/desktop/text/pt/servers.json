@@ -7,8 +7,6 @@
   "servers_forgotten": "{{name}} removido da lista.",
   "servers_forgotten_unsaved": "{{name}} foi removido da lista, mas isso não pôde ser salvo: {{error}}",
   "servers_here_failed": "Não foi possível abrir o servidor deste computador: {{error}}",
-  "servers_here_not_stopped": "O servidor deste computador não parou; tente de novo em instantes.",
-  "servers_here_stopped": "O servidor deste computador parou.",
   "servers_key_needed": "Este endereço precisa de uma chave de acesso. Sem chave, cole o link de pareamento da página Conexão do servidor.",
   "servers_no_answer.one": "{{name}} não respondeu em {{count}} segundo.",
   "servers_no_answer.other": "{{name}} não respondeu em {{count}} segundos.",

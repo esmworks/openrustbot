@@ -53,7 +53,11 @@ sha2 = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 
 # Our copy of session-view, so the reply card, the bubble and the composer can take this app's shapes.
+
+# Talks to the Chromium engine the bots' browser runs in on a Mac, and draws its pages in the window; our copy lets a
+# bot's tab open in its own context.
 [target.'cfg(target_os = "macos")'.dependencies]
+browser-pane = { path = "vendor/browser-pane", features = ["engine"] }
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFCGTypes"] }
 # Gives the Dock the app's icon when it runs as a bare program, outside an app bundle.
@@ -105,6 +109,11 @@ opt-level = 3
 [profile.dev.package.rune-text]
 opt-level = 3
 [profile.dev.package.parley_engine]
+opt-level = 3
+# The bot's browser comes as a JPEG picture many times a second; unoptimised, opening one takes longer than that.
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.image]
 opt-level = 3
 
 [workspace.lints.clippy]
