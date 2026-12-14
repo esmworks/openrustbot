@@ -359,10 +359,25 @@ pub fn turn_footer_text(t: &Transcript, message: usize, part: usize) -> bool {
 /// as Desktop shows a footer while its text part is hovered: a finished turn's own
 /// ([`settled_hover`]), or the running turn's ([`REPLY_HOVER`], `footer`: [`footer_text`]).
 pub fn reply_hover(t: &Transcript, mi: usize, part: usize, live: bool, footer: bool) -> Option<String> {
-    if (!live && turn_footer_text(t, mi, part)) || footer {
+    if (!live && (turn_footer_text(t, mi, part) || earlier_reply_text(t, mi, part))) || footer {
         return Some(settled_hover(t.messages[mi].id()));
     }
     None
+}
+
+/// Whether part `part` of message `message` is the last text of a reply that another reply with text follows in
+/// the same turn: the turn's footer goes under the later one, so the host may draw this reply's own under it
+/// ([`super::tail::settled_tail`] in a line of its own), sharing the same hover group.
+pub fn earlier_reply_text(t: &Transcript, message: usize, part: usize) -> bool {
+    let text = |p: &Part| matches!(p, Part::Text { text } if !text.trim().is_empty());
+    let Some(Message::Assistant(a)) = t.messages.get(message) else { return false };
+    if a.parts.iter().rposition(text) != Some(part) {
+        return false;
+    }
+    t.messages[message + 1..]
+        .iter()
+        .take_while(|m| !matches!(m, Message::User { .. } | Message::Note { .. }))
+        .any(|m| matches!(m, Message::Assistant(a) if a.parts.iter().any(text)))
 }
 
 /// The hover group of a finished turn whose reply is message `id`.

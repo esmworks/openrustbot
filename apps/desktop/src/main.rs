@@ -1539,9 +1539,9 @@ fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>,
                     parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))),
                     ..Default::default()
                 }));
-                if m.reaction.is_some() && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
-                    let words = format!("{}{}{chat}:{}", session_view::HOST_PART, actions::KEPT_REACTION, m.id);
-                    messages.push(Message::Notice(Notice { id: format!("reaction-{}", m.id), kind: NoticeKind::Text(words) }));
+                if has_words(&m.parts) && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
+                    let words = format!("{}{chat}:{id}", session_view::HOST_FOOTER);
+                    messages.push(Message::Notice(Notice { id: format!("reply-{}", m.id), kind: NoticeKind::Text(words) }));
                 }
                 after = Some(m.status);
             }
@@ -1989,7 +1989,7 @@ impl TimelineHost for Host {
         (n > 0).then(|| plural!("main_new_messages", n))
     }
     fn host_part(&self, p: &Pal, body: &str) -> Option<El> {
-        shell::divider(p, body).or_else(|| actions::kept_reaction(self, p, body)).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
+        shell::divider(p, body).or_else(|| actions::earlier_reply(self, p, body)).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
     }
     /// A card's state, the bot's colour and the store move with the version.
     fn host_part_version(&self) -> u64 {
@@ -3173,11 +3173,12 @@ mod tests {
             store.add_pending(m);
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
-        assert_eq!(lines(&t), ["user ask", "bot cut !", "line Devamı", "bot rest", "line Yeni cevap", "bot run"]);
+        let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
+        assert_eq!(shown, ["user ask", "bot cut !", "line footer:c:cut", "line Devamı", "bot rest", "line footer:c:rest", "line Yeni cevap", "bot run"]);
     }
 
     #[test]
-    fn an_emoji_on_a_reply_that_another_follows_keeps_its_own_line() {
+    fn a_reply_that_another_follows_keeps_its_buttons_and_emoji_in_a_line_of_its_own() {
         crate::text::for_tests();
         let mut store = ChatStore::default();
         for m in [
@@ -3191,7 +3192,7 @@ mod tests {
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
-        assert_eq!(shown, ["user ask", "bot liked", "line reaction:c:liked", "line Yeni cevap", "bot answer", "user again", "bot last"]);
+        assert_eq!(shown, ["user ask", "bot liked", "line footer:c:liked", "line Yeni cevap", "bot answer", "user again", "bot last"]);
     }
 
     #[test]
@@ -3208,7 +3209,7 @@ mod tests {
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
-        assert_eq!(shown, ["user Ada:\nhi", "line who:a:Claude", "bot one", "line who:b:Muhasebe", "bot two", "user mine"]);
+        assert_eq!(shown, ["user Ada:\nhi", "line who:a:Claude", "bot one", "line footer:c:one", "line who:b:Muhasebe", "bot two", "user mine"]);
     }
 
     #[test]
@@ -3228,9 +3229,9 @@ mod tests {
             lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect::<Vec<_>>()
         };
         let own = protocol::Chat { id: "c".into(), bot: "k".into(), ..Default::default() };
-        assert_eq!(shown(own.clone()), ["user ask", "bot own", "line who:m:Mimar", "bot copy"]);
+        assert_eq!(shown(own.clone()), ["user ask", "bot own", "line footer:c:own", "line who:m:Mimar", "bot copy"]);
         let between = protocol::Chat { bot: "m".into(), from_bot: Some("k".into()), ..own };
-        assert_eq!(shown(between), ["user ask", "line who:k:Kahya", "bot own", "line who:m:Mimar", "bot copy"]);
+        assert_eq!(shown(between), ["user ask", "line who:k:Kahya", "bot own", "line footer:c:own", "line who:m:Mimar", "bot copy"]);
     }
 
     #[test]
@@ -3249,7 +3250,7 @@ mod tests {
         let t = transcript(&store, "c", &[], Some("me"), Some(&marks), &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
         let day = |ms| format!("line day:{}", shell::day_label(ms, 2 * 3_600_000));
-        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), day(2 * 3_600_000), "line new".into(), "line Yeni cevap".into(), "bot later".into()]);
+        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), day(2 * 3_600_000), "line new".into(), "line Yeni cevap".into(), "bot later".into()]);
         assert!(needs_day(None, 5) && !needs_day(Some(0), 3_600_000) && needs_day(Some(0), 3_600_001));
     }
 }

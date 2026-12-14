@@ -666,6 +666,15 @@ pub fn poll_math<S: TimelineHost>(s: &S) -> bool {
 /// Starts a text part that [`TimelineHost::host_part`] draws.
 pub const HOST_PART: char = '\u{2063}';
 
+/// Starts a notice that is a reply's footer the host draws ([`TimelineHost::host_part`]), for a reply its turn's own
+/// footer is not under: it stands as close under the reply as that footer would.
+pub const HOST_FOOTER: &str = "\u{2063}footer:";
+
+/// Whether notice `n` is one [`HOST_FOOTER`] starts.
+pub fn is_host_footer(n: &opencode_kit::model::Notice) -> bool {
+    matches!(&n.kind, opencode_kit::model::NoticeKind::Text(t) if t.starts_with(HOST_FOOTER))
+}
+
 /// A part's or prompt's text without the lines [`TimelineHost::host_part`] reads, as a copy of it should be.
 pub fn without_host_lines(text: &str) -> String {
     if !text.contains(HOST_PART) {

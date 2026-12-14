@@ -211,6 +211,7 @@ fn edges_of(t: &Transcript, row: &RowContent) -> Option<Edges> {
         RowContent::User { .. } | RowContent::Pending { .. } => edges(Who::User, Item::Line, 0.0),
         RowContent::Notice { message, .. } => match &t.messages[*message] {
             Message::Notice(n) if crate::turn_errors::is_divider(n) => return None,
+            Message::Notice(n) if crate::is_host_footer(n) => edges(Who::Agent, Item::Prose, 0.0),
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(ref f) if f.subagent) => Edges { assistant_part: true, ..edges(Who::Agent, Item::Line, LINE_INSET) },
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(_)) => Edges { reports: true, assistant_part: true, ..edges(Who::Agent, Item::Line, LINE_INSET) },
             _ => edges(Who::Event, Item::Line, 0.0),
@@ -282,7 +283,9 @@ pub(super) fn space_at(t: &Transcript, out: &mut [RowSpec], at: std::ops::Range<
             match &mut out[i].content {
                 // Consecutive prompts hold together as a run (`TurnGap`), which spaces them.
                 RowContent::User { top, .. } | RowContent::Pending { top, .. } => if prev.who != Who::User && room > 0.0 { *top = room },
-                RowContent::Notice { pt, .. } | RowContent::PendingNotice(_, _, pt) => *pt = room,
+                // A footer the host draws spaces itself under its reply, as a turn's own footer does.
+                RowContent::Notice { message, pt, .. } => *pt = if matches!(&t.messages[*message], Message::Notice(n) if crate::is_host_footer(n)) { 0.0 } else { room },
+                RowContent::PendingNotice(_, _, pt) => *pt = room,
                 RowContent::Error { pt, .. } | RowContent::TurnText { pt, .. } | RowContent::Turn { pt, .. } => *pt = room,
                 _ => {}
             }

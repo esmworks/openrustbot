@@ -318,16 +318,16 @@ fn reaction_chip(p: &Pal, key: String, emoji: String, message: String) -> El {
         .on_press(move |s: &mut Host| react(s, message.clone(), None))
 }
 
-/// Starts the line under a bot's message that keeps the person's emoji in view when another reply of the same turn
-/// follows it: the timeline gives a turn one footer, under its last reply, so the emoji would go with the footer.
-pub const KEPT_REACTION: &str = "reaction:";
-
-/// The line under message `id` of `chat`, written by the transcript as [`KEPT_REACTION`]`chat:id`.
-pub fn kept_reaction(s: &Host, p: &Pal, body: &str) -> Option<El> {
-    let (chat, id) = body.strip_prefix(session_view::HOST_PART)?.strip_prefix(KEPT_REACTION)?.split_once(':')?;
-    let message = s.store.messages(chat).iter().find(|m| m.id == id)?;
-    let emoji = message.reaction.clone()?;
-    Some(row().key(format!("kept-reaction-{id}")).w_full().child(reaction_chip(p, format!("reaction-{id}"), emoji, message.id.clone())))
+/// The footer under a bot's reply that another reply of the same turn follows, written by the transcript as
+/// [`session_view::HOST_FOOTER`]`chat:id` (`id` the reply as the timeline names it). The timeline gives a turn one
+/// footer, under its last reply, so this one's Copy, emoji and other buttons go in a line of their own: shown while
+/// the reply is hovered, its emoji always.
+pub fn earlier_reply(s: &Host, p: &Pal, body: &str) -> Option<El> {
+    use session_view::TimelineHost as _;
+    let (chat, id) = body.strip_prefix(session_view::HOST_FOOTER)?.split_once(':')?;
+    let t = s.transcript(chat)?;
+    let at = t.messages.iter().position(|m| matches!(m, Message::Assistant(a) if a.id == id))?;
+    Some(session_view::timeline::tail::settled_tail(s, p, t, Some(at), at, false, false, false))
 }
 
 /// The emoji the bot put on the person's prompt `id`, in view under it. Only the bot takes it off, so it is no button.
