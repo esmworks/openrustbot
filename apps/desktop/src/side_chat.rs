@@ -159,6 +159,7 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
         .h_full()
         .child(bar)
         .child(col().key("side-body").w_full().grow(1.0).min_h(0.0).child(body))
+        .children(crate::actions::reply_bar(s, p, &side.chat))
         .child(composer);
     Some(row().key("side").w(SIDE_W).h_full().fill(p.bg_base).child(el().key("side-rule").w(1.0).h_full().fill(p.border)).child(column))
 }
@@ -173,6 +174,13 @@ impl Host {
             self.let_go(old.chat);
         }
         self.side = Some(Side { chat, edit: TextEdit::new(""), talk: Transcript { session: String::new(), messages: Vec::new() } });
+        self.focus_soon = Some(PROMPT.into());
+        self.rebuild();
+    }
+
+    /// Puts the writing in the side chat's box, as after a press on a message's Reply there.
+    pub(crate) fn focus_side_box(&mut self) {
+        self.edit.focused = false;
         self.focus_soon = Some(PROMPT.into());
         self.rebuild();
     }

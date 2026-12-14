@@ -702,15 +702,15 @@ impl Host {
         self.send_in(chat, typed);
     }
 
-    /// Sends `typed` in `chat`. The files and the reply waiting in the composer go only with a message in the chat
-    /// on screen; the chat beside it has neither.
+    /// Sends `typed` in `chat`. The files waiting in the composer go only with a message in the chat on screen; the
+    /// chat beside it has none. The message a reply answers goes with one in its own chat, either of the two.
     pub(crate) fn send_in(&mut self, chat: String, typed: String) {
         let main = self.chat.as_deref() == Some(chat.as_str());
         // Not connected: the message waits over the composer, with its files, to be sent once the app is.
         if self.me.is_none() {
             let files = if main { std::mem::take(&mut self.files) } else { Vec::new() };
             if !typed.is_empty() || !files.is_empty() {
-                let reply = if main { actions::take_reply(self, &chat) } else { None };
+                let reply = actions::take_reply(self, &chat);
                 self.outbox.push(outbox::Unsent {
                     chat,
                     nonce: client::nonce(),
@@ -737,7 +737,7 @@ impl Host {
         }
         let files = if main { std::mem::take(&mut self.files) } else { Vec::new() };
         let nonce = client::nonce();
-        let reply = if main { actions::take_reply(self, &chat) } else { None };
+        let reply = actions::take_reply(self, &chat);
         self.sent_nonce = Some(nonce.clone());
         // A new message answers what went wrong in this chat before.
         self.chat_notes.clear(&chat);
@@ -2741,7 +2741,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .children(queued_bar::bar(s, p))
                 .children(replies_bar::bar(s, p))
                 .children(selection_bar::bar(s, p))
-                .children(actions::reply_bar(s, p))
+                .children(s.chat.as_deref().and_then(|c| actions::reply_bar(s, p, c)))
                 // A chat between two bots is read, not written in.
                 .child(chat_marks::pair_bar(s, p).unwrap_or_else(|| composer_dock(s, p)));
             let stage = col()
