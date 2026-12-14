@@ -5,7 +5,7 @@ import SwiftUI
 /// nothing, and what is sent is made from the kind showing.
 struct ScheduleDraft: Equatable {
     enum Kind: String, CaseIterable {
-        case hourly, daily, weekdays, weekly, monthly, interval, cron
+        case hourly, daily, weekdays, weekly, weeks, monthly, interval, cron, once, manual
     }
 
     /// None for a schedule this app cannot write; saving then leaves the routine's schedule as it is.
@@ -16,6 +16,13 @@ struct ScheduleDraft: Equatable {
     var day = 1
     var minutes = "60"
     var expr = "0 9 * * 1-5"
+    /// Every how many weeks, and the day whose week runs first.
+    var weeks = 2
+    /// Today's start, not the present moment: two drafts made of the same schedule must be equal, or an unchanged
+    /// routine would look changed.
+    var weeksFrom = Calendar.current.startOfDay(for: Date())
+    /// The day and time a routine that runs once runs at; tomorrow at nine until it is set.
+    var once = Calendar.current.date(byAdding: .hour, value: 33, to: Calendar.current.startOfDay(for: Date())) ?? Date()
     /// An interval's days and hours, set in the desktop app or by the bot; this app does not write them but keeps them.
     var intervalDays: [Int64]?
     var intervalFrom: String?
@@ -32,17 +39,22 @@ struct ScheduleDraft: Equatable {
             kind = .interval; minutes = String(s.minutes)
             intervalDays = s.days; intervalFrom = s.from; intervalTo = s.to
         case .cron(let s): kind = .cron; expr = s.expr
-        // Written in the desktop app or by the bot; kept as it is here.
-        case .once, .manual, .weeks, .unknown: kind = nil
+        case .weeks(let s):
+            kind = .weeks; weeks = Int(s.weeks); days = Set(s.days); time = s.time
+            weeksFrom = Self.day.date(from: s.from) ?? weeksFrom
+        case .once(let s): kind = .once; once = Self.minute.date(from: s.at) ?? once
+        case .manual: kind = .manual
+        // A kind this app does not know yet is kept as it is.
+        case .unknown: kind = nil
         }
     }
 
     /// What is wrong with the schedule, or none when it can be sent.
     var problem: String? {
         switch kind {
-        case nil, .hourly, .daily, .weekdays, .monthly:
+        case nil, .hourly, .daily, .weekdays, .monthly, .manual, .once:
             return nil
-        case .weekly:
+        case .weekly, .weeks:
             return days.isEmpty ? String(localized: "Pick at least one day.") : nil
         case .interval:
             if let n = UInt32(minutes.trimmingCharacters(in: .whitespaces)), (5...10080).contains(n) { return nil }
@@ -66,12 +78,31 @@ struct ScheduleDraft: Equatable {
             let every = UInt32(minutes.trimmingCharacters(in: .whitespaces)) ?? 60
             return .interval(ScheduleInterval(minutes: every, days: intervalDays, from: intervalFrom, to: intervalTo))
         case .cron: return .cron(ScheduleCron(expr: expr.split(whereSeparator: \.isWhitespace).joined(separator: " ")))
+        case .weeks: return .weeks(ScheduleWeeks(weeks: Int64(weeks), days: days.sorted(), time: time, from: Self.day.string(from: weeksFrom)))
+        case .once: return .once(ScheduleOnce(at: Self.minute.string(from: once)))
+        case .manual: return .manual(ScheduleManual())
         }
     }
 
+    /// The server's way of writing a day (`2027-01-04`) and a day with its time (`2027-01-31T09:00`), read in the
+    /// routine's time zone as the phone's clock shows them.
+    static let day: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    static let minute: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return f
+    }()
+
     var usesTime: Bool {
         switch kind {
-        case .daily, .weekdays, .weekly, .monthly: true
+        case .daily, .weekdays, .weekly, .weeks, .monthly: true
         default: false
         }
     }
@@ -102,6 +133,28 @@ struct RoutineSchedule: View {
                 case .weekly:
                     RowDivider()
                     days
+                case .weeks:
+                    RowDivider()
+                    Stepper(value: $draft.weeks, in: 2...4) {
+                        Text("Every \(draft.weeks) weeks").font(.system(size: 17)).foregroundStyle(Palette.foreground)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 52)
+                    RowDivider()
+                    days
+                    RowDivider()
+                    DatePicker(selection: $draft.weeksFrom, displayedComponents: .date) {
+                        Text("Runs in the week of").font(.system(size: 17)).foregroundStyle(Palette.foreground)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 52)
+                case .once:
+                    RowDivider()
+                    DatePicker(selection: $draft.once) {
+                        Text("On").font(.system(size: 17)).foregroundStyle(Palette.foreground)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 52)
+                case .manual:
+                    RowDivider()
+                    PageRow(label: String(localized: "It runs when you start it, or when a trigger or its webhook does."))
                 case .monthly:
                     RowDivider()
                     Stepper(value: $draft.day, in: 1...31) {
@@ -176,6 +229,9 @@ struct RoutineSchedule: View {
         case .daily: String(localized: "Every day")
         case .weekdays: String(localized: "Weekdays")
         case .weekly: String(localized: "Days of the week")
+        case .weeks: String(localized: "Every few weeks")
+        case .once: String(localized: "Once")
+        case .manual: String(localized: "Only when started")
         case .monthly: String(localized: "Every month")
         case .interval: String(localized: "At an interval")
         case .cron: String(localized: "Cron expression")

@@ -6887,6 +6887,560 @@
         }
       ]
     },
+    "RunRoutine": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineInput"
+          },
+          "default": []
+        },
+        "given": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Words the run reads as given from outside, as a call to its address gives them; read as data, not orders."
+        }
+      },
+      "description": "`POST /api/routines/{routine}/run`: values for `{{name}}` that this run uses instead of the routine's own."
+    },
+    "RoutineHealth": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Runs that ran (not skipped)."
+        },
+        "ok": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "quiet": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Runs skipped at their time."
+        },
+        "avgMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "The mean time an ended run took, in milliseconds.",
+          "default": null
+        },
+        "since": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the oldest ended run started.",
+          "default": null
+        },
+        "costUsd": {
+          "type": "number",
+          "format": "double",
+          "description": "What the runs' turns cost, in US dollars, as far as it is known.",
+          "default": 0.0
+        },
+        "costUnknown": {
+          "type": "boolean",
+          "description": "A turn's cost was not known (its model is not on the price list), so the runs cost more than `cost_usd`.",
+          "default": false
+        },
+        "triggerProblems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.",
+          "default": []
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealthFinding"
+          },
+          "description": "What its runs show that could be mended or done better, the most pressing first."
+        }
+      },
+      "required": [
+        "total",
+        "ok",
+        "quiet",
+        "failed",
+        "skipped"
+      ],
+      "description": "`GET /api/routines/{routine}/health`: how its runs of the last 30 days went."
+    },
+    "HealthFinding": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "What it found: `failing` (its last runs keep failing), `turned-off` (it turned itself off after failures),\n`step-fails` (one step keeps failing with no route for it), `wait-times-out` (a wait or approval keeps ending\nunanswered), `mostly-quiet` (most runs had nothing to say, though nothing is checked first), `idle` (on, but\nnothing ran in 30 days)."
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step it is about, by id."
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many runs show it.",
+          "default": 0
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "For `mostly-quiet`: what those runs cost, in US dollars."
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "description": "Something a routine's runs show, with what it is about."
+    },
+    "RoutinesHealth": {
+      "type": "object",
+      "properties": {
+        "routines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineAttention"
+          },
+          "default": []
+        }
+      },
+      "description": "`GET /api/routines/health`: the person's routines that need a look, by routine, the most pressing first."
+    },
+    "RoutineAttention": {
+      "type": "object",
+      "properties": {
+        "routine": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealthFinding"
+          }
+        }
+      },
+      "required": [
+        "routine",
+        "findings"
+      ]
+    },
+    "FindingAction": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "apply": {
+          "type": "boolean",
+          "description": "Mend it rather than hide it.",
+          "default": false
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "description": "`POST /api/routines/{routine}/findings`: hides a finding for 30 days, or does what mends it where that is plain\n(`wait-times-out`: the step waits twice as long, at most 30 days)."
+    },
+    "RoutineTrials": {
+      "type": "object",
+      "properties": {
+        "trials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineTrial"
+          }
+        }
+      },
+      "required": [
+        "trials"
+      ],
+      "description": "`GET /api/routines/{routine}/trials`, newest first."
+    },
+    "RoutineTrial": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "routine": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/TrialKind"
+        },
+        "status": {
+          "$ref": "#/$defs/TrialStatus"
+        },
+        "chat": {
+          "type": "string",
+          "description": "The chat the trial's bot works in."
+        },
+        "startedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "endedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "default": null
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrialStep"
+          },
+          "default": []
+        },
+        "answer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the bot answered, cut short.",
+          "default": null
+        },
+        "advice": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutineAdvice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The model it ran on, when it was asked to try another than the routine's."
+        },
+        "replay": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The past run whose given words it was tried with."
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The step whose instructions it tried alone, by id."
+        }
+      },
+      "required": [
+        "id",
+        "routine",
+        "kind",
+        "status",
+        "chat",
+        "startedAt"
+      ],
+      "description": "A trial of a routine. Nothing of the routine is touched by one: no run is recorded."
+    },
+    "TrialKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "rehearsal",
+          "description": "The instructions run once without doing anything: each step that would change something is only written down."
+        },
+        {
+          "type": "string",
+          "const": "advice",
+          "description": "The bot reads the last runs and proposes better instructions."
+        }
+      ],
+      "description": "What a trial of a routine is: a rehearsal of its instructions, or a bot's advice on them."
+    },
+    "TrialStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "done",
+        "failed"
+      ]
+    },
+    "TrialStep": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean",
+          "description": "It only read, so it was done; otherwise it was only written down as one the bot would take.",
+          "default": false
+        }
+      },
+      "required": [
+        "tool",
+        "summary"
+      ],
+      "description": "A step the bot took in a trial."
+    },
+    "RoutineAdvice": {
+      "type": "object",
+      "properties": {
+        "why": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepAdvice"
+          },
+          "description": "Corrected instructions of the routine's bot steps it changes, by step id."
+        }
+      },
+      "required": [
+        "why",
+        "prompt"
+      ],
+      "description": "Better instructions a bot proposed, and why."
+    },
+    "StepAdvice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prompt"
+      ],
+      "description": "A bot step's corrected instructions, in a [`RoutineAdvice`]."
+    },
+    "StartTrial": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/TrialKind"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "replay": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A rehearsal with the words a past run of the routine was given (from a call, a mail, a message), to see\nwhat the instructions make of them now."
+        },
+        "replays": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rehearsals with each of these past runs' words, one after another (at most five), each a trial of its own,\nso what the instructions make of several real inputs can be compared; in place of `replay`."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A rehearsal on this model instead of the routine's, to compare it with one on the routine's own."
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A rehearsal of one agent step's instructions alone, by its id, in place of the routine's prompt."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "`POST /api/routines/{routine}/trials`: starts a trial. A rehearsal may try `prompt` instead of the saved\ninstructions."
+    },
+    "RoutineVersions": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineVersion"
+          }
+        }
+      },
+      "required": [
+        "versions"
+      ],
+      "description": "`GET /api/routines/{routine}/versions`, newest first."
+    },
+    "RoutineVersion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When it was saved, Unix milliseconds."
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineStep"
+          },
+          "default": []
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "checks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/RoutineCheck"
+          },
+          "description": "The checks made with no AI before a run; none for a version kept before versions held them."
+        },
+        "stats": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the runs made while it was the routine's went; none for one older than this count."
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "prompt"
+      ],
+      "description": "A saved state of what a routine does, kept each time its prompt, steps or model changed."
+    },
+    "VersionStats": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "ok": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "quiet": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "avgMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "runs",
+        "ok",
+        "quiet",
+        "failed"
+      ],
+      "description": "How the runs made with one saved version of a routine went."
+    },
     "RoutineFeed": {
       "type": "object",
       "properties": {

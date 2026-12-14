@@ -10,6 +10,12 @@ start.
 
 ### Added
 
+- The phone edits all of a routine the desktop does, except where its boxes sit on the canvas: its steps with their
+  conditions and where each goes next, its triggers, webhook and settings, its checks before a run and its inputs. It
+  runs a routine with other values, tries a failed run again from where it stopped, rehearses it, asks for better
+  instructions, reads its health and acts on what it finds, and brings back a saved version. Routines every two to
+  four weeks, once, or only when started are set there too, and Today lists the routines that need a look. The phone
+  keeps steps it cannot read as they are rather than writing over them.
 - A manager bot reads another bot's whole setup in one step: what it runs on, whom it reports to, how it asks
   before its steps, what it is given, its skills, its routines and its instructions in full. It no longer has to
   ask each bot about itself. Any bot reads its own setup the same way. The server must be on this version.

@@ -4565,6 +4565,331 @@ public enum StepStatus: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /api/routines/{routine}/run`: values for `{{name}}` that this run uses instead of the routine's own.
+public struct RunRoutine: Codable, Sendable, Equatable {
+    public var inputs: [RoutineInput]?
+    /// Words the run reads as given from outside, as a call to its address gives them; read as data, not orders.
+    public var given: String?
+
+    public init(inputs: [RoutineInput]? = nil, given: String? = nil) {
+        self.inputs = inputs
+        self.given = given
+    }
+}
+
+/// `GET /api/routines/{routine}/health`: how its runs of the last 30 days went.
+public struct RoutineHealth: Codable, Sendable, Equatable {
+    /// Runs that ran (not skipped).
+    public var total: UInt32
+    public var ok: UInt32
+    public var quiet: UInt32
+    public var failed: UInt32
+    /// Runs skipped at their time.
+    public var skipped: UInt32
+    /// The mean time an ended run took, in milliseconds.
+    public var avgMs: Int64?
+    /// When the oldest ended run started.
+    public var since: Int64?
+    /// What the runs' turns cost, in US dollars, as far as it is known.
+    public var costUsd: Double?
+    /// A turn's cost was not known (its model is not on the price list), so the runs cost more than `cost_usd`.
+    public var costUnknown: Bool?
+    /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.
+    public var triggerProblems: [String]?
+    /// What its runs show that could be mended or done better, the most pressing first.
+    public var findings: [HealthFinding]?
+
+    public init(total: UInt32, ok: UInt32, quiet: UInt32, failed: UInt32, skipped: UInt32, avgMs: Int64? = nil, since: Int64? = nil, costUsd: Double? = nil, costUnknown: Bool? = nil, triggerProblems: [String]? = nil, findings: [HealthFinding]? = nil) {
+        self.total = total
+        self.ok = ok
+        self.quiet = quiet
+        self.failed = failed
+        self.skipped = skipped
+        self.avgMs = avgMs
+        self.since = since
+        self.costUsd = costUsd
+        self.costUnknown = costUnknown
+        self.triggerProblems = triggerProblems
+        self.findings = findings
+    }
+}
+
+/// Something a routine's runs show, with what it is about.
+public struct HealthFinding: Codable, Sendable, Equatable {
+    /// What it found: `failing` (its last runs keep failing), `turned-off` (it turned itself off after failures),
+    /// `step-fails` (one step keeps failing with no route for it), `wait-times-out` (a wait or approval keeps ending
+    /// unanswered), `mostly-quiet` (most runs had nothing to say, though nothing is checked first), `idle` (on, but
+    /// nothing ran in 30 days).
+    public var code: String
+    /// The step it is about, by id.
+    public var step: String?
+    /// How many runs show it.
+    public var count: UInt32?
+    /// For `mostly-quiet`: what those runs cost, in US dollars.
+    public var costUsd: Double?
+
+    public init(code: String, step: String? = nil, count: UInt32? = nil, costUsd: Double? = nil) {
+        self.code = code
+        self.step = step
+        self.count = count
+        self.costUsd = costUsd
+    }
+}
+
+/// `GET /api/routines/health`: the person's routines that need a look, by routine, the most pressing first.
+public struct RoutinesHealth: Codable, Sendable, Equatable {
+    public var routines: [RoutineAttention]?
+
+    public init(routines: [RoutineAttention]? = nil) {
+        self.routines = routines
+    }
+}
+
+public struct RoutineAttention: Codable, Sendable, Equatable {
+    public var routine: String
+    public var findings: [HealthFinding]
+
+    public init(routine: String, findings: [HealthFinding]) {
+        self.routine = routine
+        self.findings = findings
+    }
+}
+
+/// `POST /api/routines/{routine}/findings`: hides a finding for 30 days, or does what mends it where that is plain
+/// (`wait-times-out`: the step waits twice as long, at most 30 days).
+public struct FindingAction: Codable, Sendable, Equatable {
+    public var code: String
+    public var step: String?
+    /// Mend it rather than hide it.
+    public var apply: Bool?
+
+    public init(code: String, step: String? = nil, apply: Bool? = nil) {
+        self.code = code
+        self.step = step
+        self.apply = apply
+    }
+}
+
+/// `GET /api/routines/{routine}/trials`, newest first.
+public struct RoutineTrials: Codable, Sendable, Equatable {
+    public var trials: [RoutineTrial]
+
+    public init(trials: [RoutineTrial]) {
+        self.trials = trials
+    }
+}
+
+/// A trial of a routine. Nothing of the routine is touched by one: no run is recorded.
+public struct RoutineTrial: Codable, Sendable, Equatable {
+    public var id: String
+    public var routine: String
+    public var kind: TrialKind
+    public var status: TrialStatus
+    /// The chat the trial's bot works in.
+    public var chat: String
+    public var startedAt: Int64
+    public var endedAt: Int64?
+    public var steps: [TrialStep]?
+    /// What the bot answered, cut short.
+    public var answer: String?
+    public var advice: RoutineAdvice?
+    public var error: String?
+    /// The model it ran on, when it was asked to try another than the routine's.
+    public var model: String?
+    /// The past run whose given words it was tried with.
+    public var replay: String?
+    /// The step whose instructions it tried alone, by id.
+    public var step: String?
+
+    public init(id: String, routine: String, kind: TrialKind, status: TrialStatus, chat: String, startedAt: Int64, endedAt: Int64? = nil, steps: [TrialStep]? = nil, answer: String? = nil, advice: RoutineAdvice? = nil, error: String? = nil, model: String? = nil, replay: String? = nil, step: String? = nil) {
+        self.id = id
+        self.routine = routine
+        self.kind = kind
+        self.status = status
+        self.chat = chat
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.steps = steps
+        self.answer = answer
+        self.advice = advice
+        self.error = error
+        self.model = model
+        self.replay = replay
+        self.step = step
+    }
+}
+
+/// What a trial of a routine is: a rehearsal of its instructions, or a bot's advice on them.
+public enum TrialKind: Codable, Sendable, Equatable {
+    case rehearsal
+    case advice
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "rehearsal": self = .rehearsal
+        case "advice": self = .advice
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .rehearsal: try c.encode("rehearsal")
+        case .advice: try c.encode("advice")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public enum TrialStatus: Codable, Sendable, Equatable {
+    case running
+    case done
+    case failed
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "running": self = .running
+        case "done": self = .done
+        case "failed": self = .failed
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .running: try c.encode("running")
+        case .done: try c.encode("done")
+        case .failed: try c.encode("failed")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// A step the bot took in a trial.
+public struct TrialStep: Codable, Sendable, Equatable {
+    public var tool: String
+    public var summary: String
+    /// It only read, so it was done; otherwise it was only written down as one the bot would take.
+    public var done: Bool?
+
+    public init(tool: String, summary: String, done: Bool? = nil) {
+        self.tool = tool
+        self.summary = summary
+        self.done = done
+    }
+}
+
+/// Better instructions a bot proposed, and why.
+public struct RoutineAdvice: Codable, Sendable, Equatable {
+    public var why: String
+    public var prompt: String
+    /// Corrected instructions of the routine's bot steps it changes, by step id.
+    public var steps: [StepAdvice]?
+
+    public init(why: String, prompt: String, steps: [StepAdvice]? = nil) {
+        self.why = why
+        self.prompt = prompt
+        self.steps = steps
+    }
+}
+
+/// A bot step's corrected instructions, in a [`RoutineAdvice`].
+public struct StepAdvice: Codable, Sendable, Equatable {
+    public var id: String
+    public var prompt: String
+
+    public init(id: String, prompt: String) {
+        self.id = id
+        self.prompt = prompt
+    }
+}
+
+/// `POST /api/routines/{routine}/trials`: starts a trial. A rehearsal may try `prompt` instead of the saved
+/// instructions.
+public struct StartTrial: Codable, Sendable, Equatable {
+    public var kind: TrialKind
+    public var prompt: String?
+    /// A rehearsal with the words a past run of the routine was given (from a call, a mail, a message), to see
+    /// what the instructions make of them now.
+    public var replay: String?
+    /// Rehearsals with each of these past runs' words, one after another (at most five), each a trial of its own,
+    /// so what the instructions make of several real inputs can be compared; in place of `replay`.
+    public var replays: [String]?
+    /// A rehearsal on this model instead of the routine's, to compare it with one on the routine's own.
+    public var model: String?
+    /// A rehearsal of one agent step's instructions alone, by its id, in place of the routine's prompt.
+    public var step: String?
+
+    public init(kind: TrialKind, prompt: String? = nil, replay: String? = nil, replays: [String]? = nil, model: String? = nil, step: String? = nil) {
+        self.kind = kind
+        self.prompt = prompt
+        self.replay = replay
+        self.replays = replays
+        self.model = model
+        self.step = step
+    }
+}
+
+/// `GET /api/routines/{routine}/versions`, newest first.
+public struct RoutineVersions: Codable, Sendable, Equatable {
+    public var versions: [RoutineVersion]
+
+    public init(versions: [RoutineVersion]) {
+        self.versions = versions
+    }
+}
+
+/// A saved state of what a routine does, kept each time its prompt, steps or model changed.
+public struct RoutineVersion: Codable, Sendable, Equatable {
+    public var id: String
+    /// When it was saved, Unix milliseconds.
+    public var at: Int64
+    public var prompt: String
+    public var steps: [RoutineStep]?
+    public var model: String?
+    /// The checks made with no AI before a run; none for a version kept before versions held them.
+    public var checks: [RoutineCheck]?
+    /// How the runs made while it was the routine's went; none for one older than this count.
+    public var stats: VersionStats?
+
+    public init(id: String, at: Int64, prompt: String, steps: [RoutineStep]? = nil, model: String? = nil, checks: [RoutineCheck]? = nil, stats: VersionStats? = nil) {
+        self.id = id
+        self.at = at
+        self.prompt = prompt
+        self.steps = steps
+        self.model = model
+        self.checks = checks
+        self.stats = stats
+    }
+}
+
+/// How the runs made with one saved version of a routine went.
+public struct VersionStats: Codable, Sendable, Equatable {
+    public var runs: UInt32
+    public var ok: UInt32
+    public var quiet: UInt32
+    public var failed: UInt32
+    public var costUsd: Double?
+    public var avgMs: Int64?
+
+    public init(runs: UInt32, ok: UInt32, quiet: UInt32, failed: UInt32, costUsd: Double? = nil, avgMs: Int64? = nil) {
+        self.runs = runs
+        self.ok = ok
+        self.quiet = quiet
+        self.failed = failed
+        self.costUsd = costUsd
+        self.avgMs = avgMs
+    }
+}
+
 /// The address a calendar app subscribes to, to show the person's coming routine runs: the path on the server, its
 /// secret in it standing for the person. None until made.
 public struct RoutineFeed: Codable, Sendable, Equatable {
