@@ -148,9 +148,11 @@ machines or Docker's containers) share the person's machine, as many run at once
 person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
 on any server.
 
-A bot can also use the screen of the Mac the desktop app runs on, beside its own computer: the switch "Use this Mac's
-screen" on its page, offered for the person's own bots while the window is on this Mac's server, gives it the tools
-`mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`. The choice is kept on this Mac only.
+A bot can also use the screen of the Mac the desktop app runs on, beside its own computer, with the tools
+`mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`, offered to the person's own bots
+while the window is on this Mac's server. The first time in a turn it asks on a card in its chat: this once, always for
+this bot, or not. Settings › This Mac turns asking off, shows the macOS permissions and lists the bots that no longer
+ask, each with a way to have it ask again. These choices are kept on this Mac only.
 The app takes each step itself, so the screen is used only while the app runs, and it needs the Screen Recording and
 Accessibility permissions. The screen is used only in a turn the person's own message started, in the app or from
 their own paired Telegram, Slack or Discord account: a routine's, a task's, another bot's or a published page's turn,

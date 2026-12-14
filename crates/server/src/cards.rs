@@ -623,6 +623,12 @@ pub async fn person_here(app: &App, caller: &Caller) -> bool {
 /// Asks the person whether a bot may do something on a site, this once or from now on, on a card with three buttons.
 /// As with [`confirm`], only a button is a yes.
 pub async fn allow_on_site(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Allowed> {
+    allow(app, caller, question, detail, Key::VaultAllowAlways).await
+}
+
+/// Asks the person whether a bot may do something, this once or from now on, on a card with three buttons; `always`
+/// names the from-now-on button. Only a button is a yes.
+pub async fn allow(app: &App, caller: &Caller, question: &str, detail: &str, always: Key) -> anyhow::Result<Allowed> {
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
     let option = |id: &str, label: Key| CardOption { id: id.into(), label: Text::from(label).render(locale), ..Default::default() };
     let spec = CardSpec::Question {
@@ -630,7 +636,7 @@ pub async fn allow_on_site(app: &App, caller: &Caller, question: &str, detail: &
             id: "allow".into(),
             question: question.chars().take(QUESTION_MAX).collect(),
             detail: Some(detail.chars().take(DETAIL_MAX).collect::<String>()).filter(|d| !d.is_empty()),
-            options: vec![option("once", Key::VaultAllowOnce), option("always", Key::VaultAllowAlways), option("no", Key::VaultDeny)],
+            options: vec![option("once", Key::VaultAllowOnce), option("always", always), option("no", Key::VaultDeny)],
             multiple: false,
             secret: false,
         }],

@@ -685,5 +685,8 @@
   "push_routine_signed_out_body": "“{name}” rutini bekliyor: botunun oturumu reddedildi. Çalışması için yeniden oturum açın.",
   "routine_mail_no_address": "Botun kendi adresine gelen posta için botun bir adresi olmalı: önce botun ayarlarından ona bir adres verin.",
   "approval_from_outside": "Bu rutin çalışmasını dışarıdan gelen bir metin başlattı; bu yüzden bir şeyi değiştiren her adım sorulur.",
-  "routine_untimed_looks": "Yalnızca başlatılınca çalışan bir rutin sayfa izleyemez ve kontrol içeremez: bunlar rutinin saatlerinde okunur, onun saati yok. Saat verin ya da bunları kaldırın."
+  "routine_untimed_looks": "Yalnızca başlatılınca çalışan bir rutin sayfa izleyemez ve kontrol içeremez: bunlar rutinin saatlerinde okunur, onun saati yok. Saat verin ya da bunları kaldırın.",
+  "this_mac_ask": "{bot} bu Mac'in ekranını kullanmak istiyor.",
+  "this_mac_ask_detail": "Ekranınızı görür, burada açık uygulamalarda tıklar ve yazar. Menü çubuğundan istediğiniz an durdurabilirsiniz.",
+  "this_mac_allow_always": "Bu bota hep izin ver"
 }

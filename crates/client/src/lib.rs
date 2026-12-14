@@ -734,24 +734,27 @@ impl Api {
         }
     }
 
-    /// Offers this machine's screen to the bots `offer` holds, the person's own chosen on it, and offers it anew each
-    /// time they change, until the link closes or the connection drops. `take` takes each step the server sends, one
-    /// after the other on a thread of its own, and its answer goes back; `heard` hears each step before it is taken.
+    /// Offers this machine's screen as `offer` holds it (the bots that need not ask, and whether the others may ask),
+    /// anew each time it changes, until the link closes or the connection drops. `take` takes each step the server
+    /// sends, one after the other on a thread of its own, and its answer goes back; `heard` hears each step before it
+    /// is taken, and `kept` each bot the person let use the screen from now on.
     pub async fn serve_this_mac(
         &self,
-        mut offer: tokio::sync::watch::Receiver<Vec<String>>,
+        mut offer: tokio::sync::watch::Receiver<(Vec<String>, bool)>,
         take: std::sync::Arc<dyn Fn(&protocol::computer::MacAsk) -> protocol::computer::MacTell + Send + Sync>,
         heard: impl Fn(&protocol::computer::MacAsk) + Send,
+        kept: impl Fn(&str) + Send,
     ) -> anyhow::Result<()> {
-        use protocol::computer::{MacAsk, MacTell};
+        use protocol::computer::{MacAlways, MacAsk, MacTell};
+        let offered = |offer: &(Vec<String>, bool)| MacTell::Offer { bots: offer.0.clone(), ask: offer.1 };
         let endpoint = self.endpoint();
         let base = endpoint.base.replacen("http", "ws", 1);
         let mut req = format!("{base}{}", protocol::computer::THIS_MAC_PATH).into_client_request()?;
         req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
-        let offered = MacTell::Offer { bots: offer.borrow_and_update().clone() };
-        tx.send(tungstenite::Message::Text(serde_json::to_string(&offered)?.into())).await?;
+        let first = offered(&offer.borrow_and_update());
+        tx.send(tungstenite::Message::Text(serde_json::to_string(&first)?.into())).await?;
         let mut stepping: Option<(i64, tokio::task::JoinHandle<MacTell>)> = None;
         loop {
             tokio::select! {
@@ -759,8 +762,8 @@ impl Api {
                     if changed.is_err() {
                         return Ok(());
                     }
-                    let offered = MacTell::Offer { bots: offer.borrow_and_update().clone() };
-                    tx.send(tungstenite::Message::Text(serde_json::to_string(&offered)?.into())).await?;
+                    let now = offered(&offer.borrow_and_update());
+                    tx.send(tungstenite::Message::Text(serde_json::to_string(&now)?.into())).await?;
                 }
                 Some(told) = futures_util::future::OptionFuture::from(stepping.as_mut().map(|(_, task)| task)), if stepping.is_some() => {
                     let id = stepping.take().map_or(0, |(id, _)| id);
@@ -769,6 +772,10 @@ impl Api {
                 }
                 message = rx.next(), if stepping.is_none() => match message {
                     Some(Ok(tungstenite::Message::Text(text))) => {
+                        if let Ok(MacAlways { always }) = serde_json::from_str::<MacAlways>(&text) {
+                            kept(&always);
+                            continue;
+                        }
                         let Ok(ask) = serde_json::from_str::<MacAsk>(&text) else { continue };
                         heard(&ask);
                         let (take, id) = (take.clone(), ask.id);

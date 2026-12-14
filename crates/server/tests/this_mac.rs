@@ -10,7 +10,8 @@ mod common;
 use base64::Engine;
 use common::*;
 use futures_util::{SinkExt, StreamExt};
-use protocol::computer::{MacAsk, MacStep, MacTell, THIS_MAC_PATH};
+use protocol::computer::{MacAlways, MacAsk, MacStep, MacTell, THIS_MAC_PATH};
+use protocol::{Card, CardSpec, CardState, ServerMsg};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
@@ -59,12 +60,46 @@ async fn tools_become(s: &Server, key: &str, want: bool) {
     }
 }
 
-async fn next_ask(ws: &mut Socket) -> MacAsk {
+async fn next_text(ws: &mut Socket) -> String {
     loop {
-        match ws.next().await.unwrap().unwrap() {
-            tungstenite::Message::Text(t) => return serde_json::from_str(&t).unwrap(),
-            _ => continue,
+        if let tungstenite::Message::Text(t) = ws.next().await.unwrap().unwrap() {
+            return t.to_string();
         }
+    }
+}
+
+async fn next_ask(ws: &mut Socket) -> MacAsk {
+    serde_json::from_str(&next_text(ws).await).unwrap()
+}
+
+/// Takes the next step the app is sent, as a look, and answers it with a small picture.
+async fn look_taken(ws: &mut Socket) {
+    let ask = next_ask(ws).await;
+    assert_eq!(ask.step, MacStep::Look);
+    let png = base64::engine::general_purpose::STANDARD.encode(b"png");
+    tell(ws, &MacTell::Done { id: ask.id, png, width: 10, height: 10 }).await;
+}
+
+async fn pending(feed: &mut Feed) -> Card {
+    loop {
+        if let ServerMsg::Card { card, .. } = feed.next().await
+            && card.state == CardState::Pending
+        {
+            return *card;
+        }
+    }
+}
+
+async fn answer(s: &Server, card: &Card, choice: &str) {
+    let body = json!({ "values": [{ "id": "allow", "values": [choice] }] }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{text}");
+}
+
+fn asked(card: &Card) -> String {
+    match &card.spec {
+        CardSpec::Question { questions } => questions[0].question.clone(),
+        other => panic!("not a question: {other:?}"),
     }
 }
 
@@ -103,7 +138,7 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     assert!(mac_tools(&s, &key).await.is_empty(), "nothing is offered before the app is");
 
     let mut app = open(&s).await.unwrap();
-    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone(), "not-the-persons-bot".into()] }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone(), "not-the-persons-bot".into()], ask: false }).await;
     tools_become(&s, &key, true).await;
     assert_eq!(mac_tools(&s, &key).await, ["mac_screenshot", "mac_click", "mac_type", "mac_key", "mac_scroll", "mac_drag"]);
     assert!(mac_tools(&s, &stranger).await.is_empty(), "a chat of someone the bot is shared with gets none");
@@ -145,9 +180,9 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     let calls = std::fs::read_to_string(&docker_called).unwrap_or_default();
     assert!(!calls.lines().any(|l| l.starts_with("run") || l.starts_with("start") || l.starts_with("create")), "the bot's own computer was not started for steps on this screen: {calls}");
 
-    tell(&mut app, &MacTell::Offer { bots: vec![] }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![], ask: false }).await;
     tools_become(&s, &key, false).await;
-    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()] }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()], ask: false }).await;
     tools_become(&s, &key, true).await;
     app.close(None).await.unwrap();
     tools_become(&s, &key, false).await;
@@ -160,4 +195,68 @@ async fn a_server_elsewhere_offers_no_machine_screen() {
     let s = Server::start(dir.path()).await;
     assert!(open(&s).await.is_err(), "only the desktop app's own server takes the link");
     s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_bot_asks_on_a_card_once_a_turn_and_always_is_kept_by_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.local = true).await;
+    let (key, bot) = caller(&s, None).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    let mut app = open(&s).await.unwrap();
+    tell(&mut app, &MacTell::Offer { bots: vec![], ask: true }).await;
+    tools_become(&s, &key, true).await;
+    let look = || rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
+
+    s.send(&chat, "a1", &format!("slowest {}", "word ".repeat(40))).await;
+    turn_runs(&s, &chat).await;
+    let said_no = async {
+        let card = pending(&mut feed).await;
+        assert!(asked(&card).contains("wants to use this Mac's screen"), "{}", asked(&card));
+        answer(&s, &card, "no").await;
+    };
+    let (refused, ()) = tokio::join!(look(), said_no);
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    let again = refused_text(&s, &key).await;
+    assert!(again.contains("Do not ask again"), "no second card in the same turn: {again}");
+
+    s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await;
+    let end = Instant::now() + Duration::from_secs(10);
+    while s.app.hub.running(&chat).await {
+        assert!(Instant::now() < end, "the turn did not stop");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    s.send(&chat, "a2", &format!("slowest {}", "word ".repeat(40))).await;
+    turn_runs(&s, &chat).await;
+    let said_once = async {
+        let card = pending(&mut feed).await;
+        answer(&s, &card, "once").await;
+        look_taken(&mut app).await;
+    };
+    let (first, ()) = tokio::join!(look(), said_once);
+    assert_ne!(first["result"]["isError"], true, "{first}");
+    let (second, ()) = tokio::join!(look(), look_taken(&mut app));
+    assert_ne!(second["result"]["isError"], true, "the same turn asks once: {second}");
+
+    s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await;
+    while s.app.hub.running(&chat).await {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    s.send(&chat, "a3", &format!("slowest {}", "word ".repeat(40))).await;
+    turn_runs(&s, &chat).await;
+    let said_always = async {
+        let card = pending(&mut feed).await;
+        answer(&s, &card, "always").await;
+        let kept: MacAlways = serde_json::from_str(&next_text(&mut app).await).unwrap();
+        assert_eq!(kept.always, bot);
+        look_taken(&mut app).await;
+    };
+    let (allowed, ()) = tokio::join!(look(), said_always);
+    assert_ne!(allowed["result"]["isError"], true, "{allowed}");
+    s.shutdown().await;
+}
+
+async fn refused_text(s: &Server, key: &str) -> String {
+    refused(s, key, "mac_screenshot", json!({})).await
 }
