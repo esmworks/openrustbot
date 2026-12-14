@@ -1259,7 +1259,7 @@ async fn delete_message(State(app): State<AppState>, axum::Extension(me): axum::
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Puts one emoji on a bot's message, or takes it off.
+/// Puts one emoji on a bot's message, or takes it off; the bot hears of it (`reactions`).
 async fn set_reaction(
     State(app): State<AppState>,
     axum::Extension(me): axum::Extension<Person>,
@@ -1272,15 +1272,12 @@ async fn set_reaction(
         return Err(bad(Key::ReactBotOnly));
     }
     let emoji = set.emoji.as_deref().map(str::trim).filter(|e| !e.is_empty());
-    if emoji.is_some_and(|e| !one_emoji(e)) {
+    if emoji.is_some_and(|e| !crate::reactions::one_emoji(e)) {
         return Err(bad(Key::OneEmoji));
     }
-    Ok(Json(app.hub.set_reaction(&id, emoji).await?))
-}
-
-/// Whether `s` reads as one emoji: short, and with no letter, digit, space or punctuation of plain text.
-fn one_emoji(s: &str) -> bool {
-    s.chars().count() <= 8 && !s.chars().any(|c| c.is_ascii() || c.is_alphanumeric() || c.is_whitespace())
+    let message = app.hub.set_reaction(&id, emoji).await?;
+    crate::reactions::changed(&app, &id);
+    Ok(Json(message))
 }
 
 /// Pins a message of the chat over it, or unpins.

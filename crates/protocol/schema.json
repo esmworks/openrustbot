@@ -703,7 +703,7 @@
             "string",
             "null"
           ],
-          "description": "The emoji the chat's person put on a bot's message; none when they have not reacted."
+          "description": "The emoji the other side put on the message: the chat's person on a bot's message, the bot on the person's;\nnone when nobody reacted."
         },
         "replyTo": {
           "anyOf": [

@@ -561,7 +561,8 @@ async fn on_message(app: &App, m: &ChatMessage) {
         PushKind::Error => Text::with(Key::PushFailedBody, [("why", m.error.clone().unwrap_or_default())]).render(locale),
         _ => words(&m.parts),
     };
-    if body.is_empty() {
+    // An answer of only the quiet word is taken out of the chat (a routine's, a bot's to the person's emoji).
+    if body.is_empty() || body.trim() == crate::routines::QUIET {
         return;
     }
     if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), name, &body).await {

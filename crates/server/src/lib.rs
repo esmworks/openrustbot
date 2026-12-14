@@ -143,6 +143,7 @@ mod handoff_steps;
 mod near_names;
 mod cut_turn;
 mod quiet_hold;
+pub mod reactions;
 mod runner_unasked;
 mod runner_watch;
 pub mod schedule;
@@ -246,6 +247,8 @@ pub struct Config {
     /// of its own. Without it, openrustbot.com's relay, and only for a link to openrustbot.com's account service: a link to
     /// another account service has no relay that knows its tickets.
     pub relay: Option<String>,
+    /// How long the person's emoji on a bot's message stays put before the bot is told of it ([`reactions::WAIT`]).
+    pub reaction_wait: std::time::Duration,
 }
 
 pub struct App {
@@ -318,6 +321,8 @@ pub struct App {
     pub leafbot_imports: leafbot_import::Imports,
     /// The password managers' programs and their lists read lately.
     pub managers: password_managers::Managers,
+    /// The person's emoji on bots' messages, waiting to be told to their bots.
+    pub reactions: reactions::Reactions,
 }
 
 impl App {
@@ -414,6 +419,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         locales: Default::default(),
         push: Default::default(),
         managers: Default::default(),
+        reactions: Default::default(),
         browsers: Default::default(),
         computers: Default::default(),
         exits: Default::default(),

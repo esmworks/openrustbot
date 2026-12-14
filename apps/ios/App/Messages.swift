@@ -91,6 +91,11 @@ struct MessageRow: View {
                     Quote(text: quoted.text)
                 }
                 own
+                // The bot's emoji on the person's words; only the bot takes it off.
+                if let emoji = message.reaction {
+                    Text(verbatim: emoji).font(.system(size: 17)).padding(.horizontal, 10).frame(height: 30).background(Palette.muted, in: Capsule())
+                        .accessibilityLabel(Text("The bot reacted with \(emoji)"))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .system:
