@@ -719,59 +719,46 @@ async fn the_owner_watches_the_bot_browse_and_takes_the_browser_only_when_they_a
     req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
     let (ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
     let (mut tx, mut rx) = ws.split();
-    let mut viewer = client::rfb::Viewer::default();
+    // Each picture is a whole JPEG, as the browser made it.
+    let opened = |data: &[u8]| image::load_from_memory_with_format(data, image::ImageFormat::Jpeg).expect("a JPEG picture").into_rgb8();
+    let red = |p: &image::RgbImage| p.pixels().filter(|px| px[0] > 200 && px[1] < 60 && px[2] < 60).count() > 100_000;
     let mut said = vec![];
-    // The server says first that the person watches, then the page comes, with its tab.
-    let mut pictured = false;
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !(pictured && said.iter().any(|m| matches!(m, BrowserSays::View(v) if v.tabs.iter().any(|t| t.url.contains("/by-hand") && t.id == v.shown)))) {
-        assert!(std::time::Instant::now() < until, "the page and its tab are shown: {said:?}");
-        let msg = tokio::time::timeout(std::time::Duration::from_secs(20), rx.next()).await.expect("the screen speaks").unwrap().unwrap();
-        match msg {
-            tungstenite::Message::Text(text) => said.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
-            tungstenite::Message::Binary(data) => {
-                let (events, out) = viewer.push(&data).unwrap();
-                if !out.is_empty() {
-                    tx.send(tungstenite::Message::Binary(out.into())).await.unwrap();
+    let mut follow = async |what: &str, said: &mut Vec<BrowserSays>, ok: &dyn Fn(&image::RgbImage, &[BrowserSays]) -> bool| {
+        // The picture and what the server says of the browser come in either order, so each is weighed with the
+        // newest of the other.
+        let wait = async {
+            let mut last: Option<image::RgbImage> = None;
+            loop {
+                match rx.next().await.unwrap().unwrap() {
+                    tungstenite::Message::Text(text) => said.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
+                    tungstenite::Message::Binary(data) => last = Some(opened(&data)),
+                    _ => continue,
                 }
-                pictured |= events.iter().any(|e| matches!(e, client::rfb::Event::Drawn)) && viewer.frame.rgba.chunks_exact(4).any(|p| p[0] < 200);
+                if last.as_ref().is_some_and(|p| ok(p, said)) {
+                    return;
+                }
             }
-            _ => {}
-        }
-    }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
+    };
+    // The server says first that the person watches, then the page comes, with its tab.
+    follow("the page and its tab are shown", &mut said, &|p, said| {
+        p.dimensions() == (1280, 800)
+            && p.pixels().any(|px| px[0] < 200)
+            && said.iter().any(|m| matches!(m, BrowserSays::View(v) if v.tabs.iter().any(|t| t.url.contains("/by-hand") && t.id == v.shown)))
+    })
+    .await;
     assert_eq!(said.first(), Some(&BrowserSays::Watching));
 
     // The picture follows the bot: to a page it opens, and to a tab it opens and goes to.
     let first_tab = said.iter().rev().find_map(|m| if let BrowserSays::View(v) = m { Some(v.shown.clone()) } else { None }).unwrap();
     let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/drawn-red") })).await;
     assert!(!failed, "{page}");
-    let red = |f: &client::rfb::Frame| f.rgba.chunks_exact(4).filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60).count() > 100_000;
-    let mut follow = async |what: &str, ok: &dyn Fn(&client::rfb::Frame, &[BrowserSays]) -> bool| {
-        let mut heard = vec![];
-        let wait = async {
-            loop {
-                match rx.next().await.unwrap().unwrap() {
-                    tungstenite::Message::Text(text) => heard.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
-                    tungstenite::Message::Binary(data) => {
-                        let (events, out) = viewer.push(&data).unwrap();
-                        if !out.is_empty() {
-                            tx.send(tungstenite::Message::Binary(out.into())).await.unwrap();
-                        }
-                        if events.iter().any(|e| matches!(e, client::rfb::Event::Drawn)) && ok(&viewer.frame, &heard) {
-                            return;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        };
-        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
-    };
-    follow("the page the bot opened is drawn", &|f, _| red(f)).await;
+    follow("the page the bot opened is drawn", &mut said, &|p, _| red(p)).await;
     let (failed, page) = call(&s, &key, "browser_tabs", json!({ "action": "new", "url": format!("{base}/by-hand") })).await;
     assert!(!failed, "{page}");
-    follow("the tab the bot went to is drawn", &|f, heard| {
-        !red(f) && heard.iter().any(|m| matches!(m, BrowserSays::View(v) if v.shown != first_tab && v.tabs.len() == 2))
+    follow("the tab the bot went to is drawn", &mut said, &|p, said| {
+        !red(p) && said.iter().any(|m| matches!(m, BrowserSays::View(v) if v.shown != first_tab && v.tabs.len() == 2))
     })
     .await;
 

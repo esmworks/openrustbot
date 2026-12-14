@@ -70,9 +70,11 @@ pub fn browser_screen_path(bot: &str) -> String {
 }
 
 /// `?watch=1` on [`browser_screen_path`]: the owner watches the bot at work in its browser, and takes its mouse and
-/// keyboard only when they ask. JSON text frames go both ways beside RFB's binary ones: [`BrowserSays`] from the
-/// server, [`BrowserSays::Watching`] first of all, before RFB's handshake; [`BrowserAsk`] from the app. A server that
-/// sends no [`BrowserSays::Watching`] knows nothing of watching: the browser is the person's from the start.
+/// keyboard only when they ask. The server's binary frames are the page's pictures, each a whole JPEG as the browser
+/// made it; the app's are RFB's client messages (pointer, key, cut text) with no handshake before them. JSON text
+/// frames go both ways: [`BrowserSays`] from the server, [`BrowserSays::Watching`] first of all; [`BrowserAsk`] from the
+/// app. A server that sends no [`BrowserSays::Watching`] knows nothing of watching: it speaks RFB's handshake and
+/// screen, and the browser is the person's from the start.
 pub const BROWSER_WATCH_QUERY: &str = "watch=1";
 
 /// What the server tells the app watching the bot's browser.

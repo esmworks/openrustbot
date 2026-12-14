@@ -252,6 +252,13 @@ impl Host {
                     redraw();
                 }
                 Screen::Browser(says) => said(says),
+                Screen::Jpeg(jpeg) => match image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg) {
+                    Ok(picture) => {
+                        let picture = picture.into_rgba8();
+                        drawn.set(picture.width(), picture.height(), picture.into_raw());
+                    }
+                    Err(e) => eprintln!("a picture of the bot's browser could not be read: {e}"),
+                },
             };
             let done = if browser { api.view_browser(&bot_id, rx, asked, on).await } else { api.watch_screen(&bot_id, &viewer, rx, on).await };
             if let Err(e) = done {

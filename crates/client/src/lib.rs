@@ -33,6 +33,8 @@ pub enum Screen<'a> {
     Pointer(rfb::PointerShape),
     /// What the server says of the bot's browser being watched ([`Api::view_browser`]).
     Browser(protocol::computer::BrowserSays),
+    /// A whole picture of the watched browser's page, as JPEG.
+    Jpeg(&'a [u8]),
 }
 
 /// A computer's live screen, as [`Api::open_screen`] opens it.

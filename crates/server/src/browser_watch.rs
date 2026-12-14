@@ -1,12 +1,14 @@
 //! The bot's browser on the server as its owner watches it: the page live as the bot works in it, what the bot is
 //! doing, its tabs and its history, while the bot goes on. The pictures come over a connection of the watcher's own to
-//! the tab the bot drives, so watching never waits for the bot's step, nor makes the bot wait. The person takes the
+//! the tab the bot drives, so watching never waits for the bot's step, nor makes the bot wait. They go to the app as
+//! the browser made them, JPEG in binary frames, the newest only, so nothing is opened or packed again on the way.
+//! The app's mouse and keys come back as RFB's messages, with no handshake before them. The person takes the
 //! browser as the bot's steps take it (`browser::with_page`): the bot's step under way ends first, and its next ones
 //! wait until the person gives it back. Only while they hold it do their mouse, keys and buttons reach the page.
 
 use crate::App;
 use crate::browser::{Seen, Session, check_url, with_page};
-use crate::browser_screen::{HEIGHT, HELD_MAX, IDLE_MAX, Input, Picture, Said, Viewer, WIDTH, decode, send, server_hello, server_init, update};
+use crate::browser_screen::{HEIGHT, HELD_MAX, IDLE_MAX, Input, Said, Viewer, WIDTH, send};
 use anyhow::{Context, bail};
 use axum::extract::ws::{Message as WsMessage, WebSocket};
 use futures_util::{SinkExt, StreamExt};
@@ -26,6 +28,8 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 const ANSWER_MAX: Duration = Duration::from_secs(10);
 /// The most events kept that came while the watcher waited for an answer.
 const EVENTS_KEPT: usize = 64;
+/// How good the browser's JPEG pictures are, out of 100.
+const QUALITY: u8 = 80;
 
 /// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
 pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
@@ -36,7 +40,6 @@ pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> 
     if starting {
         with_page(&app, &bot, async |_| Ok(())).await?;
     }
-    send(&mut socket, server_hello()).await?;
     let mut watch = Watch::new(app, bot);
     watch.run(&mut socket, &mut seen).await
 }
@@ -67,13 +70,8 @@ struct Watch {
     peer: Option<Peer>,
     viewer: Viewer,
     input: Input,
-    shown: Option<Picture>,
-    fresh: Option<Picture>,
-    /// The newest picture the browser sent, still as it came: one is opened only when the viewer is sent it, and one
-    /// that came after it replaces it unopened.
-    newest: Option<String>,
-    wanted: bool,
-    zlib: flate2::Compress,
+    /// The newest picture the browser sent and the viewer has not had: one that comes after it replaces it.
+    newest: Option<Vec<u8>>,
     hold: Hold,
     /// Which take is the latest: one given back may still be ending while the next waits.
     take: u64,
@@ -94,13 +92,9 @@ impl Watch {
             app,
             bot,
             peer: None,
-            viewer: Viewer::default(),
+            viewer: Viewer::shaken(),
             input: Input::default(),
-            shown: None,
-            fresh: None,
             newest: None,
-            wanted: false,
-            zlib: flate2::Compress::new(flate2::Compression::fast(), true),
             hold: Hold::No,
             take: 0,
             orders: None,
@@ -135,7 +129,7 @@ impl Watch {
             }
             tokio::select! {
                 msg = socket.recv() => match msg {
-                    Some(Ok(WsMessage::Binary(data))) => self.heard(socket, &data).await?,
+                    Some(Ok(WsMessage::Binary(data))) => self.heard(&data).await?,
                     Some(Ok(WsMessage::Text(text))) => match serde_json::from_str::<BrowserAsk>(&text) {
                         Ok(ask) => self.ask(ask),
                         Err(e) => tracing::debug!(bot = self.bot, "the viewer asked for what is not known: {e}"),
@@ -197,26 +191,16 @@ impl Watch {
             Ok(peer) => {
                 self.view.shown = at.1;
                 self.peer = Some(peer);
-                if let Some(all) = self.shown.take() {
-                    self.fresh.get_or_insert(all);
-                }
             }
             Err(e) => tracing::debug!(bot = self.bot, "the bot's tab could not be watched: {e:#}"),
         }
     }
 
-    async fn heard(&mut self, socket: &mut WebSocket, data: &[u8]) -> anyhow::Result<()> {
+    async fn heard(&mut self, data: &[u8]) -> anyhow::Result<()> {
         let said = self.viewer.push(data).map_err(|e| anyhow::anyhow!("the viewer's stream: {e}"))?;
         for m in said {
             match m {
-                Said::Chosen => send(socket, vec![0, 0, 0, 0]).await?,
-                Said::Hello => send(socket, server_init()).await?,
-                Said::Update { incremental } => {
-                    self.wanted = true;
-                    if !incremental && let Some(all) = self.shown.take() {
-                        self.fresh.get_or_insert(all);
-                    }
-                }
+                Said::Chosen | Said::Hello | Said::Update { .. } => {}
                 // Only the person who holds the browser uses its mouse and keys; a watcher's are dropped.
                 Said::Input(m) if self.hold == Hold::Yes => {
                     self.acted = Instant::now();
@@ -294,8 +278,9 @@ impl Watch {
             tracing::debug!(bot = self.bot, "the watched tab stopped answering: {e:#}");
             self.peer = None;
         }
-        if let Some(png) = e.pointer("/params/data").and_then(Value::as_str) {
-            self.newest = Some(png.to_owned());
+        use base64::Engine;
+        if let Some(jpeg) = e.pointer("/params/data").and_then(Value::as_str).and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok()) {
+            self.newest = Some(jpeg);
         }
     }
 
@@ -323,27 +308,9 @@ impl Watch {
         }
     }
 
-    /// The picture to send next: the newest the browser sent, else the one the viewer asked for whole again.
-    fn next_picture(&mut self) -> Option<Picture> {
-        match self.newest.take().and_then(|png| decode(&png)) {
-            Some(now) => {
-                self.fresh = None;
-                Some(now)
-            }
-            None => self.fresh.take(),
-        }
-    }
-
     async fn flush(&mut self, socket: &mut WebSocket) -> anyhow::Result<()> {
-        if self.wanted
-            && self.viewer.ready()
-            && let Some(now) = self.next_picture()
-        {
-            if let Some(update) = update(self.shown.as_ref(), &now, &mut self.zlib) {
-                send(socket, update).await?;
-                self.wanted = false;
-            }
-            self.shown = Some(now);
+        if let Some(jpeg) = self.newest.take() {
+            send(socket, jpeg).await?;
         }
         self.view.held = self.hold == Hold::Yes;
         self.view.waiting = self.hold == Hold::Asked;
@@ -464,7 +431,7 @@ impl Peer {
         let url = format!("ws://127.0.0.1:{}/devtools/page/{}", at.0, at.1);
         let (ws, _) = tokio::time::timeout(ANSWER_MAX, tokio_tungstenite::client_async(url.as_str(), tcp)).await.context("The tab did not answer")??;
         let mut peer = Peer { ws, next_id: 0, events: VecDeque::new(), at: at.clone() };
-        peer.call("Page.startScreencast", json!({ "format": "png", "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
+        peer.call("Page.startScreencast", json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
         Ok(peer)
     }
 

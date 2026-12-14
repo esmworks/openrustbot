@@ -194,6 +194,11 @@ pub(crate) struct Viewer {
 const HANDSHAKE: &[u8; 13] = b"RFB 003.008\n\x01";
 
 impl Viewer {
+    /// A viewer that sends only its messages, with no handshake before them.
+    pub(crate) fn shaken() -> Self {
+        Viewer { buf: vec![], shook: 14 }
+    }
+
     pub(crate) fn ready(&self) -> bool {
         self.shook == 14
     }
