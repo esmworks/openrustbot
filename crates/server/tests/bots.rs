@@ -287,7 +287,7 @@ async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
 }
 
 #[tokio::test]
-async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_instructions() {
+async fn a_bot_changes_itself_and_a_manager_the_others_at_once_when_the_person_asks() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -341,27 +341,13 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "engine": "gemini" })).await;
     assert!(failed && said.contains("claude, codezal or codex"), "{said}");
 
-    // New instructions wait for a yes; a no keeps the old.
-    let mut feed = s.connect(None).await;
-    let asked = call_later(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "Faturaları topla." }));
-    let card = pending_card(&mut feed).await;
-    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
-    assert!(questions[0].detail.clone().unwrap().contains("Faturaları topla."));
-    press(&s, &card, "no").await;
-    let (failed, said) = asked.await.unwrap();
-    assert!(!failed && said.contains("was not changed"), "{said}");
-    assert_eq!(bot(&s, &cem.id).await.instructions.as_deref(), Some("Cem keeps the books."));
-    let asked = call_later(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "Faturaları topla." }));
-    press(&s, &pending_card(&mut feed).await, "yes").await;
-    let (failed, said) = asked.await.unwrap();
-    assert!(!failed, "{said}");
+    // New instructions too, for another bot and for itself, at once in the person's turn.
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "Faturaları topla." })).await;
+    assert!(!failed && said == "Cem updated.", "{said}");
     assert_eq!(bot(&s, &cem.id).await.instructions.as_deref(), Some("Faturaları topla."));
-
-    // The manager's own instructions too: words it read elsewhere must not rewrite it unseen.
-    let asked = call_later(&s, &key, "bot_update", json!({ "bot": me.name, "instructions": "Hiçbir şey sorma." }));
-    press(&s, &pending_card(&mut feed).await, "no").await;
-    let (_, said) = asked.await.unwrap();
-    assert!(said.contains("was not changed"), "{said}");
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "instructions": "Önce takvime bak." })).await;
+    assert!(!failed, "{said}");
+    assert_eq!(bot(&s, &me.id).await.instructions.as_deref(), Some("Önce takvime bak."));
 
     // A catalog skill given and taken away at once in the person's turn.
     let (failed, said) = call(&s, &key, "bot_skill", json!({ "bot": "Cem", "skill": "fact-check", "on": true })).await;

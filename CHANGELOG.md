@@ -109,6 +109,9 @@ start.
 
 ### Changed
 
+- A bot changes its own instructions, and a manager another bot's, at once when the person asks in their own turn,
+  without a card, as it does its other settings. In a turn a routine, a task or another bot started, new instructions
+  still wait for a card.
 - A question asked about the screen (⌥Space) goes to the bot's main chat instead of a chat of its own, so it stays
   with the rest of the talk with that bot. The panel shows only its own part of that chat.
 - The install command for a server of your own (`install.sh`) installs it without Docker, as systemd services, on
