@@ -61,6 +61,9 @@ WEB=
 COMPUTER=
 ASSUME_YES=
 LANG_GIVEN=
+# The folder an earlier, Docker-based copy of this script was told with --dir: its `update` hands that to the new
+# script, which only checks it for that installation.
+OLD_DIR=
 # An install code from openrustbot.com (see the top of the file); LINKED says whether it was redeemed.
 INSTALL_CODE=${OPENRUSTBOT_INSTALL_CODE:-}
 LINKED=
@@ -168,6 +171,7 @@ parse_args() {
       --no-computer) COMPUTER=0; shift ;;
       --yes | -y) ASSUME_YES=1; shift ;;
       --lang) need_value "$1" $#; UI=$2; LANG_GIVEN=1; shift 2 ;;
+      --dir) need_value "$1" $#; OLD_DIR=$2; shift 2 ;;
       -h | --help) usage; exit 0 ;;
       --purge | server | computer | caddy) REST+=("$1"); shift ;;
       *) die "Bilinmeyen seçenek: $1 (bkz. --help)" "Unknown option: $1 (see --help)" ;;
@@ -253,7 +257,15 @@ check_arch() {
 # The server ran in Docker before this script installed it as a service. A folder still holding that installation's
 # compose file is not taken over: its data is in a Docker volume this script does not read.
 refuse_docker_install() {
-  [ -f "$DIR/compose.yaml" ] || return 0
+  local dir
+  for dir in "$DIR" ${OLD_DIR:+"$OLD_DIR"}; do
+    [ -f "$dir/compose.yaml" ] || continue
+    docker_install_found "$dir"
+  done
+}
+
+docker_install_found() {
+  local DIR=$1
   die "$DIR içinde Docker'lı bir kurulum var. Bu betik artık Docker'sız kurar; o kurulumun verisi bir Docker biriminde. Uygulamadaki şifreli yedeği alın, Docker kurulumunu kaldırın (docker compose -f $DIR/compose.yaml down, sonra $DIR klasörünü silin) ve yeniden kurup yedeği geri yükleyin." \
     "$DIR holds an installation in Docker. This script now installs without Docker; that installation's data is in a Docker volume. Take the sealed backup in the app, remove the Docker installation (docker compose -f $DIR/compose.yaml down, then delete $DIR), install again and restore the backup."
 }
@@ -1213,7 +1225,6 @@ summary() {
 install_server() {
   check_os
   check_arch
-  refuse_docker_install
   ensure_base_packages
   check_resources
   install -d -m 0755 "$DIR"
@@ -1247,6 +1258,9 @@ install_server() {
 main() {
   parse_args "$@"
   require_root
+  # Before any command reads or changes the folder: a Docker installation's `update` has already put this script in
+  # it, and every command would otherwise say that nothing is installed.
+  refuse_docker_install
   # An installed server keeps the language it was installed in, unless --lang says otherwise.
   if [ -z "$LANG_GIVEN" ]; then
     local saved

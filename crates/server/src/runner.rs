@@ -91,12 +91,10 @@ async fn default_effort(app: &App, claude: bool, model: Option<&str>) -> Option<
 
 /// The next turn to start from the queue: the first, or while the server waits to stop, the first question from
 /// another bot, which a running turn waits on; the rest wait for the next start.
-fn next_turn(queue: &mut VecDeque<(String, Origin)>, ids: &mut VecDeque<Option<String>>, draining: bool) -> Option<(String, Origin)> {
+fn next_turn(queue: &mut VecDeque<(String, Origin)>, ids: &mut VecDeque<Option<String>>, draining: bool) -> Option<(String, Origin, Option<String>)> {
     let at = if draining { queue.iter().position(|(_, from)| matches!(from, Origin::Bot(_)))? } else { 0 };
-    if at < ids.len() {
-        ids.remove(at);
-    }
-    queue.remove(at)
+    let id = if at < ids.len() { ids.remove(at).flatten() } else { None };
+    queue.remove(at).map(|(text, from)| (text, from, id))
 }
 
 impl Origin {
@@ -156,6 +154,8 @@ pub(crate) struct TurnInfo {
     budget: Budget,
     /// The routine run it is, if one.
     run: Option<String>,
+    /// A published page's words are among those that started it (`this_mac`).
+    page: bool,
 }
 
 impl TurnInfo {
@@ -166,7 +166,7 @@ impl TurnInfo {
 
     fn new(depth: u32, budget: Option<Budget>) -> Self {
         let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None }
+        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false }
     }
 
     /// A turn the agent started on its own; no person asked it.
@@ -265,6 +265,11 @@ impl Runners {
     /// Whether a person's message started the chat's running turn, so a person is there to answer a card.
     pub fn asked_by_person(&self, chat: &str) -> bool {
         self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_none_or(|t| t.person)
+    }
+
+    /// Whether a published page's words are among those that started the chat's running turn.
+    pub fn woken_by_page(&self, chat: &str) -> bool {
+        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.page)
     }
 
     /// Whether a card in the chat's running turn can be answered: a person's message started it, or another bot did,
@@ -460,9 +465,12 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         if !running
             && !paused
             && held.is_none()
-            && let Some((mut text, from)) = next_turn(&mut queue, &mut queued_ids, draining)
+            && let Some((mut text, from, first)) = next_turn(&mut queue, &mut queued_ids, draining)
         {
             told_held = false;
+            // The saved messages the turn takes, and whether it takes words handed without theirs.
+            let mut taken: Vec<String> = first.into_iter().collect();
+            let mut unnamed = matches!(from, Origin::Person) && text != CONTINUE_PROMPT && taken.is_empty();
             // What the person wrote while the bot was busy is answered in one turn, as one would answer a few
             // messages read together, rather than one turn each.
             if matches!(from, Origin::Person) && text != CONTINUE_PROMPT {
@@ -471,9 +479,13 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 {
                     text = format!("{text}\n\n{next}");
                     queue.pop_front();
-                    queued_ids.pop_front();
+                    match queued_ids.pop_front().flatten() {
+                        Some(id) => taken.push(id),
+                        None => unnamed = true,
+                    }
                 }
             }
+            let page = matches!(from, Origin::Person) && app.this_mac.turn_takes(&chat.id, &taken, unnamed);
             // A run whose routine was deleted while it waited here is dropped.
             if let Origin::Routine(run) = &from
                 && !crate::routines::run_exists(&app, run).await
@@ -481,7 +493,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 continue;
             }
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
-            let info = TurnInfo { person: matches!(from, Origin::Person), run, ..TurnInfo::new(from.depth(), from.budget()) };
+            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             answering = from;
@@ -581,6 +593,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     if let Some(at) = at {
                         queue.remove(at);
                         queued_ids.remove(at);
+                        app.this_mac.taken_back(&chat.id, &message);
                     }
                     let _ = done.send(at.is_some());
                 }
@@ -1618,11 +1631,13 @@ mod tests {
         };
         let mut queue: VecDeque<(String, Origin)> = VecDeque::from([("hi".into(), Origin::Person), ("ask".into(), bot()), ("run".into(), Origin::Routine("r".into()))]);
         let mut ids: VecDeque<Option<String>> = VecDeque::from([Some("m1".into()), None, None]);
-        let (text, from) = next_turn(&mut queue, &mut ids, true).unwrap();
+        let (text, from, id) = next_turn(&mut queue, &mut ids, true).unwrap();
+        assert_eq!(id, None);
         assert_eq!((text.as_str(), matches!(from, Origin::Bot(_))), ("ask", true));
         assert_eq!(ids, VecDeque::from([Some("m1".to_string()), None]));
         assert!(next_turn(&mut queue, &mut ids, true).is_none(), "a person's words wait for the next start");
-        assert_eq!(next_turn(&mut queue, &mut ids, false).unwrap().0, "hi");
+        let (text, _, id) = next_turn(&mut queue, &mut ids, false).unwrap();
+        assert_eq!((text.as_str(), id.as_deref()), ("hi", Some("m1")));
         assert_eq!(ids, VecDeque::from([None]));
     }
 

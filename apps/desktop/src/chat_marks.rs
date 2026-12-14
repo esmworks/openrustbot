@@ -1,12 +1,13 @@
 //! The lines a chat draws for what happened in it rather than what was said (`protocol::ChatEvent`): a routine's run
-//! starting there and how it goes, a routine made or changed, a message between two bots. A line of two bots opens the
-//! chat in which they talk, shown as theirs: their faces over it and, in place of the message box, a way back to the
-//! chat it was opened from.
+//! starting there and how it goes, a routine made or changed, a message between two bots. A message between two bots
+//! is one line for the ask and its answer, which says how many messages they wrote and opens in place to show them, so
+//! the person reads what was asked without leaving the chat. From there the whole chat in which they talk opens, shown
+//! as theirs: their faces over it and, in place of the message box, a way back to the chat it was opened from.
 
-use crate::text::t;
+use crate::text::{plural, t};
 use crate::Host;
 use protocol::{Author, Chat, ChatEvent, ChatMessage, RoutineChange};
-use rune::{El, Icon, TextStyle, icon, row, text};
+use rune::{El, Icon, TextStyle, col, el, icon, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
@@ -21,12 +22,19 @@ pub static ARROWS: Icon = Icon {
     body: r#"<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></g>"#,
 };
 
+pub static CHEVRON_UP: Icon = Icon {
+    name: "lb-chevron-up",
+    view: 24.0,
+    body: r#"<path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 fn style(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight)
 }
 
 /// The transcript's words for `m`'s line, or none when it draws nothing: a step of a run already shown by the line of
-/// its start, or an event this app does not know. `shown` holds the runs whose line is drawn already.
+/// its start, an answer from a bot this chat asked, which the line of the ask shows, or an event this app does not know.
+/// `shown` holds the runs and the exchanges whose line is drawn already.
 pub fn line(chat: &str, m: &ChatMessage, shown: &mut Vec<String>) -> Option<String> {
     match m.event.as_ref()? {
         ChatEvent::RoutineRun { run, .. } => {
@@ -34,6 +42,16 @@ pub fn line(chat: &str, m: &ChatMessage, shown: &mut Vec<String>) -> Option<Stri
                 return None;
             }
             shown.push(run.clone());
+        }
+        ChatEvent::BotMessage { chat: between, sent, .. } => {
+            let asked = format!("asked:{between}");
+            if *sent {
+                if !shown.contains(&asked) {
+                    shown.push(asked);
+                }
+            } else if shown.contains(&asked) {
+                return None;
+            }
         }
         ChatEvent::Unknown => return None,
         _ => {}
@@ -75,13 +93,6 @@ fn run_going(s: &Host, chat: &str, at: usize) -> bool {
     s.store.live(chat).is_some() && !messages.get(at + 1..).unwrap_or_default().iter().any(|m| matches!(m.author, Author::Bot { .. }))
 }
 
-/// Whether a line before `at` in `chat` says a message went over the exchange `between`.
-fn asked_here(s: &Host, chat: &str, at: usize, between: &str) -> bool {
-    s.store.messages(chat).get(..at).unwrap_or_default().iter().any(|m| {
-        matches!(&m.event, Some(ChatEvent::BotMessage { sent: true, chat: c, .. }) if c == between)
-    })
-}
-
 /// The words before a line's name, for the line `m` in `chat`.
 fn words(s: &Host, chat: &str, at: usize, m: &ChatMessage) -> &'static str {
     match m.event.as_ref() {
@@ -90,11 +101,7 @@ fn words(s: &Host, chat: &str, at: usize, m: &ChatMessage) -> &'static str {
         Some(ChatEvent::Routine { change: RoutineChange::Created, .. }) => t!("chat_marks_routine_created"),
         Some(ChatEvent::Routine { change: RoutineChange::Deleted, .. }) => t!("chat_marks_routine_deleted"),
         Some(ChatEvent::Routine { change: RoutineChange::Stopped, .. }) => t!("chat_marks_routine_stopped"),
-        Some(ChatEvent::Routine { .. }) => t!("chat_marks_routine_updated"),
-        Some(ChatEvent::BotMessage { sent: true, .. }) => t!("chat_marks_sent_to"),
-        // Where this chat sent the message first, what comes back over the same exchange is its answer.
-        Some(ChatEvent::BotMessage { chat: between, .. }) if asked_here(s, chat, at, between) => t!("chat_marks_answered_by"),
-        _ => t!("chat_marks_came_from"),
+        _ => t!("chat_marks_routine_updated"),
     }
 }
 
@@ -107,6 +114,9 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
     let messages = s.store.messages(chat);
     let at = messages.iter().position(|m| m.id == id)?;
     let m = messages.get(at)?;
+    if let Some(ChatEvent::BotMessage { bot, chat: between, sent }) = m.event.as_ref() {
+        return Some(exchange(s, p, chat, m, bot, between, *sent));
+    }
     let lead = text(words(s, chat, at, m)).font(style(13.0, 400.0)).color(p.muted);
     let name = |words: String| text(words).font(style(13.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0);
     let target = match m.event.as_ref()? {
@@ -119,22 +129,7 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
                 None => chip,
             }
         }
-        ChatEvent::BotMessage { bot, chat: between, .. } => {
-            let other = s.store.bots().iter().find(|b| &b.id == bot);
-            let called = other.map_or_else(|| t!("chat_marks_a_bot").to_owned(), |b| b.name.clone());
-            let (between, back) = (between.clone(), chat.to_owned());
-            row()
-                .key("bot")
-                .role("button")
-                .label(called.clone())
-                .gap(5.0)
-                .center_y()
-                .min_w(0.0)
-                .children(other.map(|b| crate::shell::avatar(b, 16.0)))
-                .child(name(called))
-                .on_press(move |s: &mut Host| s.open_between(&between, &back))
-        }
-        ChatEvent::Unknown => return None,
+        ChatEvent::BotMessage { .. } | ChatEvent::Unknown => return None,
     };
     Some(
         row()
@@ -146,6 +141,118 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
             .role("note")
             .child(lead)
             .child(target),
+    )
+}
+
+/// The messages of one ask in an exchange, the chat in which another bot writes to `own`: the last message that bot
+/// wrote there at or before `at`, the time of the line that tells of it (the ask is saved before its line), and what
+/// came after it until that bot wrote there again. An exchange holds every ask between the two, so the line shows only
+/// its own.
+fn ask_of<'a>(messages: &'a [ChatMessage], own: &str, at: i64) -> &'a [ChatMessage] {
+    let asks = |m: &ChatMessage| m.event.is_none() && matches!(&m.author, Author::Bot { id, .. } if id != own);
+    let Some(start) = messages.iter().rposition(|m| m.created_at <= at && asks(m)) else { return &[] };
+    let end = messages.get(start + 1..).unwrap_or_default().iter().position(asks).map_or(messages.len(), |n| start + 1 + n);
+    messages.get(start..end).unwrap_or_default()
+}
+
+/// What the bots said in an ask: their messages with words, not lines from the server.
+fn said(messages: &[ChatMessage]) -> Vec<&ChatMessage> {
+    messages
+        .iter()
+        .filter(|m| m.event.is_none() && matches!(m.author, Author::Bot { .. }) && !crate::bubble_text(&m.parts).trim().is_empty())
+        .collect()
+}
+
+/// The line of a message between this chat's bot and `bot` over the exchange `between`: how many messages the ask
+/// and its answer hold and the other bot's face and name, which opens in place to show them; a dot while the other bot
+/// is still at it.
+fn exchange(s: &Host, p: &Pal, chat: &str, m: &ChatMessage, bot: &str, between: &str, sent: bool) -> El {
+    let chats = s.store.chats();
+    // The bot the exchange's chat belongs to, which answers there; the line tells which way the message went where
+    // the chat is not listed yet.
+    let own = chats
+        .iter()
+        .find(|c| c.id == between)
+        .map(|c| c.bot.as_str())
+        .or_else(|| sent.then_some(bot))
+        .or_else(|| chats.iter().find(|c| c.id == chat).map(|c| c.bot.as_str()))
+        .unwrap_or(bot);
+    let said = said(ask_of(s.store.messages(between), own, m.created_at));
+    let answered = said.iter().any(|x| matches!(&x.author, Author::Bot { id, .. } if id == own));
+    let going = s.store.live(between).is_some() && !answered;
+    let open = s.exchanges_open.iter().any(|x| x == &m.id);
+    let other = s.store.bots().iter().find(|b| b.id == bot);
+    let called = other.map_or_else(|| t!("chat_marks_a_bot").to_owned(), |b| b.name.clone());
+    let id = m.id.clone();
+    let chip = row()
+        .key("exchange-chip")
+        .role("button")
+        .label(format!("{} · {called}", plural!("chat_marks_messages", said.len().max(1))))
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .center_y()
+        .min_w(0.0)
+        .hover(p.layer2)
+        .child(text(plural!("chat_marks_messages", said.len().max(1))).font(style(13.0, 400.0)).color(p.muted))
+        .child(text("·").font(style(13.0, 400.0)).color(p.muted))
+        .children(other.map(|b| crate::shell::avatar(b, 16.0)))
+        .child(text(called).font(style(13.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0))
+        .children(going.then(|| el().key("exchange-going").w(6.0).h(6.0).radius(3.0).fill(p.success)))
+        .child(icon(if open { &CHEVRON_UP } else { &crate::shell::CHEVRON_DOWN }, 14.0).color(p.muted))
+        .on_press(move |s: &mut Host| s.toggle_exchange(&id));
+    let mut line = col().key(format!("mark-{}", m.id)).w_full().py(6.0).gap(8.0).items_center().role("note").child(chip);
+    if open {
+        line = line.child(exchange_card(s, p, chat, between, &said));
+    }
+    line
+}
+
+/// What the two bots wrote for one ask, under its line: each message under its bot's face and name, and a way into the
+/// whole chat in which they talk, where their steps are too.
+fn exchange_card(s: &Host, p: &Pal, chat: &str, between: &str, said: &[&ChatMessage]) -> El {
+    let width = session_view::timeline::parts::reply_max(session_view::genui::width(s));
+    // The card's sides and the indent under the face.
+    let words_w = (width - 2.0 * 16.0 - 22.0).max(120.0);
+    let mut card = col()
+        .key("exchange-card")
+        .w_full()
+        .max_w(width)
+        .px(16.0)
+        .py(16.0)
+        .gap(12.0)
+        .radius(20.0)
+        .border(1.0, p.border)
+        .fill(p.layer1);
+    for x in said {
+        let Author::Bot { id, name } = &x.author else { continue };
+        let bot = s.store.bots().iter().find(|b| &b.id == id);
+        let called = bot.map_or(name.as_str(), |b| b.name.as_str()).to_owned();
+        card = card.child(
+            col()
+                .key(format!("exchange-{}", x.id))
+                .w_full()
+                .gap(4.0)
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .min_w(0.0)
+                        .children(bot.map(|b| crate::shell::avatar(b, 16.0)))
+                        .child(text(called).font(style(12.0, 500.0)).color(p.muted).truncate().shrink().min_w(0.0)),
+                )
+                .child(
+                    el().w_full().pl(22.0).child(session_view::style::markdown_tinted::<Host>(p, &crate::bubble_text(&x.parts), 0.0, false, p.text, words_w)),
+                ),
+        );
+    }
+    let (between, back) = (between.to_owned(), chat.to_owned());
+    card.child(
+        row().key("exchange-foot").w_full().child(
+            button(p, "exchange-open", t!("chat_marks_open_exchange"), Variant::GhostMuted, None, true)
+                .on_press(move |s: &mut Host| s.open_between(&between, &back)),
+        ),
     )
 }
 
@@ -204,6 +311,17 @@ pub fn pair_bar(s: &Host, p: &Pal) -> Option<El> {
 }
 
 impl Host {
+    /// Opens or closes, in place, the messages of the ask the line `mark` tells of.
+    pub(crate) fn toggle_exchange(&mut self, mark: &str) {
+        match self.exchanges_open.iter().position(|x| x == mark) {
+            Some(at) => {
+                self.exchanges_open.remove(at);
+            }
+            None => self.exchanges_open.push(mark.to_owned()),
+        }
+        self.version += 1;
+    }
+
     /// Opens the chat in which two bots talk, keeping `back` to return to.
     pub(crate) fn open_between(&mut self, chat: &str, back: &str) {
         self.select(chat);
@@ -268,5 +386,31 @@ mod tests {
         let sent = marked("m5", ChatEvent::BotMessage { bot: "b".into(), chat: "x".into(), sent: true });
         assert_eq!(line("c", &sent, &mut shown).as_deref().and_then(named), Some(("c", "m5")));
         assert_eq!(named("plain words"), None);
+    }
+
+    #[test]
+    fn an_answer_to_an_ask_shown_here_draws_no_line_of_its_own() {
+        let bot_line = |id: &str, chat: &str, sent: bool| marked(id, ChatEvent::BotMessage { bot: "b".into(), chat: chat.into(), sent });
+        let mut shown = Vec::new();
+        assert!(line("c", &bot_line("m1", "x", true), &mut shown).is_some(), "the ask");
+        assert_eq!(line("c", &bot_line("m2", "x", false), &mut shown), None, "its answer, counted on the ask's line");
+        assert!(line("c", &bot_line("m3", "y", false), &mut shown).is_some(), "a message another bot started");
+        assert!(line("c", &bot_line("m4", "x", true), &mut shown).is_some(), "the next ask");
+    }
+
+    #[test]
+    fn a_line_shows_only_its_own_ask_of_the_exchange() {
+        let said = |id: &str, bot: &str, at: i64| ChatMessage {
+            author: Author::Bot { id: bot.into(), name: bot.into() },
+            created_at: at,
+            event: None,
+            ..marked(id, ChatEvent::Unknown)
+        };
+        // `asker` writes to `own` twice; `own` answers the first ask twice and the second once.
+        let messages = vec![said("a1", "asker", 10), said("r1", "own", 20), said("r2", "own", 25), said("a2", "asker", 30), said("r3", "own", 40)];
+        let ids = |at: i64| ask_of(&messages, "own", at).iter().map(|m| m.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids(10), ["a1", "r1", "r2"], "the line is written just after its ask");
+        assert_eq!(ids(31), ["a2", "r3"]);
+        assert!(ids(5).is_empty(), "a line older than every ask");
     }
 }

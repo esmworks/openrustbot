@@ -5,10 +5,10 @@
   "chat_marks_routine_updated": "Rutin güncellendi",
   "chat_marks_routine_deleted": "Rutin silindi",
   "chat_marks_routine_stopped": "Art arda başarısız olduğu için rutin kapatıldı",
-  "chat_marks_sent_to": "Mesaj gönderilen",
-  "chat_marks_came_from": "Mesajı gönderen",
   "chat_marks_a_bot": "bir bot",
   "chat_marks_between": "{{from}} ile {{to}}",
   "chat_marks_close": "Sohbeti kapat",
-  "chat_marks_answered_by": "Cevap veren"
+  "chat_marks_messages.one": "{{count}} mesaj",
+  "chat_marks_messages.other": "{{count}} mesaj",
+  "chat_marks_open_exchange": "Konuştukları sohbeti aç"
 }

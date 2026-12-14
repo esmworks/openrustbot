@@ -250,7 +250,7 @@ pub(crate) use icon::checked as checked_icon_markup;
 pub fn tools() -> Vec<Tool> {
     let mut tools = all_tools();
     // A look needs a browser on the server; without one the bot is not sent to a tool that cannot work.
-    if crate::browser::find_binary().is_err() {
+    if crate::browser::find_binary().is_err() && !crate::browser_shell::pinned_here() {
         tools.retain(|t| t.name != "page_preview");
     }
     tools

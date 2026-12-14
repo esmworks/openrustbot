@@ -170,13 +170,27 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     assert!(said["result"]["content"][0]["text"].as_str().unwrap().contains("no leave"), "{said}");
 
     assert!(!refused(&s, &stranger, "mac_screenshot", json!({})).await.is_empty());
-    s.app.this_mac.page_spoke(&chat);
+    // A page's message that comes while the person's own turn runs waits for a turn of its own and leaves this one
+    // the person's.
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let owner = s.app.hub.person(&row.owner).await.unwrap().unwrap();
+    let paged = s.app.hub.add_person_message_with(&chat, &owner, "page-1", "slowest from a page", &[], None).await.unwrap();
+    s.app.this_mac.page_spoke(&chat, &paged.message.id);
+    s.app.runners.send(&row, server::runner::Command::Said { text: "slowest from a page".into(), message: paged.message.id.clone(), steer: false }).await;
+    let (still, ()) = tokio::join!(rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} })), look_taken(&mut app));
+    assert_ne!(still["result"]["isError"], true, "the person's turn is still theirs: {still}");
+    // The turn it starts is the page's, and words the person adds to it leave it so.
+    s.app.runners.stop(&chat).await;
+    let end = Instant::now() + Duration::from_secs(10);
+    while !(s.app.runners.woken_by_page(&chat) && s.app.hub.running(&chat).await) {
+        assert!(Instant::now() < end, "the page's turn did not start");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let paged = refused(&s, &key, "mac_screenshot", json!({})).await;
-    assert!(paged.contains("a page's"), "a page's words woke the chat: {paged}");
+    assert!(paged.contains("a page's"), "a page's words started the turn: {paged}");
     s.send(&chat, "n2", "and this").await;
     let joined = refused(&s, &key, "mac_screenshot", json!({})).await;
     assert!(joined.contains("a page's"), "words joining a page's turn leave it the page's: {joined}");
-    s.app.this_mac.person_spoke(&chat);
     let calls = std::fs::read_to_string(&docker_called).unwrap_or_default();
     assert!(!calls.lines().any(|l| l.starts_with("run") || l.starts_with("start") || l.starts_with("create")), "the bot's own computer was not started for steps on this screen: {calls}");
 

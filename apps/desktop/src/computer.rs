@@ -216,10 +216,12 @@ impl Host {
         let (api, inbox, bot_id, viewer, drawn) = (self.api.clone(), self.inbox.clone(), bot.to_owned(), self.desk.viewer.clone(), pixels.clone());
         let pointer = Arc::new(Mutex::new(None));
         let (shown, redraw) = (pointer.clone(), waker.clone());
+        let told = inbox.clone();
         let tell = move |state: LinkState| {
             inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::ScreenLink(id, state)));
             waker();
         };
+        let moved = move || told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::BrowserOnComputer(id)));
         let task = rt.spawn(async move {
             let live = tell.clone();
             let on = move |screen: Screen<'_>| match screen {
@@ -232,6 +234,11 @@ impl Host {
             };
             let done = if browser { api.watch_browser(&bot_id, rx, on).await } else { api.watch_screen(&bot_id, &viewer, rx, on).await };
             if let Err(e) = done {
+                // Refused before it showed: on this Mac's server the bot browses in its computer's Chrome now, after a
+                // site turned its headless browser away, and is seen there.
+                if e.is::<client::BrowserOnComputer>() {
+                    moved();
+                }
                 eprintln!("the computer's screen closed: {e:#}");
             }
             tell(LinkState::Lost);
@@ -290,6 +297,14 @@ impl Host {
         (self.desk.card_shown.get()
             && self.panel_open && self.screen == crate::panels::Screen::Chat && self.store.bots().iter().any(|b| b.id == bot && b.computer == Some(true)))
             .then(|| bot.to_owned())
+    }
+
+    /// The server said the bot browses on its computer's desktop: its computer's screen opens in place of the browser.
+    pub(crate) fn browser_on_computer(&mut self, id: u64) {
+        let bot = self.desk.link.borrow().as_ref().filter(|l| l.id == id && l.browser).map(|l| l.bot.clone());
+        if let Some(bot) = bot {
+            self.open_computer(&bot);
+        }
     }
 
     pub(crate) fn screen_link(&mut self, id: u64, state: LinkState) {
@@ -528,52 +543,54 @@ pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
                     )
                     .child(thumb)
                     .on_press(move |s: &mut Host| s.open_computer(&open)),
+            )
+            .children((s.open == crate::servers::Open::Here).then(|| browser_row(p, bot))
             ),
     )
 }
 
 fn browses(s: &Host, bot: &str) -> bool {
-    s.store.bots().iter().any(|b| b.id == bot && b.browser == Some(true))
+    s.store.bots().iter().any(|b| b.id == bot)
 }
 
 /// Where the server runs no computers, the bot browses in a browser of its own on the server that nobody sees: the
 /// card opens it filling the window, where the person sees it and uses it, as when a page asks for a person.
 fn browser_card(p: &Pal, bot: &Bot) -> Option<El> {
-    if bot.browser != Some(true) {
-        return None;
-    }
-    let open = bot.id.clone();
     Some(
         col()
             .key("computer")
             .w_full()
             .gap(10.0)
             .child(row().key("computer-head").w_full().h(32.0).center_y().child(text(t!("browser_title")).font(rune::TextStyle::new(14.0, 600.0)).color(p.text)))
-            .child(
-                row()
-                    .key("browser-card")
-                    .role("button")
-                    .label(t!("browser_open"))
-                    .w_full()
-                    .px(16.0)
-                    .py(12.0)
-                    .gap(12.0)
-                    .center_y()
-                    .radius(16.0)
-                    .fill(shell::soft(p))
-                    .hover(p.layer2)
-                    .child(
-                        col()
-                            .key("browser-words")
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(text(t!("browser_open")).font(rune::TextStyle::new(14.0, 500.0)).color(p.text).truncate())
-                            .child(text(t!("browser_hint")).font(rune::TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
-                    )
-                    .child(icon(&MONITOR, 18.0).color(p.muted))
-                    .on_press(move |s: &mut Host| s.open_browser(&open)),
-            ),
+            .child(browser_row(p, bot)),
     )
+}
+
+/// The row that opens the bot's browser on the server filling the window.
+fn browser_row(p: &Pal, bot: &Bot) -> El {
+    let open = bot.id.clone();
+    row()
+        .key("browser-card")
+        .role("button")
+        .label(t!("browser_open"))
+        .w_full()
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(16.0)
+        .fill(shell::soft(p))
+        .hover(p.layer2)
+        .child(
+            col()
+                .key("browser-words")
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(t!("browser_open")).font(rune::TextStyle::new(14.0, 500.0)).color(p.text).truncate())
+                .child(text(t!("browser_hint")).font(rune::TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
+        )
+        .child(icon(&MONITOR, 18.0).color(p.muted))
+        .on_press(move |s: &mut Host| s.open_browser(&open))
 }
 
 // ---- The full screen -----------------------------------------------------------------------------------------------

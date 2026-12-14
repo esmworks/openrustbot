@@ -218,7 +218,7 @@ static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 /// Serves `draft` for the look and looks at it in a browser of its own; `port` is where this server listens.
 pub async fn look(app: &App, port: u16, draft: Draft, ask: &Ask) -> anyhow::Result<Look> {
     let _turn = tokio::time::timeout(Duration::from_secs(60), ONE.acquire()).await.context("Another page is being looked at; try again in a minute.")??;
-    let binary = crate::browser::find_binary().map_err(|why| anyhow::anyhow!("No browser on this server to look with: {}", why.text().render(i18n::Locale::En)))?;
+    let binary = crate::browser_shell::binary(app).await.map_err(|why| anyhow::anyhow!("No browser on this server to look with: {}", why.text().render(i18n::Locale::En)))?;
     let profile = app.config.data_dir.join("browsers").join(format!("look-{}", crate::new_id()));
     tokio::fs::create_dir_all(&profile).await?;
     let served = Served::new(draft);

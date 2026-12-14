@@ -1,10 +1,11 @@
 //! A bot changing its own settings and skills, and a manager bot looking after the person's other bots once they are
 //! made: changing one, archiving one, giving one a skill, and seeing which models a bot can be given. Every change goes
 //! through the same checks as the app's own bot page. A bot asked by the person to change something should not have to
-//! send them to that page, so a change is made at once in a turn the person's own message started, new instructions
-//! too. In a turn a routine, a task or another bot started, nobody reads the chat and words the bot read elsewhere
-//! could have asked for the change, so new instructions, a change of what the bot runs on, whom it reports to or its
-//! skills wait for a card there. Another manager is left to the person.
+//! send them to that page, so a change is made at once in a turn the person's own message started. New instructions
+//! are the exception: they change what the bot does for good, and words it read elsewhere could have asked for them, so
+//! the person sees them on a card first. In a turn a routine, a task or another bot started, nobody reads the chat, so
+//! a change of what the bot runs on, whom it reports to or its skills waits for a card as well. Another manager is left
+//! to the person.
 
 use crate::App;
 use crate::cards::{self, Confirmed};
@@ -31,7 +32,7 @@ pub fn tools(manager: bool) -> Vec<Tool> {
             name: "bot_update",
             description: "Change your own settings when the person asks: name, description, model, effort, engine, \
                 color; a manager changes another of the person's bots too. Give only the fields to change; an empty string \
-                clears description, model, effort or reports_to. \
+                clears description, model, effort or reports_to. When you ask before your steps, new instructions are shown to the person on a card first. \
                 Another manager cannot be changed. Read the bot with bot_read first: new instructions replace the old \
                 whole, so start from the ones it has. Call models_list before you change a model.",
             input_schema: json!({
@@ -244,12 +245,8 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
         bail!("Give at least one field to change.");
     }
     // See the module's notes for when a change waits for a card.
-    let lasting = change.instructions.is_some()
-        || change.engine.is_some()
-        || change.model.is_some()
-        || change.effort.is_some()
-        || change.reports_to.is_some();
-    if lasting && !cards::person_here(app, caller).await {
+    let runs_on = change.engine.is_some() || change.model.is_some() || change.effort.is_some() || change.reports_to.is_some();
+    if change.instructions.is_some() || (runs_on && !cards::person_here(app, caller).await) {
         let mut lines = vec![];
         if let Some(n) = &change.name {
             lines.push(format!("Name: {n}"));

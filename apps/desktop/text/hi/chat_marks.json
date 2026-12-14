@@ -1,8 +1,6 @@
 {
   "chat_marks_a_bot": "एक बॉट",
-  "chat_marks_answered_by": "जवाब किसका",
   "chat_marks_between": "{{from}} और {{to}}",
-  "chat_marks_came_from": "संदेश किसका",
   "chat_marks_close": "बातचीत बंद करें",
   "chat_marks_routine_created": "रूटीन बनाया गया",
   "chat_marks_routine_deleted": "रूटीन हटाया गया",
@@ -10,5 +8,7 @@
   "chat_marks_routine_updated": "रूटीन अपडेट किया गया",
   "chat_marks_run_done": "रूटीन चला",
   "chat_marks_run_going": "रूटीन चल रहा है",
-  "chat_marks_sent_to": "संदेश भेजा गया"
+  "chat_marks_messages.one": "{{count}} संदेश",
+  "chat_marks_messages.other": "{{count}} संदेश",
+  "chat_marks_open_exchange": "वह चैट खोलें जिसमें वे बात करते हैं"
 }

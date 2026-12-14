@@ -10,7 +10,7 @@
 
 use crate::App;
 use crate::access::Caller;
-use crate::api::{Failure, bad, own_bot};
+use crate::api::{Failure, own_bot};
 use crate::browser::{Session, with_page};
 use crate::computer::rfb_filter::{Refused, length};
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
@@ -42,8 +42,9 @@ pub async fn screen(
 ) -> Result<Response, Failure> {
     own_bot(&app, &caller.person, &bot).await?;
     // A bot that browses on its computer's desktop is seen and taken over there, with the computer's own screen.
+    // A conflict of its own, so the app opens the computer's screen for this answer alone, not for a link that failed.
     if crate::computer::browser_link::on_desktop(&app, &bot).await {
-        return Err(bad(Key::BrowserScreenOnComputer));
+        return Err(Failure(axum::http::StatusCode::CONFLICT, protocol::ErrorCode::Conflict, Key::BrowserScreenOnComputer.into()));
     }
     Ok(upgrade
         .on_upgrade(move |socket| async move {

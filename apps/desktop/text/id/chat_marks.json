@@ -1,8 +1,6 @@
 {
   "chat_marks_a_bot": "sebuah bot",
-  "chat_marks_answered_by": "Jawaban dari",
   "chat_marks_between": "{{from}} dan {{to}}",
-  "chat_marks_came_from": "Pesan dari",
   "chat_marks_close": "Tutup obrolan",
   "chat_marks_routine_created": "Rutin dibuat",
   "chat_marks_routine_deleted": "Rutin dihapus",
@@ -10,5 +8,6 @@
   "chat_marks_routine_updated": "Rutin diperbarui",
   "chat_marks_run_done": "Rutin berjalan",
   "chat_marks_run_going": "Rutin sedang berjalan",
-  "chat_marks_sent_to": "Pesan dikirim ke"
+  "chat_marks_messages.other": "{{count}} pesan",
+  "chat_marks_open_exchange": "Buka obrolan tempat mereka berbicara"
 }
