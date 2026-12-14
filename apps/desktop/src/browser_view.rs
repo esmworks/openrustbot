@@ -261,8 +261,9 @@ impl Host {
         }
     }
 
-    /// Sends what is in the box under the browser to the bot, in its chat open beside it. The files and the reply
-    /// waiting in the chat's own composer stay there.
+    /// Sends what is in the box under the browser to the bot, in its chat open beside it, as its words alone: the
+    /// files and the reply waiting in the chat's own composer stay there. A card the bot waits on is answered in the
+    /// chat, where it is seen: the words go to the composer and the chat is shown.
     fn send_from_browser(&mut self) {
         let words = self.desk.watched.note.text.trim().to_owned();
         let Some(chat) = self.chat.clone() else { return };
@@ -273,9 +274,29 @@ impl Host {
             self.browser_ask(BrowserAsk::Release);
         }
         self.desk.watched.note = TextEdit::new("");
-        let files = std::mem::take(&mut self.files);
-        self.send_in(chat, words);
-        self.files = files;
+        if self.store.waiting_card(&chat).is_some() {
+            self.edit = TextEdit::new(&words);
+            self.close_computer();
+            return;
+        }
+        if self.me.is_none() {
+            self.outbox.push(crate::outbox::Unsent {
+                chat,
+                nonce: client::nonce(),
+                words,
+                files: Vec::new(),
+                reply: None,
+                error: Some(t!("outbox_waits_for_connection").into()),
+                offline: true,
+            });
+            self.rebuild();
+            return;
+        }
+        let nonce = client::nonce();
+        self.sent_nonce = Some(nonce.clone());
+        self.chat_notes.clear(&chat);
+        self.send_out(crate::outbox::Unsent { chat, nonce, words, files: Vec::new(), reply: None, error: None, offline: false });
+        self.rebuild();
     }
 }
 

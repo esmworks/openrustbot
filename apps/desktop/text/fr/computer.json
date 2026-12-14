@@ -22,7 +22,6 @@
   "browser_title": "Navigateur",
   "browser_untitled": "Nouvel onglet",
   "browser_waiting": "Le bot termine d'abord son étape…",
-  "browser_watching": "Vous regardez le navigateur du bot",
   "computer_asleep": "En veille",
   "computer_asleep_hint": "L’ordinateur du bot est en veille. Il se réveille tout seul quand le bot en a besoin, ou vous pouvez le réveiller maintenant.",
   "computer_busy": "Le bot l’utilise",

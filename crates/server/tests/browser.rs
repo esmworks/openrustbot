@@ -292,6 +292,11 @@ async fn site() -> String {
         )
         .route("/own-frame", get(|| async { Html(r#"<html><body><p>Own frame words</p><button onclick="this.textContent = 'Confirmed'">Confirm</button></body></html>"#) }))
         .route("/hidden-frame", get(|| async { Html("<html><body><p>Hidden frame words</p><button>Hidden button</button></body></html>") }))
+        // A page whose picture is plainly told from another's, for the screen that follows the bot.
+        .route(
+            "/drawn-red",
+            get(|| async { Html(r#"<html><head><title>Red</title></head><body style="margin:0;background:#e00000"></body></html>"#) }),
+        )
         // A page the person works by hand while they hold the browser.
         .route(
             "/by-hand",
@@ -735,6 +740,40 @@ async fn the_owner_watches_the_bot_browse_and_takes_the_browser_only_when_they_a
         }
     }
     assert_eq!(said.first(), Some(&BrowserSays::Watching));
+
+    // The picture follows the bot: to a page it opens, and to a tab it opens and goes to.
+    let first_tab = said.iter().rev().find_map(|m| if let BrowserSays::View(v) = m { Some(v.shown.clone()) } else { None }).unwrap();
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/drawn-red") })).await;
+    assert!(!failed, "{page}");
+    let red = |f: &client::rfb::Frame| f.rgba.chunks_exact(4).filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60).count() > 100_000;
+    let mut follow = async |what: &str, ok: &dyn Fn(&client::rfb::Frame, &[BrowserSays]) -> bool| {
+        let mut heard = vec![];
+        let wait = async {
+            loop {
+                match rx.next().await.unwrap().unwrap() {
+                    tungstenite::Message::Text(text) => heard.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
+                    tungstenite::Message::Binary(data) => {
+                        let (events, out) = viewer.push(&data).unwrap();
+                        if !out.is_empty() {
+                            tx.send(tungstenite::Message::Binary(out.into())).await.unwrap();
+                        }
+                        if events.iter().any(|e| matches!(e, client::rfb::Event::Drawn)) && ok(&viewer.frame, &heard) {
+                            return;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
+    };
+    follow("the page the bot opened is drawn", &|f, _| red(f)).await;
+    let (failed, page) = call(&s, &key, "browser_tabs", json!({ "action": "new", "url": format!("{base}/by-hand") })).await;
+    assert!(!failed, "{page}");
+    follow("the tab the bot went to is drawn", &|f, heard| {
+        !red(f) && heard.iter().any(|m| matches!(m, BrowserSays::View(v) if v.shown != first_tab && v.tabs.len() == 2))
+    })
+    .await;
 
     // A watcher's press reaches nothing, and the bot browses meanwhile without waiting.
     for bytes in [client::rfb::pointer(0, 200, 130), client::rfb::pointer(1, 200, 130), client::rfb::pointer(0, 200, 130)] {

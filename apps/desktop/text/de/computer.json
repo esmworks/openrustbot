@@ -22,7 +22,6 @@
   "browser_title": "Browser",
   "browser_untitled": "Neuer Tab",
   "browser_waiting": "Der Bot beendet zuerst seinen Schritt…",
-  "browser_watching": "Du siehst dem Browser des Bots zu",
   "computer_asleep": "Im Ruhezustand",
   "computer_asleep_hint": "Der Computer des Bots ist im Ruhezustand. Er wacht von selbst auf, wenn der Bot ihn braucht, oder du weckst ihn jetzt.",
   "computer_busy": "Der Bot nutzt ihn",

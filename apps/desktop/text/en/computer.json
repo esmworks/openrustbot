@@ -22,7 +22,6 @@
   "browser_title": "Browser",
   "browser_untitled": "New tab",
   "browser_waiting": "The bot finishes its step first…",
-  "browser_watching": "You are watching the bot's browser",
   "computer_asleep": "Asleep",
   "computer_asleep_hint": "The bot's computer is asleep. It wakes by itself when the bot needs it, or you can wake it now.",
   "computer_busy": "The bot is using it",

@@ -22,7 +22,6 @@
   "browser_title": "Browser",
   "browser_untitled": "Nuova scheda",
   "browser_waiting": "Il bot finisce prima il suo passo…",
-  "browser_watching": "Stai guardando il browser del bot",
   "computer_asleep": "In stop",
   "computer_asleep_hint": "Il computer del bot è in stop. Si riattiva da solo quando serve al bot, oppure puoi riattivarlo ora.",
   "computer_busy": "Lo sta usando il bot",

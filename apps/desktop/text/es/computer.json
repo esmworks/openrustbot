@@ -22,7 +22,6 @@
   "browser_title": "Navegador",
   "browser_untitled": "Nueva pestaña",
   "browser_waiting": "El bot termina primero su paso…",
-  "browser_watching": "Estás viendo el navegador del bot",
   "computer_asleep": "Suspendido",
   "computer_asleep_hint": "El ordenador del bot está suspendido. Se despierta solo cuando el bot lo necesita, o puedes despertarlo ahora.",
   "computer_busy": "El bot lo está usando",

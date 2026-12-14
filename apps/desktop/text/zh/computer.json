@@ -22,7 +22,6 @@
   "browser_title": "浏览器",
   "browser_untitled": "新标签页",
   "browser_waiting": "机器人先完成当前这一步…",
-  "browser_watching": "你正在查看机器人的浏览器",
   "computer_asleep": "已休眠",
   "computer_asleep_hint": "机器人的电脑已休眠。机器人需要时它会自动唤醒，你也可以现在唤醒它。",
   "computer_busy": "机器人正在使用",

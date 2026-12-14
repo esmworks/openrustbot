@@ -29,11 +29,13 @@ const EVENTS_KEPT: usize = 64;
 
 /// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
 pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
+    // Said first, so the app knows the browser is not the person's while it starts.
+    tell(&mut socket, &BrowserSays::Watching).await?;
     let mut seen = app.browsers.watch(&bot);
-    if seen.borrow().at.is_none() {
+    let starting = seen.borrow().at.is_none();
+    if starting {
         with_page(&app, &bot, async |_| Ok(())).await?;
     }
-    tell(&mut socket, &BrowserSays::Watching).await?;
     send(&mut socket, server_hello()).await?;
     let mut watch = Watch::new(app, bot);
     watch.run(&mut socket, &mut seen).await
@@ -270,6 +272,8 @@ impl Watch {
 
     /// Gives the browser back to the bot: the task that holds it ends once it sees no one can ask it for more.
     fn release(&mut self) {
+        // A take still waiting for the bot's step is forgotten, so its late word does not hand the browser over.
+        self.take += 1;
         self.orders = None;
         self.hold = Hold::No;
         self.input = Input::default();
