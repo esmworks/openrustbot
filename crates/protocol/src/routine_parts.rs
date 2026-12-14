@@ -24,7 +24,8 @@ pub enum CheckKind {
     Tool,
     /// A row of a table of the person's passes `filter`.
     Table,
-    /// A file or folder in the bot's own folder is there and not empty (`path`).
+    /// A file or folder in the bot's own folder is there and not empty (`path`). When `path` is a pattern (`*`, `?`,
+    /// `**/`), or `min` or `hours` is given, at least `min` files match it, changed within `hours` when given.
     File,
     /// A mail that passes `filter` reached the bot's address within `hours`.
     Mail,
@@ -61,10 +62,14 @@ pub struct RoutineCheck {
     /// Words what it found must hold, without regard to case.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub contains: String,
-    /// A file's path in the bot's folder.
+    /// A file's path in the bot's folder, or a pattern over the paths in it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub path: String,
-    /// How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run.
+    /// How many files must match a file check's path, 1 to 1000; none is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u32>,
+    /// How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run. For a file,
+    /// how recently it changed; none: at any time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

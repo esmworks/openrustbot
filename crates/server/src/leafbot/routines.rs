@@ -430,13 +430,14 @@ fn condition(v: &Value, tables: &HashMap<&str, &Vec<String>>) -> Option<(Vec<Rou
             "email" => RoutineCheck { kind: CheckKind::Mail, filter: text("filter"), hours, ..base },
             "whatsapp" => RoutineCheck { kind: CheckKind::Whatsapp, filter: text("filter"), hours, ..base },
             "table" if tables.contains_key(text("tableId").as_str()) => RoutineCheck { kind: CheckKind::Table, table: text("tableId"), filter: text("filter"), ..base },
-            // One file by its name in the bot's folder, as any age: a pattern, a count or an age is not said here.
+            // Files in the bot's own folder, by a name or a pattern, a count and an age; "since midnight" (0 hours)
+            // and character classes have no form here.
             "files" if c.get("folder").and_then(Value::as_str).unwrap_or("bot") == "bot"
-                && c.get("min").and_then(Value::as_u64).unwrap_or(1) == 1
-                && c.get("withinHours").is_none_or(Value::is_null)
-                && !text("pattern").contains(['*', '?', '[']) =>
+                && c.get("withinHours").and_then(Value::as_u64) != Some(0)
+                && !text("pattern").contains(['[', ']']) =>
             {
-                RoutineCheck { kind: CheckKind::File, path: text("pattern"), ..base }
+                let min = c.get("min").and_then(Value::as_u64).and_then(|m| u32::try_from(m).ok()).filter(|m| *m > 1);
+                RoutineCheck { kind: CheckKind::File, path: text("pattern"), min, hours, ..base }
             }
             "number" if c.get("from").and_then(Value::as_str) == Some("page") => {
                 let threshold = c.get("threshold").and_then(Value::as_f64)?;
@@ -483,6 +484,17 @@ fn notes(v: Option<&Value>, lost: &mut Vec<Key>) -> Vec<FlowNote> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_file_check_comes_over_with_its_pattern_count_and_age_but_not_since_midnight() {
+        let tables = HashMap::new();
+        let of = |c: Value| condition(&json!({ "checks": [c] }), &tables).map(|(c, _, _)| c);
+        let c = of(json!({ "kind": "files", "pattern": "in/*.csv", "min": 3, "withinHours": 24 })).unwrap();
+        let c = c.first().unwrap();
+        assert_eq!((c.kind, c.path.as_str(), c.min, c.hours), (CheckKind::File, "in/*.csv", Some(3), Some(24)));
+        assert!(of(json!({ "kind": "files", "pattern": "in/*.csv", "withinHours": 0 })).is_none());
+        assert!(of(json!({ "kind": "files", "pattern": "x", "folder": "group" })).is_none());
+    }
 
     #[test]
     fn only_schedules_that_run_as_they_did_come_over() {
@@ -633,7 +645,7 @@ mod tests {
         assert!(condition(&json!({ "checks": [page, tool] }), &tables).is_none());
         let above_average = json!({ "kind": "number", "from": "page", "url": "https://example.com", "op": "above", "than": "average", "threshold": 5 });
         assert!(condition(&json!({ "checks": [above_average] }), &tables).is_none());
-        assert!(condition(&json!({ "checks": [{ "kind": "files", "pattern": "*.pdf" }] }), &tables).is_none());
+        assert!(condition(&json!({ "checks": [{ "kind": "files", "pattern": "[ab].pdf" }] }), &tables).is_none());
     }
 
     #[test]

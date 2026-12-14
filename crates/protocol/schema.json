@@ -2795,7 +2795,16 @@
         },
         "path": {
           "type": "string",
-          "description": "A file's path in the bot's folder."
+          "description": "A file's path in the bot's folder, or a pattern over the paths in it."
+        },
+        "min": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many files must match a file check's path, 1 to 1000; none is one."
         },
         "hours": {
           "type": [
@@ -2804,7 +2813,7 @@
           ],
           "format": "uint32",
           "minimum": 0,
-          "description": "How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run."
+          "description": "How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run. For a file,\nhow recently it changed; none: at any time."
         },
         "number": {
           "anyOf": [
@@ -2850,7 +2859,7 @@
         {
           "type": "string",
           "const": "file",
-          "description": "A file or folder in the bot's own folder is there and not empty (`path`)."
+          "description": "A file or folder in the bot's own folder is there and not empty (`path`). When `path` is a pattern (`*`, `?`,\n`**/`), or `min` or `hours` is given, at least `min` files match it, changed within `hours` when given."
         },
         {
           "type": "string",

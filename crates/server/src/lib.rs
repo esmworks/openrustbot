@@ -115,6 +115,7 @@ pub mod routine_tools;
 pub mod routine_ask;
 pub mod routine_calendar;
 pub mod routine_checks;
+pub mod routine_files;
 pub mod routine_conditions;
 pub mod routine_copy;
 pub mod routine_hook_post;

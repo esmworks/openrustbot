@@ -1885,15 +1885,18 @@ public struct RoutineCheck: Codable, Sendable, Equatable {
     public var filter: String?
     /// Words what it found must hold, without regard to case.
     public var contains: String?
-    /// A file's path in the bot's folder.
+    /// A file's path in the bot's folder, or a pattern over the paths in it.
     public var path: String?
-    /// How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run.
+    /// How many files must match a file check's path, 1 to 1000; none is one.
+    public var min: UInt32?
+    /// How far back a mail or message counts, in hours (1 to 720); none: since the routine's last run. For a file,
+    /// how recently it changed; none: at any time.
     public var hours: UInt32?
     public var number: NumberRule?
     /// A yes/no question a small model answers on what the check found, up to 500 characters.
     public var ask: String?
 
-    public init(kind: CheckKind, absent: Bool? = nil, url: String? = nil, tool: WatchedTool? = nil, table: String? = nil, filter: String? = nil, contains: String? = nil, path: String? = nil, hours: UInt32? = nil, number: NumberRule? = nil, ask: String? = nil) {
+    public init(kind: CheckKind, absent: Bool? = nil, url: String? = nil, tool: WatchedTool? = nil, table: String? = nil, filter: String? = nil, contains: String? = nil, path: String? = nil, min: UInt32? = nil, hours: UInt32? = nil, number: NumberRule? = nil, ask: String? = nil) {
         self.kind = kind
         self.absent = absent
         self.url = url
@@ -1902,6 +1905,7 @@ public struct RoutineCheck: Codable, Sendable, Equatable {
         self.filter = filter
         self.contains = contains
         self.path = path
+        self.min = min
         self.hours = hours
         self.number = number
         self.ask = ask

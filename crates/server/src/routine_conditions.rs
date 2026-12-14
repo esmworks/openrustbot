@@ -80,10 +80,20 @@ pub fn checked(checks: &[RoutineCheck]) -> Result<Vec<RoutineCheck>, Error> {
                 }
                 kept.table = c.table.trim().into();
             }
-            CheckKind::File => match crate::routine_checks::checked_file(Some(&c.path)) {
-                Some(Some(path)) => kept.path = path,
-                _ => return Err(bad(n, "its path is not one inside the bot's folder")),
-            },
+            CheckKind::File => {
+                match crate::routine_checks::checked_file(Some(&c.path)) {
+                    Some(Some(path)) => kept.path = path,
+                    _ => return Err(bad(n, "its path is not one inside the bot's folder")),
+                }
+                let max = crate::routine_files::MIN_MAX;
+                if c.min.is_some_and(|m| !(1..=max).contains(&m)) {
+                    return Err(bad(n, &format!("it counts 1 to {max} files")));
+                }
+                if c.hours.is_some_and(|h| !(1..=HOURS_MAX).contains(&h)) {
+                    return Err(bad(n, &format!("its hours are 1 to {HOURS_MAX}")));
+                }
+                (kept.min, kept.hours) = (c.min.filter(|m| *m > 1), c.hours);
+            }
             CheckKind::Mail | CheckKind::Whatsapp => {
                 if c.hours.is_some_and(|h| !(1..=HOURS_MAX).contains(&h)) {
                     return Err(bad(n, &format!("its hours are 1 to {HOURS_MAX}")));
@@ -174,6 +184,10 @@ fn say(c: &RoutineCheck) -> String {
         CheckKind::Page => format!("the page {}", c.url),
         CheckKind::Tool => c.tool.as_ref().map_or_else(String::new, |t| format!("what {} of {} gives", t.tool, t.connection)),
         CheckKind::Table => "a row of the table".to_owned(),
+        CheckKind::File if crate::routine_files::is_many(c) => {
+            let when = c.hours.map(|h| format!(" changed in the last {h} hours")).unwrap_or_default();
+            format!("{} files matching {}{when}", c.min.unwrap_or(1), c.path)
+        }
         CheckKind::File => format!("the file {}", c.path),
         CheckKind::Mail => "a mail".to_owned(),
         CheckKind::Whatsapp => "a WhatsApp message".to_owned(),
@@ -215,8 +229,14 @@ async fn look(app: &App, owner: &str, routine: &Routine, index: usize, c: &Routi
         }
         CheckKind::File => {
             let root = crate::project_dir::bot_dir(&app.config.data_dir, &routine.bot);
-            let missing = crate::routine_checks::file_holds_back(&root, &c.path);
-            plain(missing.is_none(), c.path.clone())
+            let missing = if crate::routine_files::is_many(c) {
+                let (path, min, hours) = (c.path.clone(), c.min.unwrap_or(1), c.hours);
+                // A large folder is walked off the async threads.
+                tokio::task::spawn_blocking(move || crate::routine_files::holds_back(&root, &path, min, hours)).await.map_err(|e| e.to_string())?
+            } else {
+                crate::routine_checks::file_holds_back(&root, &c.path)
+            };
+            plain(missing.is_none(), missing.unwrap_or_else(|| c.path.clone()))
         }
         CheckKind::Table => {
             let rows = crate::routine_triggers::table_rows(app, owner, &c.table).await?;

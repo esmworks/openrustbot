@@ -17,6 +17,8 @@ use crate::text::t;
 use crate::shell;
 
 const HOURS_MAX: u32 = 720;
+/// The most files a file check may ask for, as the server takes.
+const FILES_MAX: u32 = 1000;
 const OTHERWISE_MAX: usize = 2000;
 
 /// How a number check holds.
@@ -37,6 +39,8 @@ pub struct Row {
     pub contains: TextEdit,
     pub filter: TextEdit,
     pub path: TextEdit,
+    /// How many files a file check's pattern must match.
+    pub min: TextEdit,
     pub hours: TextEdit,
     pub ask: TextEdit,
     pub json_path: TextEdit,
@@ -76,6 +80,7 @@ impl Row {
             contains: TextEdit::new(&c.contains),
             filter: TextEdit::new(&c.filter),
             path: TextEdit::new(&c.path),
+            min: TextEdit::new(&c.min.map(|m| m.to_string()).unwrap_or_default()),
             hours: TextEdit::new(&c.hours.map(|h| h.to_string()).unwrap_or_default()),
             ask: TextEdit::new(&c.ask),
             json_path: TextEdit::new(&n.path),
@@ -114,6 +119,9 @@ impl Row {
                 if c.path.is_empty() || c.path.starts_with('/') || c.path.split(['/', '\\']).any(|p| p == "..") {
                     return Err(bad());
                 }
+                let min = words(&self.min);
+                c.min = if min.is_empty() { None } else { Some(min.parse::<u32>().ok().filter(|m| (1..=FILES_MAX).contains(m)).ok_or_else(bad)?) }.filter(|m| *m > 1);
+                c.hours = hours()?;
             }
             CheckKind::Mail | CheckKind::Whatsapp => {
                 c.filter = words(&self.filter);
@@ -254,7 +262,12 @@ fn one(p: &Pal, i: usize, r: &Row) -> El {
                 .child(field(p, format!("{k}-contains"), t!("routine_checks_contains"), t!("routine_checks_contains_example"), &r.contains, i, |r| &mut r.contains))
                 .child(field(p, format!("{k}-filter"), t!("routine_checks_json"), "price<100", &r.filter, i, |r| &mut r.filter));
         }
-        CheckKind::File => c = c.child(field(p, format!("{k}-path"), t!("routine_checks_path"), "inbox/", &r.path, i, |r| &mut r.path)),
+        CheckKind::File => {
+            c = c
+                .child(field(p, format!("{k}-path"), t!("routine_checks_path"), t!("routine_checks_path_example"), &r.path, i, |r| &mut r.path))
+                .child(field(p, format!("{k}-min"), t!("routine_checks_files_min"), "1", &r.min, i, |r| &mut r.min))
+                .child(field(p, format!("{k}-hours"), t!("routine_checks_files_hours"), t!("routine_checks_files_hours_example"), &r.hours, i, |r| &mut r.hours));
+        }
         CheckKind::Mail | CheckKind::Whatsapp => {
             let example = if r.kind == CheckKind::Mail { "subject~=fatura" } else { "text~=teklif" };
             c = c
@@ -332,6 +345,7 @@ mod tests {
         let kept = vec![
             RoutineCheck { kind: CheckKind::Page, url: "https://example.com".into(), contains: "stokta".into(), ..Default::default() },
             RoutineCheck { kind: CheckKind::Mail, filter: "subject~=fatura".into(), hours: Some(24), absent: true, ..Default::default() },
+            RoutineCheck { kind: CheckKind::File, path: "raporlar/**/*.pdf".into(), min: Some(3), hours: Some(12), ..Default::default() },
             RoutineCheck {
                 kind: CheckKind::Number,
                 url: "https://example.com/api".into(),
