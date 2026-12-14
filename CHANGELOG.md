@@ -94,6 +94,8 @@ start.
   found, an event a wait step waited for) asks on a card before every step that changes something, whatever the
   bot's mode and rules; a run the person starts with their own words is not held.
 - A routine that runs only when started can no longer watch a page or have checks, which it would never read.
+- Codezal bots run codezal 2.10.1, whose Linux build is a static binary and starts on any Linux, not only on systems
+  with glibc 2.39 or newer.
 
 ### Fixed
 
