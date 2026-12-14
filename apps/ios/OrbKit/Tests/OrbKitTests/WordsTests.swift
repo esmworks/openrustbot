@@ -38,4 +38,15 @@ struct WordsTests {
         #expect(wordBlocks(code) == [.words(code)])
         #expect(wordBlocks("") == [])
     }
+
+    @Test func quotedLinesAreDrawnApartWithoutTheirMarks() {
+        let text = "Bak:\n> You wrote: **Merhaba**\n>\n>> iç içe\n  > girintili\nSon"
+        #expect(wordBlocks(text) == [
+            .words("Bak:"),
+            .quote("You wrote: **Merhaba**\n\niç içe\ngirintili"),
+            .words("Son"),
+        ])
+        #expect(wordBlocks("```\n> komut\n```") == [.words("```\n> komut\n```")])
+        #expect(wordBlocks("a > b") == [.words("a > b")])
+    }
 }

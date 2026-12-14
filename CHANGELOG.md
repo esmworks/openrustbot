@@ -168,6 +168,8 @@ start.
 
 - The iPhone app draws a bot's Markdown tables as tables, a bold header over rows with lines between them, instead of
   lines of pipes and dashes. A table of more than three columns scrolls sideways.
+- The iPhone app draws a quote in a bot's words in a softer colour behind a bar, as the desktop app does, instead of
+  lines that start with `>`.
 
 - `openrustbot update` on a server installed in Docker stops with what to do instead of failing on an option the new
   script did not know, and every command there says so, rather than that nothing is installed.

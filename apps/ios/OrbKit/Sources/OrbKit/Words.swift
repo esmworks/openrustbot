@@ -43,11 +43,14 @@ public func shownWords(_ text: String) -> AttributedString {
     return shown
 }
 
-/// A part of a bot's words that the phone draws on its own: a run of words, or a table, which a line of text cannot
-/// draw and which reads as rows of pipes when it is left as written.
+/// A part of a bot's words that the phone draws on its own: a run of words; a table, which a line of text cannot
+/// draw and which reads as rows of pipes when it is left as written; or a quote, whose `>` marks read as stray
+/// characters when they are left as written.
 public enum WordBlock: Equatable, Sendable {
     case words(String)
     case table(WordTable)
+    /// The quoted lines without their `>` marks, as Markdown for `shownWords`.
+    case quote(String)
 }
 
 /// A Markdown table: the header's cells and each row's, as written, without the pipes around them.
@@ -56,9 +59,9 @@ public struct WordTable: Equatable, Sendable {
     public var rows: [[String]]
 }
 
-/// A bot's words in the parts the phone draws apart: runs of words, each for `shownWords`, and the tables between
-/// them. A table is a line of cells with the line of dashes under it that Markdown asks for, and the lines of cells
-/// after; lines inside a fenced code block are never one.
+/// A bot's words in the parts the phone draws apart: runs of words, each for `shownWords`, and the tables and quotes
+/// between them. A table is a line of cells with the line of dashes under it that Markdown asks for, and the lines of
+/// cells after; a quote is a run of lines that start with `>`. Lines inside a fenced code block are never either.
 public func wordBlocks(_ text: String) -> [WordBlock] {
     let lines = text.components(separatedBy: "\n")
     var blocks: [WordBlock] = []
@@ -74,6 +77,17 @@ public func wordBlocks(_ text: String) -> [WordBlock] {
         let line = lines[i]
         let start = line.drop { $0 == " " }
         if start.hasPrefix("```") || start.hasPrefix("~~~") { fenced.toggle() }
+        if !fenced, start.hasPrefix(">") {
+            var quoted: [String] = []
+            while i < lines.count, let inside = unquoted(lines[i]) {
+                quoted.append(inside)
+                i += 1
+            }
+            endWords()
+            let joined = quoted.joined(separator: "\n").trimmingCharacters(in: .newlines)
+            if !joined.isEmpty { blocks.append(.quote(joined)) }
+            continue
+        }
         if !fenced, line.contains("|"), i + 1 < lines.count, isRule(lines[i + 1]) {
             let header = cells(line)
             var rows: [[String]] = []
@@ -94,6 +108,18 @@ public func wordBlocks(_ text: String) -> [WordBlock] {
     }
     endWords()
     return blocks
+}
+
+/// A quoted line without its `>` marks and the space after each, all of them when quotes are nested, as the phone
+/// draws one level of quote; nil for a line that is not quoted.
+private func unquoted(_ line: String) -> String? {
+    var rest = Substring(line).drop { $0 == " " }
+    guard rest.hasPrefix(">") else { return nil }
+    while rest.hasPrefix(">") {
+        rest = rest.dropFirst()
+        if rest.hasPrefix(" ") { rest = rest.dropFirst() }
+    }
+    return String(rest)
 }
 
 /// The line under a table's header: cells of dashes, each with a colon at either end where the column is aligned.
