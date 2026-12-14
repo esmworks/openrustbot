@@ -118,14 +118,18 @@ fn always() -> Vec<Tool> {
     },
     Tool {
         name: "bots_list",
-        description: "List the other bots of the person you work for, whom you can write to with bot_ask and bot_send.",
+        description: "List the other bots of the person you work for, whom you can write to with bot_ask and bot_send: \
+                      each with what it does, its engine and model, and whom it reports to. bot_read gives a bot's \
+                      whole setup.",
         input_schema: json!({ "type": "object", "properties": {} }),
     },
+    crate::bot_read::tool(),
     Tool {
         name: "bot_ask",
         description: "Ask another bot and wait for its answer (up to 10 minutes). It does not see this chat: the message \
                       must carry everything it needs (context, names, the result you expect). For longer work use \
-                      bot_send, which does not wait.",
+                      bot_send, which does not wait. Do not ask a bot about its own settings, instructions, skills or \
+                      routines: a manager reads them with bot_read, routines_list and routine_read.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -501,6 +505,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "bot_ask" => bot_ask(app, caller, &args).await,
         "bot_send" => bot_send(app, caller, &args).await,
         "bot_chats_read" => bot_chats_read(app, caller, &args).await,
+        crate::bot_read::NAME => crate::bot_read::call(app, caller, &args).await,
         "routines_list" => crate::routine_tools::list(app, caller, &args).await,
         "routine_create" => crate::routine_tools::create(app, caller, &args).await,
         "routine_update" => crate::routine_tools::update(app, caller, &args).await,
@@ -682,17 +687,28 @@ pub const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
 const MESSAGE_MAX: usize = 20_000;
 
 async fn bots_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
-    let lines: Vec<String> = app
-        .hub
-        .bots(&caller.person)
-        .await?
-        .into_iter()
+    let bots = app.hub.bots(&caller.person).await?;
+    let name_of = |id: &str| bots.iter().find(|b| b.id == id).map_or_else(|| id.to_owned(), |b| b.name.clone());
+    let lines: Vec<String> = bots
+        .iter()
         .filter(|b| b.id != caller.bot && b.archived != Some(true))
         .map(|b| {
-            let manager = if b.manager == Some(true) { " · manager" } else { "" };
-            let manager = if b.paused == Some(true) { format!("{manager} · paused, takes no work") } else { manager.to_owned() };
-            let about: String = b.instructions.as_deref().unwrap_or("").lines().next().unwrap_or("").chars().take(120).collect();
-            if about.is_empty() { format!("- {} (id {}){manager}", b.name, b.id) } else { format!("- {} (id {}){manager}: {about}", b.name, b.id) }
+            let mut marks = String::new();
+            if b.manager == Some(true) {
+                marks.push_str(" · manager");
+            }
+            if b.paused == Some(true) {
+                marks.push_str(" · paused, takes no work");
+            }
+            let engine = b.engine.as_deref().filter(|e| !e.is_empty()).unwrap_or("claude");
+            let model = b.model.as_deref().filter(|m| !m.is_empty()).unwrap_or("default model");
+            marks.push_str(&format!(" · {engine}, {model}"));
+            if let Some(manager) = b.reports_to.as_deref().filter(|m| !m.is_empty()) {
+                marks.push_str(&format!(" · reports to {}", name_of(manager)));
+            }
+            let first_line = |text: Option<&str>| -> String { text.unwrap_or("").trim().lines().next().unwrap_or("").chars().take(120).collect() };
+            let about = Some(first_line(b.description.as_deref())).filter(|d| !d.is_empty()).unwrap_or_else(|| first_line(b.instructions.as_deref()));
+            if about.is_empty() { format!("- {} (id {}){marks}", b.name, b.id) } else { format!("- {} (id {}){marks}: {about}", b.name, b.id) }
         })
         .collect();
     Ok(if lines.is_empty() { "There are no other bots.".into() } else { lines.join("\n") })

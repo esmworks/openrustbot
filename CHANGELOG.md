@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- A manager bot reads another bot's whole setup in one step: what it runs on, whom it reports to, how it asks
+  before its steps, what it is given, its skills, its routines and its instructions in full. It no longer has to
+  ask each bot about itself. Any bot reads its own setup the same way. The server must be on this version.
+- A bot gives a routine a model of its own, lets its runs only look, or gives it a last day. In a turn the person's
+  own message did not start, a new model or lifting the hold to looking only waits for the person's yes.
 - Every page a bot made has an ask button at its corner: the person asks the bot about the page, or presses Point,
   picks a part of the page (a figure, a chart, a row) and asks for a change there. The bot gets the words in their
   chat with the page's file and the part picked, and when it shows the page again the open page reloads itself. The
@@ -21,6 +26,12 @@ start.
   another card waits. Chat apps get it as lines of text.
 - A donut chart, in the chat's chart card (`chart: "donut"`) and in the page kit (`ui.donut`): the shares of one
   whole, with the total in the middle and each slice's share and amount beside it.
+
+### Changed
+
+- The list of the other bots shows each bot's description, engine, model and manager.
+- Reading a routine shows its model, where its runs write, what else starts it and each of its steps.
+- A manager reads another manager's routines too. Changing them is still the person's.
 
 ## 0.49.0 — 2026-12-13
 

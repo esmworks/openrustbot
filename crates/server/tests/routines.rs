@@ -356,10 +356,12 @@ async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
     let (failed, one) = mcp_call(&s, &key, "routine_read", json!({ "bot": "Paşa", "id": uzun })).await;
     assert!(!failed && one.contains(long) && one.contains("It has not run yet."), "{one}");
 
-    // Another manager's routines are the person's.
+    // Another manager's routines are read, but changing them is the person's.
     let mira = new_bot(&s, "Mira").await;
     s.app.hub.update_bot(&mira.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
     let (failed, said) = mcp_call(&s, &key, "routines_list", json!({ "bot": "Mira" })).await;
+    assert!(!failed && said.contains("Mira has no routines"), "{said}");
+    let (failed, said) = mcp_call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": { "type": "manual" } })).await;
     assert!(failed && said.contains("manager too"), "{said}");
     s.shutdown().await;
 }

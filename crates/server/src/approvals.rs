@@ -610,6 +610,7 @@ const READING_OWN: &[&str] = &[
     "email_read",
     "bots_list",
     "bot_chats_read",
+    "bot_read",
     "models_list",
     "routines_list",
     "routine_read",

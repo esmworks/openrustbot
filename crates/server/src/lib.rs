@@ -31,6 +31,7 @@ pub mod routine_upcoming;
 pub mod today_read;
 pub mod bot_making;
 mod bot_managing;
+mod bot_read;
 mod memory_meaning;
 mod memory_review;
 pub mod memory_settings;
