@@ -29,6 +29,8 @@ pub const SANDBOX_ENV: &str = "OPENRUSTBOT_BROWSER_SANDBOX";
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// One DevTools call, and the wait for the browser to say where it listens.
 const CALL: Duration = Duration::from_secs(30);
+/// How long the watcher's pointer takes to reach where the bot is about to click.
+const POINTER_GLIDE: Duration = Duration::from_millis(250);
 /// How long the person leaves the shared page alone before the bot's next step in it goes on.
 const PERSON_PAUSE: Duration = Duration::from_secs(2);
 /// The longest the bot's step waits for that pause.
@@ -233,6 +235,8 @@ pub(crate) struct Session {
     pub(crate) tabs: Vec<String>,
     /// The bot's tab in the engine the desktop app lends this computer's own server (`engine_link`).
     pub(crate) engine: Option<crate::engine_link::Tab>,
+    /// The watcher's view of the bot's browser, told where the bot's mouse goes while a step runs.
+    pub(crate) watcher: Option<tokio::sync::watch::Sender<Seen>>,
     /// What every tab of the browser the server started is told to say of itself (`browser_identity`); none for the
     /// Chrome on the bot's computer, which already is Chrome with a window.
     identity: Option<Value>,
@@ -293,13 +297,14 @@ impl Session {
             tabs_before: None,
             media: (None, false),
             dragged: None,
-            seen: None,
+            watcher: None,
             chooser: None,
             hide: vec![],
             port,
             exit: None,
             tabs: vec![target.clone()],
             engine: None,
+            seen: None,
             target,
             identity: None,
             wall: crate::browser_check::Spent::default(),
@@ -686,6 +691,22 @@ impl Session {
         self.local.is_none() && self.engine.is_none()
     }
 
+    /// Shows the person watching where the bot's mouse goes, and whether it clicks there; says how long to wait before
+    /// clicking while someone watches, so the pointer is seen reaching the point.
+    pub(crate) fn point(&self, x: f64, y: f64, click: bool) -> Option<Duration> {
+        let seen = self.watcher.as_ref()?;
+        let at = [x as f32, y as f32];
+        seen.send_if_modified(|s| {
+            let moved = s.pointer != Some(at);
+            s.pointer = Some(at);
+            if click {
+                s.clicks += 1;
+            }
+            moved || click
+        });
+        (!click && seen.receiver_count() > 0).then_some(POINTER_GLIDE)
+    }
+
     pub(crate) fn place(&self) -> Place {
         match (&self.local, &self.engine) {
             (_, Some(_)) => Place::Engine,
@@ -925,6 +946,10 @@ pub(crate) struct Seen {
     pub at: Option<(u16, String)>,
     /// The bot's browser tool running now.
     pub doing: Option<String>,
+    /// Where the bot's mouse is on the page, in its CSS pixels.
+    pub pointer: Option<[f32; 2]>,
+    /// How many times the bot has clicked.
+    pub clicks: u64,
 }
 
 impl Browsers {
@@ -939,7 +964,7 @@ impl Browsers {
         self.slots.lock().await.entry(bot.to_owned()).or_default().clone()
     }
 
-    fn seen_of(&self, bot: &str) -> tokio::sync::watch::Sender<Seen> {
+    pub(crate) fn seen_of(&self, bot: &str) -> tokio::sync::watch::Sender<Seen> {
         let mut all = self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         all.entry(bot.to_owned()).or_insert_with(|| tokio::sync::watch::channel(Seen::default()).0).clone()
     }
@@ -1152,6 +1177,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         });
     }
     let Some(session) = slot.session.as_mut() else { bail!("The browser did not start.") };
+    session.watcher = Some(app.browsers.seen_of(bot));
     app.browsers.show(bot, session.shown());
     session.last_used = Instant::now();
     // A handle lasts the step it was taken in.

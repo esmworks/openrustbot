@@ -128,12 +128,16 @@ pub(crate) async fn at_point(s: &mut Session, at: (f64, f64), how: How) -> anyho
 
 async fn press(s: &mut Session, x: f64, y: f64, how: How) -> anyhow::Result<()> {
     let m = how.modifiers;
+    if let Some(glide) = s.point(x, y, false) {
+        tokio::time::sleep(glide).await;
+    }
     s.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": x, "y": y, "modifiers": m })).await?;
     // A double click is two clicks, the second counted as the second, as a person's is.
     for count in 1..=how.count {
         let at = |kind: &str| json!({ "type": kind, "x": x, "y": y, "button": how.button, "clickCount": count, "modifiers": m });
         s.call("Input.dispatchMouseEvent", at("mousePressed")).await?;
         s.call("Input.dispatchMouseEvent", at("mouseReleased")).await?;
+        s.point(x, y, true);
     }
     Ok(())
 }

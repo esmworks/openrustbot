@@ -104,6 +104,12 @@ pub struct BrowserView {
     pub shown: String,
     pub back: bool,
     pub forward: bool,
+    /// Where the bot's mouse is on the page, in the page's CSS pixels, once it has moved there.
+    #[serde(default)]
+    pub pointer: Option<[f32; 2]>,
+    /// How many times the bot has clicked: a new count is a click where the pointer is.
+    #[serde(default)]
+    pub clicks: u64,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

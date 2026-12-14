@@ -2596,6 +2596,7 @@ fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     {
         changed |= s.engine_poll();
     }
+    changed |= s.bot_pointer_tick(now, tx);
     // The strip at the top of the screen learns what waits from the same news, the window open or not.
     if changed {
         island::feed(s);

@@ -162,6 +162,8 @@ impl Watch {
                     }
                     let now = seen.borrow_and_update().clone();
                     self.view.doing = now.doing;
+                    self.view.pointer = now.pointer;
+                    self.view.clicks = now.clicks;
                     match now.at {
                         None => {
                             tell(socket, &BrowserSays::Closed).await?;

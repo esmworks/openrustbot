@@ -200,8 +200,14 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 let mouse = |kind: &str, x: f64, y: f64, buttons: u8| {
                     json!({ "type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": u8::from(kind != "mouseMoved") })
                 };
+                if let Some(glide) = s.point(x1, y1, false) {
+                    tokio::time::sleep(glide).await;
+                }
                 s.call("Input.dispatchMouseEvent", mouse("mouseMoved", x1, y1, 0)).await?;
                 s.call("Input.dispatchMouseEvent", mouse("mousePressed", x1, y1, 1)).await?;
+                if let Some(glide) = s.point(x2, y2, false) {
+                    tokio::time::sleep(glide).await;
+                }
                 const STEPS: u32 = 10;
                 for i in 1..=STEPS {
                     let f = f64::from(i) / f64::from(STEPS);

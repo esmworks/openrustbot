@@ -28,6 +28,54 @@ pub struct Watched {
     /// The chat's last message when the browser was opened, or the bot's reply the person closed: the bot's reply
     /// shown over the page is one that came after it.
     pub(crate) replied_after: Option<String>,
+    pointer: Pointer,
+}
+
+/// The bot's mouse as the page drawn by the engine shows it: gliding to where it moved, and a ring where it clicked.
+#[derive(Default, Clone, Copy)]
+struct Pointer {
+    from: [f32; 2],
+    to: Option<[f32; 2]>,
+    moved_at: f64,
+    clicks: u64,
+    clicked_at: Option<f64>,
+}
+
+/// How long the bot's pointer takes to glide to its new place, how long a click's ring lasts, and how long the pointer
+/// stays once the bot stops moving it.
+const GLIDE: f64 = 0.22;
+const RING: f64 = 0.5;
+const LINGER: f64 = 6.0;
+
+impl Pointer {
+    fn at(&self, now: f64) -> Option<[f32; 2]> {
+        let to = self.to?;
+        let t = ((now - self.moved_at) / GLIDE).clamp(0.0, 1.0) as f32;
+        let eased = 1.0 - (1.0 - t).powi(3);
+        Some([self.from[0] + (to[0] - self.from[0]) * eased, self.from[1] + (to[1] - self.from[1]) * eased])
+    }
+
+    fn heard(&mut self, now: f64, pointer: Option<[f32; 2]>, clicks: u64) {
+        if pointer.is_some() && pointer != self.to {
+            self.from = self.at(now).or(pointer).unwrap_or_default();
+            self.to = pointer;
+            self.moved_at = now;
+        }
+        if clicks > self.clicks && self.to.is_some() {
+            self.clicked_at = Some(now.max(self.moved_at + GLIDE));
+            self.moved_at = self.moved_at.max(now - GLIDE);
+        }
+        self.clicks = clicks;
+    }
+
+    /// Whether the pointer still moves or its ring still grows at `now`, and so needs the next frame.
+    fn moving(&self, now: f64) -> bool {
+        now - self.moved_at < GLIDE + 0.05 || self.clicked_at.is_some_and(|at| now - at < RING + 0.05)
+    }
+
+    fn shown(&self, now: f64, doing: bool) -> bool {
+        self.to.is_some() && (doing || now - self.moved_at.max(self.clicked_at.unwrap_or(0.0)) < LINGER)
+    }
 }
 
 impl Default for Watched {
@@ -40,6 +88,7 @@ impl Default for Watched {
             typing: false,
             edited: false,
             replied_after: None,
+            pointer: Pointer::default(),
         }
     }
 }
@@ -174,7 +223,66 @@ fn engine_page(s: &Host, bot: &str) -> Option<El> {
             s.desk.watched.typing = false;
         },
     );
-    Some(el().key("engine-frame").w_full().h_full().fill(rune::Color::WHITE).child(page))
+    Some(el().key("engine-frame").w_full().h_full().fill(rune::Color::WHITE).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)))
+}
+
+static ARROW: Icon = Icon {
+    name: "lb-bot-pointer",
+    view: 24.0,
+    body: r#"<path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z" fill="currentColor" stroke="white" stroke-width="1.5" stroke-linejoin="round"/>"#,
+};
+
+/// The bot's mouse over the page, where it last moved it, and a ring growing where it clicked; `zoom` turns the page's
+/// pixels into the window's points.
+fn bot_pointer(s: &Host, zoom: f32) -> Vec<El> {
+    let w = &s.desk.watched;
+    let doing = w.view.as_ref().is_some_and(|v| v.doing.is_some());
+    let pointer = &w.pointer;
+    if !pointer.shown(s.clock, doing) {
+        return vec![];
+    }
+    let Some([x, y]) = pointer.at(s.clock).map(|[x, y]| [x / zoom, y / zoom]) else { return vec![] };
+    let color = crate::shell::hex("#8b5cf6");
+    let mut shown = vec![];
+    if let Some(at) = pointer.clicked_at.filter(|at| s.clock >= *at && s.clock - at < RING) {
+        let t = ((s.clock - at) / RING) as f32;
+        let size = 10.0 + 34.0 * t;
+        shown.push(
+            el().key("bot-click")
+                .pin(Some(x - size / 2.0), Some(y - size / 2.0), None, None)
+                .w(size)
+                .h(size)
+                .radius(size / 2.0)
+                .border(3.0, color.alpha(1.0 - t))
+                .fill(color.alpha(0.18 * (1.0 - t))),
+        );
+    }
+    shown.push(el().key("bot-pointer").pin(Some(x - 4.0), Some(y - 4.0), None, None).child(icon(&ARROW, 22.0).color(color)));
+    shown
+}
+
+impl Host {
+    /// Asks for the next frame while the bot's pointer glides or its click's ring grows, and for one more when it is
+    /// due to go. Says whether the view changed.
+    pub(crate) fn bot_pointer_tick(&self, now: f64, tx: &mut Tx) -> bool {
+        if !self.desk.browser {
+            return false;
+        }
+        let pointer = &self.desk.watched.pointer;
+        if pointer.moving(now) {
+            tx.wake_at(now + 1.0 / 60.0);
+            return true;
+        }
+        if pointer.to.is_some() {
+            let gone = pointer.moved_at.max(pointer.clicked_at.unwrap_or(0.0)) + LINGER;
+            if now < gone {
+                tx.wake_at(gone + 0.01);
+            } else if now < gone + 0.2 {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -523,6 +631,7 @@ impl Host {
                     w.address = TextEdit::new(shown_url(&view));
                     w.edited = false;
                 }
+                w.pointer.heard(self.clock, view.pointer, view.clicks);
                 w.view = Some(view);
             }
             BrowserSays::Failed { error } => self.said = Some(error),
@@ -577,6 +686,21 @@ fn shown_url(view: &BrowserView) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bot_pointer_glides_to_a_point_and_rings_where_it_clicks() {
+        let mut pointer = Pointer::default();
+        pointer.heard(10.0, Some([100.0, 50.0]), 0);
+        pointer.heard(11.0, Some([300.0, 250.0]), 0);
+        assert_eq!(pointer.at(11.0), Some([100.0, 50.0]));
+        assert_eq!(pointer.at(11.0 + GLIDE), Some([300.0, 250.0]));
+        pointer.heard(11.05, Some([300.0, 250.0]), 1);
+        assert_eq!(pointer.clicked_at, Some(11.0 + GLIDE));
+        assert!(pointer.moving(11.0 + GLIDE + RING / 2.0));
+        assert!(pointer.shown(11.0 + LINGER, false));
+        assert!(!pointer.shown(11.0 + GLIDE + LINGER + 0.1, false));
+        assert!(pointer.shown(100.0, true));
+    }
 
     #[test]
     fn a_tab_is_named_by_its_title_else_its_address() {

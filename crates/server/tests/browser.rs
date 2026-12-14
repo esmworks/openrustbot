@@ -854,6 +854,13 @@ async fn the_person_who_holds_the_browser_goes_to_an_address_back_and_through_ta
         };
         tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"))
     }
+    // The watcher sees the bot's mouse reach the button it clicks, in the page's pixels, and the click there.
+    let (failed, page) = call(&s, &key, "browser_click", json!({ "target": "Hand button" })).await;
+    assert!(!failed && page.contains("Pressed by hand"), "{page}");
+    let clicked = until(&mut ws, "the bot's click is shown", |v| v.clicks > 0).await;
+    let [x, y] = clicked.pointer.expect("the bot's mouse is shown where it clicked");
+    assert!((100.0..=300.0).contains(&x) && (100.0..=160.0).contains(&y), "the pointer is on the button: {x}, {y}");
+
     let ask = |a: BrowserAsk| tungstenite::Message::Text(serde_json::to_string(&a).unwrap().into());
     ws.send(ask(BrowserAsk::Take)).await.unwrap();
     until(&mut ws, "the person holds the browser", |v| v.held).await;
