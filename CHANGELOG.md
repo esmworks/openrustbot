@@ -10,6 +10,12 @@ start.
 
 ### Added
 
+- A bot with full access reaches the whole computer in its owner's own chats, when the owner runs or administers the
+  server: it reads and changes a project wherever it is, such as one in the owner's Documents, instead of stopping at
+  the first file outside its folder. The server's own data stays closed to it, but for its own folders there, and so
+  do the folders kept as they are; commands no access lets run are still refused. "Only its own folders" in a bot's
+  advanced settings keeps it to its folders as before, and a guest's, a group's or another person's chat always does.
+
 - Emoji go both ways in a bot's chat. The person's emoji on a bot's reply reaches the bot a few seconds after it
   stays put: the bot answers briefly when there is something to say, such as asking what to change after a 👎, and
   otherwise stays quiet with nothing left in the chat. A bot can put an emoji on the message it answers, now and then,

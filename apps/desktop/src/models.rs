@@ -537,6 +537,7 @@ mod tests {
             account: None,
             backup_accounts: vec![],
             locked_dirs: vec![],
+            folder_only: false,
         }
     }
 

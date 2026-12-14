@@ -16,6 +16,9 @@
 //!
 //! **Tools without asking.** Threads run with the `workspace-write` sandbox on the bot's folder (network on) and
 //! approval policy `never`: what fits in the sandbox runs, what would need leaving it is refused by Codex itself.
+//! A chat that reaches the whole computer ([`crate::reach`]) runs with no sandbox, and the steps Codex asks about
+//! (commands it does not know to be harmless, changes to files) are refused when they name the server's own data or
+//! are never run. Commands Codex knows only read (`cat`, `ls`) run unasked, as they read anywhere in its sandbox too.
 //! The server's MCP tools are approved in their server's configuration. Whatever still asks (a command that wants
 //! out of the sandbox, a patch outside the folder, a permission grant, a question) is answered with a refusal,
 //! since nobody is there to answer; the turn then goes on without it and never waits on a request.
@@ -372,6 +375,12 @@ impl Codex {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
+        // A chat that reaches the whole computer is still kept from the server's own data (`crate::reach`).
+        if self.reaches_data(method, params) {
+            tracing::info!(method, "codex asked to reach the server's own data; refused");
+            self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
+            return;
+        }
         if self.ask_gate(method, &id, params) {
             return;
         }
@@ -420,10 +429,11 @@ impl Codex {
 
     /// With a gate, the requests that ask whether a step may run are its to decide, whenever it decides; the rest
     /// are answered below as without one. Whether this was one of them.
-    /// Whether this bot's commands have nothing around them but the container and nobody to ask: full access, no
-    /// sandbox of Codex's own. Its commands are asked about so the ones never run can be refused (see the module).
+    /// Whether this bot's commands have nothing around them but the container or the whole computer and nobody to
+    /// ask: full access, no sandbox of Codex's own or one that reaches everywhere. Its commands are asked about so the
+    /// ones never run, and those naming the server's own data, can be refused (see the module).
     fn floor_only(&self) -> bool {
-        !self.config.own_sandbox && !self.setup.read_only && self.setup.permissions.is_none()
+        (!self.config.own_sandbox || self.setup.whole_computer) && !self.setup.read_only && self.setup.permissions.is_none()
     }
 
     fn ask_gate(&mut self, method: &str, id: &Value, params: &Value) -> bool {
@@ -470,6 +480,21 @@ impl Codex {
         let id = id.clone();
         answer_later(gate, request, process.to_cli.clone(), move |d| json!({ "jsonrpc": "2.0", "id": id, "result": accept(&d) }));
         true
+    }
+
+    /// Whether a step of a chat that reaches the whole computer would reach the server's own data: a change to a
+    /// file there, or a command naming it.
+    fn reaches_data(&self, method: &str, params: &Value) -> bool {
+        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
+        match method {
+            "item/fileChange/requestApproval" => {
+                let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
+                let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
+                files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
+            }
+            "item/commandExecution/requestApproval" => data.closes_command(params["command"].as_str().unwrap_or_default()) || data.closes_input(&params["cwd"]),
+            _ => false,
+        }
     }
 
     fn changes_locked(&self, method: &str, params: &Value) -> bool {
@@ -851,7 +876,7 @@ impl Codex {
             // is, and what would need leaving the sandbox is refused.
             "approvalPolicy": if self.setup.permissions.is_some() { "untrusted" } else { "never" },
             // An agent that may only look cannot write even where the gate is not asked (a command Codex trusts).
-            "sandbox": if self.setup.read_only { "read-only" } else { "workspace-write" },
+            "sandbox": if self.setup.read_only { "read-only" } else if self.setup.whole_computer && self.config.own_sandbox { "danger-full-access" } else { "workspace-write" },
             // The folders beside the working one are written in like it.
             "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
         });
@@ -984,6 +1009,12 @@ impl Codex {
         if !self.config.own_sandbox {
             put(&mut params, "sandboxPolicy", json!({ "type": "externalSandbox", "networkAccess": "enabled" }));
             if self.setup.read_only || self.floor_only() {
+                put(&mut params, "approvalPolicy", json!("untrusted"));
+            }
+        } else if self.setup.whole_computer {
+            // The whole computer: no sandbox, and each command not known to be harmless is asked about as above.
+            put(&mut params, "sandboxPolicy", json!({ "type": "dangerFullAccess" }));
+            if self.floor_only() {
                 put(&mut params, "approvalPolicy", json!("untrusted"));
             }
         }

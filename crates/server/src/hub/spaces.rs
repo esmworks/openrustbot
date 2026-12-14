@@ -134,6 +134,11 @@ impl Hub {
         }
     }
 
+    /// Whether the person runs or administers the server, by their role as last read or noted.
+    pub fn manages_server(&self, person: &str) -> bool {
+        self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).managers.contains(person)
+    }
+
     /// Whether the group is a team space.
     pub fn is_space(&self, group: &str) -> bool {
         self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).spaces.contains_key(group)

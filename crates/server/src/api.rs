@@ -563,7 +563,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     // may edit it may pause it.
     let for_everyone = change.archived.is_some() || change.manager.is_some() || change.browser.is_some() || change.computer.is_some() || change.computer_image.is_some()
         || change.approval.is_some() || change.allow_rules.is_some() || change.ask_rules.is_some() || change.block_rules.is_some() || change.project_dir.is_some() || change.reports_to.is_some()
-        || change.locked_dirs.is_some() || change.reviewer.is_some() || change.account.is_some() || change.backup_accounts.is_some() || change.browser_profile.is_some();
+        || change.locked_dirs.is_some() || change.folder_only.is_some() || change.reviewer.is_some() || change.account.is_some() || change.backup_accounts.is_some() || change.browser_profile.is_some();
     if current.owner.as_deref() != Some(me.id.as_str()) && for_everyone {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::OwnerOnlyBot.into()));
     }
@@ -700,7 +700,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     // running turns stop and what is written waits; resumed, it starts.
     let paused = change.paused.filter(|p| Some(*p) != current.paused.or(Some(false)));
     let restarts = change.instructions.is_some() || change.model.is_some() || change.engine.is_some() || change.effort.is_some() || change.browser.is_some() || change.computer.is_some() || change.approval.is_some() || change.project_dir.is_some()
-        || change.locked_dirs.is_some() || change.account.is_some() || change.backup_accounts.is_some();
+        || change.locked_dirs.is_some() || change.folder_only.is_some() || change.account.is_some() || change.backup_accounts.is_some();
     // A browser that moves to another profile closes, so no page keeps the sign-ins of the one it left.
     let moved = change.browser_profile.is_some() && crate::browser_profiles::place(&me.id, &current.id, updated.browser_profile.as_deref()) != crate::browser_profiles::place(&me.id, &current.id, current.browser_profile.as_deref());
     if change.browser == Some(false) || moved {
@@ -724,6 +724,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         ("blockRules", change.block_rules.is_some()),
         ("projectDir", change.project_dir.is_some()),
         ("lockedDirs", change.locked_dirs.is_some()),
+        ("folderOnly", change.folder_only.is_some()),
         ("manager", change.manager.is_some()),
         ("reportsTo", change.reports_to.is_some()),
         ("reviewer", change.reviewer.is_some()),

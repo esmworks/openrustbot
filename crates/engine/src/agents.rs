@@ -11,8 +11,9 @@
 //!
 //! **Permissions.** Nobody is there to answer a card yet, so a request is answered at once: with the allow option
 //! when every path it names is inside the bot's working folder, with the reject option when one is outside it,
-//! or when the request is for something else than a step (a change of mode). Only the one-time options are
-//! chosen, so no standing rule is left behind in the agent.
+//! or when the request is for something else than a step (a change of mode). A chat that reaches the whole computer
+//! ([`crate::reach`]) is let through anywhere but the server's own data. Only the one-time options are chosen, so no
+//! standing rule is left behind in the agent.
 //!
 //! **Environment.** Only [`crate::PASSED_ENV`] from the server's environment reaches an agent, plus what its
 //! entry in the catalog adds (its auto-update turned off). The MCP key is given in the session's server
@@ -429,10 +430,11 @@ impl Agent {
             // Inside the folders, and not a command no access lets run (one that names no path, `sh -c "rm -rf /"`, is
             // not caught by the folders alone).
             let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
-            let allow = !never && allowed(&self.setup.workdir, &self.setup.extra_dirs, params) && !changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params);
+            let reach = if self.setup.whole_computer { reaches(&self.setup, params) } else { allowed(&self.setup.workdir, &self.setup.extra_dirs, params) };
+            let allow = !never && reach && !changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params);
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
             tracing::info!(agent = self.spec.id, title = %title, allow, "asked for permission");
-            // Outside the folder stays refused. What is inside is the gate's to decide when the chat has one.
+            // What it may not reach stays refused. What it may is the gate's to decide when the chat has one.
             if allow && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
                 acp::ask_gate(gate, link.sender(), id, params);
                 return;
@@ -873,6 +875,12 @@ pub fn allowed(workdir: &Path, extra: &[PathBuf], params: &Value) -> bool {
     paths.iter().all(|p| inside(workdir, workdir, p) || extra.iter().any(|dir| inside(workdir, dir, p)))
 }
 
+/// Whether a permission request of a chat that reaches the whole computer may be let through: anything but a change
+/// of the agent's mode and a path in the server's data outside the chat's own folders (see [`crate::reach`]).
+pub fn reaches(setup: &ChatSetup, params: &Value) -> bool {
+    params.pointer("/toolCall/kind").and_then(Value::as_str) != Some("switch_mode") && crate::reach::ServerData::of(setup).is_none_or(|data| !data.closes_request(params))
+}
+
 /// Whether a request would change something in a folder the person keeps as it is: any step but one that only
 /// looks, naming a path in such a folder (a command naming it by its place in the working folder too).
 pub fn changes_locked(workdir: &Path, locked: &[PathBuf], params: &Value) -> bool {
@@ -889,7 +897,7 @@ pub fn changes_locked(workdir: &Path, locked: &[PathBuf], params: &Value) -> boo
 /// The paths a permission request names: the tool call's locations, the path-like fields of its input, and any
 /// string anywhere in the request that is written as an absolute, home or parent path (an agent may put the paths it
 /// asks about in a pattern or a list).
-fn request_paths(params: &Value) -> Vec<String> {
+pub(crate) fn request_paths(params: &Value) -> Vec<String> {
     let call = &params["toolCall"];
     let mut out = vec![];
     for l in call["locations"].as_array().into_iter().flatten() {
@@ -918,7 +926,7 @@ fn request_paths(params: &Value) -> Vec<String> {
 
 /// Whether `path` (relative to the working folder when it is not absolute) is `folder` or inside it, with
 /// `..` and links resolved as far as the path exists.
-fn inside(workdir: &Path, folder: &Path, path: &str) -> bool {
+pub(crate) fn inside(workdir: &Path, folder: &Path, path: &str) -> bool {
     let base = resolve(folder);
     let home = || crate::platform::home().unwrap_or_default();
     let p = match path.strip_prefix('~') {
@@ -1128,6 +1136,22 @@ mod tests {
         // An outside-the-folder question with nothing to show where it is stays refused; with a path inside, not.
         assert!(!allowed(&work, &[], &json!({ "toolCall": { "kind": "other", "title": "external_directory" } })));
         assert!(allowed(&work, &[], &json!({ "toolCall": { "kind": "other", "title": "external_directory", "rawInput": { "path": "notes" } } })));
+    }
+
+    #[test]
+    fn a_chat_that_reaches_the_whole_computer_is_kept_only_from_the_server_s_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let setup = ChatSetup { workdir: data.join("workspaces/b"), server_dir: data.clone(), whole_computer: true, ..Default::default() };
+        let read = |path: String| json!({ "toolCall": { "kind": "read", "rawInput": { "filePath": path } } });
+        let documents = dir.path().join("Documents/site/src/page.tsx").display().to_string();
+        assert!(reaches(&setup, &read(documents.clone())), "a project elsewhere is reached");
+        assert!(!allowed(&setup.workdir, &[], &read(documents)), "in its folders it is not");
+        assert!(reaches(&setup, &json!({ "toolCall": { "kind": "other", "title": "external_directory" } })));
+        assert!(reaches(&setup, &read(data.join("workspaces/b/notes.md").display().to_string())), "its own folder in the data is open");
+        assert!(!reaches(&setup, &read(data.join("openrustbot.sqlite").display().to_string())), "the server's database is not");
+        assert!(!reaches(&setup, &read("../other/notes.md".into())), "nor another bot's folder");
+        assert!(!reaches(&setup, &json!({ "toolCall": { "kind": "switch_mode" } })), "nor a change of the agent's mode");
     }
 
     #[test]

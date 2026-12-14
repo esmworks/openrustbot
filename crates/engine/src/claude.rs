@@ -8,7 +8,9 @@
 //!
 //! Full access is access to the chat's folders, not to the computer: the file tools stay in the working folders, and
 //! the commands run in the operating system's sandbox, which hides the home, the server's data and the CLI's own
-//! folder from them, opens the chat's folders again, and lets them write only there.
+//! folder from them, opens the chat's folders again, and lets them write only there. A chat that reaches the whole
+//! computer ([`crate::reach`]) has the file tools go anywhere but the server's data, which the driver refuses, and
+//! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
 mod unasked;
 
@@ -48,6 +50,8 @@ struct Walls {
     hidden: Vec<PathBuf>,
     /// Files and folders inside those they may read all the same, besides the chat's own folders.
     readable: Vec<PathBuf>,
+    /// They write anywhere but the hidden folders, rather than only in the chat's own (the whole computer).
+    anywhere: bool,
 }
 
 /// What the sandbox hides from the agent's commands besides the home and the CLI's own folder.
@@ -101,11 +105,12 @@ pub struct ClaudeModel {
 impl Claude {
     pub fn new(config: ClaudeConfig, setup: ChatSetup) -> Self {
         let gated = setup.permissions.is_some();
+        let server_data = crate::reach::ServerData::of(&setup);
         Claude {
             config,
             setup,
             process: None,
-            parser: Parser { gated, ..Parser::default() },
+            parser: Parser { gated, server_data, ..Parser::default() },
             queue: VecDeque::new(),
             running: false,
             turn_text: String::new(),
@@ -390,11 +395,16 @@ impl Claude {
     /// the person's keys and sign-ins, the CLI's own folder, wherever it is, and the server's own.
     fn walls(&self) -> Option<Walls> {
         let sandbox = self.config.sandbox.as_ref()?;
+        // The whole computer: only the server's own data is kept from them; the home and the CLI's folder are the
+        // owner's, as the bot is.
+        if self.setup.whole_computer {
+            return Some(Walls { hidden: sandbox.hidden.clone(), readable: vec![], anywhere: true });
+        }
         let home = std::env::var_os("HOME").map(PathBuf::from);
         // Git stops at a settings file it may not read; these hold the person's name for commits and their aliases.
         let git = home.iter().flat_map(|h| [h.join(".gitconfig"), h.join(".config").join("git")]).collect();
         let hidden = home.into_iter().chain(self.config.config_dir.clone()).chain(sandbox.hidden.iter().cloned()).collect();
-        Some(Walls { hidden, readable: git })
+        Some(Walls { hidden, readable: git, anywhere: false })
     }
 
     fn spawn(&self) -> anyhow::Result<Process> {
@@ -582,6 +592,9 @@ pub enum Output {
 pub struct Parser {
     /// Permission requests are asked of a gate rather than allowed.
     pub gated: bool,
+    /// What a chat that reaches the whole computer is kept from: a request naming it is refused before the gate or
+    /// full access sees it.
+    pub server_data: Option<crate::reach::ServerData>,
     pub stop_requested: bool,
     /// The CLI said which session it runs (its `system` `init` line), so the session exists.
     pub session_reported: bool,
@@ -688,7 +701,7 @@ impl Parser {
                 }
                 out
             }
-            "control_request" => match refused(&v).or_else(|| crate::claude_question::own_question(&v)) {
+            "control_request" => match refused(&v).or_else(|| self.closed(&v)).or_else(|| crate::claude_question::own_question(&v)) {
                 Some(refusal) => vec![refusal],
                 None if self.gated => ask(&v).into_iter().collect(),
                 None => allow(&v).into_iter().collect(),
@@ -1010,6 +1023,23 @@ fn refused(v: &Value) -> Option<Output> {
     Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(crate::safety::REFUSED.to_owned()))))
 }
 
+impl Parser {
+    /// A tool request that names the server's own data, refused in a chat that reaches the whole computer.
+    fn closed(&self, v: &Value) -> Option<Output> {
+        let data = self.server_data.as_ref()?;
+        let r = v.get("request")?;
+        if r.get("subtype").and_then(Value::as_str) != Some("can_use_tool") || !r.get("input").is_some_and(|i| data.closes_input(i)) {
+            return None;
+        }
+        tracing::info!(tool = %r["tool_name"], "refused a step into the server's own data");
+        let null = Value::Null;
+        Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(SERVER_DATA_CLOSED.to_owned()))))
+    }
+}
+
+/// Why a step into the server's own data is refused, for the agent.
+const SERVER_DATA_CLOSED: &str = "The server's own data folder is closed to you, but for your own folders in it.";
+
 /// Full access: every tool request of the CLI is allowed as asked.
 fn allow(v: &Value) -> Option<Output> {
     if v.pointer("/request/subtype").and_then(Value::as_str) != Some("can_use_tool") {
@@ -1080,9 +1110,12 @@ fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
     settings.insert("disableClaudeAiConnectors".to_owned(), json!(true));
     settings.insert("disableAllHooks".to_owned(), json!(true));
     let ask: &[&str] = if setup.permissions.is_some() { ASKED_TOOLS } else { &["Bash"] };
+    // The whole computer: the file tools go outside the working folders, asking the driver, which refuses the
+    // server's own data.
+    let kept = !setup.whole_computer;
     settings.insert(
         "permissions".to_owned(),
-        json!({ "ask": ask, "deny": crate::locked::claude_rules(&setup.locked_dirs), "blockReadsOutsideWorkingDirectories": true, "blockWritesOutsideWorkingDirectories": true }),
+        json!({ "ask": ask, "deny": crate::locked::claude_rules(&setup.locked_dirs), "blockReadsOutsideWorkingDirectories": kept, "blockWritesOutsideWorkingDirectories": kept }),
     );
     if let Some(walls) = walls {
         // As the server sees them: the CLI runs in the working folder, where a relative path would mean another place.
@@ -1092,7 +1125,15 @@ fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
             .collect();
         let readable: Vec<String> = own.iter().cloned().chain(walls.readable.iter().map(|d| d.display().to_string())).collect();
         let hidden: Vec<String> = walls.hidden.iter().map(|d| d.display().to_string()).collect();
-        let locked: Vec<String> = setup.locked_dirs.iter().map(|d| d.display().to_string()).collect();
+        let mut locked: Vec<String> = setup.locked_dirs.iter().map(|d| d.display().to_string()).collect();
+        let mut writable = own.clone();
+        if walls.anywhere {
+            // A closed folder outweighs an open one inside it, so the hidden folders are closed to writes around
+            // the chat's own.
+            writable.push("/".to_owned());
+            let open: Vec<PathBuf> = std::iter::once(&setup.workdir).chain(&setup.extra_dirs).cloned().collect();
+            locked.extend(walls.hidden.iter().flat_map(|h| crate::reach::closed_around(h, &open)).map(|d| d.display().to_string()));
+        }
         settings.insert(
             "sandbox".to_owned(),
             json!({
@@ -1100,7 +1141,7 @@ fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
                 "failIfUnavailable": true,
                 "autoAllowBashIfSandboxed": false,
                 "allowUnsandboxedCommands": false,
-                "filesystem": { "denyRead": hidden, "allowRead": readable, "allowWrite": own, "denyWrite": locked },
+                "filesystem": { "denyRead": hidden, "allowRead": readable, "allowWrite": writable, "denyWrite": locked },
             }),
         );
     }
@@ -1406,7 +1447,7 @@ mod tests {
     #[test]
     fn commands_run_in_the_sandbox_with_only_the_chats_folders_opened_again() {
         let setup = ChatSetup { workdir: "/data/workspaces/b".into(), extra_dirs: vec!["/data/shared/p".into()], ..Default::default() };
-        let walls = Walls { hidden: vec!["/home/me".into(), "/data".into()], readable: vec!["/home/me/.gitconfig".into()] };
+        let walls = Walls { hidden: vec!["/home/me".into(), "/data".into()], readable: vec!["/home/me/.gitconfig".into()], anywhere: false };
         let s = &settings_for(&setup, Some(&walls))["sandbox"];
         assert_eq!(s["enabled"], json!(true));
         assert_eq!(s["failIfUnavailable"], json!(true), "a chat does not run unsandboxed because the sandbox could not start");
@@ -1496,11 +1537,42 @@ mod tests {
     #[test]
     fn a_folder_kept_as_it_is_is_closed_to_writes_by_tools_and_commands() {
         let setup = ChatSetup { workdir: "/p".into(), locked_dirs: vec!["/p/vendor".into()], ..Default::default() };
-        let walls = Walls { hidden: vec![], readable: vec![] };
+        let walls = Walls { hidden: vec![], readable: vec![], anywhere: false };
         let s = settings_for(&setup, Some(&walls));
         assert_eq!(s["permissions"]["deny"], json!(["Edit(//p/vendor/**)"]));
         assert_eq!(s["sandbox"]["filesystem"]["denyWrite"], json!(["/p/vendor"]));
         assert_eq!(settings_for(&setup, None)["permissions"]["deny"], json!(["Edit(//p/vendor/**)"]), "without the sandbox too");
+    }
+
+    #[test]
+    fn a_chat_that_reaches_the_whole_computer_is_kept_only_from_the_server_s_data() {
+        let setup = ChatSetup { workdir: "/data/workspaces/b".into(), server_dir: "/data".into(), whole_computer: true, locked_dirs: vec!["/p/vendor".into()], ..Default::default() };
+        let walls = Walls { hidden: vec!["/data".into()], readable: vec![], anywhere: true };
+        let s = settings_for(&setup, Some(&walls));
+        assert_eq!(s["permissions"]["blockReadsOutsideWorkingDirectories"], json!(false));
+        assert_eq!(s["permissions"]["blockWritesOutsideWorkingDirectories"], json!(false));
+        assert_eq!(s["sandbox"]["filesystem"]["denyRead"], json!(["/data"]));
+        assert_eq!(s["sandbox"]["filesystem"]["allowRead"], json!(["/data/workspaces/b"]));
+        assert_eq!(s["sandbox"]["filesystem"]["allowWrite"], json!(["/data/workspaces/b", "/"]));
+        assert_eq!(s["sandbox"]["filesystem"]["denyWrite"], json!(["/p/vendor"]), "nothing is there to close around its folder");
+        let request = |tool: &str, input: Value| {
+            json!({ "type": "control_request", "request_id": "r1", "request": { "subtype": "can_use_tool", "tool_name": tool, "input": input } }).to_string()
+        };
+        let server_data = crate::reach::ServerData::of(&setup);
+        for gated in [false, true] {
+            let mut p = Parser { gated, server_data: server_data.clone(), ..Parser::default() };
+            match p.feed(&request("Read", json!({ "file_path": "/data/openrustbot.sqlite" }))).as_slice() {
+                [Output::Reply(r)] => assert_eq!(r["response"]["response"]["behavior"], "deny"),
+                other => panic!("gated {gated}: {other:?}"),
+            }
+        }
+        let mut p = Parser { server_data, ..Parser::default() };
+        for input in [json!({ "file_path": "/Users/me/Documents/site/page.tsx" }), json!({ "file_path": "/data/workspaces/b/notes.md" })] {
+            match p.feed(&request("Edit", input.clone())).as_slice() {
+                [Output::Reply(r)] => assert_eq!(r["response"]["response"]["behavior"], "allow", "{input}"),
+                other => panic!("{other:?}"),
+            }
+        }
     }
 
     #[test]

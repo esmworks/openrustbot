@@ -1244,6 +1244,10 @@
           },
           "description": "Folders it reads but changes nothing in, though they lie in a folder it writes in (full paths). Given only to\nthe owner."
         },
+        "folderOnly": {
+          "type": "boolean",
+          "description": "Whether its agent stays in its folders in its owner's own chats too. Without it a bot with full access reaches\nthe whole computer there, as its owner's own tool; in other people's chats it always stays in its folders."
+        },
         "voice": {
           "type": [
             "string",
@@ -4828,6 +4832,13 @@
             "type": "string"
           },
           "description": "Folders it reads but changes nothing in, as full paths; the whole list, empty for none. The owner's alone."
+        },
+        "folderOnly": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether its agent stays in its folders in its owner's own chats too. The owner's alone."
         },
         "voice": {
           "type": [

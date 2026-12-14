@@ -90,6 +90,17 @@ pub struct Place {
     pub note: Option<String>,
 }
 
+/// Whether `chat`'s agent reaches the whole computer rather than its folders (`engine::reach`): a bot with full
+/// access, in its owner's own chat, whose owner runs or administers the server and did not keep it to its folders.
+/// A group's, a guest's or someone else's chat, one that may only look and a routine run that words from outside
+/// started stay in their folders: the bot is not only its owner's tool there. A bot that asks first reaches it too;
+/// its owner lets each step through.
+pub fn whole_computer(app: &crate::App, chat: &ChatRow, held: bool) -> bool {
+    let owners = chat.bot.owner.as_deref().is_none_or(|o| o == chat.owner);
+    let manages = chat.owner == app.owner.id || app.hub.manages_server(&chat.owner);
+    owners && manages && !held && !chat.group && chat.guest.is_none() && !chat.bot.folder_only
+}
+
 /// Where `chat`'s agent works. A group chat is not given one of these: it works in a folder of its own.
 pub fn place(data_dir: &Path, chat: &ChatRow) -> Place {
     let own = bot_dir(data_dir, &chat.bot.id);

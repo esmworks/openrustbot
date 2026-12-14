@@ -164,6 +164,10 @@ async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
     if !bot.locked_dirs.is_empty() {
         lines.push(format!("Reads but changes nothing in: {}.", bot.locked_dirs.join(", ")));
     }
+    lines.push(
+        if bot.folder_only { "Reach: its own folders only, in every chat." } else { "Reach: the whole computer in its owner's own chats, but the server's own data; its own folders elsewhere." }
+            .to_owned(),
+    );
     // Where the bot is reached is its owner's alone, as its page shows it only to them.
     if bot.owner.as_deref().is_some_and(|o| o != caller.person) {
         lines.push(format!("Connections it can use: {}.", connections_of(app, caller, bot).await));

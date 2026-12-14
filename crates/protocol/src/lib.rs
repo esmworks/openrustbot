@@ -511,6 +511,10 @@ pub struct Bot {
     /// the owner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locked_dirs: Vec<String>,
+    /// Whether its agent stays in its folders in its owner's own chats too. Without it a bot with full access reaches
+    /// the whole computer there, as its owner's own tool; in other people's chats it always stays in its folders.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder_only: bool,
     /// The voice its replies are read aloud in, as the reading device names it (macOS `say -v`); none, or one the
     /// device does not have, reads in the device's voice for the app's language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -756,6 +760,9 @@ pub struct UpdateBot {
     /// Folders it reads but changes nothing in, as full paths; the whole list, empty for none. The owner's alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked_dirs: Option<Vec<String>>,
+    /// Whether its agent stays in its folders in its owner's own chats too. The owner's alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_only: Option<bool>,
     /// The voice its replies are read aloud in; empty for the device's own. Anyone who may edit the bot.
     #[serde(default)]
     pub voice: Option<String>,

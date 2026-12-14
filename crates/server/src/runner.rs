@@ -1151,6 +1151,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         None => private_dir,
     };
     let project = place.workdir != crate::project_dir::bot_dir(data, &chat.bot.id) && !apart;
+    let whole_computer = crate::project_dir::whole_computer(app, chat, look.is_some() || outside);
     // A fallback run is another model in a session of its own, and a run on a named model is not the bot's own.
     let advisor_model = match (&agent, plan.model.is_none() && plan.private_sub.is_none()) {
         (Agent::Claude(_), true) if chat.guest.is_none() => crate::advisor::for_claude(app, model.as_deref()).await,
@@ -1165,6 +1166,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         workdir: place.workdir,
         extra_dirs: place.extra,
         locked_dirs: if chat.guest.is_some() { vec![] } else { chat.bot.locked_dirs.iter().map(std::path::PathBuf::from).collect() },
+        whole_computer,
         project,
         private_dir,
         server_dir: data.to_path_buf(),
@@ -1177,6 +1179,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
                 Some(note) => format!("{text}\n\n{note}"),
                 None => text,
             };
+            let text = if whole_computer { format!("{text}\n\n{}", engine::reach::WHOLE_COMPUTER_NOTE) } else { text };
             match crate::project_dir::locked_note(&chat.bot.locked_dirs) {
                 Some(note) => format!("{text}\n\n{note}"),
                 None => text,

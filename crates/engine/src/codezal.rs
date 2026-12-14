@@ -7,7 +7,8 @@
 //! there keeps the person's own global instructions out of the bots' prompts, and its `config.json` holds the
 //! history to [`CONTEXT_LIMIT`]. Codezal runs its tools without
 //! asking; what it still asks about (a removal outside the bot's folder, its key file) is refused, since nobody
-//! is there to answer.
+//! is there to answer, unless the chat reaches the whole computer ([`crate::reach`]): then it is let through but for
+//! the server's own data, a folder kept as it is and a command no access lets run.
 //!
 //! **Walls.** Codezal runs its tools in its own process, as the server's user, so the whole process is put behind
 //! [`crate::walls`] when the server names folders to hide (its data): the bot's own folders, the chat's codezal home
@@ -334,8 +335,15 @@ impl Codezal {
                 return;
             }
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
-            tracing::info!(title = %title, "codezal asked for permission; refused");
-            acp::permission_answer(id, acp::pick_option(params, "reject"))
+            // A chat that reaches the whole computer is let through, but for the server's own data, a folder kept as
+            // it is and a command no access lets run.
+            let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
+            let allow = self.setup.whole_computer
+                && !never
+                && crate::agents::reaches(&self.setup, params)
+                && !crate::agents::changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params);
+            tracing::info!(title = %title, allow, "codezal asked for permission");
+            acp::permission_answer(id, acp::pick_option(params, if allow { "allow" } else { "reject" }))
         } else {
             acp::method_not_found(id, method)
         };

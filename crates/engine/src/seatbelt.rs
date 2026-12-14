@@ -4,7 +4,8 @@
 //! refuses steps that name a path outside them, but a command can write anywhere without naming it; the profile
 //! stops that at the system. The person's own folders (Documents, Desktop…), the shell's start files, `~/.ssh`,
 //! launch agents, the folders the person keeps as they are and the server's private folder stay closed to writes.
-//! An agent with full access runs as it is, and so does one that puts its own commands in a Seatbelt profile
+//! An agent with full access runs as it is, and so does one whose chat reaches the whole computer (`crate::reach`), whose
+//! steps a person lets through wherever they go, and one that puts its own commands in a Seatbelt profile
 //! (macOS does not let a sandboxed program apply another, so it would fail to run any command).
 
 use crate::ChatSetup;
@@ -84,7 +85,7 @@ pub fn profile(open: &[PathBuf], work: &[PathBuf], closed: &[PathBuf], locked: &
 /// by a gate, as they are otherwise.
 pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup) -> (PathBuf, Vec<String>) {
     let plain = (bin.to_owned(), args.iter().map(|a| (*a).to_owned()).collect());
-    if !cfg!(target_os = "macos") || setup.permissions.is_none() || SANDBOXES_ITSELF.contains(&agent) || !Path::new(SANDBOX_EXEC).exists() {
+    if !cfg!(target_os = "macos") || setup.permissions.is_none() || setup.whole_computer || SANDBOXES_ITSELF.contains(&agent) || !Path::new(SANDBOX_EXEC).exists() {
         return plain;
     }
     let mut open = vec![PathBuf::from("/private/tmp"), PathBuf::from("/private/var/folders")];
@@ -146,6 +147,8 @@ mod tests {
         assert!(p.contains("(subpath \"/Users/a.b/.ssh\")") && p.contains("(subpath \"/Users/a.b/Library/LaunchAgents\")"), "{p}");
         let full = ChatSetup { permissions: None, ..Default::default() };
         assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &full).0, PathBuf::from("/bin/agent"), "full access runs as it is");
+        let whole = ChatSetup { permissions: Some(crate::Gate(std::sync::Arc::new(Never))), whole_computer: true, ..Default::default() };
+        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &whole).0, PathBuf::from("/bin/agent"), "the whole computer runs as it is");
         let gated = ChatSetup { permissions: Some(crate::Gate(std::sync::Arc::new(Never))), ..Default::default() };
         assert_eq!(wrap("gemini", Path::new("/bin/agent"), &[], &gated).0, PathBuf::from("/bin/agent"), "it sandboxes itself");
         assert_eq!(wrap("opencode", Path::new("/bin/agent"), &[], &gated).0, PathBuf::from(SANDBOX_EXEC));

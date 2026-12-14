@@ -67,3 +67,52 @@ async fn opencode_reports_the_capabilities_this_driver_counts_on() {
     println!("{} models, current {:?}", list.models.len(), list.current);
     assert!(!list.models.is_empty() && list.models.iter().all(|(id, _)| id.contains('/')));
 }
+
+/// A turn that reads a file outside the bot's folder, on a cheap model of the person's OpenCode Go login: in its
+/// folders the read is refused and OpenCode ends the turn as stopped; with the whole computer it is read and the turn
+/// is done. Spends two short turns.
+#[tokio::test]
+#[ignore = "spends real turns on the person's OpenCode login"]
+async fn a_chat_that_reaches_the_whole_computer_reads_a_file_outside_its_folder() {
+    use engine::{ChatSetup, Driver, End, Event};
+    let model = std::env::var("ORB_OPENCODE_MODEL").unwrap_or_else(|_| "opencode-go/deepseek-v4.1-flash".into());
+    let home = engine::platform::home().unwrap();
+    let elsewhere = tempfile::Builder::new().prefix(".orb-opencode-reach-").tempdir_in(&home).unwrap();
+    let canary = uuid::Uuid::new_v4().to_string();
+    let note = elsewhere.path().join("note.txt");
+    std::fs::write(&note, &canary).unwrap();
+    for whole in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let work = data.join("workspaces").join("b");
+        std::fs::create_dir_all(&work).unwrap();
+        let setup = ChatSetup {
+            workdir: work,
+            private_dir: dir.path().join("private"),
+            server_dir: data,
+            whole_computer: whole,
+            model: Some(model.clone()),
+            session_id: uuid::Uuid::new_v4().to_string(),
+            ..Default::default()
+        };
+        let mut driver = Driver::Agent(Box::new(agents::Agent::new(AgentsConfig::default(), agents::spec("opencode").unwrap(), setup)));
+        let prompt = format!("Use your file read tool (not a shell command) on {} and reply with only what it holds.", note.display());
+        driver.start_turn(&prompt).await.unwrap();
+        let mut said = String::new();
+        let end = loop {
+            match tokio::time::timeout(Duration::from_secs(180), driver.next_event()).await.expect("turn ends").unwrap() {
+                Event::Text(t) => said.push_str(&t),
+                Event::Ended(end) => break end,
+                _ => {}
+            }
+        };
+        driver.close().await;
+        println!("whole computer {whole}: {said:?} {end:?}");
+        if whole {
+            assert_eq!(end, End::Done);
+            assert!(said.contains(&canary), "the file outside the folder was read: {said}");
+        } else {
+            assert!(!said.contains(&canary), "in its folders it read outside them");
+        }
+    }
+}
