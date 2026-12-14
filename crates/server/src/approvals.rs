@@ -625,6 +625,7 @@ const READING_OWN: &[&str] = &[
     "show_status",
     "show_card",
     "quick_replies",
+    "react",
     "apps_list",
     "app_data",
     "page_guide",

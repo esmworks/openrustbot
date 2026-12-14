@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} reacted with {{emoji}}",
   "actions_cancel_reply": "Stop replying",
   "actions_close": "Close",
   "actions_copy": "Copy",

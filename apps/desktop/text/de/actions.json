@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} hat mit {{emoji}} reagiert",
   "actions_cancel_reply": "Antworten abbrechen",
   "actions_close": "Schließen",
   "actions_copy": "Kopieren",

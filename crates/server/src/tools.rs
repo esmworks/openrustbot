@@ -34,6 +34,9 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
         tools.push(crate::pdf_read::tool());
     }
     tools.push(crate::files_search::tool());
+    if crate::reactions::offered(app, caller).await {
+        tools.push(crate::reactions::tool());
+    }
     tools.extend(crate::bot_mail::offered(app, caller).await);
     tools.push(crate::slides::tool());
     if crate::image_create::offered(app, caller).await {
@@ -567,6 +570,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
             Ok(json!({ "card": card.id }).to_string())
         }
         crate::web_fetch::NAME => crate::web_fetch::call(app, caller, &args).await,
+        crate::reactions::NAME => crate::reactions::call(app, caller, &args).await,
         crate::self_setup::NAME => crate::self_setup::call(app, caller, &args).await,
         crate::advisor::NAME => crate::advisor::call(app, caller, &args).await,
         crate::memory_flags::NAME => crate::memory_flags::call(app, caller, &args).await,

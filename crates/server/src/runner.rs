@@ -46,6 +46,8 @@ pub enum Command {
     Trial { prompt: String, trial: String },
     /// A thread's task, its text already saved in the thread's chat; the thread learns how the turn ended.
     Thread { prompt: String, thread: String },
+    /// The person's emoji on a bot's message, told to the bot (`reactions`); an answer of only the quiet word goes.
+    Reaction { prompt: String },
     /// A person's message in a group chat, already saved: the bots it names answer it (see `group_chats`).
     GroupSaid(Box<protocol::ChatMessage>),
     Stop,
@@ -76,6 +78,8 @@ enum Origin {
     Trial(String),
     /// The id of the thread.
     Thread(String),
+    /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
+    Reaction,
 }
 
 /// The effort of a bot that names none: medium, which is enough for most turns and costs less than the high that
@@ -604,6 +608,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
                 Some(Command::Thread { prompt, thread }) => queue.push_back((prompt, Origin::Thread(thread))),
+                Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
                 Some(Command::Continue) => {
@@ -791,9 +796,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         }
                     };
                 }
-                // A routine's answer of only its quiet word is held back while it streams, as the run takes it out.
+                // A routine's answer of only its quiet word is held back while it streams, as the run takes it out; so
+                // is a bot's to the person's emoji.
                 let event = match event {
-                    Some(event) if matches!(answering, Origin::Routine(_)) => match quiet_hold.pass(event) {
+                    Some(event) if matches!(answering, Origin::Routine(_) | Origin::Reaction) => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
@@ -1367,8 +1373,10 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             if message.as_ref().is_some_and(|m| m.status != protocol::MessageStatus::Failed) {
                 crate::memory_review::turn_ended(app, chat).await;
             }
+            crate::reactions::answer_ended(app, message.as_ref()).await;
         }
         Origin::Wake => {}
+        Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
             if let Some(message) = message {

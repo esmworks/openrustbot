@@ -314,6 +314,38 @@ pub fn reply_badges(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
     vec![chip]
 }
 
+/// The emoji the bot put on the person's prompt `id`, in view under it. Only the bot takes it off, so it is no button.
+pub fn bot_reaction(s: &Host, p: &Pal, id: &str) -> Option<El> {
+    let chat = s.chat.as_deref()?;
+    let message = s.store.messages(chat).iter().find(|m| m.id == id && matches!(m.author, Author::Person { .. }))?;
+    let emoji = message.reaction.clone()?;
+    let bot = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).map(|b| b.name.trim().to_owned()).unwrap_or_default();
+    let label = t!("actions_bot_reaction", bot = bot, emoji = emoji);
+    Some(
+        row()
+            .key(format!("bot-reaction-{id}"))
+            .label(label.clone())
+            .help(label)
+            .help_above()
+            .h(20.0)
+            .px(6.0)
+            .center_y()
+            .radius(10.0)
+            .fill(p.layer2)
+            .child(text(emoji).font(TextStyle::new(13.0, 400.0))),
+    )
+}
+
+/// Moves whenever [`bot_reaction`] of prompt `id` shows another emoji.
+pub fn bot_reaction_version(s: &Host, id: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let Some(chat) = s.chat.as_deref() else { return 0 };
+    let Some(emoji) = s.store.messages(chat).iter().find(|m| m.id == id).and_then(|m| m.reaction.as_deref()) else { return 0 };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    emoji.hash(&mut h);
+    h.finish()
+}
+
 /// The buttons under the person's own prompt `id`, whose words are `body`.
 pub fn own_buttons(s: &Host, p: &Pal, _session: &str, id: &str, body: &str) -> Vec<El> {
     let mut out = Vec::new();

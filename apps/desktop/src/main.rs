@@ -1844,6 +1844,12 @@ impl TimelineHost for Host {
     fn user_actions(&self, p: &Pal, session: &str, id: &str, body: &str) -> Vec<El> {
         actions::own_buttons(self, p, session, id, body)
     }
+    fn user_status(&self, p: &Pal, id: &str) -> Option<El> {
+        actions::bot_reaction(self, p, id)
+    }
+    fn user_status_version(&self, id: &str) -> u64 {
+        actions::bot_reaction_version(self, id)
+    }
     fn reply_badges(&self, p: &Pal, session: &str, message: &str) -> Vec<El> {
         actions::reply_badges(self, p, session, message)
     }
