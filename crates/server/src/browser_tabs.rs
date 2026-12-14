@@ -149,7 +149,7 @@ pub(crate) async fn open_ids(s: &mut Session) -> anyhow::Result<Vec<String>> {
 /// shows each bot only its own.
 async fn own_pages(s: &mut Session) -> anyhow::Result<Vec<Tab>> {
     let own = s.call("Target.getTargetInfo", json!({})).await.ok();
-    let context = own.as_ref().and_then(|r| r["targetInfo"]["browserContextId"].as_str()).map(str::to_owned);
+    let context = own.as_ref().and_then(|r| r.pointer("/targetInfo/browserContextId").and_then(Value::as_str)).map(str::to_owned);
     let r = s.call("Target.getTargets", json!({})).await?;
     Ok(pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref()))
 }
