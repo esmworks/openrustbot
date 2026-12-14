@@ -13,7 +13,7 @@ pub fn set_root(profile_root: PathBuf) {
 }
 
 pub fn folder(bot: &str) -> Option<PathBuf> {
-    let safe = !bot.is_empty() && bot.len() <= 64 && bot.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let safe = !bot.is_empty() && bot.len() <= 128 && bot.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     let folder = ROOT.get()?.join(format!("bot-{bot}"));
     safe.then_some(folder)
 }
