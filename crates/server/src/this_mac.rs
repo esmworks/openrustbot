@@ -238,7 +238,8 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "mac_type",
-            description: "Type text on the person's Mac, where the keyboard focus is. Returns the screen afterwards.",
+            description: "Type text on the person's Mac, where the keyboard focus is. A line break presses Return, which sends \
+                          the message in a chat app such as Messages, Slack or WhatsApp. Returns the screen afterwards.",
             input_schema: json!({ "type": "object", "properties": { "text": { "type": "string", "maxLength": TYPE_MAX } }, "required": ["text"] }),
         },
         Tool {

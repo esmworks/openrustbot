@@ -105,18 +105,18 @@ mod imp {
     const RIGHT: (u32, u32, u32, u32) = (3, 4, 7, 1);
     const MIDDLE: (u32, u32, u32, u32) = (25, 26, 27, 2);
 
-    /// Whether the bot may still use the screen, asked before each event.
+    /// Whether the bot may still use the screen, asked before each whole press, never between a press and its
+    /// release, so stopping leaves no button or key held.
     type Go<'a> = &'a dyn Fn() -> bool;
 
-    /// Posts the event made, with the keys held, and lets it go; none once the bot may no longer use the screen.
-    fn post(go: Go, event: Event, flags: u64) -> Result<(), String> {
+    fn going(go: Go) -> Result<(), String> {
+        if go() { Ok(()) } else { Err(STOPPED.into()) }
+    }
+
+    /// Posts the event made, with the keys held, and lets it go.
+    fn post(event: Event, flags: u64) -> Result<(), String> {
         if event.is_null() {
             return Err("The system did not make the event.".into());
-        }
-        if !go() {
-            // SAFETY: `event` is a new CGEvent owned here, released unposted.
-            unsafe { CFRelease(event) };
-            return Err(STOPPED.into());
         }
         // SAFETY: `event` is a new CGEvent owned here, released once posted.
         unsafe {
@@ -130,20 +130,21 @@ mod imp {
         Ok(())
     }
 
-    fn mouse(go: Go, kind: u32, at: CGPoint, button: u32, clicks: i64, flags: u64) -> Result<(), String> {
+    fn mouse(kind: u32, at: CGPoint, button: u32, clicks: i64, flags: u64) -> Result<(), String> {
         // SAFETY: a null source makes an event of the system's; the arguments are plain values.
         let event = unsafe { CGEventCreateMouseEvent(std::ptr::null(), kind, at, button) };
         if clicks > 0 && !event.is_null() {
             // SAFETY: `event` is the event just made.
             unsafe { CGEventSetIntegerValueField(event, CLICK_STATE, clicks) };
         }
-        post(go, event, flags)
+        post(event, flags)
     }
 
     fn key(go: Go, code: u16, flags: u64) -> Result<(), String> {
+        going(go)?;
         for down in [true, false] {
             // SAFETY: a null source makes an event of the system's.
-            post(go, unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, down) }, flags)?;
+            post(unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, down) }, flags)?;
         }
         Ok(())
     }
@@ -174,6 +175,7 @@ mod imp {
         if run.is_empty() {
             return Ok(());
         }
+        going(go)?;
         let chunk: Vec<u16> = run.encode_utf16().collect();
         for down in [true, false] {
             // SAFETY: a null source makes an event of the system's.
@@ -182,7 +184,7 @@ mod imp {
                 // SAFETY: `event` is the event just made; `chunk` outlives the call.
                 unsafe { CGEventKeyboardSetUnicodeString(event, chunk.len(), chunk.as_ptr()) };
             }
-            post(go, event, 0)?;
+            post(event, 0)?;
         }
         Ok(())
     }
@@ -246,10 +248,12 @@ mod imp {
                     MacButton::Middle => MIDDLE,
                 };
                 let held = flags(modifiers);
-                mouse(go, MOUSE_MOVED, at, 0, 0, 0)?;
+                going(go)?;
+                mouse(MOUSE_MOVED, at, 0, 0, 0)?;
                 for click in 1..=i64::from((*count).clamp(1, 3)) {
-                    mouse(go, down, at, number, click, held)?;
-                    mouse(go, up, at, number, click, held)?;
+                    going(go)?;
+                    mouse(down, at, number, click, held)?;
+                    mouse(up, at, number, click, held)?;
                 }
                 Ok(())
             }
@@ -259,21 +263,28 @@ mod imp {
                 key(go, code, flags(modifiers))
             }
             MacStep::Scroll { x, y, down, right } => {
-                mouse(go, MOUSE_MOVED, point(*x, *y), 0, 0, 0)?;
+                going(go)?;
+                mouse(MOUSE_MOVED, point(*x, *y), 0, 0, 0)?;
                 // SAFETY: a null source makes an event of the system's; up and left are positive to the system.
-                post(go, unsafe { CGEventCreateScrollWheelEvent2(std::ptr::null(), SCROLL_BY_LINE, 2, -*down, -*right, 0) }, 0)
+                post(unsafe { CGEventCreateScrollWheelEvent2(std::ptr::null(), SCROLL_BY_LINE, 2, -*down, -*right, 0) }, 0)
             }
             MacStep::Drag { from_x, from_y, to_x, to_y } => {
                 let (from, to) = (point(*from_x, *from_y), point(*to_x, *to_y));
                 let (down, up, dragged, number) = LEFT;
-                mouse(go, MOUSE_MOVED, from, 0, 0, 0)?;
-                mouse(go, down, from, number, 1, 0)?;
+                going(go)?;
+                mouse(MOUSE_MOVED, from, 0, 0, 0)?;
+                mouse(down, from, number, 1, 0)?;
+                let mut at = from;
                 for i in 1..=12 {
+                    if !go() {
+                        mouse(up, at, number, 1, 0)?;
+                        return Err(STOPPED.into());
+                    }
                     let f = f64::from(i) / 12.0;
-                    let at = CGPoint { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
-                    mouse(go, dragged, at, number, 0, 0)?;
+                    at = CGPoint { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
+                    mouse(dragged, at, number, 0, 0)?;
                 }
-                mouse(go, up, to, number, 1, 0)
+                mouse(up, to, number, 1, 0)
             }
         }
     }

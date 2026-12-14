@@ -138,6 +138,9 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     s.app.this_mac.page_spoke(&chat);
     let paged = refused(&s, &key, "mac_screenshot", json!({})).await;
     assert!(paged.contains("a page's"), "a page's words woke the chat: {paged}");
+    s.send(&chat, "n2", "and this").await;
+    let joined = refused(&s, &key, "mac_screenshot", json!({})).await;
+    assert!(joined.contains("a page's"), "words joining a page's turn leave it the page's: {joined}");
     s.app.this_mac.person_spoke(&chat);
     let calls = std::fs::read_to_string(&docker_called).unwrap_or_default();
     assert!(!calls.lines().any(|l| l.starts_with("run") || l.starts_with("start") || l.starts_with("create")), "the bot's own computer was not started for steps on this screen: {calls}");

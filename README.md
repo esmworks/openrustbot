@@ -152,8 +152,9 @@ A bot can also use the screen of the Mac the desktop app runs on, beside its own
 screen" on its page, offered for the person's own bots while the window is on this Mac's server, gives it the tools
 `mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`. The choice is kept on this Mac only.
 The app takes each step itself, so the screen is used only while the app runs, and it needs the Screen Recording and
-Accessibility permissions. The screen is used only in a turn the person's own message in the app started: a routine's,
-a task's, another bot's or a published page's turn, and work between turns, are refused. A bot set to ask before its
+Accessibility permissions. The screen is used only in a turn the person's own message started, in the app or from
+their own paired Telegram, Slack or Discord account: a routine's, a task's, another bot's or a published page's turn,
+and work between turns, are refused, and a guest on a chat app gets none of the server's tools. A bot set to ask before its
 steps asks before each one except looking. While a bot uses the screen, the strip at the top of the screen says so and
 the menu bar can stop it, also part way through a step. A chat of someone the bot is shared with never gets these
 tools. A bot chooses for each step where to work: its browser, its own computer or this screen; its own computer
