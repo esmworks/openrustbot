@@ -273,7 +273,7 @@ fn page(s: &Host, p: &Pal, c: &Catalog, x: &Starter) -> Vec<El> {
 }
 
 impl Host {
-    fn add_starter(&mut self, id: &str) {
+    pub(crate) fn add_starter(&mut self, id: &str) {
         if self.discover.busy.is_some() {
             return;
         }
@@ -289,10 +289,13 @@ impl Host {
     }
 
     pub(crate) fn starter_added(&mut self, made: protocol::Created) {
-        self.discover.busy = None;
+        let starter = self.discover.busy.take();
         let (name, chat) = (made.bot.name.clone(), made.chat.id.clone());
         self.store.apply(protocol::ServerMsg::Bot { rev: 0, bot: made.bot });
         self.store.apply(protocol::ServerMsg::Chat { rev: 0, chat: made.chat });
+        if self.setup_added(starter) {
+            return;
+        }
         self.select(&chat);
         self.say(t!("discover_starter_added", name = name), None);
     }

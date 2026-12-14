@@ -43,7 +43,7 @@ impl Host {
     /// catch-up has landed; both are asked for, whichever comes last lifts the screen. A server still to be moved to,
     /// or being moved to, keeps the window waiting.
     pub(crate) fn arrived(&mut self) {
-        if !self.switching && self.then_open.is_none() && self.me.is_some() && self.caught_up {
+        if !self.switching && self.then_open.is_none() && self.me.is_some() && self.caught_up && !crate::setup::deciding(self) {
             self.arriving = false;
         }
     }

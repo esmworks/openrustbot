@@ -43,6 +43,16 @@ pub fn section(s: &Host, p: &Pal) -> Vec<El> {
     vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(t!("subs_hint").into()), rows)]
 }
 
+/// The subscriptions card for a server's setup, whose rows lead to no page behind it.
+pub(crate) fn setup_section(s: &Host, p: &Pal) -> Vec<El> {
+    let Some(list) = &s.settings.subs.list else { return vec![] };
+    let rows: Vec<El> = list.iter().map(|x| subscription(s, p, x, true)).collect();
+    if rows.is_empty() {
+        return vec![];
+    }
+    vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(t!("subs_hint").into()), rows)]
+}
+
 /// The Claude subscription's row on its own page, where it is the server's sign-in among the accounts; none while the
 /// list is read or when the server has no Claude.
 pub fn claude_row(s: &Host, p: &Pal) -> Option<El> {
@@ -233,7 +243,7 @@ impl Host {
     }
 
     fn on_subscriptions(&self) -> bool {
-        self.screen == Screen::Settings && self.settings.tab == Tab::Providers
+        (self.screen == Screen::Settings && self.settings.tab == Tab::Providers) || crate::setup::on_ai(self)
     }
 
     fn poll_subscriptions(&mut self) {

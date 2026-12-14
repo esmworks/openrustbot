@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- A server the person runs gets a setup over the whole window the first time it is opened without an AI: the AI
+  its bots work with (a subscription's sign-in or a provider's key, on that server), the model of the person's main
+  bot, and ready-made bots to start with. On a computer the app has not run on it always comes up, showing a login
+  the server found already as connected. It replaces the first steps in an empty chat.
+- A new server's first bot wears the app's green figure rather than a drawn face. Bots made before keep theirs.
 - A bot can use this Mac's screen: a switch on its page lets it look at the screen and use the mouse and keyboard in
   the apps open here, as well as its own computer. Only the person's own bots get it, only on the desktop app's own
   server, and only in a turn the person's own message started, never a routine's, another bot's or a page's. A bot

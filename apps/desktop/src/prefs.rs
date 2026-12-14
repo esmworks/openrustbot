@@ -118,8 +118,6 @@ pub struct Prefs {
     pub island: bool,
     /// The app's version the person last opened, for what is new since (`whats_new`).
     pub seen_version: Option<[u64; 3]>,
-    /// The first steps show in an empty chat (`first_steps`): on a computer the app has not run on, until closed.
-    pub guide: bool,
     pub speech: Speech,
     /// After a bot's reply, the person's likely next message is asked for and shown faded (`next_message`).
     pub suggest_next: bool,
@@ -135,7 +133,7 @@ pub const SIDEBAR_MAX: f32 = 480.0;
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, guide: true, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, screen_bots: Vec::new() }
+        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, screen_bots: Vec::new() }
     }
 }
 
@@ -151,8 +149,7 @@ impl Prefs {
 
     /// The choices as `name=value` lines; an unknown or broken line keeps its default.
     pub fn parse(saved: &str) -> Self {
-        // Choices saved before the first steps were there belong to someone past them.
-        let mut prefs = Self { guide: false, ..Self::default() };
+        let mut prefs = Self::default();
         for line in saved.lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             match (name.trim(), value.trim()) {
@@ -173,7 +170,6 @@ impl Prefs {
                 ("notify", "needs") => prefs.notify = Notify::NeedsYou,
                 ("notify", "off") => prefs.notify = Notify::Off,
                 ("seen-version", v) => prefs.seen_version = crate::updates::version(v),
-                ("guide", "yes") => prefs.guide = true,
                 ("screen-bot", id) if !id.is_empty() && !prefs.screen_bots.iter().any(|b| b == id) => prefs.screen_bots.push(id.to_owned()),
                 ("next", "yes") => prefs.suggest_next = true,
                 ("accent", a) => prefs.accent = crate::accent::Accent::from_key(a).unwrap_or_default(),
@@ -222,9 +218,6 @@ impl Prefs {
         out.push_str(&format!("wallpaper-dim={}\nwallpaper-blur={}\n", self.wallpaper_dim, if self.wallpaper_blur { "yes" } else { "no" }));
         if !self.island {
             out.push_str("island=no\n");
-        }
-        if self.guide {
-            out.push_str("guide=yes\n");
         }
         for bot in &self.screen_bots {
             out.push_str(&format!("screen-bot={bot}\n"));
@@ -277,7 +270,7 @@ mod tests {
 
     #[test]
     fn saved_choices_come_back_as_they_were_written() {
-        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), guide: false, speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()] };
+        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()] };
         assert_eq!(Prefs::parse(&prefs.render()), prefs);
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
     }
@@ -285,13 +278,6 @@ mod tests {
     #[test]
     fn a_broken_or_unknown_line_keeps_the_default() {
         let prefs = Prefs::parse("width=huge\nzoom=7\nsend\ndensity=compact\nsidebar=900\nlanguage=xx\nwallpaper-dim=50\n");
-        assert_eq!(prefs, Prefs { density: Density::Compact, guide: false, ..Prefs::default() });
-    }
-
-    #[test]
-    fn the_first_steps_show_only_where_nothing_was_saved_yet() {
-        assert!(Prefs::default().guide, "a computer with no choices saved is new");
-        assert!(!Prefs::parse("width=normal\n").guide, "choices saved before the guide was there");
-        assert!(Prefs::parse(&Prefs::default().render()).guide, "saved before it was closed");
+        assert_eq!(prefs, Prefs { density: Density::Compact, ..Prefs::default() });
     }
 }
