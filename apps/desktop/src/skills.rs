@@ -171,6 +171,18 @@ impl Host {
         });
     }
 
+    /// A new routine that does what a skill of the bot teaches, at a time the person then picks: what the bot learned
+    /// to do once is done again without being asked.
+    fn routine_from_skill(&mut self, bot: &str, skill: &str) {
+        self.skills_open = false;
+        self.open_routine(None, bot);
+        let name: String = skill.split('-').collect::<Vec<_>>().join(" ");
+        let mut chars = name.chars();
+        let name: String = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
+        self.routine_page.name = rune::TextEdit::new(&name);
+        self.routine_page.prompt = rune::TextEdit::new(&t!("skills_routine_prompt", skill = skill));
+    }
+
     pub(crate) fn delete_skill(&self, bot: String, name: String) {
         let api = self.api.clone();
         self.act(async move {
@@ -362,6 +374,20 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
                                 ),
                         )
                         .children(copy)
+                        .child({
+                            let (bot_id, name) = (bot.id.clone(), skill.name.clone());
+                            el().key(format!("skill-routine-{}", skill.name))
+                                .role("button")
+                                .label(t!("skills_routine"))
+                                .help(t!("skills_routine").to_owned())
+                                .w(32.0)
+                                .h(32.0)
+                                .radius(16.0)
+                                .center()
+                                .hover(shell::soft(p))
+                                .child(icon(&shell::CLOCK, 16.0).color(p.muted))
+                                .on_press(move |s: &mut Host| s.routine_from_skill(&bot_id, &name))
+                        })
                         .child(
                             el().key("skill-delete")
                                 .role("button")

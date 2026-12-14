@@ -227,5 +227,7 @@
   "settings_routines_needing_look.one": "{{count}} needs a look",
   "settings_routines_needing_look.other": "{{count}} need a look",
   "shell_routine_failing": "A routine of this bot failed",
+  "skills_routine": "Make a routine of it",
+  "skills_routine_prompt": "Do the task your {{skill}} skill teaches, as it says, and tell me what you did.",
   "today_routine_idea_rhythm": "{{said}}, usually {{schedule}}"
 }

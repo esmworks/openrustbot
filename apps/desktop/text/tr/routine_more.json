@@ -227,5 +227,7 @@
   "settings_routines_needing_look.one": "{{count}} tanesine bakılmalı",
   "settings_routines_needing_look.other": "{{count}} tanesine bakılmalı",
   "shell_routine_failing": "Bu botun bir rutini başarısız oldu",
+  "skills_routine": "Rutin yap",
+  "skills_routine_prompt": "{{skill}} becerinin öğrettiği işi, anlattığı gibi yap ve ne yaptığını bana söyle.",
   "today_routine_idea_rhythm": "{{said}}, genellikle {{schedule}}"
 }
