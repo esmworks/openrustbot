@@ -2796,6 +2796,9 @@ pub struct RoutineVersion {
     pub steps: Vec<RoutineStep>,
     #[serde(default)]
     pub model: Option<String>,
+    /// The checks made with no AI before a run; none for a version kept before versions held them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Vec<RoutineCheck>>,
     /// How the runs made while it was the routine's went; none for one older than this count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stats: Option<VersionStats>,

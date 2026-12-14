@@ -82,6 +82,9 @@ pub fn view(s: &Host, p: &Pal, key: &str, before: &RoutineVersion, after: &Routi
         out = out.child(text(format!("{mark} {said}")).key(format!("diff-line-{i}")).font(small).color(color).wrap());
     }
     let mut other = steps(s, &before.steps, &after.steps);
+    if before.checks.is_some() && after.checks.is_some() && before.checks != after.checks {
+        other.push(t!("routine_diff_checks").into());
+    }
     if before.model != after.model {
         let name = |m: &Option<String>| m.clone().unwrap_or_else(|| t!("routine_diff_model_bot").into());
         other.push(t!("routine_diff_model", from = name(&before.model), to = name(&after.model)));

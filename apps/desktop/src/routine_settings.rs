@@ -247,12 +247,20 @@ impl Host {
         }
     }
 
-    /// Writes a saved version's prompt, steps and model into the page; a save keeps them.
-    fn restore_version(&mut self, v: RoutineVersion) {
+    /// Writes a saved version's prompt, steps, model and checks into the page, or its prompt alone; a save keeps
+    /// them.
+    fn restore_version(&mut self, v: RoutineVersion, whole: bool) {
         let f = &mut self.routine_page;
         f.prompt = TextEdit::new(&v.prompt);
-        f.steps = v.steps;
-        f.set.model = TextEdit::new(v.model.as_deref().unwrap_or(""));
+        if whole {
+            f.steps = v.steps;
+            f.set.model = TextEdit::new(v.model.as_deref().unwrap_or(""));
+            // A version kept before versions held checks leaves the present ones.
+            if let Some(checks) = &v.checks {
+                let (otherwise, gate) = (f.set.checks.otherwise.text.clone(), f.set.checks.gate);
+                f.set.checks = crate::routine_checks::Draft::of(checks, Some(&otherwise), gate);
+            }
+        }
         f.sheet = None;
         self.said = Some(t!("routine_settings_restored").into());
     }
@@ -627,6 +635,24 @@ fn send_to(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
     out
 }
 
+/// Whether the server's address reaches only this computer or its home network, so an app on the internet cannot
+/// call it.
+fn local_only(base: &str) -> bool {
+    let rest = base.split("://").nth(1).unwrap_or(base);
+    // An IPv6 address is written in brackets, with colons of its own.
+    let host = match rest.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => rest.split(['/', ':']).next().unwrap_or(""),
+    };
+    if host == "localhost" || host.ends_with(".local") || host.ends_with(".localhost") {
+        return true;
+    }
+    match host.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Err(_) => host.parse::<std::net::Ipv6Addr>().is_ok_and(|ip| ip.is_loopback()),
+    }
+}
+
 /// The address that starts a run from outside, and the command that starts one from a terminal; a saved routine's.
 pub fn outside(s: &Host, p: &Pal) -> Option<El> {
     let r = s.routine_page.saved.as_ref()?;
@@ -659,6 +685,7 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
                         .child(text(url.clone()).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().min_w(0.0).selectable(true)),
                 )
                 .child(text(t!("routine_settings_hook_body")).font(type_::LABEL).color(p.muted).wrap())
+                .children(local_only(&base).then(|| text(t!("routine_hook_local_only")).key("set-hook-local").font(type_::LABEL).color(p.warning).wrap()))
                 .child(crate::routine_hook_apps::picker(s, p))
                 .child(
                     crate::botpage::labelled(p, "set-hook-secret", t!("routine_settings_hook_secret"), Some(t!("routine_settings_hook_secret_hint"))).child(crate::botpage::input(
@@ -791,8 +818,9 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
         line = if n == 0 {
             line.child(text(t!("routine_settings_version_now")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
         } else {
-            let v = v.clone();
-            line.child(small_button(p, &format!("version-{}-restore", v.id), t!("routine_settings_version_restore"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(v.clone())))
+            let (v, only) = (v.clone(), v.clone());
+            line.child(small_button(p, &format!("version-{}-prompt", v.id), t!("routine_version_prompt_only"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(only.clone(), false)))
+                .child(small_button(p, &format!("version-{}-restore", v.id), t!("routine_settings_version_restore"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(v.clone(), true)))
         };
         out = out.child(line);
         if let Some(before) = before.filter(|_| s.routine_page.version_diff.as_deref() == Some(v.id.as_str())) {
@@ -804,7 +832,17 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::{Draft, date_ok};
+    use super::{Draft, date_ok, local_only};
+
+    #[test]
+    fn an_address_only_this_computer_or_its_network_reaches_is_told_apart() {
+        for local in ["http://127.0.0.1:47391", "http://localhost:3000", "http://192.168.1.20", "http://mac.local:80", "http://[::1]:80"] {
+            assert!(local_only(local), "{local}");
+        }
+        for public in ["https://bot.example.com", "https://167.235.165.52:2266", "http://bot.example.com:8080/x"] {
+            assert!(!local_only(public), "{public}");
+        }
+    }
     use protocol::{Missed, RoutineInput, RoutineSettings, RunPlace};
 
     #[test]

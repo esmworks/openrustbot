@@ -730,21 +730,25 @@ fn inputs_for(routine: &Routine, given: &[RoutineInput]) -> Vec<RoutineInput> {
 /// Keeps what a routine does now as a version, when its prompt, steps or model differ from the last one kept.
 pub(crate) async fn keep_version(tx: &mut sqlx::SqliteConnection, routine: &Routine) -> anyhow::Result<()> {
     let steps = serde_json::to_string(&routine.steps)?;
-    let last: Option<(String, String, Option<String>)> =
-        sqlx::query_as("SELECT prompt, steps, model FROM routine_versions WHERE routine = ? ORDER BY at DESC, rowid DESC LIMIT 1")
+    let checks = serde_json::to_string(&routine.settings.checks)?;
+    let last: Option<(String, String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT prompt, steps, model, checks FROM routine_versions WHERE routine = ? ORDER BY at DESC, rowid DESC LIMIT 1")
             .bind(&routine.id)
             .fetch_optional(&mut *tx)
             .await?;
-    if last.is_some_and(|(p, s, m)| p == routine.prompt && s == steps && m == routine.settings.model) {
+    // A version from before versions held checks counts as holding the routine's present ones, so an upgrade alone
+    // keeps no new version.
+    if last.is_some_and(|(p, s, m, c)| p == routine.prompt && s == steps && m == routine.settings.model && c.is_none_or(|c| c == checks)) {
         return Ok(());
     }
-    sqlx::query("INSERT INTO routine_versions (id, routine, at, prompt, steps, model) VALUES (?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO routine_versions (id, routine, at, prompt, steps, model, checks) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(new_id())
         .bind(&routine.id)
         .bind(now_ms())
         .bind(&routine.prompt)
         .bind(&steps)
         .bind(&routine.settings.model)
+        .bind(&checks)
         .execute(&mut *tx)
         .await?;
     sqlx::query(
@@ -774,14 +778,22 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
 
 /// A routine's kept versions, newest first.
 pub async fn versions(app: &App, routine: &str) -> anyhow::Result<Vec<RoutineVersion>> {
-    let rows: Vec<(String, i64, String, String, Option<String>)> =
-        sqlx::query_as("SELECT id, at, prompt, steps, model FROM routine_versions WHERE routine = ? ORDER BY at DESC, rowid DESC")
+    let rows: Vec<(String, i64, String, String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT id, at, prompt, steps, model, checks FROM routine_versions WHERE routine = ? ORDER BY at DESC, rowid DESC")
             .bind(routine)
             .fetch_all(&app.hub.read)
             .await?;
     let versions = rows
         .into_iter()
-        .map(|(id, at, prompt, steps, model)| RoutineVersion { id, at, prompt, steps: serde_json::from_str(&steps).unwrap_or_default(), model, stats: None })
+        .map(|(id, at, prompt, steps, model, checks)| RoutineVersion {
+            id,
+            at,
+            prompt,
+            steps: serde_json::from_str(&steps).unwrap_or_default(),
+            model,
+            checks: checks.and_then(|c| serde_json::from_str(&c).ok()),
+            stats: None,
+        })
         .collect();
     crate::routine_health::with_stats(app, routine, versions).await
 }
