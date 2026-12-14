@@ -59,6 +59,7 @@ mod selection_bar;
 mod whats_new;
 mod app_menu;
 mod tray_menu;
+mod browser_view;
 mod computer;
 mod wallpaper;
 mod island;

@@ -71,6 +71,8 @@ struct Link {
     pointer: Arc<Mutex<Option<rune::Cursor>>>,
     /// The screen is the bot's own browser on the server, not its computer's (see [`Desk::browser`]).
     browser: bool,
+    /// What the person asks of the bot's browser they watch (`browser_view`); none for a computer's screen.
+    asks: Option<tokio::sync::mpsc::UnboundedSender<protocol::computer::BrowserAsk>>,
 }
 
 impl Drop for Link {
@@ -87,10 +89,11 @@ pub struct Desk {
     viewer: String,
     /// The bot whose screen fills the window.
     pub full: Option<String>,
-    /// What fills the window is the bot's own browser on the server, for a bot whose computer shows no desktop
-    /// (where the server runs no computers): while it is open its mouse and keyboard are this window's, and the
-    /// bot's browser steps wait until it is closed.
+    /// What fills the window is the bot's own browser on the server, watched while the bot works in it and taken
+    /// when the person asks (`browser_view`).
     pub browser: bool,
+    /// The bot's browser as this window watches it.
+    pub(crate) watched: crate::browser_view::Watched,
     /// Opened from the view while it is drawn, so a card shown starts its screen without waiting for a change.
     link: RefCell<Option<Link>>,
     /// A wake or a change of control is on its way.
@@ -101,7 +104,7 @@ pub struct Desk {
     buttons: u8,
     wheel: (f32, f32),
     /// The screen's drawn size, for the wheel, which says where it is but not how large the screen is.
-    drawn: Cell<(f32, f32)>,
+    pub(crate) drawn: Cell<(f32, f32)>,
     /// The card was drawn in the last view: a window too narrow for the panel keeps no screen open for it.
     pub card_shown: Cell<bool>,
     /// Whether the server can run computers, once asked: every bot has one where it can, and none where it cannot.
@@ -113,6 +116,18 @@ pub struct Desk {
     reopened: Cell<Option<std::time::Instant>>,
 }
 
+impl Desk {
+    /// The screen opened under `id` is the one shown.
+    pub(crate) fn shows(&self, id: u64) -> bool {
+        self.link.borrow().as_ref().is_some_and(|l| l.id == id)
+    }
+
+    /// The bot's browser opened or left starts with nothing known of it.
+    fn watched_reset(&mut self) {
+        self.watched = crate::browser_view::Watched::default();
+    }
+}
+
 impl Default for Desk {
     fn default() -> Self {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
@@ -120,6 +135,7 @@ impl Default for Desk {
             viewer: format!("desk-{}-{nanos:x}", std::process::id()),
             full: None,
             browser: false,
+            watched: crate::browser_view::Watched::default(),
             link: RefCell::new(None),
             pending: false,
             took: None,
@@ -153,7 +169,7 @@ fn screen_on(c: &ComputerState) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
+pub(crate) enum Phase {
     Asleep,
     Starting,
     Mine,
@@ -182,7 +198,7 @@ fn phase_words(c: &ComputerState, ph: Phase) -> &'static str {
     }
 }
 
-fn dot(p: &Pal, ph: Phase) -> El {
+pub(crate) fn dot(p: &Pal, ph: Phase) -> El {
     let color = match ph {
         Phase::Asleep => p.muted.alpha(0.5),
         Phase::Starting => p.muted,
@@ -213,9 +229,15 @@ impl Host {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let pixels = rune::Pixels::new();
         let (input, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (asks, asked) = tokio::sync::mpsc::unbounded_channel();
         let (api, inbox, bot_id, viewer, drawn) = (self.api.clone(), self.inbox.clone(), bot.to_owned(), self.desk.viewer.clone(), pixels.clone());
         let pointer = Arc::new(Mutex::new(None));
         let (shown, redraw) = (pointer.clone(), waker.clone());
+        let (said_to, said_waker) = (inbox.clone(), waker.clone());
+        let said = move |says: protocol::computer::BrowserSays| {
+            said_to.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::BrowserSaid(id, says)));
+            said_waker();
+        };
         let tell = move |state: LinkState| {
             inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::ScreenLink(id, state)));
             waker();
@@ -229,8 +251,9 @@ impl Host {
                     *shown.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pointer_cursor(&shape));
                     redraw();
                 }
+                Screen::Browser(says) => said(says),
             };
-            let done = if browser { api.watch_browser(&bot_id, rx, on).await } else { api.watch_screen(&bot_id, &viewer, rx, on).await };
+            let done = if browser { api.view_browser(&bot_id, rx, asked, on).await } else { api.watch_screen(&bot_id, &viewer, rx, on).await };
             if let Err(e) = done {
                 eprintln!("the computer's screen closed: {e:#}");
             }
@@ -246,6 +269,7 @@ impl Host {
             local_pointer: Cell::new(false),
             pointer,
             browser,
+            asks: browser.then_some(asks),
         });
     }
 
@@ -366,18 +390,20 @@ impl Host {
 
     /// Opens the bot's own browser on the server filling the window, its mouse and keyboard this window's.
     fn open_browser(&mut self, bot: &str) {
+        self.desk.watched_reset();
         self.desk.full = Some(bot.to_owned());
         self.desk.browser = true;
         self.desk_sync();
     }
 
     /// Leaves the full screen, giving back the control this window took.
-    fn close_computer(&mut self) {
+    pub(crate) fn close_computer(&mut self) {
         if let Some(bot) = self.desk.took.take() {
             self.control(&bot, false);
         }
         self.desk.full = None;
         self.desk.browser = false;
+        self.desk.watched_reset();
         self.desk.buttons = 0;
         self.desk_sync();
     }
@@ -419,9 +445,16 @@ impl Host {
 
     fn in_control(&self) -> bool {
         if self.desk.full.is_some() && self.desk.browser {
-            return true;
+            return self.desk.watched.held();
         }
         self.desk.full.as_deref().is_some_and(|bot| state_of(self, bot).controller.as_deref() == Some(self.desk.viewer.as_str()))
+    }
+
+    /// Asks the bot's browser this window watches for `ask`.
+    pub(crate) fn browser_ask(&self, ask: protocol::computer::BrowserAsk) {
+        if let Some(asks) = self.desk.link.borrow().as_ref().and_then(|l| l.asks.as_ref()) {
+            let _ = asks.send(ask);
+        }
     }
 
     fn send_input(&self, bytes: Vec<u8>) {
@@ -613,7 +646,7 @@ pub fn full_screen(s: &Host, p: &Pal, window: (f32, f32)) -> Option<El> {
         .child(text(t!("computer_collapse")).font(type_::LABEL).color(rune::Color::WHITE))
         .on_press(|s: &mut Host| s.close_computer());
     let body = if s.desk.browser {
-        browser_stage(s, &light, &bot_id, window)
+        crate::browser_view::stage(s, &light, &bot_id, window)
     } else if screen_on(&c) {
         screen_stage(s, &light, &bot_id, &c, mine, window)
     } else {
@@ -661,7 +694,7 @@ const TYPED_MAX: usize = 5000;
 /// clipboard on the computer's and pastes it there. RFB's clipboard is Latin-1, so text with other letters (ş, ğ, ı)
 /// is typed instead, each character as its own key.
 pub fn paste(s: &mut Host, words: &str, tx: &mut Tx) {
-    if !s.in_control() {
+    if !s.in_control() || (s.desk.browser && s.desk.watched.typing) {
         return;
     }
     if words.chars().all(|c| (c as u32) < 256) {
@@ -689,7 +722,7 @@ pub fn paste(s: &mut Host, words: &str, tx: &mut Tx) {
 }
 
 /// The screen drawn as large as the window allows, with the mouse and keyboard on it when `mine`.
-fn screen_el(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Color, window: (f32, f32)) -> El {
+pub(crate) fn screen_el(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Color, window: (f32, f32)) -> El {
     let room = (window.0 - 48.0, window.1 - 140.0);
     let scale = (room.0 / SCREEN_W).min(room.1 / SCREEN_H).max(0.1);
     let (w, h) = (SCREEN_W * scale, SCREEN_H * scale);
@@ -723,19 +756,6 @@ fn screen_el(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Color, window
         }
     }
     screen
-}
-
-/// The bot's own browser filling the window: always the person's while it is open, with what that means for the bot.
-fn browser_stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
-    let screen = screen_el(s, p, bot, true, hex("#f59e0b"), window);
-    let bar = row()
-        .key("control")
-        .h(40.0)
-        .gap(12.0)
-        .center_y()
-        .child(row().key("in-control").gap(6.0).center_y().child(dot(p, Phase::Mine)).child(text(t!("browser_in_use")).font(type_::LABEL).color(p.text)))
-        .child(button(p, "release", t!("browser_done"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.close_computer()));
-    col().key("stage").items_center().gap(16.0).child(screen).child(bar)
 }
 
 fn screen_stage(s: &Host, p: &Pal, bot: &str, c: &ComputerState, mine: bool, window: (f32, f32)) -> El {
@@ -933,7 +953,7 @@ fn keystrokes(ev: &KeyEvent) -> Vec<Vec<u8>> {
 /// Keys while the computer fills the window: with control they go to the computer, ⌘V excepted, which pastes this
 /// Mac's clipboard there (`on_paste`); without it Escape leaves the full screen.
 pub fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.desk.full.is_none() {
+    if s.desk.full.is_none() || (s.desk.browser && s.desk.watched.typing) {
         return false;
     }
     if s.in_control() {

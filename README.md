@@ -174,6 +174,14 @@ browses there while it keeps at it and for 30 minutes after; a step that clicked
 the bot is told to read the page, which moves it. The bot's panel opens the headless browser beside its computer. Sign-ins go along as cookies, through the bot's browser profile;
 what a site keeps only in the page's own storage stays with the browser it was made in.
 
+Opening the bot's headless browser in the app watches it: the page is shown live while the bot works in it, with
+what the bot is doing, its tabs, and a box to write to the bot. The pictures come over a DevTools connection of the
+server's own to the tab the bot drives, so watching never makes the bot wait. "Take over" holds the browser as a step
+of the bot's holds it: the bot's step under way ends first, its next ones wait, and the person's mouse and keys, the
+address field, back, forward, reload and the tabs work until they give it back. A message sent from the box gives it
+back first. The app asks for this with `?watch=1` on the browser's screen; a server without it gives the browser to
+the person at once, as before.
+
 A bot can also use the screen of the Mac the desktop app runs on, beside its own computer, with the tools
 `mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`, offered to the person's own bots
 while the window is on this Mac's server. The first time in a turn it asks on a card in its chat: this once, always for

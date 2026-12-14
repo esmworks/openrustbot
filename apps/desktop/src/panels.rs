@@ -385,6 +385,8 @@ pub enum Loaded {
     ComputerFailed(String),
     /// How the connection of the screen opened under this id stands.
     ScreenLink(u64, crate::computer::LinkState),
+    /// What the server said of the bot's browser that the screen opened under this id shows.
+    BrowserSaid(u64, protocol::computer::BrowserSays),
     /// The library of a bot's chats with this person.
     Library(String, protocol::Library),
     /// The bot's computer as the server saw it after the screen opened under this id dropped (none when it did not
@@ -653,6 +655,7 @@ impl Host {
             Loaded::Computer(state) => self.computer_loaded(state),
             Loaded::ComputerFailed(words) => self.computer_failed(words),
             Loaded::ScreenLink(id, state) => self.screen_link(id, state),
+            Loaded::BrowserSaid(id, says) => self.browser_said(id, says),
             Loaded::Library(bot, library) => self.library_loaded(bot, library),
             Loaded::ScreenChecked(id, state, was_live) => self.screen_checked(id, state, was_live),
             Loaded::Refused(why, folder) => self.refused(why, folder),

@@ -4,6 +4,7 @@
 //! `rev`, and hands every event to the caller. [`ChatStore`] applies those events in the same way the iPhone
 //! app does, so both clients show the same chat.
 
+mod browser_view;
 mod library;
 mod link;
 pub mod local;
@@ -30,6 +31,8 @@ pub enum Screen<'a> {
     Frame(&'a rfb::Frame),
     /// The pointer's picture, while [`rfb::encodings`] sent on `input` asked for it apart from the screen.
     Pointer(rfb::PointerShape),
+    /// What the server says of the bot's browser being watched ([`Api::view_browser`]).
+    Browser(protocol::computer::BrowserSays),
 }
 
 /// A computer's live screen, as [`Api::open_screen`] opens it.

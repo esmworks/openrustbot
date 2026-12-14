@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- The bot's browser in the app can be watched while the bot works in it: the page is shown live with what the bot is
+  doing and its tabs, and the bot goes on meanwhile. "Take over" gives the person its mouse and keys, an address
+  field, back, forward, reload and its tabs, while the bot's browser steps wait; "Give back to the bot" ends it. A box
+  under the page writes to the bot in its chat.
+
 - On the desktop app's own server a bot browses in a headless Chrome on the Mac instead of waking its computer for a
   page: the browser is downloaded once, about 100 MB, the first time a bot needs one. When a site turns it away, the
   page is opened again in the Chrome on the bot's computer at once, and the bot goes on there for a while.
