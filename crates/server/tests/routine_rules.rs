@@ -75,3 +75,53 @@ async fn a_version_keeps_the_checks_so_going_back_brings_them_back() {
     assert_eq!(path(0).as_deref(), Some("ozet.txt"));
     assert_eq!(path(1).as_deref(), Some("rapor.txt"));
 }
+
+#[tokio::test]
+async fn rewinding_a_chat_takes_back_what_its_bot_did_to_routines() {
+    use protocol::Rewound;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let call = async |tool: &str, args: serde_json::Value| -> String {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+        assert_eq!(status, 200, "{text}");
+        let r: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_ne!(r["result"]["isError"], true, "{text}");
+        r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+    };
+    // One the person made before stays as it was before the turn, one deleted comes back, one made goes.
+    let (_, body) = made(&s, &bot, "Eski", json!({})).await;
+    let old: Routine = serde_json::from_str(&body).unwrap();
+    let (_, body) = made(&s, &bot, "Silinecek", json!({})).await;
+    let gone: Routine = serde_json::from_str(&body).unwrap();
+
+    let person = s.app.hub.person(&row.owner).await.unwrap().unwrap();
+    let asked = s.app.hub.add_person_message(&chat, &person, "n1", "Rutinleri düzenle").await.unwrap();
+    call("routine_create", json!({ "name": "Yeni", "prompt": "Bak.", "schedule": { "type": "daily", "time": "10:00" }, "timezone": "UTC" })).await;
+    call("routine_update", json!({ "id": old.id, "prompt": "Başka bak.", "name": "Eski değişti" })).await;
+    call("routine_delete", json!({ "id": gone.id })).await;
+
+    let (status, body) = s.http("POST", &format!("/api/messages/{}/rewind", asked.message.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let back: Rewound = serde_json::from_str(&body).unwrap();
+    let how = |name: &str| back.routines.iter().find(|r| r.name == name).map(|r| r.how.clone());
+    assert_eq!(back.routines.len(), 3, "{:?}", back.routines);
+    assert_eq!((how("Yeni"), how("Eski"), how("Silinecek")), (Some("removed".into()), Some("restored".into()), Some("restored".into())));
+    let names: Vec<(String, String)> = sqlx::query_as("SELECT name, prompt FROM routines WHERE bot = ? ORDER BY name").bind(&bot).fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(names, [("Eski".to_owned(), "Bak.".to_owned()), ("Silinecek".to_owned(), "Bak.".to_owned())]);
+
+    // Each change is in the server's record, the bot's named with the bot, and what an edit changed by its name.
+    let (_, body) = s.http("PATCH", &format!("/api/routines/{}", old.id), Some(r#"{"enabled":true}"#), &[]).await;
+    assert!(body.contains("\"enabled\":true"), "{body}");
+    let (_, body) = s.http("GET", "/api/access-log", None, &[]).await;
+    let log: protocol::AccessChanges = serde_json::from_str(&body).unwrap();
+    let line = |action: &str, name: &str| log.changes.iter().find(|c| c.action == action && c.name.as_deref() == Some(name)).cloned();
+    assert!(line("routine.resumed", "Eski").is_some(), "{body}");
+    let by_bot = line("routine.changed", "Eski değişti").unwrap();
+    assert!(by_bot.actor_name.unwrap_or_default().contains(&row.bot.name) && by_bot.fields.contains(&"prompt".to_owned()), "{body}");
+    assert!(line("routine.deleted", "Silinecek").is_some() && line("routine.created", "Yeni").is_some(), "{body}");
+}

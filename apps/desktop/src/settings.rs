@@ -886,6 +886,11 @@ fn access_words(action: &str) -> &'static str {
         "connection.added" => t!("settings_access_connection_added"),
         "connection.deleted" => t!("settings_access_connection_deleted"),
         "mail.recipients" => t!("settings_access_mail"),
+        "routine.created" => t!("settings_access_routine_created"),
+        "routine.changed" => t!("settings_access_routine_changed"),
+        "routine.paused" => t!("settings_access_routine_paused"),
+        "routine.resumed" => t!("settings_access_routine_resumed"),
+        "routine.deleted" => t!("settings_access_routine_deleted"),
         _ => t!("settings_access_other"),
     }
 }

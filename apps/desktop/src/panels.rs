@@ -496,7 +496,7 @@ pub enum Loaded {
     Mailbox(String, protocol::BotMailbox),
     SecondRules(String, protocol::SecondRules),
     /// A rewind, and what it did to the bot's files.
-    RewoundFiles(String, String, Vec<protocol::RewoundFile>),
+    RewoundFiles(String, String, Vec<protocol::RewoundFile>, Vec<protocol::RewoundRoutine>),
     /// What a bot's owner asks of its guests' conversations, and the latest looks.
     Reviews(String, protocol::BotReview, Vec<protocol::ConversationReview>),
     /// A bot's tables.
@@ -690,8 +690,9 @@ impl Host {
             Loaded::Failed(why) => self.say(why, None),
             Loaded::Done => {}
             Loaded::Rewound(chat, words) => self.rewound(&chat, words),
-            Loaded::RewoundFiles(chat, words, files) => {
-                self.said = crate::actions::files_put_back(&files);
+            Loaded::RewoundFiles(chat, words, files, routines) => {
+                let said: Vec<String> = [crate::actions::files_put_back(&files), crate::actions::routines_put_back(&routines)].into_iter().flatten().collect();
+                self.said = (!said.is_empty()).then(|| said.join(" "));
                 self.rewound(&chat, words);
             }
             Loaded::Told(words) => self.say(words, None),

@@ -320,6 +320,13 @@ async fn routine_of(app: &App, caller: &Caller, whose: &Whose, args: &Value) -> 
 
 /// Leaves the line that the routine was made, changed or deleted in the chat the bot was asked in. The change is made
 /// whether or not the line can be written.
+/// Who a change a bot made is written down as: the person it works for, named with the bot that made it.
+async fn by_bot(app: &App, caller: &Caller, whose: &Whose) -> protocol::Person {
+    let person = app.hub.person(&caller.person).await.ok().flatten().map(|p| p.name).unwrap_or_default();
+    let bot = app.hub.bot(&caller.bot).await.ok().flatten().map(|(_, b)| b.name).unwrap_or_else(|| whose.bot.name.clone());
+    protocol::Person { id: caller.person.clone(), name: format!("{bot} · {person}") }
+}
+
 async fn mark(app: &App, caller: &Caller, whose: &Whose, routine: &Routine, change: RoutineChange) {
     let done = match change {
         RoutineChange::Created => "made",
@@ -613,6 +620,8 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         return Ok(format!("The routine {} was not made. {why}", new.name));
     }
     let routine = crate::routines::create(app, &caller.person, &whose.bot, &new).await?;
+    crate::routine_undo::keep(app, &caller.chat, &caller.person, &routine.id, RoutineChange::Created, None).await;
+    crate::access_log::routine(app, &by_bot(app, caller, &whose).await, &routine, None, false).await;
     let (routine, hook) = webhook_change(app, caller, routine, args).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Created).await;
     let next = match (routine.enabled, routine.next_run_at) {
@@ -655,7 +664,10 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
     }
+    let before = routine.clone();
     let routine = if change == EditRoutine::default() { routine } else { crate::routines::edit(app, &caller.person, routine, &change).await? };
+    crate::routine_undo::keep(app, &caller.chat, &caller.person, &routine.id, RoutineChange::Updated, Some(&before)).await;
+    crate::access_log::routine(app, &by_bot(app, caller, &whose).await, &routine, Some(&before), false).await;
     let (routine, hook) = webhook_change(app, caller, routine, args).await?;
     mark(app, caller, &whose, &routine, RoutineChange::Updated).await;
     let state = match (routine.enabled, routine.next_run_at) {
@@ -676,6 +688,8 @@ pub async fn copy(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let whose = whose(app, caller, args, Work::Change).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     let copy = crate::routine_copy::copy(app, &caller.person, &routine, text_of(args, "name")).await?;
+    crate::routine_undo::keep(app, &caller.chat, &caller.person, &copy.id, RoutineChange::Created, None).await;
+    crate::access_log::routine(app, &by_bot(app, caller, &whose).await, &copy, None, false).await;
     mark(app, caller, &whose, &copy, RoutineChange::Created).await;
     Ok(format!("Made {} (id {}), a copy of {}; it is off until it is turned on.", copy.name, copy.id, routine.name))
 }
@@ -704,6 +718,8 @@ pub async fn delete(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     let whose = whose(app, caller, args, Work::Change).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     crate::routines::delete(app, &caller.person, &routine.id).await?;
+    crate::routine_undo::keep(app, &caller.chat, &caller.person, &routine.id, RoutineChange::Deleted, Some(&routine)).await;
+    crate::access_log::routine(app, &by_bot(app, caller, &whose).await, &routine, None, true).await;
     mark(app, caller, &whose, &routine, RoutineChange::Deleted).await;
     Ok(format!("Deleted the routine {}.", routine.name))
 }

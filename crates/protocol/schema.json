@@ -6756,7 +6756,7 @@
         },
         "action": {
           "type": "string",
-          "description": "What changed, as `bot.access`, `bot.sharing`, `person.role`, `person.removed`, `person.invited`,\n`invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`."
+          "description": "What changed, as `bot.access`, `bot.sharing`, `person.role`, `person.removed`, `person.invited`,\n`invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`, and a routine\n`routine.created`, `routine.changed`, `routine.paused`, `routine.resumed` or `routine.deleted`; a bot's change\nto a routine names the bot and the person it works for."
         },
         "target": {
           "type": "string",

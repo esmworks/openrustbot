@@ -1558,6 +1558,17 @@ pub struct Rewound {
     /// or `kept` as they changed again since. None from a server too old to put files back.
     #[serde(default)]
     pub files: Vec<RewoundFile>,
+    /// The routines the bot made, changed or deleted in the turns taken back: deleted again (`removed`), given back
+    /// what they were (`restored`), or `kept` as they could not be.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routines: Vec<RewoundRoutine>,
+}
+
+/// A routine a rewind looked at.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RewoundRoutine {
+    pub name: String,
+    pub how: String,
 }
 
 /// A file a rewind looked at.
@@ -3309,7 +3320,9 @@ pub struct AccessChange {
     pub actor: Option<String>,
     pub actor_name: Option<String>,
     /// What changed, as `bot.access`, `bot.sharing`, `person.role`, `person.removed`, `person.invited`,
-    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`.
+    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`, and a routine
+    /// `routine.created`, `routine.changed`, `routine.paused`, `routine.resumed` or `routine.deleted`; a bot's change
+    /// to a routine names the bot and the person it works for.
     pub action: String,
     /// The id of what it changed.
     pub target: String,

@@ -4487,7 +4487,9 @@ public struct AccessChange: Codable, Sendable, Equatable {
     public var actor: String?
     public var actorName: String?
     /// What changed, as `bot.access`, `bot.sharing`, `person.role`, `person.removed`, `person.invited`,
-    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`.
+    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`, and a routine
+    /// `routine.created`, `routine.changed`, `routine.paused`, `routine.resumed` or `routine.deleted`; a bot's change
+    /// to a routine names the bot and the person it works for.
     public var action: String
     /// The id of what it changed.
     public var target: String

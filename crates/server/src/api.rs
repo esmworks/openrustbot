@@ -1303,6 +1303,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
     // A message still waiting for its turn comes back to be written again, alone: the turn running and what was
     // written after it go on.
     let mut files = Vec::new();
+    let mut routines = Vec::new();
     if app.runners.unqueue(&chat.id, &id).await {
         let hashes = app.hub.delete_messages(&chat.id, std::slice::from_ref(&id)).await?;
         crate::files::remove_unused(&app, hashes).await?;
@@ -1313,6 +1314,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
         crate::threads::stop_since(&app, &chat.id, message.created_at).await?;
         // The files the turns from it on changed go back first, while their looks are still the chat's.
         files = crate::turn_files::rewind(&app, &chat.id, message.created_at).await;
+        routines = crate::routine_undo::rewind(&app, &chat.id, message.created_at).await;
         let hashes = app.hub.rewind(&chat.id, &id).await?;
         crate::files::remove_unused(&app, hashes).await?;
         if let Some(row) = app.hub.chat(&chat.id).await? {
@@ -1323,7 +1325,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
         Part::Text { text } => Some(text.as_str()),
         _ => None,
     });
-    Ok(Json(protocol::Rewound { text: text.collect::<Vec<_>>().join("\n"), files }))
+    Ok(Json(protocol::Rewound { text: text.collect::<Vec<_>>().join("\n"), files, routines }))
 }
 
 /// A new chat with the same bot holding the chat up to and including this message; its own session is told what
@@ -1927,7 +1929,9 @@ async fn new_routine(
 ) -> Result<Json<protocol::Routine>, Failure> {
     let new = body(b)?;
     let bot = own_bot(&app, &me, &bot).await?;
-    Ok(Json(crate::routines::create(&app, &me.id, &bot, &new).await?))
+    let made = crate::routines::create(&app, &me.id, &bot, &new).await?;
+    crate::access_log::routine(&app, &who_is(&me), &made, None, false).await;
+    Ok(Json(made))
 }
 
 async fn edit_routine(
@@ -1938,12 +1942,16 @@ async fn edit_routine(
 ) -> Result<Json<protocol::Routine>, Failure> {
     let change = body(b)?;
     let routine = own_routine(&app, &me, &id).await?;
-    Ok(Json(crate::routines::edit(&app, &me.id, routine, &change).await?))
+    let before = routine.clone();
+    let changed = crate::routines::edit(&app, &me.id, routine, &change).await?;
+    crate::access_log::routine(&app, &who_is(&me), &changed, Some(&before), false).await;
+    Ok(Json(changed))
 }
 
 async fn delete_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
-    own_routine(&app, &me, &id).await?;
+    let routine = own_routine(&app, &me, &id).await?;
     crate::routines::delete(&app, &me.id, &id).await?;
+    crate::access_log::routine(&app, &who_is(&me), &routine, None, true).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
