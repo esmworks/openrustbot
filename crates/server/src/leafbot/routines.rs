@@ -6,7 +6,7 @@ use super::{Report, Unpacked, millis, str_of};
 use crate::hub::ImportRoutine;
 use anyhow::Context;
 use i18n::Key;
-use protocol::{CalendarTrigger, CalendarWhen, CheckKind, FlowNote, FlowPoint, Missed, NumberRule, Otherwise, RoutineCheck, RoutineInput, RoutineSettings, RoutineStep, RunPlace, STEP_END, Schedule, SlackTrigger, StepKind, StepWhen, TableTrigger};
+use protocol::{CalendarTrigger, CalendarWhen, CheckKind, FlowNote, FlowPoint, Missed, NumberRule, Otherwise, RoutineCheck, RoutineInput, RoutineSettings, RoutineStep, STEP_END, Schedule, SlackTrigger, StepKind, StepWhen, TableTrigger};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -337,8 +337,7 @@ fn settings(r: &Map<String, Value>, tables: &HashMap<&str, &Vec<String>>, lost: 
         model: text("model"),
         watch_url: text("watchUrl"),
         report_only: on("reportOnly"),
-        // Leaf Bot ran a routine in the bot's main conversation unless told otherwise.
-        run_in: if r.get("inMain") == Some(&Value::Bool(false)) { RunPlace::Own } else { RunPlace::Chat },
+        // Runs write in the bot's main chat, whatever Leaf Bot was told.
         ..Default::default()
     };
     let mut inputs_kept = true;
@@ -689,7 +688,6 @@ mod tests {
             model: Some("claude-opus-4-1".into()),
             watch_url: Some("https://example.com/fiyat".into()),
             report_only: true,
-            run_in: RunPlace::Own,
             ..Default::default()
         });
 
@@ -697,6 +695,6 @@ mod tests {
         let (s, inputs) = settings(&row(json!({ "endsOn": "someday", "watchUrl": "ftp://example.com", "missed": "run", "inMain": true })), &HashMap::new(), &mut lost);
         assert!(inputs);
         assert_eq!(lost, [Key::ImportLostLastDay, Key::ImportLostWatchUrl]);
-        assert_eq!((s.ends_on, s.watch_url, s.missed, s.run_in), (None, None, Missed::Run, RunPlace::Chat));
+        assert_eq!((s.ends_on, s.watch_url, s.missed, s.run_in), (None, None, Missed::Run, protocol::RunPlace::Chat));
     }
 }

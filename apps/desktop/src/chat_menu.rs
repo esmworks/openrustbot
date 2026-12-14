@@ -14,7 +14,7 @@ use crate::shell::{
 use crate::text::t;
 use crate::ui::{Ask, Undo, YesFor};
 use crate::Host;
-use protocol::{Author, Chat, ChatMessage, EditChat, Part, Routine, RunPlace, ToolStatus};
+use protocol::{Author, Chat, ChatMessage, EditChat, Part, ToolStatus};
 use rune::{Color, El, Icon, ScrollSpec, TextStyle, col, el, icon, row, text};
 use session_view::palette::Pal;
 
@@ -102,17 +102,11 @@ fn group_of(c: &Chat, seen: bool, now: i64) -> usize {
     }
 }
 
-/// Whether a chat is in the list. A routine's own chat is not, once its reports reach the main chat, unless it needs
-/// the person (something unread or a card waiting) or they keep it on top; one whose routine keeps its runs apart is.
-fn listed(c: &Chat, routines: &[Routine], seen: bool) -> bool {
-    let Some(routine) = &c.routine else { return true };
-    if !seen || c.on_top {
-        return true;
-    }
-    routines.iter().find(|r| &r.id == routine).is_some_and(|r| {
-        let s = &r.settings;
-        matches!(s.run_in, RunPlace::Own | RunPlace::Each) || s.report_only || s.model.as_deref().is_some_and(|m| !m.trim().is_empty())
-    })
+/// Whether a chat is in the list. Routines write in the bot's main chat, so a routine's own chat is not, unless it
+/// needs the person (something unread or a card waiting, as when a chat app writes into the main chat and the run
+/// wrote there instead) or they keep it on top.
+fn listed(c: &Chat, seen: bool) -> bool {
+    c.routine.is_none() || !seen || c.on_top
 }
 
 /// A chat's name in the list: the main one keeps the bot's name as its own, so it is called the main chat.
@@ -206,7 +200,7 @@ pub fn chats_menu(s: &Host, p: &Pal) -> Option<El> {
     let seen = |c: &Chat| !s.unread(&c.id) && s.store.waiting_card(&c.id).is_none();
     let group = |c: &Chat| if seen(c) && sender_gone(s, c) { 5 } else { group_of(c, seen(c), now) };
     for (n, label) in labels.into_iter().enumerate() {
-        let mut these: Vec<&&Chat> = chats.iter().filter(|c| listed(c, s.store.routines(), seen(c)) && group(c) == n).collect();
+        let mut these: Vec<&&Chat> = chats.iter().filter(|c| listed(c, seen(c)) && group(c) == n).collect();
         if these.is_empty() {
             continue;
         }
@@ -587,39 +581,12 @@ mod tests {
     }
 
     #[test]
-    fn a_routines_chat_is_listed_only_while_it_keeps_its_runs_or_needs_the_person() {
-        let r = |id: &str, settings: protocol::RoutineSettings| Routine {
-            id: id.into(),
-            bot: "b".into(),
-            chat: id.into(),
-            name: id.into(),
-            prompt: String::new(),
-            schedule: protocol::Schedule::Hourly { minute: 0 },
-            timezone: "UTC".into(),
-            enabled: true,
-            next_run_at: None,
-            last_run_at: None,
-            steps: Vec::new(),
-            settings,
-            webhook: None,
-            layout: Default::default(),
-            notes: Vec::new(),
-        };
-        let routines = [
-            r("main", Default::default()),
-            r("own", protocol::RoutineSettings { run_in: RunPlace::Own, ..Default::default() }),
-            r("model", protocol::RoutineSettings { model: Some("m".into()), ..Default::default() }),
-            r("looks", protocol::RoutineSettings { report_only: true, ..Default::default() }),
-        ];
+    fn a_routines_chat_is_listed_only_while_it_needs_the_person() {
         let of = |id: &str| Chat { routine: Some(id.into()), ..chat(id) };
-        assert!(!listed(&of("main"), &routines, true), "its reports reach the main chat");
-        assert!(listed(&of("main"), &routines, false), "unread or a card waiting");
-        assert!(listed(&Chat { on_top: true, ..of("main") }, &routines, true), "kept on top");
-        assert!(!listed(&of("gone"), &routines, true), "its routine was deleted");
-        for apart in ["own", "model", "looks"] {
-            assert!(listed(&of(apart), &routines, true), "{apart} keeps its runs there");
-        }
-        assert!(listed(&chat("plain"), &routines, true));
+        assert!(!listed(&of("r"), true), "its runs write in the main chat");
+        assert!(listed(&of("r"), false), "unread or a card waiting");
+        assert!(listed(&Chat { on_top: true, ..of("r") }, true), "kept on top");
+        assert!(listed(&chat("plain"), true));
     }
 
     #[test]

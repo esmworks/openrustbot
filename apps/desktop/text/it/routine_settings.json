@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Esegui nella sua conversazione",
-  "routine_settings_apart_forced": "Una routine con un modello proprio o che si limita ad avvisarti viene sempre eseguita nella sua conversazione.",
-  "routine_settings_apart_hint": "Disattivato, ogni esecuzione scrive nella tua conversazione principale con il bot, dove la leggi insieme al resto. Attivato, le esecuzioni restano nella conversazione della routine.",
   "routine_settings_carry": "Parti dall’ultimo rapporto",
   "routine_settings_carry_hint": "Ogni esecuzione riceve ciò che ha riferito l’ultima esecuzione riuscita, così può dire cosa è cambiato.",
   "routine_settings_command": "Comando di esecuzione",

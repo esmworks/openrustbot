@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Ejecutar en su propio chat",
-  "routine_settings_apart_forced": "Una rutina con un modelo propio o que solo te avisa siempre se ejecuta en su propio chat.",
-  "routine_settings_apart_hint": "Desactivado, cada ejecución escribe en tu chat principal con el bot, donde la lees con el resto. Activado, las ejecuciones se quedan en el chat propio de la rutina.",
   "routine_settings_carry": "Continuar desde el último informe",
   "routine_settings_carry_hint": "Cada ejecución recibe lo que informó la última ejecución correcta, para poder decir qué cambió.",
   "routine_settings_command": "Comando de ejecución",

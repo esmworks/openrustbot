@@ -1038,8 +1038,15 @@ async fn a_routine_that_only_reports_is_refused_every_step_that_would_change_som
     assert!(free.contains("permit: allowed"), "{free}");
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&json!({ "settings": { "reportOnly": true } }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
-    let held = first_output(&run_now(&s, &r.id).await);
+    let held_run = run_now(&s, &r.id).await;
+    assert_eq!(held_run.chat.as_deref(), Some(chat.as_str()), "it runs in the main chat, held there while it goes on");
+    let held = first_output(&held_run);
     assert!(held.contains("permit: refused: This routine only looks and reports"), "{held}");
+    // Once the run is over the main chat is the person's again: their bot changes what they ask.
+    assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
+    let main_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.id.clone(), person: row.owner.clone() });
+    let (failed, text) = mcp_call(&s, &main_key, "task_create", json!({ "title": "Do it" })).await;
+    assert!(!failed, "{text}");
     // What only reads still runs.
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&json!({ "prompt": "Look permit Read \"notes.txt\"" }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
@@ -1211,35 +1218,7 @@ async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
 }
 
 #[tokio::test]
-async fn a_routine_may_give_each_run_a_chat_of_its_own_which_the_person_may_delete() {
-    let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
-    let chat = s.chat().await;
-    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
-    let body = json!({ "name": "Tek tek", "prompt": "Tek yaz", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul",
-                       "settings": { "runIn": "each" } });
-    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    let r: Routine = serde_json::from_str(&body).unwrap();
-    assert_eq!(r.settings.run_in, protocol::RunPlace::Each);
-    let first = run_now(&s, &r.id).await;
-    let second = run_now(&s, &r.id).await;
-    let (a, b) = (first.chat.clone().unwrap(), second.chat.clone().unwrap());
-    assert!(a != b && a != r.chat && a != chat && b != chat, "each run has a chat of its own");
-    let (title, routine): (String, Option<String>) = sqlx::query_as("SELECT title, routine FROM chats WHERE id = ?").bind(&a).fetch_one(&s.app.hub.read).await.unwrap();
-    assert!(title.starts_with("Tek tek · ") && routine.as_deref() == Some(r.id.as_str()), "{title}");
-    assert_eq!(chat_texts(&s, &a).await.first().map(String::as_str), Some("Tek yaz"));
-    assert!(chat_texts(&s, &r.chat).await.is_empty(), "the routine's own chat is not where its runs write");
-    // A run's chat may be deleted once its run is over; the routine's own may not.
-    let (status, body) = s.http("DELETE", &format!("/api/chats/{a}"), None, &[]).await;
-    assert!(status < 300, "{status} {body}");
-    let (status, _) = s.http("DELETE", &format!("/api/chats/{}", r.chat), None, &[]).await;
-    assert!(status >= 400);
-    s.shutdown().await;
-}
-
-#[tokio::test]
-async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_or_must() {
+async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     use protocol::StepStatus::*;
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -1257,32 +1236,23 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
         (r, ended)
     };
 
-    // Asked to keep its runs apart, or with a model of its own or only looking, a routine runs in its own chat.
+    // Asked by an older app to keep its runs apart, or with a model of its own or only looking, a routine still runs
+    // in the main chat, and its own chat stays empty; a model of its own holds the main chat only while it runs.
     for (settings, name) in [
         (json!({ "runIn": "own" }), "Ayrı"),
+        (json!({ "runIn": "each" }), "Tek tek"),
         (json!({ "model": "haiku" }), "Modelli"),
         (json!({ "reportOnly": true }), "Bakan"),
     ] {
         let (r, ended) = run(settings, name).await;
-        assert_eq!(ended.chat.as_deref(), Some(r.chat.as_str()), "{name}");
-        assert_eq!(chat_texts(&s, &r.chat).await.first().map(String::as_str), Some(format!("{name} yaz").as_str()));
+        assert_eq!(r.settings.run_in, protocol::RunPlace::Chat, "{name}");
+        assert_eq!(ended.chat.as_deref(), Some(chat.as_str()), "{name}");
+        assert!(chat_texts(&s, &r.chat).await.is_empty(), "{name}");
+        assert!(chat_texts(&s, &chat).await.iter().any(|t| *t == format!("{name} yaz")), "{name}");
     }
-    // The main chat gets only their reports, each with a link to its run's chat, and none of their work.
-    let mut copied = vec![];
-    for _ in 0..500 {
-        copied = chat_texts(&s, &chat).await;
-        if copied.len() >= 3 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(copied.len(), 3, "{copied:?}");
-    for (text, name) in copied.iter().zip(["Ayrı", "Modelli", "Bakan"]) {
-        assert!(text.starts_with(&format!("**{name}**")) && text.contains("](openrustbot://chat/"), "{text}");
-    }
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
 
-    // By default it writes in the main chat; a run that waits goes on there after the routine is told to keep its
-    // runs apart.
+    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart.
     let body = json!({ "name": "Bekleyen", "prompt": "Başla.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
         "steps": [{ "id": "w", "kind": "wait", "minutes": 30 }, { "id": "n", "kind": "notify", "text": "bitti" }] });
     let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;

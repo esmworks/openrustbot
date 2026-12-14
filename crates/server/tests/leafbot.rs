@@ -498,7 +498,6 @@ async fn the_owners_notes_skills_and_routines_come_over_and_routines_wait() {
         model: Some("claude-sonnet-4-5".into()),
         watch_url: Some("https://example.com/fiyat".into()),
         report_only: true,
-        run_in: protocol::RunPlace::Own,
         ..Default::default()
     });
     assert_eq!(flow.layout.get("s1").map(|p| (p.x, p.y)), Some((10, 20)));

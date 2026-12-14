@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "在独立会话中运行",
-  "routine_settings_apart_forced": "有自己模型或只做通知的例程总是在自己的会话中运行。",
-  "routine_settings_apart_hint": "关闭时，每次运行都写在你与机器人的主会话中，和其他内容一起阅读。开启时，运行保留在例程自己的会话中。",
   "routine_settings_carry": "基于上一份报告",
   "routine_settings_carry_hint": "每次运行都会得到上一次成功运行的报告，因此能说出有什么变化。",
   "routine_settings_command": "运行命令",

@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Chạy trong cuộc trò chuyện riêng",
-  "routine_settings_apart_forced": "Quy trình có mô hình riêng hoặc chỉ báo cho bạn luôn chạy trong cuộc trò chuyện riêng.",
-  "routine_settings_apart_hint": "Khi tắt, mỗi lần chạy viết vào cuộc trò chuyện chính của bạn với bot, nơi bạn đọc nó cùng mọi thứ khác. Khi bật, các lần chạy ở lại trong cuộc trò chuyện riêng của quy trình.",
   "routine_settings_carry": "Tiếp nối báo cáo lần trước",
   "routine_settings_carry_hint": "Mỗi lần chạy được cung cấp những gì lần chạy tốt gần nhất đã báo cáo, nên nó có thể nói điều gì đã thay đổi.",
   "routine_settings_command": "Lệnh chạy",

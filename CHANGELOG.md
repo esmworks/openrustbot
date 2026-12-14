@@ -70,8 +70,6 @@ start.
   Words written a little differently each day count as one task.
 - A rehearsal can try the words of the last five runs one after another, and its advice also proposes new words for
   the routine's own bot steps.
-- A routine can give each run a chat of its own; the newest ten stay in the list and the person may delete any.
-- The report of a run made in a routine's own chat is copied into the bot's main chat, with a link to the run.
 - A routine can start on mail to its bot's own address.
 - Rewinding a chat takes back what its bot did to routines in the turns taken back: a routine it made is deleted, a
   changed one gets back what it was, a deleted one is made again.
@@ -91,6 +89,11 @@ start.
 
 ### Changed
 
+- Every routine's runs write in the bot's main chat, so the person reads their bot in one place; a chat apart is
+  one they open themselves. A model of the routine's own, or looking only, holds the main chat while its run goes
+  on and lets go when it waits or ends. The choice of a chat of its own, or a new one for each run, is gone, and
+  routines that had it run in the main chat. A routine's own chat shows in the chats menu only while it holds
+  something unread or a question, as when a chat app writes into the main chat and the run wrote there instead.
 - The list of the other bots shows each bot's description, engine, model and manager.
 - Reading a routine shows its model, where its runs write, what else starts it and each of its steps.
 - A manager reads another manager's routines too. Changing them is still the person's.

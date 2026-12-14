@@ -326,14 +326,14 @@ async fn a_step_with_its_own_model_runs_on_it_and_the_steps_around_it_on_the_rou
     ]);
 
     // The bot's own model is none here; the first turn and the step after the one with a model run on it, in the
-    // run's own chat, and the step in between on its own.
+    // main chat, and the step in between on its own.
     let (r, run) = run_with(&s, &bot, "which model, first", json!({}), steps.clone()).await;
     assert_eq!(run.status, RunStatus::Done, "{run:?}");
     assert_eq!((output(&run, 0).as_str(), output(&run, 1).as_str(), output(&run, 2).as_str()), ("model: none", "model: step-model", "model: none"));
-    assert_eq!(run.chat.as_deref(), Some(r.chat.as_str()), "a step's model restarts the agent, so the run keeps to the routine's own chat");
+    assert_ne!(run.chat.as_deref(), Some(r.chat.as_str()), "the run writes in the main chat");
     let held: Option<String> = sqlx::query_scalar("SELECT step_model FROM routine_runs WHERE id = ?").bind(&run.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(held, None, "a run that ended holds no model");
-    assert_eq!(server::routines::model_of_chat(&s.app, &r.chat).await, None);
+    assert_eq!(server::routines::model_of_chat(&s.app, run.chat.as_deref().unwrap()).await, None);
 
     // The routine's own model is what the other steps run on.
     let (_, run) = run_with(&s, &bot, "which model, first", json!({ "model": "routine-model" }), steps).await;

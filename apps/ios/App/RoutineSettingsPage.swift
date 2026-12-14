@@ -29,7 +29,6 @@ struct RoutineSettingsPage: View {
 
     var body: some View {
         Page(title: String(localized: "Triggers and settings")) {
-            placeSection
             PageSection(title: String(localized: "Model for its runs"), footer: String(localized: "Default uses the bot's model.")) {
                 ModelPicker(api: api, engine: engine, model: optional(\.model), effort: $effort, showsEffort: false)
             }
@@ -45,28 +44,7 @@ struct RoutineSettingsPage: View {
         .task(id: hook) { await readAddress() }
     }
 
-    // MARK: Where and how
-
-    var placeSection: some View {
-        PageSection(footer: String(localized: "A routine with a model of its own or that only tells you always runs in its own chat.")) {
-            MenuRow(label: String(localized: "Its runs write in"), value: placeName(settings.runIn)) {
-                ForEach(Array([RunPlace?.none, .own, .each].enumerated()), id: \.offset) { _, place in
-                    MenuChoice(title: placeName(place), picked: shownPlace == placeName(place)) { settings.runIn = place }
-                }
-            }
-        }
-    }
-
-    var shownPlace: String { placeName(settings.runIn) }
-
-    func placeName(_ place: RunPlace?) -> String {
-        switch place {
-        case .own: String(localized: "Its own chat")
-        case .each: String(localized: "A new chat for each run")
-        case .chat, nil: String(localized: "Your main chat with the bot")
-        case .unknown(let v): v
-        }
-    }
+    // MARK: How
 
     var behaviourSection: some View {
         PageSection {

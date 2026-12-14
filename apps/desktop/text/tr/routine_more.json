@@ -134,8 +134,6 @@
   "routine_run_given": "Çalışmaya verilecek metin",
   "routine_run_given_example": "İsteğe bağlı: çalışma bunu adresine gelen bir çağrı gibi okur",
   "routine_run_retries_at": "{{time}} kendiliğinden yeniden denenecek.",
-  "routine_settings_each": "Her çalışmaya yeni sohbet",
-  "routine_settings_each_hint": "Her çalışma, rutinin adı ve günüyle adlanan kendi sohbetinde konuşulur; en eskileri arşive gider.",
   "routine_status_skipped_times.one": "{{count}} kez",
   "routine_status_skipped_times.other": "art arda {{count}} kez",
   "routine_step_back_to": "Geri: {{step}}",
