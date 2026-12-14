@@ -1236,7 +1236,7 @@ pub async fn run_now(app: &App, owner: &str, routine: &Routine, inputs: &[Routin
         return Err(Error::Refused(Key::BotPaused.into()));
     }
     let given = given.map(str::trim).filter(|g| !g.is_empty()).map(given_cut);
-    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given };
+    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given, outside: false };
     match start(app, owner, routine, start_with).await? {
         Started::Run(run) => Ok(*run),
         Started::Busy => Err(Error::Refused(Key::RunStillGoing.into())),
@@ -1287,10 +1287,10 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
 /// Starts a new run of `routine` with what the failed run `failed` was started with (its time, values and given
 /// words), as the one try again of a run whose own prompt failed; the new run is not tried again.
 pub(crate) async fn run_again(app: &App, owner: &str, routine: &Routine, failed: &str) -> anyhow::Result<()> {
-    let (inputs, given): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT inputs, given FROM routine_runs WHERE id = ? AND routine = ?").bind(failed).bind(&routine.id).fetch_optional(&app.hub.read).await?.unwrap_or_default();
+    let (inputs, given, outside): (Option<String>, Option<String>, bool) =
+        sqlx::query_as("SELECT inputs, given, outside FROM routine_runs WHERE id = ? AND routine = ?").bind(failed).bind(&routine.id).fetch_optional(&app.hub.read).await?.unwrap_or_default();
     let inputs = inputs.and_then(|i| serde_json::from_str(&i).ok()).unwrap_or_else(|| routine.settings.inputs.clone());
-    match start(app, owner, routine, Start { slot: None, inputs, given }).await? {
+    match start(app, owner, routine, Start { slot: None, inputs, given, outside }).await? {
         Started::Run(run) => {
             sqlx::query("UPDATE routine_runs SET retried = 1 WHERE id = ?").bind(&run.id).execute(&mut *app.hub.writer().await).await?;
             Ok(())
@@ -1306,11 +1306,20 @@ struct Start {
     inputs: Vec<RoutineInput>,
     /// Words that came with it from outside.
     given: Option<String>,
+    /// Whether someone other than the person wrote `given`, so the run changes nothing without a card
+    /// (`routine_outside`).
+    outside: bool,
 }
 
 impl Start {
     fn at(routine: &Routine, slot: Option<i64>) -> Start {
-        Start { slot, inputs: routine.settings.inputs.clone(), given: None }
+        Start { slot, inputs: routine.settings.inputs.clone(), given: None, outside: false }
+    }
+
+    /// A start with words someone other than the person wrote.
+    fn outside(routine: &Routine, given: Option<String>) -> Start {
+        let outside = given.is_some();
+        Start { slot: None, inputs: routine.settings.inputs.clone(), given, outside }
     }
 }
 
@@ -1327,7 +1336,7 @@ pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: Str
         return queued(app, &routine.id, &given).await;
     }
     let words = Some(given.clone()).filter(|g| !g.trim().is_empty());
-    match start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given: words }).await? {
+    match start(app, owner, routine, Start::outside(routine, words)).await? {
         Started::Run(run) => Ok(Some(*run)),
         Started::Busy | Started::Taken => queued(app, &routine.id, &given).await,
     }
@@ -1347,7 +1356,7 @@ pub(crate) async fn run_queued(app: &App, owner: &str, routine: &Routine, given:
         return Ok(true);
     }
     let given = Some(given).filter(|g| !g.trim().is_empty());
-    match start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given }).await? {
+    match start(app, owner, routine, Start::outside(routine, given)).await? {
         Started::Run(_) | Started::Taken => Ok(true),
         Started::Busy => Ok(false),
     }
@@ -1381,7 +1390,7 @@ pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, 
         });
         return Ok(true);
     }
-    let started = start(app, owner, routine, Start { slot: None, inputs: routine.settings.inputs.clone(), given }).await?;
+    let started = start(app, owner, routine, Start::outside(routine, given)).await?;
     Ok(matches!(started, Started::Run(_)))
 }
 
@@ -1439,8 +1448,8 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
     // One statement on the writer, so a run started by hand and one at its time cannot both start.
     let mut conn = app.hub.writer().await;
     let inserted = sqlx::query(
-        "INSERT INTO routine_runs (id, routine, slot, started_at, status, steps, inputs, given, chat)
-         SELECT ?, ?, ?, ?, 'running', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM routine_runs WHERE routine = ? AND status IN ('running', 'waiting'))
+        "INSERT INTO routine_runs (id, routine, slot, started_at, status, steps, inputs, given, chat, outside)
+         SELECT ?, ?, ?, ?, 'running', ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM routine_runs WHERE routine = ? AND status IN ('running', 'waiting'))
          ON CONFLICT (routine, slot) DO NOTHING",
     )
     .bind(&run.id)
@@ -1451,6 +1460,7 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
     .bind(serde_json::to_string(&with.inputs)?)
     .bind(&with.given)
     .bind(&chat_id)
+    .bind(with.outside)
     .bind(&run.routine)
     .execute(&mut *conn)
     .await?;
@@ -1462,6 +1472,10 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
         return Ok(if busy { Started::Busy } else { Started::Taken });
     }
     drop(conn);
+    // A chat of this run alone starts its agent with the run, held from the start.
+    if with.outside && !each {
+        crate::routine_outside::hold_agent(app, &chat_id).await;
+    }
     let chat = match chat {
         Some(chat) => chat,
         None => match crate::run_place::make_run_chat(app, owner, routine, &chat_id, run.started_at).await {
@@ -2133,12 +2147,17 @@ async fn redo_prompt(app: &App, routine: &Routine, w: &Walk) -> anyhow::Result<(
 /// Takes the run that waits at a wait step for an event further with what came, as the step's result. False when it
 /// no longer waited: one statement takes it, so an event and an answer cannot both go on.
 pub(crate) async fn resume_with(app: &App, run: &str, came: String) -> anyhow::Result<bool> {
-    let taken = sqlx::query("UPDATE routine_runs SET status = 'running', resume_at = NULL WHERE id = ? AND status = 'waiting'")
+    // What came is someone else's words: from here on the run changes nothing without a card.
+    let taken = sqlx::query("UPDATE routine_runs SET status = 'running', resume_at = NULL, outside = 1 WHERE id = ? AND status = 'waiting'")
         .bind(run)
         .execute(&mut *app.hub.writer().await)
         .await?;
     if taken.rows_affected() == 0 {
         return Ok(false);
+    }
+    let chat: Option<String> = sqlx::query_scalar("SELECT chat FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await?.flatten();
+    if let Some(chat) = chat {
+        crate::routine_outside::hold_agent(app, &chat).await;
     }
     step_ended_or_fail(app, run, Ended::Done(came, None)).await;
     Ok(true)
@@ -2709,6 +2728,7 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
             let seen = watched.as_ref().and_then(|(_, hash)| hash.clone());
             let held_back = match watched.map(|(w, _)| w) {
                 Some(Watched::Changed(changes, text)) => {
+                    with.outside = true;
                     let changes = changes.map(|c| format!("\n\n{c}\n")).unwrap_or_default();
                     with.given = Some(match (&routine.settings.watch_url, &routine.settings.watch_tool) {
                         (None, Some(w)) => format!("What {} of the connection {} gives changed since the last look.{changes}\nIt now gives:\n{text}", w.tool, w.connection),

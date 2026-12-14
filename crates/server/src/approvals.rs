@@ -21,7 +21,9 @@
 //! and that is within its limit, while an ask or block rule also covers a call whose number it cannot read.
 //!
 //! A chat that may only look (a routine that only reports, a routine's trial) is decided before all of this and
-//! without a card, whatever the bot's mode: what is known to only read runs, the rest is refused.
+//! without a card, whatever the bot's mode: what is known to only read runs, the rest is refused. A routine's run
+//! that words from outside started (`routine_outside`) is asked about every step that changes something, whatever
+//! the bot's mode and rules, and its card keeps no rule.
 
 use crate::App;
 use crate::cards::{self, APPROVAL, Outcome};
@@ -764,11 +766,18 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let (said, _) = describe(&request, secrets);
     let note = Noted { app, bot, chat, tool: &request.tool, what: &said };
     let reads = only_reads(&request.tool);
-    let asks = match current.approval.as_deref() {
-        Some("ask") => true,
-        Some("plan") => plan,
-        _ => false,
-    };
+    // Someone else's words steer this run: what only reads, and what the run keeps of itself, go on; the rest waits
+    // for the person, the server's own tools too.
+    let outside = !plan && crate::routine_outside::holds(app, chat).await;
+    if outside && look_allows(Look::Report, &request) {
+        return Ok(Decision::Allow);
+    }
+    let asks = outside
+        || match current.approval.as_deref() {
+            Some("ask") => true,
+            Some("plan") => plan,
+            _ => false,
+        };
     if !asks && second.is_none() {
         // A bot with full access, or one whose plan was approved, has a gate for its two-person steps; its other steps
         // are written down here rather than where they start (`runner::note_free_step`).
@@ -789,7 +798,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             .into_iter()
             .find_map(|a| crate::lookalike::resembled(&a, &[]).map(|site| (a, site)))
     };
-    if !plan && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
+    if !plan && !outside && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
         if !reads {
             let rule = allowed_by(&current.allow_rules, &request);
             note.with(rule.as_deref().map_or(crate::bot_actions::How::Free, crate::bot_actions::How::Rule)).await;
@@ -798,7 +807,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     }
     let locale = app.locale_of(owner);
     // A rule is the owner's to make: someone the bot is shared with answers for this chat only.
-    let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && second.is_none() && imitates.is_none());
+    let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let detail = detail.map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![
@@ -820,6 +829,9 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let mut question = Text::with(Key::ApprovalAsk, [("bot", current.name.clone()), ("what", what.clone())]).render(locale);
     if second.is_some() {
         question = format!("{question} {}", Text::from(Key::ApprovalNeedsSecond).render(locale));
+    }
+    if outside {
+        question = format!("{question} {}", Text::from(Key::ApprovalFromOutside).render(locale));
     }
     if let Some((address, site)) = &imitates {
         question = format!("{} {question}", Text::with(Key::ApprovalLookalike, [("address", cut(address, 120)), ("site", site.clone())]).render(locale));

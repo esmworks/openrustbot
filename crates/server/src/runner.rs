@@ -1077,6 +1077,12 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     if look.is_some() && !crate::approvals::can_ask(&chat.engine) {
         return (Driver::Unavailable(format!("This routine may only look, and {} cannot be held to that: switch its bot to Claude or Codex.", chat.engine)), None);
     }
+    // A routine's run that someone else's words started asks about each step that changes something, so its agent
+    // has a gate whatever the bot's mode, and an engine that cannot ask does not run it.
+    let outside = crate::routine_outside::holds(app, &chat.id).await;
+    if outside && !crate::approvals::can_ask(&chat.engine) {
+        return (Driver::Unavailable(format!("Words from outside started this routine run, and {} cannot ask before a step: switch its bot to Claude or Codex.", chat.engine)), None);
+    }
     // A bot that asks first has its agent's permission requests decided on cards, and a chat that may only look by
     // what reads; full access has no gate.
     // A guest's chat only talks (`chatapp_guests`): an engine that cannot be held to that does not answer there.
@@ -1089,7 +1095,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         if chat.guest.is_some() {
             return Some(engine::Gate(Arc::new(crate::chatapp_guests::NoSteps)));
         }
-        (matches!(chat.bot.approval.as_deref(), Some("ask" | "plan")) || look.is_some() || second).then(|| {
+        (matches!(chat.bot.approval.as_deref(), Some("ask" | "plan")) || look.is_some() || outside || second).then(|| {
             let app = app.runners.app().map(|a| Arc::downgrade(&a)).unwrap_or_default();
             crate::approvals::Gate::for_engine(app, &chat.id, &chat.bot.id, &chat.owner, secrets)
         })

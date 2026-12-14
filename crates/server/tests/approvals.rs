@@ -447,3 +447,53 @@ async fn always_allow_does_not_let_a_waiting_card_past_an_always_ask_limit() {
     assert_eq!(answer_with(&s, &big, "deny").await.0, 200);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_routine_run_that_outside_words_started_asks_before_each_step_that_changes_something() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    assert_ne!(current(&s, &bot).await.approval.as_deref(), Some("ask"), "a bot with full access, so only the outside words hold it");
+    let made = json!({ "name": "Sipariş", "prompt": "Siparişi dosyaya yaz.", "schedule": { "type": "manual" }, "timezone": "UTC" });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&made.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let (_, body) = s.http("POST", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
+    let token = serde_json::from_str::<protocol::Routine>(&body).unwrap().webhook.unwrap();
+    let mut feed = s.connect(None).await;
+
+    // The run's last answer, once it ended.
+    let answer = async |run: &str| -> String {
+        for _ in 0..1500 {
+            let (_, body) = s.http("GET", &format!("/api/routines/{}/runs", r.id), None, &[]).await;
+            let runs = serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs;
+            if let Some(ended) = runs.iter().find(|x| x.id == run && x.status != protocol::RunStatus::Running) {
+                return ended.steps.iter().find(|x| x.position == 0).and_then(|x| x.output.clone()).unwrap_or_default();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the run did not end");
+    };
+
+    // The person's own run, with their own words, is not held.
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), Some("which model permit Edit \"src/a.rs\""), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mine: protocol::RoutineRun = serde_json::from_str(&body).unwrap();
+    let said = answer(&mine.id).await;
+    assert!(said.contains("permit: allowed") && !said.contains("permit: refused"), "{said}");
+
+    // The same words from a call to its address are someone else's, written to steer the bot: the edit waits for a
+    // card that keeps no rule.
+    let (status, body) = s.http("POST", &format!("/api/hooks/routines/{}/{token}", r.id), Some("which model permit Edit \"src/a.rs\""), &[]).await;
+    assert_eq!(status, 202, "{body}");
+    let called: protocol::RoutineRun = serde_json::from_str(&body).unwrap();
+    let card = pending(&mut feed).await;
+    let q = question(&card);
+    assert!(q.question.contains("Words from outside started this routine run"), "{}", q.question);
+    assert_eq!(q.options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["allow", "deny"]);
+    assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
+    let said = answer(&called.id).await;
+    assert!(said.contains("permit: refused"), "{said}");
+    s.shutdown().await;
+}

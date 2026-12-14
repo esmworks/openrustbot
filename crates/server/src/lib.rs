@@ -119,6 +119,7 @@ pub mod routine_files;
 pub mod routine_page_diff;
 pub mod routine_report;
 pub mod routine_undo;
+pub mod routine_outside;
 pub mod routine_conditions;
 pub mod routine_copy;
 pub mod routine_hook_post;
