@@ -972,7 +972,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     keep_version(&mut tx, &routine).await?;
     if (routine.settings.watch_url.clone(), routine.settings.watch_tool.clone()) != old_watch {
         // Another page or tool: what the old one read says nothing of it.
-        sqlx::query("UPDATE routines SET watch_hash = NULL WHERE id = ?").bind(&routine.id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE routines SET watch_hash = NULL, watch_text = NULL WHERE id = ?").bind(&routine.id).execute(&mut *tx).await?;
     }
     let event = write_event(&mut tx, None, Some(owner), |rev| ServerMsg::Routine { rev, routine: Box::new(routine.clone()) }).await?;
     tx.commit().await?;
@@ -2461,8 +2461,9 @@ pub async fn stop_waiting(app: &App, run: &str, why: &str) -> anyhow::Result<boo
 
 /// What a look at the routine's watched page found.
 enum Watched {
-    /// It changed since the last look; what it reads now.
-    Changed(String),
+    /// It changed since the last look: what was taken out and added, when the last look was kept, and what it reads
+    /// now.
+    Changed(Option<String>, String),
     Same,
     /// The first look: later ones are compared with it.
     First,
@@ -2496,22 +2497,24 @@ async fn read_watched(app: &App, now: i64, due: &[(String, Routine)]) -> std::co
 
 /// What the watched page that was `read` says against the routine's last look, and the fingerprint to keep once a
 /// run that is given the change starts. Only the first look is kept at once: there is no run to wait for.
-async fn look_at_page(app: &App, routine: &str, read: Result<String, String>) -> anyhow::Result<(Watched, Option<String>)> {
+async fn look_at_page(app: &App, routine: &str, read: Result<String, String>) -> anyhow::Result<(Watched, Option<(String, String)>)> {
     use sha2::Digest;
     let text = match read {
         Ok(text) => text,
         Err(why) => return Ok((Watched::Unread(why), None)),
     };
     let hash = format!("{:x}", sha2::Sha256::digest(text.as_bytes()));
-    let before: Option<String> = sqlx::query_scalar("SELECT watch_hash FROM routines WHERE id = ?").bind(routine).fetch_one(&app.hub.read).await?;
+    let (before, before_text): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT watch_hash, watch_text FROM routines WHERE id = ?").bind(routine).fetch_one(&app.hub.read).await?;
     if before.as_deref() == Some(hash.as_str()) {
         return Ok((Watched::Same, None));
     }
     if before.is_none() {
-        keep_watch_hash(app, routine, &hash).await?;
+        keep_watch_hash(app, routine, &hash, &text).await?;
         return Ok((Watched::First, None));
     }
-    Ok((Watched::Changed(text.chars().take(WATCHED_SHOWN).collect()), Some(hash)))
+    let changes = crate::routine_page_diff::changes(before_text.as_deref(), &text);
+    Ok((Watched::Changed(changes, text.chars().take(WATCHED_SHOWN).collect()), Some((hash, text))))
 }
 
 /// What a routine watches, in a word for the reason a time was skipped.
@@ -2519,8 +2522,13 @@ fn watched_word(routine: &Routine) -> &'static str {
     if routine.settings.watch_url.is_none() && routine.settings.watch_tool.is_some() { "connection" } else { "page" }
 }
 
-async fn keep_watch_hash(app: &App, routine: &str, hash: &str) -> anyhow::Result<()> {
-    sqlx::query("UPDATE routines SET watch_hash = ? WHERE id = ?").bind(hash).bind(routine).execute(&mut *app.hub.writer().await).await?;
+async fn keep_watch_hash(app: &App, routine: &str, hash: &str, text: &str) -> anyhow::Result<()> {
+    sqlx::query("UPDATE routines SET watch_hash = ?, watch_text = ? WHERE id = ?")
+        .bind(hash)
+        .bind(crate::routine_page_diff::kept(text))
+        .bind(routine)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
     Ok(())
 }
 
@@ -2675,10 +2683,11 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
             // The change counts as seen only once a run that is told of it starts; a slot skipped tells it later.
             let seen = watched.as_ref().and_then(|(_, hash)| hash.clone());
             let held_back = match watched.map(|(w, _)| w) {
-                Some(Watched::Changed(text)) => {
+                Some(Watched::Changed(changes, text)) => {
+                    let changes = changes.map(|c| format!("\n\n{c}\n")).unwrap_or_default();
                     with.given = Some(match (&routine.settings.watch_url, &routine.settings.watch_tool) {
-                        (None, Some(w)) => format!("What {} of the connection {} gives changed since the last look. It now gives:\n{text}", w.tool, w.connection),
-                        (url, _) => format!("The page {} changed since the last look. It now reads:\n{text}", url.as_deref().unwrap_or("")),
+                        (None, Some(w)) => format!("What {} of the connection {} gives changed since the last look.{changes}\nIt now gives:\n{text}", w.tool, w.connection),
+                        (url, _) => format!("The page {} changed since the last look.{changes}\nIt now reads:\n{text}", url.as_deref().unwrap_or("")),
                     });
                     None
                 }
@@ -2722,8 +2731,8 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
             } else {
             match start(app, &owner, &routine, with).await {
                 Ok(Started::Run(_)) => {
-                    if let Some(hash) = &seen
-                        && let Err(e) = keep_watch_hash(app, &routine.id, hash).await
+                    if let Some((hash, text)) = &seen
+                        && let Err(e) = keep_watch_hash(app, &routine.id, hash, text).await
                     {
                         tracing::error!(routine = routine.id, "cannot keep what the watched page read: {e:#}");
                     }

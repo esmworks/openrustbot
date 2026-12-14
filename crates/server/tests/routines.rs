@@ -991,6 +991,8 @@ async fn a_routine_that_watches_a_page_runs_at_its_time_only_when_the_page_chang
     let ended = until_ended(&s, &r.id, &ran.id).await;
     let said = output(&s, &ended.id, 0).await;
     assert!(said.contains("changed since the last look") && said.contains("Sürüm 2") && !said.contains("x()"), "{said}");
+    // It is told what was taken out and added, not only the page as it reads now.
+    assert!(said.contains("- Sürüm 1") && said.contains("+ Sürüm 2"), "{said}");
     s.shutdown().await;
 }
 
