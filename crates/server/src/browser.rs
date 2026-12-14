@@ -1385,7 +1385,7 @@ pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String
     if !over.is_empty() {
         out = out.replacen("\n\nPage text", &format!("\n\n{over}\n\nPage text"), 1);
     }
-    if let Some(note) = crate::browser_check::note(&wall, s.desktop()) {
+    if let Some(note) = crate::browser_check::note(&wall, s.place()) {
         out = format!("{note}\n\n{out}");
     }
     let refused = matches!(wall.now, crate::browser_check::Wall::Blocked | crate::browser_check::Wall::Check);

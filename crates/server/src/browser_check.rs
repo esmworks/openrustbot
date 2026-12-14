@@ -485,13 +485,20 @@ async fn press_and_hold(s: &mut Session, at: Point) -> anyhow::Result<()> {
 }
 
 /// What the bot is told about a check on this read, ahead of the page; none when there was none.
-pub(crate) fn note(outcome: &Outcome, on_desktop: bool) -> Option<String> {
-    let person = if on_desktop {
-        "Ask the person to take control of your computer's screen in the app and pass it; your steps on the computer \
-         wait while they have it. Go on when they hand it back."
-    } else {
-        "Ask the person to open your browser in the app, from your panel, take it and pass it there; your \
-         browser steps wait while they hold it. Go on when they give it back."
+pub(crate) fn note(outcome: &Outcome, place: crate::browser::Place) -> Option<String> {
+    let person = match place {
+        crate::browser::Place::Desktop => {
+            "Ask the person to take control of your computer's screen in the app and pass it; your steps on the computer \
+             wait while they have it. Go on when they hand it back."
+        }
+        crate::browser::Place::Engine => {
+            "Ask the person to open your browser in the app, from your panel, and pass it on the page; the page is theirs \
+             as much as yours, and your next browser step waits while they use it. Go on when they say it passed."
+        }
+        crate::browser::Place::Here => {
+            "Ask the person to open your browser in the app, from your panel, take it and pass it there; your \
+             browser steps wait while they hold it. Go on when they give it back."
+        }
     };
     let (status, text) = match outcome.now {
         Wall::Clear if outcome.was == Wall::Clear => return None,
@@ -598,12 +605,15 @@ mod tests {
     #[test]
     fn the_note_names_the_state_and_hands_a_check_to_the_person() {
         let o = |now, was, held| Outcome { now, was, held, mark: "tick-box", waited: Duration::from_secs(3) };
-        assert_eq!(note(&o(Wall::Clear, Wall::Clear, false), true), None);
-        assert!(note(&o(Wall::Clear, Wall::Check, false), true).unwrap().starts_with("[bot-check] status=cleared mark=tick-box waited=3000ms"));
-        let check = note(&o(Wall::Check, Wall::Check, false), true).unwrap();
+        use crate::browser::Place;
+        assert_eq!(note(&o(Wall::Clear, Wall::Clear, false), Place::Desktop), None);
+        assert!(note(&o(Wall::Clear, Wall::Check, false), Place::Desktop).unwrap().starts_with("[bot-check] status=cleared mark=tick-box waited=3000ms"));
+        let check = note(&o(Wall::Check, Wall::Check, false), Place::Desktop).unwrap();
         assert!(check.contains("take control") && check.contains("do not try to solve it"), "{check}");
-        assert!(!note(&o(Wall::Check, Wall::Check, false), false).unwrap().contains("take control"));
-        assert!(note(&o(Wall::Check, Wall::Check, true), true).unwrap().contains("held down"));
-        assert!(note(&o(Wall::Blocked, Wall::Blocked, false), true).unwrap().contains("turned the browser away"));
+        assert!(!note(&o(Wall::Check, Wall::Check, false), Place::Here).unwrap().contains("take control"));
+        let shared = note(&o(Wall::Check, Wall::Check, false), Place::Engine).unwrap();
+        assert!(shared.contains("pass it on the page") && !shared.contains("take it"), "{shared}");
+        assert!(note(&o(Wall::Check, Wall::Check, true), Place::Desktop).unwrap().contains("held down"));
+        assert!(note(&o(Wall::Blocked, Wall::Blocked, false), Place::Desktop).unwrap().contains("turned the browser away"));
     }
 }
