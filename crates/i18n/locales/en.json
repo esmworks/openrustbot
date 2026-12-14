@@ -682,5 +682,6 @@
   "routine_finding_apply": "This finding has nothing to mend by itself; change the routine instead.",
   "routines_per_bot": "A bot can have at most {max} routines; delete one it no longer needs first.",
   "routine_ended": "The routine's last day has passed; move it later to switch the routine on.",
-  "push_routine_signed_out_body": "Routine “{name}” waits: its bot's sign-in was refused. Sign in again to let it run."
+  "push_routine_signed_out_body": "Routine “{name}” waits: its bot's sign-in was refused. Sign in again to let it run.",
+  "routine_report_open_run": "Open the run"
 }

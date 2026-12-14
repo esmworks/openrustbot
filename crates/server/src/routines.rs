@@ -2270,7 +2270,10 @@ async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<Ru
         && let Some(app) = app.runners.app()
     {
         let run = run.to_owned();
-        tokio::spawn(async move { send_result(&app, &run).await });
+        tokio::spawn(async move {
+            crate::routine_report::copy_to_main(&app, &run).await;
+            send_result(&app, &run).await;
+        });
     }
     if outcome == Some("failed")
         && !crate::routine_retry::passing_failure(run)

@@ -1239,7 +1239,19 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
         assert_eq!(ended.chat.as_deref(), Some(r.chat.as_str()), "{name}");
         assert_eq!(chat_texts(&s, &r.chat).await.first().map(String::as_str), Some(format!("{name} yaz").as_str()));
     }
-    assert!(chat_texts(&s, &chat).await.is_empty(), "nothing of those runs is in the main chat");
+    // The main chat gets only their reports, each with a link to its run's chat, and none of their work.
+    let mut copied = vec![];
+    for _ in 0..500 {
+        copied = chat_texts(&s, &chat).await;
+        if copied.len() >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(copied.len(), 3, "{copied:?}");
+    for (text, name) in copied.iter().zip(["Ayrı", "Modelli", "Bakan"]) {
+        assert!(text.starts_with(&format!("**{name}**")) && text.contains("](openrustbot://chat/"), "{text}");
+    }
 
     // By default it writes in the main chat; a run that waits goes on there after the routine is told to keep its
     // runs apart.
