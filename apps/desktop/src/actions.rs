@@ -247,16 +247,17 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
             s.actions.toggle_picker(&key);
             tx.instant();
         }));
-        // Only the main chat's composer sends an answer to a message.
-        if s.chat.as_deref() == Some(session) {
-            let (m, chat) = (message.clone(), chat.clone());
-            out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
-                s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
-                s.actions.version += 1;
+        let (m, chat) = (message.clone(), chat.clone());
+        out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+            s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
+            s.actions.version += 1;
+            if s.side_chat() == Some(chat.as_str()) {
+                s.focus_side_box();
+            } else {
                 s.edit.focused = true;
-                tx.instant();
-            }));
-        }
+            }
+            tx.instant();
+        }));
     }
     let archived = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).is_some_and(|b| b.archived == Some(true));
     if !archived {
@@ -491,12 +492,12 @@ pub fn pinned_bar(s: &Host, p: &Pal) -> Option<El> {
     )
 }
 
-/// Over the composer, the bot's message the next prompt answers, with a cross that lets it go.
-pub fn reply_bar(s: &Host, p: &Pal) -> Option<El> {
-    let replying = s.actions.replying.as_ref().filter(|r| Some(&r.chat) == s.chat.as_ref())?;
+/// Over the composer of `chat`, the bot's message the next prompt there answers, with a cross that lets it go.
+pub fn reply_bar(s: &Host, p: &Pal, chat: &str) -> Option<El> {
+    let replying = s.actions.replying.as_ref().filter(|r| r.chat == chat)?;
     Some(
         row()
-            .key("reply-bar")
+            .key(format!("reply-bar-{chat}"))
             .mx(16.0)
             .mb(8.0)
             .h(36.0)
