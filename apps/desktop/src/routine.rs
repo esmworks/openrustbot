@@ -393,15 +393,26 @@ impl RoutinePage {
     /// Drops the routes that no longer lead to a step after theirs, as a move or removal can leave them.
     fn mend_routes(&mut self) {
         let ids: Vec<String> = self.steps.iter().map(|s| s.id.clone()).collect();
-        let later = |i: usize, target: &Option<String>| target.as_ref().is_some_and(|t| ids.iter().position(|x| x == t).is_some_and(|at| at > i));
+        // A route may lead to any other step, an earlier one too (the server stops a run that goes back too often);
+        // one to a step that is gone, or to itself, is taken out.
+        let kept = |i: usize, target: &Option<String>| target.as_ref().is_some_and(|t| ids.iter().position(|x| x == t).is_some_and(|at| at != i));
         for (i, step) in self.steps.iter_mut().enumerate() {
             let next = step.next.clone();
-            if next.as_deref() != Some(STEP_END) && !later(i, &next) {
+            if next.as_deref() != Some(STEP_END) && !kept(i, &next) {
                 step.next = None;
             }
-            let on_error = step.on_error.clone();
-            if !later(i, &on_error) {
+            if !kept(i, &step.on_error.clone()) {
                 step.on_error = None;
+            }
+            if !kept(i, &step.on_reject.clone()) {
+                step.on_reject = None;
+            }
+            if let Some(w) = step.when.as_mut()
+                && w.otherwise == protocol::Otherwise::Goto
+                && !kept(i, &w.goto)
+            {
+                w.otherwise = protocol::Otherwise::Skip;
+                w.goto = None;
             }
         }
     }
@@ -972,15 +983,13 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
     if let Some(templates) = crate::routine_templates::picker(s, p) {
         sections.insert(1.min(sections.len()), templates);
     }
-    if let Some(more) = crate::routine_trial_options::panel(s, p) {
-        sections.insert(1.min(sections.len()), more);
-    }
     if let Some(card) = crate::routine_trial::card(s, p) {
         sections.insert(1.min(sections.len()), card);
     }
     if let Some(card) = waiting(s, p) {
         sections.insert(1.min(sections.len()), card);
     }
+    sections.extend(crate::routine_trial_options::panel(s, p));
     if f.saved.is_some() {
         sections.push(section_title(p, "t-health", t!("routine_health")));
         sections.push(health(s, p));
@@ -1735,6 +1744,25 @@ mod tests {
             assert!(change.name.is_none() && change.prompt.is_none() && change.schedule.is_none());
             assert!(!page.dirty());
         }
+    }
+
+    #[test]
+    fn taking_a_step_out_keeps_ways_back_and_mends_only_routes_to_it() {
+        use protocol::{Otherwise, RoutineStep, StepKind, StepWhen};
+        let mut page = RoutinePage::default();
+        let step = |id: &str| RoutineStep { id: id.into(), kind: StepKind::Notify, text: "x".into(), ..Default::default() };
+        page.steps = vec![
+            step("s1"),
+            RoutineStep { next: Some("s1".into()), when: Some(StepWhen { contains: "a".into(), otherwise: Otherwise::Goto, goto: Some("s3".into()), ..Default::default() }), ..step("s2") },
+            step("s3"),
+        ];
+        page.mend_routes();
+        assert_eq!(page.steps[1].next.as_deref(), Some("s1"), "a way back stays");
+        page.steps.remove(2);
+        page.mend_routes();
+        let when = page.steps[1].when.clone().unwrap();
+        assert_eq!((when.otherwise, when.goto), (Otherwise::Skip, None), "a goto to a step gone is mended");
+        assert_eq!(page.steps[1].next.as_deref(), Some("s1"));
     }
 
     #[test]

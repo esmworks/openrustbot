@@ -31,8 +31,13 @@ fn agent(n: usize, prompt: &str) -> RoutineStep {
     RoutineStep { prompt: prompt.to_owned(), ..step(n, StepKind::Agent) }
 }
 
-fn approval(n: usize, question: &str) -> RoutineStep {
-    RoutineStep { question: question.to_owned(), days: Some(2), ..step(n, StepKind::Approval) }
+fn approval(n: usize, question: &str, days: u32) -> RoutineStep {
+    RoutineStep { question: question.to_owned(), days: Some(days), ..step(n, StepKind::Approval) }
+}
+
+/// What the routine's bot wrote goes on to where the routine reports.
+fn tell(n: usize) -> RoutineStep {
+    RoutineStep { with_before: true, ..step(n, StepKind::Notify) }
 }
 
 fn weekdays(time: &str) -> Schedule {
@@ -49,25 +54,25 @@ pub fn groups() -> Vec<(&'static str, Vec<Template>)> {
                     key: "reply",
                     name: t!("routine_template_reply_name"),
                     prompt: t!("routine_template_reply_prompt"),
-                    schedule: weekdays("09:00"),
-                    steps: vec![approval(1, t!("routine_template_reply_ask")), agent(2, t!("routine_template_reply_send"))],
+                    schedule: Schedule::Daily { time: "09:00".into() },
+                    steps: vec![approval(1, t!("routine_template_reply_ask"), 3), agent(2, t!("routine_template_reply_send"))],
                     settings: RoutineSettings::default(),
                 },
                 Template {
                     key: "followup",
                     name: t!("routine_template_followup_name"),
                     prompt: t!("routine_template_followup_prompt"),
-                    schedule: weekdays("10:00"),
-                    steps: vec![approval(1, t!("routine_template_followup_ask")), agent(2, t!("routine_template_followup_send"))],
+                    schedule: Schedule::Daily { time: "09:00".into() },
+                    steps: vec![approval(1, t!("routine_template_followup_ask"), 3), agent(2, t!("routine_template_followup_send"))],
                     settings: RoutineSettings::default(),
                 },
-                // Looked at every hour with no AI; a small model reads the new mail, and the bot runs only for one
-                // that needs the person today.
+                // Looked at every hour of a working day with no AI; a small model reads the new mail, and the bot
+                // runs, and costs, only for one that needs the person today. It reads the bot's own address.
                 Template {
                     key: "urgent",
                     name: t!("routine_template_urgent_name"),
                     prompt: t!("routine_template_urgent_prompt"),
-                    schedule: Schedule::Hourly { minute: 0 },
+                    schedule: Schedule::Interval { minutes: 60, days: Some(vec![1, 2, 3, 4, 5]), from: Some("09:00".into()), to: Some("18:00".into()) },
                     steps: vec![],
                     settings: RoutineSettings {
                         checks: vec![RoutineCheck { kind: CheckKind::Mail, hours: Some(1), ask: t!("routine_template_urgent_ask").to_owned(), ..Default::default() }],
@@ -84,9 +89,9 @@ pub fn groups() -> Vec<(&'static str, Vec<Template>)> {
                     name: t!("routine_template_before_name"),
                     prompt: t!("routine_template_before_prompt"),
                     schedule: Schedule::Manual {},
-                    steps: vec![],
+                    steps: vec![tell(1)],
                     settings: RoutineSettings {
-                        calendar: Some(CalendarTrigger { when: CalendarWhen::Before, minutes: 15, filter: String::new() }),
+                        calendar: Some(CalendarTrigger { when: CalendarWhen::Before, minutes: 30, filter: String::new() }),
                         ..Default::default()
                     },
                 },
@@ -95,9 +100,9 @@ pub fn groups() -> Vec<(&'static str, Vec<Template>)> {
                     name: t!("routine_template_after_name"),
                     prompt: t!("routine_template_after_prompt"),
                     schedule: Schedule::Manual {},
-                    steps: vec![approval(1, t!("routine_template_after_ask")), agent(2, t!("routine_template_after_send"))],
+                    steps: vec![approval(1, t!("routine_template_after_ask"), 3), agent(2, t!("routine_template_after_send"))],
                     settings: RoutineSettings {
-                        calendar: Some(CalendarTrigger { when: CalendarWhen::After, minutes: 0, filter: String::new() }),
+                        calendar: Some(CalendarTrigger { when: CalendarWhen::After, minutes: 10, filter: String::new() }),
                         ..Default::default()
                     },
                 },
@@ -111,7 +116,7 @@ pub fn groups() -> Vec<(&'static str, Vec<Template>)> {
                     name: t!("routine_template_brief_name"),
                     prompt: t!("routine_template_brief_prompt"),
                     schedule: weekdays("08:00"),
-                    steps: vec![],
+                    steps: vec![tell(1)],
                     settings: RoutineSettings::default(),
                 },
                 Template {
@@ -119,25 +124,27 @@ pub fn groups() -> Vec<(&'static str, Vec<Template>)> {
                     name: t!("routine_template_weekly_name"),
                     prompt: t!("routine_template_weekly_prompt"),
                     schedule: Schedule::Weekly { days: vec![1], time: "09:00".into() },
-                    steps: vec![RoutineStep { text: t!("routine_template_weekly_notify").to_owned(), ..step(1, StepKind::Notify) }],
+                    steps: vec![RoutineStep { text: t!("routine_template_weekly_notify").to_owned(), ..tell(1) }],
                     settings: RoutineSettings::default(),
                 },
-                // Started by GitHub's call when a bug report comes, it waits for the issue to close, then answers.
+                // The bot opens the issue and answers with its number, which is kept for the run; the run then waits
+                // for GitHub's call that this issue, not another, closed, and answers the person who reported it.
                 Template {
                     key: "issue",
                     name: t!("routine_template_issue_name"),
                     prompt: t!("routine_template_issue_prompt"),
                     schedule: Schedule::Manual {},
                     steps: vec![
+                        RoutineStep { fields: "issue=issue".into(), ..step(1, StepKind::Extract) },
                         RoutineStep {
                             on: Some(WaitOn::Webhook),
-                            filter: "event=issues\naction=closed".into(),
+                            filter: "event=issues\naction=closed\nissue.number={{issue}}".into(),
                             days: Some(30),
-                            ..step(1, StepKind::Wait)
+                            ..step(2, StepKind::Wait)
                         },
-                        agent(2, t!("routine_template_issue_draft")),
-                        approval(3, t!("routine_template_issue_ask")),
-                        agent(4, t!("routine_template_issue_send")),
+                        agent(3, t!("routine_template_issue_draft")),
+                        approval(4, t!("routine_template_issue_ask"), 7),
+                        agent(5, t!("routine_template_issue_send")),
                     ],
                     settings: RoutineSettings::default(),
                 },
@@ -173,7 +180,7 @@ impl Host {
         f.take_schedule(&tpl.schedule);
         f.steps = tpl.steps;
         f.set = Draft::of(&tpl.settings);
-        self.said = Some(t!("routine_template_taken").into());
+        self.said = Some(if key == "urgent" { t!("routine_template_urgent_own_address") } else { t!("routine_template_taken") }.into());
     }
 }
 

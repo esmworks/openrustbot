@@ -120,15 +120,27 @@ impl Row {
                 c.hours = hours()?;
             }
             CheckKind::Number => {
-                c.url = url()?;
+                // A number read from a connection's tool keeps its tool; this window writes a page's address.
+                let from_tool = self.kept.kind == CheckKind::Number && self.kept.tool.is_some() && words(&self.url).is_empty();
+                if from_tool {
+                    c.tool = self.kept.tool.clone();
+                } else {
+                    c.url = url()?;
+                }
                 let amount = protocol::written_number(&words(&self.amount)).ok_or_else(bad)?;
                 let readings = match words(&self.readings) {
                     r if r.is_empty() => None,
                     r => Some(r.parse::<u32>().ok().filter(|r| (READINGS_MIN..=READINGS_MAX).contains(r)).ok_or_else(bad)?),
                 };
+                let kept = self.kept.number.clone().filter(|_| self.kept.kind == CheckKind::Number).unwrap_or_default();
+                // A limit below as well as above (a band) keeps the one this window does not show.
+                let band = kept.above.is_some() && kept.below.is_some();
                 let mut rule = NumberRule { path: words(&self.json_path), after: words(&self.after), ..Default::default() };
                 match self.rule {
-                    Rule::Above => rule.above = Some(amount),
+                    Rule::Above => {
+                        rule.above = Some(amount);
+                        rule.below = kept.below.filter(|_| band);
+                    }
                     Rule::Below => rule.below = Some(amount),
                     Rule::Away => {
                         rule.away = Some(amount);
@@ -328,6 +340,13 @@ mod tests {
                 ..Default::default()
             },
             RoutineCheck { kind: CheckKind::Tool, tool: Some(protocol::WatchedTool::default()), filter: "status=open".into(), ..Default::default() },
+            RoutineCheck { kind: CheckKind::Number, tool: Some(protocol::WatchedTool::default()), number: Some(NumberRule { below: Some(5.0), ..Default::default() }), ..Default::default() },
+            RoutineCheck {
+                kind: CheckKind::Number,
+                url: "https://example.com/t".into(),
+                number: Some(NumberRule { above: Some(10.0), below: Some(30.0), ..Default::default() }),
+                ..Default::default()
+            },
         ];
         let d = Draft::of(&kept, Some("Bugün yok."), true);
         assert_eq!(d.written().unwrap(), (kept, Some("Bugün yok.".to_owned())));

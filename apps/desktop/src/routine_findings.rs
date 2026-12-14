@@ -124,13 +124,26 @@ impl Host {
         let id = routine.clone();
         self.act(async move {
             let health = api.act_on_finding(&id, &action).await?;
-            Ok(Loaded::FindingDone(id, health))
+            Ok(Loaded::FindingDone(id, health, action))
         });
     }
 
-    pub(crate) fn finding_done(&mut self, routine: String, health: RoutineHealth) {
-        if self.routine_page.saved.as_ref().is_some_and(|r| r.id == routine) {
-            self.routine_page.health = Some(health);
+    pub(crate) fn finding_done(&mut self, routine: String, health: RoutineHealth, action: protocol::FindingAction) {
+        let f = &mut self.routine_page;
+        if f.saved.as_ref().is_some_and(|r| r.id == routine) {
+            f.health = Some(health);
+            // The server made the wait twice as long; the page takes the same days, so a later save keeps them.
+            if action.apply && action.code == "wait-times-out" {
+                let longer = |steps: &mut Vec<protocol::RoutineStep>| {
+                    if let Some(st) = steps.iter_mut().find(|st| Some(&st.id) == action.step.as_ref()) {
+                        st.days = st.days.map(|d| (d * 2).min(30));
+                    }
+                };
+                longer(&mut f.steps);
+                if let Some(saved) = f.saved.as_mut() {
+                    longer(&mut saved.steps);
+                }
+            }
         }
         self.load_routines_health();
     }
@@ -138,7 +151,8 @@ impl Host {
     /// Reads which of the person's routines need a look.
     pub(crate) fn load_routines_health(&mut self) {
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::RoutinesHealth(api.routines_health().await?)) });
+        // A server from before this list has none to give, which is no failure to show.
+        self.job(async move { Ok(Loaded::RoutinesHealth(api.routines_health().await.unwrap_or_default())) });
     }
 
     pub(crate) fn routines_health_loaded(&mut self, list: RoutinesHealth) {

@@ -299,7 +299,7 @@ pub enum Loaded {
     /// A copy of a routine, made off.
     RoutineCopied(protocol::Routine),
     /// A routine's finding hidden or mended, and its health after it.
-    FindingDone(String, protocol::RoutineHealth),
+    FindingDone(String, protocol::RoutineHealth, protocol::FindingAction),
     MemoryFlags(protocol::MemoryFlags),
     Mail(protocol::MailSettings),
     /// The person's profile; none from a server too old to keep one.
@@ -577,7 +577,7 @@ impl Host {
             Loaded::Upcoming(u) => self.settings.upcoming = Some(u),
             Loaded::RoutinesHealth(list) => self.routines_health_loaded(list),
             Loaded::RoutineCopied(r) => self.routine_copied(r),
-            Loaded::FindingDone(routine, health) => self.finding_done(routine, health),
+            Loaded::FindingDone(routine, health, action) => self.finding_done(routine, health, action),
             Loaded::MemoryFlags(f) => self.settings.memory_flags = Some(f),
             Loaded::Voice(v) => {
                 self.services_from_voice(&v);
