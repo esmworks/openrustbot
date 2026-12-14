@@ -168,6 +168,7 @@
   "routine_template_weekly_prompt": "Gather last week's results and write a short report.",
   "routine_templates": "Start from a template",
   "routine_templates_hint": "It fills the page; change anything before you save.",
+  "routine_trial_advice_step": "New instructions for {{step}}:",
   "routine_trial_all_past_runs": "All {{count}}, one after another",
   "routine_trial_as_written": "As written",
   "routine_trial_compare": "The last rehearsals side by side",

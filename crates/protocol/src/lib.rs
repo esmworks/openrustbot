@@ -2847,6 +2847,17 @@ pub struct TrialStep {
 pub struct RoutineAdvice {
     pub why: String,
     pub prompt: String,
+    /// Corrected instructions of the routine's bot steps it changes, by step id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<StepAdvice>,
+}
+
+/// A bot step's corrected instructions, in a [`RoutineAdvice`].
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StepAdvice {
+    pub id: String,
+    pub prompt: String,
 }
 
 /// A trial of a routine. Nothing of the routine is touched by one: no run is recorded.

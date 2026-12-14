@@ -68,6 +68,12 @@ impl Host {
     fn take_advice(&mut self) {
         let Some(advice) = self.routine_page.trial.as_ref().and_then(|t| t.advice.clone()) else { return };
         self.routine_page.prompt = TextEdit::new(&advice.prompt);
+        // A step taken out since the advice was asked is left out of it.
+        for a in &advice.steps {
+            if let Some(step) = self.routine_page.steps.iter_mut().find(|s| s.id == a.id) {
+                step.prompt = a.prompt.clone();
+            }
+        }
         self.hide_trial();
         self.say(t!("routine_trial_taken"), None);
     }
@@ -106,21 +112,32 @@ pub fn card(s: &Host, p: &Pal) -> Option<El> {
         TrialStatus::Done if advice => {
             if let Some(a) = &trial.advice {
                 card = card.child(line("trial-why", a.why.clone()));
-                if a.prompt.trim() == current.trim() {
+                let boxed = |key: String, words: String| {
+                    col()
+                        .key(key)
+                        .w_full()
+                        .px(12.0)
+                        .py(10.0)
+                        .radius(12.0)
+                        .fill(p.layer1)
+                        .border(1.0, p.border_muted)
+                        .child(text(words).font(TextStyle::new(13.0, 400.0)).color(p.text).wrap())
+                };
+                let prompt_changed = a.prompt.trim() != current.trim();
+                if !prompt_changed && a.steps.is_empty() {
                     card = card.child(line("trial-keep", t!("routine_trial_keep").to_owned()).color(p.muted));
                 } else {
                     take = true;
-                    card = card.child(
-                        col()
-                            .key("trial-prompt")
-                            .w_full()
-                            .px(12.0)
-                            .py(10.0)
-                            .radius(12.0)
-                            .fill(p.layer1)
-                            .border(1.0, p.border_muted)
-                            .child(text(a.prompt.clone()).font(TextStyle::new(13.0, 400.0)).color(p.text).wrap()),
-                    );
+                    if prompt_changed {
+                        card = card.child(boxed("trial-prompt".into(), a.prompt.clone()));
+                    }
+                    for st in &a.steps {
+                        let Some((n, step)) = f.steps.iter().enumerate().find(|(_, x)| x.id == st.id) else { continue };
+                        let title = t!("routine_step_titled", n = n + 1, title = crate::routine_flow::step_title(s, step));
+                        card = card
+                            .child(line(&format!("trial-advice-step-{}-title", st.id), t!("routine_trial_advice_step", step = title)).color(p.muted))
+                            .child(boxed(format!("trial-advice-step-{}", st.id), st.prompt.clone()));
+                    }
                 }
             }
         }

@@ -168,6 +168,7 @@
   "routine_template_weekly_prompt": "Geçen haftanın sonuçlarını topla ve kısa bir rapor yaz.",
   "routine_templates": "Bir şablondan başlayın",
   "routine_templates_hint": "Sayfayı doldurur; kaydetmeden önce istediğinizi değiştirin.",
+  "routine_trial_advice_step": "{{step}} için yeni talimat:",
   "routine_trial_all_past_runs": "{{count}} tanesinin hepsi, sırayla",
   "routine_trial_as_written": "Yazıldığı gibi",
   "routine_trial_compare": "Son provalar yan yana",
