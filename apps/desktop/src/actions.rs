@@ -405,7 +405,8 @@ pub(crate) fn waits_its_turn(messages: &[protocol::ChatMessage], at: usize) -> b
     if messages.get(at + 1..).is_some_and(|after| after.iter().any(|m| matches!(m.author, Author::Bot { .. }))) {
         return false;
     }
-    before.iter().rev().take_while(|m| !matches!(m.author, Author::Bot { .. })).any(|m| matches!(m.author, Author::Person { .. }))
+    // A prompt the bot answered with an emoji alone has no reply after it, but was answered all the same.
+    before.iter().rev().take_while(|m| !matches!(m.author, Author::Bot { .. }) && m.reaction.is_none()).any(|m| matches!(m.author, Author::Person { .. }))
 }
 
 /// The line at the top of prompt `id` naming the bot's message it answers.
@@ -808,6 +809,10 @@ mod tests {
         // Two sent in a row days ago and answered since: the running turn's prompt is the only one after the bot.
         let chat = [said("1", false), said("2", false), said("3", true), said("4", false)];
         assert_eq!((0..4).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false, false]);
+        // A thanks the bot answered with an emoji alone: what comes after it is the prompt the running turn answers.
+        let thanked = protocol::ChatMessage { reaction: Some("🙏".into()), ..said("2", false) };
+        let chat = [said("1", true), thanked, said("3", false)];
+        assert_eq!((0..3).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false]);
     }
 
     #[test]

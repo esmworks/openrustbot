@@ -530,7 +530,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             driver.set_person(person);
             // The bot's folder as the person's turn finds it, so a rewind can put its files back.
             let looked = if person { crate::turn_files::before(&app, &chat).await } else { None };
-            match start(&app, &chat, &mut driver, &text, matches!(answering, Origin::Bot(_))).await {
+            // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone.
+            match start(&app, &chat, &mut driver, &text, matches!(answering, Origin::Bot(_) | Origin::Reaction)).await {
                 Ok(()) => {
                     if let Some(looked) = looked
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -1327,8 +1328,8 @@ pub(crate) async fn codezal_provider(app: &App, chat: &ChatRow, model: &str) -> 
 }
 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
-/// the turn cannot even be saved, it is only logged. A turn that answers another bot (`for_bot`) is kept from the
-/// phone before it can end.
+/// the turn cannot even be saved, it is only logged. A turn that answers another bot or the person's emoji (`for_bot`)
+/// is kept from the phone before it can end, and does not stop for a plan.
 pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool) -> Result<(), Option<protocol::ChatMessage>> {
     match app.hub.start_turn(chat).await {
         Ok(turn) if for_bot => app.push.hush(&turn),

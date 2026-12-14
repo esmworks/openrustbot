@@ -10,6 +10,11 @@ use common::*;
 use protocol::{Author, ChatMessage, ServerMsg};
 use serde_json::json;
 
+/// A server that tells a bot of an emoji soon after it is put on.
+async fn quick(dir: &std::path::Path) -> Server {
+    Server::start_with(dir, |c| c.reaction_wait = std::time::Duration::from_millis(200)).await
+}
+
 async fn react(s: &Server, message: &str, emoji: &str) {
     let (status, body) = s.http("PUT", &format!("/api/messages/{message}/reaction"), Some(&json!({ "emoji": emoji }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
@@ -40,7 +45,7 @@ async fn bot_messages(s: &Server, chat: &str) -> Vec<ChatMessage> {
 #[tokio::test]
 async fn the_bot_hears_the_last_emoji_once() {
     let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
+    let s = quick(dir.path()).await;
     let chat = s.chat().await;
     let mut feed = s.connect(None).await;
     s.send(&chat, "n1", "Merhaba").await;
@@ -64,7 +69,7 @@ async fn the_bot_hears_the_last_emoji_once() {
 #[tokio::test]
 async fn a_quiet_answer_to_an_emoji_leaves_the_chat() {
     let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
+    let s = quick(dir.path()).await;
     let chat = s.chat().await;
     let mut feed = s.connect(None).await;
     s.send(&chat, "n1", "say \"hush now\"").await;
@@ -89,7 +94,7 @@ async fn a_quiet_answer_to_an_emoji_leaves_the_chat() {
 #[tokio::test]
 async fn the_bot_puts_an_emoji_on_the_message_it_answers() {
     let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
+    let s = quick(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let caller = server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() };

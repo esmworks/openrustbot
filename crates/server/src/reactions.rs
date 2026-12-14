@@ -57,9 +57,17 @@ pub fn one_emoji(s: &str) -> bool {
     !s.is_empty() && s.chars().count() <= 8 && !s.chars().any(|c| c.is_ascii() || c.is_alphanumeric() || c.is_whitespace())
 }
 
-/// Whether the tool is offered in `caller`'s chat: a guest on a chat app does not see the app's emoji.
+/// Whether the tool is offered in `caller`'s chat: the emoji shows only in the app, so not where the person talks over
+/// a chat app (a guest, or the person's own chat linked to Telegram, Slack, Discord, Teams or WhatsApp), who would get
+/// silence for an answer that is only an emoji; nor in a group chat.
 pub async fn offered(app: &App, caller: &Caller) -> bool {
-    app.hub.chat(&caller.chat).await.ok().flatten().is_some_and(|c| c.guest.is_none() && !c.group)
+    let own = app.hub.chat(&caller.chat).await.ok().flatten().is_some_and(|c| c.guest.is_none() && !c.group);
+    if !own || crate::telegram::linked(app, &caller.chat).await || crate::chatapp_out::linked(app, &caller.chat).await.is_some() {
+        return false;
+    }
+    let whatsapp: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM whatsapp_talk WHERE chat = ?").bind(&caller.chat).fetch_optional(&app.hub.read).await.ok().flatten();
+    whatsapp.is_none()
 }
 
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -68,7 +76,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         bail!("Give one emoji, such as 👍.");
     }
     if !offered(app, caller).await {
-        bail!("Emoji show only in the person's own chat; answer in words.");
+        bail!("Emoji show only in the app, not here; answer in words.");
     }
     if !app.runners.started_by_person(&caller.chat) {
         bail!("This turn does not answer a new message from the person, so no emoji was left.");
@@ -158,19 +166,20 @@ fn prompt(emoji: &str, said: &str, language: &str) -> String {
     };
     let quoted: Vec<String> = quoted.lines().map(|l| format!("> {l}")).collect();
     format!(
-        "The person reacted with {emoji} to this message of yours:\n{}\n\nThis is only a reaction, not a request: you do \
+        "{language}\n\nThe person reacted with {emoji} to this message of yours:\n{}\n\nThis is only a reaction, not a request: you do \
          not have to answer. If there is nothing worth saying (thanks, approval), answer with only {QUIET} and nothing \
          else. If the reaction suggests they did not like the message, or that something in it is wrong or unclear, you \
-         may briefly ask what to change or offer to put it right. Do not start any work on your own. {language}",
+         may briefly ask what to change or offer to put it right. Do not start any work on your own.",
         quoted.join("\n"),
     )
 }
 
-/// A turn that told the bot of the person's emoji ended: an answer of only the quiet word, or of nothing, goes.
+/// A turn that told the bot of the person's emoji ended: only an answer in words stays. One of only the quiet word or
+/// of nothing goes, and so does one that failed or was cut: the person asked for nothing, so there is nothing to tell.
 pub(crate) async fn told_ended(app: &App, message: Option<&ChatMessage>) {
     let Some(m) = message else { return };
     let text = crate::runner::answer_text(m);
-    if m.status == MessageStatus::Done && (text.trim().is_empty() || text.trim() == QUIET) {
+    if m.status != MessageStatus::Done || text.trim().is_empty() || text.trim() == QUIET {
         remove(app, m).await;
     }
 }
@@ -236,6 +245,6 @@ mod tests {
     #[test]
     fn the_prompt_quotes_the_message_and_offers_quiet() {
         let p = prompt("👎", "Line one\nLine two", "Write in Turkish.");
-        assert!(p.contains("reacted with 👎") && p.contains("> Line one\n> Line two") && p.contains(QUIET) && p.ends_with("Write in Turkish."));
+        assert!(p.starts_with("Write in Turkish.") && p.contains("reacted with 👎") && p.contains("> Line one\n> Line two") && p.contains(QUIET));
     }
 }

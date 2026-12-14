@@ -189,7 +189,9 @@ pub(crate) fn answer_words(parts: &[Part]) -> String {
     let last: Vec<&str> = parts.iter().skip(after).filter_map(text).filter(|t| !t.trim().is_empty()).collect();
     let answered_before = parts.iter().take(after).filter_map(text).map(str::trim).any(|t| t.chars().count() > NOTE_MAX || t.contains("\n\n"));
     let words = if last.is_empty() || answered_before { parts.iter().filter_map(text).collect() } else { last };
-    words.join("\n\n").trim().to_owned()
+    let words = words.join("\n\n").trim().to_owned();
+    // An answer of only the quiet word leaves the chat (`reactions`, routines); it is not sent before it does.
+    if words == crate::routines::QUIET { String::new() } else { words }
 }
 
 /// A finished bot message of the route's chat, unless it went already; false when the platform did not take it.
@@ -316,6 +318,7 @@ mod tests {
         assert_eq!(answer_words(&[say("Let me check."), step(), say("You are free at 3."), say("Shall I book it?")]), "You are free at 3.\n\nShall I book it?");
         assert_eq!(answer_words(&[say("Before."), step(), say("  ")]), "Before.", "nothing after the step keeps all");
         assert_eq!(answer_words(&[say("Just words.")]), "Just words.");
+        assert_eq!(answer_words(&[say("NO_REPLY\n")]), "", "a quiet answer is not sent");
         let answer = "Here is the plan.\n\n1. Book the room.\n2. Send the invite.";
         assert_eq!(answer_words(&[say(answer), step(), say("Saved to your notes.")]), format!("{answer}\n\nSaved to your notes."), "an answer before a closing step is kept");
     }

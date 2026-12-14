@@ -47,7 +47,7 @@ impl Server {
             public_url: None,
             access_poll: Duration::from_secs(60),
             card_waits: Default::default(),
-            reaction_wait: Duration::from_millis(200),
+            reaction_wait: Duration::from_secs(3600),
             local: false,
             relay: None,
         };
