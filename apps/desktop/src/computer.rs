@@ -538,21 +538,18 @@ pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
                     .child(thumb)
                     .on_press(move |s: &mut Host| s.open_computer(&open)),
             )
-            .children((s.open == crate::servers::Open::Here && bot.browser == Some(true)).then(|| browser_row(p, bot))
+            .children((s.open == crate::servers::Open::Here).then(|| browser_row(p, bot))
             ),
     )
 }
 
 fn browses(s: &Host, bot: &str) -> bool {
-    s.store.bots().iter().any(|b| b.id == bot && b.browser == Some(true))
+    s.store.bots().iter().any(|b| b.id == bot)
 }
 
 /// Where the server runs no computers, the bot browses in a browser of its own on the server that nobody sees: the
 /// card opens it filling the window, where the person sees it and uses it, as when a page asks for a person.
 fn browser_card(p: &Pal, bot: &Bot) -> Option<El> {
-    if bot.browser != Some(true) {
-        return None;
-    }
     Some(
         col()
             .key("computer")
