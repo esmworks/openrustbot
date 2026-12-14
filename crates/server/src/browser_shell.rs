@@ -38,7 +38,8 @@ enum State {
     Failed(Instant),
 }
 
-/// The one download of the shell, shared by every bot.
+/// One download of a pinned program, shared by every bot that needs it: the headless shell, or the app's engine
+/// (`engine_install`).
 #[derive(Default)]
 pub struct Shell(Mutex<State>);
 
@@ -147,7 +148,9 @@ fn begin(shell: &std::sync::Arc<Shell>, pinned: runtimes::Pinned) -> Option<watc
     }
 }
 
-async fn ready_on(shell: &std::sync::Arc<Shell>, pinned: runtimes::Pinned, wait: Duration) -> Option<PathBuf> {
+/// The program's executable once it is installed, starting its download unless one runs or failed lately; none if it
+/// is not there within `wait`.
+pub(crate) async fn ready_on(shell: &std::sync::Arc<Shell>, pinned: runtimes::Pinned, wait: Duration) -> Option<PathBuf> {
     if let Some(mut done) = begin(shell, pinned) {
         let _ = tokio::time::timeout(wait, done.wait_for(|done| *done)).await;
     }
@@ -168,7 +171,7 @@ async fn fetch(shell: std::sync::Arc<Shell>, pinned: runtimes::Pinned, tell: wat
             State::Ready(exe)
         }
         Err(e) => {
-            tracing::warn!(version = VERSION, "the headless browser could not be installed; bots browse on their computers for now: {e:#}");
+            tracing::warn!(name = %pinned.name, version = %pinned.version, "could not be installed; bots browse without it for now: {e:#}");
             State::Failed(Instant::now())
         }
     };
@@ -176,7 +179,7 @@ async fn fetch(shell: std::sync::Arc<Shell>, pinned: runtimes::Pinned, tell: wat
     let _ = tell.send(true);
 }
 
-/// Removes the shells of earlier versions: a browser is not pinned back, and each takes some 200 MB.
+/// Removes the installs of earlier versions: a browser is not pinned back, and each takes some 200 MB.
 fn forget_others(current: &std::path::Path) {
     let (Some(base), Some(name)) = (current.parent(), current.file_name()) else { return };
     for entry in std::fs::read_dir(base).into_iter().flatten().flatten() {

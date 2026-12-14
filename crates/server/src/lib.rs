@@ -153,6 +153,7 @@ pub mod tables;
 pub mod this_mac;
 pub mod engine_link;
 pub mod browser_engine;
+mod engine_install;
 pub mod page_tables;
 pub mod table_routes;
 pub mod secrets;

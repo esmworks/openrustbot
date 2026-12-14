@@ -43,6 +43,8 @@ pub struct Engine {
     told_input: Option<std::time::Instant>,
     /// The bot whose browser was asked to open again, its tab being gone from the engine.
     reopened: Option<String>,
+    /// The engine bundle the server installed in the data folder and told the app to run.
+    installed: Option<PathBuf>,
 }
 
 struct Opening {
@@ -88,11 +90,23 @@ impl Drop for Run {
     }
 }
 
-/// Where the engine is: a development build may name it, else the one downloaded into the app's data.
-fn engine_app() -> Option<PathBuf> {
-    let app = std::env::var_os("OPENRUSTBOT_ENGINE_APP").map(PathBuf::from).unwrap_or_else(|| crate::local_data_dir().join("engine").join("OpenRustBot Browser Engine.app"));
-    let bin = app.join("Contents").join("MacOS").join("openrustbot-browser-engine");
+/// The engine program in a bundle.
+fn program_in(bundle: &std::path::Path) -> Option<PathBuf> {
+    let bin = bundle.join("Contents").join("MacOS").join("openrustbot-browser-engine");
     bin.is_file().then_some(bin)
+}
+
+/// The engine a development build was given to run, which the server then need not install.
+fn own_engine() -> Option<&'static PathBuf> {
+    static OWN: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    OWN.get_or_init(|| std::env::var_os("OPENRUSTBOT_ENGINE_APP").map(PathBuf::from).as_deref().and_then(program_in)).as_ref()
+}
+
+/// The bundle the server says it installed, taken only from the app's own data folder, where that server keeps it.
+fn installed_bundle(app: &str) -> Option<PathBuf> {
+    let bundle = PathBuf::from(app);
+    let data = std::path::absolute(crate::local_data_dir()).ok()?;
+    (bundle.is_absolute() && bundle.starts_with(&data) && !bundle.components().any(|c| c == std::path::Component::ParentDir)).then_some(bundle)
 }
 
 fn free_port() -> Option<u16> {
@@ -100,11 +114,11 @@ fn free_port() -> Option<u16> {
 }
 
 impl Host {
-    /// Lends the engine to this computer's own server while the window is on it and the engine is here, and no longer
-    /// once it is not.
+    /// Links the engine to this computer's own server while the window is on it, and no longer once it is not. The
+    /// server installs the engine the first time a bot needs a browser, and tells the app where it is.
     pub(crate) fn engine_sync(&mut self) {
         let base = self.endpoint.base.clone();
-        let lend = cfg!(target_os = "macos") && self.open == crate::servers::Open::Here && self.me.is_some() && engine_app().is_some();
+        let lend = cfg!(target_os = "macos") && self.open == crate::servers::Open::Here && self.me.is_some();
         if !lend {
             if self.engine.link.take().is_some() {
                 self.engine_stop();
@@ -122,6 +136,7 @@ impl Host {
         let (Some(rt), Some(waker)) = (&self.runtime, self.waker.clone()) else { return None };
         let (tells, mut told) = tokio::sync::mpsc::unbounded_channel();
         let (api, inbox) = (self.api.clone(), self.inbox.clone());
+        let own = own_engine().is_some();
         let task = rt.spawn(async move {
             let mut pause = RETRY_FIRST;
             loop {
@@ -136,7 +151,7 @@ impl Host {
                         }
                     })
                 };
-                if let Err(e) = api.serve_engine(asks, &mut told).await {
+                if let Err(e) = api.serve_engine(asks, &mut told, own).await {
                     eprintln!("the link that lends the browser engine closed: {e:#}");
                 }
                 forward.abort();
@@ -211,13 +226,17 @@ impl Host {
                     self.engine.run = None;
                 }
             }
+            EngineAsk::Use { app } => match installed_bundle(&app) {
+                Some(bundle) => self.engine.installed = Some(bundle),
+                None => eprintln!("the server named a browser engine outside this app's data folder: {app}"),
+            },
             EngineAsk::Unknown => {}
         }
     }
 
     /// Starts the engine with a port of its own, and tells the window once it listens.
     fn engine_start(&mut self) -> Result<(), String> {
-        let bin = engine_app().ok_or("The browser engine is not on this computer.")?;
+        let bin = own_engine().cloned().or_else(|| self.engine.installed.as_deref().and_then(program_in)).ok_or("The browser engine is not on this computer.")?;
         let port = free_port().ok_or("No free port for the browser engine.")?;
         let root = crate::local_data_dir().join("engine");
         let (socket, profile) = (root.join("engine.sock"), root.join("profile"));
@@ -324,7 +343,7 @@ impl Host {
     /// Opens the watched bot's browser again in the engine when its tab is gone (the engine quit with the app, or when
     /// idle), at the address it showed, so the screen shows the page rather than waiting for the bot's next step.
     fn engine_reopen(&mut self) {
-        let watched = self.desk.browser && self.desk.watched.watching && self.engine.link.is_some();
+        let watched = self.desk.browser && self.desk.watched.watching && self.engine.lends();
         let Some(bot) = self.desk.full.clone().filter(|_| watched) else {
             self.engine.reopened = None;
             return;
@@ -349,7 +368,7 @@ impl Host {
 impl Engine {
     /// Whether this app lends its engine to the server the window is on: the bots' browser there is drawn by it.
     pub(crate) fn lends(&self) -> bool {
-        self.link.is_some()
+        self.link.is_some() && (self.installed.is_some() || own_engine().is_some())
     }
 
     /// The engine's tab the bot's browser shows: the one whose DevTools target the server shows, else the bot's

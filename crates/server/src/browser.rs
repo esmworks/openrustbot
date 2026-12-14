@@ -1136,7 +1136,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     if desktop {
         app.browsers.moved.keep(bot);
     }
-    let place = if desktop {
+    let mut place = if desktop {
         Place::Desktop
     } else if app.engine_link.lends() {
         Place::Engine
@@ -1160,14 +1160,19 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         );
     };
     // A session on a computer that went to sleep since is gone with it, though nothing has failed on it yet.
+    // A browser here is kept when the engine comes to be lent under it: its page would be lost; the next one starts in
+    // the engine.
     let dead = slot.session.as_mut().is_some_and(|s| {
         s.dead()
-            || s.place() != place
+            || (s.place() != place && !(s.place() == Place::Here && place == Place::Engine))
             || (s.desktop() && !app.computers.is_running(bot))
             || s.engine.as_ref().is_some_and(|tabs| tabs.gone(&app.engine_link))
     });
     if dead && let Some(session) = slot.session.take() {
         session.kill().await;
+    }
+    if slot.session.is_none() && place == Place::Here && crate::engine_install::lend(app).await {
+        place = Place::Engine;
     }
     if slot.session.is_none() {
         slot.session = Some(match place {
