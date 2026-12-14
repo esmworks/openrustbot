@@ -27,7 +27,7 @@ pub static LOCK: LazyLock<Lock> =
 pub const DIR: &str = "runtimes";
 
 /// The file in an install that says it is complete, and what its executable was when it was written.
-const MARKER: &str = ".installed.json";
+pub const MARKER: &str = ".installed.json";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,7 +49,7 @@ pub struct Runtime {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Artifact {
-    /// A `.tar.gz` (an npm package is one).
+    /// A `.tar.gz` (an npm package is one), or a `.zip`.
     pub url: String,
     /// The archive's SHA-256, hex (as GitHub release checksums give it).
     #[serde(default)]
@@ -209,7 +209,7 @@ async fn install(client: &reqwest::Client, p: &Pinned, limits: Limits) -> anyhow
     tokio::fs::create_dir(&staging).await?;
     let result = async {
         tracing::info!(cli = %p.name, version = %p.version, url = %p.artifact.url, "downloading");
-        let archive = staging.join("archive.tar.gz");
+        let archive = staging.join(if zipped(&p.artifact) { "archive.zip" } else { "archive.tar.gz" });
         let mut tries = 1;
         loop {
             match download(client, &p.artifact, &archive, limits.download).await {
@@ -287,10 +287,53 @@ async fn download(client: &reqwest::Client, artifact: &Artifact, to: &Path, limi
 /// executable (and an npm package's name and version) and writes the marker.
 fn unpack(archive: &Path, tree: &Path, artifact: &Artifact, limit: u64) -> anyhow::Result<()> {
     std::fs::create_dir(tree)?;
+    if zipped(artifact) { unzip(archive, tree, artifact, limit)? } else { untar(archive, tree, artifact, limit)? }
+    finish(tree, artifact)
+}
+
+/// Whether the archive is a `.zip`, as Chrome for Testing's are, rather than a `.tar.gz`.
+fn zipped(artifact: &Artifact) -> bool {
+    artifact.url.split(['?', '#']).next().is_some_and(|path| path.ends_with(".zip"))
+}
+
+/// Where an entry of the archive goes in `tree`: only a path inside it, under the artifact's root.
+fn place(tree: &Path, artifact: &Artifact, path: &Path) -> anyhow::Result<PathBuf> {
+    let parts: Vec<_> = path.components().collect();
+    ensure!(
+        !parts.is_empty() && parts.iter().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
+        "the archive holds a path outside its folder: {}",
+        path.display()
+    );
+    let rel: PathBuf = parts.iter().filter(|c| matches!(c, Component::Normal(_))).collect();
+    // An empty root is the archive's top, which every path is under.
+    ensure!(rel.starts_with(&artifact.root), "the archive holds {} outside {}", rel.display(), artifact.root);
+    Ok(tree.join(rel))
+}
+
+/// Writes one plain file of the archive, counting what the whole archive has unpacked so far against `limit`.
+fn write_out(out: &Path, mut from: impl Read, mode: u32, total: &mut u64, limit: u64) -> anyhow::Result<()> {
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::File::create_new(out).with_context(|| format!("{} twice in the archive", out.display()))?;
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        *total += n as u64;
+        ensure!(*total <= limit, "the archive unpacks larger than expected");
+        file.write_all(buf.get(..n).context("the read is longer than the buffer")?)?;
+    }
+    set_mode(out, mode & 0o755)
+}
+
+fn untar(archive: &Path, tree: &Path, artifact: &Artifact, limit: u64) -> anyhow::Result<()> {
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(std::fs::File::open(archive)?));
     let mut total = 0u64;
     for entry in tar.entries()? {
-        let mut entry = entry?;
+        let entry = entry?;
         // Pax and GNU headers describe what follows, not a file; GNU tar writes a global one first.
         if matches!(
             entry.header().entry_type(),
@@ -299,41 +342,40 @@ fn unpack(archive: &Path, tree: &Path, artifact: &Artifact, limit: u64) -> anyho
             continue;
         }
         let path = entry.path()?.into_owned();
-        let parts: Vec<_> = path.components().collect();
-        ensure!(
-            !parts.is_empty() && parts.iter().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
-            "the archive holds a path outside its folder: {}",
-            path.display()
-        );
-        let rel: PathBuf = parts.iter().filter(|c| matches!(c, Component::Normal(_))).collect();
-        // An empty root is the archive's top, which every path is under.
-        ensure!(rel.starts_with(&artifact.root), "the archive holds {} outside {}", rel.display(), artifact.root);
-        let out = tree.join(&rel);
+        let out = place(tree, artifact, &path)?;
         match entry.header().entry_type() {
             tar::EntryType::Directory => std::fs::create_dir_all(&out)?,
             tar::EntryType::Regular | tar::EntryType::Continuous => {
-                if let Some(parent) = out.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                let mode = entry.header().mode().unwrap_or(0o644) & 0o755;
-                let mut file = std::fs::File::create_new(&out).with_context(|| format!("{} twice in the archive", rel.display()))?;
-                let mut left = limit.saturating_sub(total);
-                let mut buf = [0u8; 64 * 1024];
-                loop {
-                    let n = entry.read(&mut buf)?;
-                    if n == 0 {
-                        break;
-                    }
-                    ensure!((n as u64) <= left, "the archive unpacks larger than expected");
-                    left -= n as u64;
-                    file.write_all(buf.get(..n).context("the read is longer than the buffer")?)?;
-                }
-                total = limit - left;
-                set_mode(&out, mode)?;
+                let mode = entry.header().mode().unwrap_or(0o644);
+                write_out(&out, entry, mode, &mut total, limit)?;
             }
-            other => bail!("the archive holds {} as {other:?}, not a plain file", rel.display()),
+            other => bail!("the archive holds {} as {other:?}, not a plain file", path.display()),
         }
     }
+    Ok(())
+}
+
+fn unzip(archive: &Path, tree: &Path, artifact: &Artifact, limit: u64) -> anyhow::Result<()> {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i)?;
+        // The raw name, so a path that leaves the folder is refused rather than quietly cut down.
+        let path = PathBuf::from(String::from_utf8_lossy(entry.name_raw()).into_owned());
+        let out = place(tree, artifact, &path)?;
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out)?;
+            continue;
+        }
+        ensure!(entry.is_file(), "the archive holds {} as a link, not a plain file", path.display());
+        let mode = entry.unix_mode().unwrap_or(0o644);
+        write_out(&out, entry, mode, &mut total, limit)?;
+    }
+    Ok(())
+}
+
+/// Checks what came out and marks the install whole.
+fn finish(tree: &Path, artifact: &Artifact) -> anyhow::Result<()> {
     let executable = tree.join(&artifact.executable);
     ensure!(executable.is_file(), "the archive has no {}", artifact.executable);
     set_mode(&executable, 0o755)?;

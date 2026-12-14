@@ -53,6 +53,8 @@ pub mod browser_downloads;
 pub mod browser_log;
 pub mod browser_login;
 pub mod browser_upkeep;
+mod browser_move;
+mod browser_shell;
 pub mod catalog;
 pub mod computer;
 pub mod cards;

@@ -185,6 +185,8 @@ pub(crate) struct Session {
     /// The headless browser the server started; none for the Chrome on the bot's computer, which is not the
     /// server's to end.
     local: Option<(Child, u32)>,
+    /// The address of a page whose site turned this headless browser away in the last read (`browser_move`).
+    pub(crate) turned_away: Option<String>,
     ws: Socket,
     next_id: u64,
     /// `Page.loadEventFired` was seen since last cleared.
@@ -262,6 +264,7 @@ impl Session {
         let target = page.rsplit('/').next().unwrap_or_default().to_owned();
         Session {
             local,
+            turned_away: None,
             ws,
             next_id: 0,
             loaded: false,
@@ -720,7 +723,7 @@ fn profile_dir(app: &App, bot: &str, folder: &str) -> anyhow::Result<PathBuf> {
 }
 
 async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
-    let binary = find_binary().map_err(|why| anyhow::anyhow!("{}", why.text().render(Locale::En)))?;
+    let binary = crate::browser_shell::binary(app).await.map_err(|why| anyhow::anyhow!("{}", why.text().render(Locale::En)))?;
     let profile = profile_dir(app, bot, &crate::browser_profiles::place_of(app, bot).await.folder)?;
     tokio::fs::create_dir_all(&profile).await?;
     let shell = binary.file_stem().is_some_and(|n| n == "chrome-headless-shell");
@@ -858,13 +861,23 @@ struct Slot {
     hidden: Vec<(String, Instant)>,
 }
 
-/// The browsers running now, one per bot at most.
+/// The browsers running now, one per bot at most, the headless shell they run in here, and the bots that moved to
+/// their computer's Chrome.
 #[derive(Default)]
 pub struct Browsers {
     slots: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
+    pub(crate) shell: Arc<crate::browser_shell::Shell>,
+    pub(crate) moved: crate::browser_move::Moved,
 }
 
 impl Browsers {
+    /// The address a site turned the bot's headless browser away from in its last read, taken once.
+    pub(crate) async fn turned_away(&self, bot: &str) -> Option<String> {
+        let slot = self.slots.lock().await.get(bot).cloned()?;
+        let mut slot = tokio::time::timeout(Duration::from_secs(5), slot.lock()).await.ok()?;
+        slot.session.as_mut().and_then(|s| s.turned_away.take())
+    }
+
     async fn slot(&self, bot: &str) -> Arc<Mutex<Slot>> {
         self.slots.lock().await.entry(bot.to_owned()).or_default().clone()
     }
@@ -957,6 +970,9 @@ pub fn spawn_reaper(app: Arc<App>) -> tokio::task::JoinHandle<()> {
 /// Runs `work` on the bot's page, starting the browser first when it has none or it has died.
 pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&mut Session) -> anyhow::Result<T>) -> anyhow::Result<T> {
     let desktop = crate::computer::browser_link::on_desktop(app, bot).await;
+    if desktop {
+        app.browsers.moved.keep(bot);
+    }
     // On the computer the owner sees the bot at work, and the computer is not put to sleep under it.
     let _busy = desktop.then(|| app.computers.hold(app, bot));
     let slot = app.browsers.slot(bot).await;
@@ -1186,6 +1202,8 @@ pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String
     if let Some(note) = crate::browser_check::note(&wall, s.desktop()) {
         out = format!("{note}\n\n{out}");
     }
+    let refused = matches!(wall.now, crate::browser_check::Wall::Blocked | crate::browser_check::Wall::Check);
+    s.turned_away = (refused && !s.desktop()).then(|| read.get("url").and_then(Value::as_str).unwrap_or_default().to_owned()).filter(|u| u.starts_with("http"));
     if !s.dialogs.is_empty() {
         out = format!("{}\n\n{out}", std::mem::take(&mut s.dialogs).join("\n"));
     }

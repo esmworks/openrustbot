@@ -294,8 +294,13 @@ impl Host {
 
     pub(crate) fn screen_link(&mut self, id: u64, state: LinkState) {
         let mut check = None;
+        let mut fallback = None;
         if let Some(link) = self.desk.link.borrow_mut().as_mut().filter(|l| l.id == id) {
-            if state == LinkState::Lost && link.browser {
+            if state == LinkState::Lost && link.browser && link.state == LinkState::Connecting {
+                // Refused before it showed: on this Mac's server the bot browses in its computer's Chrome now, after a
+                // site turned its headless browser away, and is seen there.
+                fallback = Some(link.bot.clone());
+            } else if state == LinkState::Lost && link.browser {
                 // The browser was let go (held too long, or the server stopped): there is no computer to ask after.
                 link.state = LinkState::Lost;
             } else if state == LinkState::Lost {
@@ -311,6 +316,10 @@ impl Host {
         }
         if state == LinkState::Lost {
             self.desk.buttons = 0;
+        }
+        if let Some(bot) = fallback {
+            self.open_computer(&bot);
+            return;
         }
         if let Some((bot, was_live)) = check {
             let api = self.api.clone();
@@ -528,52 +537,54 @@ pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
                     )
                     .child(thumb)
                     .on_press(move |s: &mut Host| s.open_computer(&open)),
+            )
+            .children((s.open == crate::servers::Open::Here).then(|| browser_row(p, bot))
             ),
     )
 }
 
 fn browses(s: &Host, bot: &str) -> bool {
-    s.store.bots().iter().any(|b| b.id == bot && b.browser == Some(true))
+    s.store.bots().iter().any(|b| b.id == bot)
 }
 
 /// Where the server runs no computers, the bot browses in a browser of its own on the server that nobody sees: the
 /// card opens it filling the window, where the person sees it and uses it, as when a page asks for a person.
 fn browser_card(p: &Pal, bot: &Bot) -> Option<El> {
-    if bot.browser != Some(true) {
-        return None;
-    }
-    let open = bot.id.clone();
     Some(
         col()
             .key("computer")
             .w_full()
             .gap(10.0)
             .child(row().key("computer-head").w_full().h(32.0).center_y().child(text(t!("browser_title")).font(rune::TextStyle::new(14.0, 600.0)).color(p.text)))
-            .child(
-                row()
-                    .key("browser-card")
-                    .role("button")
-                    .label(t!("browser_open"))
-                    .w_full()
-                    .px(16.0)
-                    .py(12.0)
-                    .gap(12.0)
-                    .center_y()
-                    .radius(16.0)
-                    .fill(shell::soft(p))
-                    .hover(p.layer2)
-                    .child(
-                        col()
-                            .key("browser-words")
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(text(t!("browser_open")).font(rune::TextStyle::new(14.0, 500.0)).color(p.text).truncate())
-                            .child(text(t!("browser_hint")).font(rune::TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
-                    )
-                    .child(icon(&MONITOR, 18.0).color(p.muted))
-                    .on_press(move |s: &mut Host| s.open_browser(&open)),
-            ),
+            .child(browser_row(p, bot)),
     )
+}
+
+/// The row that opens the bot's browser on the server filling the window.
+fn browser_row(p: &Pal, bot: &Bot) -> El {
+    let open = bot.id.clone();
+    row()
+        .key("browser-card")
+        .role("button")
+        .label(t!("browser_open"))
+        .w_full()
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .center_y()
+        .radius(16.0)
+        .fill(shell::soft(p))
+        .hover(p.layer2)
+        .child(
+            col()
+                .key("browser-words")
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(t!("browser_open")).font(rune::TextStyle::new(14.0, 500.0)).color(p.text).truncate())
+                .child(text(t!("browser_hint")).font(rune::TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
+        )
+        .child(icon(&MONITOR, 18.0).color(p.muted))
+        .on_press(move |s: &mut Host| s.open_browser(&open))
 }
 
 // ---- The full screen -----------------------------------------------------------------------------------------------

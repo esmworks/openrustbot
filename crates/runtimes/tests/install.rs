@@ -17,10 +17,14 @@ struct Served {
 }
 
 async fn serve(body: Vec<u8>) -> Served {
+    serve_as("cli.tar.gz", body).await
+}
+
+async fn serve_as(name: &str, body: Vec<u8>) -> Served {
     let hits = Arc::new(AtomicUsize::new(0));
     let counted = hits.clone();
     let app = axum::Router::new().route(
-        "/cli.tar.gz",
+        &format!("/{name}"),
         axum::routing::get(move || {
             counted.fetch_add(1, Ordering::SeqCst);
             let body = body.clone();
@@ -28,7 +32,7 @@ async fn serve(body: Vec<u8>) -> Served {
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/cli.tar.gz", listener.local_addr().unwrap());
+    let url = format!("http://{}/{name}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Served { url, hits }
 }
@@ -238,4 +242,43 @@ async fn an_archive_with_its_files_at_its_top_installs_as_they_are() {
     let exe = runtimes::ensure(&reqwest::Client::new(), &p, Limits::default()).await.unwrap();
     assert_eq!(exe, data.path().join("runtimes/cli/1.0.0-test/bin/cli"));
     assert!(data.path().join("runtimes/cli/1.0.0-test/cli-path/rg").is_file());
+}
+
+/// A zip with these files (path, body, mode), and links (path, target).
+fn zipped(files: &[(&str, &[u8], u32)], links: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (path, body, mode) in files {
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).unix_permissions(*mode);
+        zip.start_file(*path, options).unwrap();
+        zip.write_all(body).unwrap();
+    }
+    for (path, target) in links {
+        zip.add_symlink(*path, *target, zip::write::SimpleFileOptions::default()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+async fn zip_install(body: Vec<u8>) -> (tempfile::TempDir, Pinned, anyhow::Result<std::path::PathBuf>) {
+    let data = tempfile::tempdir().unwrap();
+    let s = serve_as("cli.zip", body.clone()).await;
+    let p = pinned(data.path(), &s.url, &body);
+    let done = runtimes::ensure(&reqwest::Client::new(), &p, Limits::default()).await;
+    (data, p, done)
+}
+
+#[tokio::test]
+async fn a_zip_installs_with_its_modes_and_refuses_what_a_tar_would() {
+    let (_data, p, done) = zip_install(zipped(&[("cli/bin/cli", CLI, 0o755), ("cli/lib/data.pak", b"pak", 0o644)], &[])).await;
+    let exe = done.unwrap();
+    assert_eq!(std::process::Command::new(&exe).output().unwrap().stdout, b"1.0.0\n", "it runs as it came");
+    assert_eq!(std::fs::read(p.dir.join("cli/lib/data.pak")).unwrap(), b"pak");
+
+    let (_data, p, done) = zip_install(zipped(&[("cli/bin/cli", CLI, 0o755), ("cli/../../ev", b"x", 0o644)], &[])).await;
+    assert!(format!("{:#}", done.unwrap_err()).contains("outside its folder"));
+    assert!(!p.dir.exists(), "nothing is installed");
+
+    let (_data, p, done) = zip_install(zipped(&[("cli/bin/cli", CLI, 0o755)], &[("cli/bin/passwd", "/etc/passwd")])).await;
+    assert!(format!("{:#}", done.unwrap_err()).contains("as a link"));
+    assert!(!p.dir.exists(), "nothing is installed");
 }

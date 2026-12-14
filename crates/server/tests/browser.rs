@@ -65,6 +65,11 @@ async fn site() -> String {
             }),
         )
         .route("/second", get(|| async { Html("<html><head><title>Second page</title></head><body><p>This is the second page.</p></body></html>") }))
+        // A site that turns the browser away.
+        .route(
+            "/turned-away",
+            get(|| async { (axum::http::StatusCode::FORBIDDEN, Html("<html><head><title>403 Forbidden</title></head><body><h1>Access denied</h1></body></html>")) }),
+        )
         // A page whose data is not there.
         .route(
             "/broken",
@@ -1285,5 +1290,48 @@ async fn a_bot_clicks_what_a_read_left_unnumbered_by_its_selector_or_a_point_of_
     assert!(!failed && said.contains("Canvas at 30,20"), "{said}");
     let (failed, said) = call(&s, &key, "browser_click", json!({ "x": 5000, "y": 60 })).await;
     assert!(failed && said.contains("outside the page"), "{said}");
+    s.shutdown().await;
+}
+
+/// A docker that answers that it is there and refuses every container, writing down what it was asked.
+fn refusing_docker(dir: &std::path::Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir).unwrap();
+    let script = dir.join("docker");
+    std::fs::write(&script, "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/log\"\n[ \"$1\" = version ] && { echo 27.0.0; exit 0; }\necho 'no containers in this test' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+#[tokio::test]
+async fn on_the_desktop_apps_server_a_bot_browses_without_waking_its_computer_and_moves_there_when_turned_away() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(&dir.path().join("data"), |c| c.local = true).await;
+    s.app.computers.use_docker(refusing_docker(&dir.path().join("docker")));
+    let asked = || std::fs::read_to_string(dir.path().join("docker/log")).unwrap_or_default();
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/") })).await;
+    assert!(!failed && page.contains("Welcome home"), "{page}");
+    assert!(!s.app.browsers.pids().await.is_empty(), "the page is open in a headless browser here");
+    assert!(asked().lines().all(|l| l.starts_with("version")), "the bot's computer was not woken for it: {}", asked());
+
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/turned-away") })).await;
+    assert!(!failed, "{page}");
+    assert!(page.contains("could not be opened in the Chrome on your computer either"), "the move was tried: {page}");
+    assert!(asked().lines().any(|l| !l.starts_with("version")), "the computer was asked for its Chrome: {}", asked());
+    assert!(page.contains("Access denied"), "the bot still reads what the site said: {page}");
+
+    let woken = || asked().lines().filter(|l| !l.starts_with("version")).count();
+    let before = woken();
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/second") })).await;
+    assert!(!failed && page.contains("This is the second page"), "after a failed move the bot browses here again: {page}");
+    assert_eq!(woken(), before, "and its computer is left alone");
     s.shutdown().await;
 }
