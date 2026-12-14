@@ -199,6 +199,12 @@ fn hash(text: &str) -> String {
     Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Whether two hashes are the same, in a time that does not tell how much of them matched: a sign-in code has a
+/// million values, whose hashes anyone can work out, so a matching prefix would narrow the guesses.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// The token's id and secret, when it has the shape of one.
 fn split_token(token: &str) -> Option<(&str, &str)> {
     token.split_once('.').filter(|(id, s)| !id.is_empty() && !s.is_empty())
@@ -249,8 +255,11 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
         .fetch_optional(&app.db)
         .await?;
     let (mut window_start, mut sent) = (now, 0);
+    // What the write below expects to replace; no row read stands for a time no code is sent at.
+    let mut read_last = -1;
     if let Some(r) = row {
         let (last, start, count): (i64, i64, i64) = (r.get(0), r.get(1), r.get(2));
+        read_last = last;
         if now - last < CODE_GAP_MS {
             return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
         }
@@ -262,11 +271,14 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
         }
     }
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
-    sqlx::query(
+    // Written only over the row as it was read. Requests sent at once all passed the checks above on the same row;
+    // the first replaces it, and the others, which would each mail a code and start its tries again, are refused.
+    let written = sqlx::query(
         "INSERT INTO signin_codes (email, code_hash, expires_at, attempts, last_sent_at, window_start, sent_in_window)
          VALUES (?, ?, ?, 0, ?, ?, ?)
          ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
-           last_sent_at = excluded.last_sent_at, window_start = excluded.window_start, sent_in_window = excluded.sent_in_window",
+           last_sent_at = excluded.last_sent_at, window_start = excluded.window_start, sent_in_window = excluded.sent_in_window
+         WHERE signin_codes.last_sent_at = ?",
     )
     .bind(&address)
     .bind(hash(&format!("{address}\n{code}")))
@@ -274,8 +286,12 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
     .bind(now)
     .bind(window_start)
     .bind(sent + 1)
+    .bind(read_last)
     .execute(&app.db)
     .await?;
+    if written.rows_affected() == 0 {
+        return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
+    }
     // The same mail whether or not the address has an account: the first sign-in makes one.
     app.send(&address, &format!("{code} is your OpenRustBot code"), format!("Your OpenRustBot sign-in code is {code}.\n\nIt works for ten minutes. If you did not ask for it, you can ignore this email.\n")).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -287,18 +303,30 @@ async fn finish_sign_in(State(app): State<Arc<App>>, b: Body<FinishSignIn>) -> R
     let device = text(&finish.device, "A device's name", 80)?;
     let now = app.now();
     let wrong = || bad("The code is wrong or has expired; ask for a new one.");
-    let row = sqlx::query("SELECT code_hash, expires_at, attempts FROM signin_codes WHERE email = ?").bind(&address).fetch_optional(&app.db).await?;
-    let Some(r) = row else { return Err(wrong()) };
-    let (code_hash, expires_at, attempts): (String, i64, i64) = (r.get(0), r.get(1), r.get(2));
-    if expires_at <= now || attempts >= CODE_TRIES {
+    // A try is counted in the same statement that checks the count. Read first and counted after, requests sent at
+    // once all read the count before any of them raised it, and each guessed the code for free.
+    let code_hash: Option<String> = sqlx::query_scalar(
+        "UPDATE signin_codes SET attempts = attempts + 1 WHERE email = ? AND expires_at > ? AND attempts < ? RETURNING code_hash",
+    )
+    .bind(&address)
+    .bind(now)
+    .bind(CODE_TRIES)
+    .fetch_optional(&app.db)
+    .await?;
+    let Some(code_hash) = code_hash else { return Err(wrong()) };
+    if !same(hash(&format!("{address}\n{}", finish.code.trim())).as_bytes(), code_hash.as_bytes()) {
         return Err(wrong());
     }
-    if hash(&format!("{address}\n{}", finish.code.trim())) != code_hash {
-        sqlx::query("UPDATE signin_codes SET attempts = attempts + 1 WHERE email = ?").bind(&address).execute(&app.db).await?;
+    // Used: the code cannot sign in twice, not even by two requests at once; the rate limit's counts stay.
+    let used = sqlx::query("UPDATE signin_codes SET expires_at = 0 WHERE email = ? AND code_hash = ? AND expires_at > ?")
+        .bind(&address)
+        .bind(&code_hash)
+        .bind(now)
+        .execute(&app.db)
+        .await?;
+    if used.rows_affected() == 0 {
         return Err(wrong());
     }
-    // Used: the code cannot sign in twice; the rate limit's counts stay.
-    sqlx::query("UPDATE signin_codes SET expires_at = 0 WHERE email = ?").bind(&address).execute(&app.db).await?;
     sqlx::query("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING")
         .bind(new_id())
         .bind(&address)
@@ -409,6 +437,10 @@ async fn membership(app: &App, me: &Me, server: &str) -> Result<(String, Role), 
     let row = sqlx::query("SELECT id, role FROM members WHERE server = ? AND account = ?").bind(server).bind(&me.account.id).fetch_optional(&app.db).await?;
     row.map(|r| (r.get(0), Role::parse(r.get::<&str, _>(1)))).ok_or_else(|| not_found("server"))
 }
+
+/// Admins are made, changed and removed by the owner alone, as the server's own people list has it: otherwise one
+/// admin could take the others' access away, or make anyone an admin.
+const OWNER_MANAGES_ADMINS: &str = "Only the owner makes, changes or removes an admin.";
 
 async fn manager(app: &App, me: &Me, server: &str) -> Result<Role, Failure> {
     let (_, role) = membership(app, me, server).await?;
@@ -579,10 +611,15 @@ async fn edit_member(
     Path((server, member)): Path<(String, String)>,
     b: Body<EditMember>,
 ) -> Result<StatusCode, Failure> {
-    let role = grantable(body(b)?.role)?;
-    manager(&app, &me, &server).await?;
-    if target(&app, &server, &member).await?.1 == Role::Owner {
+    let given = body(b)?.role;
+    let role = grantable(given)?;
+    let my_role = manager(&app, &me, &server).await?;
+    let now = target(&app, &server, &member).await?.1;
+    if now == Role::Owner {
         return Err(forbidden("Nobody changes the owner's role."));
+    }
+    if (now == Role::Admin || given == Role::Admin) && my_role != Role::Owner {
+        return Err(forbidden(OWNER_MANAGES_ADMINS));
     }
     let mut tx = app.db.begin().await?;
     sqlx::query("UPDATE members SET role = ? WHERE id = ?").bind(role).bind(&member).execute(&mut *tx).await?;
@@ -597,9 +634,9 @@ async fn remove_member(State(app): State<Arc<App>>, Extension(me): Extension<Me>
     if role == Role::Owner {
         return Err(forbidden("Nobody removes the owner."));
     }
-    // Anyone may leave; removing someone else is for the owner and admins.
-    if mine != member {
-        manager(&app, &me, &server).await?;
+    // Anyone may leave; removing someone else is for the owner and admins, and an admin for the owner alone.
+    if mine != member && manager(&app, &me, &server).await? != Role::Owner && role == Role::Admin {
+        return Err(forbidden(OWNER_MANAGES_ADMINS));
     }
     let mut tx = app.db.begin().await?;
     sqlx::query("DELETE FROM members WHERE id = ?").bind(&member).execute(&mut *tx).await?;
@@ -621,6 +658,9 @@ async fn invite(State(app): State<Arc<App>>, Extension(me): Extension<Me>, Path(
     let address = email(&new.email)?;
     let role = grantable(new.role)?;
     let my_role = manager(&app, &me, &server).await?;
+    if new.role == Role::Admin && my_role != Role::Owner {
+        return Err(forbidden(OWNER_MANAGES_ADMINS));
+    }
     // Naming the server's person the invite is for hands that person's data over, so only the owner may.
     let person = new.person.as_deref().map(str::trim).filter(|p| !p.is_empty());
     if person.is_some() && my_role != Role::Owner {

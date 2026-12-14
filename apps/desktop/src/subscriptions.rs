@@ -166,7 +166,7 @@ fn sign_in_form(s: &Host, p: &Pal, x: &Subscription, sign_in: &protocol::subscri
             .w_full()
             .gap(8.0)
             .child(button(p, "subs-open", t!("subs_open_page"), Variant::Submit, None, true).on_press(move |s: &mut Host| {
-                if let Err(e) = crate::system_open::open(&open) {
+                if let Err(e) = crate::system_open::open_link(&open) {
                     s.said = Some(t!("subs_cannot_open", error = e));
                 }
             }))

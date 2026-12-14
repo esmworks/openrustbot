@@ -71,6 +71,17 @@ start.
   changed one gets back what it was, a deleted one is made again.
 - Each change to a routine, by the person or by a bot for them, is in the server's record of changes.
 - A skill of a bot becomes a routine in one press.
+- Every page a bot made has an ask button at its corner: the person asks the bot about the page, or presses Point,
+  picks a part of the page (a figure, a chart, a row) and asks for a change there. The bot gets the words in their
+  chat with the page's file and the part picked, and when it shows the page again the open page reloads itself. The
+  box answers no card and approves nothing, as the page's own buttons do, and a page a bot looks at before showing it
+  has none.
+- An items card for things to choose among: products with their price and the price before, places with their
+  rating and free times, payments, options side by side. Each has a picture from the bot's folder, a badge, a link,
+  choices and up to two buttons; a press sends the person's message in the words the card shows, and nothing while
+  another card waits. Chat apps get it as lines of text.
+- A donut chart, in the chat's chart card (`chart: "donut"`) and in the page kit (`ui.donut`): the shares of one
+  whole, with the total in the middle and each slice's share and amount beside it.
 
 ### Changed
 
@@ -83,6 +94,23 @@ start.
   found, an event a wait step waited for) asks on a card before every step that changes something, whatever the
   bot's mode and rules; a run the person starts with their own words is not held.
 - A routine that runs only when started can no longer watch a page or have checks, which it would never read.
+
+### Fixed
+
+- The account service counts a sign-in code's tries in the same step that checks them, and sends one code when
+  several are asked for at once. Requests sent together no longer each get a free guess, and one code signs in once.
+- On the account service, only the owner makes, changes or removes an admin, as on the server.
+- Only a bot's owner points its instructions at a new document. It is read with the owner's reach, which takes in
+  the server's own network, and someone who may only edit the bot read back what it said.
+- A made picture's or video's address is checked at every redirect, and only the provider's own origin may be on the
+  server's network. A picture with no stated length is read only up to its limit.
+- On the phone, an `openrustbot://connect` link asks before it signs the phone in, and a pair link asks before it
+  adds even the first server. Anyone can send a link with a code for their own account.
+- On the phone, a link in a bot's card opens only as a web or mail address; on the desktop, so do the addresses the
+  server gives for a sign-in, a Telegram pairing and a page.
+- A Telegram group message that names the bot after a letter like `İ` reaches the bot.
+- The desktop names a sent file's folder by the plain characters of its id, and the viewer of a bot's computer holds
+  at most one screen-sized update while it waits for the rest.
 
 ## 0.49.0 — 2026-12-13
 

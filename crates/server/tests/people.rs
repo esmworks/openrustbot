@@ -361,6 +361,9 @@ async fn a_shared_bot_is_talked_with_in_chats_and_notes_of_ones_own() {
     assert_eq!(as_(&s, b, "PATCH", &format!("/api/bots/{bot}"), Some(rename)).await.0, 200);
     assert_eq!(as_(&s, b, "PATCH", &format!("/api/bots/{bot}"), Some(json!({ "archived": true }))).await.0, 403);
     assert_eq!(as_(&s, b, "PATCH", &format!("/api/bots/{bot}"), Some(json!({ "group": "" }))).await.0, 403);
+    // The instructions document is read with the owner's reach, which takes in the server's own network.
+    let doc = json!({ "instructionsUrl": "http://127.0.0.1:2375/containers/json" });
+    assert_eq!(as_(&s, b, "PATCH", &format!("/api/bots/{bot}"), Some(doc)).await.0, 403);
     assert_eq!(as_(&s, b, "GET", &format!("/api/bots/{bot}/shares"), None).await.0, 404);
     let st = state_of(&s, KEY).await;
     let mine = st.bots.iter().find(|x| x.id == bot).unwrap();

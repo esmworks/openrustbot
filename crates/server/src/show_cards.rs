@@ -1,4 +1,5 @@
-//! Cards that only show something: headline numbers, a chart and a day's timeline, made with the `show_card` tool.
+//! Cards that only show something: headline numbers, a chart (bars, lines or a donut of shares) and a day's timeline,
+//! made with the `show_card` tool.
 //! What a bot writes is checked here once, so every app reads the same small, sound card: limits are kept, a
 //! colour name is read as one of the chart colours, and a series or event without one takes the next free colour
 //! in a fixed order, so the same card always paints alike.
@@ -18,6 +19,8 @@ const STATS_MAX: usize = 6;
 const LABELS_MAX: usize = 60;
 const SERIES_MAX: usize = 6;
 const EVENTS_MAX: usize = 24;
+/// A donut's slices: one colour each, so no two share one; past it the small ones go into an "other" slice.
+const SLICES_MAX: usize = COLORS.len();
 
 /// The chart colours, in the order a series or an event without one takes them.
 pub const COLORS: [&str; 8] = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"];
@@ -94,7 +97,8 @@ pub fn spec(args: &Value) -> anyhow::Result<CardSpec> {
         "stats" => stats(args),
         "chart" => chart(args),
         "timeline" => timeline(args),
-        other => bail!("kind is stats, chart or timeline, not {other:?}."),
+        "items" => crate::show_items::spec(args),
+        other => bail!("kind is stats, chart, timeline or items, not {other:?}."),
     }
 }
 
@@ -125,7 +129,8 @@ fn chart(args: &Value) -> anyhow::Result<CardSpec> {
     let chart = match args["chart"].as_str().unwrap_or("bar") {
         "bar" => ChartKind::Bar,
         "line" => ChartKind::Line,
-        other => bail!("chart is bar or line, not {other:?}."),
+        "donut" => ChartKind::Donut,
+        other => bail!("chart is bar, line or donut, not {other:?}."),
     };
     let labels: Vec<String> = list(args, "labels", "labels", LABELS_MAX)?
         .iter()
@@ -156,13 +161,34 @@ fn chart(args: &Value) -> anyhow::Result<CardSpec> {
             bail!("The series {label:?} has no value.");
         }
         named.push(s["color"].as_str().and_then(color_of));
-        series.push(ChartSeries { label, values, color: String::new() });
+        series.push(ChartSeries { label, values, color: String::new(), colors: vec![] });
     }
     for (s, c) in series.iter_mut().zip(colors(&named)) {
         s.color = c;
     }
     let unit = text(args, "unit", "The unit", 16, false)?;
+    if chart == ChartKind::Donut {
+        donut(&labels, &mut series, args)?;
+    }
     Ok(CardSpec::Chart { title, chart, labels, series, unit })
+}
+
+/// A donut is one series of shares: none below zero, some above it, few enough slices to tell apart. Its slices take
+/// their colours as a series does, from `slice_colors` or in order.
+fn donut(labels: &[String], series: &mut [ChartSeries], args: &Value) -> anyhow::Result<()> {
+    let [s] = series else { bail!("A donut has one series: the value of each slice.") };
+    if labels.len() > SLICES_MAX {
+        bail!("A donut has at most {SLICES_MAX} slices; put the small ones together in one, such as \"Other\".");
+    }
+    if s.values.iter().flatten().any(|v| *v < 0.0) {
+        bail!("A donut's values are shares, none below zero.");
+    }
+    if !s.values.iter().flatten().any(|v| *v > 0.0) {
+        bail!("A donut needs a value above zero.");
+    }
+    let named: Vec<Option<&'static str>> = (0..labels.len()).map(|i| args.get("slice_colors").and_then(|c| c.get(i)).and_then(Value::as_str).and_then(color_of)).collect();
+    s.colors = colors(&named);
+    Ok(())
 }
 
 fn timeline(args: &Value) -> anyhow::Result<CardSpec> {
@@ -203,43 +229,54 @@ fn timeline(args: &Value) -> anyhow::Result<CardSpec> {
 
 /// The tool, for the bot's list.
 pub fn tool() -> crate::mcp::Tool {
+    let mut input_schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "kind": { "type": "string", "enum": ["stats", "chart", "timeline", "items"] },
+            "title": { "type": "string" },
+            "stats": { "type": "array", "items": { "type": "object", "properties": {
+                "label": { "type": "string" }, "value": { "type": "string" }, "delta": { "type": "string" },
+                "trend": { "type": "string", "enum": ["up", "down", "flat"] }, "caption": { "type": "string" }
+            }, "required": ["label", "value"] } },
+            "chart": { "type": "string", "enum": ["bar", "line", "donut"] },
+            "slice_colors": { "type": "array", "items": { "type": "string" } },
+            "labels": { "type": "array", "items": { "type": "string" } },
+            "series": { "type": "array", "items": { "type": "object", "properties": {
+                "label": { "type": "string" }, "values": { "type": "array", "items": { "type": ["number", "null"] } },
+                "color": { "type": "string" }
+            }, "required": ["label", "values"] } },
+            "unit": { "type": "string" },
+            "day": { "type": "string" },
+            "events": { "type": "array", "items": { "type": "object", "properties": {
+                "label": { "type": "string" }, "start": { "type": "string" }, "end": { "type": "string" },
+                "detail": { "type": "string" }, "color": { "type": "string" }
+            }, "required": ["label", "start"] } }
+        },
+        "required": ["kind"]
+    });
+    if let Some(props) = input_schema.get_mut("properties").and_then(Value::as_object_mut) {
+        props.extend(crate::show_items::schema_properties());
+    }
     crate::mcp::Tool {
         name: NAME,
-        description: "Show the person numbers at a glance in the chat; nothing to answer, does not wait. \
+        description: DESCRIPTION.get_or_init(|| format!("{SHOWN} {}", crate::show_items::ABOUT)).as_str(),
+        input_schema,
+    }
+}
+
+static DESCRIPTION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+const SHOWN: &str = "Show the person numbers at a glance in the chat; nothing to answer, does not wait. \
                       kind \"stats\": up to 6 headline numbers, each {label, value as shown (\"₺12.500\", \"%94\"), \
                       delta (\"+12%\"), trend up|down|flat, caption}. kind \"chart\": bars or lines (chart: bar|line) \
                       over up to 60 labels, with up to 6 series, each {label, values: one number (or null) for each \
-                      label, color}, and a unit written after the values. kind \"timeline\": a day's events on its \
+                      label, color}, and a unit written after the values; chart: donut shows the shares of one \
+                      series as a ring, a slice for each label (up to 8, colours in slice_colors), for where money or \
+                      time went. kind \"timeline\": a day's events on its \
                       hours, up to 24, each {label, start \"HH:MM\", end \"HH:MM\", detail, color}, with day \
                       YYYY-MM-DD when it is not today. Colors: blue, orange, aqua, yellow, magenta, green, violet, \
                       red; left out, each takes the next free one. Use it when numbers say more than a sentence; \
-                      write what they mean in your message as well.",
-        input_schema: serde_json::json!({
-            "type": "object",
-            "properties": {
-                "kind": { "type": "string", "enum": ["stats", "chart", "timeline"] },
-                "title": { "type": "string" },
-                "stats": { "type": "array", "items": { "type": "object", "properties": {
-                    "label": { "type": "string" }, "value": { "type": "string" }, "delta": { "type": "string" },
-                    "trend": { "type": "string", "enum": ["up", "down", "flat"] }, "caption": { "type": "string" }
-                }, "required": ["label", "value"] } },
-                "chart": { "type": "string", "enum": ["bar", "line"] },
-                "labels": { "type": "array", "items": { "type": "string" } },
-                "series": { "type": "array", "items": { "type": "object", "properties": {
-                    "label": { "type": "string" }, "values": { "type": "array", "items": { "type": ["number", "null"] } },
-                    "color": { "type": "string" }
-                }, "required": ["label", "values"] } },
-                "unit": { "type": "string" },
-                "day": { "type": "string" },
-                "events": { "type": "array", "items": { "type": "object", "properties": {
-                    "label": { "type": "string" }, "start": { "type": "string" }, "end": { "type": "string" },
-                    "detail": { "type": "string" }, "color": { "type": "string" }
-                }, "required": ["label", "start"] } }
-            },
-            "required": ["kind"]
-        }),
-    }
-}
+                      write what they mean in your message as well.";
 
 #[cfg(test)]
 mod tests {
@@ -283,5 +320,25 @@ mod tests {
         let many: Vec<_> = (0..7).map(|i| json!({ "label": i.to_string(), "value": "1" })).collect();
         assert!(super::spec(&json!({ "kind": "stats", "stats": many })).is_err());
         assert!(super::spec(&json!({ "kind": "pie" })).is_err());
+    }
+
+    #[test]
+    fn a_donut_is_one_series_of_shares_with_a_colour_for_each_slice() {
+        let spec = spec(&json!({
+            "kind": "chart", "chart": "donut", "title": "Kasım", "unit": "TL", "labels": ["Kira", "Market", "Diğer"],
+            "series": [{ "label": "Harcama", "values": [1240, 760, null] }], "slice_colors": [null, "blue"]
+        }))
+        .unwrap();
+        let CardSpec::Chart { series, chart, .. } = &spec else { panic!() };
+        assert_eq!(*chart, ChartKind::Donut);
+        assert_eq!(series[0].colors, ["orange", "blue", "aqua"], "the named one keeps blue, the others take the free ones");
+        assert_eq!(spec.summary().unwrap(), "Kasım\nKira: 1240 TL (62%)\nMarket: 760 TL (38%)\nDiğer: 0 TL (0%)");
+        let two = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": ["a"], "series": [{ "label": "s", "values": [1] }, { "label": "t", "values": [2] }] });
+        assert!(super::spec(&two).is_err());
+        let below = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": ["a", "b"], "series": [{ "label": "s", "values": [3, -1] }] });
+        assert!(super::spec(&below).is_err());
+        let labels: Vec<String> = (0..9).map(|i| i.to_string()).collect();
+        let many = json!({ "kind": "chart", "chart": "donut", "title": "x", "labels": labels, "series": [{ "label": "s", "values": vec![1; 9] }] });
+        assert!(super::spec(&many).unwrap_err().to_string().contains("Other"));
     }
 }

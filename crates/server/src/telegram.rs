@@ -335,15 +335,17 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
 /// answers one of its messages, or is a command for it (`/new@username`); none for words not for it.
 fn addressed(m: &Value, text: &str, username: &str) -> Option<String> {
     let handle = format!("@{username}");
-    let at = text.to_lowercase().find(&handle.to_lowercase());
+    // ASCII case only, as usernames are: full lowercasing changes the length of some letters (`İ` grows a byte), and
+    // the index found would no longer point at the name in the text as written.
+    let at = text.to_ascii_lowercase().find(&handle.to_ascii_lowercase());
     let answers = m.pointer("/reply_to_message/from/username").and_then(Value::as_str).is_some_and(|u| u.eq_ignore_ascii_case(username));
     let command = text.starts_with('/') && text.split_whitespace().next().is_some_and(|c| c.to_lowercase().ends_with(&handle.to_lowercase()));
     if command {
         return Some(text.to_owned());
     }
     match at {
-        // The name is cut out where it stands; `at` is a byte index of the lowercased text, which keeps the length
-        // of ASCII and is only used when the name is found as written.
+        // The name is cut out where it stands; `at` is a byte index of the lowercased text, which has the length
+        // of the text, and is only used when the name is found as written.
         Some(at)
             if text.get(at..at + handle.len()).is_some_and(|h| h.eq_ignore_ascii_case(&handle))
                 && !text[at + handle.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_') =>
@@ -1048,6 +1050,7 @@ mod tests {
         assert_eq!(addressed(&plain, "/new@leaf_bot", "leaf_bot").as_deref(), Some("/new@leaf_bot"));
         assert_eq!(addressed(&plain, "lunch?", "leaf_bot"), None);
         assert_eq!(addressed(&plain, "@leaf_botter hi", "leaf_bot"), None, "another bot whose name begins the same");
+        assert_eq!(addressed(&plain, "İstanbul @leaf_bot merhaba", "leaf_bot").as_deref(), Some("İstanbul merhaba"), "a letter that lowercases longer");
         let answering = json!({ "reply_to_message": { "from": { "username": "LEAF_BOT" } } });
         assert_eq!(addressed(&answering, "yes", "leaf_bot").as_deref(), Some("yes"));
         let other = json!({ "reply_to_message": { "from": { "username": "someone" } } });

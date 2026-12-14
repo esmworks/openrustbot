@@ -1738,6 +1738,21 @@ pub enum CardSpec {
         /// In the order they start.
         events: Vec<TimelineEvent>,
     },
+    /// Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a
+    /// press on a choice or a button sends the person's message.
+    #[serde(rename = "items")]
+    Items {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default)]
+        layout: ItemsLayout,
+        items: Vec<CardItem>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        total: Option<ItemsTotal>,
+        /// Up to two buttons for the whole card, such as `Buy all`; a press sends [`items::card_action_words`].
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        actions: Vec<String>,
+    },
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -1759,7 +1774,10 @@ pub fn written_number(written: &str) -> Option<f64> {
 impl CardSpec {
     /// A card that only shows something: it waits for no answer.
     pub fn shows_only(&self) -> bool {
-        matches!(self, CardSpec::Status { .. } | CardSpec::Page { .. } | CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. })
+        matches!(
+            self,
+            CardSpec::Status { .. } | CardSpec::Page { .. } | CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. } | CardSpec::Items { .. }
+        )
     }
 
     /// A card that only shows something, in plain words: what a chat's text says for it, and what copying it
@@ -1779,6 +1797,21 @@ impl CardSpec {
                     Some(t) => format!("{t} — {}", parts.join(" · ")),
                     None => parts.join(" · "),
                 })
+            }
+            CardSpec::Chart { title, chart: ChartKind::Donut, labels, series, unit } => {
+                // Each slice with its value and its share of the ring.
+                let unit = unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
+                let values: Vec<f64> = series.first().map(|s| s.values.iter().map(|v| v.unwrap_or(0.0)).collect()).unwrap_or_default();
+                let sum: f64 = values.iter().sum();
+                let lines: Vec<String> = labels
+                    .iter()
+                    .zip(&values)
+                    .map(|(l, v)| match sum > 0.0 {
+                        true => format!("{l}: {}{unit} ({}%)", num(*v), (v / sum * 100.0).round()),
+                        false => format!("{l}: {}{unit}", num(*v)),
+                    })
+                    .collect();
+                Some(format!("{title}\n{}", lines.join("\n")))
             }
             CardSpec::Chart { title, labels, series, unit, .. } => {
                 let unit = unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
@@ -1810,6 +1843,17 @@ impl CardSpec {
                     })
                     .collect();
                 Some(format!("{title}\n{}", lines.join("\n")))
+            }
+            CardSpec::Items { title, items, total, .. } => {
+                let mut lines: Vec<String> = title.iter().cloned().collect();
+                lines.extend(items.iter().map(|i| format!("• {}", i.summary())));
+                if let Some(t) = total {
+                    lines.push(match &t.note {
+                        Some(n) => format!("{}: {} ({n})", t.label, t.value),
+                        None => format!("{}: {}", t.label, t.value),
+                    });
+                }
+                Some(lines.join("\n"))
             }
             _ => None,
         }
@@ -1850,6 +1894,9 @@ pub enum ChartKind {
     #[default]
     Bar,
     Line,
+    /// A ring of one series' shares: each label a slice, its colour in the series' `colors`. An app that does not
+    /// know it draws bars, which tell the same numbers.
+    Donut,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -1864,6 +1911,9 @@ pub struct ChartSeries {
     /// One of the chart colours (`blue`, `orange`, `aqua`, `yellow`, `magenta`, `green`, `violet`, `red`), given by
     /// the server so every app paints a chart alike.
     pub color: String,
+    /// A donut's slices: one chart colour for each label, given by the server.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -2277,6 +2327,7 @@ pub mod payment;
 pub mod api_docs;
 pub mod password_managers;
 pub mod database;
+pub mod items;
 pub mod library;
 pub mod plan;
 pub mod hook_apps;
@@ -2296,6 +2347,7 @@ pub use payment::{CardBrand, CardProblem, CardProblemReason, NewPaymentCard, Pay
 pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
+pub use items::{CardItem, ItemsLayout, ItemsTotal};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{

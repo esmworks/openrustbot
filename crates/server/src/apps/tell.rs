@@ -27,7 +27,8 @@ const PER_MINUTE: usize = 6;
 /// When each page last sent, by its app's id.
 static SENT: Mutex<Option<HashMap<String, VecDeque<Instant>>>> = Mutex::new(None);
 
-/// Whether the page `app` may send now; counts the send when it may.
+/// Whether the page `app` may send now; counts the send when it may. The page's buttons and its ask box count
+/// together.
 fn may_send(app: &str, now: Instant) -> bool {
     let Ok(mut sent) = SENT.lock() else { return false };
     let sent = sent.get_or_insert_with(HashMap::new);
@@ -78,7 +79,8 @@ pub async fn tell(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath(token
     if super::preview::told(&token, &text) {
         return answer(StatusCode::OK, json!({ "sent": false, "look": true }));
     }
-    match send(&app, &token, &owner, &bot, &text).await {
+    let made = |page: &Page| (format!("{}: {text}", page.name), format!("{}{text}", aside(&page.name)));
+    match send(&app, &token, &owner, &bot, made).await {
         Ok(Ok(())) => answer(StatusCode::OK, json!({ "sent": true })),
         Ok(Err((status, why))) => refused(status, why),
         Err(e) => {
@@ -88,10 +90,20 @@ pub async fn tell(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath(token
     }
 }
 
-type Refusal = (StatusCode, &'static str);
+pub(super) type Refusal = (StatusCode, &'static str);
 
-async fn send(app: &App, token: &str, owner: &str, bot: &str, text: &str) -> anyhow::Result<Result<(), Refusal>> {
-    let (id, name): (String, String) = sqlx::query_as("SELECT id, name FROM apps WHERE token = ?").bind(token).fetch_one(&app.hub.read).await?;
+/// The page a message comes from: its app, its name and its file in the bot's folder.
+pub(super) struct Page {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+/// Sends a page's message in the person's main chat with its bot: `made` gives the line the person sees there and the
+/// words the bot reads, from the page.
+pub(super) async fn send(app: &App, token: &str, owner: &str, bot: &str, made: impl FnOnce(&Page) -> (String, String)) -> anyhow::Result<Result<(), Refusal>> {
+    let (id, name, path): (String, String, String) = sqlx::query_as("SELECT id, name, path FROM apps WHERE token = ?").bind(token).fetch_one(&app.hub.read).await?;
+    let page = Page { id, name, path };
     let Some(chat) = app.hub.main_chat(owner, bot).await? else {
         return Ok(Err((StatusCode::CONFLICT, "The person has no chat with this bot to send to.")));
     };
@@ -103,15 +115,14 @@ async fn send(app: &App, token: &str, owner: &str, bot: &str, text: &str) -> any
     if chat.bot.paused != Some(true) && crate::usage::reached(app, &chat).await?.is_some() {
         return Ok(Err((StatusCode::FORBIDDEN, "The bot has reached its spending limit.")));
     }
-    if !may_send(&id, Instant::now()) {
+    if !may_send(&page.id, Instant::now()) {
         return Ok(Err((StatusCode::TOO_MANY_REQUESTS, "The page sent several messages this minute; wait a little.")));
     }
     // Shown after the app's name, so the person sees the page sent it.
-    let shown = format!("{name}: {text}");
+    let (shown, said) = made(&page);
     let sent = app.hub.add_person_message_with(&chat.id, &person, &crate::new_id(), &shown, &[], None).await?;
     // A paused bot's messages wait in the chat, as the person's own do.
     if sent.created && chat.bot.paused != Some(true) {
-        let said = format!("{}{text}", aside(&name));
         app.runners.send(&chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
     }
     Ok(Ok(()))

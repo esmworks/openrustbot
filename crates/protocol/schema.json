@@ -3282,6 +3282,53 @@
             "events"
           ],
           "description": "A day's events on its hours. Nothing to answer."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "layout": {
+              "$ref": "#/$defs/ItemsLayout",
+              "default": "cards"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CardItem"
+              }
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ItemsTotal"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Up to two buttons for the whole card, such as `Buy all`; a press sends [`items::card_action_words`]."
+            },
+            "kind": {
+              "type": "string",
+              "const": "items"
+            }
+          },
+          "required": [
+            "kind",
+            "items"
+          ],
+          "description": "Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a\npress on a choice or a button sends the person's message."
         }
       ]
     },
@@ -3521,10 +3568,19 @@
       "description": "Which way a number moved; up is not always good, so the app colours only the arrow."
     },
     "ChartKind": {
-      "type": "string",
-      "enum": [
-        "bar",
-        "line"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "bar",
+            "line"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "donut",
+          "description": "A ring of one series' shares: each label a slice, its colour in the series' `colors`. An app that does not\nknow it draws bars, which tell the same numbers."
+        }
       ]
     },
     "ChartSeries": {
@@ -3547,6 +3603,13 @@
         "color": {
           "type": "string",
           "description": "One of the chart colours (`blue`, `orange`, `aqua`, `yellow`, `magenta`, `green`, `violet`, `red`), given by\nthe server so every app paints a chart alike."
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A donut's slices: one chart colour for each label, given by the server."
         }
       },
       "required": [
@@ -3588,6 +3651,132 @@
         "start",
         "color"
       ]
+    },
+    "ItemsLayout": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "cards",
+          "description": "Side by side, each with its picture on top: products, places."
+        },
+        {
+          "type": "string",
+          "const": "list",
+          "description": "One under another, a small picture at the start: payments, messages, a short list."
+        }
+      ],
+      "description": "How the things are laid out."
+    },
+    "CardItem": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A line under the title: the kind of thing, the place, the seller."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A few short lines more: a date and a card, opening hours, what it is good for."
+        },
+        "price": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The price as it is shown (`$49`, `₺1.250`)."
+        },
+        "was": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The price before, drawn struck through."
+        },
+        "badge": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A short tag over it: `Deal`, `My pick`."
+        },
+        "rating": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Out of 5."
+        },
+        "image": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A picture: the path of a file in the bot's folders, as it wrote it; the app fetches it as it does a file a\nreply names (`GET /api/chats/{chat}/file`)."
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "An `https` address the person opens in their browser."
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Short choices to press, such as the times a table is free; a press sends [`CardItem::choice_words`]."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Up to two buttons, such as `Reserve` or `Add to list`; a press sends [`CardItem::action_words`]."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "description": "One thing on an items card."
+    },
+    "ItemsTotal": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "description": "As it is shown."
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A line under it: the savings, what is left out."
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "description": "The line under an items card: what the things come to together."
     },
     "CardState": {
       "oneOf": [

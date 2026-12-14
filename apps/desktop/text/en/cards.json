@@ -16,5 +16,7 @@
   "cards_skip": "Skip",
   "cards_skipped": "Skipped.",
   "cards_unchecked": "No",
-  "cards_unknown": "A card this app cannot show."
+  "cards_unknown": "A card this app cannot show.",
+  "items_card_waits": "Answer the card that waits first; a message now would be taken as its answer.",
+  "items_open_link": "Open"
 }

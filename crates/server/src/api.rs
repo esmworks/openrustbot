@@ -252,6 +252,9 @@ pub fn router(app: AppState) -> Router {
         .route(crate::apps::ROW_DELETE_PATH, post(crate::page_tables::delete))
         // The page's words to its bot, by the same token; see `apps::tell`.
         .route(crate::apps::tell::PATH, post(crate::apps::tell::tell))
+        // The ask box the server adds to the page, and the version it watches for; see `apps::ask`.
+        .route(crate::apps::ask::PATH, post(crate::apps::ask::ask))
+        .route(crate::apps::ask::VERSION_PATH, get(crate::apps::ask::version))
         .layer(middleware::from_fn(localize))
         .with_state(app)
 }
@@ -613,6 +616,11 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     }
     if let Some(url) = change.instructions_url.as_mut().filter(|u| !u.trim().is_empty()) {
         *url = crate::instructions_doc::address(url).map_err(bad)?;
+        // The document is read as the bot's owner, who may reach addresses on the server's own network, and its text
+        // comes back to whoever edits the bot: only the owner points it at a new address.
+        if current.owner.as_deref() != Some(me.id.as_str()) && current.instructions_doc.as_ref().map(|d| d.url.as_str()) != Some(url.as_str()) {
+            return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::OwnerOnlyBot.into()));
+        }
     }
     // Instructions that come from a document change only by taking its text, so what the bot follows is what the
     // document says.

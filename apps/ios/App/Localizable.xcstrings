@@ -1,6 +1,184 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Sign in to openrustbot.com with this link?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد تسجيل الدخول إلى openrustbot.com بهذا الرابط؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Link bei openrustbot.com anmelden?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Iniciar sesión en openrustbot.com con este enlace?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter à openrustbot.com avec ce lien ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस लिंक से openrustbot.com में साइन इन करें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masuk ke openrustbot.com dengan tautan ini?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedere a openrustbot.com con questo link?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zalogować się do openrustbot.com za pomocą tego linku?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrar no openrustbot.com com este link?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти в openrustbot.com по этой ссылке?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bağlantıyla openrustbot.com'a giriş yapılsın mı?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увійти в openrustbot.com за цим посиланням?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đăng nhập openrustbot.com bằng liên kết này?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要用此链接登录 openrustbot.com 吗？"
+          }
+        }
+      }
+    },
+    "The phone signs in to the account the code belongs to, in place of any sign-in it has now. Go on only if you got this code yourself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يسجّل الهاتف الدخول إلى الحساب الذي يعود إليه الرمز، بدلًا من أي تسجيل دخول حالي. تابع فقط إذا كنت قد حصلت على هذا الرمز بنفسك."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Telefon meldet sich bei dem Konto an, zu dem der Code gehört, anstelle einer bestehenden Anmeldung. Fahre nur fort, wenn du diesen Code selbst geholt hast."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El teléfono inicia sesión en la cuenta a la que pertenece el código, en lugar de cualquier sesión que tenga ahora. Continúa solo si obtuviste este código tú mismo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléphone se connecte au compte auquel appartient le code, à la place de toute connexion actuelle. Ne continuez que si vous avez obtenu ce code vous-même."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोन उस खाते में साइन इन करेगा जिसका यह कोड है, अभी के किसी भी साइन-इन की जगह। आगे तभी बढ़ें जब यह कोड आपने खुद लिया हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponsel masuk ke akun pemilik kode ini, menggantikan sesi masuk yang ada sekarang. Lanjutkan hanya jika Anda sendiri yang mendapatkan kode ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il telefono accede all'account a cui appartiene il codice, al posto di qualsiasi accesso attuale. Continua solo se hai ottenuto tu questo codice."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon zaloguje się na konto, do którego należy kod, w miejsce obecnego logowania. Kontynuuj tylko, jeśli ten kod uzyskałeś sam."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O telefone entra na conta a que o código pertence, no lugar de qualquer sessão atual. Continue apenas se você mesmo obteve este código."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон войдёт в аккаунт, которому принадлежит код, вместо текущего входа. Продолжайте, только если вы сами получили этот код."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon, kodun ait olduğu hesaba, şu anki girişinin yerine giriş yapar. Yalnızca bu kodu kendiniz aldıysanız devam edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон увійде в обліковий запис, якому належить код, замість поточного входу. Продовжуйте, лише якщо ви самі отримали цей код."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điện thoại sẽ đăng nhập vào tài khoản sở hữu mã này, thay cho phiên đăng nhập hiện tại. Chỉ tiếp tục nếu chính bạn đã lấy mã này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机将登录此代码所属的账户，替换当前的任何登录。只有当此代码是你自己获取的时候才继续。"
+          }
+        }
+      }
+    },
     "" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -86,6 +264,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : ""
+          }
+        }
+      }
+    },
+    "Answer the card that waits first; a message now would be taken as its answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bekleyen kartı yanıtlayın; şimdi gönderilen bir mesaj onun yanıtı sayılır."
+          }
+        }
+      }
+    },
+    "Open link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantıyı aç"
           }
         }
       }

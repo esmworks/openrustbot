@@ -97,6 +97,7 @@ mod bot_form;
 mod instructions_doc;
 mod cards;
 mod show_cards;
+mod show_items;
 mod file_preview;
 mod chat_marks;
 mod chat_menu;
@@ -1642,7 +1643,7 @@ fn card_lines(card: &protocol::Card) -> String {
             out.extend(text.clone());
         }
         CardSpec::Page { title, .. } => out.push(format!("▦ {title}")),
-        CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. } => {
+        CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. } | CardSpec::Items { .. } => {
             out.extend(card.spec.summary().into_iter().flat_map(|w| w.lines().map(str::to_owned).collect::<Vec<_>>()));
         }
         CardSpec::Unknown => out.push(t!("main_card_unknown").into()),

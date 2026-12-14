@@ -175,7 +175,7 @@ struct ChatAppSheet: View {
                 Text(kind.id == "telegram"
                      ? String(localized: "Paired account: \(who). What you write to it reaches this bot; /new starts a new chat, /stop stops the work.")
                      : String(localized: "Paired account: \(who). What you write to the app in a direct message (in a one-to-one chat on Teams) reaches this bot, files included; in a channel or group, mention the bot and it answers there in a thread of its own. !new starts a new chat, !stop stops the work."))
-            } else if let link = s.link, let url = URL(string: link) {
+            } else if let link = s.link, let url = webLink(link) {
                 Text("Open the link, then press Start in Telegram. The link is valid for 15 minutes and works once.")
                 Button(String(localized: "Open link")) { openURL(url) }
             } else if let code = s.code {

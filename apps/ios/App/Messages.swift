@@ -224,7 +224,7 @@ struct PartsView: View {
                     FileChip(file: f, api: api)
                 case .card(let c):
                     if let card = store.cards[c.id] {
-                        CardView(card: card, api: api)
+                        CardView(card: card, api: api, store: store)
                     }
                 case .replies, .unknown:
                     // The phone does not offer a bot's quick answers yet; the person writes theirs.
@@ -261,6 +261,8 @@ struct PartsView: View {
 struct CardView: View {
     let card: Card
     let api: Api
+    /// The chat's store, where there is one: an items card sends nothing while another card waits.
+    var store: ChatStore? = nil
     @State private var chosen: [String: Set<String>] = [:]
     @State private var written: [String: String] = [:]
     @State private var busy = false
@@ -284,7 +286,7 @@ struct CardView: View {
                 if let text = s.text { Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
             case .page(let p):
                 // The page opens in the browser; its link opens that page and its data only.
-                if let url = URL(string: p.link, relativeTo: api.endpoint.base) {
+                if let url = webLink(p.link, relativeTo: api.endpoint.base) {
                     Link(destination: url) { Label(p.title, glyph: .externalLink) }
                         .font(.system(size: 17, weight: .semibold))
                 } else {
@@ -297,7 +299,7 @@ struct CardView: View {
                 }
             case .chart(let c):
                 Text(c.title).font(.system(size: 17, weight: .semibold))
-                chart(c)
+                if c.chart == .donut, let s = c.series.first { donut(c, s) } else { chart(c) }
             case .timeline(let tl):
                 Text(tl.title).font(.system(size: 17, weight: .semibold))
                 if let day = tl.day { Text(day).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
@@ -313,6 +315,8 @@ struct CardView: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
+            case .items(let it):
+                ItemsCard(spec: it, chat: card.chat, api: api, store: store)
             case .unknown:
                 Text("A card this app cannot show.").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
             }
@@ -362,6 +366,46 @@ struct CardView: View {
         .chartForegroundStyleScale(domain: c.series.map(\.label), range: c.series.map { Palette.chart($0.color) })
         .chartLegend(c.series.count > 1 ? .visible : .hidden)
         .frame(height: 200)
+    }
+
+    /// The shares of one series as a ring, its total in the middle, and each slice's label, share and value beside it.
+    @ViewBuilder func donut(_ c: CardSpecChart, _ s: ChartSeries) -> some View {
+        let order = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"]
+        let slices: [(label: String, value: Double, color: String)] = c.labels.enumerated().map { i, label in
+            let v = i < s.values.count ? (s.values[i] ?? 0) : 0
+            let color = i < (s.colors ?? []).count ? (s.colors ?? [])[i] : order[i % order.count]
+            return (label, max(v, 0), color)
+        }
+        let total = slices.reduce(0) { $0 + $1.value }
+        let unit = c.unit.map { " \($0)" } ?? ""
+        HStack(alignment: .center, spacing: 16) {
+            Chart(Array(slices.enumerated()), id: \.offset) { _, slice in
+                SectorMark(angle: .value("", slice.value), innerRadius: .ratio(0.66), angularInset: 1)
+                    .foregroundStyle(Palette.chart(slice.color))
+            }
+            .chartLegend(.hidden)
+            .frame(width: 120, height: 120)
+            .overlay {
+                VStack(spacing: 0) {
+                    Text(total.formatted(.number.precision(.fractionLength(0...2)))).font(.system(size: 17, weight: .semibold))
+                    if let u = c.unit { Text(u).font(.system(size: 12)).foregroundStyle(Palette.mutedText) }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(slices.enumerated()), id: \.offset) { _, slice in
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 3).fill(Palette.chart(slice.color)).frame(width: 10, height: 10)
+                        Text(slice.label).font(.system(size: 15)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if total > 0 {
+                            Text("\(Int((slice.value / total * 100).rounded()))%").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                        }
+                        Text(slice.value.formatted(.number.precision(.fractionLength(0...2))) + unit)
+                            .font(.system(size: 15, weight: .medium).monospacedDigit())
+                    }
+                }
+            }
+        }
     }
 
     /// The form's total: its number fields as written now, or as sent once answered.

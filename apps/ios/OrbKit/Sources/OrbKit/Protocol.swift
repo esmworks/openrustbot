@@ -2178,6 +2178,23 @@ public struct CardSpecTimeline: Codable, Sendable, Equatable {
     }
 }
 
+public struct CardSpecItems: Codable, Sendable, Equatable {
+    public var title: String?
+    public var layout: ItemsLayout?
+    public var items: [CardItem]
+    public var total: ItemsTotal?
+    /// Up to two buttons for the whole card, such as `Buy all`; a press sends [`items::card_action_words`].
+    public var actions: [String]?
+
+    public init(title: String? = nil, layout: ItemsLayout? = nil, items: [CardItem], total: ItemsTotal? = nil, actions: [String]? = nil) {
+        self.title = title
+        self.layout = layout
+        self.items = items
+        self.total = total
+        self.actions = actions
+    }
+}
+
 public enum CardSpec: Codable, Sendable, Equatable {
     /// One to three questions; each is answered by choosing among its options or, without options, in words.
     case question(CardSpecQuestion)
@@ -2193,6 +2210,9 @@ public enum CardSpec: Codable, Sendable, Equatable {
     case chart(CardSpecChart)
     /// A day's events on its hours. Nothing to answer.
     case timeline(CardSpecTimeline)
+    /// Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a
+    /// press on a choice or a button sends the person's message.
+    case items(CardSpecItems)
     /// A `kind` this app does not know yet.
     case unknown(String)
 
@@ -2208,6 +2228,7 @@ public enum CardSpec: Codable, Sendable, Equatable {
         case "stats": self = .stats(try CardSpecStats(from: decoder))
         case "chart": self = .chart(try CardSpecChart(from: decoder))
         case "timeline": self = .timeline(try CardSpecTimeline(from: decoder))
+        case "items": self = .items(try CardSpecItems(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2222,6 +2243,7 @@ public enum CardSpec: Codable, Sendable, Equatable {
         case .stats(let v): try c.encode("stats", forKey: .tag); try v.encode(to: encoder)
         case .chart(let v): try c.encode("chart", forKey: .tag); try v.encode(to: encoder)
         case .timeline(let v): try c.encode("timeline", forKey: .tag); try v.encode(to: encoder)
+        case .items(let v): try c.encode("items", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }
@@ -2423,6 +2445,7 @@ public enum Trend: Codable, Sendable, Equatable {
 public enum ChartKind: Codable, Sendable, Equatable {
     case bar
     case line
+    case donut
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -2431,6 +2454,7 @@ public enum ChartKind: Codable, Sendable, Equatable {
         switch s {
         case "bar": self = .bar
         case "line": self = .line
+        case "donut": self = .donut
         default: self = .unknown(s)
         }
     }
@@ -2440,6 +2464,7 @@ public enum ChartKind: Codable, Sendable, Equatable {
         switch self {
         case .bar: try c.encode("bar")
         case .line: try c.encode("line")
+        case .donut: try c.encode("donut")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -2452,11 +2477,14 @@ public struct ChartSeries: Codable, Sendable, Equatable {
     /// One of the chart colours (`blue`, `orange`, `aqua`, `yellow`, `magenta`, `green`, `violet`, `red`), given by
     /// the server so every app paints a chart alike.
     public var color: String
+    /// A donut's slices: one chart colour for each label, given by the server.
+    public var colors: [String]?
 
-    public init(label: String, values: [Double?], color: String) {
+    public init(label: String, values: [Double?], color: String, colors: [String]? = nil) {
         self.label = label
         self.values = values
         self.color = color
+        self.colors = colors
     }
 }
 
@@ -2476,6 +2504,87 @@ public struct TimelineEvent: Codable, Sendable, Equatable {
         self.end = end
         self.detail = detail
         self.color = color
+    }
+}
+
+/// How the things are laid out.
+public enum ItemsLayout: Codable, Sendable, Equatable {
+    case cards
+    case list
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "cards": self = .cards
+        case "list": self = .list
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .cards: try c.encode("cards")
+        case .list: try c.encode("list")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// One thing on an items card.
+public struct CardItem: Codable, Sendable, Equatable {
+    public var title: String
+    /// A line under the title: the kind of thing, the place, the seller.
+    public var subtitle: String?
+    /// A few short lines more: a date and a card, opening hours, what it is good for.
+    public var lines: [String]?
+    /// The price as it is shown (`$49`, `₺1.250`).
+    public var price: String?
+    /// The price before, drawn struck through.
+    public var was: String?
+    /// A short tag over it: `Deal`, `My pick`.
+    public var badge: String?
+    /// Out of 5.
+    public var rating: Double?
+    /// A picture: the path of a file in the bot's folders, as it wrote it; the app fetches it as it does a file a
+    /// reply names (`GET /api/chats/{chat}/file`).
+    public var image: String?
+    /// An `https` address the person opens in their browser.
+    public var link: String?
+    /// Short choices to press, such as the times a table is free; a press sends [`CardItem::choice_words`].
+    public var choices: [String]?
+    /// Up to two buttons, such as `Reserve` or `Add to list`; a press sends [`CardItem::action_words`].
+    public var actions: [String]?
+
+    public init(title: String, subtitle: String? = nil, lines: [String]? = nil, price: String? = nil, was: String? = nil, badge: String? = nil, rating: Double? = nil, image: String? = nil, link: String? = nil, choices: [String]? = nil, actions: [String]? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self.lines = lines
+        self.price = price
+        self.was = was
+        self.badge = badge
+        self.rating = rating
+        self.image = image
+        self.link = link
+        self.choices = choices
+        self.actions = actions
+    }
+}
+
+/// The line under an items card: what the things come to together.
+public struct ItemsTotal: Codable, Sendable, Equatable {
+    public var label: String
+    /// As it is shown.
+    public var value: String
+    /// A line under it: the savings, what is left out.
+    public var note: String?
+
+    public init(label: String, value: String, note: String? = nil) {
+        self.label = label
+        self.value = value
+        self.note = note
     }
 }
 

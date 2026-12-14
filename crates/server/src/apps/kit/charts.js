@@ -120,6 +120,21 @@ fill.style.width=Math.max(0,d.value/top*100)+'%';track.append(fill);const prev=i
 g.append(label,track,el('span','lb-hbar-value',compact(d.value,{unit:o.unit})),el('span','lb-funnel-rate',i&&prev?fmt({style:'percent',maximumFractionDigits:0}).format(d.value/prev):''))});
 box.append(g);return box};
 
+// Shares of one whole as a ring, the total in its middle and each slice's label, share and amount beside it. Past
+// eight slices the smallest are put together as one, and slices of nothing are left out.
+const donut=(o={})=>{let data=pairs(o.data).filter((d)=>d.value>0);const box=el('div','lb-chart');if(o.title)box.setAttribute('aria-label',o.title);
+if(!data.length){box.append(empty('—'));return box}
+if(data.length>8){data=data.slice().sort((a,b)=>b.value-a.value);const rest=data.slice(7);data=data.slice(0,7).concat([{label:word('other'),value:rest.reduce((t,d)=>t+d.value,0)}])}
+const sum=data.reduce((t,d)=>t+d.value,0);const r=40,c=2*Math.PI*r;const g=svg('svg',{viewBox:'0 0 100 100',class:'lb-donut-ring',role:'img'});
+g.append(svg('circle',{cx:50,cy:50,r,fill:'none',class:'lb-donut-track','stroke-width':16}));let at=0;
+data.forEach((d,i)=>{const len=d.value/sum*c;const gap=data.length>1?Math.min(1,len/3):0;const arc=svg('circle',{cx:50,cy:50,r,fill:'none',stroke:'var(--lb-s'+(i%8+1)+')','stroke-width':16,
+'stroke-dasharray':Math.max(0,len-gap)+' '+(c-Math.max(0,len-gap)),'stroke-dashoffset':-at,transform:'rotate(-90 50 50)'});const t=svg('title',{});t.textContent=d.label+': '+number(d.value,{unit:o.unit});arc.append(t);g.append(arc);at+=len});
+const ring=el('div','lb-donut-box');const mid=el('div','lb-donut-total');mid.append(el('b','',compact(o.total===undefined?sum:o.total,{unit:o.unit})));if(o.totalLabel)mid.append(el('span','',o.totalLabel));ring.append(g,mid);
+const list=el('div','lb-donut-list');const pct=fmt({style:'percent',maximumFractionDigits:0});
+data.forEach((d,i)=>{const sw=el('span','lb-swatch');sw.style.background='var(--lb-s'+(i%8+1)+')';const name=el('span','lb-donut-label',d.label);name.title=d.label;
+list.append(sw,name,el('span','lb-funnel-rate',pct.format(d.value/sum)),el('span','lb-hbar-value',number(d.value,{unit:o.unit})))});
+const wrap=el('div','lb-donut');wrap.append(ring,list);box.append(wrap);return box};
+
 // A small line beside a figure: its way over time, without axes.
 const spark=(values)=>{const vs=(values||[]).map(toNum);const ok=vs.filter((v)=>isFinite(v));const w=72,h=22;const g=svg('svg',{width:w,height:h,class:'lb-spark','aria-hidden':'true'});
 if(ok.length<2)return g;const lo=Math.min(...ok),hi=Math.max(...ok);const x=(i)=>2+i*(w-4)/(vs.length-1);const y=(v)=>h-3-(hi===lo?0.5:(v-lo)/(hi-lo))*(h-6);

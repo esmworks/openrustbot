@@ -17,6 +17,15 @@ pub(crate) fn open(target: impl AsRef<std::ffi::OsStr>) -> io::Result<()> {
     Command::new(program).arg(target).spawn().map(|_| ())
 }
 
+/// Opens a web or mail address the server or a bot gave: anything else (a file, an app's own scheme) is refused, as
+/// the system would start whatever program it names.
+pub(crate) fn open_link(url: &str) -> io::Result<()> {
+    if !may_open_link(url) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a web or mail address"));
+    }
+    open(url)
+}
+
 /// Shows the file selected in its folder. Linux has no common way to select it: the folder is opened.
 pub(crate) fn reveal(path: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
@@ -69,7 +78,7 @@ pub(crate) fn may_open_link(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{may_open_link, runs_a_program};
+    use super::{may_open_link, open_link, runs_a_program};
     use std::path::Path;
 
     #[test]
@@ -89,6 +98,7 @@ mod tests {
         }
         for url in ["file:///etc/passwd", "javascript:alert(1)", "vscode://file/x", "ssh://host", "/Applications/Calculator.app", "https:", "https://", "mailto:", "https://a.com/\nb", "-https://a.com", ""] {
             assert!(!may_open_link(url), "{url:?}");
+            assert!(open_link(url).is_err(), "{url:?}");
         }
     }
 }

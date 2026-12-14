@@ -117,6 +117,7 @@ async fn people_sign_in_with_a_code_and_keep_device_sessions() {
     let ada: SignedIn = serde_json::from_str(&body).unwrap();
     assert_eq!(ada.account.email, "ada@example.com");
     assert_eq!(finish(&code).await.0, 400, "used");
+
     let me: Account = s.ok("GET", "/v1/me", Some(&ada.token), None).await;
     assert_eq!(me.id, ada.account.id);
     let me: Account = s.ok("PATCH", "/v1/me", Some(&ada.token), Some(json!({ "name": "Ada" }))).await;
@@ -138,6 +139,24 @@ async fn people_sign_in_with_a_code_and_keep_device_sessions() {
     assert!(status == 429 && body.contains("in an hour"), "{body}");
     s.later(3_600_000);
     assert_eq!(start("ada@example.com").await.0, 204);
+
+    // Asked for at once, one code is sent.
+    s.later(3_600_000);
+    let asks: Vec<_> = (0..8).map(|_| start("ada@example.com")).collect();
+    let statuses: Vec<u16> = futures_util::future::join_all(asks).await.into_iter().map(|(status, _)| status).collect();
+    assert_eq!(statuses.iter().filter(|s| **s == 204).count(), 1, "{statuses:?}");
+
+    // Sent at once, the same code still signs in once. In the next hour, so the codes asked for here stay within its
+    // limit.
+    s.later(3_600_000);
+    assert_eq!(start("ada@example.com").await.0, 204);
+    let code = s.code_for("ada@example.com");
+    let tries: Vec<_> = (0..8).map(|_| finish(&code)).collect();
+    let answers = futures_util::future::join_all(tries).await;
+    let signed: Vec<&String> = answers.iter().filter(|(status, _)| *status == 200).map(|(_, body)| body).collect();
+    assert_eq!(signed.len(), 1, "{answers:?}");
+    let once: SignedIn = serde_json::from_str(signed[0]).unwrap();
+    assert_eq!(s.http("POST", "/v1/signout", Some(&once.token), None).await.0, 204);
 
     // Each device has its session; ending one signs that device out only.
     let phone = s.sign_in("ada@example.com", "iPhone").await;
@@ -234,6 +253,17 @@ async fn a_linked_server_has_members_invites_and_an_owner_nobody_removes() {
     let _: AccountServer = s.ok("POST", &format!("/v1/invites/{}/accept", invite.id), c, None).await;
     assert_eq!(s.http("POST", &format!("/v1/servers/{server}/invites"), c, Some(json!({ "email": "dan@example.com", "role": "member" }))).await.0, 403);
     assert_eq!(s.http("DELETE", &format!("/v1/servers/{server}/members/{bob_member}"), c, None).await.0, 403);
+
+    // Admins are the owner's to make, change and remove: an admin neither makes one nor touches another.
+    let members: Members = s.ok("GET", &format!("/v1/servers/{server}/members"), a, None).await;
+    let carol_member = members.members.iter().find(|m| m.account == carol.account.id).unwrap().id.clone();
+    let carol_path = format!("/v1/servers/{server}/members/{carol_member}");
+    assert_eq!(s.http("PATCH", &carol_path, b, Some(json!({ "role": "admin" }))).await.0, 403);
+    assert_eq!(s.http("POST", &format!("/v1/servers/{server}/invites"), b, Some(json!({ "email": "dan@example.com", "role": "admin" }))).await.0, 403);
+    assert_eq!(s.http("PATCH", &carol_path, a, Some(json!({ "role": "admin" }))).await.0, 204);
+    assert_eq!(s.http("PATCH", &carol_path, b, Some(json!({ "role": "member" }))).await.0, 403);
+    assert_eq!(s.http("DELETE", &carol_path, b, None).await.0, 403);
+    assert_eq!(s.http("PATCH", &carol_path, a, Some(json!({ "role": "member" }))).await.0, 204);
     let access: HostAccess = s.ok("GET", "/v1/host/access", host, None).await;
     assert_eq!(access.members.len(), 3);
     assert_eq!(access.members[2].person.as_deref(), Some("p-carol"));

@@ -41,7 +41,8 @@ impl Source {
             format!("{kind}-{of}-{:016x}", h.finish())
         };
         match self {
-            Source::Sent(id) => id.clone(),
+            // The id comes from the server; only its plain characters make the folder, so none can climb out of it.
+            Source::Sent(id) => id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect(),
             Source::Folder { bot, path } => named("folder", bot, path),
             Source::Named { chat, path } => named("named", chat, path),
         }
@@ -280,6 +281,12 @@ mod tests {
         let rows = split_rows("Ad;Not\r\nIşık;\"a; b\"\"c\"\"\nd\"\n", ';');
         assert_eq!(rows, vec![vec!["Ad".to_owned(), "Not".to_owned()], vec!["Işık".to_owned(), "a; b\"c\"\nd".to_owned()]]);
         assert!(rows_table("x.csv", "a,b\n<i>,2").contains("<td>&lt;i&gt;</td>"));
+    }
+
+    #[test]
+    fn a_sent_files_folder_is_named_by_the_plain_characters_of_its_id() {
+        assert_eq!(Source::Sent("0193a1b2-7c3d".into()).place(), "0193a1b2-7c3d");
+        assert_eq!(Source::Sent("../../Library".into()).place(), "Library");
     }
 
     #[test]

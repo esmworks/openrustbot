@@ -12,8 +12,10 @@ import UniformTypeIdentifiers
 struct OrbApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
     @State private var phone = Phone()
-    /// A pair link opened while a server is open waits here until the person agrees to add it.
+    /// A pair link waits here until the person agrees to add its server.
     @State private var adding: PairCode?
+    /// A connect code that came in a link waits here until the person agrees to sign in with it.
+    @State private var connecting: String?
 
     var body: some Scene {
         WindowGroup {
@@ -39,18 +41,28 @@ struct OrbApp: App {
                     Notices.shared.opened = chat
                     return
                 }
-                // A connect code of the openrustbot.com account, from a QR code on the website.
+                // A connect code of the openrustbot.com account, from a QR code on the website. Anyone can make a
+                // code for their own account and send it as a link, so the phone signs in with it only when asked.
                 if let code = connectCode(url.absoluteString) {
-                    Task { await OpenRustBotAccount.redeem(code, verifier: nil, phone: phone) }
+                    connecting = code
                     return
                 }
+                // A link can come from anywhere; it must not add a server unasked, not even the first one.
                 guard let code = PairCode(link: url.absoluteString) else { return }
-                // A link can come from anywhere; it must not add a server unasked.
-                if phone.current == nil {
-                    Task { await phone.pair(code) }
-                } else {
-                    adding = code
+                adding = code
+            }
+            .confirmationDialog(
+                "Sign in to openrustbot.com with this link?",
+                isPresented: Binding(get: { connecting != nil }, set: { if !$0 { connecting = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Sign in") {
+                    if let code = connecting { Task { await OpenRustBotAccount.redeem(code, verifier: nil, phone: phone) } }
+                    connecting = nil
                 }
+                Button("Cancel", role: .cancel) { connecting = nil }
+            } message: {
+                Text("The phone signs in to the account the code belongs to, in place of any sign-in it has now. Go on only if you got this code yourself.")
             }
             .confirmationDialog(
                 "Add the server \(addingHost)?",
@@ -63,7 +75,9 @@ struct OrbApp: App {
                 }
                 Button("Cancel", role: .cancel) { adding = nil }
             } message: {
-                Text("The servers already on this phone stay; you can switch between them in Settings.")
+                if phone.current != nil {
+                    Text("The servers already on this phone stay; you can switch between them in Settings.")
+                }
             }
             // A link opened while a server is open fails out of sight of the pairing screen.
             .alert(

@@ -157,6 +157,9 @@ fn card(s: &Host, p: &Pal, card: &Card) -> El {
         CardSpec::Timeline { title, day, events } => {
             body = body.child(crate::show_cards::timeline(p, title, day.as_deref(), events));
         }
+        CardSpec::Items { title, layout, items, total, actions } => {
+            body = body.child(crate::show_items::items(s, p, &card.chat, title.as_deref(), *layout, items, total.as_ref(), actions));
+        }
         CardSpec::Unknown => body = body.child(hint(p, t!("cards_unknown"))),
     }
     if let Some(note) = &card.review {
