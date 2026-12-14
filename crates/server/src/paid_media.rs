@@ -38,15 +38,15 @@ const HOPS: usize = 5;
 
 /// What a provider's temporary address holds (`what` is "picture" or "video"), at most `max` bytes, fetched without
 /// the key. The address comes in the provider's answer, so it is followed by hand and every hop is checked: only the
-/// provider's own host may be a private address (a provider run on the server's own network), and neither the answer
+/// provider's own origin (scheme, host and port) may be a private address (a provider run on the server's own network), and neither the answer
 /// nor a redirect sends the server to another address there.
 pub async fn download(app: &App, key: &Key, url: &str, timeout: std::time::Duration, max: usize, what: &str) -> anyhow::Result<Vec<u8>> {
     let failed = |why: String| anyhow::anyhow!("the {what} could not be fetched: {why}");
-    let own = reqwest::Url::parse(&key.base).ok().and_then(|u| u.host_str().map(str::to_owned));
+    let own = reqwest::Url::parse(&key.base).ok().map(|u| u.origin()).filter(url::Origin::is_tuple);
     let mut url = reqwest::Url::parse(url.trim()).map_err(|_| failed("the address cannot be read".into()))?;
     let deadline = std::time::Instant::now() + timeout;
     for _ in 0..=HOPS {
-        let private = own.is_some() && url.host_str().map(str::to_owned) == own;
+        let private = own.as_ref() == Some(&url.origin());
         crate::outbound::Outbound::check(&url, private).map_err(|why| failed(why.into()))?;
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         let mut r = app.connections.outbound.client(private).get(url.clone()).timeout(left).send().await.map_err(|e| failed(crate::outbound::why(e)))?;
