@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Rodar em uma conversa própria",
-  "routine_settings_apart_forced": "Uma rotina com modelo próprio ou que só avisa você sempre roda em uma conversa própria.",
-  "routine_settings_apart_hint": "Desligado, cada execução escreve na sua conversa principal com o bot, onde você lê junto com o resto. Ligado, as execuções ficam na conversa própria da rotina.",
   "routine_settings_carry": "Continuar a partir do último relatório",
   "routine_settings_carry_hint": "Cada execução recebe o que a última execução bem-sucedida relatou, para poder dizer o que mudou.",
   "routine_settings_command": "Comando de execução",

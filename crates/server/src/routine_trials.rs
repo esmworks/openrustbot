@@ -22,7 +22,8 @@ pub enum Look {
 
 /// Whether `chat`'s bot may only look, and why.
 pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>> {
-    // A routine's own chat, its trial chat, or the chat one of its runs was given alone (which names the routine).
+    // A routine's own chat, its trial chat, or a chat one of its runs was given alone before runs all wrote in the main
+    // chat (which names the routine).
     let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
         "SELECT chat, settings, trial_chat IS ?1 FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1",
     )
@@ -30,9 +31,11 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
     .fetch_optional(&app.hub.read)
     .await?;
     Ok(match row {
-        None => None,
         Some((_, _, true)) => Some(Look::Trial),
-        Some((_, settings, _)) => settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).filter(|s| s.report_only).map(|_| Look::Report),
+        Some((_, settings, _)) if settings.as_deref().and_then(|s| serde_json::from_str::<RoutineSettings>(s).ok()).is_some_and(|s| s.report_only) => Some(Look::Report),
+        // The main chat while a run of a routine that only looks goes on there, whichever run's turn it answers: the
+        // agent is started held, so the hold is the chat's until that run waits or ends.
+        _ => crate::run_place::running_settings(app, chat).await?.iter().any(|s| s.report_only).then_some(Look::Report),
     })
 }
 

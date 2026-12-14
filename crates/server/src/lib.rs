@@ -117,7 +117,6 @@ pub mod routine_calendar;
 pub mod routine_checks;
 pub mod routine_files;
 pub mod routine_page_diff;
-pub mod routine_report;
 pub mod routine_undo;
 pub mod routine_outside;
 pub mod routine_conditions;

@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Uruchamiaj we własnym czacie",
-  "routine_settings_apart_forced": "Rutyna z własnym modelem albo taka, która tylko cię powiadamia, zawsze działa we własnym czacie.",
-  "routine_settings_apart_hint": "Wyłączone: każde uruchomienie pisze w twoim głównym czacie z botem, gdzie czytasz je razem z resztą. Włączone: uruchomienia zostają we własnym czacie rutyny.",
   "routine_settings_carry": "Wykorzystaj ostatni raport",
   "routine_settings_carry_hint": "Każde uruchomienie dostaje to, co zgłosiło ostatnie udane, więc może powiedzieć, co się zmieniło.",
   "routine_settings_command": "Polecenie uruchomienia",

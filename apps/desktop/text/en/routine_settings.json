@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Run in its own chat",
-  "routine_settings_apart_forced": "A routine with a model of its own or that only tells you always runs in its own chat.",
-  "routine_settings_apart_hint": "Off, each run writes in your main chat with the bot, where you read it with the rest. On, runs stay in the routine's own chat.",
   "routine_settings_carry": "Build on the last report",
   "routine_settings_carry_hint": "Each run is given what the last good run reported, so it can say what changed.",
   "routine_settings_command": "Run command",

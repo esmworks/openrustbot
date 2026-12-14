@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Kendi sohbetinde çalışsın",
-  "routine_settings_apart_forced": "Kendi modeli olan ya da yalnız haber veren bir rutin her zaman kendi sohbetinde çalışır.",
-  "routine_settings_apart_hint": "Kapalıyken her çalışma botla konuştuğun ana sohbete yazar, sonucu orada okursun. Açıkken çalışmalar rutinin kendi sohbetinde kalır.",
   "routine_settings_carry": "Son raporun üzerine kur",
   "routine_settings_carry_hint": "Her çalışmaya, iyi biten son çalışmanın raporu verilir; neyin değiştiğini söyleyebilsin.",
   "routine_settings_command": "Çalıştırma komutu",

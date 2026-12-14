@@ -2564,9 +2564,9 @@ pub enum Missed {
     Unknown,
 }
 
-/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, the
-/// routine's own chat, which keeps its runs apart, or a new chat for each run, named with the routine and the day,
-/// so a run that waits for an answer or an approval is talked over on its own.
+/// Where a routine's runs write. Every run writes in the bot's main chat with the person, where they read it with the
+/// rest; `own` and `each` (the routine's own chat, a new chat for each run) are what older apps may still send, and
+/// the server takes them as `chat`.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RunPlace {
@@ -2672,8 +2672,8 @@ pub struct RoutineSettings {
     /// app does not take them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub send_to: Option<ResultPlace>,
-    /// Where its runs write. A routine with a model of its own or that only looks runs in its own chat whatever
-    /// this says, as both hold for its chat.
+    /// Where its runs write: always the bot's main chat, which a model of its own or looking only holds while a
+    /// run goes on.
     #[serde(default)]
     pub run_in: RunPlace,
     /// It also runs for each new mail in its owner's connected Gmail inbox that passes the filter.

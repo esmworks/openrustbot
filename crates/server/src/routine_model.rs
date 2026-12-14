@@ -6,8 +6,8 @@
 //!
 //! The model is written on the run (`routine_runs.step_model`) before the agent is started again, and
 //! `of_chat` reads it only while the run is running, so a run that ends any way, or waits, never leaves its chat on
-//! it. A routine with such a step always runs in its own chat (`run_place`), because starting the agent again in
-//! the person's main chat would put their own messages on the step's model.
+//! it. Runs write in the person's main chat (`run_place`), so what the person writes there while the step goes on is
+//! answered on the step's model too.
 
 use crate::App;
 use crate::notes::Error;

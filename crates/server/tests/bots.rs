@@ -562,10 +562,10 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     assert!(failed && said.contains("a card cannot show"), "{said}");
     assert!(server::routines::list(&s.app, &owner).await.unwrap().iter().all(|r| r.bot != deniz.id));
 
-    // In the person's own turn it is made at once; a routine of its own model, that only looks, runs in its own chat.
+    // In the person's own turn it is made at once; a routine of its own model, that only looks, runs in the main chat.
     s.app.hub.start_turn(&row).await.unwrap();
     let (failed, said) = call(&s, &key, "routine_create", made).await;
-    assert!(!failed && said.contains("It runs in its own chat."), "{said}");
+    assert!(!failed && !said.contains("own chat"), "{said}");
     let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();
     assert_eq!((routine.settings.model.as_deref(), routine.settings.report_only), (Some("claude-sonnet-5-5"), true));
     let checked = protocol::RoutineSettings { check_url: Some("https://example.com/durum".into()), ..routine.settings.clone() };
@@ -574,7 +574,7 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     let (_, list) = call(&s, &key, "routines_list", json!({ "bot": "Deniz" })).await;
     assert!(list.contains("; model claude-sonnet-5-5; only looks"), "{list}");
     let (_, read) = call(&s, &key, "routine_read", json!({ "bot": "Deniz", "id": routine.id })).await;
-    assert!(read.contains("Model: claude-sonnet-5-5") && read.contains("Its runs write in its own chat."), "{read}");
+    assert!(read.contains("Model: claude-sonnet-5-5") && read.contains("Its runs write in the bot's main chat with the person."), "{read}");
     let (_, setup) = call(&s, &key, "bot_read", json!({ "bot": "Deniz" })).await;
     assert!(setup.contains(&format!("- Özet (id {})", routine.id)), "{setup}");
     let (failed, said) = call(&s, &key, "routine_update", json!({ "bot": "Deniz", "id": routine.id, "model": "bad model" })).await;

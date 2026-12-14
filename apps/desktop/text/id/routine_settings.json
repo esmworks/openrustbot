@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Jalankan di obrolannya sendiri",
-  "routine_settings_apart_forced": "Rutin dengan model sendiri atau yang hanya memberi tahu Anda selalu berjalan di obrolannya sendiri.",
-  "routine_settings_apart_hint": "Jika mati, setiap proses menulis di obrolan utama Anda dengan bot, tempat Anda membacanya bersama yang lain. Jika nyala, proses tetap di obrolan rutin itu sendiri.",
   "routine_settings_carry": "Lanjutkan dari laporan terakhir",
   "routine_settings_carry_hint": "Setiap proses diberi apa yang dilaporkan proses sukses terakhir, sehingga bisa menyebut apa yang berubah.",
   "routine_settings_command": "Perintah jalankan",

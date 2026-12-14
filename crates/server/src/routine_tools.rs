@@ -99,8 +99,7 @@ fn settings_schema() -> Value {
     json!({
         "type": "object",
         "description": "How it runs and what else starts it; only the keys given change, null clears one. Keys: \
-                        inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; runIn \
-                        \"chat\"|\"own\"|\"each\" (a new chat for each run); sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
+                        inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
                         [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own} (own: mail to your own address, not the person's Gmail); \
@@ -575,17 +574,6 @@ async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Val
     }
 }
 
-/// Where a routine's runs write, as its bot is told after a change.
-fn place_note(r: &Routine) -> String {
-    if r.settings.run_in == protocol::RunPlace::Each {
-        " Each run gets a new chat of its own.".into()
-    } else if crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
-        " It runs in its own chat.".into()
-    } else {
-        String::new()
-    }
-}
-
 pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let whose = whose(app, caller, args, Work::Change).await?;
     let schedule = schedule_of(args)?.context("schedule is needed")?;
@@ -630,13 +618,12 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         (true, None) => "nothing is due".to_owned(),
     };
     Ok(format!(
-        "Made the routine {}{} (id {}): {} in {}; {next}.{}{hook}",
+        "Made the routine {}{} (id {}): {} in {}; {next}.{hook}",
         routine.name,
         if whose.other { format!(" for {}", whose.bot.name) } else { String::new() },
         routine.id,
         crate::schedule::describe(&routine.schedule),
         routine.timezone,
-        place_note(&routine)
     ))
 }
 
@@ -676,11 +663,10 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         (true, None) => "nothing is due".to_owned(),
     };
     Ok(format!(
-        "Changed the routine {}: {} in {}; {state}.{}{hook}",
+        "Changed the routine {}: {} in {}; {state}.{hook}",
         routine.name,
         crate::schedule::describe(&routine.schedule),
         routine.timezone,
-        place_note(&routine)
     ))
 }
 
@@ -836,14 +822,7 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if let Some(day) = &r.settings.ends_on {
         out.push_str(&format!("\nLast day it runs on: {day}."));
     }
-    let place = if r.settings.run_in == protocol::RunPlace::Each {
-        "a new chat for each run"
-    } else if crate::run_place::runs_in_own_chat(&r.settings, &r.steps) {
-        "its own chat"
-    } else {
-        "the bot's main chat with the person"
-    };
-    out.push_str(&format!("\nIts runs write in {place}."));
+    out.push_str("\nIts runs write in the bot's main chat with the person.");
     let mut starts = vec![];
     if r.webhook.is_some() {
         starts.push("a call to its web address");

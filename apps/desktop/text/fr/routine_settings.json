@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "Exécuter dans sa propre conversation",
-  "routine_settings_apart_forced": "Une routine qui a son propre modèle ou qui ne fait que vous prévenir s’exécute toujours dans sa propre conversation.",
-  "routine_settings_apart_hint": "Désactivé, chaque exécution écrit dans votre conversation principale avec le bot, où vous la lisez avec le reste. Activé, les exécutions restent dans la conversation propre de la routine.",
   "routine_settings_carry": "S’appuyer sur le dernier rapport",
   "routine_settings_carry_hint": "Chaque exécution reçoit ce qu’a rapporté la dernière exécution réussie, pour pouvoir dire ce qui a changé.",
   "routine_settings_command": "Commande d’exécution",

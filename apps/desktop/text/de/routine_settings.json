@@ -1,7 +1,4 @@
 {
-  "routine_settings_apart": "In einem eigenen Chat ausführen",
-  "routine_settings_apart_forced": "Eine Routine mit eigenem Modell oder eine, die nur Bescheid gibt, läuft immer in einem eigenen Chat.",
-  "routine_settings_apart_hint": "Aus: Jeder Lauf schreibt in deinen Haupt-Chat mit dem Bot, wo du ihn mit dem Rest liest. An: Läufe bleiben im eigenen Chat der Routine.",
   "routine_settings_carry": "Auf dem letzten Bericht aufbauen",
   "routine_settings_carry_hint": "Jeder Lauf erhält, was der letzte gute Lauf berichtet hat, sodass er sagen kann, was sich geändert hat.",
   "routine_settings_command": "Ausführungsbefehl",

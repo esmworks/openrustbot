@@ -46,10 +46,6 @@ pub struct Draft {
     pub send_app: String,
     pub send_app_open: bool,
     pub send_channel: TextEdit,
-    /// Its runs write in its own chat rather than the bot's main chat.
-    pub apart: bool,
-    /// Each run gets a new chat of its own, not the routine's one.
-    pub each: bool,
     pub model: TextEdit,
     pub watch: TextEdit,
     /// The connection tool watched instead of a page.
@@ -94,8 +90,6 @@ impl Draft {
             send_app: s.send_to.as_ref().map(|p| p.app.clone()).unwrap_or_default(),
             send_app_open: false,
             send_channel: TextEdit::new(s.send_to.as_ref().map_or("", |p| p.channel.as_str())),
-            apart: matches!(s.run_in, RunPlace::Own | RunPlace::Each),
-            each: s.run_in == RunPlace::Each,
             model: TextEdit::new(s.model.as_deref().unwrap_or("")),
             watch: TextEdit::new(s.watch_url.as_deref().unwrap_or("")),
             watch_tool: crate::routine_watch_tool::Draft::of(s),
@@ -180,11 +174,8 @@ impl Draft {
             send_to: Some(self.send_channel.text.trim())
                 .filter(|c| !c.is_empty() && !self.send_app.is_empty())
                 .map(|c| protocol::ResultPlace { app: self.send_app.clone(), channel: c.to_owned() }),
-            run_in: match (self.each, self.apart) {
-                (true, _) => RunPlace::Each,
-                (false, true) => RunPlace::Own,
-                (false, false) => RunPlace::Chat,
-            },
+            // Runs write in the bot's main chat.
+            run_in: RunPlace::Chat,
             hook_post: self.hook_post,
             otherwise: otherwise.filter(|_| checks),
             checks: more,
@@ -387,31 +378,6 @@ pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, on: bool,
         .on_press(move |s: &mut Host| flip(&mut s.routine_page.set))
 }
 
-/// Whether its runs write in its own chat. A routine with a model of its own or that only tells runs there whatever
-/// the switch says, so the switch shows on and says why.
-fn apart_card(p: &Pal, d: &Draft) -> El {
-    let forced = d.report_only || !d.model.text.trim().is_empty();
-    let apart = if forced {
-        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_forced"), true, |_| {})
-    } else {
-        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_hint"), d.apart, |d| {
-            d.apart = !d.apart;
-            d.each &= d.apart;
-        })
-    };
-    if !(forced || d.apart) {
-        return apart;
-    }
-    col().key("set-apart-group").w_full().gap(10.0).child(apart).child(switch_card(
-        p,
-        "set-each",
-        t!("routine_settings_each"),
-        t!("routine_settings_each_hint"),
-        d.each,
-        |d| d.each = !d.each,
-    ))
-}
-
 /// A quiet card, as the page's other groups.
 pub(crate) fn card(key: &str, p: &Pal) -> El {
     col().key(key.to_owned()).w_full().px(16.0).py(12.0).gap(10.0).radius(16.0).fill(shell::soft(p))
@@ -496,7 +462,6 @@ pub fn fields(s: &Host, p: &Pal, interval: bool, popups: &mut Vec<El>) -> El {
         .child(switch_card(p, "set-report-only", t!("routine_settings_report_only"), t!("routine_settings_report_only_hint"), d.report_only, |d| {
             d.report_only = !d.report_only
         }))
-        .child(apart_card(p, d))
         .child(switch_card(p, "set-carry", t!("routine_settings_carry"), t!("routine_settings_carry_hint"), d.carry_report, |d| d.carry_report = !d.carry_report))
         .child(switch_card(p, "set-startup", t!("routine_settings_startup"), t!("routine_settings_startup_hint"), d.on_startup, |d| d.on_startup = !d.on_startup))
         .child(switch_card(p, "set-skip-at-limit", t!("routine_settings_skip_at_limit"), t!("routine_settings_skip_at_limit_hint"), d.skip_at_limit, |d| {
@@ -864,7 +829,7 @@ mod tests {
             assert!(!local_only(public), "{public}");
         }
     }
-    use protocol::{Missed, RoutineInput, RoutineSettings, RunPlace};
+    use protocol::{Missed, RoutineInput, RoutineSettings};
 
     #[test]
     fn a_routine_opened_and_untouched_gives_back_the_settings_it_came_with() {
@@ -888,7 +853,7 @@ mod tests {
             hook_secret: Some("whsec_abc".into()),
             hook_filter: Some("action=opened".into()),
             send_to: Some(protocol::ResultPlace { app: "slack".into(), channel: "C1".into() }),
-            run_in: RunPlace::Own,
+            run_in: protocol::RunPlace::Chat,
             email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into(), own: true }),
             table: Some(protocol::TableTrigger { table: "t1".into(), filter: "Status=new".into() }),
             slack: Some(protocol::SlackTrigger { channel: "C0123ABCD".into(), filter: String::new(), reactions: true }),

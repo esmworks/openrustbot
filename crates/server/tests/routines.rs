@@ -1038,8 +1038,15 @@ async fn a_routine_that_only_reports_is_refused_every_step_that_would_change_som
     assert!(free.contains("permit: allowed"), "{free}");
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&json!({ "settings": { "reportOnly": true } }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
-    let held = first_output(&run_now(&s, &r.id).await);
+    let held_run = run_now(&s, &r.id).await;
+    assert_eq!(held_run.chat.as_deref(), Some(chat.as_str()), "it runs in the main chat, held there while it goes on");
+    let held = first_output(&held_run);
     assert!(held.contains("permit: refused: This routine only looks and reports"), "{held}");
+    // Once the run is over the main chat is the person's again: their bot changes what they ask.
+    assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
+    let main_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.id.clone(), person: row.owner.clone() });
+    let (failed, text) = mcp_call(&s, &main_key, "task_create", json!({ "title": "Do it" })).await;
+    assert!(!failed, "{text}");
     // What only reads still runs.
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&json!({ "prompt": "Look permit Read \"notes.txt\"" }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
@@ -1211,35 +1218,7 @@ async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
 }
 
 #[tokio::test]
-async fn a_routine_may_give_each_run_a_chat_of_its_own_which_the_person_may_delete() {
-    let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
-    let chat = s.chat().await;
-    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
-    let body = json!({ "name": "Tek tek", "prompt": "Tek yaz", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul",
-                       "settings": { "runIn": "each" } });
-    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    let r: Routine = serde_json::from_str(&body).unwrap();
-    assert_eq!(r.settings.run_in, protocol::RunPlace::Each);
-    let first = run_now(&s, &r.id).await;
-    let second = run_now(&s, &r.id).await;
-    let (a, b) = (first.chat.clone().unwrap(), second.chat.clone().unwrap());
-    assert!(a != b && a != r.chat && a != chat && b != chat, "each run has a chat of its own");
-    let (title, routine): (String, Option<String>) = sqlx::query_as("SELECT title, routine FROM chats WHERE id = ?").bind(&a).fetch_one(&s.app.hub.read).await.unwrap();
-    assert!(title.starts_with("Tek tek · ") && routine.as_deref() == Some(r.id.as_str()), "{title}");
-    assert_eq!(chat_texts(&s, &a).await.first().map(String::as_str), Some("Tek yaz"));
-    assert!(chat_texts(&s, &r.chat).await.is_empty(), "the routine's own chat is not where its runs write");
-    // A run's chat may be deleted once its run is over; the routine's own may not.
-    let (status, body) = s.http("DELETE", &format!("/api/chats/{a}"), None, &[]).await;
-    assert!(status < 300, "{status} {body}");
-    let (status, _) = s.http("DELETE", &format!("/api/chats/{}", r.chat), None, &[]).await;
-    assert!(status >= 400);
-    s.shutdown().await;
-}
-
-#[tokio::test]
-async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_or_must() {
+async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     use protocol::StepStatus::*;
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -1257,33 +1236,26 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
         (r, ended)
     };
 
-    // Asked to keep its runs apart, or with a model of its own or only looking, a routine runs in its own chat.
+    // Asked by an older app to keep its runs apart, or with a model of its own or only looking, a routine still runs
+    // in the main chat, and its own chat stays empty; a model of its own holds the main chat only while it runs.
     for (settings, name) in [
         (json!({ "runIn": "own" }), "Ayrı"),
+        (json!({ "runIn": "each" }), "Tek tek"),
         (json!({ "model": "haiku" }), "Modelli"),
         (json!({ "reportOnly": true }), "Bakan"),
     ] {
         let (r, ended) = run(settings, name).await;
-        assert_eq!(ended.chat.as_deref(), Some(r.chat.as_str()), "{name}");
-        assert_eq!(chat_texts(&s, &r.chat).await.first().map(String::as_str), Some(format!("{name} yaz").as_str()));
+        assert_eq!(r.settings.run_in, protocol::RunPlace::Chat, "{name}");
+        assert_eq!(ended.chat.as_deref(), Some(chat.as_str()), "{name}");
+        assert!(chat_texts(&s, &r.chat).await.is_empty(), "{name}");
+        assert!(chat_texts(&s, &chat).await.iter().any(|t| *t == format!("{name} yaz")), "{name}");
     }
-    // The main chat gets only their reports, each with a link to its run's chat, and none of their work.
-    let mut copied = vec![];
-    for _ in 0..500 {
-        copied = chat_texts(&s, &chat).await;
-        if copied.len() >= 3 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert_eq!(copied.len(), 3, "{copied:?}");
-    for (text, name) in copied.iter().zip(["Ayrı", "Modelli", "Bakan"]) {
-        assert!(text.starts_with(&format!("**{name}**")) && text.contains("](openrustbot://chat/"), "{text}");
-    }
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
 
-    // By default it writes in the main chat; a run that waits goes on there after the routine is told to keep its
-    // runs apart.
-    let body = json!({ "name": "Bekleyen", "prompt": "Başla.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart. Its model holds
+    // the main chat while it runs and lets go once it waits, so the person is answered on the bot's own.
+    let body = json!({ "name": "Bekleyen", "prompt": "which model, run", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+        "settings": { "model": "haiku" },
         "steps": [{ "id": "w", "kind": "wait", "minutes": 30 }, { "id": "n", "kind": "notify", "text": "bitti" }] });
     let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
     let r: Routine = serde_json::from_str(&body).unwrap();
@@ -1292,6 +1264,18 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
     let started: RoutineRun = serde_json::from_str(&body).unwrap();
     let waiting = until_status(&s, &r.id, &started.id, RunStatus::Waiting).await;
     assert_eq!(waiting.chat.as_deref(), Some(chat.as_str()));
+    assert_eq!(first_output(&waiting), "model: haiku", "{waiting:?}");
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
+    s.send(&chat, "w-1", "which model, me").await;
+    let mut said = vec![];
+    for _ in 0..500 {
+        said = chat_texts(&s, &chat).await;
+        if said.last().is_some_and(|t| t.starts_with("model: ") && said.len() > 1 && said[said.len() - 2] == "which model, me") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(said.last().map(String::as_str), Some("model: none"), "{said:?}");
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"settings":{"runIn":"own"}}"#), &[]).await;
     assert_eq!(status, 200, "{body}");
     wait_over(dir.path(), &started.id).await;
@@ -1300,6 +1284,45 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
     assert_eq!(statuses(&done), [(0, Done), (1, Done), (2, Done)], "{done:?}");
     assert_eq!(chat_texts(&s, &chat).await.last().map(String::as_str), Some("bitti"));
     assert!(chat_texts(&s, &r.chat).await.is_empty());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn runs_going_on_together_in_the_main_chat_hold_it_while_any_of_them_only_looks() {
+    use sqlx::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let mut made = vec![];
+    for (name, settings) in [("Düz", json!({ "model": "m-plain" })), ("Bakan", json!({ "reportOnly": true, "model": "m-looks" }))] {
+        let body = json!({ "name": name, "prompt": "x", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings });
+        let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        made.push(serde_json::from_str::<Routine>(&body).unwrap());
+    }
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    // Whichever started first, the one that only looks holds the chat, and the oldest run's model is the chat's.
+    for (first, second) in [(&made[0], &made[1]), (&made[1], &made[0])] {
+        sqlx::query("DELETE FROM routine_runs").execute(&mut conn).await.unwrap();
+        for (n, r) in [first, second].into_iter().enumerate() {
+            sqlx::query("INSERT INTO routine_runs (id, routine, started_at, status, chat) VALUES (?, ?, ?, 'running', ?)")
+                .bind(format!("run-{n}"))
+                .bind(&r.id)
+                .bind(1_000 + n as i64)
+                .bind(&chat)
+                .execute(&mut conn)
+                .await
+                .unwrap();
+        }
+        let look = server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap();
+        assert_eq!(look, Some(server::routine_trials::Look::Report), "{} first", first.name);
+        assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, first.settings.model, "{} first", first.name);
+    }
+    // Once none goes on there, the chat is the person's again.
+    sqlx::query("UPDATE routine_runs SET status = 'waiting'").execute(&mut conn).await.unwrap();
+    assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
+    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
     s.shutdown().await;
 }
 
