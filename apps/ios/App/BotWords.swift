@@ -1,8 +1,9 @@
 import OrbKit
 import SwiftUI
 
-/// A bot's words with their tables drawn as tables: rows of cells under a bold header, lines between the rows. The
-/// rest is one text, as `shownWords` makes it. The font and colour come from around it.
+/// A bot's words with their tables drawn as tables, rows of cells under a bold header with lines between the rows,
+/// and their quotes behind a bar. The rest is one text, as `shownWords` makes it. The font and colour come from
+/// around it.
 struct BotWords: View {
     let text: String
 
@@ -13,6 +14,7 @@ struct BotWords: View {
                 switch block {
                 case .words(let words): Text(shownWords(words))
                 case .table(let table): WordTableView(table: table)
+                case .quote(let words): WordQuoteView(text: words)
                 }
             }
         }
@@ -48,5 +50,19 @@ struct WordTableView: View {
                 }
             }
         }
+    }
+}
+
+/// A quote in a bot's words: its lines in a softer colour behind a bar, as a quoted message is shown above the
+/// person's own.
+struct WordQuoteView: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 1.5).fill(Palette.mutedText.opacity(0.5)).frame(width: 3)
+            Text(shownWords(text)).foregroundStyle(Palette.mutedText)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
