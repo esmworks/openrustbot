@@ -313,8 +313,10 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
         .pr(150.0)
         .pt(12.0)
         .center_y()
+        .gap(8.0)
         .window_drag()
-        .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0));
+        .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
+        .child(chat_toggle(p, true));
     let said = !s.store.messages(&chat).is_empty() || s.store.pending(&chat).next().is_some() || s.store.live(&chat).is_some();
     let body = said
         .then(|| session_view::TimelineHost::with_transcript(s, &chat, |t| session_view::side_timeline_area(s, p, &chat, Some(t), PANEL_W)))
@@ -500,7 +502,7 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>, status: Option<
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
         .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
         .children(status.map(|status| status.ml(8.0).max_w(260.0)))
-        .children(side.map(|shown| chat_toggle(p, shown)))
+        .children(side.filter(|shown| !shown).map(|_| chat_toggle(p, false)))
 }
 
 /// The button that shows or hides the chat beside the page.

@@ -233,8 +233,8 @@ pub(crate) struct Session {
     /// The tab driven, by its DevTools id, and the tabs in the order the bot was shown them (`browser_tabs`).
     pub(crate) target: String,
     pub(crate) tabs: Vec<String>,
-    /// The bot's tab in the engine the desktop app lends this computer's own server (`engine_link`).
-    pub(crate) engine: Option<crate::engine_link::Tab>,
+    /// The bot's tabs in the engine the desktop app lends this computer's own server (`engine_link`).
+    pub(crate) engine: Option<crate::browser_engine::Tabs>,
     /// The watcher's view of the bot's browser, told where the bot's mouse goes while a step runs.
     pub(crate) watcher: Option<tokio::sync::watch::Sender<Seen>>,
     /// What every tab of the browser the server started is told to say of itself (`browser_identity`); none for the
@@ -739,8 +739,8 @@ impl Session {
                 let _ = self.ws.close(None).await;
             }
         }
-        if let Some(tab) = self.engine.take() {
-            tab.close();
+        if let Some(tabs) = self.engine.take() {
+            tabs.close();
         }
     }
 }
@@ -1164,7 +1164,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         s.dead()
             || s.place() != place
             || (s.desktop() && !app.computers.is_running(bot))
-            || s.engine.as_ref().is_some_and(|tab| app.engine_link.gone(tab))
+            || s.engine.as_ref().is_some_and(|tabs| tabs.gone(&app.engine_link))
     });
     if dead && let Some(session) = slot.session.take() {
         session.kill().await;

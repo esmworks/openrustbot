@@ -108,7 +108,12 @@ pub(crate) async fn close(s: &mut Session, app: &App, bot: &str, tab: &str) -> a
             }
         }
     }
-    s.call("Target.closeTarget", json!({ "targetId": tab })).await?;
+    match s.engine.as_mut().and_then(|e| e.take(tab)) {
+        Some(own) => own.close(),
+        None => {
+            s.call("Target.closeTarget", json!({ "targetId": tab })).await?;
+        }
+    }
     s.keep_tab(tab, false);
     s.tabs.retain(|id| id != tab);
     // The browser takes a moment to let the tab go.
@@ -131,15 +136,29 @@ pub(crate) struct Tab {
 /// The browser's open tabs, in the order the bot first saw them, so a tab keeps its number while others open and
 /// close. The browser's own pages (its tools, its extensions) are left out.
 async fn tabs(s: &mut Session) -> anyhow::Result<Vec<Tab>> {
-    let r = s.call("Target.getTargets", json!({})).await?;
-    let found = pages(r.get("targetInfos").unwrap_or(&Value::Null));
+    let found = own_pages(s).await?;
     Ok(ordered(&mut s.tabs, found))
 }
 
 /// The ids of the tabs open now.
 pub(crate) async fn open_ids(s: &mut Session) -> anyhow::Result<Vec<String>> {
+    Ok(own_pages(s).await?.into_iter().map(|t| t.id).collect())
+}
+
+/// The pages in the browser context of the tab driven: a browser that holds other bots' contexts (the app's engine)
+/// shows each bot only its own.
+async fn own_pages(s: &mut Session) -> anyhow::Result<Vec<Tab>> {
+    let own = s.call("Target.getTargetInfo", json!({})).await.ok();
+    let context = own.as_ref().and_then(|r| r["targetInfo"]["browserContextId"].as_str()).map(str::to_owned);
     let r = s.call("Target.getTargets", json!({})).await?;
-    Ok(pages(r.get("targetInfos").unwrap_or(&Value::Null)).into_iter().map(|t| t.id).collect())
+    Ok(pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref()))
+}
+
+/// The pages of `infos` in browser context `context`, or all of them when it is not known.
+pub(crate) fn pages_in(infos: &Value, context: Option<&str>) -> Vec<Tab> {
+    let mine = |t: &&Value| context.is_none_or(|c| t["browserContextId"].as_str().is_none_or(|own| own == c));
+    let infos = Value::Array(infos.as_array().into_iter().flatten().filter(mine).cloned().collect());
+    pages(&infos)
 }
 
 /// What tells the bot of the tabs a step opened (a site's sign-in, a document, a payment), which it would not see
@@ -207,8 +226,21 @@ fn pick(all: &[Tab], index: Option<u64>) -> anyhow::Result<&Tab> {
 
 /// Opens an empty tab that the bot keeps, and goes on in it.
 pub(crate) async fn create(s: &mut Session, app: &App, bot: &str) -> anyhow::Result<String> {
-    let r = s.call("Target.createTarget", json!({ "url": "about:blank" })).await?;
-    let id = r.get("targetId").and_then(Value::as_str).context("The browser did not open a tab")?.to_owned();
+    // The app's engine opens a tab only as the app asks, in the bot's context and drawn in the window.
+    let id = match s.engine.as_ref().map(|e| e.context.clone()) {
+        Some(context) => {
+            let opened = app.engine_link.open(&context, "about:blank").await?;
+            let id = opened.target.clone();
+            if let Some(e) = s.engine.as_mut() {
+                e.tabs.push((id.clone(), opened.tab));
+            }
+            id
+        }
+        None => {
+            let r = s.call("Target.createTarget", json!({ "url": "about:blank" })).await?;
+            r.get("targetId").and_then(Value::as_str).context("The browser did not open a tab")?.to_owned()
+        }
+    };
     s.keep_tab(&id, true);
     s.drive(app, bot, &id).await?;
     Ok(id)

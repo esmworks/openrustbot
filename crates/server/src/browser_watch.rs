@@ -339,8 +339,10 @@ impl Watch {
     async fn look(&mut self) {
         let Some(peer) = self.peer.as_mut() else { return };
         let looked = async {
+            let own = peer.call("Target.getTargetInfo", json!({})).await.ok();
+            let context = own.as_ref().and_then(|r| r["targetInfo"]["browserContextId"].as_str()).map(str::to_owned);
             let r = peer.call("Target.getTargets", json!({})).await?;
-            let found = crate::browser_tabs::pages(r.get("targetInfos").unwrap_or(&Value::Null));
+            let found = crate::browser_tabs::pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref());
             let tabs = crate::browser_tabs::ordered(&mut self.tab_order, found);
             let history = peer.call("Page.getNavigationHistory", json!({})).await?;
             anyhow::Ok((tabs, history))

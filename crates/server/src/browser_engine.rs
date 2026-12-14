@@ -28,12 +28,37 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
         }
     };
     let mut session = Session::new(None, ws, None, Some(opened.port), &page);
-    session.engine = Some(opened.tab);
+    session.engine = Some(Tabs { context, tabs: vec![(opened.target, opened.tab)] });
     match session.prepare().await {
         Ok(()) => Ok(session),
         Err(e) => {
             session.kill().await;
             Err(e)
+        }
+    }
+}
+
+/// A bot's tabs in the app's engine, by their DevTools targets, and the context the app opens them in.
+pub(crate) struct Tabs {
+    pub(crate) context: String,
+    pub(crate) tabs: Vec<(String, crate::engine_link::Tab)>,
+}
+
+impl Tabs {
+    /// The tab with target `target`, no longer the bot's.
+    pub(crate) fn take(&mut self, target: &str) -> Option<crate::engine_link::Tab> {
+        let at = self.tabs.iter().position(|(t, _)| t == target)?;
+        Some(self.tabs.remove(at).1)
+    }
+
+    /// Whether the bot's tabs went with the app's engine, or none is left.
+    pub(crate) fn gone(&self, link: &crate::engine_link::EngineLink) -> bool {
+        self.tabs.iter().all(|(_, tab)| link.gone(tab))
+    }
+
+    pub(crate) fn close(self) {
+        for (_, tab) in self.tabs {
+            tab.close();
         }
     }
 }
