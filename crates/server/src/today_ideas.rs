@@ -26,8 +26,41 @@ fn same(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
+/// How much two messages' words must share to be one task written two ways: of the words either has, the share both
+/// have.
+const ALIKE: f64 = 0.6;
+/// Words shorter than this (and, or, the, bu, şu) say little of the task.
+const WORD_MIN: usize = 3;
+
+/// A message's words as they are compared: lower case, without punctuation, the short ones left out.
+fn words(text: &str) -> BTreeSet<String> {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= WORD_MIN).map(str::to_owned).collect()
+}
+
+/// Words as one asks for a task: the same words, or most of them shared.
+struct Asked {
+    same: String,
+    words: BTreeSet<String>,
+}
+
+impl Asked {
+    fn of(text: &str) -> Asked {
+        Asked { same: same(text), words: words(text) }
+    }
+
+    fn alike(&self, other: &Asked) -> bool {
+        if self.same == other.same {
+            return true;
+        }
+        let both = self.words.intersection(&other.words).count();
+        let either = self.words.union(&other.words).count();
+        either > 0 && both as f64 / either as f64 >= ALIKE
+    }
+}
+
 /// The words the person sent the same bot on `DAYS_MIN` days or more lately, the most days first, unless a routine of
-/// theirs already sends them. A routine's own run puts its words in the chat as the person's, with the run as the
+/// theirs already sends them. Words written a little differently each day count as the same task when most of them
+/// are shared ([`Asked::alike`]). A routine's own run puts its words in the chat as the person's, with the run as the
 /// message's nonce: those are left out.
 pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&str>) -> anyhow::Result<Vec<RoutineIdea>> {
     // The person's own zone as their app gives it, else the zone of the routine they made last.
@@ -56,35 +89,50 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&
     .await?;
     let routines: Vec<(String, String)> =
         sqlx::query_as("SELECT bot, prompt FROM routines WHERE owner = ?").bind(person).fetch_all(&app.hub.read).await?;
-    let mut made: BTreeSet<(String, String)> = routines.into_iter().map(|(bot, prompt)| (bot, same(&prompt))).collect();
-    // Words the person said no to count as made: they are not offered again.
+    let mut made: Vec<(String, Asked)> = routines.iter().map(|(bot, prompt)| (bot.clone(), Asked::of(prompt))).collect();
+    // Words the person said no to count as made: they are not offered again, nor the same task written otherwise.
     let declined: Vec<(String, String)> =
         sqlx::query_as("SELECT bot, words FROM routine_ideas_declined WHERE person = ?").bind(person).fetch_all(&app.hub.read).await?;
-    made.extend(declined);
+    made.extend(declined.iter().map(|(bot, words)| (bot.clone(), Asked::of(words))));
 
     struct Seen {
+        bot: String,
+        asked: Asked,
         text: String,
         chat: String,
         days: BTreeSet<i64>,
         times: Vec<i64>,
         last: i64,
     }
-    let mut seen: HashMap<(String, String), Seen> = HashMap::new();
+    let mut seen: Vec<Seen> = Vec::new();
+    // By bot, the places in `seen` of its tasks, so a message is compared only with its own bot's.
+    let mut by_bot: HashMap<String, Vec<usize>> = HashMap::new();
     for r in &rows {
         let (bot, chat, text, at): (String, String, String, i64) = (r.get(0), r.get(1), r.get(2), r.get(3));
-        let key = (bot, same(&text));
-        if made.contains(&key) {
+        let asked = Asked::of(&text);
+        if made.iter().any(|(b, m)| *b == bot && m.alike(&asked)) {
             continue;
         }
+        let places = by_bot.entry(bot.clone()).or_default();
         // Rows come newest first: the first seen is how the person last wrote it, and the chat they wrote it in.
-        let s = seen.entry(key).or_insert_with(|| Seen { text: text.trim().to_owned(), chat, days: BTreeSet::new(), times: vec![], last: at });
-        s.days.insert(at.div_euclid(DAY_MS));
-        s.times.push(at);
+        let at_place = match places.iter().copied().find(|&i| seen.get(i).is_some_and(|s| s.asked.alike(&asked))) {
+            Some(i) => i,
+            None => {
+                places.push(seen.len());
+                seen.push(Seen { bot, asked, text: text.trim().to_owned(), chat, days: BTreeSet::new(), times: vec![], last: at });
+                seen.len() - 1
+            }
+        };
+        if let Some(s) = seen.get_mut(at_place) {
+            s.days.insert(at.div_euclid(DAY_MS));
+            s.times.push(at);
+        }
     }
     let mut ideas: Vec<RoutineIdea> = seen
         .into_iter()
-        .filter(|(_, s)| s.days.len() >= DAYS_MIN)
-        .map(|((bot, _), s)| {
+        .filter(|s| s.days.len() >= DAYS_MIN)
+        .map(|s| {
+            let bot = s.bot;
             let schedule = tz.as_ref().and_then(|tz| crate::routine_rhythm::found(&s.times, tz));
             let timezone = schedule.as_ref().map(|_| timezone.clone());
             RoutineIdea { bot, chat: s.chat, text: s.text, days: s.days.len() as u32, last_at: s.last, schedule, timezone }
@@ -125,5 +173,15 @@ mod tests {
     #[test]
     fn the_same_words_are_the_same_whatever_their_case_and_spacing() {
         assert_eq!(super::same("  Summarize   the inbox\nfor me "), super::same("summarize the inbox for me"));
+    }
+
+    #[test]
+    fn one_task_written_a_little_differently_is_alike_and_another_task_is_not() {
+        let a = super::Asked::of("Gelen kutumdaki yeni mailleri özetle ve önemlileri söyle.");
+        assert!(a.alike(&super::Asked::of("gelen kutumdaki yeni mailleri özetle, önemlileri söyle lütfen")));
+        assert!(!a.alike(&super::Asked::of("Takvimimdeki yarınki toplantıları listele ve hazırlık notu yaz.")));
+        // Words too short to say anything are alike only when they are the same.
+        assert!(super::Asked::of("ok ok ok ok ok ok").alike(&super::Asked::of("OK ok ok  ok ok ok")));
+        assert!(!super::Asked::of("ok ok ok ok ok ok").alike(&super::Asked::of("no no no no no no")));
     }
 }
