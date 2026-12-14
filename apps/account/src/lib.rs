@@ -255,8 +255,11 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
         .fetch_optional(&app.db)
         .await?;
     let (mut window_start, mut sent) = (now, 0);
+    // What the write below expects to replace; no row read stands for a time no code is sent at.
+    let mut read_last = -1;
     if let Some(r) = row {
         let (last, start, count): (i64, i64, i64) = (r.get(0), r.get(1), r.get(2));
+        read_last = last;
         if now - last < CODE_GAP_MS {
             return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
         }
@@ -268,11 +271,14 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
         }
     }
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
-    sqlx::query(
+    // Written only over the row as it was read. Requests sent at once all passed the checks above on the same row;
+    // the first replaces it, and the others, which would each mail a code and start its tries again, are refused.
+    let written = sqlx::query(
         "INSERT INTO signin_codes (email, code_hash, expires_at, attempts, last_sent_at, window_start, sent_in_window)
          VALUES (?, ?, ?, 0, ?, ?, ?)
          ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
-           last_sent_at = excluded.last_sent_at, window_start = excluded.window_start, sent_in_window = excluded.sent_in_window",
+           last_sent_at = excluded.last_sent_at, window_start = excluded.window_start, sent_in_window = excluded.sent_in_window
+         WHERE signin_codes.last_sent_at = ?",
     )
     .bind(&address)
     .bind(hash(&format!("{address}\n{code}")))
@@ -280,8 +286,12 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
     .bind(now)
     .bind(window_start)
     .bind(sent + 1)
+    .bind(read_last)
     .execute(&app.db)
     .await?;
+    if written.rows_affected() == 0 {
+        return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
+    }
     // The same mail whether or not the address has an account: the first sign-in makes one.
     app.send(&address, &format!("{code} is your OpenRustBot code"), format!("Your OpenRustBot sign-in code is {code}.\n\nIt works for ten minutes. If you did not ask for it, you can ignore this email.\n")).await?;
     Ok(StatusCode::NO_CONTENT)

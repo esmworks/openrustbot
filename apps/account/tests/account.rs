@@ -140,6 +140,12 @@ async fn people_sign_in_with_a_code_and_keep_device_sessions() {
     s.later(3_600_000);
     assert_eq!(start("ada@example.com").await.0, 204);
 
+    // Asked for at once, one code is sent.
+    s.later(3_600_000);
+    let asks: Vec<_> = (0..8).map(|_| start("ada@example.com")).collect();
+    let statuses: Vec<u16> = futures_util::future::join_all(asks).await.into_iter().map(|(status, _)| status).collect();
+    assert_eq!(statuses.iter().filter(|s| **s == 204).count(), 1, "{statuses:?}");
+
     // Sent at once, the same code still signs in once. In the next hour, so the codes asked for here stay within its
     // limit.
     s.later(3_600_000);
