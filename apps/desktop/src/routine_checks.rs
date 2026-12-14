@@ -202,7 +202,7 @@ fn with_row(s: &mut Host, i: usize, change: impl FnOnce(&mut Row)) {
 }
 
 fn chip(p: &Pal, key: String, words: &str, on: bool) -> El {
-    button(p, &key, words, if on { Variant::Neutral } else { Variant::Ghost }, None, !on)
+    button(p, &key, words, if on { Variant::Neutral } else { Variant::Ghost }, None, true)
 }
 
 fn one(p: &Pal, i: usize, r: &Row) -> El {

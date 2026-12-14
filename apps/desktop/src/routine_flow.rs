@@ -320,6 +320,7 @@ pub fn step_summary(step: &RoutineStep) -> String {
         StepKind::Agent => step.prompt.clone(),
         StepKind::Fetch => step.url.clone(),
         StepKind::Extract => step.fields.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect::<Vec<_>>().join(", "),
+        StepKind::Wait if step.on.is_some() => crate::routine_step_more::wait_summary(step),
         StepKind::Wait => plural!("routine_steps_wait_for", step.minutes.unwrap_or(60)),
         StepKind::Approval => step.question.clone(),
         StepKind::Command => step.command.clone(),

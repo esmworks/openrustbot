@@ -76,7 +76,7 @@ pub fn picker(s: &Host, p: &Pal) -> El {
     for e in a.events {
         let on = written.is_some_and(|(x, y)| x.app == a.app && y.id == e.id);
         let (app_id, event_id) = (a.app, e.id);
-        events = events.child(button(p, &format!("hook-event-{}", e.id), &event_words(e.id), if on { Variant::Neutral } else { Variant::Ghost }, None, !on).on_press(move |s: &mut Host| {
+        events = events.child(button(p, &format!("hook-event-{}", e.id), &event_words(e.id), if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| {
             if let Some(f) = protocol::hook_app_filter(app_id, event_id) {
                 let set = &mut s.routine_page.set;
                 set.hook_filter = rune::TextEdit::new(&f);

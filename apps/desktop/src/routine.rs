@@ -1658,6 +1658,21 @@ pub(crate) fn open_for_snapshot(s: &mut Host, kind: &str, name: &str) -> bool {
             }
             true
         }
+        // `routine-list:<name>` in the list view, `routine-settings:<name>` with its settings open, and
+        // `routine-step:<name>#<n>` with its nth step's window open.
+        "routine-list" | "routine-settings" | "routine-step" => {
+            let (name, step) = name.rsplit_once('#').map_or((name, None), |(n, i)| (n, i.parse::<usize>().ok()));
+            let found = s.store.routines().iter().find(|r| r.name == name).map(|r| (r.id.clone(), r.bot.clone()));
+            if let Some((id, bot)) = found {
+                s.open_routine(Some(&id), &bot);
+                match kind {
+                    "routine-list" => s.routine_page.view = View::List,
+                    "routine-settings" => s.open_sheet(Sheet::Settings),
+                    _ => s.open_box(Target::Step(step.unwrap_or(1).saturating_sub(1))),
+                }
+            }
+            true
+        }
         "routine-new" => {
             if let Some(bot) = s.store.bots().iter().find(|b| b.name == name).map(|b| b.id.clone()) {
                 s.open_routine(None, &bot);

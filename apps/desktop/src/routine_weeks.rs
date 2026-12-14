@@ -49,15 +49,14 @@ pub fn fields(p: &Pal, f: &RoutinePage) -> El {
     for n in WEEKS {
         let on = f.weeks == n;
         every = every.child(
-            button(p, &format!("routine-weeks-{n}"), &t!("routine_weeks_every", weeks = n), if on { Variant::Neutral } else { Variant::Ghost }, None, !on)
+            button(p, &format!("routine-weeks-{n}"), &t!("routine_weeks_every", weeks = n), if on { Variant::Neutral } else { Variant::Ghost }, None, true)
                 .on_press(move |s: &mut Host| s.routine_page.weeks = n),
         );
     }
-    row()
+    rune::col()
         .key("routine-weeks")
-        .gap(16.0)
-        .items_start()
-        .wrap()
+        .w_full()
+        .gap(12.0)
         .child(labelled(p, "routine-weeks-field", t!("routine_weeks"), None).child(every))
         .child(
             labelled(p, "routine-weeks-from", t!("routine_weeks_from"), Some(t!("routine_weeks_from_hint")))

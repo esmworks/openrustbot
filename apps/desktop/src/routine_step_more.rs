@@ -51,7 +51,7 @@ impl More {
         step.minutes = None;
         step.filter = self.wait_filter.text.trim().to_owned();
         let days = self.wait_days.text.trim().parse::<u32>().ok().filter(|d| (1..=DAYS_MAX).contains(d));
-        step.days = Some(days.ok_or_else(|| t!("routine_steps_days_range", max = DAYS_MAX))?);
+        step.days = Some(days.ok_or_else(|| t!("routine_wait_days_hint", max = DAYS_MAX))?);
         Ok(())
     }
 
@@ -91,7 +91,7 @@ pub fn wait_fields(p: &Pal, d: &StepDraft, time: El) -> El {
             WaitOn::Reply => "reply",
             _ => "webhook",
         }));
-        kinds = kinds.child(button(p, &key, wait_label(on), if picked { Variant::Neutral } else { Variant::Ghost }, None, !picked).on_press(move |s: &mut Host| draft(s).more.on = on));
+        kinds = kinds.child(button(p, &key, wait_label(on), if picked { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| draft(s).more.on = on));
     }
     let mut out = col().key("step-wait").w_full().gap(12.0).child(labelled(p, "step-wait-on-field", t!("routine_wait_on"), None).child(kinds));
     let Some(on) = m.on else { return out.child(time) };
@@ -103,11 +103,16 @@ pub fn wait_fields(p: &Pal, d: &StepDraft, time: El) -> El {
     out = out
         .child(labelled(p, "step-wait-filter", t!("routine_wait_filter"), Some(hint)).child(input(p, "step-wait-filter", t!("routine_wait_filter"), example, &m.wait_filter, true, |s| &mut draft(s).more.wait_filter)))
         .child(
-            labelled(p, "step-wait-days", t!("routine_steps_days"), Some(&t!("routine_steps_days_range", max = DAYS_MAX)))
+            labelled(p, "step-wait-days", t!("routine_wait_days"), Some(&t!("routine_wait_days_hint", max = DAYS_MAX)))
                 .w(240.0)
-                .child(input(p, "step-wait-days", t!("routine_steps_days"), "7", &m.wait_days, false, |s| &mut draft(s).more.wait_days)),
+                .child(input(p, "step-wait-days", t!("routine_wait_days"), "7", &m.wait_days, false, |s| &mut draft(s).more.wait_days)),
         );
     out
+}
+
+/// A wait on an event in a few words: what it waits for, and for how many days at most.
+pub fn wait_summary(step: &RoutineStep) -> String {
+    crate::text::plural!("routine_wait_on_summary", step.days.unwrap_or(DAYS_DEFAULT), what = wait_label(step.on))
 }
 
 /// The condition's filter over the step's input, under the word it looks for.
