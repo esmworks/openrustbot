@@ -159,6 +159,7 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
         .pr(150.0)
         .pt(12.0)
         .center_y()
+        .window_drag()
         .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0));
     let said = !s.store.messages(&chat).is_empty() || s.store.pending(&chat).next().is_some() || s.store.live(&chat).is_some();
     let body = said
@@ -255,7 +256,7 @@ fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
 
 /// The tabs, along the top of the window between its own buttons and the button that leaves the browser.
 fn tabs(p: &Pal, w: &Watched, held: bool, side: bool) -> El {
-    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(if side { 16.0 } else { 150.0 }).pt(12.0).gap(6.0).center_y();
+    let mut strip = row().key("tabs").w_full().h(TABS_H).pl(84.0).pr(if side { 16.0 } else { 150.0 }).pt(12.0).gap(6.0).center_y().window_drag();
     let Some(view) = w.view.as_ref().filter(|_| w.watching) else { return strip };
     for tab in &view.tabs {
         let shown = tab.id == view.shown;
