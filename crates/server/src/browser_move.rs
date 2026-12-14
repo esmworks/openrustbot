@@ -38,7 +38,7 @@ impl Moved {
         }
     }
 
-    fn start(&self, bot: &str) {
+    pub(crate) fn start(&self, bot: &str) {
         self.bots().insert(bot.to_owned(), Instant::now());
     }
 
@@ -48,8 +48,10 @@ impl Moved {
 }
 
 /// What the bot is told after a step whose page a site refused to the headless browser: the page as the computer's
-/// Chrome opened it, when the bot has one to move to. The step's own answer otherwise.
-pub(crate) async fn after_step(app: &App, bot: &str, done: anyhow::Result<String>) -> anyhow::Result<String> {
+/// Chrome opened it, when the bot has one to move to and the step only opened or read the page. A step that clicked or
+/// typed is not taken again elsewhere, where a form could be sent twice: the bot is told to read the page, which
+/// moves. The step's own answer otherwise.
+pub(crate) async fn after_step(app: &App, bot: &str, step: &str, done: anyhow::Result<String>) -> anyhow::Result<String> {
     let Ok(text) = done else { return done };
     if !app.config.local {
         return Ok(text);
@@ -57,6 +59,9 @@ pub(crate) async fn after_step(app: &App, bot: &str, done: anyhow::Result<String
     let Some(url) = app.browsers.turned_away(bot).await else { return Ok(text) };
     if app.browsers.moved.holds(bot) || !crate::computer::browser_link::could_use(app, bot).await {
         return Ok(text);
+    }
+    if !matches!(step, "browser_open" | "browser_read") {
+        return Ok(format!("{text}\n\n{}", read_to_move()));
     }
     tracing::info!(bot, "a site turned the headless browser away; the bot goes on in its computer's Chrome");
     app.browsers.moved.start(bot);
@@ -67,6 +72,12 @@ pub(crate) async fn after_step(app: &App, bot: &str, done: anyhow::Result<String
             Ok(format!("{text}\n\nThe page could not be opened in the Chrome on your computer either: {e:#}"))
         }
     }
+}
+
+fn read_to_move() -> &'static str {
+    "This site turned your headless browser away. Call browser_read to have the page opened again in the Chrome on \
+     your own computer, which sites take for a person's more readily: it opens the address afresh, so what you typed \
+     or sent here does not go along. Do not repeat a step that sent something before you read the page there."
 }
 
 fn moved_note() -> &'static str {

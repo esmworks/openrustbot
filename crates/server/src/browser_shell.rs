@@ -74,8 +74,7 @@ pub(crate) fn pinned_here() -> bool {
 /// One found is taken before a download so that a machine that has one fetches nothing; once the shell is installed it
 /// comes first, as its version is known.
 pub(crate) async fn binary(app: &App) -> Result<PathBuf, Unavailable> {
-    let named = std::env::var_os(crate::browser::ENV).is_some_and(|v| !v.is_empty());
-    if named || !pinned_here() {
+    if named() || !pinned_here() {
         return find_binary();
     }
     if installed(app)
@@ -89,6 +88,29 @@ pub(crate) async fn binary(app: &App) -> Result<PathBuf, Unavailable> {
     }
 }
 
+/// Whether a bot can browse here now, without waiting: a browser is named, installed or found. Where none is, the
+/// download starts, and this says no until it is done.
+pub(crate) fn here_now(app: &App) -> bool {
+    if named() || installed(app) || find_binary().is_ok() {
+        return true;
+    }
+    if pinned_here() {
+        drop(start(app));
+    }
+    false
+}
+
+/// Waits a while for the download where a bot has no browser here yet, so its first page need not wake its computer.
+pub(crate) async fn prepare(app: &App) {
+    if !here_now(app) {
+        let _ = ready(app, WAIT).await;
+    }
+}
+
+fn named() -> bool {
+    std::env::var_os(crate::browser::ENV).is_some_and(|v| !v.is_empty())
+}
+
 /// Whether the shell is installed, or was by an earlier start: its install is then only checked, not downloaded.
 fn installed(app: &App) -> bool {
     if matches!(*app.browsers.shell.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner), State::Ready(_)) {
@@ -100,23 +122,36 @@ fn installed(app: &App) -> bool {
 /// The shell once it is installed, starting its download unless one runs or failed lately; none if it is not there
 /// within `wait`.
 async fn ready(app: &App, wait: Duration) -> Option<PathBuf> {
-    let mut done = {
-        let mut state = app.browsers.shell.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match &*state {
-            State::Ready(p) => return Some(p.clone()),
-            State::Failed(at) if at.elapsed() < AGAIN_AFTER => return None,
-            State::Fetching(done) => done.clone(),
-            State::Idle | State::Failed(_) => {
-                let pinned = pinned(&app.config.data_dir)?;
-                let (tell, done) = watch::channel(false);
-                *state = State::Fetching(done.clone());
-                tokio::spawn(fetch(app.browsers.shell.clone(), pinned, tell));
-                done
-            }
+    let pinned = pinned(&app.config.data_dir)?;
+    ready_on(&app.browsers.shell, pinned, wait).await
+}
+
+fn start(app: &App) -> Option<watch::Receiver<bool>> {
+    let pinned = pinned(&app.config.data_dir)?;
+    begin(&app.browsers.shell, pinned)
+}
+
+/// The download under way, started unless one runs; none when the shell is there or failed lately.
+fn begin(shell: &std::sync::Arc<Shell>, pinned: runtimes::Pinned) -> Option<watch::Receiver<bool>> {
+    let mut state = shell.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match &*state {
+        State::Ready(_) => None,
+        State::Failed(at) if at.elapsed() < AGAIN_AFTER => None,
+        State::Fetching(done) => Some(done.clone()),
+        State::Idle | State::Failed(_) => {
+            let (tell, done) = watch::channel(false);
+            *state = State::Fetching(done.clone());
+            tokio::spawn(fetch(shell.clone(), pinned, tell));
+            Some(done)
         }
-    };
-    let _ = tokio::time::timeout(wait, done.wait_for(|done| *done)).await;
-    match &*app.browsers.shell.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
+    }
+}
+
+async fn ready_on(shell: &std::sync::Arc<Shell>, pinned: runtimes::Pinned, wait: Duration) -> Option<PathBuf> {
+    if let Some(mut done) = begin(shell, pinned) {
+        let _ = tokio::time::timeout(wait, done.wait_for(|done| *done)).await;
+    }
+    match &*shell.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
         State::Ready(p) => Some(p.clone()),
         _ => None,
     }
@@ -174,6 +209,55 @@ mod tests {
             assert!(p.executable().starts_with("/data/runtimes/chrome-headless-shell/"));
             assert!(p.executable().ends_with(format!("{}/{NAME}", p.artifact.root)));
         }
+    }
+
+    #[tokio::test]
+    async fn bots_that_need_the_shell_at_once_share_one_download() {
+        use sha2::Digest;
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+        let mut h = tar::Header::new_gnu();
+        let program = b"#!/bin/sh\necho shell\n";
+        h.set_size(program.len() as u64);
+        h.set_mode(0o755);
+        h.set_cksum();
+        tar.append_data(&mut h, "shell/run", &program[..]).unwrap();
+        let body = tar.into_inner().unwrap().finish().unwrap();
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (counted, served) = (hits.clone(), body.clone());
+        let route = axum::routing::get(move || {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let served = served.clone();
+            async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                served
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/shell.tar.gz", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, axum::Router::new().route("/shell.tar.gz", route)).await.unwrap() });
+        let data = tempfile::tempdir().unwrap();
+        let pinned = runtimes::Pinned {
+            name: NAME.to_owned(),
+            version: "1".into(),
+            platform: "test".into(),
+            artifact: runtimes::Artifact {
+                url,
+                sha256: Some(sha2::Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect()),
+                sha512: None,
+                root: "shell".into(),
+                executable: "shell/run".into(),
+                package: None,
+            },
+            dir: data.path().join("runtimes/chrome-headless-shell/1-test"),
+        };
+        let shell = std::sync::Arc::new(Shell::default());
+        let wait = Duration::from_secs(20);
+        let (a, b) = tokio::join!(ready_on(&shell, pinned.clone(), wait), ready_on(&shell, pinned.clone(), wait));
+        assert_eq!(a, Some(pinned.executable()));
+        assert_eq!(b, a);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1, "one download for both");
+        assert_eq!(ready_on(&shell, pinned.clone(), Duration::ZERO).await, a, "and none after");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

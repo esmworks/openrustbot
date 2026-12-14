@@ -12,8 +12,19 @@ use serde_json::Value;
 /// desktop app's own server a bot browses in the headless shell on the Mac (`browser_shell`), which wakes no computer,
 /// unless a site turned it away (`browser_move`) or there is none.
 pub async fn on_desktop(app: &App, bot: &str) -> bool {
-    could_use(app, bot).await
-        && (!app.config.local || app.browsers.moved.holds(bot) || crate::browser_shell::binary(app).await.is_err())
+    if !could_use(app, bot).await {
+        return false;
+    }
+    if !app.config.local || app.browsers.moved.holds(bot) {
+        return true;
+    }
+    // A bot that has to browse on its computer for now stays there while it keeps at it, rather than finding a blank
+    // browser here half way through once the download is done.
+    let here = crate::browser_shell::here_now(app);
+    if !here {
+        app.browsers.moved.start(bot);
+    }
+    !here
 }
 
 /// Whether the bot has a computer with the desktop and its Chrome to browse in.

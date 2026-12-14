@@ -176,7 +176,10 @@ pub async fn enabled(app: &App, bot: &str) -> bool {
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
     let args = &numbers_read(args);
-    let mut done = crate::browser_move::after_step(app, &caller.bot, run(app, caller, name, args).await).await;
+    if app.config.local {
+        crate::browser_shell::prepare(app).await;
+    }
+    let mut done = crate::browser_move::after_step(app, &caller.bot, name, run(app, caller, name, args).await).await;
     // Files the page gave to download in this step, or after the last, are put in the chat and told with the page.
     let kept = crate::browser_downloads::keep(app, caller).await;
     if !kept.is_empty() {
