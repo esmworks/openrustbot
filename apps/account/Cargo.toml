@@ -37,6 +37,8 @@ tempfile.workspace = true
 # The fake APNs in the tests speaks HTTP/2 without TLS, as the relay does to it.
 axum = { workspace = true, features = ["http2"] }
 base64 = "0.22"
+# Sends requests at once, to show a sign-in code is spent once.
+futures-util.workspace = true
 
 [lints]
 workspace = true

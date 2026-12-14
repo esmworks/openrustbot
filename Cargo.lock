@@ -2520,6 +2520,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "clap",
+ "futures-util",
  "lettre",
  "mimalloc",
  "p256",
