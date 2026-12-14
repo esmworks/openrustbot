@@ -122,6 +122,9 @@ pub(super) async fn send(app: &App, token: &str, owner: &str, bot: &str, made: i
     let (shown, said) = made(&page);
     let sent = app.hub.add_person_message_with(&chat.id, &person, &crate::new_id(), &shown, &[], None).await?;
     // A paused bot's messages wait in the chat, as the person's own do.
+    if sent.created {
+        app.this_mac.page_spoke(&chat.id);
+    }
     if sent.created && chat.bot.paused != Some(true) {
         app.runners.send(&chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
     }

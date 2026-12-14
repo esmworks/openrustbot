@@ -1,0 +1,350 @@
+//! The screen of the machine the server runs on, used by a bot as a person would: it looks at it and uses the mouse
+//! and keyboard there. Only on the desktop app's own server, and only for the bots the person chose on that machine:
+//! the app holds the choice, offers those bots over a WebSocket, and takes each step itself, as only it has the
+//! system's leave to see the screen and to move the mouse. The server keeps no choice of its own; with the app closed,
+//! or the bot not chosen, the bot is offered none of these tools. The app shows while a bot uses the screen and stops
+//! it at a press.
+
+use crate::App;
+use crate::access::Caller as Person;
+use crate::api::AppState;
+use crate::mcp::{Caller, Tool};
+use anyhow::{Context, bail};
+use axum::extract::State;
+use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use protocol::computer::{MacAsk, MacButton, MacStep, MacTell, THIS_MAC_PICTURE_MAX};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot};
+
+/// How long a step may take on the machine, the picture after it included.
+const STEP_WAIT: Duration = Duration::from_secs(60);
+/// The longest text typed in one step.
+const TYPE_MAX: usize = 4000;
+const MODIFIERS: [&str; 4] = ["shift", "ctrl", "alt", "cmd"];
+const PING: Duration = Duration::from_secs(25);
+
+type Answer = Result<(Vec<u8>, u32, u32), String>;
+
+/// The app's link while it is open: whose machine it is, the bots offered, and the steps sent and not yet answered.
+struct Held {
+    number: u64,
+    person: String,
+    bots: HashSet<String>,
+    asks: mpsc::UnboundedSender<MacAsk>,
+    waiting: HashMap<i64, oneshot::Sender<Answer>>,
+}
+
+#[derive(Default)]
+pub struct ThisMac {
+    held: Mutex<Option<Held>>,
+    links: AtomicU64,
+    steps: AtomicI64,
+    /// Chats a published page's words woke last, before the person wrote there again: the page opens without a
+    /// sign-in, so its words are not the person's and never drive their screen.
+    page_woke: Mutex<std::collections::HashSet<String>>,
+}
+
+impl ThisMac {
+    /// A page's words went to the chat's bot.
+    pub fn page_spoke(&self, chat: &str) {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
+    }
+
+    /// The person wrote in the chat themself.
+    pub fn person_spoke(&self, chat: &str) {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+    }
+
+    fn page_woke(&self, chat: &str) -> bool {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(chat)
+    }
+
+    fn with<R>(&self, f: impl FnOnce(&mut Option<Held>) -> R) -> R {
+        f(&mut self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Whether `bot` may use the screen now, in a chat of `person`'s: the machine's own person, not someone the bot
+    /// is shared with.
+    pub fn offers(&self, bot: &str, person: &str) -> bool {
+        self.with(|h| h.as_ref().is_some_and(|h| h.person == person && h.bots.contains(bot)))
+    }
+
+    fn attach(&self, person: &str, asks: mpsc::UnboundedSender<MacAsk>) -> u64 {
+        let number = self.links.fetch_add(1, Ordering::Relaxed) + 1;
+        // The newest link of the app is the one asked; an older one's steps end with it.
+        self.with(|h| *h = Some(Held { number, person: person.to_owned(), bots: HashSet::new(), asks, waiting: HashMap::new() }));
+        number
+    }
+
+    fn detach(&self, number: u64) {
+        self.with(|h| {
+            if h.as_ref().is_some_and(|held| held.number == number) {
+                *h = None;
+            }
+        });
+    }
+
+    fn offer(&self, number: u64, bots: HashSet<String>) {
+        self.with(|h| {
+            if let Some(held) = h.as_mut().filter(|held| held.number == number) {
+                held.bots = bots;
+            }
+        });
+    }
+
+    fn answer(&self, number: u64, id: i64, answer: Answer) {
+        let waiting = self.with(|h| h.as_mut().filter(|held| held.number == number).and_then(|held| held.waiting.remove(&id)));
+        if let Some(waiting) = waiting {
+            let _ = waiting.send(answer);
+        }
+    }
+
+    /// Sends the step to the app and waits for the screen after it.
+    async fn step(&self, bot: &str, person: &str, step: MacStep) -> anyhow::Result<(Vec<u8>, u32, u32)> {
+        let id = self.steps.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, rx) = oneshot::channel();
+        let sent = self.with(|h| {
+            let held = h.as_mut().filter(|held| held.person == person && held.bots.contains(bot))?;
+            held.waiting.insert(id, tx);
+            held.asks.send(MacAsk { id, bot: bot.to_owned(), step }).ok()
+        });
+        if sent.is_none() {
+            bail!("You may not use the person's screen now: they took it back, or their app is closed. Do not try again unless they ask.");
+        }
+        let answer = tokio::time::timeout(STEP_WAIT, rx).await;
+        self.with(|h| {
+            if let Some(held) = h.as_mut() {
+                held.waiting.remove(&id);
+            }
+        });
+        match answer {
+            Ok(Ok(Ok(shot))) => Ok(shot),
+            Ok(Ok(Err(why))) => bail!("{why}"),
+            Ok(Err(_)) => bail!("The person stopped you using their screen, or their app closed. Do not try again unless they ask."),
+            Err(_) => bail!("The person's machine did not take the step in {} seconds.", STEP_WAIT.as_secs()),
+        }
+    }
+}
+
+/// `GET THIS_MAC_PATH`: the app on the server's own machine offers its screen, as a WebSocket.
+pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Person>, upgrade: WebSocketUpgrade) -> Response {
+    if !app.config.local {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    upgrade
+        .on_upgrade(move |socket| async move {
+            let person = caller.person.id.clone();
+            let (asks, rx) = mpsc::unbounded_channel();
+            let number = app.this_mac.attach(&person, asks);
+            tracing::info!(person, "this machine's screen is offered to bots chosen on it");
+            carry(&app, &person, number, socket, rx).await;
+            app.this_mac.detach(number);
+            tracing::info!(person, "this machine's screen is no longer offered");
+        })
+        .into_response()
+}
+
+async fn carry(app: &App, person: &str, number: u64, mut socket: WebSocket, mut asks: mpsc::UnboundedReceiver<MacAsk>) {
+    let mut stopping = app.stopping.subscribe();
+    let mut ping = tokio::time::interval(PING);
+    ping.tick().await;
+    loop {
+        tokio::select! {
+            _ = async { stopping.wait_for(|s| *s).await.map(|_| ()) } => return,
+            msg = socket.recv() => match msg {
+                Some(Ok(WsMessage::Text(text))) => match serde_json::from_str::<MacTell>(&text) {
+                    Ok(MacTell::Offer { bots }) => app.this_mac.offer(number, own_bots(app, person, bots).await),
+                    Ok(MacTell::Done { id, png, width, height }) => {
+                        let answer = base64::engine::general_purpose::STANDARD.decode(png).map(|p| (p, width, height)).map_err(|_| "The picture of the screen did not come whole.".to_owned());
+                        app.this_mac.answer(number, id, answer);
+                    }
+                    Ok(MacTell::Failed { id, why }) => app.this_mac.answer(number, id, Err(why)),
+                    Ok(MacTell::Unknown) | Err(_) => {}
+                },
+                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return,
+                Some(Ok(_)) => {}
+            },
+            ask = asks.recv() => match ask {
+                Some(ask) => {
+                    let Ok(text) = serde_json::to_string(&ask) else { continue };
+                    if socket.send(WsMessage::Text(text.into())).await.is_err() {
+                        return;
+                    }
+                }
+                None => return,
+            },
+            _ = ping.tick() => {
+                if socket.send(WsMessage::Ping(Vec::new().into())).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// The bots among `bots` that are the person's own: nobody offers another's bot their screen.
+async fn own_bots(app: &App, person: &str, bots: Vec<String>) -> HashSet<String> {
+    let mut own = HashSet::new();
+    for bot in bots {
+        if let Ok(Some((owner, _))) = app.hub.bot(&bot).await
+            && owner == person
+        {
+            own.insert(bot);
+        }
+    }
+    own
+}
+
+/// Whether the bot is offered the screen's tools in the caller's chat.
+pub fn offered(app: &App, caller: &Caller) -> bool {
+    app.config.local && app.this_mac.offers(&caller.bot, &caller.person)
+}
+
+pub fn is_tool(name: &str) -> bool {
+    tools().iter().any(|t| t.name == name)
+}
+
+pub fn tools() -> Vec<Tool> {
+    let x = json!({ "type": "integer", "minimum": 0, "maximum": THIS_MAC_PICTURE_MAX, "description": "Pixels from the left edge of the last picture of the screen." });
+    let y = json!({ "type": "integer", "minimum": 0, "maximum": THIS_MAC_PICTURE_MAX, "description": "Pixels from the top edge of the last picture of the screen." });
+    let modifiers = json!({ "type": "array", "items": { "enum": MODIFIERS }, "maxItems": 4, "description": "Keys held meanwhile: shift, ctrl, alt (option), cmd." });
+    vec![
+        Tool {
+            name: "mac_screenshot",
+            description: "Look at the screen of the person's own Mac, where this server runs: their real apps, windows, files \
+                          and signed-in accounts, which they let you use. Returns a picture of the main display. Use it only \
+                          for what is on their Mac alone (an app, a file, an account signed in there); work that needs \
+                          nothing of theirs goes in your browser or on your own computer. Act on it as carefully as you \
+                          would on someone's desk while they watch: do only what the chat asked for, never send, buy, \
+                          delete or change settings without asking them first, and stop when they take the screen back.",
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        Tool {
+            name: "mac_click",
+            description: "Click on the person's Mac screen at x, y (pixels of the last picture). Returns the screen afterwards.",
+            input_schema: json!({ "type": "object", "properties": {
+                "x": x, "y": y,
+                "button": { "enum": ["left", "right", "middle"] },
+                "double": { "type": "boolean", "description": "A double click." },
+                "modifiers": modifiers,
+            }, "required": ["x", "y"] }),
+        },
+        Tool {
+            name: "mac_type",
+            description: "Type text on the person's Mac, where the keyboard focus is. A line break presses Return, which sends \
+                          the message in a chat app such as Messages, Slack or WhatsApp. Returns the screen afterwards.",
+            input_schema: json!({ "type": "object", "properties": { "text": { "type": "string", "maxLength": TYPE_MAX } }, "required": ["text"] }),
+        },
+        Tool {
+            name: "mac_key",
+            description: "Press a key on the person's Mac, by its name (return, tab, escape, delete, space, up, down, left, right, home, end, pageup, pagedown, f1-f12, or a letter or digit), with keys held meanwhile; e.g. key \"c\" with [\"cmd\"] to copy. Returns the screen afterwards.",
+            input_schema: json!({ "type": "object", "properties": { "key": { "type": "string" }, "modifiers": modifiers }, "required": ["key"] }),
+        },
+        Tool {
+            name: "mac_scroll",
+            description: "Scroll on the person's Mac with the pointer at x, y: down (negative for up) and right (negative for left), in lines. Returns the screen afterwards.",
+            input_schema: json!({ "type": "object", "properties": { "x": x, "y": y, "down": { "type": "integer" }, "right": { "type": "integer" } }, "required": ["x", "y"] }),
+        },
+        Tool {
+            name: "mac_drag",
+            description: "Drag with the left button on the person's Mac, from one place to another. Returns the screen afterwards.",
+            input_schema: json!({ "type": "object", "properties": { "from_x": x, "from_y": y, "to_x": x, "to_y": y }, "required": ["from_x", "from_y", "to_x", "to_y"] }),
+        },
+    ]
+}
+
+fn place(args: &Value, key: &str) -> anyhow::Result<u32> {
+    let n = args[key].as_u64().with_context(|| format!("{key} is needed"))?;
+    if n > u64::from(THIS_MAC_PICTURE_MAX) {
+        bail!("{key} is outside the picture of the screen");
+    }
+    Ok(u32::try_from(n)?)
+}
+
+fn modifiers(args: &Value) -> anyhow::Result<Vec<String>> {
+    let Some(given) = args["modifiers"].as_array() else { return Ok(vec![]) };
+    given
+        .iter()
+        .map(|m| match m.as_str() {
+            Some(m) if MODIFIERS.contains(&m) => Ok(m.to_owned()),
+            _ => bail!("modifiers are shift, ctrl, alt and cmd"),
+        })
+        .collect()
+}
+
+/// The step a tool call asks for.
+pub fn step(name: &str, args: &Value) -> anyhow::Result<MacStep> {
+    Ok(match name {
+        "mac_screenshot" => MacStep::Look,
+        "mac_click" => MacStep::Click {
+            x: place(args, "x")?,
+            y: place(args, "y")?,
+            button: match args["button"].as_str() {
+                None | Some("left") => MacButton::Left,
+                Some("right") => MacButton::Right,
+                Some("middle") => MacButton::Middle,
+                Some(other) => bail!("{other:?} is not a mouse button"),
+            },
+            count: if args["double"].as_bool() == Some(true) { 2 } else { 1 },
+            modifiers: modifiers(args)?,
+        },
+        "mac_type" => {
+            let text = args["text"].as_str().context("text is needed")?;
+            if text.chars().count() > TYPE_MAX {
+                bail!("At most {TYPE_MAX} characters are typed at once.");
+            }
+            MacStep::Type { text: text.to_owned() }
+        }
+        "mac_key" => MacStep::Key { key: args["key"].as_str().context("key is needed")?.to_lowercase(), modifiers: modifiers(args)? },
+        "mac_scroll" => MacStep::Scroll {
+            x: place(args, "x")?,
+            y: place(args, "y")?,
+            down: args["down"].as_i64().unwrap_or(0).clamp(-50, 50) as i32,
+            right: args["right"].as_i64().unwrap_or(0).clamp(-50, 50) as i32,
+        },
+        "mac_drag" => MacStep::Drag { from_x: place(args, "from_x")?, from_y: place(args, "from_y")?, to_x: place(args, "to_x")?, to_y: place(args, "to_y")? },
+        other => bail!("{other} is not a tool of the screen"),
+    })
+}
+
+/// Takes the step on the person's machine and gives the screen afterwards.
+pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<(String, Vec<u8>)> {
+    if !offered(app, caller) {
+        bail!("You may not use the person's screen now. Do not try again unless they ask.");
+    }
+    // A routine's, a task's, another bot's or a page's turn, or work between turns, has no person watching who asked
+    // for it: the screen is theirs, so it is used only in a turn their own message started.
+    if !crate::cards::person_here(app, caller).await || app.this_mac.page_woke(&caller.chat) {
+        bail!("The person's screen is used only in a turn their own message in the app started, not in a routine's, \
+               another bot's or a page's, nor between turns. Tell them what you would do there instead.");
+    }
+    let step = step(name, args)?;
+    let (png, width, height) = app.this_mac.step(&caller.bot, &caller.person, step).await?;
+    Ok((format!("The person's screen ({width}x{height} pixels)."), png))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tool_call_becomes_the_step_it_names_and_nothing_outside_the_picture() {
+        assert_eq!(step("mac_screenshot", &json!({})).unwrap(), MacStep::Look);
+        assert_eq!(
+            step("mac_click", &json!({ "x": 10, "y": 20, "double": true, "modifiers": ["cmd"] })).unwrap(),
+            MacStep::Click { x: 10, y: 20, button: MacButton::Left, count: 2, modifiers: vec!["cmd".into()] }
+        );
+        assert_eq!(step("mac_key", &json!({ "key": "Return" })).unwrap(), MacStep::Key { key: "return".into(), modifiers: vec![] });
+        assert!(step("mac_click", &json!({ "x": THIS_MAC_PICTURE_MAX + 1, "y": 0 })).is_err());
+        assert!(step("mac_click", &json!({ "x": 1, "y": 1, "modifiers": ["fn"] })).is_err());
+        assert!(step("mac_type", &json!({ "text": "a".repeat(TYPE_MAX + 1) })).is_err());
+        assert!(tools().iter().all(|t| is_tool(t.name)));
+    }
+}

@@ -147,6 +147,7 @@ pub mod schedule;
 pub mod search;
 pub mod self_setup;
 pub mod tables;
+pub mod this_mac;
 pub mod page_tables;
 pub mod table_routes;
 pub mod secrets;
@@ -261,6 +262,8 @@ pub struct App {
     pub installed: tokio::sync::watch::Sender<bool>,
     /// Why a pinned CLI could not be installed, by its name, as the subscriptions show it.
     pub install_errors: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// The screen of this machine, offered by the desktop app to the bots chosen on it.
+    pub this_mac: this_mac::ThisMac,
     /// The keys of the agent processes for `/mcp`.
     pub mcp_keys: mcp::Keys,
     /// Where the agents reach `/mcp`: the bound port on the loopback address. Set once the server listens.
@@ -389,6 +392,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         draining: tokio::sync::watch::Sender::new(false),
         installed: tokio::sync::watch::Sender::new(true),
         install_errors: Default::default(),
+        this_mac: Default::default(),
         mcp_keys: Default::default(),
         mcp_url: Default::default(),
         secrets,

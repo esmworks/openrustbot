@@ -111,7 +111,7 @@ impl Host {
         }
         let mut fresh = Host::with(endpoint, local_data, Vec::new(), servers, open.clone());
         fresh.knobs = std::mem::take(&mut self.knobs);
-        fresh.prefs = self.prefs;
+        fresh.prefs = self.prefs.clone();
         fresh.dark = self.dark;
         fresh.follow_system = self.follow_system;
         fresh.clock = self.clock;

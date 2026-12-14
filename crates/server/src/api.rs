@@ -143,6 +143,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/bots/{bot}/computer/screen", get(crate::computer::screen::screen))
         .route(&protocol::computer::browser_screen_path("{bot}"), get(crate::browser_screen::screen))
         .route("/api/bots/{bot}/computer/keys", get(crate::computer::keys::keys))
+        .route(protocol::computer::THIS_MAC_PATH, get(crate::this_mac::socket))
         .route(crate::exit_link::PATH, get(crate::exit_link::socket))
         .route("/api/bots/{bot}/limits", get(bot_limits).put(set_bot_limits))
         .route("/api/bots/{bot}/instructions/check", post(crate::instructions_doc::check_now))
@@ -1193,6 +1194,10 @@ pub(crate) async fn deliver_with(
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
     if sent.created {
+        // Written while a page's turn runs, the person's words join that turn, which stays the page's.
+        if !app.hub.running(&chat.id).await {
+            app.this_mac.person_spoke(&chat.id);
+        }
         let answered = match &waiting {
             Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {
                 // The words are saved; they go to the bot as a message instead.

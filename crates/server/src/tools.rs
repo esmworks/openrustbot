@@ -21,6 +21,9 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     if crate::browser::enabled(app, &caller.bot).await {
         tools.extend(crate::browser::tools(app.config.local));
     }
+    if crate::this_mac::offered(app, caller) {
+        tools.extend(crate::this_mac::tools());
+    }
     if crate::computer::enabled(app, &caller.bot).await {
         tools.extend(crate::computer::offered(app, &caller.bot).await);
     }
@@ -444,6 +447,11 @@ async fn call_with_pictures(app: &App, caller: &Caller, name: &str, args: Value)
     if crate::computer::screen_tools::shows_screen(name) {
         guard(app, caller, name, &args).await?;
         let (text, png) = crate::computer::screen_tools::call(app, caller, name, &args).await?;
+        return Ok((text, vec![crate::pdf_read::Picture { mime: "image/png", data: png }]));
+    }
+    if crate::this_mac::is_tool(name) {
+        guard(app, caller, name, &args).await?;
+        let (text, png) = crate::this_mac::call(app, caller, name, &args).await?;
         return Ok((text, vec![crate::pdf_read::Picture { mime: "image/png", data: png }]));
     }
     // The bot sees the page's picture as well as the person, as it does the computer's screen.

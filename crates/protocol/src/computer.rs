@@ -142,3 +142,89 @@ pub struct KeyError {
     pub name: String,
     pub message: String,
 }
+
+/// `GET`, as a WebSocket: the desktop app on the machine of the server's own offers that machine's screen to the bots
+/// of the person signed in, each of them chosen on that machine (`MacTell::Offer`), and carries out their steps on it.
+pub const THIS_MAC_PATH: &str = "/api/computer/this-mac";
+
+/// The longest side of a picture of this machine's screen sent to a bot, in pixels; the steps' places are in it.
+pub const THIS_MAC_PICTURE_MAX: u32 = 1440;
+
+/// A mouse button.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MacButton {
+    #[default]
+    Left,
+    Right,
+    Middle,
+}
+
+/// A step a bot takes on this machine's screen. Places are pixels of the last picture of it, from its top left.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum MacStep {
+    Look,
+    Click {
+        x: u32,
+        y: u32,
+        #[serde(default)]
+        button: MacButton,
+        /// 2 for a double click.
+        #[serde(default = "one")]
+        count: u8,
+        /// Keys held meanwhile: shift, ctrl, alt (option), cmd.
+        #[serde(default)]
+        modifiers: Vec<String>,
+    },
+    Type {
+        text: String,
+    },
+    /// A key by its name (`return`, `tab`, `escape`, `left`, `a`, `f5`...), with the keys held meanwhile.
+    Key {
+        key: String,
+        #[serde(default)]
+        modifiers: Vec<String>,
+    },
+    Scroll {
+        x: u32,
+        y: u32,
+        /// Lines; negative goes up or left.
+        #[serde(default)]
+        down: i32,
+        #[serde(default)]
+        right: i32,
+    },
+    Drag {
+        from_x: u32,
+        from_y: u32,
+        to_x: u32,
+        to_y: u32,
+    },
+}
+
+fn one() -> u8 {
+    1
+}
+
+/// From the server on the WebSocket: a step of one of the bots offered.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MacAsk {
+    pub id: i64,
+    pub bot: String,
+    pub step: MacStep,
+}
+
+/// From the app on the WebSocket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum MacTell {
+    /// The bots that may use the screen now; each offer replaces the last.
+    Offer { bots: Vec<String> },
+    /// The step was taken: the screen afterwards, a PNG in base64, and its size.
+    Done { id: i64, png: String, width: u32, height: u32 },
+    Failed { id: i64, why: String },
+    #[serde(other)]
+    Unknown,
+}

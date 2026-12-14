@@ -3,7 +3,8 @@
 //! A CLI changes its output from one version to the next, and the server reads that output, so each is pinned: the
 //! lock names the version, and for each platform the archive and its digest. The archive is checked before anything
 //! in it is unpacked, only plain files and folders under one top folder come out, and the install appears in its
-//! place in one rename, so a half-written one is never run. A version found broken goes in `blocked`.
+//! place in one rename, so a half-written one is never run. A version found broken goes in `blocked`, or, after a
+//! release, in the published list (`remote_blocked`).
 
 use anyhow::{Context, bail, ensure};
 use base64::Engine;
@@ -13,6 +14,9 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
+
+pub mod current;
+pub mod remote_blocked;
 
 /// The pinned versions, built into the server.
 #[expect(clippy::expect_used, reason = "the lock file is built into the binary and a test reads it")]
@@ -144,9 +148,9 @@ pub fn pinned(data_dir: &Path, name: &str) -> anyhow::Result<Pinned> {
     })
 }
 
-/// Whether `version` of `name` is known to break with this server.
+/// Whether `version` of `name` is known to break with this server: the lock or the published list names it.
 pub fn blocked(name: &str, version: &str) -> bool {
-    LOCK.runtimes.get(name).is_some_and(|r| r.blocked.iter().any(|b| b == version))
+    LOCK.runtimes.get(name).is_some_and(|r| r.blocked.iter().any(|b| b == version)) || remote_blocked::names(name, version)
 }
 
 /// The first `x.y.z` in a CLI's `--version` output.

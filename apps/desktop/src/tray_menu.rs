@@ -44,6 +44,9 @@ impl Host {
     /// What the menu shows now.
     fn tray_items(&self) -> Vec<TrayItem> {
         let mut items = vec![];
+        for bot in self.screen_users() {
+            items.push(TrayItem::action(format!("screen-stop:{}", bot.id), t!("this_mac_tray_stop", bot = bot.name)));
+        }
         let mut working: Vec<(String, String)> = self
             .store
             .chats()
@@ -92,6 +95,8 @@ impl Host {
     pub(crate) fn tray_picked(&mut self, id: &str) {
         if let Some(chat) = id.strip_prefix("stop:") {
             self.stop_thread(chat.to_owned());
+        } else if let Some(bot) = id.strip_prefix("screen-stop:") {
+            self.stop_screen(bot);
         } else if id == "waiting" {
             let chat = self.store.waiting_cards().map(|c| c.chat.clone()).next();
             if let Some(chat) = chat {

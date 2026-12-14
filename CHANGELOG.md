@@ -10,6 +10,19 @@ start.
 
 ### Added
 
+- A bot can use this Mac's screen: a switch on its page lets it look at the screen and use the mouse and keyboard in
+  the apps open here, as well as its own computer. Only the person's own bots get it, only on the desktop app's own
+  server, and only in a turn the person's own message started, never a routine's, another bot's or a page's. A bot
+  that asks before its steps asks first. While a bot uses the screen, the strip at the top says so and the menu bar
+  can stop it, also part way through a step. Its own computer stays asleep until a step needs it.
+- The bots' computers no longer fill the machine: on the desktop app's own server only as many run at once as fit
+  beside the person's own work, and when one more is needed, the one left alone longest goes to sleep for it. A
+  computer in use, controlled or watched is never put to sleep for another. A server's computer service that already
+  runs as many as it may makes room the same way instead of refusing.
+- A new version of an agent CLI is used only once it starts; when it cannot be downloaded or does not start, the
+  server runs the one before it instead of leaving bots without their agent. A version found broken after a release
+  can be stopped on every server from a published list, and the server moves back to the version before it. One
+  earlier version is kept, older ones are removed.
 - The phone edits all of a routine the desktop does, except where its boxes sit on the canvas: its steps with their
   conditions and where each goes next, its triggers, webhook and settings, its checks before a run and its inputs. It
   runs a routine with other values, tries a failed run again from where it stopped, rehearses it, asks for better
@@ -108,6 +121,8 @@ start.
 
 ### Fixed
 
+- The Mac app no longer leaves an ended process behind for every link or file it opens and every file it shows in
+  the Finder; they piled up in the process table until the app quit.
 - The account service counts a sign-in code's tries in the same step that checks them, and sends one code when
   several are asked for at once. Requests sent together no longer each get a free guess, and one code signs in once.
 - On the account service, only the owner makes, changes or removes an admin, as on the server.

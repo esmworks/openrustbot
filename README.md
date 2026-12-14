@@ -140,6 +140,26 @@ At most
 `ORB_COMPUTER_MAX` computers (4) run at once, in `ORB_COMPUTER_MEMORY` (10g) together; one left unused sleeps after 30
 minutes. Where the service cannot start sandboxes, it says why in its log, and bots browse with the server's Chromium.
 
+When one more computer is needed than may run, the one left alone longest is put to sleep to make room; it keeps its
+files and sign-ins and wakes in seconds when its bot needs it. A computer a bot is working on, a step waits for, a
+person controls or watches, or a background command holds is never put to sleep for another; when all of them are in
+use, the new one says so and starts once one is free. On the desktop app's own server, whose computers (kulube's virtual
+machines or Docker's containers) share the person's machine, as many run at once as fit beside 8 GB kept for the
+person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
+on any server.
+
+A bot can also use the screen of the Mac the desktop app runs on, beside its own computer: the switch "Use this Mac's
+screen" on its page, offered for the person's own bots while the window is on this Mac's server, gives it the tools
+`mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`. The choice is kept on this Mac only.
+The app takes each step itself, so the screen is used only while the app runs, and it needs the Screen Recording and
+Accessibility permissions. The screen is used only in a turn the person's own message started, in the app or from
+their own paired Telegram, Slack or Discord account: a routine's, a task's, another bot's or a published page's turn,
+and work between turns, are refused, and a guest on a chat app gets none of the server's tools. A bot set to ask before its
+steps asks before each one except looking. While a bot uses the screen, the strip at the top of the screen says so and
+the menu bar can stop it, also part way through a step. A chat of someone the bot is shared with never gets these
+tools. A bot chooses for each step where to work: its browser, its own computer or this screen; its own computer
+starts only when a step needs it, so a bot that works on this screen alone leaves it asleep.
+
 ## The desktop app and its local server
 
 Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this computer: it joins the server already
@@ -189,6 +209,14 @@ starts, checks the digest before unpacking anything, and keeps Claude Code from 
 before the download is done says so. Pinned builds exist for macOS and for Linux with the GNU C library (2.39 or newer for codezal), on arm64 and
 x64; elsewhere, give the CLIs. Backups leave `runtimes/` out; it is downloaded again on the next start. A CLI given by
 path whose version is known to break with this server is warned about in the log.
+
+The agents run each CLI through `<data>/runtimes/<name>/current-<platform>`, a link to one install beside it. A new
+version is linked only after it starts and names its version with `--version`; turns wait for that, and the chats at
+work go on with the program they started. When the new version cannot be downloaded or does not start, the install
+before it is run until the next start tries again. The one install it replaced is kept, older ones are removed. A
+version found broken after a release goes in `crates/runtimes/blocked.json` on `main`: servers read that list at start
+and every six hours (keeping the last one read in `<data>/runtimes/blocked.json`) and move off a version it names to
+the newest earlier install that is not named. The list only names versions; it cannot make a server download anything.
 
 ## Languages
 

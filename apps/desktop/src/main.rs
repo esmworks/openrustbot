@@ -70,6 +70,8 @@ mod keys;
 mod general;
 mod login_item;
 mod home_exit;
+mod mac_control;
+mod this_mac;
 mod connect;
 mod vault_import;
 mod vault_keys;
@@ -218,6 +220,7 @@ enum Incoming {
     Panel(panels::Loaded),
     /// A security-key request of a bot's computer, or news of one.
     Key(keys::Event),
+    ThisMac(this_mac::Event),
     /// The offer of this computer as the bots' way out was taken up or dropped.
     Exit,
     /// Another server answered; the window moves to it. `local_data` is set for this computer's server.
@@ -364,6 +367,7 @@ struct Host {
     /// The links that bring the computers' security-key requests, and the requests waiting for the person.
     keys: keys::Keys,
     exit: home_exit::Exit,
+    this_mac: this_mac::ThisMac,
     /// Everyone on the server, for sharing.
     people: Vec<protocol::PersonInfo>,
     /// `--send`: a message to send once connected (headless checks).
@@ -597,6 +601,7 @@ impl Host {
             desk: computer::Desk::default(),
             keys: keys::Keys::default(),
             exit: home_exit::Exit::default(),
+            this_mac: this_mac::ThisMac::default(),
             people: Vec::new(),
             send_once: None,
             sent_nonce: None,
@@ -1032,6 +1037,7 @@ impl Host {
                 }
                 Incoming::Panel(loaded) => self.apply_loaded(loaded),
                 Incoming::Key(event) => self.key_event(event),
+                Incoming::ThisMac(event) => self.this_mac_event(event),
                 Incoming::Exit => {}
                 // What came with it in this batch is the last server's and goes with it.
                 Incoming::Switch { endpoint, open, local_data } => {
@@ -1347,6 +1353,7 @@ impl Host {
         self.desk_sync();
         self.keys_sync();
         self.exit_sync();
+        self.this_mac_sync();
     }
 
     /// For headless checks: the sent message has its answer, and an open panel has what it reads.
@@ -2553,6 +2560,7 @@ fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= doing::poll(s, now, tx);
+    changed |= s.this_mac_poll(now, tx);
     // The strip at the top of the screen learns what waits from the same news, the window open or not.
     if changed {
         island::feed(s);
