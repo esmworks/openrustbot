@@ -83,12 +83,24 @@ docker compose -f docker/compose.yaml exec -it -e DISABLE_AUTOUPDATER=1 -e CLAUD
   openrustbot sh -c 'exec "$(ls -d /data/runtimes/claude/*/package/claude | tail -n 1)"'
 ```
 
-Outside a container, a Claude bot's commands run in the operating system's sandbox: they may not read the home folder
-or the server's data, apart from the chat's own folders and the git settings, and they write only in those folders. A
-command that reaches a host is asked about first; a bot with full access lets it through, a bot that asks first shows
-a card. Commands that wipe a disk or a home folder, or stop the machine, are refused whatever the bot may do, and the
-file tools stay in the chat's folders everywhere. Programs installed in the home folder (`~/.cargo`, `~/.nvm`) and
-sign-ins kept there (ssh keys, `gh`) are out of reach of the commands.
+A bot reaches either its own folders or the whole computer. In its owner's own chats, when the owner runs or
+administers the server, a bot reaches the whole computer, as a coding agent its owner started would: a request to
+work on a project in the owner's Documents is carried out where the project is. The owner can keep a bot to its own
+folders in its advanced settings ("Only its own folders"). In a guest's, a group's or another person's chat, in a chat
+that may only look and in a routine run that words from outside started, every bot stays in its folders. Even with
+the whole computer, the server's own data folder (its database, keys and every other person's chats) stays closed
+but for the chat's own folders in it, the folders the person keeps as they are stay unchanged, and commands that wipe
+a disk or a home folder, or stop the machine, are refused.
+
+Outside a container, a Claude bot's commands run in the operating system's sandbox. In its folders they may not read
+the home folder or the server's data, apart from the chat's own folders and the git settings, and they write only in
+those folders; the file tools stay in the chat's folders everywhere, and programs installed in the home folder
+(`~/.cargo`, `~/.nvm`) and sign-ins kept there (ssh keys, `gh`) are out of reach of the commands. With the whole
+computer the sandbox hides only the server's data and lets the commands write anywhere else, and the file tools go
+anywhere but there. A command that reaches a host is asked about first; a bot with full access lets it through, a bot
+that asks first shows a card. Codex runs without its sandbox for the whole computer, and an agent that speaks the
+Agent Client Protocol is let through outside its folder; both have each step looked at, and one naming the server's
+data is refused.
 
 In the image, Claude Code does not strip login secrets from the environment of a bot's commands
 (`OPENRUSTBOT_CLAUDE_ENV_SCRUB=false`) or keep them in its sandbox (`OPENRUSTBOT_CLAUDE_SANDBOX=false`), and Codex is told

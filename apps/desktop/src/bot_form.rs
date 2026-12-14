@@ -329,6 +329,13 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, manag
     if let Some(mode) = approval(p, f, bot) {
         out = out.child(mode).children(reviewer(p, f, bot));
     }
+    // How far it reaches in the owner's own chats: the whole computer, or its folders as everywhere else.
+    if let Some(b) = bot {
+        let on = b.folder_only;
+        out = out.child(
+            switch_card(p, "folder-only", t!("bot_form_folder_only"), t!("bot_form_folder_only_hint"), None, on).on_press(move |s: &mut Host| s.set_folder_only(!on)),
+        );
+    }
     if let Some(bot) = bot.filter(|b| b.approval.as_deref() == Some("ask")) {
         out = out
             .child(rule_list(p, "allow", t!("botpage_allow_title"), t!("botpage_allow_hint"), &bot.allow_rules, &f.allow_rule, |s| &mut s.bot_panel.allow_rule, Rules::Allow))
@@ -336,12 +343,14 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, manag
             .child(rule_list(p, "block", t!("botpage_block_title"), t!("botpage_block_hint"), &bot.block_rules, &f.block_rule, |s| &mut s.bot_panel.block_rule, Rules::Block));
     }
     // The browser switch and the computer's image and sleep are left out: the bot browses when it needs to, and the
-    // rest is a machine's detail most people never need. An instructions document and a project folder are shown only
-    // for a bot that was given one before, so it can still be changed, and a document's new text still be taken.
+    // rest is a machine's detail most people never need. An instructions document is shown only for a bot that was
+    // given one before, so it can still be changed and its new text still be taken; a project folder, also for a bot
+    // kept to its folders, which reaches a project of the person's only through it.
     let doc = bot.filter(|b| b.instructions_doc.is_some()).map(|b| crate::instructions_doc::field(p, f, Some(b), now));
-    let folder = bot.filter(|b| b.project_dir.is_some()).map(|_| project_dir(p, f));
-    // Folders kept as they are, for a bot that works in a folder of the person's (given only to its owner).
-    let locked = bot.filter(|b| b.project_dir.is_some() || !b.locked_dirs.is_empty()).map(|b| {
+    let folder = bot.filter(|b| b.project_dir.is_some() || b.folder_only).map(|_| project_dir(p, f));
+    // Folders kept as they are, for a bot that works in a folder of the person's or reaches the whole computer (given
+    // only to its owner).
+    let locked = bot.filter(|b| b.project_dir.is_some() || !b.locked_dirs.is_empty() || !b.folder_only).map(|b| {
         rule_list(p, "locked", t!("botpage_locked_title"), t!("botpage_locked_hint"), &b.locked_dirs, &f.locked_dir, |s| &mut s.bot_panel.locked_dir, Rules::Locked)
     });
     let own_computer = bot.filter(|_| here).map(|b| {
@@ -621,6 +630,13 @@ impl Host {
     pub(crate) fn set_approval(&mut self, mode: &str) {
         let (api, id) = (self.api.clone(), self.bot_panel.bot.clone());
         let change = protocol::UpdateBot { approval: Some(mode.to_owned()), ..Default::default() };
+        self.act(async move { Ok(Loaded::Bot(api.update_bot(&id, &change).await?)) });
+    }
+
+    /// Keeps the bot to its own folders in the owner's chats too, or lets it reach the whole computer there, at once.
+    pub(crate) fn set_folder_only(&mut self, on: bool) {
+        let (api, id) = (self.api.clone(), self.bot_panel.bot.clone());
+        let change = protocol::UpdateBot { folder_only: Some(on), ..Default::default() };
         self.act(async move { Ok(Loaded::Bot(api.update_bot(&id, &change).await?)) });
     }
 

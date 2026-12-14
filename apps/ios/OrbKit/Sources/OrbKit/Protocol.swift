@@ -846,6 +846,9 @@ public struct Bot: Codable, Sendable, Equatable {
     /// Folders it reads but changes nothing in, though they lie in a folder it writes in (full paths). Given only to
     /// the owner.
     public var lockedDirs: [String]?
+    /// Whether its agent stays in its folders in its owner's own chats too. Without it a bot with full access reaches
+    /// the whole computer there, as its owner's own tool; in other people's chats it always stays in its folders.
+    public var folderOnly: Bool?
     /// The voice its replies are read aloud in, as the reading device names it (macOS `say -v`); none, or one the
     /// device does not have, reads in the device's voice for the app's language.
     public var voice: String?
@@ -873,7 +876,7 @@ public struct Bot: Codable, Sendable, Equatable {
     /// Who else may use it, besides the owner.
     public var shares: [BotShare]?
 
-    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil) {
+    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil) {
         self.id = id
         self.name = name
         self.group = group
@@ -894,6 +897,7 @@ public struct Bot: Codable, Sendable, Equatable {
         self.computerImage = computerImage
         self.projectDir = projectDir
         self.lockedDirs = lockedDirs
+        self.folderOnly = folderOnly
         self.voice = voice
         self.instructionsDoc = instructionsDoc
         self.approval = approval
@@ -3279,6 +3283,8 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     public var projectDir: String?
     /// Folders it reads but changes nothing in, as full paths; the whole list, empty for none. The owner's alone.
     public var lockedDirs: [String]?
+    /// Whether its agent stays in its folders in its owner's own chats too. The owner's alone.
+    public var folderOnly: Bool?
     /// The voice its replies are read aloud in; empty for the device's own. Anyone who may edit the bot.
     public var voice: String?
     /// The address of a document its instructions come from (https); empty to write them on its page again. While
@@ -3302,7 +3308,7 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     /// alone.
     public var browserProfile: String?
 
-    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil) {
+    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil) {
         self.name = name
         self.group = group
         self.avatar = avatar
@@ -3322,6 +3328,7 @@ public struct UpdateBot: Codable, Sendable, Equatable {
         self.computerImage = computerImage
         self.projectDir = projectDir
         self.lockedDirs = lockedDirs
+        self.folderOnly = folderOnly
         self.voice = voice
         self.instructionsUrl = instructionsUrl
         self.approval = approval

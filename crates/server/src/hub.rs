@@ -158,9 +158,10 @@ const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b
     b.project_dir, b.voice,
     b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reports_to, b.reviewer,
     b.account, b.backup_accounts, b.browser_profile, b.locked_dirs,
-    (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position))";
+    (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position)),
+    b.folder_only";
 
-/// A bot from the thirty-four columns of [`BOT_COLUMNS`], starting at `at`.
+/// A bot from the thirty-five columns of [`BOT_COLUMNS`], starting at `at`.
 fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
@@ -199,6 +200,7 @@ fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> pro
         browser_profile: r.get::<Option<String>, _>(at + 31).filter(|p| !p.is_empty()),
         locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 32)).unwrap_or_default(),
         block_rules: serde_json::from_str(r.get::<&str, _>(at + 33)).unwrap_or_default(),
+        folder_only: r.get::<i64, _>(at + 34) != 0,
     }
 }
 
@@ -791,6 +793,9 @@ impl Hub {
         // own chats with the bot, which run in its project folder, start a new session and are told the chat again.
         if let Some(list) = &change.locked_dirs {
             sqlx::query("UPDATE bots SET locked_dirs = ? WHERE id = ?").bind(serde_json::to_string(list)?).bind(id).execute(&mut *tx).await?;
+        }
+        if let Some(folder_only) = change.folder_only {
+            sqlx::query("UPDATE bots SET folder_only = ? WHERE id = ?").bind(folder_only).bind(id).execute(&mut *tx).await?;
         }
         if let Some(dir) = clear(&change.project_dir) {
             let before: Option<String> = sqlx::query_scalar("SELECT project_dir FROM bots WHERE id = ?").bind(id).fetch_one(&mut *tx).await?;

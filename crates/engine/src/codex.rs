@@ -16,6 +16,8 @@
 //!
 //! **Tools without asking.** Threads run with the `workspace-write` sandbox on the bot's folder (network on) and
 //! approval policy `never`: what fits in the sandbox runs, what would need leaving it is refused by Codex itself.
+//! A chat that reaches the whole computer ([`crate::reach`]) runs with no sandbox, and its steps are asked about so
+//! the driver refuses those naming the server's own data and the commands never run.
 //! The server's MCP tools are approved in their server's configuration. Whatever still asks (a command that wants
 //! out of the sandbox, a patch outside the folder, a permission grant, a question) is answered with a refusal,
 //! since nobody is there to answer; the turn then goes on without it and never waits on a request.
@@ -372,6 +374,13 @@ impl Codex {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
+        // A chat that reaches the whole computer is still kept from the server's own data (`crate::reach`).
+        let step = matches!(method, "item/commandExecution/requestApproval" | "item/fileChange/requestApproval");
+        if step && crate::reach::ServerData::of(&self.setup).is_some_and(|data| data.closes_input(params) || data.closes_command(params["command"].as_str().unwrap_or_default())) {
+            tracing::info!(method, "codex asked to reach the server's own data; refused");
+            self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
+            return;
+        }
         if self.ask_gate(method, &id, params) {
             return;
         }
@@ -420,10 +429,11 @@ impl Codex {
 
     /// With a gate, the requests that ask whether a step may run are its to decide, whenever it decides; the rest
     /// are answered below as without one. Whether this was one of them.
-    /// Whether this bot's commands have nothing around them but the container and nobody to ask: full access, no
-    /// sandbox of Codex's own. Its commands are asked about so the ones never run can be refused (see the module).
+    /// Whether this bot's commands have nothing around them but the container or the whole computer and nobody to
+    /// ask: full access, no sandbox of Codex's own or one that reaches everywhere. Its commands are asked about so the
+    /// ones never run, and those naming the server's own data, can be refused (see the module).
     fn floor_only(&self) -> bool {
-        !self.config.own_sandbox && !self.setup.read_only && self.setup.permissions.is_none()
+        (!self.config.own_sandbox || self.setup.whole_computer) && !self.setup.read_only && self.setup.permissions.is_none()
     }
 
     fn ask_gate(&mut self, method: &str, id: &Value, params: &Value) -> bool {
@@ -851,7 +861,7 @@ impl Codex {
             // is, and what would need leaving the sandbox is refused.
             "approvalPolicy": if self.setup.permissions.is_some() { "untrusted" } else { "never" },
             // An agent that may only look cannot write even where the gate is not asked (a command Codex trusts).
-            "sandbox": if self.setup.read_only { "read-only" } else { "workspace-write" },
+            "sandbox": if self.setup.read_only { "read-only" } else if self.setup.whole_computer && self.config.own_sandbox { "danger-full-access" } else { "workspace-write" },
             // The folders beside the working one are written in like it.
             "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
         });
@@ -984,6 +994,12 @@ impl Codex {
         if !self.config.own_sandbox {
             put(&mut params, "sandboxPolicy", json!({ "type": "externalSandbox", "networkAccess": "enabled" }));
             if self.setup.read_only || self.floor_only() {
+                put(&mut params, "approvalPolicy", json!("untrusted"));
+            }
+        } else if self.setup.whole_computer {
+            // The whole computer: no sandbox, and each command not known to be harmless is asked about as above.
+            put(&mut params, "sandboxPolicy", json!({ "type": "dangerFullAccess" }));
+            if self.floor_only() {
                 put(&mut params, "approvalPolicy", json!("untrusted"));
             }
         }

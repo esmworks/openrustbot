@@ -164,3 +164,37 @@ async fn changes_to_who_may_do_what_are_kept_for_the_managers_without_their_valu
     assert_eq!(status, 403, "a member does not read it: {body}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_bot_reaches_the_whole_computer_only_in_the_own_chats_of_an_owner_who_runs_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    ada(&s, dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let whole = |row: &server::hub::ChatRow, held: bool| server::project_dir::whole_computer(&s.app, row, held);
+    assert!(whole(&row, false), "the owner's own chat with their bot");
+    assert!(!whole(&row, true), "a chat that may only look, or a run words from outside started");
+    let someone_elses = server::hub::ChatRow { owner: "p-ada".into(), ..row.clone() };
+    assert!(!whole(&someone_elses, false), "the bot in a chat of someone it is shared with");
+    let members = server::hub::ChatRow {
+        owner: "p-ada".into(),
+        bot: protocol::Bot { owner: Some("p-ada".into()), ..row.bot.clone() },
+        ..row.clone()
+    };
+    assert!(!whole(&members, false), "a member's own bot: the server's computer is not hers");
+
+    s.app.hub.set_shares(&bot, &[("p-ada".into(), protocol::ShareLevel::Edit)]).await.unwrap();
+    let (status, body) = patch(&s, &bot, json!({ "folderOnly": true }), Some(ADA)).await;
+    assert_eq!(status, 403, "only the owner changes its reach: {body}");
+    let (status, body) = patch(&s, &bot, json!({ "folderOnly": true }), None).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(serde_json::from_str::<protocol::Bot>(&body).unwrap().folder_only);
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    assert!(!whole(&row, false), "kept to its folders");
+    let (status, body) = patch(&s, &bot, json!({ "folderOnly": false }), None).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(whole(&s.app.hub.chat(&chat).await.unwrap().unwrap(), false));
+    s.shutdown().await;
+}

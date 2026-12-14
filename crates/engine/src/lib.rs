@@ -18,6 +18,7 @@ pub mod output;
 pub mod pictures;
 pub mod plan;
 pub mod platform;
+pub mod reach;
 pub mod safety;
 pub mod script;
 pub mod seatbelt;
@@ -191,6 +192,9 @@ pub struct ChatSetup {
     /// Folders the person keeps as they are: the agent reads them but changes nothing in them, though they lie in a
     /// folder it writes in.
     pub locked_dirs: Vec<PathBuf>,
+    /// The agent reaches the whole computer rather than only its folders, all but the server's own data (see
+    /// [`reach`]).
+    pub whole_computer: bool,
     /// The working folder is a project of the person's, not one the server made: its own agent settings (hooks,
     /// permission rules) are not the bot's.
     pub project: bool,

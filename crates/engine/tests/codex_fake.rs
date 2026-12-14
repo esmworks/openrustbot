@@ -70,7 +70,7 @@ while IFS= read -r line; do
           done ;;
         *approve*)
           cmd="rm -rf build"
-          case "$line" in *wipe*) cmd="rm -rf /" ;; esac
+          case "$line" in *wipe*) cmd="rm -rf /" ;; *secret*) cmd="cat /srv/orb-data/secret-key" ;; esac
           out '{"method":"item/started","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"commandExecution","id":"c1","command":"'"$cmd"'","status":"inProgress"}}}'
           out '{"id":900,"method":"item/commandExecution/requestApproval","params":{"threadId":"th-1","turnId":"'$t'","itemId":"c1","command":"'"$cmd"'"}}'
           IFS= read -r answer
@@ -440,4 +440,27 @@ async fn with_only_the_container_around_it_a_bots_commands_run_unasked_but_one_n
     let events = turn(&mut codex, "approve please, wipe it").await;
     assert_eq!(said(&events), "declined");
     codex.close().await;
+}
+
+#[tokio::test]
+async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_kept_from_the_server_s_data() {
+    let mut rig = rig();
+    (rig.setup.whole_computer, rig.setup.server_dir) = (true, "/srv/orb-data".into());
+    let mut codex = rig.driver();
+    let events = turn(&mut codex, "approve please").await;
+    assert_eq!(said(&events), "accepted");
+    let log = rig.log();
+    let started = log.lines().find(|l| l.contains(r#""method":"thread/start""#)).expect("thread started").to_owned();
+    assert!(started.contains(r#""sandbox":"danger-full-access""#), "{started}");
+    let line = log.lines().find(|l| l.contains(r#""method":"turn/start""#)).expect("turn started").to_owned();
+    assert!(line.contains(r#""sandboxPolicy":{"type":"dangerFullAccess"}"#) && line.contains(r#""approvalPolicy":"untrusted""#), "{line}");
+    codex.close().await;
+
+    for words in ["approve please, wipe it", "approve please, read the secret"] {
+        let _ = std::fs::remove_file(rig.setup.private_dir.join("codex-home/fake.log"));
+        let mut codex = rig.driver();
+        let events = turn(&mut codex, words).await;
+        assert_eq!(said(&events), "declined", "{words}");
+        codex.close().await;
+    }
 }
