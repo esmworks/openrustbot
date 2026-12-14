@@ -179,7 +179,11 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     if app.config.local {
         crate::browser_shell::prepare(app).await;
     }
-    let mut done = crate::browser_move::after_step(app, &caller.bot, name, run(app, caller, name, args).await).await;
+    let ran = {
+        let _doing = Doing::start(app, &caller.bot, name);
+        run(app, caller, name, args).await
+    };
+    let mut done = crate::browser_move::after_step(app, &caller.bot, name, ran).await;
     // Files the page gave to download in this step, or after the last, are put in the chat and told with the page.
     let kept = crate::browser_downloads::keep(app, caller).await;
     if !kept.is_empty() {
@@ -193,6 +197,25 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
         Ok(text) => Ok(mask(text, &hidden)),
         Err(e) if hidden.is_empty() => Err(e),
         Err(e) => Err(anyhow::anyhow!("{}", mask(format!("{e:#}"), &hidden))),
+    }
+}
+
+/// The bot's browser tool running, for its owner watching the browser; it ends with the step, however the step ends.
+struct Doing<'a> {
+    app: &'a App,
+    bot: &'a str,
+}
+
+impl<'a> Doing<'a> {
+    fn start(app: &'a App, bot: &'a str, tool: &str) -> Self {
+        app.browsers.doing(bot, Some(tool));
+        Doing { app, bot }
+    }
+}
+
+impl Drop for Doing<'_> {
+    fn drop(&mut self) {
+        self.app.browsers.doing(self.bot, None);
     }
 }
 

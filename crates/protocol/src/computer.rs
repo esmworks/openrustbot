@@ -69,6 +69,66 @@ pub fn browser_screen_path(bot: &str) -> String {
     format!("/api/bots/{bot}/browser/screen")
 }
 
+/// `?watch=1` on [`browser_screen_path`]: the owner watches the bot at work in its browser, and takes its mouse and
+/// keyboard only when they ask. JSON text frames go both ways beside RFB's binary ones: [`BrowserSays`] from the
+/// server, [`BrowserSays::Watching`] first of all, before RFB's handshake; [`BrowserAsk`] from the app. A server that
+/// sends no [`BrowserSays::Watching`] knows nothing of watching: the browser is the person's from the start.
+pub const BROWSER_WATCH_QUERY: &str = "watch=1";
+
+/// What the server tells the app watching the bot's browser.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BrowserSays {
+    /// The person watches; the bot goes on browsing.
+    Watching,
+    View(BrowserView),
+    /// What the person asked could not be done.
+    Failed { error: String },
+    /// The browser closed: the bot left it unused, or it stopped.
+    Closed,
+}
+
+/// The bot's browser as the watching app shows it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct BrowserView {
+    /// The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait.
+    pub held: bool,
+    /// The person asked for the browser, and the bot's step in it ends first.
+    pub waiting: bool,
+    /// The bot's browser tool running now, by its name.
+    pub doing: Option<String>,
+    pub tabs: Vec<BrowserTab>,
+    /// The id of the tab on the screen: the one the bot drives.
+    pub shown: String,
+    pub back: bool,
+    pub forward: bool,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct BrowserTab {
+    pub id: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] are done only while the person
+/// holds it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BrowserAsk {
+    Take,
+    Release,
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    /// An address, or words to search for.
+    Open { address: String },
+    NewTab,
+    Select { tab: String },
+    Close { tab: String },
+}
+
 /// A viewer's id as the server takes it.
 pub fn valid_viewer(viewer: &str) -> bool {
     (8..=64).contains(&viewer.len()) && viewer.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')

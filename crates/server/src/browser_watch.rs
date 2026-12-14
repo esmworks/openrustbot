@@ -1,0 +1,514 @@
+//! The bot's browser on the server as its owner watches it: the page live as the bot works in it, what the bot is
+//! doing, its tabs and its history, while the bot goes on. The pictures come over a connection of the watcher's own to
+//! the tab the bot drives, so watching never waits for the bot's step, nor makes the bot wait. The person takes the
+//! browser as the bot's steps take it (`browser::with_page`): the bot's step under way ends first, and its next ones
+//! wait until the person gives it back. Only while they hold it do their mouse, keys and buttons reach the page.
+
+use crate::App;
+use crate::browser::{Seen, Session, check_url, with_page};
+use crate::browser_screen::{HEIGHT, HELD_MAX, IDLE_MAX, Input, Picture, Said, Viewer, WIDTH, decode, send, server_hello, server_init, update};
+use anyhow::{Context, bail};
+use axum::extract::ws::{Message as WsMessage, WebSocket};
+use futures_util::{SinkExt, StreamExt};
+use protocol::computer::{BrowserAsk, BrowserSays, BrowserTab, BrowserView};
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::Message;
+
+/// How long one person watches at most.
+const WATCH_MAX: Duration = Duration::from_secs(2 * 60 * 60);
+/// How often the tabs and the page's history are looked at.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// How long the browser has to answer the watcher.
+const ANSWER_MAX: Duration = Duration::from_secs(10);
+/// The most events kept that came while the watcher waited for an answer.
+const EVENTS_KEPT: usize = 64;
+
+/// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
+pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
+    let mut seen = app.browsers.watch(&bot);
+    if seen.borrow().at.is_none() {
+        with_page(&app, &bot, async |_| Ok(())).await?;
+    }
+    tell(&mut socket, &BrowserSays::Watching).await?;
+    send(&mut socket, server_hello()).await?;
+    let mut watch = Watch::new(app, bot);
+    watch.run(&mut socket, &mut seen).await
+}
+
+async fn tell(socket: &mut WebSocket, says: &BrowserSays) -> anyhow::Result<()> {
+    socket.send(WsMessage::Text(serde_json::to_string(says)?.into())).await.context("the viewer went away")
+}
+
+/// Whether the person holds the browser.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    No,
+    /// Asked for: the bot's step under way ends first.
+    Asked,
+    Yes,
+}
+
+/// What the task that holds the browser for the person tells the watcher, with the take it belongs to.
+enum Told {
+    Held(u64),
+    Failed(String),
+    Ended(u64),
+}
+
+struct Watch {
+    app: Arc<App>,
+    bot: String,
+    peer: Option<Peer>,
+    viewer: Viewer,
+    input: Input,
+    shown: Option<Picture>,
+    fresh: Option<Picture>,
+    wanted: bool,
+    zlib: flate2::Compress,
+    hold: Hold,
+    /// Which take is the latest: one given back may still be ending while the next waits.
+    take: u64,
+    orders: Option<mpsc::UnboundedSender<BrowserAsk>>,
+    told: mpsc::UnboundedReceiver<Told>,
+    teller: mpsc::UnboundedSender<Told>,
+    held_since: Instant,
+    acted: Instant,
+    tab_order: Vec<String>,
+    view: BrowserView,
+    sent: Option<BrowserView>,
+}
+
+impl Watch {
+    fn new(app: Arc<App>, bot: String) -> Self {
+        let (teller, told) = mpsc::unbounded_channel();
+        Watch {
+            app,
+            bot,
+            peer: None,
+            viewer: Viewer::default(),
+            input: Input::default(),
+            shown: None,
+            fresh: None,
+            wanted: false,
+            zlib: flate2::Compress::new(flate2::Compression::fast(), true),
+            hold: Hold::No,
+            take: 0,
+            orders: None,
+            told,
+            teller,
+            held_since: Instant::now(),
+            acted: Instant::now(),
+            tab_order: vec![],
+            view: BrowserView::default(),
+            sent: None,
+        }
+    }
+
+    async fn run(&mut self, socket: &mut WebSocket, seen: &mut tokio::sync::watch::Receiver<Seen>) -> anyhow::Result<()> {
+        let started = Instant::now();
+        let mut look = tokio::time::interval(LOOK_EVERY);
+        let now = seen.borrow_and_update().clone();
+        self.view.doing = now.doing;
+        match now.at {
+            Some(at) => self.connect(at).await,
+            None => {
+                tell(socket, &BrowserSays::Closed).await?;
+                return Ok(());
+            }
+        }
+        loop {
+            if started.elapsed() > WATCH_MAX {
+                return Ok(());
+            }
+            if self.hold == Hold::Yes && (self.held_since.elapsed() > HELD_MAX || self.acted.elapsed() > IDLE_MAX) {
+                self.release();
+            }
+            tokio::select! {
+                msg = socket.recv() => match msg {
+                    Some(Ok(WsMessage::Binary(data))) => self.heard(socket, &data).await?,
+                    Some(Ok(WsMessage::Text(text))) => match serde_json::from_str::<BrowserAsk>(&text) {
+                        Ok(ask) => self.ask(ask),
+                        Err(e) => tracing::debug!(bot = self.bot, "the viewer asked for what is not known: {e}"),
+                    },
+                    Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return Ok(()),
+                    Some(Ok(_)) => {}
+                },
+                changed = seen.changed() => {
+                    if changed.is_err() {
+                        return Ok(());
+                    }
+                    let now = seen.borrow_and_update().clone();
+                    self.view.doing = now.doing;
+                    match now.at {
+                        None => {
+                            tell(socket, &BrowserSays::Closed).await?;
+                            return Ok(());
+                        }
+                        Some(at) if self.peer.as_ref().is_none_or(|p| p.at != at) => self.connect(at).await,
+                        Some(_) => {}
+                    }
+                }
+                event = next_event(&mut self.peer) => match event {
+                    Ok(e) => self.event(e).await,
+                    Err(e) => {
+                        tracing::debug!(bot = self.bot, "the watched tab's connection ended: {e:#}");
+                        self.peer = None;
+                    }
+                },
+                told = self.told.recv() => match told {
+                    Some(Told::Held(take)) if take == self.take => {
+                        self.hold = Hold::Yes;
+                        self.held_since = Instant::now();
+                        self.acted = Instant::now();
+                    }
+                    Some(Told::Ended(take)) if take == self.take => {
+                        self.hold = Hold::No;
+                        self.orders = None;
+                    }
+                    Some(Told::Failed(error)) => tell(socket, &BrowserSays::Failed { error }).await?,
+                    Some(_) | None => {}
+                },
+                _ = look.tick() => {
+                    let at = seen.borrow().at.clone();
+                    if self.peer.is_none() && let Some(at) = at {
+                        self.connect(at).await;
+                    }
+                    self.look().await;
+                }
+            }
+            self.flush(socket).await?;
+        }
+    }
+
+    /// Watches tab `at` from now on, its whole picture sent anew.
+    async fn connect(&mut self, at: (u16, String)) {
+        self.peer = None;
+        match Peer::open(&at).await {
+            Ok(peer) => {
+                self.view.shown = at.1;
+                self.peer = Some(peer);
+                if let Some(all) = self.shown.take() {
+                    self.fresh.get_or_insert(all);
+                }
+            }
+            Err(e) => tracing::debug!(bot = self.bot, "the bot's tab could not be watched: {e:#}"),
+        }
+    }
+
+    async fn heard(&mut self, socket: &mut WebSocket, data: &[u8]) -> anyhow::Result<()> {
+        let said = self.viewer.push(data).map_err(|e| anyhow::anyhow!("the viewer's stream: {e}"))?;
+        for m in said {
+            match m {
+                Said::Chosen => send(socket, vec![0, 0, 0, 0]).await?,
+                Said::Hello => send(socket, server_init()).await?,
+                Said::Update { incremental } => {
+                    self.wanted = true;
+                    if !incremental && let Some(all) = self.shown.take() {
+                        self.fresh.get_or_insert(all);
+                    }
+                }
+                // Only the person who holds the browser uses its mouse and keys; a watcher's are dropped.
+                Said::Input(m) if self.hold == Hold::Yes => {
+                    self.acted = Instant::now();
+                    let Some(peer) = self.peer.as_mut() else { continue };
+                    for (method, params) in self.input.events(m) {
+                        if let Err(e) = peer.call(method, params).await {
+                            tracing::debug!(bot = self.bot, "the person's input did not reach the page: {e:#}");
+                            self.peer = None;
+                            break;
+                        }
+                    }
+                }
+                Said::Input(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn ask(&mut self, ask: BrowserAsk) {
+        match ask {
+            BrowserAsk::Take => self.start_hold(),
+            BrowserAsk::Release => self.release(),
+            other if self.hold == Hold::Yes => {
+                self.acted = Instant::now();
+                if let Some(orders) = &self.orders {
+                    let _ = orders.send(other);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes the browser for the person, as a step of the bot's takes it, in a task of its own so the pictures go on
+    /// meanwhile.
+    fn start_hold(&mut self) {
+        if self.hold != Hold::No {
+            return;
+        }
+        self.take += 1;
+        let take = self.take;
+        let (orders, mut asked) = mpsc::unbounded_channel();
+        self.orders = Some(orders);
+        self.hold = Hold::Asked;
+        let (app, bot, teller) = (self.app.clone(), self.bot.clone(), self.teller.clone());
+        tokio::spawn(async move {
+            let held = with_page(&app, &bot, async |s| {
+                let _ = teller.send(Told::Held(take));
+                hold(&app, &bot, s, &mut asked, &teller).await
+            })
+            .await;
+            if let Err(e) = held {
+                let _ = teller.send(Told::Failed(format!("{e:#}")));
+            }
+            let _ = teller.send(Told::Ended(take));
+        });
+    }
+
+    /// Gives the browser back to the bot: the task that holds it ends once it sees no one can ask it for more.
+    fn release(&mut self) {
+        self.orders = None;
+        self.hold = Hold::No;
+        self.input = Input::default();
+    }
+
+    async fn event(&mut self, e: Value) {
+        if e.get("method").and_then(Value::as_str) != Some("Page.screencastFrame") {
+            return;
+        }
+        let Some(peer) = self.peer.as_mut() else { return };
+        let id = e.pointer("/params/sessionId").cloned().unwrap_or(Value::Null);
+        if let Err(e) = peer.call("Page.screencastFrameAck", json!({ "sessionId": id })).await {
+            tracing::debug!(bot = self.bot, "the watched tab stopped answering: {e:#}");
+            self.peer = None;
+        }
+        let png = e.pointer("/params/data").and_then(Value::as_str).unwrap_or_default();
+        if let Some(p) = decode(png) {
+            self.fresh = Some(p);
+        }
+    }
+
+    /// Looks at the browser's tabs and at how far back and forward the page can go.
+    async fn look(&mut self) {
+        let Some(peer) = self.peer.as_mut() else { return };
+        let looked = async {
+            let r = peer.call("Target.getTargets", json!({})).await?;
+            let found = crate::browser_tabs::pages(r.get("targetInfos").unwrap_or(&Value::Null));
+            let tabs = crate::browser_tabs::ordered(&mut self.tab_order, found);
+            let history = peer.call("Page.getNavigationHistory", json!({})).await?;
+            anyhow::Ok((tabs, history))
+        };
+        match looked.await {
+            Ok((tabs, history)) => {
+                self.view.tabs = tabs.into_iter().map(|t| BrowserTab { id: t.id, title: t.title, url: t.url }).collect();
+                let (back, forward) = moves(&history);
+                self.view.back = back;
+                self.view.forward = forward;
+            }
+            Err(e) => {
+                tracing::debug!(bot = self.bot, "the watched tab could not be looked at: {e:#}");
+                self.peer = None;
+            }
+        }
+    }
+
+    async fn flush(&mut self, socket: &mut WebSocket) -> anyhow::Result<()> {
+        if self.wanted
+            && self.viewer.ready()
+            && let Some(now) = self.fresh.take()
+        {
+            if let Some(update) = update(self.shown.as_ref(), &now, &mut self.zlib) {
+                send(socket, update).await?;
+                self.wanted = false;
+            }
+            self.shown = Some(now);
+        }
+        self.view.held = self.hold == Hold::Yes;
+        self.view.waiting = self.hold == Hold::Asked;
+        if self.sent.as_ref() != Some(&self.view) {
+            tell(socket, &BrowserSays::View(self.view.clone())).await?;
+            self.sent = Some(self.view.clone());
+        }
+        Ok(())
+    }
+}
+
+/// Holds the browser for the person, doing what they ask of it, until they give it back.
+async fn hold(
+    app: &App,
+    bot: &str,
+    s: &mut Session,
+    asked: &mut mpsc::UnboundedReceiver<BrowserAsk>,
+    teller: &mpsc::UnboundedSender<Told>,
+) -> anyhow::Result<()> {
+    loop {
+        match asked.try_recv() {
+            Ok(ask) => {
+                if let Err(e) = act(app, bot, s, ask).await {
+                    let _ = teller.send(Told::Failed(format!("{e:#}")));
+                }
+            }
+            // The page's events are read meanwhile, so the browser never waits on this connection.
+            Err(mpsc::error::TryRecvError::Empty) => s.pump(Duration::from_millis(100)).await?,
+            Err(mpsc::error::TryRecvError::Disconnected) => return Ok(()),
+        }
+    }
+}
+
+/// Does what the person asked of the browser they hold.
+async fn act(app: &App, bot: &str, s: &mut Session, ask: BrowserAsk) -> anyhow::Result<()> {
+    match ask {
+        BrowserAsk::Back | BrowserAsk::Forward => {
+            let history = s.call("Page.getNavigationHistory", json!({})).await?;
+            let step = if ask == BrowserAsk::Back { -1 } else { 1 };
+            if let Some(entry) = entry_at(&history, step) {
+                s.call("Page.navigateToHistoryEntry", json!({ "entryId": entry })).await?;
+            }
+        }
+        BrowserAsk::Reload => {
+            s.call("Page.reload", json!({})).await?;
+        }
+        BrowserAsk::Stop => {
+            s.call("Page.stopLoading", json!({})).await?;
+        }
+        BrowserAsk::Open { address } => {
+            let url = check_url(&address_url(&address))?;
+            let r = s.call("Page.navigate", json!({ "url": url })).await?;
+            if let Some(e) = r.get("errorText").and_then(Value::as_str) {
+                bail!("The page could not be opened: {e}");
+            }
+        }
+        BrowserAsk::NewTab => {
+            crate::browser_tabs::create(s, app, bot).await?;
+        }
+        BrowserAsk::Select { tab } => crate::browser_tabs::select(s, app, bot, &tab).await?,
+        BrowserAsk::Close { tab } => crate::browser_tabs::close(s, app, bot, &tab).await?,
+        BrowserAsk::Take | BrowserAsk::Release => {}
+    }
+    Ok(())
+}
+
+/// Whether the page can go back, and forward, in its history.
+fn moves(history: &Value) -> (bool, bool) {
+    (entry_at(history, -1).is_some(), entry_at(history, 1).is_some())
+}
+
+/// The id of the history entry `step` from the current one.
+fn entry_at(history: &Value, step: i64) -> Option<i64> {
+    let at = history.get("currentIndex")?.as_i64()?.checked_add(step)?;
+    history.get("entries")?.as_array()?.get(usize::try_from(at).ok()?)?.get("id")?.as_i64()
+}
+
+/// What the person typed in the address field as an address: one as given, a bare host with https, and other words
+/// as a search.
+fn address_url(typed: &str) -> String {
+    let typed = typed.trim();
+    if typed.contains("://") || typed == "about:blank" {
+        return typed.to_owned();
+    }
+    if !typed.contains(char::is_whitespace) {
+        let host = typed.split(['/', ':']).next().unwrap_or_default();
+        if host == "localhost" {
+            return format!("http://{typed}");
+        }
+        if host.contains('.') && !host.starts_with('.') && !host.ends_with('.') {
+            return format!("https://{typed}");
+        }
+    }
+    let words: String = url::form_urlencoded::byte_serialize(typed.as_bytes()).collect();
+    format!("https://www.google.com/search?q={words}")
+}
+
+/// The next event of the watched tab; none ever while no tab is watched.
+async fn next_event(peer: &mut Option<Peer>) -> anyhow::Result<Value> {
+    match peer {
+        Some(peer) => peer.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The watcher's own DevTools connection to the tab the bot drives.
+struct Peer {
+    ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    next_id: u64,
+    /// Events that came while an answer was awaited.
+    events: VecDeque<Value>,
+    at: (u16, String),
+}
+
+impl Peer {
+    async fn open(at: &(u16, String)) -> anyhow::Result<Peer> {
+        let tcp = tokio::time::timeout(ANSWER_MAX, tokio::net::TcpStream::connect(("127.0.0.1", at.0))).await.context("The browser did not answer")??;
+        let url = format!("ws://127.0.0.1:{}/devtools/page/{}", at.0, at.1);
+        let (ws, _) = tokio::time::timeout(ANSWER_MAX, tokio_tungstenite::client_async(url.as_str(), tcp)).await.context("The tab did not answer")??;
+        let mut peer = Peer { ws, next_id: 0, events: VecDeque::new(), at: at.clone() };
+        peer.call("Page.startScreencast", json!({ "format": "png", "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
+        Ok(peer)
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.ws.send(Message::Text(json!({ "id": id, "method": method, "params": params }).to_string().into())).await?;
+        let end = tokio::time::Instant::now() + ANSWER_MAX;
+        loop {
+            let msg = tokio::time::timeout_at(end, self.ws.next()).await.context("The browser did not answer")?.context("The tab closed")??;
+            let Message::Text(text) = msg else { continue };
+            let v: Value = serde_json::from_str(&text)?;
+            if v.get("id").and_then(Value::as_u64) == Some(id) {
+                if let Some(e) = v.get("error") {
+                    bail!("{method}: {e}");
+                }
+                return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+            }
+            if v.get("method").is_some() {
+                if self.events.len() >= EVENTS_KEPT {
+                    self.events.pop_front();
+                }
+                self.events.push_back(v);
+            }
+        }
+    }
+
+    async fn next(&mut self) -> anyhow::Result<Value> {
+        if let Some(e) = self.events.pop_front() {
+            return Ok(e);
+        }
+        loop {
+            let msg = self.ws.next().await.context("The tab closed")??;
+            let Message::Text(text) = msg else { continue };
+            let v: Value = serde_json::from_str(&text)?;
+            if v.get("method").is_some() {
+                return Ok(v);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_typed_in_the_address_field_becomes_an_address_or_a_search() {
+        assert_eq!(address_url("https://example.com/a"), "https://example.com/a");
+        assert_eq!(address_url(" example.com/path "), "https://example.com/path");
+        assert_eq!(address_url("localhost:3000"), "http://localhost:3000");
+        assert_eq!(address_url("hava durumu"), "https://www.google.com/search?q=hava+durumu");
+        assert_eq!(address_url("rust"), "https://www.google.com/search?q=rust");
+        assert_eq!(address_url("file:///etc/passwd"), "file:///etc/passwd");
+        assert!(check_url(&address_url("file:///etc/passwd")).is_err());
+    }
+
+    #[test]
+    fn the_history_says_how_far_the_page_can_go() {
+        let history = json!({ "currentIndex": 1, "entries": [{ "id": 4 }, { "id": 7 }, { "id": 9 }] });
+        assert_eq!(entry_at(&history, -1), Some(4));
+        assert_eq!(entry_at(&history, 1), Some(9));
+        assert_eq!(moves(&history), (true, true));
+        assert_eq!(moves(&json!({ "currentIndex": 0, "entries": [{ "id": 1 }] })), (false, false));
+    }
+}

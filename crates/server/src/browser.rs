@@ -353,6 +353,7 @@ impl Session {
         if let Some(strays) = self.strays.as_mut() {
             strays.drive(target);
         }
+        app.browsers.show(bot, self.shown());
         self.prepare().await
     }
 
@@ -656,6 +657,11 @@ impl Session {
         self.broken
     }
 
+    /// The port of the browser the server started and the tab the bot drives in it; none on the computer's Chrome.
+    pub(crate) fn shown(&self) -> Option<(u16, String)> {
+        self.port.map(|port| (port, self.target.clone()))
+    }
+
     pub(crate) fn desktop(&self) -> bool {
         self.local.is_none()
     }
@@ -868,6 +874,18 @@ pub struct Browsers {
     slots: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
     pub(crate) shell: Arc<crate::browser_shell::Shell>,
     pub(crate) moved: crate::browser_move::Moved,
+    /// Where each bot's browser shows its page and what the bot does in it, for the owner watching it
+    /// (`browser_watch`), who must not wait for the bot's step to see it.
+    seen: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<Seen>>>,
+}
+
+/// A bot's browser as its watcher follows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Seen {
+    /// The port of the browser the server started and the tab the bot drives; none while no such browser runs.
+    pub at: Option<(u16, String)>,
+    /// The bot's browser tool running now.
+    pub doing: Option<String>,
 }
 
 impl Browsers {
@@ -880,6 +898,39 @@ impl Browsers {
 
     async fn slot(&self, bot: &str) -> Arc<Mutex<Slot>> {
         self.slots.lock().await.entry(bot.to_owned()).or_default().clone()
+    }
+
+    fn seen_of(&self, bot: &str) -> tokio::sync::watch::Sender<Seen> {
+        let mut all = self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        all.entry(bot.to_owned()).or_insert_with(|| tokio::sync::watch::channel(Seen::default()).0).clone()
+    }
+
+    /// Follows the bot's browser: where its page is, and what the bot does in it.
+    pub(crate) fn watch(&self, bot: &str) -> tokio::sync::watch::Receiver<Seen> {
+        self.seen_of(bot).subscribe()
+    }
+
+    /// Someone watches the bot's browser now.
+    fn watched(&self, bot: &str) -> bool {
+        self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).is_some_and(|s| s.receiver_count() > 0)
+    }
+
+    /// The bot's browser shows its page at `at` now, or runs no more.
+    pub(crate) fn show(&self, bot: &str, at: Option<(u16, String)>) {
+        self.seen_of(bot).send_if_modified(|s| {
+            let changed = s.at != at;
+            s.at = at;
+            changed
+        });
+    }
+
+    /// The bot's browser tool running now, or none.
+    pub(crate) fn doing(&self, bot: &str, tool: Option<&str>) {
+        self.seen_of(bot).send_if_modified(|s| {
+            let changed = s.doing.as_deref() != tool;
+            s.doing = tool.map(str::to_owned);
+            changed
+        });
     }
 
     /// The files the bot's browser downloaded since last asked, and what is told of downloads that ended in none.
@@ -911,29 +962,35 @@ impl Browsers {
         {
             session.kill().await;
         }
+        self.show(bot, None);
     }
 
     /// Closes the browsers nobody has used for `idle`.
     pub async fn close_idle(&self, idle: Duration) {
-        let slots: Vec<_> = self.slots.lock().await.values().cloned().collect();
-        for slot in slots {
-            // One in use now is not idle.
+        let slots: Vec<_> = self.slots.lock().await.iter().map(|(bot, slot)| (bot.clone(), slot.clone())).collect();
+        for (bot, slot) in slots {
+            // One in use now is not idle, nor one its owner watches.
+            if self.watched(&bot) {
+                continue;
+            }
             let Ok(mut slot) = slot.try_lock() else { continue };
             if slot.session.as_ref().is_some_and(|s| s.last_used.elapsed() >= idle)
                 && let Some(session) = slot.session.take()
             {
                 session.kill().await;
+                self.show(&bot, None);
             }
         }
     }
 
     /// Closes every browser.
     pub async fn close_all(&self) {
-        let slots: Vec<_> = self.slots.lock().await.drain().map(|(_, s)| s).collect();
-        for slot in slots {
+        let slots: Vec<_> = self.slots.lock().await.drain().collect();
+        for (bot, slot) in slots {
             if let Some(session) = slot.lock().await.session.take() {
                 session.kill().await;
             }
+            self.show(&bot, None);
         }
     }
 
@@ -995,6 +1052,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         slot.session = Some(if desktop { launch_desktop(app, bot).await? } else { launch(app, bot).await? });
     }
     let Some(session) = slot.session.as_mut() else { bail!("The browser did not start.") };
+    app.browsers.show(bot, session.shown());
     session.last_used = Instant::now();
     // A handle lasts the step it was taken in.
     session.objects.clear();
@@ -1024,8 +1082,10 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         && let Some(dead) = slot.session.take()
     {
         dead.kill().await;
+        app.browsers.show(bot, None);
         return done.map_err(|e| e.context("The browser stopped working and was closed; the next browser call starts a new one"));
     }
+    app.browsers.show(bot, slot.session.as_ref().and_then(Session::shown));
     done
 }
 

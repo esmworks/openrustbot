@@ -14,7 +14,7 @@ use crate::api::{Failure, bad, own_bot};
 use crate::browser::{Session, with_page};
 use crate::computer::rfb_filter::{Refused, length};
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use anyhow::Context;
 use i18n::Key;
@@ -23,11 +23,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// How long the person holds the browser at most, and with nothing done in it.
-const HELD_MAX: Duration = Duration::from_secs(30 * 60);
-const IDLE_MAX: Duration = Duration::from_secs(10 * 60);
+pub(crate) const HELD_MAX: Duration = Duration::from_secs(30 * 60);
+pub(crate) const IDLE_MAX: Duration = Duration::from_secs(10 * 60);
 /// The size of the browser's window (`browser::Session::prepare`), and so of the screen.
-const WIDTH: u32 = 1280;
-const HEIGHT: u32 = 800;
+pub(crate) const WIDTH: u32 = 1280;
+pub(crate) const HEIGHT: u32 = 800;
 /// RFB's encodings this side sends.
 const ZRLE: i32 = 16;
 const DESKTOP_SIZE: i32 = -223;
@@ -38,6 +38,7 @@ pub async fn screen(
     State(app): State<Arc<App>>,
     axum::Extension(caller): axum::Extension<Caller>,
     Path(bot): Path<String>,
+    Query(opened): Query<Opened>,
     upgrade: WebSocketUpgrade,
 ) -> Result<Response, Failure> {
     own_bot(&app, &caller.person, &bot).await?;
@@ -47,11 +48,22 @@ pub async fn screen(
     }
     Ok(upgrade
         .on_upgrade(move |socket| async move {
-            if let Err(e) = with_page(&app, &bot, async |s| serve(s, socket).await).await {
+            let done = if opened.watch == Some(1) {
+                crate::browser_watch::serve(app, bot.clone(), socket).await
+            } else {
+                with_page(&app, &bot, async |s| serve(s, socket).await).await
+            };
+            if let Err(e) = done {
                 tracing::debug!(bot, "the browser's screen closed: {e:#}");
             }
         })
         .into_response())
+}
+
+/// How the app opened the screen: with `watch=1` ([`protocol::computer::BROWSER_WATCH_QUERY`]) it watches first.
+#[derive(serde::Deserialize, Default)]
+pub struct Opened {
+    watch: Option<u8>,
 }
 
 /// Shows the browser to the viewer on `socket` and takes its input, until either side closes or a limit is reached.
@@ -130,19 +142,19 @@ async fn serve(s: &mut Session, mut socket: WebSocket) -> anyhow::Result<()> {
     ended
 }
 
-async fn send(socket: &mut WebSocket, bytes: Vec<u8>) -> anyhow::Result<()> {
+pub(crate) async fn send(socket: &mut WebSocket, bytes: Vec<u8>) -> anyhow::Result<()> {
     socket.send(WsMessage::Binary(bytes.into())).await.context("the viewer went away")
 }
 
 /// The version this side speaks, then security type None as the only one.
-fn server_hello() -> Vec<u8> {
+pub(crate) fn server_hello() -> Vec<u8> {
     let mut out = b"RFB 003.008\n".to_vec();
     out.extend_from_slice(&[1, 1]);
     out
 }
 
 /// The screen's size, its pixel format (32 bits, 24 deep, little end first, red at bit 16) and its name.
-fn server_init() -> Vec<u8> {
+pub(crate) fn server_init() -> Vec<u8> {
     let mut out = vec![];
     out.extend_from_slice(&(WIDTH as u16).to_be_bytes());
     out.extend_from_slice(&(HEIGHT as u16).to_be_bytes());
@@ -155,7 +167,7 @@ fn server_init() -> Vec<u8> {
 
 /// What the viewer said that this side acts on.
 #[derive(Debug, PartialEq)]
-enum Said {
+pub(crate) enum Said {
     /// The viewer took security None: it is told that passed.
     Chosen,
     /// The handshake is done: the screen is described to it.
@@ -165,7 +177,7 @@ enum Said {
 }
 
 #[derive(Debug, PartialEq, Clone)]
-enum Message {
+pub(crate) enum Message {
     Key { down: bool, sym: u32 },
     Pointer { buttons: u8, x: u16, y: u16 },
     Paste(String),
@@ -173,7 +185,7 @@ enum Message {
 
 /// The viewer's stream as it comes: its handshake (version, security type, shared flag), then its messages.
 #[derive(Default)]
-struct Viewer {
+pub(crate) struct Viewer {
     buf: Vec<u8>,
     /// Bytes of the handshake read: its version (12), its security type (1) and whether it shares (1).
     shook: usize,
@@ -182,11 +194,11 @@ struct Viewer {
 const HANDSHAKE: &[u8; 13] = b"RFB 003.008\n\x01";
 
 impl Viewer {
-    fn ready(&self) -> bool {
+    pub(crate) fn ready(&self) -> bool {
         self.shook == 14
     }
 
-    fn push(&mut self, data: &[u8]) -> Result<Vec<Said>, Refused> {
+    pub(crate) fn push(&mut self, data: &[u8]) -> Result<Vec<Said>, Refused> {
         self.buf.extend_from_slice(data);
         let mut out = vec![];
         // The viewer waits for the security result before it says whether it shares, so each is answered in turn.
@@ -232,7 +244,7 @@ impl Viewer {
 
 /// A picture of the page: RGBA rows.
 #[derive(Debug, Clone, PartialEq)]
-struct Picture {
+pub(crate) struct Picture {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
@@ -246,7 +258,7 @@ impl Picture {
 }
 
 /// A picture the browser sent, base64 PNG.
-fn decode(data: &str) -> Option<Picture> {
+pub(crate) fn decode(data: &str) -> Option<Picture> {
     use base64::Engine;
     let png = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
     let mut decoder = ::png::Decoder::new(std::io::Cursor::new(png));
@@ -272,7 +284,7 @@ fn decode(data: &str) -> Option<Picture> {
 
 /// The update that turns `shown` into `now` on the viewer: the rectangle around what changed, or the whole picture,
 /// after its new size, when the size changed or nothing was shown. None when nothing changed.
-fn update(shown: Option<&Picture>, now: &Picture, zlib: &mut flate2::Compress) -> Option<Vec<u8>> {
+pub(crate) fn update(shown: Option<&Picture>, now: &Picture, zlib: &mut flate2::Compress) -> Option<Vec<u8>> {
     let resized = shown.is_none_or(|s| s.width != now.width || s.height != now.height);
     let (x0, y0, x1, y1) = if resized {
         (0, 0, now.width, now.height)
@@ -351,7 +363,7 @@ fn changed(a: &Picture, b: &Picture) -> Option<(u32, u32, u32, u32)> {
 /// The viewer's mouse and keys as the browser's input: buttons pressed and let go, the wheel, keys with the
 /// modifiers held, and pasted text typed in.
 #[derive(Default)]
-struct Input {
+pub(crate) struct Input {
     buttons: u8,
     at: (u16, u16),
     /// The modifiers held, as the browser counts them: Alt 1, Ctrl 2, Meta 4, Shift 8.
@@ -359,7 +371,7 @@ struct Input {
 }
 
 impl Input {
-    fn events(&mut self, m: Message) -> Vec<(&'static str, Value)> {
+    pub(crate) fn events(&mut self, m: Message) -> Vec<(&'static str, Value)> {
         match m {
             Message::Pointer { buttons, x, y } => self.pointer(buttons, x, y),
             Message::Key { down, sym } => self.key(down, sym),

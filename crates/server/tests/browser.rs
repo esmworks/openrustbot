@@ -689,6 +689,157 @@ async fn the_owner_takes_over_the_headless_browser_and_the_bot_waits_for_them() 
     s.shutdown().await;
 }
 
+/// The owner watches the bot's headless browser: the bot goes on browsing meanwhile, the watcher sees its page and
+/// tabs, and the watcher's mouse does nothing to the page. Once they take it, the bot's next step waits until they
+/// give it back, and finds what they did.
+#[tokio::test]
+async fn the_owner_watches_the_bot_browse_and_takes_the_browser_only_when_they_ask() {
+    use futures_util::{SinkExt, StreamExt};
+    use protocol::computer::{BrowserAsk, BrowserSays};
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/by-hand") })).await;
+    assert!(!failed && page.contains("Not yet"), "{page}");
+
+    let path = protocol::computer::browser_screen_path(&bot);
+    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+    let (ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let (mut tx, mut rx) = ws.split();
+    let mut viewer = client::rfb::Viewer::default();
+    let mut said = vec![];
+    // The server says first that the person watches, then the page comes, with its tab.
+    let mut pictured = false;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !(pictured && said.iter().any(|m| matches!(m, BrowserSays::View(v) if v.tabs.iter().any(|t| t.url.contains("/by-hand") && t.id == v.shown)))) {
+        assert!(std::time::Instant::now() < until, "the page and its tab are shown: {said:?}");
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(20), rx.next()).await.expect("the screen speaks").unwrap().unwrap();
+        match msg {
+            tungstenite::Message::Text(text) => said.push(serde_json::from_str::<BrowserSays>(&text).unwrap()),
+            tungstenite::Message::Binary(data) => {
+                let (events, out) = viewer.push(&data).unwrap();
+                if !out.is_empty() {
+                    tx.send(tungstenite::Message::Binary(out.into())).await.unwrap();
+                }
+                pictured |= events.iter().any(|e| matches!(e, client::rfb::Event::Drawn)) && viewer.frame.rgba.chunks_exact(4).any(|p| p[0] < 200);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(said.first(), Some(&BrowserSays::Watching));
+
+    // A watcher's press reaches nothing, and the bot browses meanwhile without waiting.
+    for bytes in [client::rfb::pointer(0, 200, 130), client::rfb::pointer(1, 200, 130), client::rfb::pointer(0, 200, 130)] {
+        tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
+    }
+    let asked = std::time::Instant::now();
+    let (failed, page) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(!failed && !page.contains("Pressed by hand"), "{page}");
+    assert!(asked.elapsed() < std::time::Duration::from_secs(10), "the bot's step did not wait for the watcher");
+
+    let ask = |a: BrowserAsk| tungstenite::Message::Text(serde_json::to_string(&a).unwrap().into());
+    tx.send(ask(BrowserAsk::Take)).await.unwrap();
+    let held = async {
+        loop {
+            let msg = rx.next().await.unwrap().unwrap();
+            if let tungstenite::Message::Text(text) = msg
+                && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
+                && v.held
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), held).await.expect("the person holds the browser");
+    let (holding, held) = tokio::sync::oneshot::channel::<()>();
+    let hand = async {
+        for bytes in [client::rfb::pointer(0, 200, 130), client::rfb::pointer(1, 200, 130), client::rfb::pointer(0, 200, 130)] {
+            tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
+        }
+        holding.send(()).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let given = std::time::Instant::now();
+        tx.send(ask(BrowserAsk::Release)).await.unwrap();
+        (given, tx, rx)
+    };
+    let step = async {
+        held.await.unwrap();
+        let read = call(&s, &key, "browser_read", json!({})).await;
+        (std::time::Instant::now(), read)
+    };
+    let ((given, _tx, _rx), (read_at, (failed, page))) = tokio::join!(hand, step);
+    assert!(read_at >= given, "the bot's step came only once the person gave the browser back");
+    assert!(!failed && page.contains("Pressed by hand"), "{page}");
+    s.shutdown().await;
+}
+
+/// The person who holds the bot's browser goes to an address, back again, opens a tab and closes it; the bot goes on
+/// from where they left it.
+#[tokio::test]
+async fn the_person_who_holds_the_browser_goes_to_an_address_back_and_through_tabs() {
+    use futures_util::{SinkExt, StreamExt};
+    use protocol::computer::{BrowserAsk, BrowserSays, BrowserView};
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/by-hand") })).await;
+    assert!(!failed, "{page}");
+
+    let path = protocol::computer::browser_screen_path(&bot);
+    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    async fn until(ws: &mut (impl StreamExt<Item = Result<tungstenite::Message, tungstenite::Error>> + Unpin), what: &str, ok: impl Fn(&BrowserView) -> bool) -> BrowserView {
+        let wait = async {
+            loop {
+                if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap() {
+                    match serde_json::from_str::<BrowserSays>(&text).unwrap() {
+                        BrowserSays::View(v) if ok(&v) => return v,
+                        BrowserSays::Failed { error } => panic!("{what}: {error}"),
+                        _ => {}
+                    }
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"))
+    }
+    let ask = |a: BrowserAsk| tungstenite::Message::Text(serde_json::to_string(&a).unwrap().into());
+    ws.send(ask(BrowserAsk::Take)).await.unwrap();
+    until(&mut ws, "the person holds the browser", |v| v.held).await;
+
+    ws.send(ask(BrowserAsk::Open { address: format!("{base}/opener") })).await.unwrap();
+    until(&mut ws, "the address is opened", |v| v.back && v.tabs.iter().any(|t| t.id == v.shown && t.url.ends_with("/opener"))).await;
+    ws.send(ask(BrowserAsk::Back)).await.unwrap();
+    let first = until(&mut ws, "the page goes back", |v| v.forward && v.tabs.iter().any(|t| t.id == v.shown && t.url.ends_with("/by-hand"))).await;
+
+    ws.send(ask(BrowserAsk::NewTab)).await.unwrap();
+    let two = until(&mut ws, "a new tab is opened and shown", |v| v.tabs.len() == 2 && v.shown != first.shown).await;
+    ws.send(ask(BrowserAsk::Close { tab: two.shown.clone() })).await.unwrap();
+    until(&mut ws, "the new tab is closed and the first shown again", |v| v.tabs.len() == 1 && v.shown == first.shown).await;
+
+    ws.send(ask(BrowserAsk::Release)).await.unwrap();
+    until(&mut ws, "the browser is given back", |v| !v.held).await;
+    let (failed, page) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(!failed && page.contains("Title: By hand"), "the bot goes on where the person left it: {page}");
+    drop(ws);
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn on_the_desktop_apps_server_a_window_the_site_opened_is_closed_within_two_steps() {
     if let Err(why) = server::browser::find_binary() {

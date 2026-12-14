@@ -69,38 +69,14 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
         }
         "select" => {
             let all = tabs(s).await?;
-            let tab = pick(&all, index)?;
-            if tab.id != s.target {
-                let _ = s.call("Target.activateTarget", json!({ "targetId": tab.id })).await;
-                s.drive(app, bot, &tab.id).await?;
-            }
+            let tab = pick(&all, index)?.id.clone();
+            select(s, app, bot, &tab).await?;
             Ok(format!("You are on tab {} now.\n\n{}", index.unwrap_or(1), page(s, true).await?))
         }
         "close" => {
             let all = tabs(s).await?;
-            let tab = pick(&all, index)?.clone();
-            if tab.id == s.target {
-                // Over the connection to another tab: the one closed takes its own connection with it.
-                match all.iter().rev().find(|t| t.id != tab.id) {
-                    Some(other) => {
-                        let _ = s.call("Target.activateTarget", json!({ "targetId": other.id })).await;
-                        s.drive(app, bot, &other.id).await?;
-                    }
-                    None => {
-                        create(s, app, bot).await?;
-                    }
-                }
-            }
-            s.call("Target.closeTarget", json!({ "targetId": tab.id })).await?;
-            s.keep_tab(&tab.id, false);
-            s.tabs.retain(|id| *id != tab.id);
-            // The browser takes a moment to let the tab go.
-            for _ in 0..10 {
-                if !tabs(s).await?.iter().any(|t| t.id == tab.id) {
-                    break;
-                }
-                s.pump(Duration::from_millis(100)).await?;
-            }
+            let tab = pick(&all, index)?.id.clone();
+            close(s, app, bot, &tab).await?;
             Ok(format!("Tab {} was closed.\n\n{}", index.unwrap_or(1), listed(&tabs(s).await?, &s.target)))
         }
         other => bail!("{other:?} is not something done with tabs; use list, new, select or close."),
@@ -108,11 +84,48 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
     .await
 }
 
+/// Drives tab `tab` from now on, brought to the front.
+pub(crate) async fn select(s: &mut Session, app: &App, bot: &str, tab: &str) -> anyhow::Result<()> {
+    if tab != s.target {
+        let _ = s.call("Target.activateTarget", json!({ "targetId": tab })).await;
+        s.drive(app, bot, tab).await?;
+    }
+    Ok(())
+}
+
+/// Closes tab `tab`; the bot drives another, or a new blank one when it was the last.
+pub(crate) async fn close(s: &mut Session, app: &App, bot: &str, tab: &str) -> anyhow::Result<()> {
+    let all = tabs(s).await?;
+    if tab == s.target {
+        // Over the connection to another tab: the one closed takes its own connection with it.
+        match all.iter().rev().find(|t| t.id != tab) {
+            Some(other) => {
+                let _ = s.call("Target.activateTarget", json!({ "targetId": other.id })).await;
+                s.drive(app, bot, &other.id).await?;
+            }
+            None => {
+                create(s, app, bot).await?;
+            }
+        }
+    }
+    s.call("Target.closeTarget", json!({ "targetId": tab })).await?;
+    s.keep_tab(tab, false);
+    s.tabs.retain(|id| id != tab);
+    // The browser takes a moment to let the tab go.
+    for _ in 0..10 {
+        if !tabs(s).await?.iter().any(|t| t.id == tab) {
+            break;
+        }
+        s.pump(Duration::from_millis(100)).await?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, PartialEq)]
-struct Tab {
-    id: String,
-    title: String,
-    url: String,
+pub(crate) struct Tab {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) url: String,
 }
 
 /// The browser's open tabs, in the order the bot first saw them, so a tab keeps its number while others open and
@@ -146,7 +159,7 @@ pub(crate) async fn opened(s: &mut Session, before: &[String]) -> Option<String>
     (!new.is_empty()).then(|| format!("This step opened a new tab; you are still on yours. browser_tabs select goes there:\n{}", new.join("\n")))
 }
 
-fn pages(infos: &Value) -> Vec<Tab> {
+pub(crate) fn pages(infos: &Value) -> Vec<Tab> {
     infos
         .as_array()
         .into_iter()
@@ -162,7 +175,7 @@ fn pages(infos: &Value) -> Vec<Tab> {
 }
 
 /// Puts `found` in the order of `seen`, forgetting what is gone and adding what is new at the end.
-fn ordered(seen: &mut Vec<String>, mut found: Vec<Tab>) -> Vec<Tab> {
+pub(crate) fn ordered(seen: &mut Vec<String>, mut found: Vec<Tab>) -> Vec<Tab> {
     seen.retain(|id| found.iter().any(|t| t.id == *id));
     for t in &found {
         if !seen.contains(&t.id) {
@@ -193,7 +206,7 @@ fn pick(all: &[Tab], index: Option<u64>) -> anyhow::Result<&Tab> {
 }
 
 /// Opens an empty tab that the bot keeps, and goes on in it.
-async fn create(s: &mut Session, app: &App, bot: &str) -> anyhow::Result<String> {
+pub(crate) async fn create(s: &mut Session, app: &App, bot: &str) -> anyhow::Result<String> {
     let r = s.call("Target.createTarget", json!({ "url": "about:blank" })).await?;
     let id = r.get("targetId").and_then(Value::as_str).context("The browser did not open a tab")?.to_owned();
     s.keep_tab(&id, true);
