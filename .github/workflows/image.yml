@@ -9,8 +9,11 @@ name: Image
 # The main branch becomes `latest`, the tag new installations pull, as long as there are no releases; a version
 # tag (v1.2.3) is published as 1.2.3, for `install.sh --version 1.2.3`.
 #
-# After the first run, set the openrustbot-server and openrustbot-computer packages to public under the repository's
-# Packages: servers pull them without signing in.
+# The computer image is also published flattened to one layer as openrustbot-computer-root
+# (docker/computer-root.Dockerfile), the desktop's file system that a server set up without Docker unpacks.
+#
+# After the first run, set the openrustbot-server, openrustbot-computer and openrustbot-computer-root packages to
+# public under the repository's Packages: servers pull them without signing in.
 on:
   push:
     branches: [main]
@@ -87,6 +90,34 @@ jobs:
           name: digests-${{ matrix.image }}-${{ matrix.arch }}
           path: digests/*
           retention-days: 1
+      # The desktop's file system as one layer, made from the computer image just pushed, so it is the same build.
+      - name: Flatten the computer image
+        id: root
+        if: ${{ matrix.image == 'computer' }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: docker
+          file: docker/computer-root.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: COMPUTER=${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+          outputs: type=image,name=${{ env.IMAGE }}-root,push-by-digest=true,name-canonical=true,push=true
+      - name: Keep the flattened digest
+        if: ${{ matrix.image == 'computer' }}
+        run: |
+          mkdir -p root-digests
+          touch "root-digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.root.outputs.digest }}
+      - if: ${{ matrix.image == 'computer' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: digests-computer-root-${{ matrix.arch }}
+          path: root-digests/*
+          retention-days: 1
 
   publish:
     name: Publish ${{ matrix.image }}
@@ -97,14 +128,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [server, computer]
+        image: [server, computer, computer-root]
     permissions:
       packages: write
     steps:
-      # Each image's own digests only: joined with the other's, a tag would name both images.
+      # Each image's own digests only: joined with another's, a tag would name both images. The pattern names the
+      # architecture, so the computer image's does not take the flattened one's.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: digests-${{ matrix.image }}-*
+          pattern: digests-${{ matrix.image }}-{amd64,arm64}
           path: digests
           merge-multiple: true
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0

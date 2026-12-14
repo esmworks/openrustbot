@@ -1,4 +1,5 @@
-//! One bot's computer: a bubblewrap sandbox where the bot is root over a read-only copy of this image, with its own
+//! One bot's computer: a bubblewrap sandbox where the bot is root over a read-only copy of this image (or, on a
+//! machine without Docker, of the desktop's file system unpacked in `ORB_COMPUTER_ROOT`), with its own
 //! `/root` (its volume), `/tmp`, `/run`, processes, host name and network. The network is given from outside by pasta,
 //! attached to the sandbox once it exists, with no port of the sandbox reachable from anywhere and no way to this
 //! container's own ports: another bot cannot reach this one's browser on its `127.0.0.1`. Commands are run in it with
@@ -46,18 +47,24 @@ pub fn environment(given: &[(String, String)]) -> Vec<(String, String)> {
     env
 }
 
-/// bubblewrap's arguments. `/data`, this service's own folder with every bot's files, is hidden under an empty one,
-/// and only this bot's home is bound back, at `/root`.
-pub fn bwrap_args(home: &Path, data: &Path, resolv: &Path, env: &[(String, String)], command: &[String]) -> Vec<String> {
+/// bubblewrap's arguments. The sandbox's `/` is `root` when one is given, else this service's own `/`, the image.
+/// Over the image, `/data`, this service's own folder with every bot's files, is hidden under an empty one; a root of
+/// its own does not hold it. Only this bot's home is bound, at `/root`.
+pub fn bwrap_args(home: &Path, data: &Path, root: Option<&Path>, resolv: &Path, env: &[(String, String)], command: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         "--unshare-user", "--uid", "0", "--gid", "0", "--unshare-pid", "--unshare-ipc", "--unshare-net", "--unshare-uts",
         "--hostname", "computer", "--die-with-parent", "--new-session", "--clearenv",
-        "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", "/home",
     ]
     .iter()
     .map(|s| (*s).to_owned())
     .collect();
-    args.extend(["--tmpfs".into(), data.display().to_string()]);
+    args.extend(["--ro-bind".into(), root.map_or_else(|| "/".to_owned(), |r| r.display().to_string()), "/".into()]);
+    args.extend(
+        ["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", "/home"].iter().map(|s| (*s).to_owned()),
+    );
+    if root.is_none() {
+        args.extend(["--tmpfs".into(), data.display().to_string()]);
+    }
     args.extend(["--bind".into(), home.display().to_string(), "/root".into()]);
     args.extend(["--ro-bind".into(), resolv.display().to_string(), "/etc/resolv.conf".into()]);
     for (k, v) in env {
@@ -122,10 +129,11 @@ pub struct Sandbox {
 }
 
 impl Sandbox {
-    /// Starts the bot's sandbox with its desktop, and gives it its network.
+    /// Starts the bot's sandbox with its desktop, and gives it its network. `root` is the desktop's file system when
+    /// it is not this service's own (see [`bwrap_args`]).
     pub async fn start(
         data: &Path,
-        run_dir: &Path,
+        root: Option<&Path>,
         name: &str,
         home: &Path,
         env: Vec<(String, String)>,
@@ -133,13 +141,14 @@ impl Sandbox {
         door: Option<Door>,
     ) -> anyhow::Result<Sandbox> {
         std::fs::create_dir_all(home).with_context(|| format!("{} cannot be made", home.display()))?;
+        let run_dir = &data.join("run");
         std::fs::create_dir_all(run_dir)?;
         let info = run_dir.join(format!("{name}.info"));
         let log = run_dir.join(format!("{name}.log"));
         let _ = std::fs::remove_file(&info);
         let resolv = run_dir.join("resolv.conf");
         std::fs::write(&resolv, format!("nameserver {DNS}\n"))?;
-        let args = bwrap_args(home, data, &resolv, &env, command);
+        let args = bwrap_args(home, data, root, &resolv, &env, command);
         // bubblewrap writes the sandbox's first process to descriptor 3; the shell opens it on a file of this service's.
         let mut bwrap = Command::new("/bin/sh");
         bwrap
@@ -245,19 +254,35 @@ fn tail(log: &Path) -> String {
 /// running a command in it: a host may let bubblewrap make a user namespace and still refuse a step after it (a host
 /// name, joining the namespaces). Asked once, at start; the answer is what `version` gives, so a server reads a host
 /// where they cannot start as one without computers.
-pub async fn self_check(data: &Path) -> Result<(), String> {
+pub async fn self_check(data: &Path, root: Option<&Path>) -> Result<(), String> {
     if !Path::new("/dev/net/tun").exists() {
         return Err("/dev/net/tun is not in the computer service's container".into());
     }
+    if let Some(root) = root {
+        root_problem(root)?;
+    }
     // A name no container can have, so the trial cannot meet a bot's computer.
     let home = data.join(".self-check-home");
-    let result = try_a_sandbox(data, &home).await;
+    let result = try_a_sandbox(data, root, &home).await;
     let _ = std::fs::remove_dir_all(&home);
     result
 }
 
-async fn try_a_sandbox(data: &Path, home: &Path) -> Result<(), String> {
-    let sandbox = Sandbox::start(data, &data.join("run"), ".self-check", home, environment(&[]), &["sleep".into(), "60".into()], None)
+/// What keeps `root` from being a computer's file system. The name server's file is bound over its
+/// `/etc/resolv.conf`, which a read-only root must already hold: an image gets it from Docker as it runs, an unpacked
+/// one from the installer.
+fn root_problem(root: &Path) -> Result<(), String> {
+    if !root.join("usr/local/bin/orb-session").is_file() {
+        return Err(format!("{} (ORB_COMPUTER_ROOT) holds no desktop's file system", root.display()));
+    }
+    if !root.join("etc/resolv.conf").is_file() {
+        return Err(format!("{} (ORB_COMPUTER_ROOT) has no etc/resolv.conf for the name server's file to cover", root.display()));
+    }
+    Ok(())
+}
+
+async fn try_a_sandbox(data: &Path, root: Option<&Path>, home: &Path) -> Result<(), String> {
+    let sandbox = Sandbox::start(data, root, ".self-check", home, environment(&[]), &["sleep".into(), "60".into()], None)
         .await
         .map_err(|e| format!("a sandbox cannot start here (is the container's AppArmor profile one that allows user namespaces, and its seccomp profile the one beside the compose file?): {e:#}"))?;
     let command = ["/bin/sh".to_owned(), "-c".into(), "hostname; i=0; until ip -brief addr show eth0 | grep -q '[0-9]\\.' || [ $i -gt 30 ]; do i=$((i + 1)); sleep 0.1; done; ip -brief addr show eth0".into()];
@@ -289,7 +314,7 @@ mod tests {
     #[test]
     fn the_sandbox_hides_every_other_bots_files_and_has_its_own_of_everything() {
         let env = environment(&[("LANG".into(), "tr_TR.UTF-8".into()), ("TZ".into(), "Europe/Istanbul".into())]);
-        let args = bwrap_args(Path::new("/data/volumes/v"), Path::new("/data"), Path::new("/data/run/resolv.conf"), &env, &["/usr/local/bin/orb-session".into()]);
+        let args = bwrap_args(Path::new("/data/volumes/v"), Path::new("/data"), None, Path::new("/data/run/resolv.conf"), &env, &["/usr/local/bin/orb-session".into()]);
         let line = args.join(" ");
         for part in [
             "--unshare-user --uid 0 --gid 0",
@@ -298,6 +323,7 @@ mod tests {
             "--unshare-ipc",
             "--hostname computer",
             "--clearenv",
+            "--ro-bind / /",
             "--tmpfs /data --bind /data/volumes/v /root",
             "--ro-bind /data/run/resolv.conf /etc/resolv.conf",
             "--tmpfs /run",
@@ -311,6 +337,32 @@ mod tests {
         let data_hidden = args.iter().position(|a| a == "/data").unwrap();
         let home_bound = args.iter().position(|a| a == "/data/volumes/v").unwrap();
         assert!(data_hidden < home_bound, "the home is bound over the hidden folder, not hidden by it");
+    }
+
+    #[test]
+    fn a_desktop_unpacked_on_a_machine_without_docker_is_the_sandboxs_root() {
+        let data = Path::new("/var/lib/openrustbot-computer/data");
+        let args = bwrap_args(&data.join("volumes/v"), data, Some(Path::new("/var/lib/openrustbot-computer/root")), &data.join("run/resolv.conf"), &[], &["true".into()]);
+        let line = args.join(" ");
+        assert!(line.contains("--ro-bind /var/lib/openrustbot-computer/root / --dev /dev"), "{line}");
+        assert!(!line.contains("--ro-bind / /"), "the machine's own files are not the sandbox's: {line}");
+        assert!(!line.contains("--tmpfs /var/lib/openrustbot-computer/data"), "the root of its own does not hold the data folder: {line}");
+        assert!(line.contains("--bind /var/lib/openrustbot-computer/data/volumes/v /root"), "{line}");
+    }
+
+    #[test]
+    fn a_root_is_used_only_when_it_holds_the_desktop_and_a_name_server_file() {
+        let dir = std::env::temp_dir().join(format!("orb-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(root_problem(&dir).unwrap_err().contains("no desktop"));
+        std::fs::create_dir_all(dir.join("usr/local/bin")).unwrap();
+        std::fs::write(dir.join("usr/local/bin/orb-session"), "").unwrap();
+        assert!(root_problem(&dir).unwrap_err().contains("etc/resolv.conf"));
+        std::fs::create_dir_all(dir.join("etc")).unwrap();
+        std::fs::write(dir.join("etc/resolv.conf"), "").unwrap();
+        assert_eq!(root_problem(&dir), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

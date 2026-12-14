@@ -27,8 +27,10 @@ fn main() {
     } else if rest.first().map(String::as_str) == Some("serve") {
         let socket = std::env::var_os(wire::SOCKET_ENV).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(wire::DEFAULT_SOCKET));
         let data = std::env::var_os("ORB_COMPUTER_DATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/data"));
+        // The desktop's file system, on a machine without Docker; in the image it is the container's own `/`.
+        let root = std::env::var_os("ORB_COMPUTER_ROOT").filter(|r| !r.is_empty()).map(PathBuf::from);
         let max = std::env::var("ORB_COMPUTER_MAX").ok().and_then(|m| m.parse().ok()).filter(|m| *m > 0).unwrap_or(service::DEFAULT_MAX);
-        match runtime.block_on(service::serve(&socket, data, max)) {
+        match runtime.block_on(service::serve(&socket, data, root, max)) {
             Ok(()) => 0,
             Err(e) => {
                 eprintln!("orb-computer: {e:#}");

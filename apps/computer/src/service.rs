@@ -37,6 +37,8 @@ pub struct Service {
     running: Mutex<HashMap<String, Sandbox>>,
     /// Where the server is asked whether a computer's browser connection goes through its owner's computer.
     server_door: Option<PathBuf>,
+    /// The desktop's file system when it is not this service's own `/` (see `sandbox::bwrap_args`).
+    root: Option<PathBuf>,
 }
 
 /// What a command answers: its output, its errors and its exit code.
@@ -64,7 +66,13 @@ impl Answer {
 
 impl Service {
     pub fn new(data: PathBuf, max: usize, ready: Result<(), String>) -> Service {
-        Service { data, max, ready, running: Mutex::new(HashMap::new()), server_door: None }
+        Service { data, max, ready, running: Mutex::new(HashMap::new()), server_door: None, root: None }
+    }
+
+    /// Runs the computers over the desktop's file system in `root`, on a machine without Docker.
+    pub fn with_root(mut self, root: Option<PathBuf>) -> Service {
+        self.root = root;
+        self
     }
 
     /// Asks the server at `door` about each of the computers' browser connections (see `exit`).
@@ -130,7 +138,7 @@ impl Service {
             env.push((exit::PROXY_ENV.to_owned(), door.address()));
         }
         let command = if made.command.is_empty() { vec!["/usr/local/bin/orb-session".to_owned()] } else { made.command.clone() };
-        match Sandbox::start(&self.data, &self.data.join("run"), name, &home, env, &command, door).await {
+        match Sandbox::start(&self.data, self.root.as_deref(), name, &home, env, &command, door).await {
             Ok(s) => {
                 running.insert(name.to_owned(), s);
                 Answer::ok("")
@@ -370,9 +378,9 @@ async fn wait_gone(gone: tokio::task::JoinHandle<()>) {
 }
 
 /// Listens on the socket until the container stops.
-pub async fn serve(socket: &Path, data: PathBuf, max: usize) -> anyhow::Result<()> {
+pub async fn serve(socket: &Path, data: PathBuf, root: Option<PathBuf>, max: usize) -> anyhow::Result<()> {
     std::fs::create_dir_all(data.join("volumes"))?;
-    let ready = sandbox::self_check(&data).await;
+    let ready = sandbox::self_check(&data, root.as_deref()).await;
     match &ready {
         Ok(()) => eprintln!("orb-computer: sandboxes can start here; at most {max} at once"),
         Err(why) => eprintln!("orb-computer: computers cannot start here: {why}"),
@@ -383,7 +391,7 @@ pub async fn serve(socket: &Path, data: PathBuf, max: usize) -> anyhow::Result<(
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket)?;
     std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
-    let mut service = Service::new(data, max, ready);
+    let mut service = Service::new(data, max, ready).with_root(root);
     if let Some(dir) = socket.parent() {
         service = service.with_server_door(dir.join("egress"));
     }
