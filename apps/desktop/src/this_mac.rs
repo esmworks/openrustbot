@@ -21,7 +21,7 @@ use crate::{Host, Incoming};
 const RETRY_FIRST: Duration = Duration::from_secs(2);
 const RETRY_MOST: Duration = Duration::from_secs(60);
 
-/// How long after its last step a bot is still shown using the screen, in milliseconds.
+/// How long a bot is still shown using the screen once its turn has ended, in milliseconds.
 const SHOWN_FOR: i64 = 20_000;
 
 /// What the link tells the window.
@@ -39,7 +39,7 @@ pub struct ThisMac {
 
 struct Link {
     base: String,
-    bots: Vec<String>,
+    offer: tokio::sync::watch::Sender<Vec<String>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -51,7 +51,7 @@ impl Drop for Link {
 
 /// Takes a step the server sent and answers it.
 fn answer(ask: &MacAsk) -> MacTell {
-    match crate::mac_control::take(&ask.step) {
+    match crate::mac_control::take(&ask.bot, &ask.step) {
         Ok(shot) => MacTell::Done {
             id: ask.id,
             png: base64::engine::general_purpose::STANDARD.encode(shot.png),
@@ -85,22 +85,31 @@ impl Host {
         bots
     }
 
-    /// Keeps the offer to this computer's server for the bots chosen, made anew when they change, and none otherwise.
+    /// Keeps the offer to this computer's server for the bots chosen, told anew on the same link when they change,
+    /// and no link while there are none. A step under way of a bot no longer chosen stops at its next event.
     pub(crate) fn this_mac_sync(&mut self) {
         let bots = self.screen_offer();
+        crate::mac_control::allow(&bots);
         let base = self.endpoint.base.clone();
-        if self.this_mac.link.as_ref().is_some_and(|l| l.base == base && l.bots == bots) {
+        if bots.is_empty() {
+            self.this_mac.link = None;
             return;
         }
-        self.this_mac.link = None;
-        if !bots.is_empty() {
-            self.this_mac.link = self.this_mac_link(base, bots);
+        if let Some(link) = self.this_mac.link.as_ref().filter(|l| l.base == base) {
+            link.offer.send_if_modified(|now| {
+                let changed = *now != bots;
+                *now = bots.clone();
+                changed
+            });
+            return;
         }
+        self.this_mac.link = self.this_mac_link(base, bots);
     }
 
     fn this_mac_link(&self, base: String, bots: Vec<String>) -> Option<Link> {
         let (Some(rt), Some(waker)) = (&self.runtime, self.waker.clone()) else { return None };
-        let (api, inbox, offered) = (self.api.clone(), self.inbox.clone(), bots.clone());
+        let (offer, offered) = tokio::sync::watch::channel(bots);
+        let (api, inbox) = (self.api.clone(), self.inbox.clone());
         let take: Arc<dyn Fn(&MacAsk) -> MacTell + Send + Sync> = Arc::new(answer);
         let task = rt.spawn(async move {
             let mut pause = RETRY_FIRST;
@@ -118,7 +127,7 @@ impl Host {
                 tokio::time::sleep(pause).await;
             }
         });
-        Some(Link { base, bots, task })
+        Some(Link { base, offer, task })
     }
 
     pub(crate) fn this_mac_event(&mut self, event: Event) {
@@ -130,10 +139,18 @@ impl Host {
         }
     }
 
-    /// Forgets the bots that stopped using the screen a while ago; says whether that changed what is shown.
+    /// Forgets the bots that stopped using the screen: their turn ended, or a while went by since their last step
+    /// with none running. Says whether that changed what is shown.
     pub(crate) fn this_mac_poll(&mut self, now: f64, tx: &mut Tx) -> bool {
         let at = self.now_ms;
         let before = self.this_mac.acting.len();
+        let store = &self.store;
+        let at_work = |bot: &str| store.chats().iter().any(|c| c.bot == bot && store.live(&c.id).is_some());
+        for (bot, last) in &mut self.this_mac.acting {
+            if at_work(bot) {
+                *last = at;
+            }
+        }
         self.this_mac.acting.retain(|_, last| at - *last < SHOWN_FOR);
         if let Some(next) = self.this_mac.acting.values().map(|last| last + SHOWN_FOR).min() {
             tx.wake_at(now + (next - at).max(0) as f64 / 1000.0);

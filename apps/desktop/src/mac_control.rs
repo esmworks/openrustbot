@@ -6,7 +6,20 @@
 //! Seeing the screen needs the Screen Recording permission and moving the mouse the Accessibility one; a step without
 //! them asks the system to ask the person, and tells the bot it cannot yet. Elsewhere than on a Mac every step fails.
 
-use protocol::computer::{MacStep, THIS_MAC_PICTURE_MAX};
+use protocol::computer::MacStep;
+use std::sync::RwLock;
+
+/// The bots that may use the screen now; a step under way of any other stops at its next event.
+static ALLOWED: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// Sets the bots that may use the screen now.
+pub fn allow(bots: &[String]) {
+    *ALLOWED.write().unwrap_or_else(std::sync::PoisonError::into_inner) = bots.to_vec();
+}
+
+fn allowed(bot: &str) -> bool {
+    ALLOWED.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|b| b == bot)
+}
 
 /// The screen after a step.
 pub struct Shot {
@@ -16,21 +29,28 @@ pub struct Shot {
 }
 
 /// How long the screen is given to redraw after a step before its picture is taken.
+#[cfg(target_os = "macos")]
 const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The scale from the display's points to the picture's pixels.
+#[cfg(any(target_os = "macos", test))]
 fn scale(points_w: f64, points_h: f64) -> f64 {
-    (f64::from(THIS_MAC_PICTURE_MAX) / points_w.max(points_h)).min(1.0)
+    (f64::from(protocol::computer::THIS_MAC_PICTURE_MAX) / points_w.max(points_h)).min(1.0)
 }
 
-/// Takes the step and gives the screen afterwards.
-pub fn take(step: &MacStep) -> Result<Shot, String> {
-    imp::take(step)
+/// Takes `bot`'s step and gives the screen afterwards; it stops part way when the bot may no longer use the screen.
+pub fn take(bot: &str, step: &MacStep) -> Result<Shot, String> {
+    if !allowed(bot) {
+        return Err(STOPPED.into());
+    }
+    imp::take(&|| allowed(bot), step)
 }
+
+const STOPPED: &str = "The person took the screen back from you. Do not use it again unless they ask.";
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use super::{SETTLE, Shot, scale};
+    use super::{SETTLE, STOPPED, Shot, scale};
     use crate::screen_native::{self as native, Frame};
     use protocol::computer::{MacButton, MacStep};
     use std::ffi::c_void;
@@ -85,10 +105,18 @@ mod imp {
     const RIGHT: (u32, u32, u32, u32) = (3, 4, 7, 1);
     const MIDDLE: (u32, u32, u32, u32) = (25, 26, 27, 2);
 
-    /// Posts the event made, with the keys held, and lets it go.
-    fn post(event: Event, flags: u64) -> Result<(), String> {
+    /// Whether the bot may still use the screen, asked before each event.
+    type Go<'a> = &'a dyn Fn() -> bool;
+
+    /// Posts the event made, with the keys held, and lets it go; none once the bot may no longer use the screen.
+    fn post(go: Go, event: Event, flags: u64) -> Result<(), String> {
         if event.is_null() {
             return Err("The system did not make the event.".into());
+        }
+        if !go() {
+            // SAFETY: `event` is a new CGEvent owned here, released unposted.
+            unsafe { CFRelease(event) };
+            return Err(STOPPED.into());
         }
         // SAFETY: `event` is a new CGEvent owned here, released once posted.
         unsafe {
@@ -102,36 +130,59 @@ mod imp {
         Ok(())
     }
 
-    fn mouse(kind: u32, at: CGPoint, button: u32, clicks: i64, flags: u64) -> Result<(), String> {
+    fn mouse(go: Go, kind: u32, at: CGPoint, button: u32, clicks: i64, flags: u64) -> Result<(), String> {
         // SAFETY: a null source makes an event of the system's; the arguments are plain values.
         let event = unsafe { CGEventCreateMouseEvent(std::ptr::null(), kind, at, button) };
         if clicks > 0 && !event.is_null() {
             // SAFETY: `event` is the event just made.
             unsafe { CGEventSetIntegerValueField(event, CLICK_STATE, clicks) };
         }
-        post(event, flags)
+        post(go, event, flags)
     }
 
-    fn key(code: u16, flags: u64) -> Result<(), String> {
+    fn key(go: Go, code: u16, flags: u64) -> Result<(), String> {
         for down in [true, false] {
             // SAFETY: a null source makes an event of the system's.
-            post(unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, down) }, flags)?;
+            post(go, unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), code, down) }, flags)?;
         }
         Ok(())
     }
 
-    fn type_text(text: &str) -> Result<(), String> {
-        let units: Vec<u16> = text.encode_utf16().collect();
-        for chunk in units.chunks(16) {
-            for down in [true, false] {
-                // SAFETY: a null source makes an event of the system's.
-                let event = unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), 0, down) };
-                if !event.is_null() {
-                    // SAFETY: `event` is the event just made; `chunk` outlives the call.
-                    unsafe { CGEventKeyboardSetUnicodeString(event, chunk.len(), chunk.as_ptr()) };
-                }
-                post(event, 0)?;
+    const RETURN: u16 = 36;
+    const TAB: u16 = 48;
+
+    /// Types the text a few characters to an event, never parting a character's halves, with a line break and a tab
+    /// pressed as their keys, which apps take as the person's.
+    fn type_text(go: Go, text: &str) -> Result<(), String> {
+        let mut run = String::new();
+        for c in text.chars().chain(std::iter::once('\0')) {
+            if matches!(c, '\n' | '\t' | '\0') || run.chars().count() == 8 {
+                type_run(go, &run)?;
+                run.clear();
             }
+            match c {
+                '\n' => key(go, RETURN, 0)?,
+                '\t' => key(go, TAB, 0)?,
+                '\0' | '\r' => {}
+                c => run.push(c),
+            }
+        }
+        Ok(())
+    }
+
+    fn type_run(go: Go, run: &str) -> Result<(), String> {
+        if run.is_empty() {
+            return Ok(());
+        }
+        let chunk: Vec<u16> = run.encode_utf16().collect();
+        for down in [true, false] {
+            // SAFETY: a null source makes an event of the system's.
+            let event = unsafe { CGEventCreateKeyboardEvent(std::ptr::null(), 0, down) };
+            if !event.is_null() {
+                // SAFETY: `event` is the event just made; `chunk` outlives the call.
+                unsafe { CGEventKeyboardSetUnicodeString(event, chunk.len(), chunk.as_ptr()) };
+            }
+            post(go, event, 0)?;
         }
         Ok(())
     }
@@ -184,7 +235,7 @@ mod imp {
         NAMED.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)
     }
 
-    fn act(step: &MacStep) -> Result<(), String> {
+    fn act(go: Go, step: &MacStep) -> Result<(), String> {
         match step {
             MacStep::Look => Ok(()),
             MacStep::Click { x, y, button, count, modifiers } => {
@@ -195,39 +246,39 @@ mod imp {
                     MacButton::Middle => MIDDLE,
                 };
                 let held = flags(modifiers);
-                mouse(MOUSE_MOVED, at, 0, 0, 0)?;
+                mouse(go, MOUSE_MOVED, at, 0, 0, 0)?;
                 for click in 1..=i64::from((*count).clamp(1, 3)) {
-                    mouse(down, at, number, click, held)?;
-                    mouse(up, at, number, click, held)?;
+                    mouse(go, down, at, number, click, held)?;
+                    mouse(go, up, at, number, click, held)?;
                 }
                 Ok(())
             }
-            MacStep::Type { text } => type_text(text),
+            MacStep::Type { text } => type_text(go, text),
             MacStep::Key { key: name, modifiers } => {
                 let code = code(name).ok_or_else(|| format!("{name:?} is not a key this app knows; use the names the tool lists."))?;
-                key(code, flags(modifiers))
+                key(go, code, flags(modifiers))
             }
             MacStep::Scroll { x, y, down, right } => {
-                mouse(MOUSE_MOVED, point(*x, *y), 0, 0, 0)?;
+                mouse(go, MOUSE_MOVED, point(*x, *y), 0, 0, 0)?;
                 // SAFETY: a null source makes an event of the system's; up and left are positive to the system.
-                post(unsafe { CGEventCreateScrollWheelEvent2(std::ptr::null(), SCROLL_BY_LINE, 2, -*down, -*right, 0) }, 0)
+                post(go, unsafe { CGEventCreateScrollWheelEvent2(std::ptr::null(), SCROLL_BY_LINE, 2, -*down, -*right, 0) }, 0)
             }
             MacStep::Drag { from_x, from_y, to_x, to_y } => {
                 let (from, to) = (point(*from_x, *from_y), point(*to_x, *to_y));
                 let (down, up, dragged, number) = LEFT;
-                mouse(MOUSE_MOVED, from, 0, 0, 0)?;
-                mouse(down, from, number, 1, 0)?;
+                mouse(go, MOUSE_MOVED, from, 0, 0, 0)?;
+                mouse(go, down, from, number, 1, 0)?;
                 for i in 1..=12 {
                     let f = f64::from(i) / 12.0;
                     let at = CGPoint { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
-                    mouse(dragged, at, number, 0, 0)?;
+                    mouse(go, dragged, at, number, 0, 0)?;
                 }
-                mouse(up, to, number, 1, 0)
+                mouse(go, up, to, number, 1, 0)
             }
         }
     }
 
-    pub fn take(step: &MacStep) -> Result<Shot, String> {
+    pub fn take(go: Go, step: &MacStep) -> Result<Shot, String> {
         if !native::may_capture() {
             native::ask_to_capture();
             return Err("OpenRustBot may not see the screen yet: the person has to allow it in System Settings › Privacy & \
@@ -240,7 +291,7 @@ mod imp {
                             Settings › Privacy & Security › Accessibility. Tell them so and wait."
                     .into());
             }
-            act(step)?;
+            act(go, step)?;
             std::thread::sleep(SETTLE);
         }
         picture()
@@ -265,14 +316,23 @@ mod imp {
     use super::Shot;
     use protocol::computer::MacStep;
 
-    pub fn take(_: &MacStep) -> Result<Shot, String> {
+    pub fn take(_: &dyn Fn() -> bool, _: &MacStep) -> Result<Shot, String> {
         Err("Only a Mac's screen can be used this way.".into())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::scale;
+    use super::{STOPPED, allow, scale, take};
+    use protocol::computer::MacStep;
+
+    #[test]
+    fn a_bot_not_allowed_now_takes_no_step() {
+        allow(&["chosen".to_owned()]);
+        assert_eq!(take("another", &MacStep::Look).err().as_deref(), Some(STOPPED));
+        allow(&[]);
+        assert_eq!(take("chosen", &MacStep::Type { text: "hi".into() }).err().as_deref(), Some(STOPPED), "a bot no longer chosen");
+    }
 
     #[test]
     fn a_large_display_is_made_smaller_and_a_small_one_is_kept() {

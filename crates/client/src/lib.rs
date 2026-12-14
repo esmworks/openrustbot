@@ -734,38 +734,55 @@ impl Api {
         }
     }
 
-    /// Offers this machine's screen to `bots`, the person's own chosen on it, until the link closes or the connection
-    /// drops. `take` takes each step the server sends, one after the other on a thread of its own, and its answer goes
-    /// back; `heard` hears each step before it is taken.
+    /// Offers this machine's screen to the bots `offer` holds, the person's own chosen on it, and offers it anew each
+    /// time they change, until the link closes or the connection drops. `take` takes each step the server sends, one
+    /// after the other on a thread of its own, and its answer goes back; `heard` hears each step before it is taken.
     pub async fn serve_this_mac(
         &self,
-        bots: Vec<String>,
+        mut offer: tokio::sync::watch::Receiver<Vec<String>>,
         take: std::sync::Arc<dyn Fn(&protocol::computer::MacAsk) -> protocol::computer::MacTell + Send + Sync>,
         heard: impl Fn(&protocol::computer::MacAsk) + Send,
     ) -> anyhow::Result<()> {
+        use protocol::computer::{MacAsk, MacTell};
         let endpoint = self.endpoint();
         let base = endpoint.base.replacen("http", "ws", 1);
         let mut req = format!("{base}{}", protocol::computer::THIS_MAC_PATH).into_client_request()?;
         req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
-        let offer = protocol::computer::MacTell::Offer { bots };
-        tx.send(tungstenite::Message::Text(serde_json::to_string(&offer)?.into())).await?;
+        let offered = MacTell::Offer { bots: offer.borrow_and_update().clone() };
+        tx.send(tungstenite::Message::Text(serde_json::to_string(&offered)?.into())).await?;
+        let mut stepping: Option<(i64, tokio::task::JoinHandle<MacTell>)> = None;
         loop {
-            match rx.next().await {
-                Some(Ok(tungstenite::Message::Text(text))) => {
-                    let Ok(ask) = serde_json::from_str::<protocol::computer::MacAsk>(&text) else { continue };
-                    heard(&ask);
-                    let take = take.clone();
-                    let id = ask.id;
-                    let told = tokio::task::spawn_blocking(move || take(&ask))
-                        .await
-                        .unwrap_or_else(|_| protocol::computer::MacTell::Failed { id, why: "The step stopped part way.".into() });
+            tokio::select! {
+                changed = offer.changed() => {
+                    if changed.is_err() {
+                        return Ok(());
+                    }
+                    let offered = MacTell::Offer { bots: offer.borrow_and_update().clone() };
+                    tx.send(tungstenite::Message::Text(serde_json::to_string(&offered)?.into())).await?;
+                }
+                Some(told) = futures_util::future::OptionFuture::from(stepping.as_mut().map(|(_, task)| task)), if stepping.is_some() => {
+                    let id = stepping.take().map_or(0, |(id, _)| id);
+                    let told = told.unwrap_or(MacTell::Failed { id, why: "The step stopped part way.".into() });
                     tx.send(tungstenite::Message::Text(serde_json::to_string(&told)?.into())).await?;
                 }
-                Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(()),
-                Some(Err(e)) => return Err(e.into()),
-                Some(Ok(_)) => {}
+                message = rx.next(), if stepping.is_none() => match message {
+                    Some(Ok(tungstenite::Message::Text(text))) => {
+                        let Ok(ask) = serde_json::from_str::<MacAsk>(&text) else { continue };
+                        heard(&ask);
+                        let (take, id) = (take.clone(), ask.id);
+                        stepping = Some((id, tokio::task::spawn_blocking(move || {
+                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| take(&ask))) {
+                                Ok(told) => told,
+                                Err(_) => MacTell::Failed { id, why: "The step stopped part way.".into() },
+                            }
+                        })));
+                    }
+                    Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(()),
+                    Some(Err(e)) => return Err(e.into()),
+                    Some(Ok(_)) => {}
+                },
             }
         }
     }

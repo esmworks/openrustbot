@@ -1194,6 +1194,7 @@ pub(crate) async fn deliver_with(
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
     if sent.created {
+        app.this_mac.person_spoke(&chat.id);
         let answered = match &waiting {
             Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {
                 // The words are saved; they go to the bot as a message instead.

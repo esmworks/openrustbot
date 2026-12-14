@@ -12,8 +12,9 @@ start.
 
 - A bot can use this Mac's screen: a switch on its page lets it look at the screen and use the mouse and keyboard in
   the apps open here, as well as its own computer. Only the person's own bots get it, only on the desktop app's own
-  server, and a bot that asks before its steps asks first. While a bot uses the screen, the strip at the top says so
-  and the menu bar can stop it.
+  server, and only in a turn the person's own message started, never a routine's, another bot's or a page's. A bot
+  that asks before its steps asks first. While a bot uses the screen, the strip at the top says so and the menu bar
+  can stop it, also part way through a step. Its own computer stays asleep until a step needs it.
 - The bots' computers no longer fill the machine: on the desktop app's own server only as many run at once as fit
   beside the person's own work, and when one more is needed, the one left alone longest goes to sleep for it. A
   computer in use, controlled or watched is never put to sleep for another. A server's computer service that already

@@ -46,9 +46,26 @@ pub struct ThisMac {
     held: Mutex<Option<Held>>,
     links: AtomicU64,
     steps: AtomicI64,
+    /// Chats a published page's words woke last, before the person wrote there again: the page opens without a
+    /// sign-in, so its words are not the person's and never drive their screen.
+    page_woke: Mutex<std::collections::HashSet<String>>,
 }
 
 impl ThisMac {
+    /// A page's words went to the chat's bot.
+    pub fn page_spoke(&self, chat: &str) {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
+    }
+
+    /// The person wrote in the chat themself.
+    pub fn person_spoke(&self, chat: &str) {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+    }
+
+    fn page_woke(&self, chat: &str) -> bool {
+        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(chat)
+    }
+
     fn with<R>(&self, f: impl FnOnce(&mut Option<Held>) -> R) -> R {
         f(&mut self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
@@ -201,11 +218,12 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "mac_screenshot",
-            description: "Look at the screen of the person's own Mac, the machine you run on: their real apps, windows, files and \
-                          signed-in accounts, which they let you use. Returns a picture of the main display. Act on it as \
-                          carefully as you would on someone's desk while they watch: do only what the chat asked for, never \
-                          send, buy, delete or change settings without asking them first, and stop when they take the \
-                          screen back.",
+            description: "Look at the screen of the person's own Mac, where this server runs: their real apps, windows, files \
+                          and signed-in accounts, which they let you use. Returns a picture of the main display. Use it only \
+                          for what is on their Mac alone (an app, a file, an account signed in there); work that needs \
+                          nothing of theirs goes in your browser or on your own computer. Act on it as carefully as you \
+                          would on someone's desk while they watch: do only what the chat asked for, never send, buy, \
+                          delete or change settings without asking them first, and stop when they take the screen back.",
             input_schema: json!({ "type": "object", "properties": {} }),
         },
         Tool {
@@ -299,6 +317,12 @@ pub fn step(name: &str, args: &Value) -> anyhow::Result<MacStep> {
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<(String, Vec<u8>)> {
     if !offered(app, caller) {
         bail!("You may not use the person's screen now. Do not try again unless they ask.");
+    }
+    // A routine's, a task's, another bot's or a page's turn, or work between turns, has no person watching who asked
+    // for it: the screen is theirs, so it is used only in a turn their own message started.
+    if !crate::cards::person_here(app, caller).await || app.this_mac.page_woke(&caller.chat) {
+        bail!("The person's screen is used only in a turn their own message in the app started, not in a routine's, \
+               another bot's or a page's, nor between turns. Tell them what you would do there instead.");
     }
     let step = step(name, args)?;
     let (png, width, height) = app.this_mac.step(&caller.bot, &caller.person, step).await?;
