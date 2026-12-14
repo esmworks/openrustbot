@@ -183,7 +183,7 @@ pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::
             let person = caller.person.id.clone();
             let (asks, rx) = mpsc::unbounded_channel();
             let number = app.this_mac.attach(&person, asks);
-            tracing::info!(person, "this machine's screen is offered to bots chosen on it");
+            tracing::info!(person, "this machine's screen is offered to the person's bots");
             carry(&app, &person, number, socket, rx).await;
             app.this_mac.detach(number);
             tracing::info!(person, "this machine's screen is no longer offered");
