@@ -52,6 +52,25 @@ start.
   schedule.
 - Routines brought over from the earlier app keep their every-few-weeks schedules, waits on mail or a reply, ways
   back, and the checks they can bring over.
+- Run a routine now with words of your own, as a call to its address would give them.
+- A routine on Slack messages can leave out those an app posted (`bot` in its filter).
+- A time held back by a check can be looked at again 5 to 180 minutes later, within 12 hours.
+- A file check matches a pattern (`*.pdf`, `reports/**/*.csv`), can ask for at least some number of files, and for
+  files changed in the last hours.
+- A watched page tells the run what was taken out and what was added since the last look, not only that it changed.
+- Going back to a saved version can bring back the instruction alone, and a version keeps the checks too.
+- A routine's web address warns when only this computer or its network can reach it.
+- An idea for a routine can be turned down for good; it is not offered again, nor the same task written otherwise.
+  Words written a little differently each day count as one task.
+- A rehearsal can try the words of the last five runs one after another, and its advice also proposes new words for
+  the routine's own bot steps.
+- A routine can give each run a chat of its own; the newest ten stay in the list and the person may delete any.
+- The report of a run made in a routine's own chat is copied into the bot's main chat, with a link to the run.
+- A routine can start on mail to its bot's own address.
+- Rewinding a chat takes back what its bot did to routines in the turns taken back: a routine it made is deleted, a
+  changed one gets back what it was, a deleted one is made again.
+- Each change to a routine, by the person or by a bot for them, is in the server's record of changes.
+- A skill of a bot becomes a routine in one press.
 
 ### Changed
 
@@ -60,6 +79,10 @@ start.
 - A manager reads another manager's routines too. Changing them is still the person's.
 - A bot no longer writes or changes a routine's command steps; only the person does.
 - The desktop app saves the routine settings it does not show as they came, rather than clearing them.
+- A routine run that someone else's words started (a call to its address, a mail, a watched page, an item a trigger
+  found, an event a wait step waited for) asks on a card before every step that changes something, whatever the
+  bot's mode and rules; a run the person starts with their own words is not held.
+- A routine that runs only when started can no longer watch a page or have checks, which it would never read.
 
 ## 0.49.0 — 2026-12-13
 
