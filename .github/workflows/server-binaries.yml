@@ -113,7 +113,7 @@ jobs:
         run: |
           sha256sum openrustbot-server-linux-*.tar.gz > openrustbot-server-linux.sha256
           cat openrustbot-server-linux.sha256
-          gh release upload "$TAG" openrustbot-server-linux-* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" openrustbot-server-linux-*.tar.gz openrustbot-server-linux.sha256 --clobber --repo "$GITHUB_REPOSITORY"
         env:
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
