@@ -1,5 +1,10 @@
 # OpenRustBot
 
+OpenRustBot runs AI agents as bots, on a server of your own or on your own computer. Each bot works through an agent
+CLI (Claude Code, Codex, codezal with a model provider's key, Antigravity or another coding agent), keeps its own
+folder, notes, skills and routines, and can browse the web and use a desktop computer of its own. People reach their
+bots from the desktop app (macOS, Windows and Linux), the iPhone app, and Telegram, Slack, Discord and Microsoft Teams.
+
 ## On a server of your own
 
 On Ubuntu (22.04 or later) or Debian (12 or later), with at least 1 GB of memory:
@@ -9,7 +14,7 @@ curl -fsSL https://openrustbot.com/install.sh | sudo bash
 ```
 
 `docker/install.sh` installs the server without Docker, as systemd services: it downloads the server and the
-bots' computer service for the machine's processor from the latest release (`--version v0.50.0` for another one),
+bots' computer service for the machine's processor from the latest release (`--version <tag>` for another one),
 checks them against the release's checksums, and puts Caddy in front of the server on ports 80 and 443 with a Let's
 Encrypt certificate, at an sslip.io name made from the machine's public address (`203.0.113.7` →
 `203-0-113-7.sslip.io`) or at `--domain bot.example.com`. The server itself listens on the machine's loopback only.
@@ -198,8 +203,12 @@ starts only when a step needs it, so a bot that works on this screen alone leave
 
 ## The desktop app and its local server
 
+The desktop app is built for macOS (Apple silicon), Windows and Linux (x86_64), each with the server beside it, and
+the releases carry the three.
+
 Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this computer: it joins the server already
-running on its data folder (`~/Library/Application Support/openrustbot` on macOS, or `OPENRUSTBOT_DATA_DIR`), or
+running on its data folder (`~/Library/Application Support/openrustbot` on macOS, `%LOCALAPPDATA%\openrustbot` on
+Windows, `$XDG_DATA_HOME/openrustbot` or else `~/.local/share/openrustbot` on Linux, or `OPENRUSTBOT_DATA_DIR`), or
 starts `openrustbot-server` from next to itself (or `OPENRUSTBOT_SERVER_BIN`) as a process of its own, writing to
 `server.log` in that folder. Closing the window, or the app failing, leaves the server and its bots running.
 "Quit" in the menu bar stops a server the desktop app started, also one it started before it was reopened; a
@@ -238,13 +247,21 @@ masks what is typed.
 
 ## The agent CLIs
 
-The server reads what Claude Code and codezal print, so it runs the versions it was tested with, pinned with their
-digests in `crates/runtimes/runtimes.lock.json`. Unless it is given a CLI with `--claude-bin` and `--codezal-bin`
-(or `OPENRUSTBOT_CLAUDE_BIN` and `OPENRUSTBOT_CODEZAL_BIN`), it downloads each into `<data>/runtimes/` in the background when it
-starts, checks the digest before unpacking anything, and keeps Claude Code from updating itself. A turn that comes
-before the download is done says so. Pinned builds exist for macOS and for Linux with the GNU C library (2.39 or newer for codezal), on arm64 and
-x64; elsewhere, give the CLIs. Backups leave `runtimes/` out; it is downloaded again on the next start. A CLI given by
-path whose version is known to break with this server is warned about in the log.
+The server reads what the agent CLIs print, so it runs the versions it was tested with: Claude Code, Codex, codezal
+and Antigravity are pinned with their digests in `crates/runtimes/runtimes.lock.json`. Unless it is given a CLI with
+`--claude-bin`, `--codex-bin` and `--codezal-bin` (or `OPENRUSTBOT_CLAUDE_BIN`, `OPENRUSTBOT_CODEX_BIN` and
+`OPENRUSTBOT_CODEZAL_BIN`), or Antigravity with `--agent-bin antigravity=<path>`, it downloads each into
+`<data>/runtimes/` in the background when it starts, checks the digest before unpacking anything, and keeps Claude
+Code from updating itself. A turn that comes before the download is done says so. Pinned builds exist for macOS and
+for Linux with the GNU C library (2.39 or newer for codezal), on arm64 and x64; elsewhere, Windows included, give the
+CLIs. Backups leave
+`runtimes/` out; it is downloaded again on the next start. A CLI given by path whose version is known to break with
+this server is warned about in the log.
+
+The other coding agents (OpenCode, Gemini CLI, Kimi Code, Cursor and GitHub Copilot, as `opencode`, `gemini`, `kimi`,
+`cursor` and `copilot`) are not pinned: the server takes each from `--agent-bin <agent>=<path>` (repeatable, or
+`OPENRUSTBOT_AGENT_BINS` separated by commas) or looks it up on the PATH, and reports one it finds in neither as not
+installed.
 
 The agents run each CLI through `<data>/runtimes/<name>/current-<platform>`, a link to one install beside it. A new
 version is linked only after it starts and names its version with `--version`; turns wait for that, and the chats at
@@ -283,6 +300,23 @@ A bot can list its person's other bots and write to them: `bot_ask` waits for th
 ("From <bot>"), so the person sees what was asked and answered. Bots writing to bots stop after three steps from the
 person's message, and one turn writes to other bots at most ten times. A bot marked `manager` (`PATCH /api/bots/<id>`
 with `{"manager": true}`) may also read the person's chats with the other bots.
+
+## Chat apps
+
+A bot's owner can talk with it from Telegram, Slack, Discord and Microsoft Teams. The owner gives the bot the app's
+tokens and pairs their own account: on Telegram by opening a single-use link, on the others by sending the app
+`pair <code>` with the code the bot's page shows. What that account writes in a direct message then becomes the
+owner's message in one chat of the bot, and the bot's finished answers go back to it. In a group, a message that names
+the bot or answers it goes to that same chat on Telegram; on Slack, Discord and Teams a message that mentions the bot
+starts a conversation of its own in that channel. Files go both ways. Telegram, Slack and Discord
+need no public address, since the server asks Telegram for updates and opens Slack's and Discord's connections itself;
+Teams calls the server, so it needs one, and its messages come to `POST /api/teams/<bot>/messages`.
+
+A person can also link their WhatsApp accounts the way WhatsApp Web does: the server becomes a linked device once the
+phone scans a QR code or takes a pairing code. A link reads only the chats the person chooses, and what bots write
+goes out in the person's name only when the person allows it, on a card or from the drafts list. The one exception is
+a routine the person lets answer the direct chat that started its run: that answer goes by itself, to that chat only,
+a few times an hour at most.
 
 ## Files
 
@@ -330,8 +364,12 @@ bot see its skills but do not change them.
 
 ## Routines
 
-A routine is a prompt a bot runs on a schedule, in a chat of its own: hourly, daily, Monday to Friday, weekly,
-monthly, every few minutes (five at least) or a five-field cron expression, read in the routine's time zone.
+A routine is a prompt a bot runs on a schedule, in a chat of its own: hourly, daily, Monday to Friday, weekly, every
+two to four weeks from a chosen week, monthly, every few minutes (five at least), a five-field cron expression or once
+at a set time, read in the routine's time zone; or only when it is started. Besides its clock, a routine can be
+started by a call to its own address, a new mail in the owner's Gmail, a row added to or changed in a table, a Slack
+message, a Google Calendar event or WhatsApp messages. It can be split into steps whose conditions send the run on or
+back, and check a page, a file or a mail with no AI before a run at its time.
 
 ```sh
 curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
@@ -374,8 +412,11 @@ made on first sight. The owner and the admins invite people by address and chang
 server (`/api/account/invites`, `/api/account/members/{person}`), which passes it on to openrustbot.com; only the owner
 brings in an admin. openrustbot.com tells a server of access changes only by raising an access counter, which the server
 reads once a minute: every session made from a ticket signed before the counter rose ends, and a session from a
-ticket lasts at most ten minutes, so a signed-out device loses the server within that. How the apps reach a server
-linked this way is not settled yet; for now they reach it at its own address.
+ticket lasts at most ten minutes, so a signed-out device loses the server within that. The apps reach a linked
+server at its own address or, when it has none, through the openrustbot.com relay: the server keeps a connection to
+the relay, and a device the account lets in meets it there and opens a WebRTC connection that carries its requests to
+the server. Neither end trusts the relay; each checks the other by the fingerprints of the connection they actually
+have.
 
 The server's own account service (below) still works the same way, with the token from its server list:
 `openrustbot-server link --account https://account.example.com --token "$LINK_TOKEN"`. The owner then invites people
@@ -424,7 +465,7 @@ copy it out with `docker cp`, and restore it into a new volume with a one-off co
 OpenRustBot replaces the earlier Leaf Bot app (its Node server and Electron apps) and does not update it in place. What
 changes for someone coming from it:
 
-- The apps: a Mac app and an iPhone app. There is no Windows or Linux desktop app, no Android app, no Chrome
+- The apps: a desktop app for macOS, Windows and Linux, and an iPhone app. There is no Android app, no Chrome
   extension, and no web app; www.openrustbot.com/bots and the earlier phone app cannot open this server. The iPhone app
   is a new app, not an update of the earlier one, so it is installed and paired again.
 - A server of your own: `docker/install.sh` installs into `/opt/openrustbot`, on loopback port 7420, and its `openrustbot`
