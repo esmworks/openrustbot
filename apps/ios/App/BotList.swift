@@ -213,17 +213,15 @@ struct BotList: View {
                     }
                     .buttonStyle(Pressed(shape: RoundedRectangle(cornerRadius: 12)))
                 }
-                if !pinned.isEmpty {
+                if pinned.count == 1, let bot = pinned.first {
+                    // One main bot stands alone at the top, so it sits in the middle rather than in a grid's first cell.
+                    pinnedTile(bot)
+                        .frame(width: 128)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                } else if !pinned.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 4)], spacing: 4) {
-                        ForEach(pinned, id: \.id) { bot in
-                            let chats = listedChats(store, bot: bot.id)
-                            PinnedTile(
-                                bot: bot,
-                                running: chats.contains { $0.runningTurn != nil },
-                                unread: chats.contains { store.unread.contains($0.id) }
-                            ) { openBot(bot) }
-                            .contextMenu { menu(bot) }
-                        }
+                        ForEach(pinned, id: \.id) { bot in pinnedTile(bot) }
                     }
                     .padding(.vertical, 4)
                 }
@@ -285,6 +283,16 @@ struct BotList: View {
     var mine: [Bot] { store.inOrder(store.bots.filter { isMine($0) && listed($0) }) }
 
     /// A bot that has a row in the sections: not archived, not pinned and matching the search.
+    func pinnedTile(_ bot: Bot) -> some View {
+        let chats = listedChats(store, bot: bot.id)
+        return PinnedTile(
+            bot: bot,
+            running: chats.contains { $0.runningTurn != nil },
+            unread: chats.contains { store.unread.contains($0.id) }
+        ) { openBot(bot) }
+        .contextMenu { menu(bot) }
+    }
+
     func listed(_ bot: Bot) -> Bool { bot.archived != true && !store.isPinned(bot.id) && matches(bot.name) }
 
     func isMine(_ bot: Bot) -> Bool { bot.owner == nil || bot.owner == me?.id }
