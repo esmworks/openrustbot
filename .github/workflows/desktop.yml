@@ -7,7 +7,8 @@ name: Desktop
 # A change to the app or the crates it is built from is built on both, so a break shows before a release. A published
 # release gets the two packages and their update descriptions attached: the release is made by hand after the tag is
 # pushed, so the files go to it then, never to a release this workflow would make itself. A release made before this
-# workflow existed can be given them by running it by hand with that tag, once the tag holds package.sh.
+# workflow existed can be given them by running it by hand with that tag, once the tag holds package.sh. Only an app
+# release (a v* tag) is built for: the browser engine's own releases (browser-engine-*) hold just its bundle.
 on:
   push:
     branches: [main]
@@ -39,6 +40,7 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.os }} (${{ matrix.arch }})
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     strategy:
       fail-fast: false
       matrix:
@@ -120,7 +122,7 @@ jobs:
   attach:
     name: attach to the release
     needs: build
-    if: github.event_name == 'release' || inputs.tag != ''
+    if: (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || inputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

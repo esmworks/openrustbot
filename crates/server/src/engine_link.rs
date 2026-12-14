@@ -35,6 +35,10 @@ struct Held {
     number: u64,
     asks: mpsc::UnboundedSender<String>,
     waiting: HashMap<i64, oneshot::Sender<Answer>>,
+    /// The app runs an engine it was given, and needs none installed.
+    own: bool,
+    /// The installed engine the app was told to run.
+    uses: Option<std::path::PathBuf>,
 }
 
 #[derive(Default)]
@@ -44,6 +48,8 @@ pub struct EngineLink {
     asks: AtomicI64,
     /// Tabs the app said closed, by the link they were opened on: their sessions are over.
     closed: Mutex<HashSet<(u64, u64)>>,
+    /// The engine's download into the data folder (`engine_install`).
+    pub(crate) install: std::sync::Arc<crate::browser_shell::Shell>,
 }
 
 /// A bot's tab in the app's engine: asking the app to close it is how a session there ends.
@@ -66,9 +72,35 @@ impl EngineLink {
         f(&mut self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
-    /// Whether the app lends its engine now.
+    /// Whether the app lends its engine now: it is linked and has an engine to run.
     pub fn lends(&self) -> bool {
+        self.with(|h| h.as_ref().is_some_and(|held| held.own || held.uses.is_some()))
+    }
+
+    /// Whether an app is linked that can run the engine once one is installed.
+    pub fn linked(&self) -> bool {
         self.with(|h| h.is_some())
+    }
+
+    /// Tells the linked app to run the engine installed at `bundle`, unless it was told already.
+    pub fn use_engine(&self, bundle: &std::path::Path) {
+        self.with(|h| {
+            let Some(held) = h.as_mut().filter(|held| held.uses.as_deref() != Some(bundle)) else { return };
+            let ask = EngineAsk::Use { app: bundle.to_string_lossy().into_owned() };
+            if let Ok(text) = serde_json::to_string(&ask)
+                && held.asks.send(text).is_ok()
+            {
+                held.uses = Some(bundle.to_owned());
+            }
+        });
+    }
+
+    fn offered(&self, number: u64, own: bool) {
+        self.with(|h| {
+            if let Some(held) = h.as_mut().filter(|held| held.number == number) {
+                held.own = own;
+            }
+        });
     }
 
     /// Whether the tab is gone: the app closed it, or the link it was opened on is.
@@ -105,7 +137,7 @@ impl EngineLink {
 
     fn attach(&self, asks: mpsc::UnboundedSender<String>) -> u64 {
         let number = self.links.fetch_add(1, Ordering::Relaxed) + 1;
-        self.with(|h| *h = Some(Held { number, asks, waiting: HashMap::new() }));
+        self.with(|h| *h = Some(Held { number, asks, waiting: HashMap::new(), own: false, uses: None }));
         number
     }
 
@@ -140,7 +172,12 @@ pub async fn socket(State(app): State<AppState>, upgrade: WebSocketUpgrade) -> R
             let (asks, rx) = mpsc::unbounded_channel();
             let number = app.engine_link.attach(asks);
             tracing::info!("the app lends its browser engine to the bots");
+            let installed = {
+                let app = app.clone();
+                tokio::spawn(async move { crate::engine_install::lend_installed(&app).await })
+            };
             carry(&app, number, socket, rx).await;
+            installed.abort();
             app.engine_link.detach(number);
             tracing::info!("the app no longer lends its browser engine");
         })
@@ -159,7 +196,8 @@ async fn carry(app: &App, number: u64, mut socket: WebSocket, mut asks: mpsc::Un
                     Ok(EngineTell::Opened { id, tab, target, port }) => app.engine_link.answer(number, id, Ok((tab, target, port))),
                     Ok(EngineTell::Failed { id, why }) => app.engine_link.answer(number, id, Err(why)),
                     Ok(EngineTell::Closed { tab }) => app.engine_link.closed(number, tab),
-                    Ok(EngineTell::Offer | EngineTell::Unknown) | Err(_) => {}
+                    Ok(EngineTell::Offer { own }) => app.engine_link.offered(number, own),
+                    Ok(EngineTell::Unknown) | Err(_) => {}
                 },
                 Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => return,
                 Some(Ok(_)) => {}

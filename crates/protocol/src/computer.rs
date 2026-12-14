@@ -325,6 +325,9 @@ pub enum EngineAsk {
     Open { id: i64, context: String, url: String },
     /// Closes the tab; the engine quits once it has none.
     Close { tab: u64 },
+    /// Runs the engine bundle at `app`, which the server installed in the app's data folder; sent before the first tab
+    /// is asked for, and again when a newer one is installed.
+    Use { app: String },
     #[serde(other)]
     Unknown,
 }
@@ -333,8 +336,12 @@ pub enum EngineAsk {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum EngineTell {
-    /// The app can run the engine: each link starts with it.
-    Offer,
+    /// The app can run the engine: each link starts with it. `own` when the app was given an engine of its own to run
+    /// (a development build), so the server need install none.
+    Offer {
+        #[serde(default)]
+        own: bool,
+    },
     /// The tab is open: its number in the app, its DevTools target and the engine's DevTools port.
     Opened { id: i64, tab: u64, target: String, port: u16 },
     Failed { id: i64, why: String },

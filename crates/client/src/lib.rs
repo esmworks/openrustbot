@@ -763,6 +763,7 @@ impl Api {
         &self,
         asks: tokio::sync::mpsc::UnboundedSender<protocol::computer::EngineAsk>,
         tells: &mut tokio::sync::mpsc::UnboundedReceiver<protocol::computer::EngineTell>,
+        own: bool,
     ) -> anyhow::Result<()> {
         use protocol::computer::{EngineAsk, EngineTell};
         let endpoint = self.endpoint();
@@ -771,7 +772,7 @@ impl Api {
         req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
-        tx.send(tungstenite::Message::Text(serde_json::to_string(&EngineTell::Offer)?.into())).await?;
+        tx.send(tungstenite::Message::Text(serde_json::to_string(&EngineTell::Offer { own })?.into())).await?;
         loop {
             tokio::select! {
                 told = tells.recv() => {

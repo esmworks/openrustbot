@@ -10,7 +10,8 @@ name: Server binaries
 # is packed.
 #
 # The release is made by hand after the tag is pushed, as for the desktop packages (desktop.yml); a release made
-# before this workflow existed gets the files by running it by hand with its tag.
+# before this workflow existed gets the files by running it by hand with its tag. Only an app release (a v* tag) is
+# built for: the browser engine's own releases (browser-engine-*) hold just its bundle.
 on:
   release:
     types: [published]
@@ -30,6 +31,7 @@ concurrency:
 jobs:
   build:
     name: linux (${{ matrix.arch }})
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     strategy:
       fail-fast: false
       matrix:
@@ -94,7 +96,7 @@ jobs:
   attach:
     name: attach to the release
     needs: build
-    if: github.event_name == 'release' || inputs.tag != ''
+    if: (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')) || inputs.tag != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
