@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- The bots' computers no longer fill the machine: on the desktop app's own server only as many run at once as fit
+  beside the person's own work, and when one more is needed, the one left alone longest goes to sleep for it. A
+  computer in use, controlled or watched is never put to sleep for another. A server's computer service that already
+  runs as many as it may makes room the same way instead of refusing.
 - A new version of an agent CLI is used only once it starts; when it cannot be downloaded or does not start, the
   server runs the one before it instead of leaving bots without their agent. A version found broken after a release
   can be stopped on every server from a published list, and the server moves back to the version before it. One

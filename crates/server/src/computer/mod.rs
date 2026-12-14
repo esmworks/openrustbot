@@ -11,6 +11,7 @@ pub mod desk;
 pub mod image;
 pub mod keys;
 pub mod pipe;
+pub mod pool;
 pub mod rfb_filter;
 pub mod screen;
 pub mod screen_tools;
@@ -369,6 +370,10 @@ pub struct Computers {
     usable: StdMutex<Option<(Instant, bool)>>,
     /// Each computer's way out through its owner's computer, open while the server runs (`browser_exit`).
     exit_doors: StdMutex<HashMap<String, egress::socks::Door>>,
+    /// How many may be awake at once when it was set here (`pool`).
+    most: StdMutex<Option<usize>>,
+    /// One start at a time counts the computers awake and makes room (`pool`).
+    room: Mutex<()>,
 }
 
 /// How long `usable` trusts docker's last answer.
@@ -387,6 +392,8 @@ impl Default for Computers {
             image: Default::default(),
             usable: Default::default(),
             exit_doors: Default::default(),
+            most: Default::default(),
+            room: Default::default(),
         }
     }
 }
@@ -471,8 +478,25 @@ impl Computers {
         if self.is_running(bot) {
             return Ok(name);
         }
-        self.set_status(app, bot, ComputerPhase::Starting, None);
-        match self.bring_up(app, bot, &name, patience).await {
+        {
+            let _room = self.room.lock().await;
+            if let Ok(bin) = self.bin()
+                && let Some(most) = pool::most(app, self, &bin)
+                && let Err(e) = self.make_room(app, bot, most).await
+            {
+                self.set_status(app, bot, ComputerPhase::Off, Some(format!("{e:#}")));
+                return Err(e);
+            }
+            self.set_status(app, bot, ComputerPhase::Starting, None);
+        }
+        let mut up = self.bring_up(app, bot, &name, patience).await;
+        if let Err(e) = &up
+            && pool::service_full(e)
+            && self.sleep_one(app, bot).await
+        {
+            up = self.bring_up(app, bot, &name, patience).await;
+        }
+        match up {
             Ok(desktop) => {
                 self.with_desk(bot, |d| d.desktop = Some(desktop));
                 self.set_status(app, bot, ComputerPhase::Running, None);

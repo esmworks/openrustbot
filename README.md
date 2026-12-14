@@ -140,6 +140,14 @@ At most
 `ORB_COMPUTER_MAX` computers (4) run at once, in `ORB_COMPUTER_MEMORY` (10g) together; one left unused sleeps after 30
 minutes. Where the service cannot start sandboxes, it says why in its log, and bots browse with the server's Chromium.
 
+When one more computer is needed than may run, the one left alone longest is put to sleep to make room; it keeps its
+files and sign-ins and wakes in seconds when its bot needs it. A computer a bot is working on, a step waits for, a
+person controls or watches, or a background command holds is never put to sleep for another; when all of them are in
+use, the new one says so and starts once one is free. On the desktop app's own server, whose computers (kulube's virtual
+machines or Docker's containers) share the person's machine, as many run at once as fit beside 8 GB kept for the
+person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
+on any server.
+
 ## The desktop app and its local server
 
 Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this computer: it joins the server already
