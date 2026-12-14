@@ -35,12 +35,12 @@ start.
 
 ### Fixed
 
-- The account service counts a sign-in code's tries in the same step that checks them. Requests sent at once no
-  longer each get a free guess, and one code signs in once.
+- The account service counts a sign-in code's tries in the same step that checks them, and sends one code when
+  several are asked for at once. Requests sent together no longer each get a free guess, and one code signs in once.
 - On the account service, only the owner makes, changes or removes an admin, as on the server.
 - Only a bot's owner points its instructions at a new document. It is read with the owner's reach, which takes in
   the server's own network, and someone who may only edit the bot read back what it said.
-- A made picture's or video's address is checked at every redirect, and only the provider's own host may be on the
+- A made picture's or video's address is checked at every redirect, and only the provider's own origin may be on the
   server's network. A picture with no stated length is read only up to its limit.
 - On the phone, an `openrustbot://connect` link asks before it signs the phone in, and a pair link asks before it
   adds even the first server. Anyone can send a link with a code for their own account.
