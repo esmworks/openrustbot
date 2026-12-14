@@ -168,6 +168,8 @@ pub struct BrowserHost {
     pub(crate) message_waker: Option<Waker>,
     shell_shortcut: Option<fn(&KeyEvent) -> bool>,
     pub(crate) socket_override: Option<PathBuf>,
+    /// When the person last turned the wheel or pressed a key on a page, for an app that shares the page with an agent.
+    pub last_input: Option<std::time::Instant>,
     #[cfg_attr(not(feature = "engine"), allow(dead_code))]
     pub(crate) profile_dir: Option<PathBuf>,
     /// Capabilities advertised by the running (or last run) engine's `Ready`.
@@ -265,6 +267,7 @@ impl BrowserHost {
             message_waker: None,
             shell_shortcut: None,
             socket_override: None,
+            last_input: None,
             profile_dir: None,
             caps: EngineCaps::Unknown,
             next_tab_id: 1,
@@ -339,6 +342,7 @@ impl BrowserHost {
 
     /// Notes active wheel scrolling on `tab_id` so cursor-only `TabUpdate`s defer until settle.
     pub(crate) fn note_wheel_scroll(&mut self, tab_id: u64) {
+        self.last_input = Some(std::time::Instant::now());
         let now = rune::time::Instant::now();
         if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
             t.scroll_cursor.step(crate::scroll_cursor::ScrollCursorEvent::Wheel { now });
@@ -1141,6 +1145,7 @@ impl BrowserHost {
     }
 
     pub(crate) fn forward_key(&mut self, tab_id: u64, ev: &KeyEvent, down: bool) -> KeyForward {
+        self.last_input = Some(std::time::Instant::now());
         if self.tab(tab_id).is_some_and(|t| t.prompts.has_blocking_modal()) {
             return KeyForward::Ignored;
         }

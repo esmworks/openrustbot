@@ -257,13 +257,30 @@ impl Watch {
         match ask {
             BrowserAsk::Take => self.start_hold(),
             BrowserAsk::Release => self.release(),
+            BrowserAsk::Touch => self.app.browsers.touch(&self.bot),
             other if self.hold == Hold::Yes => {
                 self.acted = Instant::now();
                 if let Some(orders) = &self.orders {
                     let _ = orders.send(other);
                 }
             }
-            _ => {}
+            other => {
+                // In the app's engine the browser is the person's and the bot's at once: what they ask is done
+                // between the bot's steps, with no taking.
+                let (app, bot, teller) = (self.app.clone(), self.bot.clone(), self.teller.clone());
+                tokio::spawn(async move {
+                    let done = with_page(&app, &bot, async |s| {
+                        if s.place() != crate::browser::Place::Engine {
+                            return Ok(());
+                        }
+                        act(&app, &bot, s, other).await
+                    })
+                    .await;
+                    if let Err(e) = done {
+                        let _ = teller.send(Told::Failed(format!("{e:#}")));
+                    }
+                });
+            }
         }
     }
 
@@ -409,7 +426,7 @@ async fn act(app: &App, bot: &str, s: &mut Session, ask: BrowserAsk) -> anyhow::
         }
         BrowserAsk::Select { tab } => crate::browser_tabs::select(s, app, bot, &tab).await?,
         BrowserAsk::Close { tab } => crate::browser_tabs::close(s, app, bot, &tab).await?,
-        BrowserAsk::Take | BrowserAsk::Release => {}
+        BrowserAsk::Take | BrowserAsk::Release | BrowserAsk::Touch => {}
     }
     Ok(())
 }

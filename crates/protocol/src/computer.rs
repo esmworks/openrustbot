@@ -129,6 +129,9 @@ pub enum BrowserAsk {
     NewTab,
     Select { tab: String },
     Close { tab: String },
+    /// The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next
+    /// step in the browser waits for them to pause.
+    Touch,
 }
 
 /// A viewer's id as the server takes it.

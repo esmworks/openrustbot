@@ -121,19 +121,28 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let side = mine && beside(s, window.0);
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
     let room = window.0 - 24.0 - if side { PANEL_W } else { 0.0 };
-    let screen = match engine_page(s, bot, held, ring) {
-        Some(page) => page,
-        None => crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0)),
+    let engine = engine_page(s, bot);
+    let shared = engine.is_some();
+    let live = held || shared;
+    let working = mine && s.chat.as_deref().is_some_and(|chat| s.store.live(chat).is_some());
+    let page = match engine {
+        Some(page) => el().key("page").w_full().grow(1.0).min_h(0.0).child(page),
+        None => el().key("page").w_full().grow(1.0).min_h(0.0).center().child(crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0))),
+    };
+    let foot = match (shared, mine && !side) {
+        (false, _) => Some(foot(s, p, w, bot, side)),
+        (true, true) => Some(row().key("foot").w_full().h(FOOT_H).px(16.0).center().child(note(p, w, Some(560.0)))),
+        (true, false) => None,
     };
     let stage = col()
         .key("stage")
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .child(tabs(p, w, held, side))
-        .children(w.watching.then(|| toolbar(p, w, held, mine.then_some(side))))
-        .child(el().key("page").w_full().grow(1.0).min_h(0.0).center().child(screen))
-        .child(foot(s, p, w, bot, side));
+        .child(tabs(p, w, live, side))
+        .children(w.watching.then(|| toolbar(p, w, live, mine.then_some(side), shared.then(|| status(p, w, working)))))
+        .child(page)
+        .children(foot);
     let reply = (mine && !side).then(|| reply_card(s, p, w)).flatten();
     let page = el().key("stage-layers")
         .grow(1.0)
@@ -145,9 +154,10 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
 }
 
 /// The bot's page drawn by the browser engine of this app, when the bot's browser is in it: it fills the room, and the
-/// person's mouse and keys reach it directly. A press on it while the bot has the browser takes the browser first.
+/// person's mouse and keys reach it directly. The page is theirs and the bot's at once: the bot's next step waits for
+/// the person to pause.
 #[cfg(target_os = "macos")]
-fn engine_page(s: &Host, bot: &str, held: bool, ring: rune::Color) -> Option<El> {
+fn engine_page(s: &Host, bot: &str) -> Option<El> {
     let shown = s.desk.watched.view.as_ref().map(|v| v.shown.as_str());
     let tab = s.engine.tab_of(bot, shown);
     s.desk.engine_page.set(tab.is_some());
@@ -160,17 +170,15 @@ fn engine_page(s: &Host, bot: &str, held: bool, ring: rune::Color) -> Option<El>
         zoom,
         |s: &mut Host| s.engine.host_mut(),
         |s: &mut Host, _| {
-            if !s.desk.watched.held() {
-                s.browser_ask(BrowserAsk::Take);
-            }
+            s.browser_ask(BrowserAsk::Touch);
             s.desk.watched.typing = false;
         },
     );
-    Some(el().key("engine-frame").w_full().h_full().radius(8.0).clip_rounded(8.0).border(if held { 2.0 } else { 1.0 }, ring).fill(rune::Color::BLACK).child(page))
+    Some(el().key("engine-frame").w_full().h_full().fill(rune::Color::WHITE).child(page))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn engine_page(s: &Host, _: &str, _: bool, _: rune::Color) -> Option<El> {
+fn engine_page(s: &Host, _: &str) -> Option<El> {
     s.desk.engine_page.set(false);
     None
 }
@@ -345,7 +353,7 @@ fn tool(p: &Pal, key: &str, what: &'static Icon, label: &str, live: bool, ask: B
 }
 
 /// The bar under the tabs; `side` is whether the chat shows beside the page, when the open chat is the bot's.
-fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>) -> El {
+fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>, status: Option<El>) -> El {
     let (back, forward) = w.view.as_ref().map_or((false, false), |v| (v.back, v.forward));
     let field = text_input(&w.address, type_::BODY)
         .key("browser-address-input")
@@ -360,7 +368,7 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>) -> El {
         .on_focus_change(|s: &mut Host, focused: bool, _: &mut Tx| s.desk.watched.typing = focused)
         .on_submit(|s: &mut Host, tx: &mut Tx| {
             let address = s.desk.watched.address.text.trim().to_owned();
-            if !address.is_empty() && s.desk.watched.held() {
+            if !address.is_empty() && (s.desk.watched.held() || s.desk.engine_page.get()) {
                 s.desk.watched.edited = false;
                 s.browser_ask(BrowserAsk::Open { address });
                 tx.blur();
@@ -378,6 +386,7 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>) -> El {
         .child(tool(p, "forward", &FORWARD, t!("browser_forward"), held && forward, BrowserAsk::Forward))
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
         .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
+        .children(status.map(|status| status.ml(8.0).max_w(260.0)))
         .children(side.map(|shown| chat_toggle(p, shown)))
 }
 
@@ -414,8 +423,8 @@ fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str, side: bool) -> El {
         .children((mine && !side).then(|| note(p, w, Some(560.0))))
 }
 
-/// What the bot does in the browser, or that the person holds it, with the button that changes hands.
-fn control(p: &Pal, w: &Watched, working: bool) -> El {
+/// What the bot does in the browser, or that the person holds it.
+fn status(p: &Pal, w: &Watched, working: bool) -> El {
     let view = w.view.as_ref();
     let (phase, words) = if !w.watching || view.is_some_and(|v| v.held) {
         (crate::computer::Phase::Mine, t!("browser_in_use"))
@@ -428,14 +437,20 @@ fn control(p: &Pal, w: &Watched, working: bool) -> El {
     } else {
         (crate::computer::Phase::Idle, t!("browser_idle"))
     };
-    let status = row()
+    row()
         .key("in-control")
         .gap(8.0)
         .center_y()
         .min_w(0.0)
         .shrink()
         .child(crate::computer::dot(p, phase))
-        .child(text(words).font(type_::LABEL).color(p.text).single_line());
+        .child(text(words).font(type_::LABEL).color(p.text).single_line())
+}
+
+/// What the bot does in the browser, or that the person holds it, with the button that changes hands.
+fn control(p: &Pal, w: &Watched, working: bool) -> El {
+    let view = w.view.as_ref();
+    let status = status(p, w, working);
     let change = if !w.watching {
         button(p, "release", t!("browser_done"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.close_computer())
     } else if view.is_some_and(|v| v.held) {

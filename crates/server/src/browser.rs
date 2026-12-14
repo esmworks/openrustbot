@@ -29,6 +29,10 @@ pub const SANDBOX_ENV: &str = "OPENRUSTBOT_BROWSER_SANDBOX";
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// One DevTools call, and the wait for the browser to say where it listens.
 const CALL: Duration = Duration::from_secs(30);
+/// How long the person leaves the shared page alone before the bot's next step in it goes on.
+const PERSON_PAUSE: Duration = Duration::from_secs(2);
+/// The longest the bot's step waits for that pause.
+const PERSON_PAUSE_MOST: Duration = Duration::from_secs(15);
 pub(crate) const START: Duration = Duration::from_secs(20);
 /// How long a page may take to load before the agent is given what is there.
 const LOAD: Duration = Duration::from_secs(20);
@@ -910,6 +914,8 @@ pub struct Browsers {
     seen: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<Seen>>>,
     /// The page each bot's watched browser shows the person now, by its title and address.
     looked_at: std::sync::Mutex<HashMap<String, (String, String)>>,
+    /// When the person last used each bot's page in the app's engine, where they and the bot share the browser.
+    touched: std::sync::Mutex<HashMap<String, std::time::Instant>>,
 }
 
 /// A bot's browser as its watcher follows it.
@@ -944,6 +950,24 @@ impl Browsers {
     }
 
     /// The watched browser shows the person the page titled `title` at `url` now, or no page at all.
+    pub(crate) fn touch(&self, bot: &str) {
+        self.touched.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(bot.to_owned(), std::time::Instant::now());
+    }
+
+    /// Waits until the person has left the bot's page alone for a moment, so the bot's step does not click or type
+    /// into what they are doing; never longer than a while, so a person who keeps at it does not stop the bot.
+    async fn let_the_person_pause(&self, bot: &str) {
+        let started = std::time::Instant::now();
+        loop {
+            let last = self.touched.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).copied();
+            let Some(left) = last.and_then(|at| PERSON_PAUSE.checked_sub(at.elapsed())) else { return };
+            if started.elapsed() >= PERSON_PAUSE_MOST {
+                return;
+            }
+            tokio::time::sleep(left.max(Duration::from_millis(50))).await;
+        }
+    }
+
     pub(crate) fn looked_at(&self, bot: &str, page: Option<(String, String)>) {
         let mut all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match page {
@@ -1096,6 +1120,9 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     };
     // On the computer the owner sees the bot at work, and the computer is not put to sleep under it.
     let _busy = desktop.then(|| app.computers.hold(app, bot));
+    if place == Place::Engine {
+        app.browsers.let_the_person_pause(bot).await;
+    }
     let slot = app.browsers.slot(bot).await;
     // The browser is held by the step before this one, or by the person who opened it in the app
     // (`browser_screen`), who can keep it long: the wait ends within the engines' limit on one tool call, so the step

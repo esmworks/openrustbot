@@ -39,6 +39,8 @@ pub struct Engine {
     named: Vec<(u64, String, Option<String>)>,
     /// Stands in for the pane while the engine does not run, so a drawn page always has one to talk to.
     idle: Option<BrowserHost>,
+    /// The person's last input on a page that the server was told of.
+    told_input: Option<std::time::Instant>,
 }
 
 struct Opening {
@@ -222,6 +224,8 @@ impl Host {
         let mut child = Command::new(&bin)
             .arg("--socket")
             .arg(&socket)
+            .arg("--lang")
+            .arg(crate::text::current().id())
             .env("OPENCODE_BROWSER_PROFILE", &profile)
             .env("OPENCODE_BROWSER_MOCK_KEYCHAIN", "1")
             .env("OPENRUSTBOT_ENGINE_DEVTOOLS", port.to_string())
@@ -268,6 +272,12 @@ impl Host {
         let port = run.port;
         let Some(host) = run.host.as_mut() else { return false };
         let changed = host.poll();
+        let input = host.last_input;
+        if input.is_some_and(|at| self.engine.told_input.is_none_or(|told| at.duration_since(told) > Duration::from_millis(700))) {
+            self.engine.told_input = input;
+            self.browser_ask(protocol::computer::BrowserAsk::Touch);
+        }
+        let Some(host) = self.engine.run.as_mut().and_then(|r| r.host.as_mut()) else { return changed };
         let mut tells = Vec::new();
         let named = &mut self.engine.named;
         self.engine.opening.retain_mut(|o| {
