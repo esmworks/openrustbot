@@ -1,0 +1,4 @@
+# The browser pane fetches no engine of its own: the app starts the one it downloads itself.
+[env]
+OPENCODE_BROWSER_ENGINE_SOURCE = ""
+OPENCODE_BROWSER_ENGINE_TRUST = ""

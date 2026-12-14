@@ -58,6 +58,9 @@ objc2-core-text = { version = "0.3.2", default-features = false, features = ["st
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFCGTypes"] }
 # Gives the Dock the app's icon when it runs as a bare program, outside an app bundle.
 objc2 = "0.6"
+# Talks to the Chromium engine the bots' browser runs in on this computer, and draws its pages in the window; our copy
+# lets a bot's tab open in its own context.
+browser-pane = { path = "vendor/browser-pane", features = ["engine"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSView", "NSWindow", "NSAlert", "NSButton", "NSControl", "NSPanel", "NSWorkspace", "NSAccessibility", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSString", "NSURL", "NSURLRequest", "NSGeometry", "NSError", "NSBundle", "NSDictionary", "objc2-core-foundation"] }
 # Shows the bots' pages inside the window, with the engine Safari uses, instead of sending the person to a browser.
