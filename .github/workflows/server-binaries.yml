@@ -1,0 +1,117 @@
+name: Server binaries
+
+# Builds the server and the bots' computer service as plain Linux programs, for x86_64 and arm64, and attaches them to
+# a published release, for docker/install.sh to set up on a server without Docker. The file names hold no version, so
+# the installer finds the newest at releases/latest/download/ and a pinned one under its tag.
+#
+# They are built on Ubuntu 22.04: a program asks for the glibc it was linked against or newer, so this oldest
+# supported system's 2.35 lets them run on it, on Debian 12 and on everything after. They link the system's libcrypto
+# (libssl3) for the server's SQLCipher, as the desktop app's server does. Each one is started on Debian 12 before it
+# is packed.
+#
+# The release is made by hand after the tag is pushed, as for the desktop packages (desktop.yml); a release made
+# before this workflow existed gets the files by running it by hand with its tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach the binaries to (v1.2.3); empty builds only
+        required: false
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: server-binaries-${{ github.event_name }}-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: '0'
+      # The server's Rust, as in ci.yml and the server image.
+      RUST_VERSION: '1.96'
+      # A stripped proc-macro fails to load in a release build.
+      CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - name: System libraries
+        # libcrypto for the server's SQLCipher.
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libssl-dev
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: Build
+        run: cargo build --release --locked -p openrustbot-server -p openrustbot-computer
+      - name: Pack
+        run: |
+          set -euo pipefail
+          stage=openrustbot-server-linux-${{ matrix.arch }}
+          mkdir -p "$stage" dist
+          install -m 0755 target/release/openrustbot-server target/release/openrustbot-computer "$stage/"
+          # The newest glibc version either program asks for must be one Ubuntu 22.04 has.
+          need=$(objdump -T "$stage"/openrustbot-* | grep -o 'GLIBC_[0-9.]*' | sort -u -V | tail -n 1)
+          echo "newest glibc asked for: $need"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -n 1)" = GLIBC_2.35 ]
+          tar -czf "dist/$stage.tar.gz" "$stage"
+      - name: Start on Debian 12
+        # The programs say their version on the oldest Debian with only its own libcrypto added, as the installer
+        # adds it. The computer service has no --version; its usage line shows that it starts.
+        run: |
+          docker run --rm -v "$PWD/openrustbot-server-linux-${{ matrix.arch }}:/b:ro" debian:12-slim sh -ec '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends libssl3 ca-certificates >/dev/null
+            /b/openrustbot-server --version
+            /b/openrustbot-computer 2>&1 | grep -q "usage: openrustbot-computer"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: server-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  attach:
+    name: attach to the release
+    needs: build
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: server-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Upload
+        # The checksums go beside the archives; the installer checks each archive against them before unpacking it.
+        working-directory: dist
+        run: |
+          sha256sum openrustbot-server-linux-*.tar.gz > openrustbot-server-linux.sha256
+          cat openrustbot-server-linux.sha256
+          gh release upload "$TAG" openrustbot-server-linux-* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
