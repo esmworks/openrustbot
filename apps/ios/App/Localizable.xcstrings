@@ -31806,6 +31806,23 @@
         }
       }
     },
+    "The bot reacted with %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bot hat mit %@ reagiert"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot %@ ile tepki verdi"
+          }
+        }
+      }
+    },
     "The bot was made, but some of its settings could not be saved: %@" : {
       "extractionState" : "manual",
       "localizations" : {

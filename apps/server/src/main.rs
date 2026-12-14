@@ -276,6 +276,7 @@ async fn main() -> anyhow::Result<()> {
                 public_url: None,
                 access_poll: std::time::Duration::from_secs(60),
                 card_waits: Default::default(),
+                reaction_wait: server::reactions::WAIT,
                 local: false,
                 relay: None,
             })
@@ -376,6 +377,7 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         public_url: args.public_url,
         access_poll: std::time::Duration::from_secs(60),
         card_waits: Default::default(),
+        reaction_wait: server::reactions::WAIT,
         local: std::env::var_os(server::STARTED_BY_DESKTOP).is_some(),
         relay: args.relay_url,
     })

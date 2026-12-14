@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} {{emoji}} ile tepki verdi",
   "actions_cancel_reply": "Yanıtlamaktan vazgeç",
   "actions_close": "Kapat",
   "actions_copy": "Kopyala",

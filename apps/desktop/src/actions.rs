@@ -314,6 +314,38 @@ pub fn reply_badges(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
     vec![chip]
 }
 
+/// The emoji the bot put on the person's prompt `id`, in view under it. Only the bot takes it off, so it is no button.
+pub fn bot_reaction(s: &Host, p: &Pal, id: &str) -> Option<El> {
+    let chat = s.chat.as_deref()?;
+    let message = s.store.messages(chat).iter().find(|m| m.id == id && matches!(m.author, Author::Person { .. }))?;
+    let emoji = message.reaction.clone()?;
+    let bot = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).map(|b| b.name.trim().to_owned()).unwrap_or_default();
+    let label = t!("actions_bot_reaction", bot = bot, emoji = emoji);
+    Some(
+        row()
+            .key(format!("bot-reaction-{id}"))
+            .label(label.clone())
+            .help(label)
+            .help_above()
+            .h(20.0)
+            .px(6.0)
+            .center_y()
+            .radius(10.0)
+            .fill(p.layer2)
+            .child(text(emoji).font(TextStyle::new(13.0, 400.0))),
+    )
+}
+
+/// Moves whenever [`bot_reaction`] of prompt `id` shows another emoji.
+pub fn bot_reaction_version(s: &Host, id: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let Some(chat) = s.chat.as_deref() else { return 0 };
+    let Some(emoji) = s.store.messages(chat).iter().find(|m| m.id == id).and_then(|m| m.reaction.as_deref()) else { return 0 };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    emoji.hash(&mut h);
+    h.finish()
+}
+
 /// The buttons under the person's own prompt `id`, whose words are `body`.
 pub fn own_buttons(s: &Host, p: &Pal, _session: &str, id: &str, body: &str) -> Vec<El> {
     let mut out = Vec::new();
@@ -373,7 +405,8 @@ pub(crate) fn waits_its_turn(messages: &[protocol::ChatMessage], at: usize) -> b
     if messages.get(at + 1..).is_some_and(|after| after.iter().any(|m| matches!(m.author, Author::Bot { .. }))) {
         return false;
     }
-    before.iter().rev().take_while(|m| !matches!(m.author, Author::Bot { .. })).any(|m| matches!(m.author, Author::Person { .. }))
+    // A prompt the bot answered with an emoji alone has no reply after it, but was answered all the same.
+    before.iter().rev().take_while(|m| !matches!(m.author, Author::Bot { .. }) && m.reaction.is_none()).any(|m| matches!(m.author, Author::Person { .. }))
 }
 
 /// The line at the top of prompt `id` naming the bot's message it answers.
@@ -776,6 +809,10 @@ mod tests {
         // Two sent in a row days ago and answered since: the running turn's prompt is the only one after the bot.
         let chat = [said("1", false), said("2", false), said("3", true), said("4", false)];
         assert_eq!((0..4).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false, false]);
+        // A thanks the bot answered with an emoji alone: what comes after it is the prompt the running turn answers.
+        let thanked = protocol::ChatMessage { reaction: Some("🙏".into()), ..said("2", false) };
+        let chat = [said("1", true), thanked, said("3", false)];
+        assert_eq!((0..3).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false]);
     }
 
     #[test]

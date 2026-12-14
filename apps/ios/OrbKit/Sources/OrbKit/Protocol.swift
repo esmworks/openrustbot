@@ -433,7 +433,8 @@ public struct ChatMessage: Codable, Sendable, Equatable {
     public var status: MessageStatus
     /// Why a turn failed, in words for a person.
     public var error: String?
-    /// The emoji the chat's person put on a bot's message; none when they have not reacted.
+    /// The emoji the other side put on the message: the chat's person on a bot's message, the bot on the person's;
+    /// none when nobody reacted.
     public var reaction: String?
     /// The bot's message a person's message answers, as it read when they answered.
     public var replyTo: Quoted?

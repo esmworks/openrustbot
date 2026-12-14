@@ -10,6 +10,12 @@ start.
 
 ### Added
 
+- Emoji go both ways in a bot's chat. The person's emoji on a bot's reply reaches the bot a few seconds after it
+  stays put: the bot answers briefly when there is something to say, such as asking what to change after a 👎, and
+  otherwise stays quiet with nothing left in the chat. A bot can put an emoji on the message it answers, now and then,
+  and for a thanks or an ok may answer with the emoji alone. The desktop and iPhone apps show the bot's emoji under
+  the person's message. Group chats and guests on chat apps get neither.
+
 - On the desktop app's own server a bot browses in a headless Chrome on the Mac instead of waking its computer for a
   page: the browser is downloaded once, about 100 MB, the first time a bot needs one. When a site turns it away, the
   page is opened again in the Chrome on the bot's computer at once, and the bot goes on there for a while.

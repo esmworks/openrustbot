@@ -1189,7 +1189,8 @@ impl Hub {
         Ok(n > 0)
     }
 
-    /// Puts `emoji` on message `id`, or takes the one there off. Clients get the message again.
+    /// Puts `emoji` on message `id`, or takes the one there off: the person's on a bot's message, the bot's on the
+    /// person's. Clients get the message again.
     pub async fn set_reaction(&self, id: &str, emoji: Option<&str>) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
         let mut message = load_message(&mut inner.conn, id).await?;

@@ -194,7 +194,8 @@ pub struct ChatMessage {
     /// Why a turn failed, in words for a person.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// The emoji the chat's person put on a bot's message; none when they have not reacted.
+    /// The emoji the other side put on the message: the chat's person on a bot's message, the bot on the person's;
+    /// none when nobody reacted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reaction: Option<String>,
     /// The bot's message a person's message answers, as it read when they answered.
