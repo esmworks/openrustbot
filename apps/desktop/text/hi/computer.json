@@ -45,5 +45,8 @@
   "computer_user": "नियंत्रण आपके पास है",
   "computer_waiting": "बॉट आपका इंतज़ार कर रहा है; आपके नियंत्रण लौटाते ही वह वहीं से आगे बढ़ेगा जहाँ रुका था।",
   "computer_wake": "जगाएँ",
-  "computer_wake_failed": "कंप्यूटर जगाया नहीं जा सका: {{error}}"
+  "computer_wake_failed": "कंप्यूटर जगाया नहीं जा सका: {{error}}",
+  "browser_working": "बॉट काम कर रहा है…",
+  "browser_reply_open": "चैट में खोलें",
+  "browser_reply_close": "बंद करें"
 }

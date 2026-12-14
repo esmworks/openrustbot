@@ -45,5 +45,8 @@
   "computer_user": "Управление у вас",
   "computer_waiting": "Бот ждёт вас; когда вы вернёте управление, он продолжит с того места, где остановился.",
   "computer_wake": "Разбудить",
-  "computer_wake_failed": "Не удалось разбудить компьютер: {{error}}"
+  "computer_wake_failed": "Не удалось разбудить компьютер: {{error}}",
+  "browser_working": "Бот работает…",
+  "browser_reply_open": "Открыть в чате",
+  "browser_reply_close": "Закрыть"
 }

@@ -51,8 +51,10 @@ pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> 
     if starting {
         with_page(&app, &bot, async |_| Ok(())).await?;
     }
-    let mut watch = Watch::new(app, bot);
-    watch.run(&mut socket, &mut seen).await
+    let mut watch = Watch::new(app.clone(), bot.clone());
+    let watched = watch.run(&mut socket, &mut seen).await;
+    app.browsers.looked_at(&bot, None);
+    watched
 }
 
 async fn tell(socket: &mut WebSocket, says: &BrowserSays) -> anyhow::Result<()> {
@@ -348,6 +350,8 @@ impl Watch {
         self.view.held = self.hold == Hold::Yes;
         self.view.waiting = self.hold == Hold::Asked;
         if self.sent.as_ref() != Some(&self.view) {
+            let page = self.view.tabs.iter().find(|t| t.id == self.view.shown).map(|t| (t.title.clone(), t.url.clone()));
+            self.app.browsers.looked_at(&self.bot, page);
             tell(socket, &BrowserSays::View(self.view.clone())).await?;
             self.sent = Some(self.view.clone());
         }

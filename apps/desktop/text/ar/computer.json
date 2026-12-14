@@ -45,5 +45,8 @@
   "computer_user": "التحكم بيدك",
   "computer_waiting": "البوت ينتظرك؛ وسيتابع من حيث توقف بعد أن تعيد إليه التحكم.",
   "computer_wake": "إيقاظ",
-  "computer_wake_failed": "تعذّر إيقاظ الحاسوب: {{error}}"
+  "computer_wake_failed": "تعذّر إيقاظ الحاسوب: {{error}}",
+  "browser_working": "البوت يعمل…",
+  "browser_reply_open": "افتح في المحادثة",
+  "browser_reply_close": "إغلاق"
 }

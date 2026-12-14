@@ -45,5 +45,8 @@
   "computer_user": "Você está no controle",
   "computer_waiting": "O bot está esperando por você; ele continua de onde parou assim que você devolver o controle.",
   "computer_wake": "Acordar",
-  "computer_wake_failed": "Não foi possível acordar o computador: {{error}}"
+  "computer_wake_failed": "Não foi possível acordar o computador: {{error}}",
+  "browser_working": "O bot está trabalhando…",
+  "browser_reply_open": "Abrir no chat",
+  "browser_reply_close": "Fechar"
 }

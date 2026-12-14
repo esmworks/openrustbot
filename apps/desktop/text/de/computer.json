@@ -45,5 +45,8 @@
   "computer_user": "Du hast die Steuerung",
   "computer_waiting": "Der Bot wartet auf dich; er macht dort weiter, wo er aufgehört hat, sobald du die Steuerung zurückgibst.",
   "computer_wake": "Wecken",
-  "computer_wake_failed": "Der Computer konnte nicht geweckt werden: {{error}}"
+  "computer_wake_failed": "Der Computer konnte nicht geweckt werden: {{error}}",
+  "browser_working": "Der Bot arbeitet…",
+  "browser_reply_open": "Im Chat öffnen",
+  "browser_reply_close": "Schließen"
 }

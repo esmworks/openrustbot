@@ -25,11 +25,22 @@ pub struct Watched {
     pub(crate) typing: bool,
     /// The address field was changed by the person since the page last moved.
     edited: bool,
+    /// The chat's last message when the browser was opened, or the bot's reply the person closed: the bot's reply
+    /// shown over the page is one that came after it.
+    pub(crate) replied_after: Option<String>,
 }
 
 impl Default for Watched {
     fn default() -> Self {
-        Watched { watching: false, view: None, address: TextEdit::new(""), note: TextEdit::new(""), typing: false, edited: false }
+        Watched {
+            watching: false,
+            view: None,
+            address: TextEdit::new(""),
+            note: TextEdit::new(""),
+            typing: false,
+            edited: false,
+            replied_after: None,
+        }
     }
 }
 
@@ -102,14 +113,80 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let ring = if held { crate::shell::hex("#f59e0b") } else { rune::Color::WHITE.alpha(0.08) };
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
     let screen = crate::computer::screen_in(s, p, bot, held, ring, (window.0 - 24.0, window.1 - bars - 16.0));
-    col()
+    let stage = col()
         .key("stage")
         .w_full()
         .h_full()
         .child(tabs(p, w, held))
         .children(w.watching.then(|| toolbar(p, w, held)))
         .child(el().key("page").w_full().grow(1.0).min_h(0.0).center().child(screen))
-        .child(foot(s, p, w, bot))
+        .child(foot(s, p, w, bot));
+    let reply = (s.open_bot_id() == Some(bot)).then(|| reply_card(s, p, w)).flatten();
+    el().key("stage-layers")
+        .w_full()
+        .h_full()
+        .child(stage)
+        .children(reply.map(|card| row().key("reply-layer").pin(Some(0.0), None, Some(0.0), Some(FOOT_H + 8.0)).center().child(card)))
+}
+
+/// The longest part of the bot's reply shown over the page; the chat has all of it.
+const REPLY_SHOWN: usize = 600;
+
+/// The bot's newest reply in its chat, written since the browser was opened, over the page: the person who writes to
+/// the bot from here sees its answer without leaving the page.
+fn reply_card(s: &Host, p: &Pal, w: &Watched) -> Option<El> {
+    let chat = s.chat.as_deref()?;
+    if s.store.live(chat).is_some() {
+        return None;
+    }
+    let last = s.store.messages(chat).last()?;
+    let protocol::Author::Bot { name, .. } = &last.author else { return None };
+    if w.replied_after.as_deref() == Some(last.id.as_str()) {
+        return None;
+    }
+    let words: Vec<&str> = last.parts.iter().filter_map(|part| match part {
+        protocol::Part::Text { text } => Some(text.trim()),
+        _ => None,
+    }).filter(|t| !t.is_empty()).collect();
+    if words.is_empty() {
+        return None;
+    }
+    let all = words.join("\n\n");
+    let mut shown: String = all.chars().take(REPLY_SHOWN).collect();
+    if shown.len() < all.len() {
+        shown.push('…');
+    }
+    let id = last.id.clone();
+    let close = el().key("reply-close")
+        .role("button")
+        .label(t!("browser_reply_close"))
+        .w(28.0)
+        .h(28.0)
+        .radius(6.0)
+        .center()
+        .hover(rune::Color::WHITE.alpha(0.12))
+        .child(icon(&CLOSE, 14.0).color(p.muted))
+        .on_press(move |s: &mut Host| s.desk.watched.replied_after = Some(id.clone()));
+    let head = row().key("reply-head").w_full().center_y().gap(8.0)
+        .child(text(name.clone()).font(type_::LABEL).color(p.muted).single_line().grow(1.0).min_w(0.0))
+        .child(close);
+    let open = button(p, "reply-open", t!("browser_reply_open"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.close_computer());
+    Some(
+        col()
+            .key("browser-reply")
+            .w(720.0)
+            .min_w(0.0)
+            .shrink()
+            .px(16.0)
+            .py(14.0)
+            .gap(10.0)
+            .radius(16.0)
+            .fill(crate::shell::hex("#1c1c1e"))
+            .border(1.0, rune::Color::WHITE.alpha(0.12))
+            .child(head)
+            .child(text(shown).font(type_::BODY).color(p.text))
+            .child(row().key("reply-actions").child(open)),
+    )
 }
 
 /// The tabs, along the top of the window between its own buttons and the button that leaves the browser.
@@ -206,6 +283,8 @@ fn toolbar(p: &Pal, w: &Watched, held: bool) -> El {
 /// The foot of the browser: what the bot does in it, the button that changes hands, and the box to write to the bot
 /// when its chat is the one open.
 fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str) -> El {
+    let mine = s.open_bot_id() == Some(bot);
+    let working = mine && s.chat.as_deref().is_some_and(|chat| s.store.live(chat).is_some());
     row()
         .key("foot")
         .w_full()
@@ -213,12 +292,12 @@ fn foot(s: &Host, p: &Pal, w: &Watched, bot: &str) -> El {
         .px(16.0)
         .gap(12.0)
         .center()
-        .child(control(p, w))
-        .children((s.open_bot_id() == Some(bot)).then(|| note(p, w)))
+        .child(control(p, w, working))
+        .children(mine.then(|| note(p, w)))
 }
 
 /// What the bot does in the browser, or that the person holds it, with the button that changes hands.
-fn control(p: &Pal, w: &Watched) -> El {
+fn control(p: &Pal, w: &Watched, working: bool) -> El {
     let view = w.view.as_ref();
     let (phase, words) = if !w.watching || view.is_some_and(|v| v.held) {
         (crate::computer::Phase::Mine, t!("browser_in_use"))
@@ -226,6 +305,8 @@ fn control(p: &Pal, w: &Watched) -> El {
         (crate::computer::Phase::Starting, t!("browser_waiting"))
     } else if let Some(tool) = view.and_then(|v| v.doing.as_deref()) {
         (crate::computer::Phase::Busy, doing_words(tool))
+    } else if working {
+        (crate::computer::Phase::Busy, t!("browser_working"))
     } else {
         (crate::computer::Phase::Idle, t!("browser_idle"))
     };

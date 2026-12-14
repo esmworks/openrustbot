@@ -45,5 +45,8 @@
   "computer_user": "Kontrol sizde",
   "computer_waiting": "Bot sizi bekliyor; kontrolü bırakınca kaldığı yerden sürer.",
   "computer_wake": "Uyandır",
-  "computer_wake_failed": "Bilgisayar uyandırılamadı: {{error}}"
+  "computer_wake_failed": "Bilgisayar uyandırılamadı: {{error}}",
+  "browser_working": "Bot çalışıyor…",
+  "browser_reply_open": "Sohbette aç",
+  "browser_reply_close": "Kapat"
 }

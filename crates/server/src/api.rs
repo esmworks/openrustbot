@@ -1130,7 +1130,8 @@ pub(crate) async fn deliver(
     files: Vec<(protocol::FileInfo, std::path::PathBuf)>,
     reply_to: Option<&str>,
 ) -> Result<protocol::Sent, Failure> {
-    deliver_with(app, me, chat, nonce, text, files, reply_to, None).await
+    let looked_at = (chat.owner == me.id).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
+    deliver_with(app, me, chat, nonce, text, files, reply_to, looked_at.as_deref()).await
 }
 
 /// [`deliver`], with `aside` put before the words the bot reads (not before those saved in the chat): where the

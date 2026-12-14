@@ -877,6 +877,8 @@ pub struct Browsers {
     /// Where each bot's browser shows its page and what the bot does in it, for the owner watching it
     /// (`browser_watch`), who must not wait for the bot's step to see it.
     seen: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<Seen>>>,
+    /// The page each bot's watched browser shows the person now, by its title and address.
+    looked_at: std::sync::Mutex<HashMap<String, (String, String)>>,
 }
 
 /// A bot's browser as its watcher follows it.
@@ -908,6 +910,30 @@ impl Browsers {
     /// Follows the bot's browser: where its page is, and what the bot does in it.
     pub(crate) fn watch(&self, bot: &str) -> tokio::sync::watch::Receiver<Seen> {
         self.seen_of(bot).subscribe()
+    }
+
+    /// The watched browser shows the person the page titled `title` at `url` now, or no page at all.
+    pub(crate) fn looked_at(&self, bot: &str, page: Option<(String, String)>) {
+        let mut all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match page {
+            Some(page) => all.insert(bot.to_owned(), page),
+            None => all.remove(bot),
+        };
+    }
+
+    /// The page the person watching the bot's browser looks at, as words the bot reads before theirs: what they write
+    /// there is most likely about it.
+    pub(crate) fn looked_at_note(&self, bot: &str) -> Option<String> {
+        if !self.watched(bot) {
+            return None;
+        }
+        let all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (title, url) = all.get(bot)?;
+        let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+        Some(format!(
+            "[The person is looking at your browser and wrote this there, while it showed \"{title}\" ({url}). They may \
+             have gone to that page themselves: read it before you answer about it.]\n\n"
+        ))
     }
 
     /// Someone watches the bot's browser now.

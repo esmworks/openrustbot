@@ -45,5 +45,8 @@
   "computer_user": "Vous avez le contrôle",
   "computer_waiting": "Le bot vous attend ; il reprend là où il s’était arrêté dès que vous rendez le contrôle.",
   "computer_wake": "Réveiller",
-  "computer_wake_failed": "L’ordinateur n’a pas pu être réveillé : {{error}}"
+  "computer_wake_failed": "L’ordinateur n’a pas pu être réveillé : {{error}}",
+  "browser_working": "Le bot travaille…",
+  "browser_reply_open": "Ouvrir dans la discussion",
+  "browser_reply_close": "Fermer"
 }

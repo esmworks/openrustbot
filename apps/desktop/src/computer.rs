@@ -398,6 +398,7 @@ impl Host {
     /// Opens the bot's own browser on the server filling the window, its mouse and keyboard this window's.
     fn open_browser(&mut self, bot: &str) {
         self.desk.watched_reset();
+        self.desk.watched.replied_after = self.chat.as_deref().and_then(|chat| self.store.messages(chat).last()).map(|m| m.id.clone());
         self.desk.full = Some(bot.to_owned());
         self.desk.browser = true;
         self.desk_sync();

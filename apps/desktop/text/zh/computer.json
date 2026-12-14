@@ -45,5 +45,8 @@
   "computer_user": "你拥有控制权",
   "computer_waiting": "机器人正在等你；你交还控制权后，它会从停下的地方继续。",
   "computer_wake": "唤醒",
-  "computer_wake_failed": "无法唤醒电脑：{{error}}"
+  "computer_wake_failed": "无法唤醒电脑：{{error}}",
+  "browser_working": "机器人正在工作…",
+  "browser_reply_open": "在聊天中打开",
+  "browser_reply_close": "关闭"
 }

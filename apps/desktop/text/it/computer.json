@@ -45,5 +45,8 @@
   "computer_user": "Hai il controllo",
   "computer_waiting": "Il bot ti sta aspettando; riprende da dove si era fermato quando restituisci il controllo.",
   "computer_wake": "Riattiva",
-  "computer_wake_failed": "Impossibile riattivare il computer: {{error}}"
+  "computer_wake_failed": "Impossibile riattivare il computer: {{error}}",
+  "browser_working": "Il bot sta lavorando…",
+  "browser_reply_open": "Apri nella chat",
+  "browser_reply_close": "Chiudi"
 }

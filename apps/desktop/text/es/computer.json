@@ -45,5 +45,8 @@
   "computer_user": "Tienes el control",
   "computer_waiting": "El bot te está esperando; sigue donde se detuvo cuando le devuelvas el control.",
   "computer_wake": "Despertar",
-  "computer_wake_failed": "No se pudo despertar el ordenador: {{error}}"
+  "computer_wake_failed": "No se pudo despertar el ordenador: {{error}}",
+  "browser_working": "El bot está trabajando…",
+  "browser_reply_open": "Abrir en el chat",
+  "browser_reply_close": "Cerrar"
 }

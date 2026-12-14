@@ -45,5 +45,8 @@
   "computer_user": "Masz sterowanie",
   "computer_waiting": "Bot na ciebie czeka; gdy oddasz sterowanie, kontynuuje od miejsca, w którym przerwał.",
   "computer_wake": "Obudź",
-  "computer_wake_failed": "Nie udało się obudzić komputera: {{error}}"
+  "computer_wake_failed": "Nie udało się obudzić komputera: {{error}}",
+  "browser_working": "Bot pracuje…",
+  "browser_reply_open": "Otwórz w czacie",
+  "browser_reply_close": "Zamknij"
 }

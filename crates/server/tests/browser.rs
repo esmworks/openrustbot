@@ -1624,3 +1624,52 @@ async fn one_who_watches_scrolls_the_page_with_the_wheel_quickly_and_the_page_ne
     }
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn words_written_while_watching_the_browser_tell_the_bot_the_page_the_person_looks_at() {
+    use futures_util::StreamExt;
+    use protocol::computer::BrowserSays;
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/by-hand") })).await;
+    assert!(!failed, "{page}");
+
+    let path = protocol::computer::browser_screen_path(&bot);
+    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let shown = async {
+        loop {
+            if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap()
+                && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
+                && v.tabs.iter().any(|t| t.id == v.shown && t.url.ends_with("/by-hand"))
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), shown).await.expect("the watched page is shown");
+
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "w1", "what are the prices?").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("looking at your browser") && told.contains("/by-hand") && told.ends_with("what are the prices?"), "{told}");
+
+    // Once no one watches, the words go as they are.
+    drop(ws);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    s.send(&chat, "w2", "and now?").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(!told.contains("looking at your browser"), "{told}");
+    s.shutdown().await;
+}

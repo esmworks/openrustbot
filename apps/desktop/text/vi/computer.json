@@ -45,5 +45,8 @@
   "computer_user": "Bạn đang điều khiển",
   "computer_waiting": "Bot đang chờ bạn; nó tiếp tục từ chỗ đã dừng khi bạn trả lại quyền điều khiển.",
   "computer_wake": "Đánh thức",
-  "computer_wake_failed": "Không đánh thức được máy tính: {{error}}"
+  "computer_wake_failed": "Không đánh thức được máy tính: {{error}}",
+  "browser_working": "Bot đang làm việc…",
+  "browser_reply_open": "Mở trong cuộc trò chuyện",
+  "browser_reply_close": "Đóng"
 }
