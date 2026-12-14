@@ -73,10 +73,19 @@ async fn failing_and_mostly_quiet_routines_are_found_and_listed_together() {
     for _ in 4..server::routines::STOP_AFTER_FAILURES {
         run(&s, &failing).await;
     }
-    let (_, body) = s.http("GET", &format!("/api/routines/{}/health", failing.id), None, &[]).await;
-    let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
+    // The routine is turned off just after its run is marked ended, so the health is read until it says so.
     let ten = u32::try_from(server::routines::STOP_AFTER_FAILURES).unwrap();
-    assert_eq!(h.findings.iter().map(|f| (f.code.as_str(), f.count)).collect::<Vec<_>>(), [("turned-off", ten)]);
+    let mut findings = Vec::new();
+    for _ in 0..500 {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/health", failing.id), None, &[]).await;
+        let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
+        findings = h.findings.iter().map(|f| (f.code.clone(), f.count)).collect::<Vec<_>>();
+        if findings.iter().any(|(code, _)| code == "turned-off") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(findings, [("turned-off".to_owned(), ten)]);
     let (_, body) = s.http("GET", "/api/routines/health", None, &[]).await;
     let all: protocol::RoutinesHealth = serde_json::from_str(&body).unwrap();
     assert!(all.routines.iter().any(|a| a.routine == failing.id), "a routine switched off still shows");
