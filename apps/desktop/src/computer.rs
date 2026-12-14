@@ -216,10 +216,12 @@ impl Host {
         let (api, inbox, bot_id, viewer, drawn) = (self.api.clone(), self.inbox.clone(), bot.to_owned(), self.desk.viewer.clone(), pixels.clone());
         let pointer = Arc::new(Mutex::new(None));
         let (shown, redraw) = (pointer.clone(), waker.clone());
+        let told = inbox.clone();
         let tell = move |state: LinkState| {
             inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::ScreenLink(id, state)));
             waker();
         };
+        let moved = move || told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::Panel(Loaded::BrowserOnComputer(id)));
         let task = rt.spawn(async move {
             let live = tell.clone();
             let on = move |screen: Screen<'_>| match screen {
@@ -232,6 +234,11 @@ impl Host {
             };
             let done = if browser { api.watch_browser(&bot_id, rx, on).await } else { api.watch_screen(&bot_id, &viewer, rx, on).await };
             if let Err(e) = done {
+                // Refused before it showed: on this Mac's server the bot browses in its computer's Chrome now, after a
+                // site turned its headless browser away, and is seen there.
+                if e.is::<client::BrowserOnComputer>() {
+                    moved();
+                }
                 eprintln!("the computer's screen closed: {e:#}");
             }
             tell(LinkState::Lost);
@@ -292,15 +299,18 @@ impl Host {
             .then(|| bot.to_owned())
     }
 
+    /// The server said the bot browses on its computer's desktop: its computer's screen opens in place of the browser.
+    pub(crate) fn browser_on_computer(&mut self, id: u64) {
+        let bot = self.desk.link.borrow().as_ref().filter(|l| l.id == id && l.browser).map(|l| l.bot.clone());
+        if let Some(bot) = bot {
+            self.open_computer(&bot);
+        }
+    }
+
     pub(crate) fn screen_link(&mut self, id: u64, state: LinkState) {
         let mut check = None;
-        let mut fallback = None;
         if let Some(link) = self.desk.link.borrow_mut().as_mut().filter(|l| l.id == id) {
-            if state == LinkState::Lost && link.browser && link.state == LinkState::Connecting {
-                // Refused before it showed: on this Mac's server the bot browses in its computer's Chrome now, after a
-                // site turned its headless browser away, and is seen there.
-                fallback = Some(link.bot.clone());
-            } else if state == LinkState::Lost && link.browser {
+            if state == LinkState::Lost && link.browser {
                 // The browser was let go (held too long, or the server stopped): there is no computer to ask after.
                 link.state = LinkState::Lost;
             } else if state == LinkState::Lost {
@@ -316,10 +326,6 @@ impl Host {
         }
         if state == LinkState::Lost {
             self.desk.buttons = 0;
-        }
-        if let Some(bot) = fallback {
-            self.open_computer(&bot);
-            return;
         }
         if let Some((bot, was_live)) = check {
             let api = self.api.clone();

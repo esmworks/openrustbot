@@ -113,9 +113,6 @@ start.
 
 ### Changed
 
-- A bot changes its own instructions, and a manager another bot's, at once when the person asks in their own turn,
-  without a card, as it does its other settings. In a turn a routine, a task or another bot started, new instructions
-  still wait for a card.
 - A question asked about the screen (⌥Space) goes to the bot's main chat instead of a chat of its own, so it stays
   with the rest of the talk with that bot. The panel shows only its own part of that chat.
 - The install command for a server of your own (`install.sh`) installs it without Docker, as systemd services, on
@@ -143,6 +140,15 @@ start.
 
 ### Fixed
 
+- `openrustbot update` on a server installed in Docker stops with what to do instead of failing on an option the new
+  script did not know, and every command there says so, rather than that nothing is installed.
+- A published page's words never drive this Mac's screen, even when the person writes in the chat before the page's
+  turn starts; a page's message that comes during the person's own turn no longer takes the screen from it.
+- Opening a bot's browser in the app while the Mac's browser is still downloading no longer moves the bot to its
+  computer for half an hour. A browser view that fails to connect shows that, instead of opening the bot's computer.
+- The setup of a server waits for its Claude accounts too before it decides, so a server with one added comes up
+  without it; and a server whose AI list cannot be read opens at once without the setup, rather than after a wait
+  and then over the window later.
 - The Mac app no longer leaves an ended process behind for every link or file it opens and every file it shows in
   the Finder; they piled up in the process table until the app quit.
 - The account service counts a sign-in code's tries in the same step that checks them, and sends one code when

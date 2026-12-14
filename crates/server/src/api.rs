@@ -771,6 +771,7 @@ pub(crate) fn seen_by(me: &Person, bot: protocol::Bot) -> protocol::Bot {
 /// Gives a bot what was written to it in a chat that nothing answered since `since`: while it was paused, or while the
 /// server stopped with the words waiting. Words that wait together are answered in one turn.
 pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since: i64) -> anyhow::Result<()> {
+    app.this_mac.handing_held(&chat.id);
     for (author, parts) in app.hub.unanswered_since(&chat.id, since).await? {
         let mut words = vec![];
         let mut files = vec![];
@@ -1194,10 +1195,6 @@ pub(crate) async fn deliver_with(
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
     if sent.created {
-        // Written while a page's turn runs, the person's words join that turn, which stays the page's.
-        if !app.hub.running(&chat.id).await {
-            app.this_mac.person_spoke(&chat.id);
-        }
         let answered = match &waiting {
             Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {
                 // The words are saved; they go to the bot as a message instead.

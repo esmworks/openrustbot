@@ -21,6 +21,10 @@ use crate::servers::Open;
 use crate::text::t;
 use crate::{Host, shell};
 
+/// What `check_setup` reads of the server: its subscriptions, its providers and, where the person may see them, its
+/// Claude accounts; or why they could not be read.
+pub(crate) type SetupRead = Box<Result<(Vec<protocol::subscription::Subscription>, Vec<protocol::Provider>, Option<Vec<protocol::AiAccount>>), String>>;
+
 /// The steps, in order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -188,19 +192,43 @@ impl Host {
             return;
         }
         self.setup.phase = Phase::Checking;
-        self.load_subscriptions_quietly();
-        self.load_accounts();
+        // All three are read before the setup is decided, as any of them may say an AI answers; one that cannot be
+        // read decides it as nothing to set up, so the opening screen does not wait on it.
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Providers(api.providers().await?)) });
+        self.spawn(async move {
+            let (subs, providers, accounts) = tokio::join!(api.subscriptions(), api.providers(), api.ai_accounts());
+            let read = match (subs, providers) {
+                // Someone the server does not let see the accounts has none to show; that is no failure.
+                (Ok(subs), Ok(providers)) => Ok((subs, providers, accounts.ok())),
+                (Err(e), _) | (_, Err(e)) => Err(format!("{e:#}")),
+            };
+            Some(crate::Incoming::Panel(Loaded::SetupRead(Box::new(read))))
+        });
     }
 
-    /// After a panel's answer: the setup comes up once the subscriptions and providers are read and none answers.
-    pub(crate) fn consider_setup(&mut self) {
-        if self.setup.phase != Phase::Checking || self.settings.subs.list.is_none() || self.settings.providers.is_none() {
+    /// What answers on the server was read, or could not be: the setup comes up when none answers.
+    pub(crate) fn setup_read(&mut self, read: SetupRead) {
+        if self.setup.phase != Phase::Checking {
             return;
         }
-        let first_start = *NEW_COMPUTER && self.open == Open::Here;
         let forced = forced_step();
+        match *read {
+            Ok((subs, providers, accounts)) => {
+                self.subscriptions_loaded(subs);
+                self.settings.providers = Some(providers);
+                if let Some(accounts) = accounts {
+                    self.accounts_loaded(accounts);
+                }
+            }
+            Err(why) if forced.is_none() => {
+                eprintln!("the server's setup was not decided, as what answers there could not be read: {why}");
+                self.setup.phase = Phase::Off;
+                self.arrived();
+                return;
+            }
+            Err(_) => {}
+        }
+        let first_start = *NEW_COMPUTER && self.open == Open::Here;
         if forced.is_none() && !comes_up(connected(self), first_start) {
             self.setup.phase = Phase::Off;
             self.arrived();

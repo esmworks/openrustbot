@@ -53,26 +53,51 @@ pub struct ThisMac {
     held: Mutex<Option<Held>>,
     links: AtomicU64,
     steps: AtomicI64,
-    /// Chats a published page's words woke last, before the person wrote there again: the page opens without a
-    /// sign-in, so its words are not the person's and never drive their screen.
-    page_woke: Mutex<HashSet<String>>,
+    /// By chat, the messages a published page sent that no turn has taken yet: the page opens without a sign-in, so
+    /// its words are not the person's, and a turn that takes them never drives the person's screen (`runner`).
+    pages: Mutex<HashMap<String, HashSet<String>>>,
+    /// Chats whose page messages were handed to the bot without their ids, held while it was paused.
+    held_pages: Mutex<HashSet<String>>,
     /// Turns in which the person let the bot use the screen this once, or said no.
     said: Mutex<HashMap<Turn, bool>>,
 }
 
 impl ThisMac {
-    /// A page's words went to the chat's bot.
-    pub fn page_spoke(&self, chat: &str) {
-        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
+    /// A page sent `message` in the chat.
+    pub fn page_spoke(&self, chat: &str, message: &str) {
+        self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(chat.to_owned()).or_default().insert(message.to_owned());
     }
 
-    /// The person wrote in the chat themself.
-    pub fn person_spoke(&self, chat: &str) {
-        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+    /// The words left in the chat are handed to its bot without their messages (`api::hand_held_words`): a page's
+    /// among them make the next turn the page's.
+    pub fn handing_held(&self, chat: &str) {
+        let had = self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat).is_some_and(|w| !w.is_empty());
+        if had {
+            self.held_pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
+        }
     }
 
-    fn page_woke(&self, chat: &str) -> bool {
-        self.page_woke.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(chat)
+    /// The person took the message back before a turn took it.
+    pub fn taken_back(&self, chat: &str, message: &str) {
+        if let Some(waiting) = self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(chat) {
+            waiting.remove(message);
+        }
+    }
+
+    /// A turn starts in the chat with the saved messages `taken` and, with `unnamed`, words handed without theirs.
+    /// Says whether a page's words are among them.
+    pub fn turn_takes(&self, chat: &str, taken: &[String], unnamed: bool) -> bool {
+        let mut page = unnamed && self.held_pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+        let mut pages = self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(waiting) = pages.get_mut(chat) {
+            for id in taken {
+                page |= waiting.remove(id);
+            }
+            if waiting.is_empty() {
+                pages.remove(chat);
+            }
+        }
+        page
     }
 
     fn said(&self, turn: &Turn) -> Option<bool> {
@@ -360,7 +385,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     }
     // A routine's, a task's, another bot's or a page's turn, or work between turns, has no person watching who asked
     // for it: the screen is theirs, so it is used only in a turn their own message started.
-    if !crate::cards::person_here(app, caller).await || app.this_mac.page_woke(&caller.chat) {
+    if !crate::cards::person_here(app, caller).await || app.runners.woken_by_page(&caller.chat) {
         bail!("The person's screen is used only in a turn their own message in the app started, not in a routine's, \
                another bot's or a page's, nor between turns. Tell them what you would do there instead.");
     }

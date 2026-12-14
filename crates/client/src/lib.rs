@@ -45,6 +45,18 @@ pub struct Endpoint {
 
 /// Clones share the endpoint, so [`Api::set_endpoint`] moves every one of them, a request already retrying
 /// included.
+/// The bot browses on its computer's desktop, so its browser is seen there (`Api::watch_browser`).
+#[derive(Debug)]
+pub struct BrowserOnComputer;
+
+impl std::fmt::Display for BrowserOnComputer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the bot browses on its computer's desktop")
+    }
+}
+
+impl std::error::Error for BrowserOnComputer {}
+
 #[derive(Clone)]
 pub struct Api {
     endpoint: Arc<RwLock<Endpoint>>,
@@ -654,7 +666,13 @@ impl Api {
         let base = endpoint.base.replacen("http", "ws", 1);
         let mut req = format!("{base}{}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
         req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
-        let (ws, _) = tokio_tungstenite::connect_async(req).await?;
+        let ws = match tokio_tungstenite::connect_async(req).await {
+            Ok((ws, _)) => ws,
+            Err(tungstenite::Error::Http(answer)) if answer.status() == tungstenite::http::StatusCode::CONFLICT => {
+                return Err(BrowserOnComputer.into());
+            }
+            Err(e) => return Err(e.into()),
+        };
         Self::show_screen(ws, input, on).await
     }
 

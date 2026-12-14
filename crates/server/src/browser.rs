@@ -969,7 +969,7 @@ pub fn spawn_reaper(app: Arc<App>) -> tokio::task::JoinHandle<()> {
 
 /// Runs `work` on the bot's page, starting the browser first when it has none or it has died.
 pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&mut Session) -> anyhow::Result<T>) -> anyhow::Result<T> {
-    let desktop = crate::computer::browser_link::on_desktop(app, bot).await;
+    let desktop = crate::computer::browser_link::step_on_desktop(app, bot).await;
     if desktop {
         app.browsers.moved.keep(bot);
     }

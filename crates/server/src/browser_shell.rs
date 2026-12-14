@@ -88,10 +88,14 @@ pub(crate) async fn binary(app: &App) -> Result<PathBuf, Unavailable> {
     }
 }
 
-/// Whether a bot can browse here now, without waiting: a browser is named, installed or found. Where none is, the
-/// download starts, and this says no until it is done.
+/// Whether a bot can browse here now, without waiting: a browser is named, installed or found. Starts nothing.
+pub(crate) fn found_here(app: &App) -> bool {
+    named() || installed(app) || find_binary().is_ok()
+}
+
+/// [`found_here`], starting the download where no browser is; it says no until that is done.
 pub(crate) fn here_now(app: &App) -> bool {
-    if named() || installed(app) || find_binary().is_ok() {
+    if found_here(app) {
         return true;
     }
     if pinned_here() {

@@ -385,6 +385,10 @@ pub enum Loaded {
     ComputerFailed(String),
     /// How the connection of the screen opened under this id stands.
     ScreenLink(u64, crate::computer::LinkState),
+    /// What decides whether the server's setup comes up (`setup`).
+    SetupRead(crate::setup::SetupRead),
+    /// The browser opened under this id is on the bot's computer, so the computer's screen shows it.
+    BrowserOnComputer(u64),
     /// The library of a bot's chats with this person.
     Library(String, protocol::Library),
     /// The bot's computer as the server saw it after the screen opened under this id dropped (none when it did not
@@ -653,6 +657,7 @@ impl Host {
             Loaded::Computer(state) => self.computer_loaded(state),
             Loaded::ComputerFailed(words) => self.computer_failed(words),
             Loaded::ScreenLink(id, state) => self.screen_link(id, state),
+            Loaded::BrowserOnComputer(id) => self.browser_on_computer(id),
             Loaded::Library(bot, library) => self.library_loaded(bot, library),
             Loaded::ScreenChecked(id, state, was_live) => self.screen_checked(id, state, was_live),
             Loaded::Refused(why, folder) => self.refused(why, folder),
@@ -821,8 +826,8 @@ impl Host {
             }
             Loaded::Openrustbot(event) => self.openrustbot_event(event),
             Loaded::Updates(event) => self.updates_event(event),
+            Loaded::SetupRead(read) => self.setup_read(read),
         }
-        self.consider_setup();
     }
 
     pub(crate) fn open_bot(&mut self, id: &str) {
