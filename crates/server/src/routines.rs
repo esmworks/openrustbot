@@ -778,7 +778,9 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
 
 /// A routine's kept versions, newest first.
 pub async fn versions(app: &App, routine: &str) -> anyhow::Result<Vec<RoutineVersion>> {
-    let rows: Vec<(String, i64, String, String, Option<String>, Option<String>)> =
+    // id, at, prompt, steps, model, checks
+    type Row = (String, i64, String, String, Option<String>, Option<String>);
+    let rows: Vec<Row> =
         sqlx::query_as("SELECT id, at, prompt, steps, model, checks FROM routine_versions WHERE routine = ? ORDER BY at DESC, rowid DESC")
             .bind(routine)
             .fetch_all(&app.hub.read)
