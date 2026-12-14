@@ -314,7 +314,8 @@ fn beside(s: &Host, width: f32) -> bool {
 /// The bot's chat beside the page: what was said, as it is said, and the box to write to the bot.
 fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
     let chat = s.chat.clone()?;
-    let name = s.store.bots().iter().find(|b| b.id == bot).map(|b| b.name.clone()).unwrap_or_default();
+    let found = s.store.bots().iter().find(|b| b.id == bot);
+    let name = found.map(|b| b.name.clone()).unwrap_or_default();
     let head = row()
         .key("browser-chat-head")
         .w_full()
@@ -322,7 +323,8 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
         .pl(16.0)
         .pr(8.0)
         .center_y()
-        .gap(8.0)
+        .gap(10.0)
+        .children(found.map(|b| crate::shell::avatar(b, 26.0)))
         .child(text(name).font(rune::TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
         .child(chat_toggle(p, true));
     let said = !s.store.messages(&chat).is_empty() || s.store.pending(&chat).next().is_some() || s.store.live(&chat).is_some();
@@ -342,7 +344,6 @@ fn panel(s: &Host, p: &Pal, bot: &str) -> Option<El> {
         row()
             .key("browser-chat")
             .w(PANEL_W)
-            .h_full()
             .shadow(0.0, 24.0, rune::Color::BLACK.alpha(0.45))
             .child(el().key("browser-chat-line").w(1.0).h_full().fill(rune::Color::WHITE.alpha(0.1)))
             .child(
