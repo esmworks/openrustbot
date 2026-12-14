@@ -24,6 +24,7 @@
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
 //! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window;
 //! `--open server:<name>` (or `server:here`) moves to that server and `--open server-add:<link>` adds one;
+//! `--setup` decides the server's setup as for a person (`setup`), and `--setup ai`, `model` or `bots` shows it on that step;
 //! `--open connection-add:gmail`, `connection-add:<address>`, `key-add`, `login-add`, `contact-add` and `card-add` open those forms, `login-import:<file>` the vault's import with that file read, `import:<backup>`
 //! the Leaf Bot import with that backup chosen, `link:<address>` opens a link as one from outside the app; `--open tool:meetings`,
 //! `meeting:<title>` and `meeting-new` show the meetings page, one meeting and the form for a new one; `--table <name>`
@@ -939,8 +940,8 @@ impl Host {
                     self.send_written_offline();
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.
                     self.read_open_bot_models();
-                    self.arrived();
                     self.check_setup();
+                    self.arrived();
                     // This computer's server goes on the account the app is signed in to, once it answers.
                     self.openrustbot_link_here();
                     self.load_push();
@@ -2418,6 +2419,16 @@ fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if computer::on_key(s, ev, tx) {
         return true;
     }
+    // The setup takes the whole window: only its own boxes take keys, as the shortcuts would change the screen under it.
+    if setup::shown(s) {
+        if ev.key == Key::Enter && !ev.mods.cmd && !ev.mods.shift && matches!(s.asking, Some(ui::Ask::Yes { .. })) {
+            s.yes_given();
+        } else if !(ev.key == Key::Escape && s.close_front()) {
+            return false;
+        }
+        tx.instant();
+        return true;
+    }
     let digit = match ev.key {
         Key::Command(c) if ev.mods.cmd && !ev.mods.shift => c.to_digit(10).filter(|d| *d >= 1),
         _ => None,
@@ -2443,10 +2454,6 @@ fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape && s.close_front() {
         tx.instant();
         return true;
-    }
-    // The setup takes the whole window: the shortcuts would change the screen under it.
-    if setup::shown(s) {
-        return false;
     }
     if ev.is_command('k') {
         s.toggle_finder();
@@ -2612,7 +2619,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             .key("root")
             .w_full()
             .h_full()
-            .child(setup::view(s, p, leading))
+            .child(setup::view(s, p))
             .children(models::menu(s, p))
             .children(session_view::overlays(s, p, cx))
             .children(ui::top(s, p));

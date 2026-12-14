@@ -5,8 +5,8 @@
 //! and not once for the app. A login the server found on this computer already shows as connected on its step.
 //!
 //! Finished or skipped, the server is noted in `desktop-set-up` beside the app's choices and the setup does not come
-//! back to it. A headless check never shows it unless `--setup` asks for it, and then whatever the server has;
-//! `--setup model` and `--setup bots` open on those steps.
+//! back to it. A headless check leaves it out unless `--setup` asks for it: alone, it is decided as for a person;
+//! `--setup ai`, `--setup model` and `--setup bots` show it on that step whatever the server has.
 
 use std::path::PathBuf;
 use std::sync::LazyLock;
@@ -77,18 +77,37 @@ fn asked_for() -> bool {
     std::env::args().any(|a| a == "--setup")
 }
 
-/// The step `--setup <step>` opens on.
-fn asked_step() -> Step {
+/// The step `--setup <step>` shows the setup on, whatever the server has.
+fn forced_step() -> Option<Step> {
     let args: Vec<String> = std::env::args().collect();
-    let step = args.windows(2).find_map(|w| match w {
-        [flag, step] if flag == "--setup" => Some(step.as_str()),
+    args.windows(2).find_map(|w| match w {
+        [flag, step] if flag == "--setup" => step_named(step),
         _ => None,
-    });
-    match step {
-        Some("model") => Step::Model,
-        Some("bots") => Step::Bots,
-        _ => Step::Ai,
+    })
+}
+
+fn step_named(name: &str) -> Option<Step> {
+    match name {
+        "ai" => Some(Step::Ai),
+        "model" => Some(Step::Model),
+        "bots" => Some(Step::Bots),
+        _ => None,
     }
+}
+
+/// Whether the setup is thought of at all on a server: one the person runs, whose setup is not over here.
+fn wanted(runs_it: bool, done: &[String], key: &str) -> bool {
+    runs_it && !done.iter().any(|d| d == key)
+}
+
+/// Once what answers on the server is known: whether the setup comes up.
+fn comes_up(connected: bool, first_start: bool) -> bool {
+    first_start || !connected
+}
+
+/// Whether the setup is still being decided, so the opening screen stays.
+pub(crate) fn deciding(s: &Host) -> bool {
+    s.setup.phase == Phase::Checking
 }
 
 /// For headless checks: the setup has read what its step shows.
@@ -110,7 +129,19 @@ fn file() -> PathBuf {
 }
 
 fn done_servers() -> Vec<String> {
-    std::fs::read_to_string(file()).map(|s| s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()).unwrap_or_default()
+    std::fs::read_to_string(file()).map(|s| parse_done(&s)).unwrap_or_default()
+}
+
+fn parse_done(text: &str) -> Vec<String> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
+}
+
+/// The list with `key` added once, as it is written.
+fn render_done(mut list: Vec<String>, key: String) -> String {
+    if !list.contains(&key) {
+        list.push(key);
+    }
+    list.join("\n") + "\n"
 }
 
 /// The open server's key in that list.
@@ -147,7 +178,11 @@ impl Host {
         if self.setup.phase != Phase::Unknown {
             return;
         }
-        let wanted = if rune::is_headless() { asked_for() } else { self.manages() && !done_servers().contains(&server_key(self)) };
+        let wanted = if rune::is_headless() && !asked_for() {
+            false
+        } else {
+            forced_step().is_some() || wanted(self.manages(), &done_servers(), &server_key(self))
+        };
         if !wanted {
             self.setup.phase = Phase::Off;
             return;
@@ -165,14 +200,17 @@ impl Host {
             return;
         }
         let first_start = *NEW_COMPUTER && self.open == Open::Here;
-        if connected(self) && !first_start && !asked_for() {
+        let forced = forced_step();
+        if forced.is_none() && !comes_up(connected(self), first_start) {
             self.setup.phase = Phase::Off;
+            self.arrived();
             return;
         }
         self.setup.phase = Phase::Showing;
-        self.setup.step = if rune::is_headless() { asked_step() } else { Step::Ai };
+        self.setup.step = forced.unwrap_or_default();
         self.ask_catalog();
         self.read_agents();
+        self.arrived();
     }
 
     /// A ready-made bot added from the setup stays here rather than opening its chat.
@@ -198,13 +236,11 @@ impl Host {
         self.setup.phase = Phase::Off;
         self.model_menu = None;
         self.said = None;
-        let mut list = done_servers();
-        let key = server_key(self);
-        if !list.contains(&key) {
-            list.push(key);
-            if let Err(e) = std::fs::write(file(), list.join("\n") + "\n") {
-                self.say(t!("setup_not_saved", error = e.to_string()), None);
-            }
+        let written = render_done(done_servers(), server_key(self));
+        let file = file();
+        let saved = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&file, written));
+        if let Err(e) = saved {
+            self.say(t!("setup_not_saved", error = e.to_string()), None);
         }
         if finished && let Some(bot) = main_bot(self) {
             self.open_bot_chat(&bot.id);
@@ -288,6 +324,11 @@ fn ai_step(s: &Host, p: &Pal, server: &str) -> Vec<El> {
         .map(|x| x.name.clone())
         .chain(s.settings.providers.iter().flatten().filter(|x| x.set).map(|x| x.name.clone()))
         .collect();
+    let mut names = names;
+    let claude_added = s.settings.accounts.list.iter().flatten().any(|a| a.id != protocol::DEFAULT_ACCOUNT);
+    if claude_added && !names.iter().any(|n| n == "Claude") {
+        names.insert(0, "Claude".to_owned());
+    }
     out.push(if names.is_empty() {
         note(p, "setup-ai-state", t!("setup_ai_none").into(), false)
     } else {
@@ -439,11 +480,14 @@ fn foot(p: &Pal, now: Step) -> El {
     )
 }
 
-/// The setup over the whole window; `leading` keeps the window's own buttons clear.
-pub(crate) fn view(s: &Host, p: &Pal, leading: f32) -> El {
+/// How wide the setup's column is, its header and foot with it.
+const WIDTH: f32 = 600.0;
+
+/// The setup over the whole window, under the row the window's own buttons sit in.
+pub(crate) fn view(s: &Host, p: &Pal) -> El {
     let now = s.setup.step;
     let server = s.server_name(&s.open);
-    let mut body = col().key("setup-body").w_full().max_w(600.0).px(24.0).pt(8.0).pb(40.0).gap(20.0).items_center();
+    let mut body = col().key("setup-body").w_full().max_w(WIDTH).px(24.0).pt(8.0).pb(40.0).gap(20.0).items_center();
     if let Some(said) = &s.said {
         body = body.child(note(p, "said", said.clone(), false));
     }
@@ -456,15 +500,14 @@ pub(crate) fn view(s: &Host, p: &Pal, leading: f32) -> El {
         .key("setup-top")
         .w_full()
         .pt(shell::TOP_ROW)
-        .pl(leading.max(24.0))
-        .pr(24.0)
         .pb(16.0)
         .items_center()
         .child(
             col()
                 .key("setup-top-inner")
                 .w_full()
-                .max_w(600.0)
+                .max_w(WIDTH)
+                .px(24.0)
                 .gap(14.0)
                 .child(text(t!("setup_eyebrow", server = server)).font(TextStyle::new(13.0, 500.0)).color(p.muted))
                 .child(progress(p, now)),
@@ -472,11 +515,10 @@ pub(crate) fn view(s: &Host, p: &Pal, leading: f32) -> El {
     let bottom = col()
         .key("setup-bottom")
         .w_full()
-        .px(24.0)
         .py(16.0)
         .items_center()
         .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
-        .child(col().key("setup-bottom-inner").w_full().max_w(600.0).child(foot(p, now)));
+        .child(col().key("setup-bottom-inner").w_full().max_w(WIDTH).px(24.0).child(foot(p, now)));
     col()
         .key("setup")
         .w_full()
@@ -493,4 +535,39 @@ pub(crate) fn view(s: &Host, p: &Pal, leading: f32) -> El {
                 .child(col().key("setup-center").w_full().items_center().child(body.children(steps))),
         )
         .child(bottom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_is_thought_of_only_when_the_person_runs_it_and_has_not_set_it_up_here() {
+        let done = vec!["here".to_owned()];
+        assert!(wanted(true, &done, "remote:a"));
+        assert!(!wanted(true, &done, "here"), "set up, or skipped, before");
+        assert!(!wanted(false, &[], "remote:a"), "a member cannot connect the server's AI");
+    }
+
+    #[test]
+    fn it_comes_up_where_nothing_answers_and_on_a_new_computer_whatever_does() {
+        assert!(comes_up(false, false));
+        assert!(!comes_up(true, false), "a server with an AI is left alone");
+        assert!(comes_up(true, true), "a login found on a new computer shows as connected on the step");
+    }
+
+    #[test]
+    fn the_list_of_servers_set_up_keeps_each_once() {
+        let text = render_done(parse_done("here\n\n  remote:a \n"), "remote:a".into());
+        assert_eq!(text, "here\nremote:a\n");
+        assert_eq!(parse_done(&render_done(vec![], "given:http://x".into())), vec!["given:http://x".to_owned()]);
+    }
+
+    #[test]
+    fn only_a_named_step_forces_it() {
+        assert_eq!(step_named("model"), Some(Step::Model));
+        assert_eq!(step_named("bots"), Some(Step::Bots));
+        assert_eq!(step_named("ai"), Some(Step::Ai));
+        assert_eq!(step_named("--snap"), None, "a bare --setup decides as for a person");
+    }
 }
