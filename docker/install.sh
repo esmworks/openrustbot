@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Sets up the OpenRustBot server on a fresh Ubuntu or Debian machine in one go: Docker, the server from its
-# published image, HTTPS through Caddy, and the link to the owner's openrustbot.com account. Running it again updates
-# the installation and keeps its settings and data. See "On a server of your own" in README.md.
+# Sets up the OpenRustBot server on a fresh Ubuntu or Debian machine in one go, without Docker: the server and the
+# bots' computer service as systemd services of their own users, HTTPS through Caddy, and the link to the owner's
+# openrustbot.com account. Running it again updates the installation and keeps its settings and data. See "On a server
+# of your own" in README.md.
 #
 #   curl -fsSL https://openrustbot.com/install.sh | sudo bash
 #   curl -fsSL https://openrustbot.com/install.sh | sudo bash -s -- --domain bot.example.com
+#
+# Without Docker, the agents' own sandboxes (Claude Code's and Codex's bubblewrap, Chromium's) can run, and they keep a
+# bot's commands away from the server's data; in a container they cannot. To run the server in Docker instead, use
+# docker/compose.yaml (see "Running the server in Docker" in README.md); this script does not.
 #
 # Without --domain the server gets an sslip.io name made from its public IPv4 address. When another program
 # already answers on ports 80 and 443 (a hosting panel's proxy, a web server), it installs without Caddy: the
@@ -19,22 +24,36 @@
 # because sudo's log and `ps` show both.
 #
 # Afterwards the `openrustbot` command runs the saved copy of this script: openrustbot update | status | logs |
-# restart | access-key | link | claude-login | compose.
+# restart | access-key | login | link | claude-login | uninstall.
 #
 # Everything below is in functions and the last line calls main: piped into bash, the whole script is read before
-# anything runs, so a command that reads standard input (apt, Docker's installer) cannot eat the rest of it.
+# anything runs, so a command that reads standard input (apt) cannot eat the rest of it.
 
 set -euo pipefail
 
-# Where the script and the server come from. Kept as single settings, so moving either to another address is a
-# change of one line.
+# Where the script and the programs come from. Kept as single settings, so moving either to another address is a
+# change of one line. RELEASES is a GitHub releases address: the programs are its assets, under latest/download/ or
+# download/<tag>/.
 SCRIPT_URL=${OPENRUSTBOT_SCRIPT_URL:-https://openrustbot.com/install.sh}
-IMAGE_REPO=${OPENRUSTBOT_IMAGE_REPO:-ghcr.io/esmworks/openrustbot-server}
-COMPUTER_REPO=${OPENRUSTBOT_COMPUTER_REPO:-ghcr.io/esmworks/openrustbot-computer}
-# Caddy pinned by digest: an image swapped under the tag cannot change what runs in front of the server.
-CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+RELEASES=${OPENRUSTBOT_RELEASES_URL:-https://github.com/esmworks/openrustbot/releases}
+# The bots' desktop file system, published as a one-layer image (docker/computer-root.Dockerfile).
+REGISTRY=${OPENRUSTBOT_REGISTRY:-https://ghcr.io}
+ROOT_REPO=${OPENRUSTBOT_ROOT_REPO:-esmworks/openrustbot-computer-root}
 
 DIR=/opt/openrustbot
+# The server's user and its folders: its home holds the data folder (everything the server keeps) and, apart from it,
+# the home its agents see, with their logins. Claude Code's and Codex's sandboxes hide the data folder from a bot's
+# commands, which they could not if it were the home.
+USER_NAME=openrustbot
+STATE=/var/lib/openrustbot
+DATA=$STATE/data
+AGENT_HOME=$STATE/home
+# The computer service's user, in the server's group so the two reach each other's socket, and its folders: the
+# desktop file system the sandboxes run over, and every bot's computer's files, which the server's user cannot open.
+COMPUTER_USER=openrustbot-computer
+COMPUTER_STATE=/var/lib/openrustbot-computer
+COMPUTER_SOCKET_DIR=/run/openrustbot-computer
+
 COMMAND=install
 DOMAIN=
 VERSION=
@@ -45,6 +64,8 @@ LANG_GIVEN=
 # An install code from openrustbot.com (see the top of the file); LINKED says whether it was redeemed.
 INSTALL_CODE=${OPENRUSTBOT_INSTALL_CODE:-}
 LINKED=
+# What `logs` and `uninstall` were given after the command.
+REST=()
 
 # Messages in Turkish or English: --lang, else the shell's language. A fresh server is usually C.UTF-8.
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in tr*) UI=tr ;; *) UI=en ;; esac
@@ -61,92 +82,82 @@ die() {
 usage() {
   if [ "$UI" = tr ]; then
     cat <<'EOF'
-OpenRustBot sunucusunu kurar ya da günceller.
+OpenRustBot sunucusunu Docker'sız kurar ya da günceller.
 
 Kullanım: install.sh [komut] [seçenekler]
 
 Komutlar:
   install        Kurar ya da kurulu sunucuyu yeniden kurar (varsayılan)
   update         Betiğin ve sunucunun en son sürümünü getirir; ayarlar ve veriler kalır
-  status         Kapsayıcılar ve sunucunun yanıtı
-  logs [servis]  Kayıtlar (openrustbot, caddy, computer)
+  status         Servisler ve sunucunun yanıtı
+  logs [servis]  Kayıtlar (server, computer, caddy; varsayılan: hepsi)
   restart        Sunucuyu yeniden başlatır
   access-key     Masaüstü uygulamasının istediği erişim anahtarı
   login          Sunucuyu openrustbot.com hesabınıza bağlar: e-postanızı ve ona gelen kodu sorar
   link           openrustbot.com'daki "Sunucu ekle" sayfasından alınan kurulum koduyla sunucuyu hesaba bağlar
   claude-login   Claude Code girişini açar; içinde /login yazın
-  compose ...    Bu kurulumun dosyalarıyla docker compose
+  uninstall      Programları ve servisleri kaldırır; veriler kalır (--purge onları da siler)
 
 Seçenekler:
   --domain AD    Sunucunun alan adı (varsayılan: genel IP adresinden bir sslip.io adı)
-  --version ETİKET  Sunucu imajının etiketi (varsayılan: latest)
+  --version ETİKET  Kurulacak sürüm, ör. v0.50.0 (varsayılan: en son sürüm)
   --no-web       Caddy'siz kurar; sunucu yalnızca makinenin loopback adresinde dinler
   --web          Caddy'yi açar
   --computer     Botların bilgisayarını açar (8 GB bellekten başlayarak kendiliğinden açılır)
   --no-computer  Botların bilgisayarını kapatır; botlar sunucunun tarayıcısıyla gezinir
-  --dir KLASÖR   Kurulum klasörü (varsayılan: /opt/openrustbot); bir makinede bir kurulum olur
   --yes          Soru sormaz
   --lang tr|en   İletilerin dili
+
+Docker ile çalıştırmak için bu betik değil, README.md'deki "Running the server in Docker" bölümü.
 EOF
   else
     cat <<'EOF'
-Installs or updates the OpenRustBot server.
+Installs or updates the OpenRustBot server, without Docker.
 
 Usage: install.sh [command] [options]
 
 Commands:
   install        Installs, or installs an installed server again (default)
   update         Fetches the newest script and server; settings and data stay
-  status         Containers and the server's answer
-  logs [service] Logs (openrustbot, caddy, computer)
+  status         The services and the server's answer
+  logs [service] Logs (server, computer, caddy; default: all)
   restart        Restarts the server
   access-key     The access key the desktop app asks for
   login          Links the server to your openrustbot.com account: asks for your email and the code sent to it
   link           Links the server to your account with an install code from openrustbot.com's "Add a server" page
   claude-login   Opens Claude Code's login; type /login in it
-  compose ...    docker compose with this installation's files
+  uninstall      Removes the programs and services; the data stays (--purge deletes it too)
 
 Options:
   --domain NAME  The server's domain (default: an sslip.io name made from its public IP address)
-  --version TAG  The server image's tag (default: latest)
+  --version TAG  The release to install, e.g. v0.50.0 (default: the newest)
   --no-web       Installs without Caddy; the server listens on the machine's loopback only
   --web          Turns Caddy on
   --computer     Turns the bots' computers on (on by themselves from 8 GB of memory)
   --no-computer  Turns the bots' computers off; bots browse with the server's browser
-  --dir FOLDER   The installation folder (default: /opt/openrustbot); a machine holds one installation
   --yes          Asks nothing
   --lang tr|en   The language of the messages
+
+To run it in Docker, see "Running the server in Docker" in README.md instead of this script.
 EOF
   fi
 }
 
 need_value() { [ "$2" -ge 2 ] || die "$1 bir değer ister" "$1 needs a value"; }
 
-# What follows `compose` and `logs` goes to docker compose as it is.
-REST=()
-
 parse_args() {
-  # The command is the first bare word, wherever it stands: the `openrustbot` command puts --dir before it.
+  # The command is the first bare word, wherever it stands.
   local given=
   while [ $# -gt 0 ]; do
     if [ -z "$given" ]; then
       case $1 in
-        install | update | status | logs | restart | access-key | login | link | claude-login | compose)
+        install | update | status | logs | restart | access-key | login | link | claude-login | uninstall)
           COMMAND=$1
           given=1
           shift
           continue
           ;;
       esac
-    fi
-    if [ -n "$given" ] && { [ "$COMMAND" = compose ] || [ "$COMMAND" = logs ]; }; then
-      # Only this script's own --dir and --lang are taken out of the compose arguments.
-      case $1 in
-        --dir) need_value "$1" $#; DIR=$2; shift 2 ;;
-        --lang) need_value "$1" $#; UI=$2; LANG_GIVEN=1; shift 2 ;;
-        *) REST+=("$1"); shift ;;
-      esac
-      continue
     fi
     case $1 in
       --domain) need_value "$1" $#; DOMAIN=$2; shift 2 ;;
@@ -155,10 +166,10 @@ parse_args() {
       --no-web) WEB=none; shift ;;
       --computer) COMPUTER=1; shift ;;
       --no-computer) COMPUTER=0; shift ;;
-      --dir) need_value "$1" $#; DIR=$2; shift 2 ;;
       --yes | -y) ASSUME_YES=1; shift ;;
       --lang) need_value "$1" $#; UI=$2; LANG_GIVEN=1; shift 2 ;;
       -h | --help) usage; exit 0 ;;
+      --purge | server | computer | caddy) REST+=("$1"); shift ;;
       *) die "Bilinmeyen seçenek: $1 (bkz. --help)" "Unknown option: $1 (see --help)" ;;
     esac
   done
@@ -167,7 +178,7 @@ parse_args() {
 
 ENV_FILE() { printf '%s/.env' "$DIR"; }
 
-# The last value of KEY in the env file, or nothing.
+# The last value of KEY in the settings file, or nothing.
 get_env() {
   local file
   file=$(ENV_FILE)
@@ -175,7 +186,7 @@ get_env() {
   sed -n "s/^$1=//p" "$file" | tail -n 1
 }
 
-# Replaces KEY's line in the env file, or appends it. The file may come to hold secrets, so it stays 0600.
+# Replaces KEY's line in the settings file, or appends it. It stays readable by root alone.
 set_env() {
   local file key=$1 value=$2
   file=$(ENV_FILE)
@@ -192,28 +203,24 @@ set_env() {
   fi
 }
 
+# Whether there is a terminal to ask on. /dev/tty exists without one (from cloud-init or a pipe), but cannot be opened.
+has_tty() { { : </dev/tty; } 2>/dev/null; }
+
 require_root() {
   [ "$(id -u)" -eq 0 ] || die "Root olarak çalıştırın: sudo bash install.sh" "Run it as root: sudo bash install.sh"
 }
 
+installed() { [ -L "$DIR/current" ] && [ -f /etc/systemd/system/openrustbot.service ]; }
+
 require_installed() {
-  [ -f "$DIR/compose.yaml" ] ||
+  installed ||
     die "$DIR altında kurulum yok. Kurmak için: curl -fsSL $SCRIPT_URL | sudo bash" \
       "No installation in $DIR. To install: curl -fsSL $SCRIPT_URL | sudo bash"
 }
 
-compose() {
-  local profiles=()
-  [ "$(get_env OPENRUSTBOT_EDGE)" != caddy ] || profiles=(--profile caddy)
-  docker compose --project-directory "$DIR" -f "$DIR/compose.yaml" --env-file "$(ENV_FILE)" "${profiles[@]}" "$@"
-}
-
-# The server's container id, or nothing when it is not running.
-server_container() { compose ps -q openrustbot 2>/dev/null | head -n 1; }
-
 check_os() {
   [ -r /etc/os-release ] || die "/etc/os-release yok; Ubuntu ya da Debian gerekir." "No /etc/os-release; Ubuntu or Debian is needed."
-  # Read in a subshell: the file sets VERSION, which would replace the tag chosen with --version.
+  # Read in a subshell: the file sets VERSION, which would replace the release chosen with --version.
   local id major pretty
   # shellcheck disable=SC1091
   id=$(. /etc/os-release && printf '%s' "${ID:-}")
@@ -221,23 +228,88 @@ check_os() {
   major=$(. /etc/os-release && v=${VERSION_ID:-} && printf '%s' "${v%%.*}")
   # shellcheck disable=SC1091
   pretty=$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-}")
+  local docker_way="README.md: Running the server in Docker"
   case "$id" in
-    ubuntu) [ "${major:-0}" -ge 22 ] || die "Ubuntu 22.04 ya da sonrası gerekir." "Ubuntu 22.04 or later is needed." ;;
-    debian) [ "${major:-0}" -ge 12 ] || die "Debian 12 ya da sonrası gerekir." "Debian 12 or later is needed." ;;
-    *) die "Yalnızca Ubuntu (22.04+) ve Debian (12+) destekleniyor; bu sistem: ${pretty:-$id}" \
-      "Only Ubuntu (22.04+) and Debian (12+) are supported; this system: ${pretty:-$id}" ;;
+    ubuntu) [ "${major:-0}" -ge 22 ] || die "Ubuntu 22.04 ya da sonrası gerekir. Docker ile kurmak için: $docker_way" "Ubuntu 22.04 or later is needed. To run it in Docker: $docker_way" ;;
+    debian) [ "${major:-0}" -ge 12 ] || die "Debian 12 ya da sonrası gerekir. Docker ile kurmak için: $docker_way" "Debian 12 or later is needed. To run it in Docker: $docker_way" ;;
+    *) die "Bu betik Ubuntu (22.04+) ve Debian (12+) üzerine kurar; bu sistem: ${pretty:-$id}. Başka bir sistemde Docker ile: $docker_way" \
+      "This script installs on Ubuntu (22.04+) and Debian (12+); this system: ${pretty:-$id}. On another system, with Docker: $docker_way" ;;
+  esac
+  command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] ||
+    die "Bu makine systemd ile çalışmıyor; sunucu bir systemd servisi olarak kurulur." "This machine does not run systemd; the server is installed as a systemd service."
+}
+
+# The release assets' name and the registry's name for this machine's processor.
+ARCH=
+OCI_ARCH=
+check_arch() {
+  case $(uname -m) in
+    x86_64 | amd64) ARCH=x86_64; OCI_ARCH=amd64 ;;
+    aarch64 | arm64) ARCH=aarch64; OCI_ARCH=arm64 ;;
+    *) die "x86_64 ya da arm64 bir makine gerekir; bu makine: $(uname -m)" "An x86_64 or arm64 machine is needed; this one: $(uname -m)" ;;
   esac
 }
 
-ensure_packages() {
-  local missing=()
-  command -v curl >/dev/null 2>&1 || missing+=(curl)
-  [ -f /etc/ssl/certs/ca-certificates.crt ] || missing+=(ca-certificates)
-  command -v ip >/dev/null 2>&1 || missing+=(iproute2)
-  [ ${#missing[@]} -eq 0 ] && return 0
-  step "Gerekli paketler kuruluyor: ${missing[*]}" "Installing required packages: ${missing[*]}"
+# The server ran in Docker before this script installed it as a service. A folder still holding that installation's
+# compose file is not taken over: its data is in a Docker volume this script does not read.
+refuse_docker_install() {
+  [ -f "$DIR/compose.yaml" ] || return 0
+  die "$DIR içinde Docker'lı bir kurulum var. Bu betik artık Docker'sız kurar; o kurulumun verisi bir Docker biriminde. Uygulamadaki şifreli yedeği alın, Docker kurulumunu kaldırın (docker compose -f $DIR/compose.yaml down, sonra $DIR klasörünü silin) ve yeniden kurup yedeği geri yükleyin." \
+    "$DIR holds an installation in Docker. This script now installs without Docker; that installation's data is in a Docker volume. Take the sealed backup in the app, remove the Docker installation (docker compose -f $DIR/compose.yaml down, then delete $DIR), install again and restore the backup."
+}
+
+apt_install() {
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" >/dev/null
+}
+
+# Whether apt knows PACKAGE.
+apt_has() { [ -n "$(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: //p' | grep -v '(none)')" ]; }
+
+ensure_base_packages() {
+  step "Gerekli paketler kuruluyor" "Installing the required packages"
   DEBIAN_FRONTEND=noninteractive apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
+  apt_install curl ca-certificates iproute2 jq tar gzip
+}
+
+# What the server and its agents run, the same as the server image's: git, ripgrep and the usual commands a bot runs;
+# poppler draws a PDF's pages for `pdf_read`; bubblewrap and socat for Claude Code's and Codex's sandboxes; the fonts
+# draw Turkish, Chinese, Japanese, Korean, other scripts and emoji in the pages the browser reads. libcrypto is the
+# one the server's SQLCipher links: libssl3t64 on Ubuntu 24.04 and Debian 13, libssl3 before them.
+server_packages() {
+  local ssl=libssl3
+  apt_has libssl3t64 && ssl=libssl3t64
+  apt_install "$ssl" bash git less procps ripgrep unzip xz-utils poppler-utils bubblewrap socat \
+    fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
+}
+
+# A signed apt repository of its own: its key in /etc/apt/keyrings as given, named in the list. NAME is the list's
+# and the key's file name.
+add_repository() {
+  local name=$1 key_url=$2 line=$3
+  install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL "$key_url" -o "/etc/apt/keyrings/$name.asc"
+  chmod 0644 "/etc/apt/keyrings/$name.asc"
+  printf '%s\n' "$line" >"/etc/apt/sources.list.d/$name.list"
+}
+
+# The bots' own browser (the `browser_*` tools), Google Chrome from Google's repository for both processors. Ubuntu's
+# chromium is a snap, which does not run for a service user whose home is not under /home.
+ensure_chrome() {
+  command -v google-chrome-stable >/dev/null 2>&1 && return 0
+  step "Google Chrome kuruluyor" "Installing Google Chrome"
+  add_repository google-chrome https://dl.google.com/linux/linux_signing_key.pub \
+    "deb [arch=$OCI_ARCH signed-by=/etc/apt/keyrings/google-chrome.asc] https://dl.google.com/linux/chrome/deb/ stable main"
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  apt_install google-chrome-stable
+}
+
+ensure_caddy() {
+  command -v caddy >/dev/null 2>&1 && return 0
+  step "Caddy kuruluyor" "Installing Caddy"
+  add_repository caddy-stable https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+    "deb [signed-by=/etc/apt/keyrings/caddy-stable.asc] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq
+  apt_install caddy
 }
 
 check_resources() {
@@ -252,28 +324,18 @@ check_resources() {
       "The disk has ${disk_gb} GB free; at least 5 GB is advised for the agent tools and the bots' files."
 }
 
-ensure_docker() {
-  if ! command -v docker >/dev/null 2>&1; then
-    step "Docker kuruluyor" "Installing Docker"
-    # Docker's own installer: adds Docker's apt repository and installs Engine and the compose plugin. A fresh
-    # private file, not a fixed name in /tmp, where another user could have put a file or link of their own.
-    local installer
-    installer=$(mktemp)
-    curl -fsSL https://get.docker.com -o "$installer"
-    sh "$installer" >/dev/null </dev/null
-    rm -f "$installer"
-  fi
-  systemctl enable --now docker >/dev/null 2>&1 || true
-  local version
-  version=$(docker version --format '{{.Server.Version}}' 2>/dev/null) ||
-    die "Docker çalışmıyor: systemctl status docker" "Docker is not running: systemctl status docker"
-  # Engine 24 is the oldest release Docker still patches.
-  [ "${version%%.*}" -ge 24 ] ||
-    die "Docker $version kurulu; 24 ya da sonrası gerekir. Güncelleyip yeniden deneyin." \
-      "Docker $version is installed; 24 or later is needed. Update it and try again."
-  docker compose version >/dev/null 2>&1 ||
-    die "docker compose eklentisi yok: apt-get install docker-compose-plugin" \
-      "The docker compose plugin is missing: apt-get install docker-compose-plugin"
+ensure_users() {
+  getent group "$USER_NAME" >/dev/null || groupadd --system "$USER_NAME"
+  id -u "$USER_NAME" >/dev/null 2>&1 ||
+    useradd --system --gid "$USER_NAME" --home-dir "$STATE" --no-create-home --shell /usr/sbin/nologin "$USER_NAME"
+  install -d -o "$USER_NAME" -g "$USER_NAME" -m 0700 "$STATE" "$DATA" "$AGENT_HOME"
+}
+
+ensure_computer_user() {
+  id -u "$COMPUTER_USER" >/dev/null 2>&1 ||
+    useradd --system --gid "$USER_NAME" --home-dir "$COMPUTER_STATE" --no-create-home --shell /usr/sbin/nologin "$COMPUTER_USER"
+  install -d -o root -g root -m 0755 "$COMPUTER_STATE"
+  install -d -o "$COMPUTER_USER" -g "$USER_NAME" -m 0700 "$COMPUTER_STATE/data"
 }
 
 is_private_ipv4() {
@@ -292,47 +354,16 @@ public_ipv4() {
   [ -n "$ip" ] && ! is_private_ipv4 "$ip" && printf '%s' "$ip"
 }
 
-# Whether TCP port PORT on the host is in use: by a listening socket, or published by a container (with Docker's
-# userland proxy off a published port holds no socket, and Docker still refuses to publish it twice).
-port_taken() {
-  local port=$1
-  if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$port\$"; then
-    return 0
-  fi
-  docker ps --format '{{.Ports}}' 2>/dev/null | tr ',' '\n' | grep -Eq ":$port->[0-9]+/tcp"
-}
+# Whether TCP port PORT on this machine has a listening socket.
+port_taken() { ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$1\$"; }
 
-# This installation's own container of SERVICE, also a stopped one, found by the labels Docker Compose sets.
-own_container() {
-  docker ps -aq --filter "label=com.docker.compose.project=openrustbot" --filter "label=com.docker.compose.service=$1" 2>/dev/null | head -n 1
-}
-
-# Compose knows a project by its name only, and compose.yaml fixes the name, so containers of that name started
-# from another folder would be taken for this installation's and replaced, data volume included. The install
-# stops instead; one machine runs one installation.
-check_project_free() {
-  local id dir
-  id=$(own_container openrustbot)
-  [ -n "$id" ] || return 0
-  dir=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id" 2>/dev/null || true)
-  [ -z "$dir" ] || [ "$(realpath -m "$dir")" = "$DIR" ] ||
-    die "Bu makinede $dir klasöründen kurulmuş bir OpenRustBot zaten var; onu yönetin: sudo bash $dir/install.sh status" \
-      "This machine already has OpenRustBot installed from $dir; manage that one: sudo bash $dir/install.sh status"
-}
-
-# Caddy runs on the host's network, so the host's own firewall decides whether 80 and 443 reach it (a port Docker
-# publishes would pass it by). With ufw on they are opened; another firewall is left to its owner.
-open_web_ports() {
-  [ "$EDGE" = caddy ] || return 0
-  command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' || return 0
-  ufw allow 80/tcp >/dev/null
-  ufw allow 443/tcp >/dev/null
-  ufw allow 443/udp >/dev/null
-}
+# The Caddyfile this script writes says so on its first line, so a Caddy someone else set up is never taken over.
+OWN_CADDYFILE_MARK='# Written by the OpenRustBot installer'
+own_caddy() { [ -f /etc/caddy/Caddyfile ] && head -n 1 /etc/caddy/Caddyfile | grep -qF "$OWN_CADDYFILE_MARK"; }
 
 # Whether ports 80 and 443 can go to this installation's Caddy: free, or held by that Caddy already.
 web_ports_free() {
-  [ -z "$(own_container caddy)" ] || return 0
+  { own_caddy && systemctl is-active --quiet caddy; } && return 0
   ! port_taken 80 && ! port_taken 443
 }
 
@@ -359,6 +390,9 @@ choose_edge() {
   elif ! web_ports_free; then
     die "80 ya da 443 numaralı bağlantı noktasını başka bir program kullanıyor (ör. Dokploy, Coolify, nginx). Onu kapatın ya da Caddy olmadan kurun: --no-web" \
       "Another program uses port 80 or 443 (e.g. Dokploy, Coolify, nginx). Stop it, or install without Caddy: --no-web"
+  elif [ -f /etc/caddy/Caddyfile ] && ! own_caddy && grep -qv '^\s*\(#\|$\)' /etc/caddy/Caddyfile; then
+    die "/etc/caddy/Caddyfile başka bir kurulumun; üzerine yazılmaz. Onu taşıyın ya da Caddy olmadan kurun: --no-web" \
+      "/etc/caddy/Caddyfile belongs to another setup and is not written over. Move it, or install without Caddy: --no-web"
   fi
 }
 
@@ -395,16 +429,14 @@ normalize_domain() {
     die "Geçersiz alan adı: $DOMAIN" "Not a valid domain name: $DOMAIN"
 }
 
-# The loopback port the server is published on: the saved one, else 7420, else the first free one above it, so a
-# second program on the machine that holds 7420 does not stop the install.
+# The loopback port the server listens on: the saved one, else 7420, else the first free one above it, so another
+# program on the machine that holds 7420 does not stop the install.
 server_port() {
   local port
   port=$(get_env OPENRUSTBOT_PORT)
   if [ -z "$port" ]; then
     port=7420
-    if [ -z "$(own_container openrustbot)" ]; then
-      while port_taken "$port"; do port=$((port + 1)); done
-    fi
+    while port_taken "$port"; do port=$((port + 1)); done
   fi
   printf '%s' "$port"
 }
@@ -428,19 +460,88 @@ save_script() {
   cat >/usr/local/bin/openrustbot <<EOF
 #!/bin/sh
 # Manages the OpenRustBot installation in $DIR; see $DIR/install.sh --help.
-exec bash "$DIR/install.sh" --dir "$DIR" "\$@"
+exec bash "$DIR/install.sh" "\$@"
 EOF
   chmod 755 /usr/local/bin/openrustbot
 }
 
-# The bots' computers (docker/computer.Dockerfile): a Linux desktop with a browser for each bot, every one in a
-# bubblewrap sandbox of its own inside one unprivileged container. --computer and --no-computer choose, and the choice
-# is kept for updates; without one they run where the machine has 8 GB, which leaves room for a few desktops beside
-# the server, so a smaller server does not take on a large image and a new container at an update nobody chose.
-# Whatever this host lacks for them leaves the server installed without them, its bots browsing with the server's own
-# Chromium, and says what to change: the next install or update tries again.
+# The address of a release asset: the newest release's, or the one VERSION names.
+asset_url() {
+  local tag=$1 name=$2
+  if [ "$tag" = latest ]; then printf '%s/latest/download/%s' "$RELEASES" "$name"; else printf '%s/download/%s/%s' "$RELEASES" "$tag" "$name"; fi
+}
+
+# Downloads the server and the computer service for this machine, checks them against the release's checksums, and
+# unpacks them into a folder of their own under releases/, named by the version the server says. RELEASE_DIR is set
+# to it. A version already there is kept as it is.
+RELEASE_DIR=
+download_programs() {
+  local tag=$1 name work said version
+  name=openrustbot-server-linux-$ARCH.tar.gz
+  step "Sunucu indiriliyor ($tag, $ARCH)" "Downloading the server ($tag, $ARCH)"
+  work=$(mktemp -d "$DIR/.download.XXXXXX")
+  if ! curl -fsSL "$(asset_url "$tag" "$name")" -o "$work/$name" ||
+    ! curl -fsSL "$(asset_url "$tag" openrustbot-server-linux.sha256)" -o "$work/sums"; then
+    rm -rf "$work"
+    die "Sunucu indirilemedi: $(asset_url "$tag" "$name"). Bu sürümde Docker'sız kurulum dosyaları olmayabilir; daha yeni bir sürümle deneyin (--version)." \
+      "The server could not be downloaded: $(asset_url "$tag" "$name"). This release may not have the files for an installation without Docker; try a newer one (--version)."
+  fi
+  if ! (cd "$work" && grep " $name\$" sums | sha256sum -c --status -); then
+    rm -rf "$work"
+    die "İndirilen sunucu, sürümün sağlama toplamını tutmuyor; kurulmadı." "The downloaded server does not match the release's checksum; nothing was installed."
+  fi
+  tar -xzf "$work/$name" -C "$work"
+  said=$("$work/openrustbot-server-linux-$ARCH/openrustbot-server" --version 2>/dev/null) || {
+    rm -rf "$work"
+    die "İndirilen sunucu bu makinede çalışmadı." "The downloaded server did not run on this machine."
+  }
+  version=${said##* }
+  [[ $version =~ ^[0-9A-Za-z.+-]+$ ]] || { rm -rf "$work"; die "Sunucunun sürümü okunamadı: $said" "The server's version could not be read: $said"; }
+  RELEASE_DIR=$DIR/releases/$version
+  if [ ! -x "$RELEASE_DIR/openrustbot-server" ]; then
+    install -d -m 0755 "$DIR/releases"
+    rm -rf "$RELEASE_DIR"
+    mv "$work/openrustbot-server-linux-$ARCH" "$RELEASE_DIR"
+    chown -R root:root "$RELEASE_DIR"
+    chmod 0755 "$RELEASE_DIR" "$RELEASE_DIR"/openrustbot-*
+    # The server finds the computer service's client by this name (see apps/computer).
+    ln -sfn openrustbot-computer "$RELEASE_DIR/orb-docker"
+  fi
+  rm -rf "$work"
+  say "Sürüm: $version" "Version: $version"
+}
+
+# Points `current` at RELEASE_DIR and `previous` at what current was, in one rename each, so a service starting at
+# that moment sees one or the other.
+switch_release() {
+  local was=
+  [ -L "$DIR/current" ] && was=$(readlink "$DIR/current")
+  if [ -n "$was" ] && [ "$was" != "$RELEASE_DIR" ]; then
+    ln -sfn "$was" "$DIR/.previous" && mv -T "$DIR/.previous" "$DIR/previous"
+  fi
+  ln -sfn "$RELEASE_DIR" "$DIR/.current" && mv -T "$DIR/.current" "$DIR/current"
+}
+
+# Keeps the current and the previous release; older ones go.
+prune_releases() {
+  local keep_current keep_previous=
+  keep_current=$(readlink "$DIR/current")
+  [ -L "$DIR/previous" ] && keep_previous=$(readlink "$DIR/previous")
+  local d
+  for d in "$DIR"/releases/*; do
+    [ -d "$d" ] || continue
+    [ "$d" = "$keep_current" ] || [ "$d" = "$keep_previous" ] || rm -rf "$d"
+  done
+}
+
+# The bots' computers: a Linux desktop with a browser for each bot, every one in a bubblewrap sandbox of its own over
+# the desktop's file system, run by the computer service as a user of its own. --computer and --no-computer choose,
+# and the choice is kept for updates; without one they run where the machine has 8 GB, which leaves room for a few
+# desktops beside the server. Whatever this machine lacks for them leaves the server installed without them, its bots
+# browsing with the server's own Chrome, and says what to change: the next install or update tries again.
+COMPUTERS=0
 prepare_computer() {
-  local chosen want mem_mb
+  local chosen want mem_mb disk_gb
   mem_mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
   # Only a choice made with the options is kept; the memory is looked at again each time.
   [ -z "$COMPUTER" ] || set_env OPENRUSTBOT_COMPUTER "$COMPUTER"
@@ -450,8 +551,7 @@ prepare_computer() {
     want=0
     [ "${mem_mb:-0}" -lt 7400 ] || want=1
   fi
-  # Whether this install set them up, which the compose file is written from.
-  set_env OPENRUSTBOT_COMPUTER_RUNS 0
+  COMPUTERS=0
   if [ "$want" != 1 ]; then
     [ -n "$chosen" ] ||
       say "Botların bilgisayarı kapalı (${mem_mb} MB bellek; 8 GB'tan başlayarak kendiliğinden açılır). Açmak için: sudo openrustbot update --computer" \
@@ -463,27 +563,30 @@ prepare_computer() {
     warn "${mem_mb} MB bellek: botların bilgisayarı en az 2 GB alır, sunucuya az yer kalır; 8 GB önerilir." \
       "${mem_mb} MB of memory: the bots' computers take at least 2 GB, which leaves the server little; 8 GB is recommended."
   computer_host_ready || return 0
-  local tag image box
-  tag=${VERSION:-$(get_env OPENRUSTBOT_VERSION)}
-  image=$COMPUTER_REPO:${tag:-latest}
-  if ! docker pull --quiet "$image" >/dev/null 2>&1; then
-    warn "$image indirilemedi (yayınlanmamış ya da herkese açık değil olabilir); botların bilgisayarı olmadan kuruluyor." \
-      "Could not pull $image (it may not be published or not public); installing without the bots' computers."
+  if ! apt_has passt; then
+    warn "Bu sistemde pasta (passt paketi) yok; botların bilgisayarı ağsız kalacağı için onlarsız kuruluyor. Ubuntu 24.04 ya da Debian 12 ve sonrasında vardır." \
+      "This system has no pasta (the passt package); without it the bots' computers have no network, so they are left out. Ubuntu 24.04 and Debian 12 and later have it."
     return 0
   fi
-  # The container's seccomp and AppArmor profiles, from the image they were made for.
-  box=$(docker create "$image" 2>/dev/null) || box=
-  if [ -z "$box" ] || ! { docker cp "$box:/opt/orb/host/seccomp.json" "$DIR/seccomp.json" &&
-    docker cp "$box:/opt/orb/host/openrustbot-userns" "$DIR/openrustbot-userns"; } >/dev/null 2>&1; then
-    [ -z "$box" ] || docker rm -f "$box" >/dev/null
-    warn "$image içinde ana makine dosyaları yok (bu betikten eski bir imaj); botların bilgisayarı olmadan kuruluyor." \
-      "$image has no host files (an image older than this script); installing without the bots' computers."
+  apt_install bubblewrap passt util-linux
+  disk_gb=$(df -Pk /var/lib | awk 'NR == 2 { print int($4 / 1048576) }')
+  if [ ! -d "$COMPUTER_STATE/root" ] && [ "${disk_gb:-0}" -lt 4 ]; then
+    warn "Diskte ${disk_gb} GB boş yer var; botların masaüstü yaklaşık 3 GB ister. Onlarsız kuruluyor." \
+      "The disk has ${disk_gb} GB free; the bots' desktop needs about 3 GB. Installing without them."
     return 0
   fi
-  docker rm -f "$box" >/dev/null
-  host_apparmor || return 0
+  ensure_computer_user
+  # The desktop built with the release installed; a release from before the desktop was published as a file system
+  # of its own has none, and takes the newest.
+  local layer
+  layer=$(root_layer "${RELEASE_DIR##*/}") || layer=$(root_layer latest) || {
+    warn "Botların masaüstü ($ROOT_REPO, $OCI_ARCH) bulunamadı; botların bilgisayarı olmadan kuruluyor." \
+      "The bots' desktop ($ROOT_REPO, $OCI_ARCH) was not found; installing without the bots' computers."
+    return 0
+  }
+  download_root "$layer" || return 0
   size_computer "$mem_mb"
-  set_env OPENRUSTBOT_COMPUTER_RUNS 1
+  COMPUTERS=1
 }
 
 # What the sandboxes need of the kernel: user namespaces for an unprivileged user, and a TUN device for each
@@ -506,39 +609,86 @@ computer_host_ready() {
   fi
 }
 
-# The AppArmor profile the container runs under, kept as OPENRUSTBOT_APPARMOR. Without AppArmor none is given. Where
-# AppArmor is on but leaves user namespaces alone (Debian 12), `unconfined`: Docker's default profile refuses the
-# mounts bubblewrap makes. Where it restricts them (Ubuntu 23.10 and later), the restriction covers unconfined
-# processes too, so only a profile that allows them works: openrustbot-userns, loaded here.
-host_apparmor() {
-  local enabled restricted value=
-  enabled=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo N)
-  restricted=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)
-  if [ "$enabled" != Y ]; then
-    value=
-  elif [ "$restricted" != 1 ]; then
-    value=unconfined
-  else
-    # Tried first without loading, so a host whose AppArmor is too old for the profile keeps its state.
-    if ! command -v apparmor_parser >/dev/null 2>&1 || ! apparmor_parser -QK "$DIR/openrustbot-userns" >/dev/null 2>&1; then
-      warn "AppArmor openrustbot-userns profilini kabul etmedi (AppArmor 4 ister: Ubuntu 24.04 ve sonrası); botların bilgisayarı olmadan kuruluyor." \
-        "AppArmor did not take the openrustbot-userns profile (it needs AppArmor 4: Ubuntu 24.04 and later); installing without the bots' computers."
-      return 1
-    fi
-    install -m 0644 "$DIR/openrustbot-userns" /etc/apparmor.d/openrustbot-userns
-    if ! apparmor_parser -r /etc/apparmor.d/openrustbot-userns >/dev/null 2>&1; then
-      warn "openrustbot-userns profili yüklenemedi; botların bilgisayarı olmadan kuruluyor." \
-        "The openrustbot-userns profile could not be loaded; installing without the bots' computers."
-      return 1
-    fi
-    value=openrustbot-userns
-  fi
-  set_env OPENRUSTBOT_APPARMOR "$value"
+# The registry's token for reading the desktop image, which anyone may read: the image is public.
+registry_token() {
+  curl -fsS "$REGISTRY/token?scope=repository:$ROOT_REPO:pull" | jq -r '.token // empty'
 }
 
-# The container's memory and how many desktops run at once, from this machine: half of what is left after a gigabyte
-# for the system, Docker and Caddy, and a gigabyte for each desktop, which leaves its browser room for a few tabs.
-# Worked out again at every install and update, so a server moved to a bigger machine grows with it;
+# The digest of the single layer of the desktop image (docker/computer-root.Dockerfile) TAG names for this processor,
+# or a failure when there is none.
+root_layer() {
+  local tag=$1 token index manifest layer
+  token=$(registry_token 2>/dev/null) || return 1
+  index=$(curl -fsS -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.index.v1+json' \
+    "$REGISTRY/v2/$ROOT_REPO/manifests/$tag" 2>/dev/null) || return 1
+  manifest=$(printf '%s' "$index" | jq -r --arg a "$OCI_ARCH" '.manifests[]? | select(.platform.architecture == $a and .platform.os == "linux") | .digest' 2>/dev/null | head -n 1)
+  [ -n "$manifest" ] || return 1
+  layer=$(curl -fsS -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    "$REGISTRY/v2/$ROOT_REPO/manifests/$manifest" 2>/dev/null | jq -r '.layers | if length == 1 then .[0].digest else empty end' 2>/dev/null)
+  [[ $layer =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  printf '%s' "$layer"
+}
+
+# Downloads the desktop's file system, the layer LAYER, checks it against its digest and unpacks it beside the one in
+# use, then puts it in place. A layer already in place is not downloaded again. Called where a failure is handled, so
+# errexit is off here: every step is checked by hand.
+download_root() {
+  local layer=$1 token have work
+  step "Botların masaüstü hazırlanıyor" "Preparing the bots' desktop"
+  have=$(cat "$COMPUTER_STATE/root.digest" 2>/dev/null || true)
+  if [ "$have" = "$layer" ] && [ -x "$COMPUTER_STATE/root/usr/local/bin/orb-session" ]; then
+    say "Botların masaüstü güncel." "The bots' desktop is up to date."
+    return 0
+  fi
+  work=$(mktemp -d "$COMPUTER_STATE/.download.XXXXXX") || return 1
+  token=$(registry_token 2>/dev/null) || token=
+  if ! curl -fsSL -H "Authorization: Bearer $token" "$REGISTRY/v2/$ROOT_REPO/blobs/$layer" -o "$work/layer.tar.gz" ||
+    ! printf '%s  %s\n' "${layer#sha256:}" "$work/layer.tar.gz" | sha256sum -c --status -; then
+    rm -rf "$work"
+    warn "Botların masaüstü indirilemedi ya da özeti tutmadı; botların bilgisayarı olmadan kuruluyor." \
+      "The bots' desktop could not be downloaded or did not match its digest; installing without the bots' computers."
+    return 1
+  fi
+  # The sandbox binds its name server's file over etc/resolv.conf, which a read-only root must already hold, and
+  # gives the desktop a hosts file of its own; Docker made both as a container ran. Whatever the layer holds there
+  # goes first: a link would have them written outside the root.
+  if ! mkdir "$work/root" || ! tar -xzf "$work/layer.tar.gz" -C "$work/root" --numeric-owner ||
+    ! rm -f "$work/root/etc/resolv.conf" "$work/root/etc/hosts" || ! : >"$work/root/etc/resolv.conf" ||
+    ! printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' >"$work/root/etc/hosts" ||
+    ! chmod 0755 "$work/root"; then
+    rm -rf "$work"
+    warn "Botların masaüstü açılamadı (disk dolu olabilir); botların bilgisayarı olmadan kuruluyor." \
+      "The bots' desktop could not be unpacked (the disk may be full); installing without the bots' computers."
+    return 1
+  fi
+  rm -f "$work/layer.tar.gz"
+  local running=
+  systemctl is-active --quiet openrustbot-computer 2>/dev/null && running=1
+  [ -z "$running" ] || systemctl stop openrustbot-computer
+  rm -rf "$COMPUTER_STATE/root.old"
+  if [ -d "$COMPUTER_STATE/root" ] && ! mv "$COMPUTER_STATE/root" "$COMPUTER_STATE/root.old"; then
+    rm -rf "$work"
+    [ -z "$running" ] || systemctl start openrustbot-computer
+    warn "Eski masaüstü yerinden alınamadı; o kalıyor." "The old desktop could not be moved aside; it stays."
+    return 1
+  fi
+  if ! mv "$work/root" "$COMPUTER_STATE/root"; then
+    [ ! -d "$COMPUTER_STATE/root.old" ] || mv "$COMPUTER_STATE/root.old" "$COMPUTER_STATE/root"
+    rm -rf "$work"
+    [ -z "$running" ] || systemctl start openrustbot-computer
+    warn "Yeni masaüstü yerine konamadı; botların bilgisayarı olmadan kuruluyor." \
+      "The new desktop could not be put in place; installing without the bots' computers."
+    return 1
+  fi
+  printf '%s\n' "$layer" >"$COMPUTER_STATE/root.digest"
+  rm -rf "$work" "$COMPUTER_STATE/root.old"
+  [ -z "$running" ] || systemctl start openrustbot-computer
+  return 0
+}
+
+# The computer service's memory and how many desktops run at once, from this machine: half of what is left after a
+# gigabyte for the system and the server, and a gigabyte for each desktop, which leaves its browser room for a few
+# tabs. Worked out again at every install and update, so a server moved to a bigger machine grows with it;
 # OPENRUSTBOT_SIZING=manual in .env keeps numbers set there by hand.
 size_computer() {
   [ "$(get_env OPENRUSTBOT_SIZING)" != manual ] || return 0
@@ -547,190 +697,326 @@ size_computer() {
   [ "$memory" -ge 2048 ] || memory=2048
   desktops=$((memory / 1024))
   [ "$desktops" -le 16 ] || desktops=16
-  set_env ORB_COMPUTER_MEMORY "${memory}m"
+  set_env ORB_COMPUTER_MEMORY "${memory}M"
   set_env ORB_COMPUTER_MAX "$desktops"
 }
 
-# The computer service's part of compose.yaml, with APPARMOR (a security_opt line, or nothing) in it. seccomp.json
-# is Docker's default profile with the calls bubblewrap, pasta and nsenter make; /dev/net/tun is pasta's.
-computer_service() {
-  cat <<EOF
+# Ubuntu 23.10 and later keep unprivileged programs from making user namespaces unless an AppArmor profile lets them,
+# and bubblewrap (the agents' sandboxes, the computers) and Chrome's sandbox make them. The services then run under
+# openrustbot-userns, a profile that confines nothing and allows that. Where AppArmor is off or leaves user namespaces
+# alone (Ubuntu 22.04, Debian), none is needed. APPARMOR is the profile's name, or empty.
+APPARMOR=
+host_apparmor() {
+  local enabled restricted
+  APPARMOR=
+  enabled=$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo N)
+  restricted=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)
+  [ "$enabled" = Y ] && [ "$restricted" = 1 ] || return 0
+  local profile
+  profile=$(mktemp)
+  cat >"$profile" <<'EOF'
+# Written by the OpenRustBot installer. The OpenRustBot services run under it: it confines nothing, and lets them
+# and what they start make the user namespaces their sandboxes are made of, which this system otherwise refuses.
+abi <abi/4.0>,
+include <tunables/global>
 
-  computer:
-    image: $COMPUTER_REPO:\${OPENRUSTBOT_VERSION:-latest}
-    pull_policy: always
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-      - seccomp=$DIR/seccomp.json
-      - systempaths=unconfined
-$1    cap_drop: [ALL]
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    environment:
-      ORB_COMPUTER_MAX: \${ORB_COMPUTER_MAX:-2}
-    volumes:
-      - computer-data:/data
-      - computer-socket:/run/orb-computer
-    networks: [computer]
-    mem_limit: \${ORB_COMPUTER_MEMORY:-2048m}
-    memswap_limit: \${ORB_COMPUTER_MEMORY:-2048m}
-    pids_limit: 8192
-    shm_size: 1g
-    stop_grace_period: 20s
+profile openrustbot-userns flags=(unconfined) {
+  userns,
+
+  include if exists <local/openrustbot-userns>
+}
 EOF
+  if ! command -v apparmor_parser >/dev/null 2>&1 || ! apparmor_parser -QK "$profile" >/dev/null 2>&1; then
+    rm -f "$profile"
+    warn "AppArmor openrustbot-userns profilini kabul etmedi; botların komutları kendi sandbox'larında çalışamayabilir." \
+      "AppArmor did not take the openrustbot-userns profile; bots' commands may not run in their sandboxes."
+    return 0
+  fi
+  install -m 0644 "$profile" /etc/apparmor.d/openrustbot-userns
+  rm -f "$profile"
+  if apparmor_parser -r /etc/apparmor.d/openrustbot-userns >/dev/null 2>&1; then
+    APPARMOR=openrustbot-userns
+  else
+    warn "openrustbot-userns profili yüklenemedi; botların komutları kendi sandbox'larında çalışamayabilir." \
+      "The openrustbot-userns profile could not be loaded; bots' commands may not run in their sandboxes."
+  fi
 }
 
-write_files() {
-  step "Ayarlar yazılıyor ($DIR)" "Writing the settings ($DIR)"
-  local port tag
+# The settings both services read, and their units. Written at every install and update; changes there are lost:
+# settings go in .env.
+write_services() {
+  step "Servisler yazılıyor" "Writing the services"
+  local port
   port=$(server_port)
-  tag=${VERSION:-$(get_env OPENRUSTBOT_VERSION)}
-  tag=${tag:-latest}
   set_env OPENRUSTBOT_EDGE "$EDGE"
   set_env OPENRUSTBOT_PORT "$port"
-  set_env OPENRUSTBOT_VERSION "$tag"
   set_env OPENRUSTBOT_DOMAIN "$DOMAIN"
   set_env OPENRUSTBOT_INSTALL_LANG "$UI"
+  set_env OPENRUSTBOT_COMPUTER_RUNS "$COMPUTERS"
 
-  # The server takes requests for its public name only, and puts that address in the pairing links phones scan.
-  # Left out without a name: an empty value would be read as a name. The image sets everything else.
-  local environment=''
-  [ -z "$DOMAIN" ] || environment=$'    environment:\n      OPENRUSTBOT_PUBLIC_URL: https://${OPENRUSTBOT_DOMAIN}\n'
+  # What the server reads. Its agents' home is apart from its data; the agents' own command line tools, installed
+  # with the home's .local/bin, come first. The server takes requests for its public name only, and puts that address
+  # in the pairing links phones scan; left out without a name.
+  {
+    printf '# Written by install.sh at every install and update; changes here are lost.\n'
+    printf 'OPENRUSTBOT_DATA_DIR=%s\n' "$DATA"
+    printf 'OPENRUSTBOT_LISTEN=127.0.0.1:%s\n' "$port"
+    printf 'OPENRUSTBOT_DRAIN_SECS=1500\n'
+    printf 'HOME=%s\n' "$AGENT_HOME"
+    printf 'PATH=%s/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n' "$AGENT_HOME"
+    printf 'LANG=C.UTF-8\n'
+    [ -z "$DOMAIN" ] || printf 'OPENRUSTBOT_PUBLIC_URL=https://%s\n' "$DOMAIN"
+    if [ "$COMPUTERS" = 1 ]; then
+      printf 'OPENRUSTBOT_DOCKER=%s/current/orb-docker\n' "$DIR"
+      printf 'OPENRUSTBOT_COMPUTER_SOCKET=%s/sock\n' "$COMPUTER_SOCKET_DIR"
+    fi
+  } >"$DIR/server.env"
+  chmod 0644 "$DIR/server.env"
 
-  # The bots' computers, when prepare_computer set them up. The server reaches the service only through the socket in
-  # the volume they share; the service is on a network of its own, with the internet the desktops browse and nothing
-  # of the server's. Left out otherwise, so a service from an earlier install goes as an orphan, its files kept.
-  local computer_mount='' computer='' computer_volumes='' computer_networks=''
-  if [ "$(get_env OPENRUSTBOT_COMPUTER_RUNS)" = 1 ]; then
-    local apparmor
-    apparmor=$(get_env OPENRUSTBOT_APPARMOR)
-    computer_mount=$'      - computer-socket:/run/orb-computer\n'
-    computer=$(computer_service "${apparmor:+      - apparmor=$apparmor
-}")$'\n'
-    computer_volumes=$'  # Every bot\'s computer\'s files.\n  computer-data:\n  computer-socket:\n'
-    computer_networks=$'\n\nnetworks:\n  computer: {}'
+  local apparmor_line=
+  [ -z "$APPARMOR" ] || apparmor_line="AppArmorProfile=$APPARMOR"
+  local after=network-online.target wants=network-online.target door_path=
+  if [ "$COMPUTERS" = 1 ]; then
+    after="$after openrustbot-computer.service"
+    wants="$wants openrustbot-computer.service"
+    door_path="ReadWritePaths=-$COMPUTER_SOCKET_DIR"
   fi
-  cat >"$DIR/compose.yaml" <<EOF
-# Written by install.sh at every install and update; changes here are lost. Settings go in .env.
-name: openrustbot
-services:
-  openrustbot:
-    image: $IMAGE_REPO:\${OPENRUSTBOT_VERSION:-latest}
-    pull_policy: always
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    # The server waits up to 25 minutes for the turns running to end before it stops; this has to be longer.
-    stop_grace_period: 30m
-${environment}    # The loopback only: Caddy (or the machine's own proxy) brings the internet to it, so the server's plain HTTP
-    # never faces the internet.
-    ports:
-      - "127.0.0.1:\${OPENRUSTBOT_PORT:-7420}:7420"
-    volumes:
-      - openrustbot-data:/data
-${computer_mount}${computer}
-  caddy:
-    profiles: [caddy]
-    image: $CADDY_IMAGE
-    restart: unless-stopped
-    # On the host's network, so it reaches the server's loopback port and sees the visitors' own addresses.
-    network_mode: host
-    environment:
-      OPENRUSTBOT_DOMAIN: \${OPENRUSTBOT_DOMAIN:-}
-      OPENRUSTBOT_PORT: \${OPENRUSTBOT_PORT:-7420}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m
-    cap_drop: [ALL]
-    cap_add: [NET_BIND_SERVICE]
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 256m
-    pids_limit: 128
 
-volumes:
-  openrustbot-data:
-${computer_volumes}  caddy-data:
-  caddy-config:${computer_networks}
+  # No ProtectKernelTunables, ProtectProc or private user namespaces: they lay mounts over /proc or take user
+  # namespaces away, and bubblewrap then cannot make the sandboxes. The server waits up to 25 minutes for the turns
+  # running to end before it stops, so the stop timeout is longer; only the server is asked, the rest is ended after.
+  cat >/etc/systemd/system/openrustbot.service <<EOF
+# Written by install.sh at every install and update; changes here are lost.
+[Unit]
+Description=OpenRustBot server
+Wants=$wants
+After=$after
+
+[Service]
+Type=simple
+User=$USER_NAME
+Group=$USER_NAME
+EnvironmentFile=$DIR/server.env
+WorkingDirectory=$DATA
+ExecStart=$DIR/current/openrustbot-server
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30min
+UMask=0077
+LimitNOFILE=65536
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=$STATE
+$door_path
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+$apparmor_line
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
-  cat >"$DIR/Caddyfile" <<'EOF'
+  if [ "$COMPUTERS" = 1 ]; then
+    {
+      printf '# Written by install.sh at every install and update; changes here are lost.\n'
+      printf 'ORB_COMPUTER_DATA=%s/data\n' "$COMPUTER_STATE"
+      printf 'ORB_COMPUTER_ROOT=%s/root\n' "$COMPUTER_STATE"
+      printf 'OPENRUSTBOT_COMPUTER_SOCKET=%s/sock\n' "$COMPUTER_SOCKET_DIR"
+      printf 'ORB_COMPUTER_MAX=%s\n' "$(get_env ORB_COMPUTER_MAX)"
+    } >"$DIR/computer.env"
+    chmod 0644 "$DIR/computer.env"
+    # Its socket folder is shared with the server's group: the server reaches the service's socket there and opens
+    # its own door beside it. Kept across restarts of the service, so the server's door stays where it was made.
+    cat >/etc/systemd/system/openrustbot-computer.service <<EOF
 # Written by install.sh at every install and update; changes here are lost.
+[Unit]
+Description=OpenRustBot bots' computers
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=$COMPUTER_USER
+Group=$USER_NAME
+EnvironmentFile=$DIR/computer.env
+WorkingDirectory=$COMPUTER_STATE/data
+ExecStart=$DIR/current/openrustbot-computer serve
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+RuntimeDirectory=openrustbot-computer
+RuntimeDirectoryMode=0770
+RuntimeDirectoryPreserve=yes
+UMask=0077
+MemoryMax=$(get_env ORB_COMPUTER_MEMORY)
+TasksMax=8192
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=$COMPUTER_STATE/data
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+$apparmor_line
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  else
+    rm -f "$DIR/computer.env"
+  fi
+  systemctl daemon-reload
+}
+
+write_caddy() {
+  [ "$EDGE" = caddy ] || return 0
+  ensure_caddy
+  cat >/etc/caddy/Caddyfile <<EOF
+$OWN_CADDYFILE_MARK at every install and update; changes here are lost.
 {
-	# Caddy runs on the host's network; its admin API would otherwise listen on the host's loopback.
+	# The admin API would listen on this machine's loopback, where a bot's commands could change what Caddy serves.
 	admin off
 }
 
-{$OPENRUSTBOT_DOMAIN} {
+$DOMAIN {
 	# Browsers that have once opened the site go straight to HTTPS from then on, so a network in the middle
 	# cannot keep them on plain HTTP and read the session.
 	header >Strict-Transport-Security "max-age=31536000"
-	reverse_proxy 127.0.0.1:{$OPENRUSTBOT_PORT:7420}
+	reverse_proxy 127.0.0.1:$(get_env OPENRUSTBOT_PORT)
 }
 EOF
 }
 
-start_containers() {
-  step "Sunucu imajı indiriliyor ve başlatılıyor" "Pulling the server image and starting it"
-  compose pull --quiet ||
-    die "$IMAGE_REPO:$(get_env OPENRUSTBOT_VERSION) indirilemedi. İmaj yayınlanmamış ya da herkese açık değil olabilir." \
-      "Could not pull $IMAGE_REPO:$(get_env OPENRUSTBOT_VERSION). The image may not be published or not public."
-  # A Caddy left from an install that had one goes when this one has none.
-  [ "$EDGE" = caddy ] || [ -z "$(own_container caddy)" ] || docker rm -f "$(own_container caddy)" >/dev/null
-  if ! compose up -d --remove-orphans; then
-    [ "$(get_env OPENRUSTBOT_COMPUTER_RUNS)" = 1 ] ||
-      die "Kapsayıcılar başlatılamadı (nedeni yukarıda)." "The containers could not be started (see above)."
-    # Docker can refuse the computer service's limits on a host the checks above let through: the server comes up
-    # without it rather than not at all.
-    warn "Botların bilgisayarı başlatılamadı (nedeni yukarıda); sunucu onsuz başlatılıyor." \
-      "The bots' computers could not be started (see above); starting the server without them."
-    set_env OPENRUSTBOT_COMPUTER_RUNS 0
-    write_files
-    compose up -d --remove-orphans
+# Caddy listens on the machine itself, so its own firewall decides whether 80 and 443 reach it. With ufw on they are
+# opened; another firewall is left to its owner.
+open_web_ports() {
+  [ "$EDGE" = caddy ] || return 0
+  command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active' || return 0
+  ufw allow 80/tcp >/dev/null
+  ufw allow 443/tcp >/dev/null
+  ufw allow 443/udp >/dev/null
+}
+
+# Whether the computer service runs and has made its socket within twenty seconds. A unit that fails its self-check
+# restarts over and over, which systemd reports as started.
+computer_answers() {
+  for _ in $(seq 20); do
+    systemctl is-active --quiet openrustbot-computer && [ -S "$COMPUTER_SOCKET_DIR/sock" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+start_services() {
+  step "Servisler başlatılıyor" "Starting the services"
+  if [ "$COMPUTERS" = 1 ]; then
+    systemctl enable openrustbot-computer >/dev/null 2>&1
+    systemctl restart openrustbot-computer || true
+    if ! computer_answers; then
+      # The server comes up without them rather than not at all.
+      warn "Botların bilgisayarı başlamadı (kayıtlar: sudo openrustbot logs computer); sunucu onsuz başlatılıyor." \
+        "The bots' computers did not start (logs: sudo openrustbot logs computer); starting the server without them."
+      COMPUTERS=0
+      write_services
+    fi
+  fi
+  if [ "$COMPUTERS" = 1 ]; then
+    :
+  elif [ -f /etc/systemd/system/openrustbot-computer.service ]; then
+    # Turned off, or no longer possible here: the service goes, the bots' computers' files stay.
+    systemctl disable --now openrustbot-computer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/openrustbot-computer.service
+    systemctl daemon-reload
+  fi
+  systemctl enable openrustbot >/dev/null 2>&1
+  systemctl restart openrustbot
+  if [ "$EDGE" = caddy ]; then
+    systemctl enable caddy >/dev/null 2>&1
+    # A restart, not a reload: the admin API a reload goes through is off.
+    systemctl restart caddy
+  elif own_caddy; then
+    # A Caddy this script set up before, for an installation now without one.
+    systemctl disable --now caddy >/dev/null 2>&1 || true
+    rm -f /etc/caddy/Caddyfile
   fi
 }
 
-# Whether the server answers within TRIES two-second tries (three minutes by default).
-wait_healthy() {
-  local tries=${1:-90} port
+# Whether the server answers within TRIES two-second tries.
+answers() {
+  local tries=$1 port
   port=$(get_env OPENRUSTBOT_PORT)
-  step "Sunucunun yanıt vermesi bekleniyor" "Waiting for the server to answer"
   for _ in $(seq "$tries"); do
-    if curl -fsS -o /dev/null "http://127.0.0.1:${port:-7420}/api/health"; then
-      return 0
-    fi
+    curl -fsS -o /dev/null "http://127.0.0.1:${port:-7420}/api/health" 2>/dev/null && return 0
     sleep 2
   done
-  die "Sunucu yanıt vermedi; kayıtlar için: sudo openrustbot logs" "The server did not answer; see the logs: sudo openrustbot logs"
+  return 1
+}
+
+# Waits up to three minutes for the server. A new release that does not answer is taken back: the previous one is
+# put in place and started again.
+wait_healthy() {
+  step "Sunucunun yanıt vermesi bekleniyor" "Waiting for the server to answer"
+  answers "${OPENRUSTBOT_WAIT_TRIES:-90}" && return 0
+  if [ -L "$DIR/previous" ]; then
+    warn "Yeni sürüm yanıt vermedi; önceki sürüme dönülüyor." "The new release did not answer; going back to the previous one."
+    local failed
+    failed=$(readlink "$DIR/current")
+    RELEASE_DIR=$(readlink "$DIR/previous")
+    ln -sfn "$RELEASE_DIR" "$DIR/.current" && mv -T "$DIR/.current" "$DIR/current"
+    rm -f "$DIR/previous"
+    # Gone, so installing the same version again downloads it afresh.
+    [ "$failed" = "$RELEASE_DIR" ] || rm -rf "$failed"
+    # The computer service started from the new release too.
+    [ "$COMPUTERS" != 1 ] || systemctl restart openrustbot-computer || true
+    systemctl restart openrustbot
+    answers 60 && die "Önceki sürüm çalışıyor; yeni sürüm yanıt vermedi. Kayıtlar: sudo openrustbot logs server" \
+      "The previous release is running; the new one did not answer. Logs: sudo openrustbot logs server"
+  fi
+  die "Sunucu yanıt vermedi; kayıtlar için: sudo openrustbot logs server" "The server did not answer; see the logs: sudo openrustbot logs server"
 }
 
 # Waits up to two minutes for the certificate; DNS that does not point here yet only warns, Caddy keeps trying.
 wait_https() {
   step "HTTPS sertifikası bekleniyor ($DOMAIN)" "Waiting for the HTTPS certificate ($DOMAIN)"
   for _ in $(seq 40); do
-    if curl -fsS -o /dev/null --max-time 5 "https://$DOMAIN/api/health"; then
-      return 0
-    fi
+    curl -fsS -o /dev/null --max-time 5 "https://$DOMAIN/api/health" && return 0
     sleep 3
   done
   warn "https://$DOMAIN henüz yanıt vermiyor. DNS kaydını ve sağlayıcının ya da makinenin güvenlik duvarında 80 ile 443'ün açık olduğunu denetleyin; Caddy denemeyi sürdürür." \
     "https://$DOMAIN does not answer yet. Check the DNS record and that the provider's or the machine's firewall lets 80 and 443 in; Caddy keeps trying."
 }
 
+# Runs a program as the server's user, in the agents' home with the server's settings and nothing else of this
+# shell's environment. Extra variables to pass are named in PASS. They are set with the shell's own export, not given
+# to a program on its command line, so `ps` never shows a value (the install code is one).
+as_server_user() {
+  local keep=() name
+  for name in ${PASS:-}; do keep+=("$name=${!name:-}"); done
+  (
+    for name in $(compgen -e); do unset "$name" 2>/dev/null || true; done
+    export HOME="$AGENT_HOME" OPENRUSTBOT_DATA_DIR="$DATA" LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin
+    for name in ${keep[@]+"${keep[@]}"}; do export "$name"; done
+    cd "$AGENT_HOME"
+    exec setpriv --reuid="$USER_NAME" --regid="$USER_NAME" --init-groups "$@"
+  )
+}
+
+# The installed server program's own commands (`link`, `login`), as the server's user.
+as_server() { as_server_user "$DIR/current/openrustbot-server" "$@"; }
+
+server_url() { printf 'http://127.0.0.1:%s' "$(get_env OPENRUSTBOT_PORT)"; }
+
 valid_code() { [[ $1 =~ ^[A-Za-z0-9]{5}(-?[A-Za-z0-9]{5}){3}$ ]]; }
 
-# Redeems CODE on the running server. The code goes to the container in the environment, passed on by name from
-# this process's own, so neither `ps` nor the container's settings show it.
+# Redeems CODE on the running server. The code goes to the program in the environment, so `ps` does not show it.
 redeem_code() {
-  local container
-  container=$(server_container)
-  [ -n "$container" ] || return 1
-  OPENRUSTBOT_LINK_TOKEN=$1 docker exec -e OPENRUSTBOT_LINK_TOKEN "$container" openrustbot-server link
+  OPENRUSTBOT_LINK_TOKEN=$1 PASS=OPENRUSTBOT_LINK_TOKEN as_server link --server "$(server_url)"
 }
 
 # Redeems the install code the command came with. A code lasts 15 minutes and the install may take longer, so a
@@ -750,11 +1036,15 @@ link_account() {
   fi
 }
 
+require_running() {
+  systemctl is-active --quiet openrustbot || die "Sunucu çalışmıyor: sudo openrustbot restart" "The server is not running: sudo openrustbot restart"
+}
+
 # `openrustbot link`: asks for a code from the account's "Add a server" page, at the terminal.
 link_interactive() {
   local code=${INSTALL_CODE:-}
   if [ -z "$code" ]; then
-    [ -r /dev/tty ] || die "Kod sorulacak terminal yok; komutu bir terminalden çalıştırın." "No terminal to ask for the code on; run the command from a terminal."
+    has_tty || die "Kod sorulacak terminal yok; komutu bir terminalden çalıştırın." "No terminal to ask for the code on; run the command from a terminal."
     say "openrustbot.com'da hesabınızın \"Sunucu ekle\" sayfası bir kurulum kodu verir." \
       "Your account's \"Add a server\" page on openrustbot.com gives an install code."
     printf '%s ' "$(t 'Kurulum kodu:' 'Install code:')" >/dev/tty
@@ -762,59 +1052,68 @@ link_interactive() {
   fi
   code=$(printf '%s' "$code" | tr -d '[:space:]')
   valid_code "$code" || die "Bu bir kurulum kodu değil (XXXXX-XXXXX-XXXXX-XXXXX)." "That is not an install code (XXXXX-XXXXX-XXXXX-XXXXX)."
-  [ -n "$(server_container)" ] || die "Sunucu çalışmıyor: sudo openrustbot restart" "The server is not running: sudo openrustbot restart"
+  require_running
   redeem_code "$code" || exit 1
 }
 
 # `openrustbot login`: the server asks for the person's email and the code the account sends, and links itself.
 login_interactive() {
-  local container status=0
-  [ -r /dev/tty ] || die "E-posta ve kod sorulacak terminal yok; komutu bir terminalden çalıştırın." "No terminal to ask for the email and code on; run the command from a terminal."
-  container=$(server_container)
-  [ -n "$container" ] || die "Sunucu çalışmıyor: sudo openrustbot restart" "The server is not running: sudo openrustbot restart"
-  docker exec -it "$container" openrustbot-server login </dev/tty || status=$?
-  case $status in
-    0) ;;
-    # An image from before `login` was there: the newest one has it.
-    126 | 127) die "Bu sunucu sürümünde login yok; önce güncelleyin: sudo openrustbot update" "This server version has no login; update it first: sudo openrustbot update" ;;
-    *) exit "$status" ;;
-  esac
+  has_tty || die "E-posta ve kod sorulacak terminal yok; komutu bir terminalden çalıştırın." "No terminal to ask for the email and code on; run the command from a terminal."
+  require_running
+  as_server login --server "$(server_url)" </dev/tty
 }
 
-access_key() {
-  local container
-  container=$(server_container)
-  [ -n "$container" ] || die "Sunucu çalışmıyor: sudo openrustbot restart" "The server is not running: sudo openrustbot restart"
-  docker exec "$container" cat /data/access-key
-}
+access_key() { cat "$DATA/access-key"; }
 
 claude_login() {
-  local container
-  container=$(server_container)
-  [ -n "$container" ] || die "Sunucu çalışmıyor: sudo openrustbot restart" "The server is not running: sudo openrustbot restart"
-  docker exec "$container" sh -c 'ls -d /data/runtimes/claude/*/package/claude' >/dev/null 2>&1 ||
-    die "Claude Code henüz kurulmadı; sunucu ilk açılışta indirir. Birkaç dakika sonra yeniden deneyin (kayıtlar: sudo openrustbot logs)." \
-      "Claude Code is not installed yet; the server downloads it on its first start. Try again in a few minutes (logs: sudo openrustbot logs)."
+  local claude
+  claude=$( (ls -d "$DATA"/runtimes/claude/*/package/claude 2>/dev/null || true) | tail -n 1)
+  [ -n "$claude" ] ||
+    die "Claude Code henüz kurulmadı; sunucu ilk açılışta indirir. Birkaç dakika sonra yeniden deneyin (kayıtlar: sudo openrustbot logs server)." \
+      "Claude Code is not installed yet; the server downloads it on its first start. Try again in a few minutes (logs: sudo openrustbot logs server)."
+  has_tty || die "Giriş için bir terminal gerekir." "The login needs a terminal."
   say "Claude Code açılıyor; içinde /login yazın, bitince /exit." "Opening Claude Code; type /login in it, then /exit."
-  # Claude Code strips login secrets from a bot's commands only through bubblewrap, which cannot run in the
-  # container; the container is the boundary instead (see the image's Dockerfile).
-  docker exec -it -e DISABLE_AUTOUPDATER=1 -e CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=0 "$container" \
-    sh -c 'exec "$(ls -d /data/runtimes/claude/*/package/claude | tail -n 1)"'
+  # In the agents' home, where the server's Claude Code reads its login.
+  TERM=${TERM:-xterm-256color} DISABLE_AUTOUPDATER=1 PASS='TERM DISABLE_AUTOUPDATER' as_server_user "$claude" </dev/tty
+}
+
+units() {
+  local all=(openrustbot)
+  [ ! -f /etc/systemd/system/openrustbot-computer.service ] || all+=(openrustbot-computer)
+  [ "$(get_env OPENRUSTBOT_EDGE)" != caddy ] || all+=(caddy)
+  printf '%s\n' "${all[@]}"
 }
 
 status() {
-  compose ps
-  local port
-  port=$(get_env OPENRUSTBOT_PORT)
-  if curl -fsS -o /dev/null "http://127.0.0.1:${port:-7420}/api/health"; then
+  local unit
+  for unit in $(units); do
+    printf '%-22s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
+  done
+  say "Sürüm: $(basename "$(readlink "$DIR/current")")" "Version: $(basename "$(readlink "$DIR/current")")"
+  if answers 1; then
     say "Sunucu yanıt veriyor." "The server answers."
   else
-    say "Sunucu yanıt vermiyor; kayıtlar için: sudo openrustbot logs" "The server does not answer; see the logs: sudo openrustbot logs"
+    say "Sunucu yanıt vermiyor; kayıtlar için: sudo openrustbot logs server" "The server does not answer; see the logs: sudo openrustbot logs server"
   fi
 }
 
-# `openrustbot update`: fetches the newest script and hands over to it, so the new compose file and steps go with
-# the new server.
+logs() {
+  local args=() name
+  for name in "${REST[@]}"; do
+    case $name in
+      server) args+=(-u openrustbot) ;;
+      computer) args+=(-u openrustbot-computer) ;;
+      caddy) args+=(-u caddy) ;;
+    esac
+  done
+  if [ ${#args[@]} -eq 0 ]; then
+    for name in $(units); do args+=(-u "$name"); done
+  fi
+  # Followed at a terminal; without one the last lines are printed and the command returns.
+  if [ -t 1 ]; then journalctl "${args[@]}" -n 200 -f; else journalctl "${args[@]}" -n 200 --no-pager; fi
+}
+
+# `openrustbot update`: fetches the newest script and hands over to it, so the new steps go with the new server.
 update() {
   local tmp
   tmp=$(mktemp)
@@ -823,7 +1122,7 @@ update() {
   bash -n "$tmp" || { rm -f "$tmp"; die "İndirilen betik bozuk." "The downloaded script is broken."; }
   install -m 755 "$tmp" "$DIR/install.sh"
   rm -f "$tmp"
-  local args=(--dir "$DIR" --yes)
+  local args=(--yes)
   [ -z "$VERSION" ] || args+=(--version "$VERSION")
   case $WEB in caddy) args+=(--web) ;; none) args+=(--no-web) ;; esac
   case $COMPUTER in 1) args+=(--computer) ;; 0) args+=(--no-computer) ;; esac
@@ -832,16 +1131,57 @@ update() {
   exec bash "$DIR/install.sh" install "${args[@]}"
 }
 
+# `openrustbot uninstall`: the services, their units and the programs go; the data stays unless --purge is given.
+uninstall() {
+  local purge=
+  case " ${REST[*]:-} " in *" --purge "*) purge=1 ;; esac
+  if [ -z "$ASSUME_YES" ]; then
+    has_tty || die "Onay sorulacak terminal yok; --yes ile çalıştırın." "No terminal to confirm on; run it with --yes."
+    if [ -n "$purge" ]; then
+      printf '%s ' "$(t "OpenRustBot ve BÜTÜN verisi ($STATE, $COMPUTER_STATE) silinsin mi? [e/H]" "Remove OpenRustBot and ALL its data ($STATE, $COMPUTER_STATE)? [y/N]")" >/dev/tty
+    else
+      printf '%s ' "$(t 'OpenRustBot kaldırılsın mı (veriler kalır)? [e/H]' 'Remove OpenRustBot (the data stays)? [y/N]')" >/dev/tty
+    fi
+    local answer
+    IFS= read -r answer </dev/tty
+    case $answer in [eEyY]*) ;; *) exit 1 ;; esac
+  fi
+  step "Kaldırılıyor" "Removing"
+  systemctl disable --now openrustbot openrustbot-computer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/openrustbot.service /etc/systemd/system/openrustbot-computer.service
+  systemctl daemon-reload
+  if own_caddy; then
+    systemctl disable --now caddy >/dev/null 2>&1 || true
+    rm -f /etc/caddy/Caddyfile
+  fi
+  if [ -f /etc/apparmor.d/openrustbot-userns ]; then
+    apparmor_parser -R /etc/apparmor.d/openrustbot-userns >/dev/null 2>&1 || true
+    rm -f /etc/apparmor.d/openrustbot-userns
+  fi
+  rm -f /usr/local/bin/openrustbot
+  rm -rf "$DIR"
+  if [ -n "$purge" ]; then
+    rm -rf "$STATE" "$COMPUTER_STATE"
+    userdel "$COMPUTER_USER" >/dev/null 2>&1 || true
+    userdel "$USER_NAME" >/dev/null 2>&1 || true
+    groupdel "$USER_NAME" >/dev/null 2>&1 || true
+    say "OpenRustBot ve verisi kaldırıldı." "OpenRustBot and its data were removed."
+  else
+    say "OpenRustBot kaldırıldı. Veriler duruyor: $STATE ve $COMPUTER_STATE (silmek için: sudo rm -rf $STATE $COMPUTER_STATE)." \
+      "OpenRustBot was removed. The data stays: $STATE and $COMPUTER_STATE (to delete it: sudo rm -rf $STATE $COMPUTER_STATE)."
+  fi
+  say "Kurulumun eklediği paketler (Chrome, Caddy ve diğerleri) yerinde bırakıldı." "The packages the install added (Chrome, Caddy and others) were left in place."
+}
+
 summary() {
   printf '\n'
   say "OpenRustBot hazır." "OpenRustBot is ready."
   if [ "$EDGE" = caddy ]; then
     say "  Adres:           https://$DOMAIN" "  Address:     https://$DOMAIN"
   else
-    say "  Adres:           http://127.0.0.1:$(get_env OPENRUSTBOT_PORT) (yalnızca bu makineden)" \
-      "  Address:     http://127.0.0.1:$(get_env OPENRUSTBOT_PORT) (from this machine only)"
+    say "  Adres:           $(server_url) (yalnızca bu makineden)" "  Address:     $(server_url) (from this machine only)"
   fi
-  if [ "$(get_env OPENRUSTBOT_COMPUTER_RUNS)" = 1 ]; then
+  if [ "$COMPUTERS" = 1 ]; then
     say "  Botların bilgisayarı: açık, aynı anda $(get_env ORB_COMPUTER_MAX) masaüstü" \
       "  Bots' computers: on, $(get_env ORB_COMPUTER_MAX) desktops at once"
   else
@@ -859,32 +1199,45 @@ summary() {
     say "Sunucu openrustbot.com hesabınıza bağlandı; davet ettiğiniz kişiler hesaplarıyla girebilir." \
       "The server is linked to your openrustbot.com account; people you invite sign in with their accounts."
   else
-    say "İsteğe bağlı: davet ettiğiniz kişilerin hesaplarıyla girmesi için openrustbot.com hesabınıza bağlayın: sudo openrustbot link" \
-      "Optional: to let people you invite sign in with their accounts, link it to your openrustbot.com account: sudo openrustbot link"
+    say "İsteğe bağlı: davet ettiğiniz kişilerin hesaplarıyla girmesi için openrustbot.com hesabınıza bağlayın: sudo openrustbot login" \
+      "Optional: to let people you invite sign in with their accounts, link it to your openrustbot.com account: sudo openrustbot login"
   fi
   say "Claude Code girişi için (sunucu ilk açılışta indirdikten sonra): sudo openrustbot claude-login" \
     "For Claude Code's login (once the server has downloaded it on its first start): sudo openrustbot claude-login"
-  say "Komutlar: openrustbot status | logs | update | restart | access-key | link | claude-login | compose" \
-    "Commands: openrustbot status | logs | update | restart | access-key | link | claude-login | compose"
-  say "Yedek: $DIR/.env ile openrustbot_openrustbot-data Docker birimi, ya da uygulamadaki şifreli yedek." \
-    "Backups: $DIR/.env together with the openrustbot_openrustbot-data Docker volume, or the sealed backup in the app."
+  say "Komutlar: openrustbot status | logs | update | restart | access-key | login | link | claude-login | uninstall" \
+    "Commands: openrustbot status | logs | update | restart | access-key | login | link | claude-login | uninstall"
+  say "Yedek: uygulamadaki şifreli yedek, ya da sunucu dururken $DATA klasörü." \
+    "Backups: the sealed backup in the app, or the $DATA folder while the server is stopped."
 }
 
 install_server() {
   check_os
-  ensure_packages
+  check_arch
+  refuse_docker_install
+  ensure_base_packages
   check_resources
-  ensure_docker
-  check_project_free
-  install -d -m 700 "$DIR"
+  install -d -m 0755 "$DIR"
   save_script
   choose_edge
   choose_domain
+  local tag
+  tag=${VERSION:-$(get_env OPENRUSTBOT_VERSION)}
+  tag=${tag:-latest}
+  set_env OPENRUSTBOT_VERSION "$tag"
+  download_programs "$tag"
+  step "Sunucunun paketleri kuruluyor" "Installing the server's packages"
+  server_packages
+  ensure_chrome
+  ensure_users
+  host_apparmor
   prepare_computer
-  write_files
-  start_containers
+  switch_release
+  write_services
+  write_caddy
+  start_services
   open_web_ports
   wait_healthy
+  prune_releases
   # Before the certificate: the code's 15 minutes are not spent waiting for it.
   link_account
   [ "$EDGE" != caddy ] || wait_https
@@ -893,7 +1246,6 @@ install_server() {
 
 main() {
   parse_args "$@"
-  DIR=$(realpath -m "$DIR")
   require_root
   # An installed server keeps the language it was installed in, unless --lang says otherwise.
   if [ -z "$LANG_GIVEN" ]; then
@@ -905,17 +1257,13 @@ main() {
     install) install_server ;;
     update) require_installed; update ;;
     status) require_installed; status ;;
-    logs)
-      require_installed
-      # Followed at a terminal; without one the last lines are printed and the command returns.
-      if [ -t 1 ]; then compose logs -f --tail 200 "${REST[@]}"; else compose logs --tail 200 "${REST[@]}"; fi
-      ;;
-    restart) require_installed; compose restart ;;
+    logs) require_installed; logs ;;
+    restart) require_installed; systemctl restart openrustbot ;;
     access-key) require_installed; access_key ;;
     login) require_installed; login_interactive ;;
     link) require_installed; link_interactive ;;
     claude-login) require_installed; claude_login ;;
-    compose) require_installed; compose "${REST[@]}" ;;
+    uninstall) require_installed; uninstall ;;
   esac
 }
 

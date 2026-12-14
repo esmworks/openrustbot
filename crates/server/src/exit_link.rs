@@ -218,6 +218,14 @@ mod door {
                 return None;
             }
         };
+        // The computer service asks through it: on a server without Docker it runs as a user of its own in this
+        // server's group, so the group may connect; nobody else may.
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Err(e) = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660)) {
+                tracing::warn!(path = %path.display(), "the computer service may not reach the door: {e}");
+            }
+        }
         Some(tokio::spawn(async move {
             loop {
                 let Ok((conn, _)) = listener.accept().await else {

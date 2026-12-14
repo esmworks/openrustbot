@@ -8,19 +8,34 @@ On Ubuntu (22.04 or later) or Debian (12 or later), with at least 1 GB of memory
 curl -fsSL https://openrustbot.com/install.sh | sudo bash
 ```
 
-`docker/install.sh` installs Docker, pulls the server image (`ghcr.io/esmworks/openrustbot-server`), and puts Caddy
-in front of it on ports 80 and 443 with a Let's Encrypt certificate, at an sslip.io name made from the machine's
-public address (`203.0.113.7` → `203-0-113-7.sslip.io`) or at `--domain bot.example.com`. The server itself listens
-on the machine's loopback only. Everything goes in `/opt/openrustbot` (`.env`, `compose.yaml`, `Caddyfile`, and the
-script) and the `openrustbot-data` volume; running the command again updates it and keeps both. When another program
-already holds ports 80 and 443, it installs without Caddy and says so (`--no-web` makes that choice by hand).
+`docker/install.sh` installs the server without Docker, as systemd services: it downloads the server and the
+bots' computer service for the machine's processor from the latest release (`--version v0.50.0` for another one),
+checks them against the release's checksums, and puts Caddy in front of the server on ports 80 and 443 with a Let's
+Encrypt certificate, at an sslip.io name made from the machine's public address (`203.0.113.7` →
+`203-0-113-7.sslip.io`) or at `--domain bot.example.com`. The server itself listens on the machine's loopback only.
+When another program already holds ports 80 and 443, it installs without Caddy and says so (`--no-web` makes that
+choice by hand). It also installs what the bots use: git, ripgrep, poppler, fonts, bubblewrap and Google Chrome.
 
-On a machine with 8 GB of memory or more it also runs the bots' computers (see below), from
-`ghcr.io/esmworks/openrustbot-computer`: it checks that the kernel lets the sandboxes open user namespaces and has
-`/dev/net/tun`, loads the `openrustbot-userns` AppArmor profile where Ubuntu needs it, and gives the computers half of the
-memory left after a gigabyte, a gigabyte for each desktop. `--computer` and `--no-computer` choose by hand, and the
-choice is kept for updates. Where something is missing it installs the server without them, says what to change, and
-bots browse with the server's own Chromium.
+The server runs as the `openrustbot` user. Its data is in `/var/lib/openrustbot/data`, apart from the home its agents
+see (`/var/lib/openrustbot/home`, with their logins), so Claude Code's and Codex's own sandboxes keep a bot's commands
+away from the data, as Chrome's sandbox keeps the pages it opens; in a container none of them can run. The programs
+are in `/opt/openrustbot/releases`, with `current` pointing at the one in use, and the settings in `/opt/openrustbot/.env`.
+Running the command again, or `openrustbot update`, installs the newest release and keeps the settings and the data;
+a new release that does not answer is taken back and the previous one started again. On Ubuntu 23.10 and later, which
+let a program make user namespaces only under an AppArmor profile that allows it, the services run under
+`openrustbot-userns`, a profile that confines nothing and allows that.
+
+On a machine with 8 GB of memory or more it also runs the bots' computers (see below): the computer service runs as a
+user of its own, and each desktop in a bubblewrap sandbox of its own over the desktop's file system, which it
+downloads from `ghcr.io/esmworks/openrustbot-computer-root` into `/var/lib/openrustbot-computer/root`. It checks that
+the kernel lets the sandboxes open user namespaces and has `/dev/net/tun`, and that the system has pasta (the `passt`
+package: Ubuntu 24.04 and Debian 12 and later), and gives the computers half of the memory left after a gigabyte, a
+gigabyte for each desktop. `--computer` and `--no-computer` choose by hand, and the choice is kept for updates. Where
+something is missing it installs the server without them, says what to change, and bots browse with the server's own
+Chrome.
+
+To run the server in Docker instead, on these systems or any other, see "Running the server in Docker" below; the
+script does not.
 
 The "Add a server" page of an openrustbot.com account gives the same command with an install code in a line before the
 script, and the server joins that account at the end of the install:
@@ -35,14 +50,15 @@ no longer works leaves the server installed and unlinked.
 Afterwards the `openrustbot` command manages the installation:
 
 ```sh
-sudo openrustbot status        # the containers and whether the server answers
-sudo openrustbot logs          # logs (openrustbot, caddy)
+sudo openrustbot status        # the services, the version and whether the server answers
+sudo openrustbot logs          # logs (server, computer, caddy; all by default)
 sudo openrustbot update        # the newest script and server; settings and data stay
+sudo openrustbot restart       # restarts the server
 sudo openrustbot access-key    # the key the desktop app asks for
 sudo openrustbot login         # link to your openrustbot.com account with your email and the code sent to it
 sudo openrustbot link          # link to an openrustbot.com account with an install code
 sudo openrustbot claude-login  # Claude Code's login; type /login in it
-sudo openrustbot compose ...   # docker compose with this installation's files
+sudo openrustbot uninstall     # removes the programs and services; the data stays (--purge deletes it too)
 ```
 
 ## Running the server in Docker

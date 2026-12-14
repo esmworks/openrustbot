@@ -390,7 +390,9 @@ pub async fn serve(socket: &Path, data: PathBuf, root: Option<PathBuf>, max: usi
     }
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket)?;
-    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
+    // The owner and its group: on a server without Docker the server runs as a user of its own in this service's
+    // group; in the image both are one user.
+    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o660))?;
     let mut service = Service::new(data, max, ready).with_root(root);
     if let Some(dir) = socket.parent() {
         service = service.with_server_door(dir.join("egress"));

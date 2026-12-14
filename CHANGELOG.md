@@ -111,6 +111,12 @@ start.
 
 - A question asked about the screen (⌥Space) goes to the bot's main chat instead of a chat of its own, so it stays
   with the rest of the talk with that bot. The panel shows only its own part of that chat.
+- The install command for a server of your own (`install.sh`) installs it without Docker, as systemd services, on
+  Ubuntu 22.04 and later and Debian 12 and later. The agents' own sandboxes and Chrome's can run there, so a bot's
+  commands no longer reach the server's data. An update that does not answer goes back to the previous release, and
+  `openrustbot uninstall` removes it. The bots' computers run as a service of their own user over the desktop's file
+  system. A server installed in Docker before keeps running; to move it, take the sealed backup, install again and
+  restore it. To run it in Docker, use `docker/compose.yaml`. It needs a release with the Linux programs attached.
 - Every routine's runs write in the bot's main chat, so the person reads their bot in one place; a chat apart is
   one they open themselves. A model of the routine's own, or looking only, holds the main chat while its run goes
   on, the person's own messages there included, and lets go when it waits or ends. The choice of a chat of its own, or a new one for each run, is gone, and
