@@ -752,10 +752,19 @@ impl Host {
     }
 
     /// The words of a message taken back return to the composer of its chat, to write again.
+    /// The chat shown beside the main one, if any.
+    pub(crate) fn side_chat(&self) -> Option<&str> {
+        self.side.as_ref().map(|x| x.chat.as_str())
+    }
+
     pub(crate) fn rewound(&mut self, chat: &str, words: String) {
         if self.chat.as_deref() == Some(chat) && !words.is_empty() {
             self.edit.replace_text(words);
             self.edit.focused = true;
+        } else if let Some(side) = self.side.as_mut().filter(|x| x.chat == chat && !words.is_empty()) {
+            side.edit.replace_text(words);
+            side.edit.focused = true;
+            self.edit.focused = false;
         } else if !words.is_empty() {
             // The person moved to another chat while the message was taken back: the words wait in its draft.
             add_to_draft(&mut self.drafts, chat, &words, "\n\n");

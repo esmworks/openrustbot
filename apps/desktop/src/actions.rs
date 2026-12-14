@@ -183,10 +183,10 @@ fn button_with(p: &Pal, key: String, label: &str, glyph: El) -> El {
 }
 
 /// The buttons after a reply's Copy. `id` is the reply as the timeline names it.
-pub fn reply_buttons(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
-    let words = reply_words(s, id);
+pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
+    let words = reply_words(s, session, id);
     let mut out = Vec::new();
-    if turn_hides(s, id) {
+    if turn_hides(s, session, id) {
         let open = s.actions.whole(id) || s.prefs.all;
         let key = id.to_owned();
         let label = if open { t!("actions_only_reply") } else { t!("actions_whole") };
@@ -224,7 +224,7 @@ pub fn reply_buttons(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
         if speech_available() || crate::read_aloud::through_server(s) {
             let speaking = s.actions.speaking(id);
             let (key, words) = (id.to_owned(), words.clone());
-            let voice = reply_bot(s, id).and_then(|b| s.store.bots().iter().find(|x| x.id == b)).and_then(|b| b.voice.clone());
+            let voice = reply_bot(s, session, id).and_then(|b| s.store.bots().iter().find(|x| x.id == b)).and_then(|b| b.voice.clone());
             out.push(
                 button(p, format!("speak-{id}"), if speaking { t!("actions_stop_reading") } else { t!("actions_read_aloud") }, if speaking { &shell::SQUARE } else { &shell::VOLUME }).on_press_tx(
                     move |s: &mut Host, tx: &mut Tx| {
@@ -236,7 +236,8 @@ pub fn reply_buttons(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
         }
     }
     // The rest act on the saved message; the running turn has none yet.
-    let (Some(chat), Some(saved)) = (s.chat.clone(), stored(s, id)) else { return out };
+    let Some(saved) = stored(s, session, id) else { return out };
+    let chat = session.to_owned();
     let message = saved.id.clone();
     let m = message.clone();
     out.push(button(p, format!("delete-{id}"), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host| ask_delete(s, m.clone())));
@@ -246,13 +247,16 @@ pub fn reply_buttons(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
             s.actions.toggle_picker(&key);
             tx.instant();
         }));
-        let (m, chat) = (message.clone(), chat.clone());
-        out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
-            s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
-            s.actions.version += 1;
-            s.edit.focused = true;
-            tx.instant();
-        }));
+        // Only the main chat's composer sends an answer to a message.
+        if s.chat.as_deref() == Some(session) {
+            let (m, chat) = (message.clone(), chat.clone());
+            out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
+                s.actions.version += 1;
+                s.edit.focused = true;
+                tx.instant();
+            }));
+        }
     }
     let archived = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).is_some_and(|b| b.archived == Some(true));
     if !archived {
@@ -268,8 +272,8 @@ pub fn reply_buttons(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
 }
 
 /// What stays in view before a reply's Copy: the emoji the person put on it, or while choosing, the emoji offered.
-pub fn reply_badges(s: &Host, p: &Pal, _session: &str, id: &str) -> Vec<El> {
-    let Some(saved) = stored(s, id) else { return Vec::new() };
+pub fn reply_badges(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
+    let Some(saved) = stored(s, session, id) else { return Vec::new() };
     let message = saved.id.clone();
     let current = saved.reaction.clone();
     if s.actions.picker.as_deref() == Some(id) {
@@ -332,8 +336,7 @@ pub fn earlier_reply(s: &Host, p: &Pal, body: &str) -> Option<El> {
 
 /// The emoji the bot put on the person's prompt `id`, in view under it. Only the bot takes it off, so it is no button.
 pub fn bot_reaction(s: &Host, p: &Pal, id: &str) -> Option<El> {
-    let chat = s.chat.as_deref()?;
-    let message = s.store.messages(chat).iter().find(|m| m.id == id && matches!(m.author, Author::Person { .. }))?;
+    let (chat, message) = shown_prompt(s, id)?;
     let emoji = message.reaction.clone()?;
     let bot = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).map(|b| b.name.trim().to_owned()).unwrap_or_default();
     let label = t!("actions_bot_reaction", bot = bot, emoji = emoji);
@@ -355,15 +358,22 @@ pub fn bot_reaction(s: &Host, p: &Pal, id: &str) -> Option<El> {
 /// Moves whenever [`bot_reaction`] of prompt `id` shows another emoji.
 pub fn bot_reaction_version(s: &Host, id: &str) -> u64 {
     use std::hash::{Hash, Hasher};
-    let Some(chat) = s.chat.as_deref() else { return 0 };
-    let Some(emoji) = s.store.messages(chat).iter().find(|m| m.id == id).and_then(|m| m.reaction.as_deref()) else { return 0 };
+    let Some(emoji) = shown_prompt(s, id).and_then(|(_, m)| m.reaction.as_deref()) else { return 0 };
     let mut h = std::collections::hash_map::DefaultHasher::new();
     emoji.hash(&mut h);
     h.finish()
 }
 
+/// The prompt `id` in a chat on screen, the main one's or the one beside it, with that chat. The timeline asks for
+/// the emoji under a prompt by its id alone, and ids are the server's, the same in no two chats.
+fn shown_prompt<'a>(s: &'a Host, id: &str) -> Option<(&'a str, &'a ChatMessage)> {
+    [s.chat.as_deref(), s.side_chat()].into_iter().flatten().find_map(|chat| {
+        s.store.messages(chat).iter().find(|m| m.id == id && matches!(m.author, Author::Person { .. })).map(|m| (chat, m))
+    })
+}
+
 /// The buttons under the person's own prompt `id`, whose words are `body`.
-pub fn own_buttons(s: &Host, p: &Pal, _session: &str, id: &str, body: &str) -> Vec<El> {
+pub fn own_buttons(s: &Host, p: &Pal, session: &str, id: &str, body: &str) -> Vec<El> {
     let mut out = Vec::new();
     if !body.trim().is_empty() {
         let key = format!("copy-u-{id}");
@@ -374,7 +384,7 @@ pub fn own_buttons(s: &Host, p: &Pal, _session: &str, id: &str, body: &str) -> V
             session_view::copied::mark_copied(s, key.clone(), tx);
         }));
     }
-    let Some(chat) = s.chat.clone() else { return out };
+    let chat = session.to_owned();
     let messages = s.store.messages(&chat);
     let Some(at) = messages.iter().position(|m| m.id == id) else { return out };
     let Some(message) = messages.get(at) else { return out };
@@ -426,8 +436,8 @@ pub(crate) fn waits_its_turn(messages: &[protocol::ChatMessage], at: usize) -> b
 }
 
 /// The line at the top of prompt `id` naming the bot's message it answers.
-pub fn user_quote(s: &Host, p: &Pal, _session: &str, id: &str) -> Option<El> {
-    let chat = s.chat.as_deref()?;
+pub fn user_quote(s: &Host, p: &Pal, session: &str, id: &str) -> Option<El> {
+    let chat = session;
     let m = s.store.messages(chat).iter().chain(s.store.pending(chat)).find(|m| m.id == id)?;
     let quoted = m.reply_to.as_ref()?;
     // On a coloured bubble its words are white; the quote goes with them, a little quieter.
@@ -512,26 +522,25 @@ pub(crate) fn take_reply(s: &mut Host, chat: &str) -> Option<Replying> {
     s.store.messages(chat).iter().any(|m| m.id == r.message).then_some(r)
 }
 
-/// The saved bot message the timeline shows as reply `id`, in the chat on screen.
-/// Whether the turn `id`, saved or running, has anything folded away.
-fn turn_hides(s: &Host, id: &str) -> bool {
-    let Some(chat) = s.chat.as_deref() else { return false };
-    match stored(s, id) {
+/// Whether the turn `id` of `chat`, saved or running, has anything folded away.
+fn turn_hides(s: &Host, chat: &str, id: &str) -> bool {
+    match stored(s, chat, id) {
         Some(m) => crate::focus::hides(&m.parts, false),
         None => s.store.live(chat).filter(|l| l.turn == id).is_some_and(|l| crate::focus::hides(&l.parts, true)),
     }
 }
 
-/// The bot whose reply `id` is: the saved message's author, else (a reply still being written) the open chat's bot.
-fn reply_bot(s: &Host, id: &str) -> Option<String> {
-    match stored(s, id).map(|m| &m.author) {
+/// The bot whose reply `id` of `chat` is: the saved message's author, else (a reply still being written) the chat's
+/// bot.
+fn reply_bot(s: &Host, chat: &str, id: &str) -> Option<String> {
+    match stored(s, chat, id).map(|m| &m.author) {
         Some(Author::Bot { id, .. }) => Some(id.clone()),
-        _ => s.open_bot_id().map(str::to_owned),
+        _ => s.store.chats().iter().find(|c| c.id == chat).map(|c| c.bot.clone()).or_else(|| s.open_bot_id().map(str::to_owned)),
     }
 }
 
-fn stored<'a>(s: &'a Host, id: &str) -> Option<&'a ChatMessage> {
-    let chat = s.chat.as_deref()?;
+/// The saved bot message the timeline shows as reply `id` of `chat`.
+fn stored<'a>(s: &'a Host, chat: &str, id: &str) -> Option<&'a ChatMessage> {
     s.store.messages(chat).iter().find(|m| matches!(m.author, Author::Bot { .. }) && m.turn.as_deref().unwrap_or(&m.id) == id)
 }
 
@@ -617,9 +626,10 @@ fn excerpt(words: &str, max: usize) -> String {
     out
 }
 
-/// The words of reply `id` in the chat on screen, joined as they read; `None` for a reply without words.
-fn reply_words(s: &Host, id: &str) -> Option<String> {
-    let reply = s.talk.messages.iter().find_map(|m| match m {
+/// The words of reply `id` of `chat`, joined as they read; `None` for a reply without words.
+fn reply_words(s: &Host, chat: &str, id: &str) -> Option<String> {
+    let talk = session_view::TimelineHost::transcript(s, chat)?;
+    let reply = talk.messages.iter().find_map(|m| match m {
         Message::Assistant(a) if a.id == id => Some(a),
         _ => None,
     })?;
