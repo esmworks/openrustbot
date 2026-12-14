@@ -226,9 +226,10 @@ Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this compu
 running on its data folder (`~/Library/Application Support/openrustbot` on macOS, `%LOCALAPPDATA%\openrustbot` on
 Windows, `$XDG_DATA_HOME/openrustbot` or else `~/.local/share/openrustbot` on Linux, or `OPENRUSTBOT_DATA_DIR`), or
 starts `openrustbot-server` from next to itself (or `OPENRUSTBOT_SERVER_BIN`) as a process of its own, writing to
-`server.log` in that folder. Closing the window, or the app failing, leaves the server and its bots running.
-"Quit" in the menu bar stops a server the desktop app started, also one it started before it was reopened; a
-server started by hand goes on. Only one server works on a data folder: a second one, or an import, refuses to
+`server.log` in that folder. The server stays on: closing the window, quitting the app or the app failing leaves it
+and its bots running, so their routines and links stay within reach of the phone, and it runs fully while the window
+shows another server. Idle it holds little memory, since the agents, the browser and a bot's computer start only when
+there is work. Only one server works on a data folder: a second one, or an import, refuses to
 start while it runs. A running server names its pid and port in
 `server.json` in the data folder; the app trusts that file only once the port answers with the folder's key.
 
