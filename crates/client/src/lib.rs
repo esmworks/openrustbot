@@ -739,6 +739,41 @@ impl Api {
         }
     }
 
+    /// Lends the server the browser engine this app runs: says so, then hands each ask the server sends to `asks`, and
+    /// sends each answer `tells` gives, until the link closes or the connection drops.
+    pub async fn serve_engine(
+        &self,
+        asks: tokio::sync::mpsc::UnboundedSender<protocol::computer::EngineAsk>,
+        tells: &mut tokio::sync::mpsc::UnboundedReceiver<protocol::computer::EngineTell>,
+    ) -> anyhow::Result<()> {
+        use protocol::computer::{EngineAsk, EngineTell};
+        let endpoint = self.endpoint();
+        let base = endpoint.base.replacen("http", "ws", 1);
+        let mut req = format!("{base}{}", protocol::computer::ENGINE_PATH).into_client_request()?;
+        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let (ws, _) = tokio_tungstenite::connect_async(req).await?;
+        let (mut tx, mut rx) = ws.split();
+        tx.send(tungstenite::Message::Text(serde_json::to_string(&EngineTell::Offer)?.into())).await?;
+        loop {
+            tokio::select! {
+                told = tells.recv() => {
+                    let Some(told) = told else { return Ok(()) };
+                    tx.send(tungstenite::Message::Text(serde_json::to_string(&told)?.into())).await?;
+                }
+                message = rx.next() => match message {
+                    Some(Ok(tungstenite::Message::Text(text))) => {
+                        if let Ok(ask) = serde_json::from_str::<EngineAsk>(&text) && ask != EngineAsk::Unknown {
+                            let _ = asks.send(ask);
+                        }
+                    }
+                    Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(()),
+                    Some(Err(e)) => return Err(e.into()),
+                    Some(Ok(_)) => {}
+                },
+            }
+        }
+    }
+
     /// Offers this machine's screen as `offer` holds it (the bots that need not ask, and whether the others may ask),
     /// anew each time it changes, until the link closes or the connection drops. `take` takes each step the server
     /// sends, one after the other on a thread of its own, and its answer goes back; `heard` hears each step before it

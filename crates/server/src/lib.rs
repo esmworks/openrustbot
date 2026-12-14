@@ -151,6 +151,8 @@ pub mod search;
 pub mod self_setup;
 pub mod tables;
 pub mod this_mac;
+pub mod engine_link;
+pub mod browser_engine;
 pub mod page_tables;
 pub mod table_routes;
 pub mod secrets;
@@ -267,6 +269,8 @@ pub struct App {
     pub install_errors: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The screen of this machine, offered by the desktop app to the bots chosen on it.
     pub this_mac: this_mac::ThisMac,
+    /// The browser engine the desktop app lends this computer's own server.
+    pub engine_link: engine_link::EngineLink,
     /// The keys of the agent processes for `/mcp`.
     pub mcp_keys: mcp::Keys,
     /// Where the agents reach `/mcp`: the bound port on the loopback address. Set once the server listens.
@@ -396,6 +400,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         installed: tokio::sync::watch::Sender::new(true),
         install_errors: Default::default(),
         this_mac: Default::default(),
+        engine_link: Default::default(),
         mcp_keys: Default::default(),
         mcp_url: Default::default(),
         secrets,

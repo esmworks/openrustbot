@@ -303,3 +303,34 @@ pub enum MacTell {
     #[serde(other)]
     Unknown,
 }
+
+/// The WebSocket on which the desktop app lends the server the Chromium engine it runs and draws, on this computer's
+/// own server: the server asks for a bot's tab, then drives it over the engine's DevTools port as any browser it runs.
+pub const ENGINE_PATH: &str = "/api/computer/engine";
+
+/// From the server on the engine WebSocket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum EngineAsk {
+    /// Opens a tab at `url` in the context named `context`, which keeps its sign-ins in a folder of its own.
+    Open { id: i64, context: String, url: String },
+    /// Closes the tab; the engine quits once it has none.
+    Close { tab: u64 },
+    #[serde(other)]
+    Unknown,
+}
+
+/// From the app on the engine WebSocket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum EngineTell {
+    /// The app can run the engine: each link starts with it.
+    Offer,
+    /// The tab is open: its number in the app, its DevTools target and the engine's DevTools port.
+    Opened { id: i64, tab: u64, target: String, port: u16 },
+    Failed { id: i64, why: String },
+    /// The tab closed in the app, by the person or with the engine.
+    Closed { tab: u64 },
+    #[serde(other)]
+    Unknown,
+}
