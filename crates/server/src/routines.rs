@@ -362,6 +362,22 @@ fn checked_inputs(inputs: &[RoutineInput]) -> Result<Vec<RoutineInput>, Error> {
 }
 
 /// The settings as they are kept, or why they cannot be.
+/// Refuses a watched page or a check on a routine that has no times: they are read only at its times, so they
+/// would be kept and never looked at, and the person would believe their runs are held back by them.
+fn checked_timed(schedule: &protocol::Schedule, s: &RoutineSettings) -> Result<(), Error> {
+    let looks = s.watch_url.is_some()
+        || s.watch_tool.is_some()
+        || s.check_url.is_some()
+        || s.check_table.is_some()
+        || s.check_file.is_some()
+        || !s.check_arrived.is_empty()
+        || !s.checks.is_empty();
+    if matches!(schedule, protocol::Schedule::Manual {}) && looks {
+        return Err(Error::Refused(Key::RoutineUntimedLooks.into()));
+    }
+    Ok(())
+}
+
 pub(crate) fn checked_settings(s: &RoutineSettings) -> Result<RoutineSettings, Error> {
     let ends_on = match s.ends_on.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
         None => None,
@@ -820,6 +836,7 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
     let prompt = checked_prompt(&new.prompt)?;
     let steps = checked_steps(app, owner, &bot.id, new.steps.as_deref().unwrap_or_default()).await?;
     let settings = checked_settings(&new.settings.clone().unwrap_or_default())?;
+    checked_timed(&new.schedule, &settings)?;
     checked_look(bot, &settings, &steps)?;
     for t in settings.table.iter().chain(&settings.check_table) {
         crate::routine_triggers::check_table(app, owner, t).await?;
@@ -933,6 +950,10 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     }
     if let Some(s) = &change.schedule {
         routine.schedule = s.clone();
+    }
+    // Only a change to its times or settings is held to this, so a routine saved before can still be paused.
+    if change.schedule.is_some() || change.settings.is_some() {
+        checked_timed(&routine.schedule, &routine.settings)?;
     }
     if let Some(tz) = &change.timezone {
         routine.timezone = tz.clone();

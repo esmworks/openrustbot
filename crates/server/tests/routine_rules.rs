@@ -125,3 +125,30 @@ async fn rewinding_a_chat_takes_back_what_its_bot_did_to_routines() {
     assert!(by_bot.actor_name.unwrap_or_default().contains(&row.bot.name) && by_bot.fields.contains(&"prompt".to_owned()), "{body}");
     assert!(line("routine.deleted", "Silinecek").is_some() && line("routine.created", "Yeni").is_some(), "{body}");
 }
+
+#[tokio::test]
+async fn a_routine_without_times_may_not_watch_a_page_or_hold_checks_it_would_never_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let manual = |settings: serde_json::Value| {
+        json!({ "name": "Elle", "prompt": "Bak.", "schedule": { "type": "manual" }, "timezone": "UTC", "settings": settings }).to_string()
+    };
+    let path = format!("/api/bots/{bot}/routines");
+    let (status, body) = s.http("POST", &path, Some(&manual(json!({ "watchUrl": "https://example.com/" }))), &[]).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("runs only when started"), "{body}");
+    let (status, _) = s.http("POST", &path, Some(&manual(json!({ "checkFile": "/tmp/a.txt" }))), &[]).await;
+    assert_eq!(status, 400);
+
+    // A timed one may, and is refused losing its times while it keeps them.
+    let (status, body) = made(&s, &bot, "Saatli", json!({ "watchUrl": "https://example.com/" })).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"schedule":{"type":"manual"}}"#), &[]).await;
+    assert_eq!(status, 400, "{body}");
+    let both = json!({ "schedule": { "type": "manual" }, "settings": {} }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&both), &[]).await;
+    assert_eq!(status, 200, "{body}");
+}

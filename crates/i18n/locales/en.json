@@ -685,5 +685,6 @@
   "push_routine_signed_out_body": "Routine “{name}” waits: its bot's sign-in was refused. Sign in again to let it run.",
   "routine_report_open_run": "Open the run",
   "routine_mail_no_address": "Mail to the bot's own address needs the bot to have one: give it an address in its settings first.",
-  "approval_from_outside": "Words from outside started this routine run, so each step that changes something is asked."
+  "approval_from_outside": "Words from outside started this routine run, so each step that changes something is asked.",
+  "routine_untimed_looks": "A routine that runs only when started cannot watch a page or have checks: they are read at its times, and it has none. Give it times, or take them off."
 }
