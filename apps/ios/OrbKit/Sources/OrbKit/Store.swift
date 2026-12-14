@@ -28,6 +28,10 @@ public final class ChatStore {
     public var pending: [ChatMessage] { unconfirmed.filter { $0.chat == chat } }
     /// The turn being written in the open chat.
     public var live: LiveTurn? { chat.flatMap { lives[$0] } }
+    /// Any chat's saved messages, oldest first: a line of two bots shows what they wrote in theirs.
+    public func messages(of chat: String) -> [ChatMessage] { saved[chat] ?? [] }
+    /// Whether a turn is being written in `chat`.
+    public func isLive(_ chat: String) -> Bool { lives[chat] != nil }
     /// The highest rev applied; sent as `since` on the next connection.
     public private(set) var lastRev: UInt64?
     /// The oldest app version the server talks to, from its last `hello`.

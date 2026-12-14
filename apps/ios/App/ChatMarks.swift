@@ -14,14 +14,14 @@ extension MarkWords {
         case .routineUpdated: String(localized: "Routine updated")
         case .routineDeleted: String(localized: "Routine deleted")
         case .routineStopped: String(localized: "Routine turned off after failing again and again")
-        case .sentTo: String(localized: "Message sent to")
-        case .answeredBy: String(localized: "Answer from")
-        case .cameFrom: String(localized: "Message from")
+        // Its line draws the count of the ask's messages instead.
+        case .exchange: ""
         }
     }
 }
 
-/// A small centred line between the messages: the words, then the routine or the other bot, which a tap opens.
+/// A small centred line between the messages: the words, then the routine, which a tap opens; for a message between
+/// two bots, the line that opens in place to show it.
 struct ChatMarkLine: View {
     let message: ChatMessage
     let words: MarkWords
@@ -32,20 +32,23 @@ struct ChatMarkLine: View {
     let openChat: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(words.lead).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
-            target
+        if case .botMessage(let b) = message.event {
+            ExchangeLine(message: message, event: b, store: store, openChat: openChat)
+        } else {
+            HStack(spacing: 6) {
+                Text(words.lead).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                target
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder var target: some View {
         switch message.event {
         case .routineRun(let r): routine(r.routine, called: r.name, gone: false)
         case .routine(let r): routine(r.routine, called: r.name, gone: r.change == .deleted)
-        case .botMessage(let b): bots(b)
         default: EmptyView()
         }
     }
@@ -66,20 +69,93 @@ struct ChatMarkLine: View {
         }
     }
 
-    @ViewBuilder func bots(_ b: ChatEventBotMessage) -> some View {
-        let other = store.bots.first { $0.id == b.bot }
+}
+
+/// The line of a message between this chat's bot and another: how many messages the ask and its answer hold and the
+/// other bot's face and name, which opens in place to show them, each under its bot's face and name; a dot while the
+/// other bot is still at it. From the open card the whole chat in which the two talk opens.
+struct ExchangeLine: View {
+    let message: ChatMessage
+    let event: ChatEventBotMessage
+    let store: ChatStore
+    /// Opens the chat in which two bots talk, on top of this one.
+    let openChat: (String) -> Void
+    @State private var open = false
+
+    /// The bot the exchange's chat belongs to, which answers there; the line tells which way the message went where
+    /// the chat is not listed yet.
+    var own: String {
+        store.chats.first { $0.id == event.chat }?.bot
+            ?? (event.sent ? event.bot : store.chats.first { $0.id == message.chat }?.bot ?? event.bot)
+    }
+
+    var body: some View {
+        let said = Marks.said(Marks.ask(store.messages(of: event.chat), own: own, at: message.createdAt))
+        let answered = said.contains { if case .bot(let b) = $0.author { b.id == own } else { false } }
+        let other = store.bots.first { $0.id == event.bot }
         let called = other?.name ?? String(localized: "a bot")
-        Button { openChat(b.chat) } label: {
-            HStack(spacing: 5) {
-                if let other {
-                    BotAvatar(id: other.id, name: other.name, avatar: other.avatar, color: other.color, size: 16)
+        let count = max(said.count, 1)
+        VStack(spacing: 8) {
+            Button { withAnimation(motion(.easeInOut(duration: 0.2))) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text("\(count) messages").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                    Text(verbatim: "·").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                    if let other {
+                        BotAvatar(id: other.id, name: other.name, avatar: other.avatar, color: other.color, size: 16)
+                    }
+                    Text(verbatim: called).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.foreground).lineLimit(1)
+                    if store.isLive(event.chat) && !answered {
+                        Circle().fill(Palette.success).frame(width: 6, height: 6)
+                    }
+                    (open ? Glyph.chevronUp : Glyph.chevronDown).image(14).foregroundStyle(Palette.mutedText)
                 }
-                Text(verbatim: called).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.foreground).lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("\(count) messages") + Text(verbatim: " · \(called)"))
+            if open {
+                card(said)
+                    .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: called))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+    }
+
+    func card(_ said: [ChatMessage]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(said, id: \.id) { m in
+                if case .bot(let author) = m.author {
+                    let bot = store.bots.first { $0.id == author.id }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            BotAvatar(id: author.id, name: bot?.name ?? author.name, avatar: bot?.avatar, color: bot?.color, size: 16)
+                            Text(verbatim: bot?.name ?? author.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedText).lineLimit(1)
+                        }
+                        Text(shownWords(words(m))).font(.system(size: 15)).foregroundStyle(Palette.foreground)
+                            .padding(.leading, 22)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            Button { openChat(event.chat) } label: {
+                Text("Open the chat where they talk").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.mutedText)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.border, lineWidth: 1))
+    }
+
+    /// A message's words, its text parts joined, without the blank lines a bot may start or end them with.
+    func words(_ m: ChatMessage) -> String {
+        m.parts.compactMap { if case .text(let t) = $0 { t.text } else { nil } }.joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
