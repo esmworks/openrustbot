@@ -1558,6 +1558,17 @@ pub struct Rewound {
     /// or `kept` as they changed again since. None from a server too old to put files back.
     #[serde(default)]
     pub files: Vec<RewoundFile>,
+    /// The routines the bot made, changed or deleted in the turns taken back: deleted again (`removed`), given back
+    /// what they were (`restored`), or `kept` as they could not be.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routines: Vec<RewoundRoutine>,
+}
+
+/// A routine a rewind looked at.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+pub struct RewoundRoutine {
+    pub name: String,
+    pub how: String,
 }
 
 /// A file a rewind looked at.
@@ -2319,6 +2330,8 @@ pub mod database;
 pub mod items;
 pub mod library;
 pub mod plan;
+pub mod hook_apps;
+pub mod routine_parts;
 pub mod spaces;
 pub mod subscription;
 pub mod swift;
@@ -2332,6 +2345,8 @@ pub use password_managers::{NewPasswordManager, PasswordManager, PasswordManager
 pub use api_docs::{ApiDocument, ApiDocumentList, NewApiDocument};
 pub use payment::{CardBrand, CardProblem, CardProblemReason, NewPaymentCard, PaymentCard, PaymentCardList};
 pub use computer::{ComputerControl, ComputerPhase, ComputerState};
+pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
+pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
@@ -2423,6 +2438,9 @@ pub enum Schedule {
     /// Monday to Friday.
     Weekdays { time: String },
     Weekly { days: Vec<u8>, time: String },
+    /// Every `weeks` weeks (2 to 4) on these days: the week that holds `from` (`2027-01-04`) runs, then every
+    /// `weeks`th week after it and before it.
+    Weeks { weeks: u8, days: Vec<u8>, time: String, from: String },
     /// On this day of the month; a month without it is skipped.
     Monthly { day: u8, time: String },
     /// Every this many minutes (5 at least) from the last run. With `days`, only on those weekdays (0 = Sunday); with
@@ -2539,14 +2557,16 @@ pub enum Missed {
     Unknown,
 }
 
-/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, or the
-/// routine's own chat, which keeps its runs apart.
+/// Where a routine's runs write: the bot's main chat with the person, where they read it with the rest, the
+/// routine's own chat, which keeps its runs apart, or a new chat for each run, named with the routine and the day,
+/// so a run that waits for an answer or an approval is talked over on its own.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RunPlace {
     #[default]
     Chat,
     Own,
+    Each,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -2622,7 +2642,7 @@ pub struct RoutineSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub check_arrived: Vec<String>,
     /// When the page or table checked first holds a time back, it is looked at again this many minutes later (5 to
-    /// 60), for up to an hour after the time, before the next time comes; none: the time is skipped.
+    /// 180), for up to 12 hours after the time, before the next time comes; none: the time is skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_again_minutes: Option<u32>,
     /// Its runs only look and report: every step of its bot that would change something is refused.
@@ -2667,6 +2687,22 @@ pub struct RoutineSettings {
     /// It also runs when a chat one of the person's WhatsApp links reads goes quiet after new messages.
     #[serde(default)]
     pub whatsapp: Option<WhatsAppTrigger>,
+    /// A call to its web address is posted in its chat as its bot's message, as it came, with no AI and no run of
+    /// the prompt: for a sender whose words are the message (an alert, a form).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hook_post: bool,
+    /// More checks made with no AI before a run at its time, all of which must hold (at most
+    /// [`routine_parts::CHECKS_MAX`]); with the `check_*` fields, those must hold too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<RoutineCheck>,
+    /// Written in its chat with no AI when a time is skipped because a check held it back, after the last look; none
+    /// says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otherwise: Option<String>,
+    /// Before a run that something from outside started (a call, a mail, a message, a watched page), a small model
+    /// is asked whether it brings anything new to do; when it says no, the run is skipped with its reason.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gate: bool,
 }
 
 /// A filter is one condition a line, all of which must hold: `field=value` (the same, without regard to case),
@@ -2677,6 +2713,10 @@ pub struct RoutineSettings {
 pub struct EmailTrigger {
     #[serde(default)]
     pub filter: String,
+    /// Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail
+    /// starts its run as it arrives.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
 }
 
 /// A table row as the trigger: the filter's fields are the table's column names.
@@ -2796,6 +2836,10 @@ impl Default for CalendarTrigger {
 #[serde(rename_all = "camelCase")]
 pub struct AnswerRun {
     pub yes: bool,
+    /// For an approval: what to change instead of a yes or no. The bot step before it does its work again with
+    /// these words, and the approval asks again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
 }
 
 /// `POST /api/routines/{routine}/run`: values for `{{name}}` that this run uses instead of the routine's own.
@@ -2804,6 +2848,9 @@ pub struct AnswerRun {
 pub struct RunRoutine {
     #[serde(default)]
     pub inputs: Vec<RoutineInput>,
+    /// Words the run reads as given from outside, as a call to its address gives them; read as data, not orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given: Option<String>,
 }
 
 /// A saved state of what a routine does, kept each time its prompt, steps or model changed.
@@ -2818,6 +2865,12 @@ pub struct RoutineVersion {
     pub steps: Vec<RoutineStep>,
     #[serde(default)]
     pub model: Option<String>,
+    /// The checks made with no AI before a run; none for a version kept before versions held them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Vec<RoutineCheck>>,
+    /// How the runs made while it was the routine's went; none for one older than this count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats: Option<VersionStats>,
 }
 
 /// What a trial of a routine is: a rehearsal of its instructions, or a bot's advice on them.
@@ -2863,6 +2916,17 @@ pub struct TrialStep {
 pub struct RoutineAdvice {
     pub why: String,
     pub prompt: String,
+    /// Corrected instructions of the routine's bot steps it changes, by step id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<StepAdvice>,
+}
+
+/// A bot step's corrected instructions, in a [`RoutineAdvice`].
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct StepAdvice {
+    pub id: String,
+    pub prompt: String,
 }
 
 /// A trial of a routine. Nothing of the routine is touched by one: no run is recorded.
@@ -2887,6 +2951,15 @@ pub struct RoutineTrial {
     pub advice: Option<RoutineAdvice>,
     #[serde(default)]
     pub error: Option<String>,
+    /// The model it ran on, when it was asked to try another than the routine's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The past run whose given words it was tried with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<String>,
+    /// The step whose instructions it tried alone, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
 }
 
 /// `GET /api/routines/{routine}/trials`, newest first.
@@ -2904,6 +2977,20 @@ pub struct StartTrial {
     pub kind: TrialKind,
     #[serde(default)]
     pub prompt: Option<String>,
+    /// A rehearsal with the words a past run of the routine was given (from a call, a mail, a message), to see
+    /// what the instructions make of them now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<String>,
+    /// Rehearsals with each of these past runs' words, one after another (at most five), each a trial of its own,
+    /// so what the instructions make of several real inputs can be compared; in place of `replay`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replays: Vec<String>,
+    /// A rehearsal on this model instead of the routine's, to compare it with one on the routine's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// A rehearsal of one agent step's instructions alone, by its id, in place of the routine's prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
 }
 
 /// `GET /api/routines/{routine}/versions`, newest first.
@@ -2926,7 +3013,7 @@ pub enum StepKind {
     Fetch,
     /// Takes named values out of the JSON the step before gave, for the steps after it to use as `{{name}}`.
     Extract,
-    /// The run waits a number of minutes, then goes on.
+    /// The run waits a number of minutes, then goes on; or, with `on`, until an event comes.
     Wait,
     /// The run waits until the person approves or turns it down.
     Approval,
@@ -2947,18 +3034,28 @@ pub enum Otherwise {
     Skip,
     /// The run ends there, well.
     End,
+    /// The run goes on at the step `goto` names (an earlier one loops back).
+    Goto,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
 }
 
-/// A step runs only when what reached it has (or, with `absent`, lacks) these words, and when the bot's model
-/// answers `ask` with yes. The words are looked for without a bot; either part may be left empty.
+/// A step runs only when what reached it has (or, with `absent`, lacks) these words, passes `filter`, and when the
+/// bot's model answers `ask` with yes. The words and the filter are looked at without a bot; any part may be left
+/// empty, but not all.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct StepWhen {
     #[serde(default)]
     pub contains: String,
+    /// A trigger's filter over the fields of the JSON that reached the step (`status=open`, `total>100`), `{{name}}`
+    /// standing for an input.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub filter: String,
+    /// The step `otherwise: goto` goes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goto: Option<String>,
     /// A yes/no question a model judges on what reached the step (and on the words the run was given), up to 500
     /// characters. No means the step does not run.
     #[serde(default)]
@@ -2972,8 +3069,9 @@ pub struct StepWhen {
 /// The word a route takes to end the run.
 pub const STEP_END: &str = "end";
 
-/// One step of a routine after its own prompt. A route (`next`, `onError`) names a later step's id, or for `next`
-/// `end`; none goes on to the step after it.
+/// One step of a routine after its own prompt. A route (`next`, `onError`, `onReject`) names a step's id, or for
+/// `next` `end`; none goes on to the step after it. A route to the step itself or one before it goes back, at most
+/// [`routine_parts::BACKS_MAX`] times a run.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RoutineStep {
@@ -3027,6 +3125,13 @@ pub struct RoutineStep {
     /// The model an agent step on the routine's own bot runs on; none is the routine's, else the bot's.
     #[serde(default)]
     pub model: Option<String>,
+    /// What a wait step waits for besides time; none waits `minutes`. It waits `days` at most, then the run stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<WaitOn>,
+    /// Which events a wait step takes, as a trigger's filter reads (`{{name}}` standing for an input): a call's JSON
+    /// fields, a mail's `from`, `to`, `subject` and `text`, a reply's `text`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub filter: String,
 }
 
 /// `POST /api/bots/{bot}/routines`.
@@ -3123,6 +3228,10 @@ pub struct RoutineRun {
     /// The chat it writes in: the bot's main chat or the routine's own.
     #[serde(default)]
     pub chat: Option<String>,
+    /// For a skipped one: how many of its times in a row were skipped for the same reason, this line standing for
+    /// them all; none for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
@@ -3200,6 +3309,9 @@ pub struct RoutineHealth {
     /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.
     #[serde(default)]
     pub trigger_problems: Vec<String>,
+    /// What its runs show that could be mended or done better, the most pressing first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<HealthFinding>,
 }
 
 /// `GET /api/routines/upcoming?days=…`: when the person's routines will run in the days ahead, the soonest first, as
@@ -3260,7 +3372,9 @@ pub struct AccessChange {
     pub actor: Option<String>,
     pub actor_name: Option<String>,
     /// What changed, as `bot.access`, `bot.sharing`, `person.role`, `person.removed`, `person.invited`,
-    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`.
+    /// `invite.revoked`, `person.limits`, `settings.changed`, `connection.added`, `connection.deleted`, and a routine
+    /// `routine.created`, `routine.changed`, `routine.paused`, `routine.resumed` or `routine.deleted`; a bot's change
+    /// to a routine names the bot and the person it works for.
     pub action: String,
     /// The id of what it changed.
     pub target: String,
@@ -3704,6 +3818,15 @@ pub struct Today {
     pub arrivals: Vec<Arrival>,
 }
 
+/// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not
+/// offer them for that bot again.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclineRoutineIdea {
+    pub bot: String,
+    pub text: String,
+}
+
 /// The same words sent to one bot by hand on several days (`Today.routine_ideas`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -3717,6 +3840,12 @@ pub struct RoutineIdea {
     pub days: u32,
     /// Unix milliseconds.
     pub last_at: i64,
+    /// The schedule they kept sending them on, when they kept one: the usual hour and one weekday, working days or
+    /// every day, in `timezone`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<Schedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
 }
 
 /// Someone new to the server (`Today.arrivals`).

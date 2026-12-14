@@ -8,7 +8,6 @@
   "routine_cancel": "Скасувати",
   "routine_check_again": "Перевірити знову",
   "routine_check_again_every": "Кожні {{minutes}} хв",
-  "routine_check_again_hint": "Якщо сторінка не дає запуститися, її перевіряють знову — не довше години і не пізніше наступного часу.",
   "routine_check_again_never": "Ні: пропустити час",
   "routine_cron_fields": "У виразі cron п’ять полів: хвилина година день місяць день тижня.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

@@ -33,7 +33,7 @@ struct ScheduleDraft: Equatable {
             intervalDays = s.days; intervalFrom = s.from; intervalTo = s.to
         case .cron(let s): kind = .cron; expr = s.expr
         // Written in the desktop app or by the bot; kept as it is here.
-        case .once, .manual, .unknown: kind = nil
+        case .once, .manual, .weeks, .unknown: kind = nil
         }
     }
 

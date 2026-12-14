@@ -21,7 +21,9 @@
 //! and that is within its limit, while an ask or block rule also covers a call whose number it cannot read.
 //!
 //! A chat that may only look (a routine that only reports, a routine's trial) is decided before all of this and
-//! without a card, whatever the bot's mode: what is known to only read runs, the rest is refused.
+//! without a card, whatever the bot's mode: what is known to only read runs, the rest is refused. A routine's run
+//! that words from outside started (`routine_outside`) is asked about every step that changes something, whatever
+//! the bot's mode and rules, and its card keeps no rule.
 
 use crate::App;
 use crate::cards::{self, APPROVAL, Outcome};
@@ -651,9 +653,9 @@ const READING_OWN: &[&str] = &[
     "list_waits",
 ];
 
-/// What a routine that only reports may also do: its bot's own notes and reminders, which change nothing of the
-/// person's. A rehearsal only writes these down.
-const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait"];
+/// What a routine that only reports may also do: its bot's own notes and reminders, and what it keeps of its run,
+/// which change nothing of the person's. A rehearsal only writes these down.
+const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait", "routine_set", "routine_failed"];
 
 /// Whether the server's own tool `name` runs in a chat held by `look`.
 pub fn look_allows_own(look: Look, name: &str) -> bool {
@@ -721,7 +723,7 @@ impl engine::PermissionGate for Gate {
         let (app, chat, bot, owner, secrets) = (self.app.clone(), self.chat.clone(), self.bot.clone(), self.owner.clone(), self.secrets.clone());
         Box::pin(async move {
             let Some(app) = app.upgrade() else { return Decision::Deny("The server is stopping.".into()) };
-            match decide(&app, &chat, &bot, &owner, &secrets, request).await {
+            match decide(&app, &chat, &bot, &owner, &secrets, request, false).await {
                 Ok(d) => d,
                 Err(e) => {
                     tracing::error!(chat, bot, "cannot decide a permission request: {e:#}");
@@ -732,7 +734,17 @@ impl engine::PermissionGate for Gate {
     }
 }
 
-async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], request: PermissionRequest) -> anyhow::Result<Decision> {
+/// Asks the person on a card about one of the server's own tools a routine run that someone else's words started
+/// calls (`routine_outside`): `tools::guard` asks here, as not every engine asks its gate about those tools.
+pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool: &str, args: &Value) -> anyhow::Result<Decision> {
+    let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
+    let request = PermissionRequest { tool: format!("mcp__{}__{tool}", engine::MCP_SERVER_NAME), command: None, input: args.clone(), summary: None };
+    decide(&app, chat, bot, owner, &[], request, true).await
+}
+
+/// Decides one request. `own_asked` is a call of the server's own tool that `tools::guard` asks about; at the gate
+/// such a tool of a run that someone else's words started goes on, to be asked there once whatever the engine.
+async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.
     let raw = format!("{} {}", request.command.as_deref().unwrap_or_default(), request.input);
     if crate::canary::leaks(app, bot, &raw).await {
@@ -764,11 +776,21 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let (said, _) = describe(&request, secrets);
     let note = Noted { app, bot, chat, tool: &request.tool, what: &said };
     let reads = only_reads(&request.tool);
-    let asks = match current.approval.as_deref() {
-        Some("ask") => true,
-        Some("plan") => plan,
-        _ => false,
-    };
+    // Someone else's words steer this run: what only reads, and what the run keeps of itself, go on; the rest waits
+    // for the person, the server's own tools too.
+    let outside = !plan && crate::routine_outside::holds(app, chat).await;
+    if outside && look_allows(Look::Report, &request) {
+        return Ok(Decision::Allow);
+    }
+    if outside && !own_asked && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
+        return Ok(Decision::Allow);
+    }
+    let asks = outside
+        || match current.approval.as_deref() {
+            Some("ask") => true,
+            Some("plan") => plan,
+            _ => false,
+        };
     if !asks && second.is_none() {
         // A bot with full access, or one whose plan was approved, has a gate for its two-person steps; its other steps
         // are written down here rather than where they start (`runner::note_free_step`).
@@ -789,7 +811,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             .into_iter()
             .find_map(|a| crate::lookalike::resembled(&a, &[]).map(|site| (a, site)))
     };
-    if !plan && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
+    if !plan && !outside && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
         if !reads {
             let rule = allowed_by(&current.allow_rules, &request);
             note.with(rule.as_deref().map_or(crate::bot_actions::How::Free, crate::bot_actions::How::Rule)).await;
@@ -798,7 +820,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     }
     let locale = app.locale_of(owner);
     // A rule is the owner's to make: someone the bot is shared with answers for this chat only.
-    let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && second.is_none() && imitates.is_none());
+    let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let detail = detail.map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![
@@ -820,6 +842,9 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let mut question = Text::with(Key::ApprovalAsk, [("bot", current.name.clone()), ("what", what.clone())]).render(locale);
     if second.is_some() {
         question = format!("{question} {}", Text::from(Key::ApprovalNeedsSecond).render(locale));
+    }
+    if outside {
+        question = format!("{question} {}", Text::from(Key::ApprovalFromOutside).render(locale));
     }
     if let Some((address, site)) = &imitates {
         question = format!("{} {question}", Text::with(Key::ApprovalLookalike, [("address", cut(address, 120)), ("site", site.clone())]).render(locale));

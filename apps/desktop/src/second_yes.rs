@@ -144,7 +144,7 @@ impl Host {
         let since = crate::today::midnight(self.now_ms);
         self.job(async move {
             api.answer_second(&id, allow).await?;
-            Ok(Loaded::Today(api.today(since).await?))
+            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
         });
     }
 }

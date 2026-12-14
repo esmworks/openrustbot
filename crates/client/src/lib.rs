@@ -533,8 +533,17 @@ impl Api {
         self.call(self.http.get(self.url(&format!("/api/routines/upcoming?days={days}")))).await
     }
 
-    pub async fn today(&self, since: i64) -> anyhow::Result<protocol::Today> {
-        self.call(self.http.get(self.url(&format!("/api/today?since={since}")))).await
+    /// `tz` is the person's time zone, in which the rhythm of what they send by hand is read.
+    pub async fn today(&self, since: i64, tz: &str) -> anyhow::Result<protocol::Today> {
+        // A zone name is letters, `/`, `_`, `-` and `+`; a `+` would read as a space in a query.
+        let tz: String = tz.chars().map(|c| if c.is_ascii_alphanumeric() || "/_-".contains(c) { c.to_string() } else { format!("%{:02X}", u32::from(c)) }).collect();
+        self.call(self.http.get(self.url(&format!("/api/today?since={since}&tz={tz}")))).await
+    }
+
+    /// The person does not want a routine for these words on this bot: the day stops offering it.
+    pub async fn decline_routine_idea(&self, bot: &str, text: &str) -> anyhow::Result<()> {
+        self.checked(self.http.post(self.url("/api/today/routine-ideas/decline")).json(&protocol::DeclineRoutineIdea { bot: bot.to_owned(), text: text.to_owned() })).await?;
+        Ok(())
     }
 
     /// What turns used and cost over the last `days` days (7, 30 or 90), on one bot or all.
@@ -961,9 +970,10 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/routines/{routine}/run")))).await
     }
 
-    /// Starts a run now with these values for the routine's `{{name}}` inputs.
-    pub async fn run_routine_with(&self, routine: &str, inputs: Vec<protocol::RoutineInput>) -> anyhow::Result<protocol::RoutineRun> {
-        let body = protocol::RunRoutine { inputs };
+    /// Starts a run now with these values for the routine's `{{name}}` inputs, and words given to it as a call to its
+    /// address gives them.
+    pub async fn run_routine_with(&self, routine: &str, inputs: Vec<protocol::RoutineInput>, given: Option<String>) -> anyhow::Result<protocol::RoutineRun> {
+        let body = protocol::RunRoutine { inputs, given };
         self.call(self.http.post(self.url(&format!("/api/routines/{routine}/run"))).json(&body)).await
     }
 
@@ -979,8 +989,27 @@ impl Api {
 
     /// Starts a rehearsal of the routine (of `prompt` when given, not yet saved) or advice on it.
     pub async fn start_routine_trial(&self, routine: &str, kind: protocol::TrialKind, prompt: Option<String>) -> anyhow::Result<protocol::RoutineTrial> {
-        let body = protocol::StartTrial { kind, prompt };
-        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/trials"))).json(&body)).await
+        self.start_routine_trial_with(routine, &protocol::StartTrial { kind, prompt, ..Default::default() }).await
+    }
+
+    /// Starts a trial as `start` says: a rehearsal on a past run's words, on another model, or of one step.
+    pub async fn start_routine_trial_with(&self, routine: &str, start: &protocol::StartTrial) -> anyhow::Result<protocol::RoutineTrial> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/trials"))).json(start)).await
+    }
+
+    /// A copy of the routine, off.
+    pub async fn copy_routine(&self, routine: &str) -> anyhow::Result<protocol::Routine> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/copy")))).await
+    }
+
+    /// The person's routines that need a look, with what each shows.
+    pub async fn routines_health(&self) -> anyhow::Result<protocol::RoutinesHealth> {
+        self.call(self.http.get(self.url("/api/routines/health"))).await
+    }
+
+    /// Hides one of a routine's findings for a while, or mends it; the routine's health after it.
+    pub async fn act_on_finding(&self, routine: &str, action: &protocol::FindingAction) -> anyhow::Result<protocol::RoutineHealth> {
+        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/findings"))).json(action)).await
     }
 
     /// Gives the routine a new address that starts a run from outside; the old one stops working.
@@ -990,7 +1019,12 @@ impl Api {
 
     /// Answers the routine's run that waits: an approval goes on or is turned down, a wait goes on now or stops.
     pub async fn answer_routine(&self, routine: &str, yes: bool) -> anyhow::Result<()> {
-        let body = protocol::AnswerRun { yes };
+        self.answer_routine_with(routine, &protocol::AnswerRun { yes, change: None }).await
+    }
+
+    /// Answers an approval the run waits at with what to change: the bot step before it does its work again.
+    pub async fn answer_routine_with(&self, routine: &str, answer: &protocol::AnswerRun) -> anyhow::Result<()> {
+        let body = answer;
         self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/waiting"))).json(&body)).await
     }
 

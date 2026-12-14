@@ -48,6 +48,8 @@ pub struct Draft {
     pub send_channel: TextEdit,
     /// Its runs write in its own chat rather than the bot's main chat.
     pub apart: bool,
+    /// Each run gets a new chat of its own, not the routine's one.
+    pub each: bool,
     pub model: TextEdit,
     pub watch: TextEdit,
     /// The connection tool watched instead of a page.
@@ -64,6 +66,14 @@ pub struct Draft {
     pub arrived_whatsapp: bool,
     /// What starts it besides its time.
     pub triggers: crate::routine_triggers::Draft,
+    /// A call is posted in its chat as it came, with no run.
+    pub hook_post: bool,
+    /// The app the person opened in the list of apps that call a web address.
+    pub hook_app: Option<&'static str>,
+    /// More checks before a run, what a held-back time says, and the gate before a run from outside.
+    pub checks: crate::routine_checks::Draft,
+    /// The settings as they came, so a field this page does not write is saved as it was.
+    base: RoutineSettings,
     /// What an edit of a row that is gone writes into, so a late keystroke has somewhere to go.
     spare: TextEdit,
 }
@@ -84,7 +94,8 @@ impl Draft {
             send_app: s.send_to.as_ref().map(|p| p.app.clone()).unwrap_or_default(),
             send_app_open: false,
             send_channel: TextEdit::new(s.send_to.as_ref().map_or("", |p| p.channel.as_str())),
-            apart: s.run_in == RunPlace::Own,
+            apart: matches!(s.run_in, RunPlace::Own | RunPlace::Each),
+            each: s.run_in == RunPlace::Each,
             model: TextEdit::new(s.model.as_deref().unwrap_or("")),
             watch: TextEdit::new(s.watch_url.as_deref().unwrap_or("")),
             watch_tool: crate::routine_watch_tool::Draft::of(s),
@@ -95,6 +106,9 @@ impl Draft {
             arrived_mail: s.check_arrived.iter().any(|a| a == "mail"),
             arrived_whatsapp: s.check_arrived.iter().any(|a| a == "whatsapp"),
             triggers: crate::routine_triggers::Draft::of(s),
+            hook_post: s.hook_post,
+            checks: crate::routine_checks::Draft::of(&s.checks, s.otherwise.as_deref(), s.gate),
+            base: s.clone(),
             ..Default::default()
         }
     }
@@ -143,7 +157,8 @@ impl Draft {
             return Err(t!("routine_check_file_format").into());
         }
         let check_arrived: Vec<String> = [(self.arrived_mail, "mail"), (self.arrived_whatsapp, "whatsapp")].into_iter().filter(|(on, _)| *on).map(|(_, a)| a.to_owned()).collect();
-        let checks = check_url.is_some() || check_file.is_some() || !check_arrived.is_empty() || self.triggers.checks();
+        let (more, otherwise) = self.checks.written()?;
+        let checks = check_url.is_some() || check_file.is_some() || !check_arrived.is_empty() || self.triggers.checks() || !more.is_empty();
         let mut settings = RoutineSettings {
             ends_on,
             inputs,
@@ -165,8 +180,16 @@ impl Draft {
             send_to: Some(self.send_channel.text.trim())
                 .filter(|c| !c.is_empty() && !self.send_app.is_empty())
                 .map(|c| protocol::ResultPlace { app: self.send_app.clone(), channel: c.to_owned() }),
-            run_in: if self.apart { RunPlace::Own } else { RunPlace::Chat },
-            ..Default::default()
+            run_in: match (self.each, self.apart) {
+                (true, _) => RunPlace::Each,
+                (false, true) => RunPlace::Own,
+                (false, false) => RunPlace::Chat,
+            },
+            hook_post: self.hook_post,
+            otherwise: otherwise.filter(|_| checks),
+            checks: more,
+            gate: self.checks.gate,
+            ..self.base.clone()
         };
         self.triggers.apply(&mut settings)?;
         Ok(settings)
@@ -223,16 +246,28 @@ impl Host {
     pub(crate) fn versions_loaded(&mut self, routine: String, list: Vec<RoutineVersion>) {
         let f = &mut self.routine_page;
         if f.saved.as_ref().is_some_and(|r| r.id == routine) && matches!(f.sheet, Some(Sheet::Versions(_))) {
+            // A look opened by name shows the newest save's changes.
+            if f.version_diff.as_deref() == Some("") {
+                f.version_diff = list.first().map(|v| v.id.clone());
+            }
             f.sheet = Some(Sheet::Versions(Some(list)));
         }
     }
 
-    /// Writes a saved version's prompt, steps and model into the page; a save keeps them.
-    fn restore_version(&mut self, v: RoutineVersion) {
+    /// Writes a saved version's prompt, steps, model and checks into the page, or its prompt alone; a save keeps
+    /// them.
+    fn restore_version(&mut self, v: RoutineVersion, whole: bool) {
         let f = &mut self.routine_page;
         f.prompt = TextEdit::new(&v.prompt);
-        f.steps = v.steps;
-        f.set.model = TextEdit::new(v.model.as_deref().unwrap_or(""));
+        if whole {
+            f.steps = v.steps;
+            f.set.model = TextEdit::new(v.model.as_deref().unwrap_or(""));
+            // A version kept before versions held checks leaves the present ones.
+            if let Some(checks) = &v.checks {
+                let (otherwise, gate) = (f.set.checks.otherwise.text.clone(), f.set.checks.gate);
+                f.set.checks = crate::routine_checks::Draft::of(checks, Some(&otherwise), gate);
+            }
+        }
         f.sheet = None;
         self.said = Some(t!("routine_settings_restored").into());
     }
@@ -254,11 +289,25 @@ impl Host {
             self.said = Some(t!("routine_settings_save_first").into());
             return;
         }
+        let given = Some(self.routine_page.run_given.text.trim().to_owned()).filter(|g| !g.is_empty());
         let api = self.api.clone();
         self.act(async move {
-            api.run_routine_with(&id, inputs).await?;
+            api.run_routine_with(&id, inputs, given).await?;
             Ok(Loaded::Told(t!("panels_routine_started").into()))
         });
+    }
+
+    /// Makes a copy of the routine, off, and opens it: a variant is tried without touching what runs.
+    pub(crate) fn copy_routine(&mut self) {
+        let Some(id) = self.routine_page.saved.as_ref().map(|r| r.id.clone()) else { return };
+        let api = self.api.clone();
+        self.act(async move { Ok(Loaded::RoutineCopied(api.copy_routine(&id).await?)) });
+    }
+
+    pub(crate) fn routine_copied(&mut self, r: protocol::Routine) {
+        self.store.apply(protocol::ServerMsg::Routine { rev: 0, routine: Box::new(r.clone()) });
+        self.open_routine(Some(&r.id), &r.bot);
+        self.said = Some(t!("routine_copied").into());
     }
 
     /// Makes the address that starts the routine from outside, or makes it anew.
@@ -307,7 +356,7 @@ fn row_edit(i: usize, value: bool) -> impl for<'a> Fn(&'a mut Host) -> &'a mut T
 }
 
 /// A single-line field in the page's box.
-fn boxed(p: &Pal, key: String, label: &str, placeholder: &str, value: &TextEdit, edit: impl for<'a> Fn(&'a mut Host) -> &'a mut TextEdit + 'static) -> El {
+pub(crate) fn boxed(p: &Pal, key: String, label: &str, placeholder: &str, value: &TextEdit, edit: impl for<'a> Fn(&'a mut Host) -> &'a mut TextEdit + 'static) -> El {
     let field = text_input(value, type_::BODY).key(format!("{key}-input")).label(label.to_owned()).color(p.text).placeholder(placeholder, p.faint).single_line().on_edit(edit);
     el().key(format!("{key}-box")).w_full().px(12.0).py(9.0).radius(12.0).fill(p.layer1).border(1.0, p.border).child(field.grow(1.0))
 }
@@ -342,11 +391,25 @@ pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, on: bool,
 /// the switch says, so the switch shows on and says why.
 fn apart_card(p: &Pal, d: &Draft) -> El {
     let forced = d.report_only || !d.model.text.trim().is_empty();
-    if forced {
+    let apart = if forced {
         switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_forced"), true, |_| {})
     } else {
-        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_hint"), d.apart, |d| d.apart = !d.apart)
+        switch_card(p, "set-apart", t!("routine_settings_apart"), t!("routine_settings_apart_hint"), d.apart, |d| {
+            d.apart = !d.apart;
+            d.each &= d.apart;
+        })
+    };
+    if !(forced || d.apart) {
+        return apart;
     }
+    col().key("set-apart-group").w_full().gap(10.0).child(apart).child(switch_card(
+        p,
+        "set-each",
+        t!("routine_settings_each"),
+        t!("routine_settings_each_hint"),
+        d.each,
+        |d| d.each = !d.each,
+    ))
 }
 
 /// A quiet card, as the page's other groups.
@@ -476,14 +539,15 @@ pub fn fields(s: &Host, p: &Pal, interval: bool, popups: &mut Vec<El>) -> El {
         d.arrived_whatsapp = !d.arrived_whatsapp
     }));
     let checks = !d.check.text.trim().is_empty() || !d.check_file.text.trim().is_empty() || d.arrived_mail || d.arrived_whatsapp;
-    if checks || crate::routine_triggers::checks_table(&d.triggers) {
+    out = out.child(crate::routine_checks::section(s, p));
+    if checks || crate::routine_triggers::checks_table(&d.triggers) || d.checks.any() {
         out = out.child(check_again(p, d, popups));
     }
-    out
+    out.child(crate::routine_hook_apps::gate_switch(p, d.checks.gate))
 }
 
 /// The minutes a routine may wait to look at the page again, and none.
-const CHECK_AGAIN: [u32; 4] = [5, 10, 15, 30];
+const CHECK_AGAIN: [u32; 6] = [5, 10, 15, 30, 60, 180];
 
 fn check_again_label(minutes: Option<u32>) -> String {
     match minutes {
@@ -515,7 +579,7 @@ fn check_again(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
             set.check_again = choices.iter().copied().find(|c| check_again_label(*c) == chosen).flatten();
             set.check_again_open = false;
         });
-    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_hint"))).child(select.build(ui::kit(p), popups))
+    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_until"))).child(select.build(ui::kit(p), popups))
 }
 
 /// "Girdiler": a name and a value on each line, and a run with these values.
@@ -558,7 +622,8 @@ fn inputs(s: &Host, p: &Pal) -> El {
             }
         }),
     );
-    if f.saved.is_some() && !d.inputs.is_empty() {
+    if f.saved.is_some() {
+        c = c.child(boxed(p, "set-run-given".into(), t!("routine_run_given"), t!("routine_run_given_example"), &f.run_given, |s: &mut Host| &mut s.routine_page.run_given));
         buttons = buttons.child(small_button(p, "set-run-with", t!("routine_settings_run_with"), &shell::PLAY, true).on_press(|s: &mut Host| s.run_with_inputs()));
     }
     c.child(buttons.child(spacer()))
@@ -589,6 +654,24 @@ fn send_to(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
         out = out.child(input(p, "set-send-channel", t!("routine_settings_send_channel"), "C0123ABCD", &d.send_channel, false, |s| &mut s.routine_page.set.send_channel));
     }
     out
+}
+
+/// Whether the server's address reaches only this computer or its home network, so an app on the internet cannot
+/// call it.
+fn local_only(base: &str) -> bool {
+    let rest = base.split("://").nth(1).unwrap_or(base);
+    // An IPv6 address is written in brackets, with colons of its own.
+    let host = match rest.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => rest.split(['/', ':']).next().unwrap_or(""),
+    };
+    if host == "localhost" || host.ends_with(".local") || host.ends_with(".localhost") {
+        return true;
+    }
+    match host.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        Err(_) => host.parse::<std::net::Ipv6Addr>().is_ok_and(|ip| ip.is_loopback()),
+    }
 }
 
 /// The address that starts a run from outside, and the command that starts one from a terminal; a saved routine's.
@@ -623,6 +706,8 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
                         .child(text(url.clone()).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().min_w(0.0).selectable(true)),
                 )
                 .child(text(t!("routine_settings_hook_body")).font(type_::LABEL).color(p.muted).wrap())
+                .children(local_only(&base).then(|| text(t!("routine_hook_local_only")).key("set-hook-local").font(type_::LABEL).color(p.warning).wrap()))
+                .child(crate::routine_hook_apps::picker(s, p))
                 .child(
                     crate::botpage::labelled(p, "set-hook-secret", t!("routine_settings_hook_secret"), Some(t!("routine_settings_hook_secret_hint"))).child(crate::botpage::input(
                         p,
@@ -645,6 +730,7 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
                         |s| &mut s.routine_page.set.hook_filter,
                     )),
                 )
+                .child(crate::routine_hook_apps::post_switch(p, s.routine_page.set.hook_post))
                 .child(
                     row()
                         .key("set-hook-buttons")
@@ -721,6 +807,7 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
         if let Some(m) = &v.model {
             about.push(m.clone());
         }
+        about.extend(crate::routine_findings::version_words(v));
         let mut line = row()
             .key(format!("version-{}", v.id))
             .w_full()
@@ -740,20 +827,43 @@ fn versions(s: &Host, p: &Pal, list: Option<&[RoutineVersion]>) -> El {
                     .child(text(about.join(" · ")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
                     .child(text(first).font(TextStyle::new(14.0, 400.0)).color(p.text).truncate()),
             );
+        // The oldest version kept has none before it to compare with.
+        let before = list.get(n + 1);
+        if before.is_some() {
+            let id = v.id.clone();
+            line = line.child(small_button(p, &format!("version-{}-diff", v.id), t!("routine_diff_show"), &shell::HISTORY, true).on_press(move |s: &mut Host| {
+                let f = &mut s.routine_page;
+                f.version_diff = if f.version_diff.as_deref() == Some(id.as_str()) { None } else { Some(id.clone()) };
+            }));
+        }
         line = if n == 0 {
             line.child(text(t!("routine_settings_version_now")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
         } else {
-            let v = v.clone();
-            line.child(small_button(p, &format!("version-{}-restore", v.id), t!("routine_settings_version_restore"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(v.clone())))
+            let (v, only) = (v.clone(), v.clone());
+            line.child(small_button(p, &format!("version-{}-prompt", v.id), t!("routine_version_prompt_only"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(only.clone(), false)))
+                .child(small_button(p, &format!("version-{}-restore", v.id), t!("routine_settings_version_restore"), &shell::HISTORY, true).on_press(move |s: &mut Host| s.restore_version(v.clone(), true)))
         };
         out = out.child(line);
+        if let Some(before) = before.filter(|_| s.routine_page.version_diff.as_deref() == Some(v.id.as_str())) {
+            out = out.child(crate::routine_version_diff::view(s, p, &v.id, before, v));
+        }
     }
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Draft, date_ok};
+    use super::{Draft, date_ok, local_only};
+
+    #[test]
+    fn an_address_only_this_computer_or_its_network_reaches_is_told_apart() {
+        for local in ["http://127.0.0.1:47391", "http://localhost:3000", "http://192.168.1.20", "http://mac.local:80", "http://[::1]:80"] {
+            assert!(local_only(local), "{local}");
+        }
+        for public in ["https://bot.example.com", "https://167.235.165.52:2266", "http://bot.example.com:8080/x"] {
+            assert!(!local_only(public), "{public}");
+        }
+    }
     use protocol::{Missed, RoutineInput, RoutineSettings, RunPlace};
 
     #[test]
@@ -779,12 +889,16 @@ mod tests {
             hook_filter: Some("action=opened".into()),
             send_to: Some(protocol::ResultPlace { app: "slack".into(), channel: "C1".into() }),
             run_in: RunPlace::Own,
-            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into() }),
+            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into(), own: true }),
             table: Some(protocol::TableTrigger { table: "t1".into(), filter: "Status=new".into() }),
             slack: Some(protocol::SlackTrigger { channel: "C0123ABCD".into(), filter: String::new(), reactions: true }),
             teams: Some(protocol::TeamsTrigger { channel: "19:abc@thread.tacv2".into(), filter: "text~=order".into() }),
             calendar: Some(protocol::CalendarTrigger { when: protocol::CalendarWhen::After, minutes: 0, filter: "title~=sync".into() }),
             whatsapp: Some(protocol::WhatsAppTrigger { link: "l1".into(), chat: Some("905321234567".into()), filter: "text~=teklif".into(), answer: true, wait: 0 }),
+            hook_post: true,
+            checks: vec![protocol::RoutineCheck { kind: protocol::CheckKind::Page, url: "https://example.com".into(), contains: "stokta".into(), ..Default::default() }],
+            otherwise: Some("Bugün bir şey yok.".into()),
+            gate: true,
         };
         assert_eq!(Draft::of(&kept).settings().unwrap(), kept);
         let group = RoutineSettings {

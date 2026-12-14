@@ -75,7 +75,7 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, s: &RoutineSe
 
 /// Why the file holds a run back: none when it is there, inside the folder, and not empty (a folder with something
 /// in it).
-fn file_holds_back(root: &Path, path: &str) -> Option<String> {
+pub(crate) fn file_holds_back(root: &Path, path: &str) -> Option<String> {
     let Ok(real) = root.join(path).canonicalize() else { return Some(format!("The file checked first, {path}, is not there.")) };
     // A link may lead out of the folder; what it leads to is not the bot's to look at.
     if !root.canonicalize().is_ok_and(|r| real.starts_with(r)) {

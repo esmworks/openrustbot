@@ -1185,6 +1185,17 @@ fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<String
     }
     if bot.paused == Some(true) {
         face = face.child(paused_badge(p, 16.0).pin(Some(-3.0), None, None, Some(-3.0)));
+    } else if s.bot_routine_failing(&bot.id) {
+        face = face.child(
+            el().key("routine-failing")
+                .label(t!("shell_routine_failing"))
+                .pin(Some(-2.0), None, None, Some(-2.0))
+                .w(12.0)
+                .h(12.0)
+                .radius(6.0)
+                .fill(p.danger)
+                .border(2.0, p.bg_deep),
+        );
     }
     let time = last.map(|m| {
         text(short_time(m.created_at, s.now_ms))

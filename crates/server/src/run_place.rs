@@ -6,6 +6,10 @@
 //! bot's agent in a chat is started on that chat's model and held to looking for that chat, so in the main chat the
 //! model and the hold would not apply, and a step's model would restart the agent in the chat the person talks in. So does a run when the main chat is one a chat app (Telegram, Slack, Discord, Teams) writes
 //! into: the app is sent each bot message there as it is saved, a quiet run's answer before it is taken back.
+//!
+//! A routine may also give each run a new chat, named with the routine and the day: a run that waits for a reply or
+//! an approval is then talked over on its own. Its notes outside a run go to the routine's own chat, and the oldest
+//! of those run chats are put in the archive so they do not fill the list.
 
 use crate::App;
 use protocol::{Routine, RoutineSettings, RoutineStep, RunPlace};
@@ -19,7 +23,37 @@ pub fn needs_own_chat(settings: &RoutineSettings, steps: &[RoutineStep]) -> bool
 
 /// Whether the routine's runs write in its own chat.
 pub fn runs_in_own_chat(settings: &RoutineSettings, steps: &[RoutineStep]) -> bool {
-    settings.run_in == RunPlace::Own || needs_own_chat(settings, steps)
+    matches!(settings.run_in, RunPlace::Own | RunPlace::Each) || needs_own_chat(settings, steps)
+}
+
+/// How many chats of a routine's own runs stay out of the archive.
+const RUN_CHATS_KEPT: i64 = 10;
+
+/// Makes the chat a run of a routine that gives each run its own writes in, as `id`, named with the routine and the
+/// run's day and time on its clock; then puts the routine's older run chats with no run going on in the archive.
+pub async fn make_run_chat(app: &App, owner: &str, routine: &Routine, id: &str, at: i64) -> anyhow::Result<crate::hub::ChatRow> {
+    let when = crate::schedule::time_zone(&routine.timezone)
+        .ok()
+        .and_then(|tz| jiff::Timestamp::from_millisecond(at).ok().map(|t| t.to_zoned_datetime(tz).strftime("%Y-%m-%d %H:%M").to_string()))
+        .unwrap_or_default();
+    let title: String = format!("{} · {when}", routine.name).chars().take(120).collect();
+    let made = protocol::Chat { id: id.to_owned(), title, bot: routine.bot.clone(), routine: Some(routine.id.clone()), ..Default::default() };
+    app.hub.add_chat(owner, made).await?;
+    let old: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM chats WHERE routine = ?1 AND archived_at IS NULL AND on_top = 0
+           AND id NOT IN (SELECT chat FROM routines WHERE id = ?1)
+           AND id NOT IN (SELECT chat FROM routine_runs WHERE routine = ?1 AND chat IS NOT NULL AND status IN ('running', 'waiting'))
+         ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?2",
+    )
+    .bind(&routine.id)
+    .bind(RUN_CHATS_KEPT)
+    .fetch_all(&app.hub.read)
+    .await?;
+    for chat in old {
+        sqlx::query("UPDATE chats SET archived_at = ? WHERE id = ? AND archived_at IS NULL").bind(crate::now_ms()).bind(&chat).execute(&mut *app.hub.writer().await).await?;
+        app.hub.chat_touched(&chat).await?;
+    }
+    app.hub.chat(id).await?.ok_or_else(|| anyhow::anyhow!("the run's chat is gone"))
 }
 
 /// The chat a run of `routine` that `owner` starts now writes in: the owner's main chat with its bot, or the

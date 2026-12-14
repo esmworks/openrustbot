@@ -1,0 +1,160 @@
+//! A routine's health names what its runs show could be mended, the person's routines that need a look are listed
+//! together, and each saved version tells how its own runs went.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::*;
+use protocol::{Routine, RoutineRun, RunStatus};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+async fn until_ended(s: &Server, routine: &str, run: &str) -> RoutineRun {
+    for _ in 0..3000 {
+        let (_, body) = s.http("GET", &format!("/api/routines/{routine}/runs"), None, &[]).await;
+        let runs = serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs;
+        if let Some(r) = runs.into_iter().find(|r| r.id == run && r.status != RunStatus::Running) {
+            return r;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the run did not end");
+}
+
+async fn made(s: &Server, bot: &str, name: &str, prompt: &str) -> Routine {
+    let body = json!({ "name": name, "prompt": prompt, "schedule": { "type": "manual" }, "timezone": "UTC" });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+async fn run(s: &Server, r: &Routine) -> RoutineRun {
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let run: RoutineRun = serde_json::from_str(&body).unwrap();
+    until_ended(s, &r.id, &run.id).await
+}
+
+#[tokio::test]
+async fn failing_and_mostly_quiet_routines_are_found_and_listed_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let failing = made(&s, &bot, "Bozuk", "fail").await;
+    for _ in 0..3 {
+        assert_eq!(run(&s, &failing).await.status, RunStatus::Failed);
+    }
+    let quiet = made(&s, &bot, "Sessiz", "hush").await;
+    for _ in 0..5 {
+        run(&s, &quiet).await;
+    }
+    let fine = made(&s, &bot, "İyi", "all is well").await;
+    run(&s, &fine).await;
+
+    // The person is told once, not at each failure after the third.
+    run(&s, &failing).await;
+    let told: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE text LIKE '%Bozuk failed its last%'").fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(told, 1);
+    let (_, body) = s.http("GET", &format!("/api/routines/{}/health", failing.id), None, &[]).await;
+    let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
+    assert_eq!(h.findings.iter().map(|f| (f.code.as_str(), f.count)).collect::<Vec<_>>(), [("failing", 4)]);
+    let (_, body) = s.http("GET", &format!("/api/routines/{}/health", quiet.id), None, &[]).await;
+    let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
+    assert_eq!(h.findings.iter().map(|f| (f.code.as_str(), f.count)).collect::<Vec<_>>(), [("mostly-quiet", 5)]);
+
+    let (status, body) = s.http("GET", "/api/routines/health", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let all: protocol::RoutinesHealth = serde_json::from_str(&body).unwrap();
+    assert_eq!(all.routines.iter().map(|a| a.routine.as_str()).collect::<Vec<_>>(), [failing.id.as_str(), quiet.id.as_str()], "failing first, the fine one left out");
+
+    // Failing on, it turns itself off, and is named for that rather than as still failing.
+    for _ in 4..server::routines::STOP_AFTER_FAILURES {
+        run(&s, &failing).await;
+    }
+    let (_, body) = s.http("GET", &format!("/api/routines/{}/health", failing.id), None, &[]).await;
+    let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
+    let ten = u32::try_from(server::routines::STOP_AFTER_FAILURES).unwrap();
+    assert_eq!(h.findings.iter().map(|f| (f.code.as_str(), f.count)).collect::<Vec<_>>(), [("turned-off", ten)]);
+    let (_, body) = s.http("GET", "/api/routines/health", None, &[]).await;
+    let all: protocol::RoutinesHealth = serde_json::from_str(&body).unwrap();
+    assert!(all.routines.iter().any(|a| a.routine == failing.id), "a routine switched off still shows");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn each_version_tells_how_its_own_runs_went() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let r = made(&s, &bot, "Sürüm", "fail").await;
+    run(&s, &r).await;
+    run(&s, &r).await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"prompt":"all is well"}"#), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    run(&s, &r).await;
+    let (_, body) = s.http("GET", &format!("/api/routines/{}/versions", r.id), None, &[]).await;
+    let versions: Vec<protocol::RoutineVersion> = serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| serde_json::from_value(v.get("versions").cloned().unwrap_or(v)).ok())
+        .unwrap_or_else(|| panic!("{body}"));
+    let stats: Vec<(u32, u32, u32)> = versions.iter().map(|v| v.stats.as_ref().map_or((0, 0, 0), |s| (s.runs, s.ok, s.failed))).collect();
+    assert_eq!(stats, [(1, 1, 0), (2, 0, 2)], "{versions:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Onay", "prompt": "Look", "schedule": { "type": "manual" }, "timezone": "UTC",
+                       "steps": [{ "id": "ok", "kind": "approval", "question": "Olur mu?", "days": 1 }] });
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    let wait = async || {
+        let (_, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), None, &[]).await;
+        let run: RoutineRun = serde_json::from_str(&body).unwrap();
+        for _ in 0..500 {
+            let (_, body) = s.http("GET", &format!("/api/routines/{}/runs", r.id), None, &[]).await;
+            if serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs.iter().any(|x| x.id == run.id && x.status == RunStatus::Waiting) {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the run did not wait");
+    };
+    let findings = async || {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/health", r.id), None, &[]).await;
+        serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings.into_iter().map(|f| (f.code, f.step, f.count)).collect::<Vec<_>>()
+    };
+    // Two answered "no" are answers.
+    for _ in 0..2 {
+        let run = wait().await;
+        s.http("POST", &format!("/api/routines/{}/waiting", r.id), Some(r#"{"yes":false}"#), &[]).await;
+        until_ended(&s, &r.id, &run.id).await;
+    }
+    assert_eq!(findings().await, []);
+    // Two that nobody answered are found.
+    for _ in 0..2 {
+        let run = wait().await;
+        server::routines::tick(&s.app, server::now_ms() + 2 * 86_400_000).await.unwrap();
+        until_ended(&s, &r.id, &run.id).await;
+    }
+    assert_eq!(findings().await, [("wait-times-out".to_owned(), Some("ok".to_owned()), 2)]);
+
+    // Mending it gives the step twice the days; hiding it keeps it out of sight; another finding cannot be mended.
+    let act = async |body: Value| s.http("POST", &format!("/api/routines/{}/findings", r.id), Some(&body.to_string()), &[]).await;
+    assert_eq!(act(json!({ "code": "idle", "apply": true })).await.0, 400);
+    let (status, body) = act(json!({ "code": "wait-times-out", "step": "ok", "apply": true })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(server::routines::get(&s.app, &r.id).await.unwrap().unwrap().1.steps[0].days, Some(2));
+    assert_eq!(serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings, [], "mended, it is not offered again at once");
+    let (status, _) = act(json!({ "code": "mostly-quiet" })).await;
+    assert_eq!(status, 200);
+    s.shutdown().await;
+}

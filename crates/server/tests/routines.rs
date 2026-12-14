@@ -595,7 +595,7 @@ async fn steps_that_cannot_run_are_not_saved() {
         (json!([{ "id": "a", "kind": "agent", "prompt": " " }]), "Step 1 has nothing"),
         (json!([{ "id": "a", "kind": "notify", "text": "" }]), "Step 1 has nothing"),
         (json!([{ "id": "a", "kind": "agent", "prompt": "x", "bot": "nope" }]), "not one of yours"),
-        (json!([{ "id": "a", "kind": "notify", "text": "x" }, { "id": "b", "kind": "notify", "text": "y", "next": "a" }]), "Step 2 goes on to a step"),
+        (json!([{ "id": "a", "kind": "notify", "text": "x" }, { "id": "b", "kind": "notify", "text": "y", "next": "zz" }]), "Step 2 goes on to a step"),
         (json!([{ "id": "a", "kind": "agent", "prompt": "x", "onError": "end" }]), "Step 1 goes on to a step"),
         (json!([{ "id": "a", "kind": "teleport" }]), "Step 1 is of a kind"),
         (json!([{ "id": "a", "kind": "notify", "text": "x", "when": { "contains": " " } }]), "condition has neither words"),
@@ -991,6 +991,8 @@ async fn a_routine_that_watches_a_page_runs_at_its_time_only_when_the_page_chang
     let ended = until_ended(&s, &r.id, &ran.id).await;
     let said = output(&s, &ended.id, 0).await;
     assert!(said.contains("changed since the last look") && said.contains("Sürüm 2") && !said.contains("x()"), "{said}");
+    // It is told what was taken out and added, not only the page as it reads now.
+    assert!(said.contains("- Sürüm 1") && said.contains("+ Sürüm 2"), "{said}");
     s.shutdown().await;
 }
 
@@ -1122,6 +1124,63 @@ async fn a_rehearsal_writes_down_what_it_would_change_and_advice_comes_from_the_
 }
 
 #[tokio::test]
+async fn a_rehearsal_can_try_another_model_a_past_runs_words_or_one_step_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+
+    // Another model, to compare: the trial runs on it and says so, and the next one is back on the routine's.
+    let (r, _) = run_with(&s, &bot, "which model", json!([])).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "model": "claude-other-1" })).await;
+    assert_eq!((t.answer.as_deref(), t.model.as_deref()), (Some("model: claude-other-1"), Some("claude-other-1")), "{t:?}");
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal" })).await;
+    assert!(!t.answer.as_deref().unwrap_or_default().contains("claude-other-1"), "{t:?}");
+
+    // One step alone.
+    let (r, _) = run_with(&s, &bot, "Look", json!([{ "id": "draft", "kind": "agent", "prompt": "say \"adım\"" }])).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "step": "draft" })).await;
+    assert_eq!((t.answer.as_deref(), t.step.as_deref()), (Some("adım"), Some("draft")), "{t:?}");
+    let (status, _) = s.http("POST", &format!("/api/routines/{}/trials", r.id), Some(r#"{"kind":"rehearsal","step":"nope"}"#), &[]).await;
+    assert_eq!(status, 400);
+
+    // The words a call gave a past run, tried with the instructions as they are now.
+    let (r, _) = run_with(&s, &bot, "recall", json!([])).await;
+    let (_, body) = s.http("POST", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
+    let token = serde_json::from_str::<Routine>(&body).unwrap().webhook.unwrap();
+    let (status, body) = s.http("POST", &format!("/api/hooks/routines/{}/{token}", r.id), Some("kahve siparişi"), &[]).await;
+    assert_eq!(status, 202, "{body}");
+    let called: RoutineRun = serde_json::from_str(&body).unwrap();
+    until_ended(&s, &r.id, &called.id).await;
+    let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "replay": called.id })).await;
+    assert!(t.answer.as_deref().unwrap_or_default().contains("kahve siparişi"), "{t:?}");
+    assert_eq!(t.replay.as_deref(), Some(called.id.as_str()));
+    let (status, _) = s.http("POST", &format!("/api/routines/{}/trials", r.id), Some(r#"{"kind":"rehearsal","replay":"nope"}"#), &[]).await;
+    assert_eq!(status, 400);
+
+    // Several past runs' words, one rehearsal after another, each with its own.
+    let (status, body) = s.http("POST", &format!("/api/hooks/routines/{}/{token}", r.id), Some("çay siparişi"), &[]).await;
+    assert_eq!(status, 202, "{body}");
+    let second: RoutineRun = serde_json::from_str(&body).unwrap();
+    until_ended(&s, &r.id, &second.id).await;
+    let first = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "replays": [second.id, called.id] })).await;
+    assert!(first.answer.as_deref().unwrap_or_default().contains("çay siparişi"), "{first:?}");
+    let mut next = None;
+    for _ in 0..1000 {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/trials", r.id), None, &[]).await;
+        let list: protocol::RoutineTrials = serde_json::from_str(&body).unwrap();
+        next = list.trials.into_iter().find(|t| t.replay.as_deref() == Some(called.id.as_str()) && t.started_at >= first.started_at && t.id != first.id);
+        if next.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let next = trial_ended(&s, &r.id, &next.expect("the next rehearsal started").id).await;
+    assert!(next.answer.as_deref().unwrap_or_default().contains("kahve siparişi"), "{next:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -1149,6 +1208,34 @@ async fn a_flow_views_boxes_and_notes_are_kept_and_checked() {
         let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&bad.to_string()), &[]).await;
         assert_eq!(status, 400, "{body}");
     }
+}
+
+#[tokio::test]
+async fn a_routine_may_give_each_run_a_chat_of_its_own_which_the_person_may_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Tek tek", "prompt": "Tek yaz", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul",
+                       "settings": { "runIn": "each" } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    assert_eq!(r.settings.run_in, protocol::RunPlace::Each);
+    let first = run_now(&s, &r.id).await;
+    let second = run_now(&s, &r.id).await;
+    let (a, b) = (first.chat.clone().unwrap(), second.chat.clone().unwrap());
+    assert!(a != b && a != r.chat && a != chat && b != chat, "each run has a chat of its own");
+    let (title, routine): (String, Option<String>) = sqlx::query_as("SELECT title, routine FROM chats WHERE id = ?").bind(&a).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(title.starts_with("Tek tek · ") && routine.as_deref() == Some(r.id.as_str()), "{title}");
+    assert_eq!(chat_texts(&s, &a).await.first().map(String::as_str), Some("Tek yaz"));
+    assert!(chat_texts(&s, &r.chat).await.is_empty(), "the routine's own chat is not where its runs write");
+    // A run's chat may be deleted once its run is over; the routine's own may not.
+    let (status, body) = s.http("DELETE", &format!("/api/chats/{a}"), None, &[]).await;
+    assert!(status < 300, "{status} {body}");
+    let (status, _) = s.http("DELETE", &format!("/api/chats/{}", r.chat), None, &[]).await;
+    assert!(status >= 400);
+    s.shutdown().await;
 }
 
 #[tokio::test]
@@ -1180,7 +1267,19 @@ async fn a_run_writes_in_the_bots_main_chat_unless_its_routine_keeps_runs_apart_
         assert_eq!(ended.chat.as_deref(), Some(r.chat.as_str()), "{name}");
         assert_eq!(chat_texts(&s, &r.chat).await.first().map(String::as_str), Some(format!("{name} yaz").as_str()));
     }
-    assert!(chat_texts(&s, &chat).await.is_empty(), "nothing of those runs is in the main chat");
+    // The main chat gets only their reports, each with a link to its run's chat, and none of their work.
+    let mut copied = vec![];
+    for _ in 0..500 {
+        copied = chat_texts(&s, &chat).await;
+        if copied.len() >= 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(copied.len(), 3, "{copied:?}");
+    for (text, name) in copied.iter().zip(["Ayrı", "Modelli", "Bakan"]) {
+        assert!(text.starts_with(&format!("**{name}**")) && text.contains("](openrustbot://chat/"), "{text}");
+    }
 
     // By default it writes in the main chat; a run that waits goes on there after the routine is told to keep its
     // runs apart.

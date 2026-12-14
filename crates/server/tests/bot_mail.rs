@@ -110,3 +110,42 @@ async fn a_bot_reads_the_mail_a_relay_hands_over_to_its_own_address() {
     assert!(status == 200 && serde_json::from_str::<BotMailbox>(&body).unwrap().address.is_some(), "{status} {body}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn mail_to_a_bots_own_address_starts_the_routine_that_watches_it_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let routine = |filter: &str| {
+        json!({ "name": "Posta", "prompt": "Postayı oku", "schedule": { "type": "manual" }, "timezone": "UTC",
+                "settings": { "email": { "own": true, "filter": filter } } })
+        .to_string()
+    };
+    // A bot with no address has no mail to watch.
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&routine("")), &[]).await;
+    assert!(status >= 400 && body.contains("address"), "{status} {body}");
+
+    s.http("PUT", "/api/mail-relay", Some(r#"{"domain":"bots.example.com"}"#), &[]).await;
+    let (_, body) = s.http("POST", "/api/mail-relay/secret", None, &[]).await;
+    let auth = format!("Bearer {}", serde_json::from_str::<MailSecret>(&body).unwrap().secret);
+    s.http("PUT", &format!("/api/bots/{bot}/mail"), Some(r#"{"name":"Ada"}"#), &[]).await;
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&routine("subject~=kod")), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: protocol::Routine = serde_json::from_str(&body).unwrap();
+    assert!(r.settings.email.as_ref().unwrap().own);
+
+    let inbound = "/api/mail-relay/in?to=ada%2Bkayit@bots.example.com";
+    assert_eq!(s.http("POST", inbound, Some(MAIL), &[("Authorization", &auth)]).await.0, 200);
+    let runs = async || -> Vec<(String, Option<String>)> {
+        sqlx::query_as("SELECT id, given FROM routine_runs WHERE routine = ?").bind(&r.id).fetch_all(&s.app.hub.read).await.unwrap()
+    };
+    let started = runs().await;
+    assert_eq!(started.len(), 1, "it started as the mail arrived");
+    let given = started[0].1.clone().unwrap_or_default();
+    assert!(given.contains("Subject: Kodunuz") && given.contains("482913") && given.contains("ayse@example.com"), "{given}");
+    // The poll after it, and the same mail handed over again, start nothing more.
+    server::routine_mail::poll(&s.app, server::now_ms()).await;
+    s.http("POST", inbound, Some(MAIL), &[("Authorization", &auth)]).await;
+    assert_eq!(runs().await.len(), 1);
+}

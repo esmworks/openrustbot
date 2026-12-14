@@ -477,7 +477,7 @@ impl Host {
             }),
             YesFor::Rewind(chat, id) => self.act(async move {
                 let back = api.rewind(&id).await?;
-                Ok(Loaded::RewoundFiles(chat, back.text, back.files))
+                Ok(Loaded::RewoundFiles(chat, back.text, back.files, back.routines))
             }),
         }
     }

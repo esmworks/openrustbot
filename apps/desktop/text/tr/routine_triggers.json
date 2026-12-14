@@ -24,7 +24,7 @@
   "routine_triggers_slack_channel_hint": "Adı değil kimliği: C (özel kanal için G) ile başlayan, büyük harf ve rakamlardan oluşan kimlik.",
   "routine_triggers_slack_filter": "Mesaj süzgeci",
   "routine_triggers_slack_filter_example": "text~=sipariş",
-  "routine_triggers_slack_filter_hint": "Her satırda bir koşul, e-postadaki gibi. Alanlar: from, text, emoji.",
+  "routine_triggers_slack_filter_hint": "Her satırda bir koşul, e-postadaki gibi. Alanlar: from, text, emoji, bot (başka bir uygulamanın yazdığı mesaj için yes).",
   "routine_triggers_slack_hint": "Eşleştirdiğin Slack çalışma alanında bu kanala yazılan, uygulamadan başka herkesin her ana mesajı için bir çalıştırma başlar. Uygulama kanalda olmalı.",
   "routine_triggers_slack_reactions": "Tepkilerde de",
   "routine_triggers_slack_reactions_hint": "Biri kanaldaki bir mesaja tepki eklediğinde de çalışır; süzgeçteki emoji alanı tepkinin adıdır, ör. white_check_mark. Slack uygulamasına reaction_added olayı ve reactions:read izni gerekir.",

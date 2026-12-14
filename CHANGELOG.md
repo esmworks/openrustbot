@@ -15,6 +15,62 @@ start.
   ask each bot about itself. Any bot reads its own setup the same way. The server must be on this version.
 - A bot gives a routine a model of its own, lets its runs only look, or gives it a last day. In a turn the person's
   own message did not start, a new model or lifting the hold to looking only waits for the person's yes.
+- Routines run every two, three or four weeks, counted from a chosen week.
+- A wait step waits for a mail, the person's reply in the run's chat or a call to the routine's address, taking only
+  those its filter passes, for up to 30 days.
+- A step's condition reads fields of what the step before gave (`price<100`) and, when it does not hold, can send the
+  run to another step, an earlier one too; a run goes back at most 20 times.
+- Up to five more checks with no AI before a run at its time: a page that holds some words or passes conditions, a
+  file in the bot's folder, a mail or WhatsApp message that came, or a number read from a page compared with a limit
+  or with its own average. A skipped time can write a line of the person's in its chat.
+- A routine started from outside can first ask a small model whether what came brings anything new, and skip the run
+  with the reason when it does not.
+- A call to a routine's address can be posted in its chat as it came, with no run. Its filter can be picked from a
+  list of apps and their events (GitHub, GitLab, Stripe, Shopify, Linear, Sentry, PagerDuty, Calendly, Typeform),
+  and a filter on `event` reads the event GitHub, GitLab, Shopify and Sentry name in a header.
+- A run that failed because the AI service was busy, the connection dropped or a limit was reached is tried again by
+  itself, once, before the next time; a signed-out AI account holds the routine's runs and says so once.
+- A call that comes while the routine runs waits its turn, up to 20, rather than being turned away.
+- An approval can send the bot step before it back with what to change.
+- A routine's health names what its runs show could be mended: failing runs, a step that keeps failing, a wait that
+  runs out, runs that mostly have nothing to say, 30 idle days, and a routine that turned itself off. A wait that
+  runs out can be made to wait twice as long in one press, and any finding hidden for 30 days. Settings lists the
+  routines that need a look, and the routine's chat is told once a week when one keeps failing.
+- Each saved version of a routine says how its runs went, and shows what its save changed: the instruction lines
+  taken out and put in, the steps and the model.
+- A finding can be taken to the routine's bot: its chat opens with a question about it in the text box, to send or
+  not. A bot whose routine fails carries a red mark in the sidebar until the routine is opened, and Settings can list
+  only the routines that need a look.
+- A new routine can start from a template: a reply drafted and approved, follow-ups on unanswered mail, an urgent
+  mail alert, preparing before a meeting and writing up after one, a morning brief, a weekly report, and a bug
+  report answered when its issue closes.
+- Picking an app for a routine's web address says where in that app the address goes.
+- A rehearsal can use another model, the words a past run was given, or one bot step alone, and the last rehearsals
+  show side by side.
+- A routine can be duplicated; the copy starts off.
+- An idea for a routine from words sent by hand comes with the rhythm they were sent on, and opens with that
+  schedule.
+- Routines brought over from the earlier app keep their every-few-weeks schedules, waits on mail or a reply, ways
+  back, and the checks they can bring over.
+- Run a routine now with words of your own, as a call to its address would give them.
+- A routine on Slack messages can leave out those an app posted (`bot` in its filter).
+- A time held back by a check can be looked at again 5 to 180 minutes later, within 12 hours.
+- A file check matches a pattern (`*.pdf`, `reports/**/*.csv`), can ask for at least some number of files, and for
+  files changed in the last hours.
+- A watched page tells the run what was taken out and what was added since the last look, not only that it changed.
+- Going back to a saved version can bring back the instruction alone, and a version keeps the checks too.
+- A routine's web address warns when only this computer or its network can reach it.
+- An idea for a routine can be turned down for good; it is not offered again, nor the same task written otherwise.
+  Words written a little differently each day count as one task.
+- A rehearsal can try the words of the last five runs one after another, and its advice also proposes new words for
+  the routine's own bot steps.
+- A routine can give each run a chat of its own; the newest ten stay in the list and the person may delete any.
+- The report of a run made in a routine's own chat is copied into the bot's main chat, with a link to the run.
+- A routine can start on mail to its bot's own address.
+- Rewinding a chat takes back what its bot did to routines in the turns taken back: a routine it made is deleted, a
+  changed one gets back what it was, a deleted one is made again.
+- Each change to a routine, by the person or by a bot for them, is in the server's record of changes.
+- A skill of a bot becomes a routine in one press.
 - Every page a bot made has an ask button at its corner: the person asks the bot about the page, or presses Point,
   picks a part of the page (a figure, a chart, a row) and asks for a change there. The bot gets the words in their
   chat with the page's file and the part picked, and when it shows the page again the open page reloads itself. The
@@ -32,6 +88,12 @@ start.
 - The list of the other bots shows each bot's description, engine, model and manager.
 - Reading a routine shows its model, where its runs write, what else starts it and each of its steps.
 - A manager reads another manager's routines too. Changing them is still the person's.
+- A bot no longer writes or changes a routine's command steps; only the person does.
+- The desktop app saves the routine settings it does not show as they came, rather than clearing them.
+- A routine run that someone else's words started (a call to its address, a mail, a watched page, an item a trigger
+  found, an event a wait step waited for) asks on a card before every step that changes something, whatever the
+  bot's mode and rules; a run the person starts with their own words is not held.
+- A routine that runs only when started can no longer watch a page or have checks, which it would never read.
 
 ### Fixed
 

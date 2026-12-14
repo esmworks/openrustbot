@@ -77,9 +77,12 @@ pub fn router(app: AppState) -> Router {
         .route("/api/bots/{bot}/routines", post(new_routine))
         .route("/api/routines/{routine}", axum::routing::patch(edit_routine).delete(delete_routine))
         .route("/api/routines/{routine}/run", post(run_routine))
+        .route("/api/routines/{routine}/copy", post(copy_routine))
         .route("/api/routines/{routine}/runs", get(routine_runs))
         .route("/api/routines/{routine}/runs/{run}/retry", post(retry_routine_run))
+        .route("/api/routines/health", get(routines_health))
         .route("/api/routines/{routine}/health", get(routine_health))
+        .route("/api/routines/{routine}/findings", post(act_on_finding))
         .route("/api/routines/{routine}/versions", get(routine_versions))
         .route("/api/routines/{routine}/trials", get(routine_trials).post(start_routine_trial))
         .route("/api/routines/{routine}/waiting", post(answer_routine))
@@ -126,6 +129,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/apps/{id}/save", post(crate::apps::save_route))
         .route("/api/apps/{id}", axum::routing::delete(crate::apps::delete_route))
         .route("/api/today", get(today))
+        .route("/api/today/routine-ideas/decline", post(decline_routine_idea))
         .route("/api/usage", get(usage_report))
         .route("/api/usage/csv", get(usage_csv))
         .route("/api/search", get(search_messages))
@@ -522,7 +526,8 @@ async fn add_starter(
     let timezone = given.timezone.filter(|t| crate::schedule::time_zone(t).is_ok()).unwrap_or_else(|| "UTC".into());
     for r in starter.routines {
         let new = protocol::NewRoutine { name: r.name, prompt: r.prompt, schedule: r.schedule, timezone: timezone.clone(), enabled: Some(false), steps: None, settings: None, layout: None, notes: None };
-        crate::routines::create(&app, &me.id, &made.bot, &new).await?;
+        let routine = crate::routines::create(&app, &me.id, &made.bot, &new).await?;
+        crate::access_log::routine(&app, Some(&who_is(&me)), &routine, None, false).await;
     }
     Ok(Json(made))
 }
@@ -1194,6 +1199,8 @@ pub(crate) async fn deliver_with(
                 tracing::error!(card = card.id, "cannot answer a card with the words written: {e:#}");
                 false
             }),
+            // A routine's run that waits here for the person's reply takes the words, without files, as theirs.
+            None if chat.owner == me.id && infos.is_empty() => crate::routine_wait_events::take_reply(app, &chat.id, text).await,
             None => false,
         };
         // A paused bot's words wait in the chat; resuming hands them over, also after a restart.
@@ -1305,6 +1312,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
     // A message still waiting for its turn comes back to be written again, alone: the turn running and what was
     // written after it go on.
     let mut files = Vec::new();
+    let mut routines = Vec::new();
     if app.runners.unqueue(&chat.id, &id).await {
         let hashes = app.hub.delete_messages(&chat.id, std::slice::from_ref(&id)).await?;
         crate::files::remove_unused(&app, hashes).await?;
@@ -1315,6 +1323,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
         crate::threads::stop_since(&app, &chat.id, message.created_at).await?;
         // The files the turns from it on changed go back first, while their looks are still the chat's.
         files = crate::turn_files::rewind(&app, &chat.id, message.created_at).await;
+        routines = crate::routine_undo::rewind(&app, &chat.id, message.created_at).await;
         let hashes = app.hub.rewind(&chat.id, &id).await?;
         crate::files::remove_unused(&app, hashes).await?;
         if let Some(row) = app.hub.chat(&chat.id).await? {
@@ -1325,7 +1334,7 @@ async fn rewind(State(app): State<AppState>, axum::Extension(me): axum::Extensio
         Part::Text { text } => Some(text.as_str()),
         _ => None,
     });
-    Ok(Json(protocol::Rewound { text: text.collect::<Vec<_>>().join("\n"), files }))
+    Ok(Json(protocol::Rewound { text: text.collect::<Vec<_>>().join("\n"), files, routines }))
 }
 
 /// A new chat with the same bot holding the chat up to and including this message; its own session is told what
@@ -1929,7 +1938,9 @@ async fn new_routine(
 ) -> Result<Json<protocol::Routine>, Failure> {
     let new = body(b)?;
     let bot = own_bot(&app, &me, &bot).await?;
-    Ok(Json(crate::routines::create(&app, &me.id, &bot, &new).await?))
+    let made = crate::routines::create(&app, &me.id, &bot, &new).await?;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &made, None, false).await;
+    Ok(Json(made))
 }
 
 async fn edit_routine(
@@ -1940,13 +1951,25 @@ async fn edit_routine(
 ) -> Result<Json<protocol::Routine>, Failure> {
     let change = body(b)?;
     let routine = own_routine(&app, &me, &id).await?;
-    Ok(Json(crate::routines::edit(&app, &me.id, routine, &change).await?))
+    let before = routine.clone();
+    let changed = crate::routines::edit(&app, &me.id, routine, &change).await?;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &changed, Some(&before), false).await;
+    Ok(Json(changed))
 }
 
 async fn delete_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
-    own_routine(&app, &me, &id).await?;
+    let routine = own_routine(&app, &me, &id).await?;
     crate::routines::delete(&app, &me.id, &id).await?;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &routine, None, true).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A copy of the routine, off, to change into a new one.
+async fn copy_routine(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<Json<protocol::Routine>, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    let copy = crate::routine_copy::copy(&app, &me.id, &routine, None).await?;
+    crate::access_log::routine(&app, Some(&who_is(&me)), &copy, None, false).await;
+    Ok(Json(copy))
 }
 
 /// The body is optional: an empty one runs with the routine's own values.
@@ -1959,10 +1982,13 @@ async fn run_routine(
     let routine = own_routine(&app, &me, &id).await?;
     let ask: protocol::RunRoutine = if body.iter().all(u8::is_ascii_whitespace) {
         Default::default()
-    } else {
+    } else if body.trim_ascii_start().first() == Some(&b'{') {
         serde_json::from_slice(&body).map_err(|e| bad(Text::with(Key::RoutineRunBody, [("why", e.to_string())])))?
+    } else {
+        // Plain words are what the run is given, as a script that has text at hand sends it.
+        protocol::RunRoutine { given: Some(String::from_utf8_lossy(&body).into_owned()), ..Default::default() }
     };
-    Ok(Json(crate::routines::run_now(&app, &me.id, &routine, &ask.inputs).await?))
+    Ok(Json(crate::routines::run_now(&app, &me.id, &routine, &ask.inputs, ask.given.as_deref()).await?))
 }
 
 async fn routine_versions(
@@ -2002,7 +2028,10 @@ async fn answer_routine(
     Json(body): Json<protocol::AnswerRun>,
 ) -> Result<StatusCode, Failure> {
     let routine = own_routine(&app, &me, &id).await?;
-    crate::routines::answer(&app, &routine, body.yes).await?;
+    match body.change.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        Some(change) => crate::routines::ask_change(&app, &routine, change).await?,
+        None => crate::routines::answer(&app, &routine, body.yes).await?,
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2088,9 +2117,19 @@ async fn routine_hook(
     {
         return Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::HookSignature.into()));
     }
+    // GitHub's first call to a new address only checks it is there; it starts nothing.
+    if headers.get("x-github-event").is_some_and(|e| e == "ping") {
+        return Ok((StatusCode::OK, Json(serde_json::json!({ "pong": true }))).into_response());
+    }
+    let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
+    // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
+    let event = crate::hook_signature::event_header(&headers);
+    if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, event.as_deref(), &given).await {
+        return Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "run": run }))).into_response());
+    }
     // A call the routine's filter turns away is answered, so its sender does not send it again, and runs nothing.
     if let Some(filter) = routine.settings.hook_filter.as_deref()
-        && !crate::routine_filter::passes(filter, |field| crate::hook_signature::values(&bytes, field))
+        && !crate::routine_filter::passes(filter, |field| crate::hook_signature::call_values(&bytes, event.as_deref(), field))
     {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "filtered": true }))).into_response());
     }
@@ -2100,9 +2139,15 @@ async fn routine_hook(
     {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "repeated": true }))).into_response());
     }
-    let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
+    if routine.settings.hook_post {
+        return match crate::routine_hook_post::post(&app, &routine, &given).await {
+            Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+            Err(e) => Err(e.into()),
+        };
+    }
     match crate::routines::run_from_hook(&app, &owner, &routine, given).await {
-        Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+        Ok(Some(run)) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+        Ok(None) => Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "queued": true }))).into_response()),
         Err(crate::notes::Error::Refused(why)) => Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Busy, why)),
         Err(e) => Err(e.into()),
     }
@@ -2137,6 +2182,23 @@ async fn routine_health(
 ) -> Result<Json<protocol::RoutineHealth>, Failure> {
     own_routine(&app, &me, &id).await?;
     Ok(Json(crate::routines::health(&app, &id).await?))
+}
+
+/// Hides or mends one of a routine's findings; the routine's health after it.
+async fn act_on_finding(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    Json(action): Json<protocol::FindingAction>,
+) -> Result<Json<protocol::RoutineHealth>, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    crate::routine_health::act(&app, &me.id, routine, &action).await?;
+    Ok(Json(crate::routines::health(&app, &id).await?))
+}
+
+/// The person's routines whose runs need a look.
+async fn routines_health(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<protocol::RoutinesHealth>, Failure> {
+    Ok(Json(crate::routine_health::of_owner(&app, &me.id).await?))
 }
 
 async fn own_meeting(app: &App, me: &Person, id: &str) -> Result<protocol::Meeting, Failure> {
@@ -2241,12 +2303,21 @@ async fn today(
     axum::extract::Query(query): axum::extract::Query<TodayQuery>,
 ) -> Result<Json<protocol::Today>, Failure> {
     let since = query.since.unwrap_or_else(|| crate::now_ms() - 24 * 3600 * 1000);
-    let mut day = crate::today::of(&app, &caller.person.id, since).await?;
+    let mut day = crate::today::of(&app, &caller.person.id, since, query.tz.as_deref()).await?;
     day.second = crate::second_yes::waiting_for(&app, &caller.person.id, caller.role).await?;
     if is_manager(&caller) {
         day.arrivals = crate::today_ideas::arrivals(&app, &caller.person.id, crate::now_ms()).await?;
     }
     Ok(Json(day))
+}
+
+async fn decline_routine_idea(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Json(no): Json<protocol::DeclineRoutineIdea>,
+) -> Result<StatusCode, Failure> {
+    crate::today_ideas::decline(&app, &caller.person.id, &no.bot, &no.text).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(crate) fn is_manager(caller: &Caller) -> bool {
@@ -2524,6 +2595,9 @@ async fn set_person_limits(
 struct TodayQuery {
     #[serde(default)]
     since: Option<i64>,
+    /// The person's time zone, so the rhythm of what they send by hand is read on their clock.
+    #[serde(default)]
+    tz: Option<String>,
 }
 
 async fn bot_shares(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(bot): Path<String>) -> Result<Json<protocol::BotShares>, Failure> {

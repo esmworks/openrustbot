@@ -31,6 +31,18 @@ pub fn check(s: &Schedule) -> Result<(), Text> {
             }
             parse_time(time).map(|_| ())
         }
+        Schedule::Weeks { weeks, days, time, from } => {
+            if !(WEEKS_MIN..=WEEKS_MAX).contains(weeks) {
+                return Err(Text::with(Key::WeeksRange, [("min", WEEKS_MIN.to_string()), ("max", WEEKS_MAX.to_string())]));
+            }
+            if days.is_empty() || !days.iter().all(day) {
+                return Err(Key::DaysNeeded.into());
+            }
+            if from.parse::<Date>().is_err() {
+                return Err(Key::WeeksFrom.into());
+            }
+            parse_time(time).map(|_| ())
+        }
         Schedule::Monthly { day, time } => {
             if !(1..=31).contains(day) {
                 return Err(Key::MonthDayRange.into());
@@ -89,6 +101,10 @@ pub fn describe(s: &Schedule) -> String {
                 .collect();
             format!("every {} at {time}", names.join(", "))
         }
+        Schedule::Weeks { weeks, days, time, from } => {
+            let names: Vec<&str> = days.iter().filter_map(|d| DAYS.get(*d as usize).copied()).collect();
+            format!("every {weeks} weeks on {} at {time}, counted from the week of {from}", names.join(", "))
+        }
         Schedule::Monthly { day, time } => format!("on day {day} of each month at {time}"),
         Schedule::Interval { minutes, days, from, to } => {
             let mut out = format!("every {minutes} minutes");
@@ -106,6 +122,20 @@ pub fn describe(s: &Schedule) -> String {
         Schedule::Manual {} => "only when started (by hand, by its address or by what starts it)".into(),
         Schedule::Unknown => "on a schedule this server does not know".into(),
     }
+}
+
+/// How many weeks apart an every-few-weeks schedule may run.
+pub const WEEKS_MIN: u8 = 2;
+pub const WEEKS_MAX: u8 = 4;
+
+/// Whether the local week (Monday to Sunday) of `at` is one an every-`weeks`-weeks schedule counted from the week
+/// of `anchor` runs in.
+fn on_week(at: i64, tz: &TimeZone, anchor: Date, weeks: u8) -> bool {
+    let monday = |d: Date| d.checked_sub(jiff::Span::new().days(i64::from(d.weekday().to_monday_zero_offset()))).ok();
+    let Some(day) = wall(at, tz).map(|w| w.date()) else { return false };
+    let (Some(this), Some(first)) = (monday(day), monday(anchor)) else { return false };
+    let Ok(apart) = this.since(first) else { return false };
+    (i64::from(apart.get_days()) / 7).rem_euclid(i64::from(weeks)) == 0
 }
 
 /// The first run strictly after `after` (Unix ms). `last` is the slot of the previous run: an interval counts from
@@ -131,6 +161,20 @@ pub fn next_run(s: &Schedule, tz: &TimeZone, after: i64, last: Option<i64>) -> O
             next += ((after - next) / step + 1) * step;
         }
         return into_window(next, tz, days.as_deref(), from.as_deref(), to.as_deref());
+    }
+    if let Schedule::Weeks { weeks, days, time, from } = s {
+        let weekly = Schedule::Weekly { days: days.clone(), time: time.clone() };
+        let anchor = from.parse::<Date>().ok()?;
+        let mut after = after;
+        // The weekly times in order, keeping those of the weeks it runs: a few weeks' worth reaches one.
+        for _ in 0..7 * usize::from(*weeks) + 7 {
+            let next = next_run(&weekly, tz, after, last)?;
+            if on_week(next, tz, anchor, *weeks) {
+                return Some(next);
+            }
+            after = next;
+        }
+        return None;
     }
     let cron = match s {
         Schedule::Cron { expr } => Cron::parse(expr)?,
@@ -319,7 +363,7 @@ impl Cron {
                 let (h, m) = at(time)?;
                 format!("{m} {h} {day} * *")
             }
-            Schedule::Interval { .. } | Schedule::Cron { .. } | Schedule::Once { .. } | Schedule::Manual {} | Schedule::Unknown => return None,
+            Schedule::Interval { .. } | Schedule::Weeks { .. } | Schedule::Cron { .. } | Schedule::Once { .. } | Schedule::Manual {} | Schedule::Unknown => return None,
         };
         Cron::parse(&expr)
     }
@@ -418,6 +462,19 @@ mod tests {
 
     fn daily(t: &str) -> Schedule {
         Schedule::Daily { time: t.into() }
+    }
+
+    #[test]
+    fn every_few_weeks_keeps_to_the_weeks_counted_from_its_first() {
+        let tz = "Europe/Istanbul";
+        let fortnightly = Schedule::Weeks { weeks: 2, days: vec![1, 4], time: "09:00".into(), from: "2026-12-09".into() };
+        // The week of 9 December (a Wednesday) is the first: its Thursday still runs, the next week is skipped.
+        assert_eq!(next(&fortnightly, tz, "2026-12-09T12:00"), "2026-12-10 09:00 Thu");
+        assert_eq!(next(&fortnightly, tz, "2026-12-10T12:00"), "2026-12-21 09:00 Mon");
+        let monthly_ish = Schedule::Weeks { weeks: 4, days: vec![1], time: "09:00".into(), from: "2026-12-07".into() };
+        assert_eq!(next(&monthly_ish, tz, "2026-12-07T10:00"), "2027-01-04 09:00 Mon");
+        assert!(check(&Schedule::Weeks { weeks: 1, days: vec![1], time: "09:00".into(), from: "2026-12-07".into() }).is_err());
+        assert!(check(&Schedule::Weeks { weeks: 2, days: vec![1], time: "09:00".into(), from: "someday".into() }).is_err());
     }
 
     #[test]

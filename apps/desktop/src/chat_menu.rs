@@ -111,7 +111,7 @@ fn listed(c: &Chat, routines: &[Routine], seen: bool) -> bool {
     }
     routines.iter().find(|r| &r.id == routine).is_some_and(|r| {
         let s = &r.settings;
-        s.run_in == RunPlace::Own || s.report_only || s.model.as_deref().is_some_and(|m| !m.trim().is_empty())
+        matches!(s.run_in, RunPlace::Own | RunPlace::Each) || s.report_only || s.model.as_deref().is_some_and(|m| !m.trim().is_empty())
     })
 }
 

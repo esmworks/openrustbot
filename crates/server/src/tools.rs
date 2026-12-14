@@ -491,6 +491,14 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
         app.runners.stop(&caller.chat).await;
         bail!("This step was refused, and your turn stops.");
     }
+    // A routine run that someone else's words started asks the person before a tool that changes something
+    // (`routine_outside`), here as not every engine asks its gate about these tools.
+    if !crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name)
+        && crate::routine_outside::holds(app, &caller.chat).await
+        && let engine::Decision::Deny(why) = crate::approvals::ask_outside_own(app, &caller.chat, &caller.bot, &caller.person, name, args).await?
+    {
+        bail!("{why}");
+    }
     Ok(())
 }
 
@@ -514,6 +522,8 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "routine_read" => crate::routine_tools::read(app, caller, &args).await,
         "routine_stop" => crate::routine_tools::stop(app, caller, &args).await,
         "routine_failed" => crate::routine_tools::failed(app, caller, &args).await,
+        "routine_copy" => crate::routine_tools::copy(app, caller, &args).await,
+        "routine_set" => crate::routine_tools::set(app, caller, &args).await,
         "meetings_search" => meetings_search(app, caller, &args).await,
         "followup_add" => followup_add(app, caller, &args).await,
         "thread_start" => thread_start(app, caller, &args).await,

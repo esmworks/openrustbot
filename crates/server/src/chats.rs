@@ -76,12 +76,13 @@ fn is_icon(icon: &str) -> bool {
     n > 0 && n <= ICON_MAX && icon.chars().all(|c| !c.is_ascii() && !c.is_alphanumeric() && !c.is_whitespace() && !c.is_control())
 }
 
-/// Deletes the person's chat `id` with all it holds. A chat that belongs to a routine, a task, a meeting or a thread
-/// stays, since they write in it; so does one a routine's run still goes on in.
+/// Deletes the person's chat `id` with all it holds. A routine's own chat, a task's, a meeting's or a thread's stays,
+/// since they write in it; so does one a routine's run still goes on in. The chat one run of a routine was given,
+/// or that of a routine since deleted, may go.
 pub async fn delete(app: &App, me: &Person, id: &str) -> Result<(), Failure> {
     let chat = visible_chat(app, me, id).await?;
     let (kept, running): (bool, bool) = sqlx::query_as(
-        "SELECT routine IS NOT NULL OR task IS NOT NULL OR meeting IS NOT NULL OR thread_of IS NOT NULL OR id IN (SELECT chat FROM routines),
+        "SELECT task IS NOT NULL OR meeting IS NOT NULL OR thread_of IS NOT NULL OR id IN (SELECT chat FROM routines),
                 EXISTS (SELECT 1 FROM routine_runs WHERE chat = chats.id AND status IN ('running', 'waiting'))
          FROM chats WHERE id = ?",
     )

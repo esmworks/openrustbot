@@ -8,7 +8,6 @@
   "routine_cancel": "Cancelar",
   "routine_check_again": "Volver a mirar",
   "routine_check_again_every": "Cada {{minutes}} minutos",
-  "routine_check_again_hint": "Si la página no deja correr una hora, se vuelve a mirar, durante una hora como máximo y sin pasar la siguiente.",
   "routine_check_again_never": "No: saltar la hora",
   "routine_cron_fields": "Una expresión cron tiene cinco campos: minuto hora día mes día de la semana.",
   "routine_date_at": "{{day}} de {{month}} {{clock}}",

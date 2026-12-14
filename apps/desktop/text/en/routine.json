@@ -8,7 +8,6 @@
   "routine_cancel": "Cancel",
   "routine_check_again": "Look again",
   "routine_check_again_every": "Every {{minutes}} minutes",
-  "routine_check_again_hint": "When the page does not let a time run, it is looked at again, for up to an hour and not past the next time.",
   "routine_check_again_never": "Not at all: skip the time",
   "routine_cron_fields": "A cron expression has five fields: minute hour day month weekday.",
   "routine_date_at": "{{month}} {{day}} {{clock}}",

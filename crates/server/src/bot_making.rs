@@ -230,7 +230,8 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
                 layout: None,
                 notes: None,
             };
-            crate::routines::create(app, &caller.person, &bot, &new).await?;
+            let routine = crate::routines::create(app, &caller.person, &bot, &new).await?;
+            crate::access_log::routine(app, crate::access_log::person(app, &caller.person).await.as_ref(), &routine, None, false).await;
         }
         made.push(format!("- {} (id {})", bot.name, bot.id));
     }

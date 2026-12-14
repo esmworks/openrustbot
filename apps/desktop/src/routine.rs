@@ -73,6 +73,7 @@ pub struct StepDraft {
     pub days: TextEdit,
     pub on_reject: Option<String>,
     pub extra: crate::routine_steps::Extra,
+    pub more: crate::routine_step_more::More,
 }
 
 /// The longest a wait waits, and an approval waits for its answer, as the server takes it.
@@ -92,7 +93,7 @@ pub struct Editing {
 }
 
 /// The schedules the server runs, in the order the menu lists them.
-fn kinds() -> [&'static str; 9] {
+fn kinds() -> [&'static str; 10] {
     [
         t!("routine_kind_daily"),
         t!("routine_kind_weekdays"),
@@ -103,6 +104,7 @@ fn kinds() -> [&'static str; 9] {
         t!("routine_kind_cron"),
         t!("routine_kind_once"),
         t!("routine_kind_manual"),
+        t!("routine_kind_weeks"),
     ]
 }
 
@@ -153,6 +155,11 @@ pub struct RoutinePage {
     /// A one-time run's date and time, `YYYY-MM-DD HH:MM`.
     pub once_at: TextEdit,
     pub days: Vec<u8>,
+    /// Every how many weeks, and the week that counts from (`YYYY-MM-DD`).
+    pub weeks: u8,
+    pub weeks_from: TextEdit,
+    /// What an approval's answer asks the bot step before it to change.
+    pub change: TextEdit,
     /// An interval's days, and the hours it runs between (`HH:MM`, both empty for all day).
     pub window_days: Vec<u8>,
     pub window_from: TextEdit,
@@ -176,6 +183,12 @@ pub struct RoutinePage {
     /// The routine's latest rehearsal or advice, and the one put away.
     pub trial: Option<protocol::RoutineTrial>,
     pub trial_hidden: Option<String>,
+    /// More ways to rehearse, and the latest rehearsals to compare.
+    pub trial_more: crate::routine_trial_options::Options,
+    /// The saved version whose changes show under its line in the versions list.
+    pub version_diff: Option<String>,
+    /// Words a run started from the settings is given, as a call to its address would give them.
+    pub run_given: TextEdit,
     /// Where the flow view's boxes sit once dragged, and its notes, as they are being changed.
     pub layout: std::collections::BTreeMap<String, protocol::FlowPoint>,
     pub notes: Vec<canvas::NoteDraft>,
@@ -197,6 +210,8 @@ impl RoutinePage {
             expr: TextEdit::new("0 9 * * 1-5"),
             month_day: TextEdit::new("1"),
             days: vec![1],
+            weeks: crate::routine_weeks::blank().0,
+            weeks_from: crate::routine_weeks::blank().1,
             window_days: (0..7).collect(),
             back,
             ..Default::default()
@@ -207,7 +222,19 @@ impl RoutinePage {
         let mut f = RoutinePage::blank(&r.bot, back);
         f.name = TextEdit::new(&r.name);
         f.prompt = TextEdit::new(&r.prompt);
-        f.kind = match &r.schedule {
+        f.take_schedule(&r.schedule);
+        f.steps = r.steps.clone();
+        f.set = Draft::of(&r.settings);
+        f.layout = r.layout.clone();
+        f.notes = r.notes.iter().map(canvas::NoteDraft::of).collect();
+        f.saved = Some(r.clone());
+        f
+    }
+
+    /// Writes a schedule into the page's fields; one this app cannot write leaves the kind empty.
+    pub(crate) fn take_schedule(&mut self, schedule: &Schedule) {
+        let f = self;
+        f.kind = match schedule {
             Schedule::Daily { time } => {
                 f.time = TextEdit::new(time);
                 Some(0)
@@ -246,14 +273,15 @@ impl RoutinePage {
                 Some(7)
             }
             Schedule::Manual {} => Some(8),
+            Schedule::Weeks { weeks, days, time, from } => {
+                f.time = TextEdit::new(time);
+                f.days = days.clone();
+                f.weeks = *weeks;
+                f.weeks_from = TextEdit::new(from);
+                Some(9)
+            }
             Schedule::Unknown => None,
         };
-        f.steps = r.steps.clone();
-        f.set = Draft::of(&r.settings);
-        f.layout = r.layout.clone();
-        f.notes = r.notes.iter().map(canvas::NoteDraft::of).collect();
-        f.saved = Some(r.clone());
-        f
     }
 
     /// The schedule as written, or why it cannot be one. None keeps a schedule this app cannot write.
@@ -314,13 +342,15 @@ impl RoutinePage {
             }
             7 => Schedule::Once { at: once_at(&self.once_at.text).ok_or_else(|| t!("routine_once_format").to_owned())? },
             8 => Schedule::Manual {},
-            _ => {
+            9 => crate::routine_weeks::written(self, time()?)?,
+            6 => {
                 let expr = self.expr.text.split_whitespace().collect::<Vec<_>>().join(" ");
                 if expr.split(' ').count() != 5 {
                     return Err(t!("routine_cron_fields").into());
                 }
                 Schedule::Cron { expr }
             }
+            _ => return Ok(None),
         }))
     }
 
@@ -367,15 +397,26 @@ impl RoutinePage {
     /// Drops the routes that no longer lead to a step after theirs, as a move or removal can leave them.
     fn mend_routes(&mut self) {
         let ids: Vec<String> = self.steps.iter().map(|s| s.id.clone()).collect();
-        let later = |i: usize, target: &Option<String>| target.as_ref().is_some_and(|t| ids.iter().position(|x| x == t).is_some_and(|at| at > i));
+        // A route may lead to any other step, an earlier one too (the server stops a run that goes back too often);
+        // one to a step that is gone, or to itself, is taken out.
+        let kept = |i: usize, target: &Option<String>| target.as_ref().is_some_and(|t| ids.iter().position(|x| x == t).is_some_and(|at| at != i));
         for (i, step) in self.steps.iter_mut().enumerate() {
             let next = step.next.clone();
-            if next.as_deref() != Some(STEP_END) && !later(i, &next) {
+            if next.as_deref() != Some(STEP_END) && !kept(i, &next) {
                 step.next = None;
             }
-            let on_error = step.on_error.clone();
-            if !later(i, &on_error) {
+            if !kept(i, &step.on_error.clone()) {
                 step.on_error = None;
+            }
+            if !kept(i, &step.on_reject.clone()) {
+                step.on_reject = None;
+            }
+            if let Some(w) = step.when.as_mut()
+                && w.otherwise == protocol::Otherwise::Goto
+                && !kept(i, &w.goto)
+            {
+                w.otherwise = protocol::Otherwise::Skip;
+                w.goto = None;
             }
         }
     }
@@ -400,6 +441,7 @@ impl RoutinePage {
             days: TextEdit::new(&step.days.unwrap_or(7).to_string()),
             on_reject: step.on_reject.clone(),
             extra: crate::routine_steps::Extra::of(step),
+            more: crate::routine_step_more::More::of(step),
         }
     }
 
@@ -438,6 +480,7 @@ impl RoutinePage {
                 }
                 step.on_error = d.on_error.clone();
             }
+            StepKind::Wait if d.more.on.is_some() => d.more.write_wait(&mut step)?,
             StepKind::Wait => {
                 let minutes = d.minutes.text.trim().parse::<u32>().ok().filter(|m| (1..=WAIT_DAYS_MAX * 24 * 60).contains(m));
                 step.minutes = Some(minutes.ok_or_else(|| t!("routine_steps_wait_range", max = WAIT_DAYS_MAX))?);
@@ -457,11 +500,13 @@ impl RoutinePage {
         d.extra.write(&mut step)?;
         if d.when_on {
             let (contains, ask) = (d.when.text.trim().to_owned(), d.extra.ask());
-            if contains.is_empty() && ask.is_empty() {
+            if contains.is_empty() && ask.is_empty() && d.more.when_filter().is_empty() {
                 return Err(t!("routine_when_needs_word").into());
             }
             let otherwise = if d.when_end { protocol::Otherwise::End } else { protocol::Otherwise::Skip };
-            step.when = Some(StepWhen { contains, ask, absent: d.absent, otherwise });
+            let mut when = StepWhen { contains, ask, absent: d.absent, otherwise, ..Default::default() };
+            d.more.write_when(&mut when);
+            step.when = Some(when);
         }
         Ok(step)
     }
@@ -501,6 +546,9 @@ impl Host {
     /// Opens a routine's page, or a new routine's for `bot`.
     pub(crate) fn open_routine(&mut self, routine: Option<&str>, bot: &str) {
         self.mark_seen();
+        if let Some(id) = routine {
+            self.settings.routines_looked.insert(id.to_owned());
+        }
         self.said = None;
         self.chats_menu = false;
         self.model_menu = None;
@@ -546,6 +594,7 @@ impl Host {
             f.health = Some(health);
             // The latest trial shows while it runs, while it is the one shown, or for an hour after it started.
             let shown = f.trial.as_ref().map(|t| t.id.clone());
+            f.trial_more.recent = trials.clone();
             f.trial = trials.into_iter().next().filter(|t| {
                 t.status == protocol::TrialStatus::Running || shown.as_deref() == Some(&t.id) || now - t.started_at < 3_600_000
             });
@@ -740,6 +789,7 @@ impl Host {
         self.routine_page.health = old.health;
         self.routine_page.trial = old.trial;
         self.routine_page.trial_hidden = old.trial_hidden;
+        self.routine_page.trial_more = old.trial_more;
         self.routine_page.view = old.view;
         self.routine_page.zoom = old.zoom;
         self.routine_page.overview = old.overview;
@@ -908,7 +958,15 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
                             .label(t!("routine_settings_versions"))
                             .child(text(t!("routine_settings_versions")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
                             .on_press(|s: &mut Host| s.open_sheet(Sheet::Versions(None))),
-                );
+                    )
+                    .child(el().w(12.0))
+                    .child(
+                        el().key("routine-copy")
+                            .role("button")
+                            .label(t!("routine_copy"))
+                            .child(text(t!("routine_copy")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
+                            .on_press(|s: &mut Host| s.copy_routine()),
+                    );
             }
             sections.push(col().key("routine-prompt").w_full().gap(6.0).child(head).child(input(
                 p,
@@ -929,12 +987,16 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
         }
     }
     // Right under what the page is about, where it is seen before the steps.
+    if let Some(templates) = crate::routine_templates::picker(s, p) {
+        sections.insert(1.min(sections.len()), templates);
+    }
     if let Some(card) = crate::routine_trial::card(s, p) {
         sections.insert(1.min(sections.len()), card);
     }
     if let Some(card) = waiting(s, p) {
         sections.insert(1.min(sections.len()), card);
     }
+    sections.extend(crate::routine_trial_options::panel(s, p));
     if f.saved.is_some() {
         sections.push(section_title(p, "t-health", t!("routine_health")));
         sections.push(health(s, p));
@@ -1070,6 +1132,11 @@ fn waiting(s: &Host, p: &Pal) -> Option<El> {
     if approval && !until.is_empty() {
         card = card.child(text(t!("routine_steps_answer_by", until = until)).font(type_::LABEL).color(p.muted).wrap());
     }
+    // An approval after a bot step can send it back with what to change.
+    let after_bot = step.is_some_and(|st| st.kind == StepKind::Approval) && approval;
+    if after_bot {
+        card = card.child(crate::routine_findings::change_field(p, &f.change)).child(crate::routine_findings::change_button(p, !f.change.text.trim().is_empty()));
+    }
     Some(card.child(
         row()
             .key("waiting-buttons")
@@ -1119,6 +1186,9 @@ fn health(s: &Host, p: &Pal) -> El {
         card = card.child(line("health-cost", if h.cost_unknown { t!("routine_health_cost_more", cost = cost) } else { t!("routine_health_cost", cost = cost) }));
     }
     for line in crate::routine_triggers::problems(p, h) {
+        card = card.child(line);
+    }
+    for line in crate::routine_findings::lines(s, p, h) {
         card = card.child(line);
     }
     card = card.child(match h.since {
@@ -1264,9 +1334,8 @@ fn choice(
 fn step_fields(s: &Host, p: &Pal, i: usize, d: &StepDraft, popups: &mut Vec<El>) -> El {
     let f = &s.routine_page;
     let mut out = col().key("step-fields").w_full().gap(12.0);
-    // The steps after this one, by place and kind, where a route may lead.
-    let later: Vec<(String, String)> =
-        f.steps.iter().enumerate().skip(i + 1).map(|(j, st)| (st.id.clone(), t!("routine_step_titled", n = j + 1, title = flow::step_title(s, st)))).collect();
+    // The steps a route may lead to: any but this one, an earlier one as a way back.
+    let later = crate::routine_step_more::targets(s, i);
     match d.kind {
         StepKind::Agent => {
             out = out.child(labelled(p, "step-prompt", t!("routine_what"), None).child(input(
@@ -1304,11 +1373,10 @@ fn step_fields(s: &Host, p: &Pal, i: usize, d: &StepDraft, popups: &mut Vec<El>)
             );
         }
         StepKind::Wait => {
-            out = out.child(
-                labelled(p, "step-minutes", t!("routine_steps_minutes"), Some(&t!("routine_steps_wait_range", max = WAIT_DAYS_MAX)))
-                    .w(240.0)
-                    .child(input(p, "step-minutes", t!("routine_steps_minutes"), "60", &d.minutes, false, |s| &mut draft(s).minutes)),
-            );
+            let time = labelled(p, "step-minutes", t!("routine_steps_minutes"), Some(&t!("routine_steps_wait_range", max = WAIT_DAYS_MAX)))
+                .w(240.0)
+                .child(input(p, "step-minutes", t!("routine_steps_minutes"), "60", &d.minutes, false, |s| &mut draft(s).minutes));
+            out = out.child(crate::routine_step_more::wait_fields(p, d, time));
         }
         StepKind::Approval => {
             out = out
@@ -1353,16 +1421,30 @@ fn step_fields(s: &Host, p: &Pal, i: usize, d: &StepDraft, popups: &mut Vec<El>)
                         .child(check(p, "step-when-lacks", t!("routine_when_lacks"), d.absent, |d| d.absent = true)),
                 )
                 .child(input(p, "step-when", t!("routine_when_word"), t!("routine_when_word_example"), &d.when, false, |s| &mut draft(s).when))
+                .child(crate::routine_step_more::when_filter_field(p, d))
                 .child(crate::routine_steps::ask_field(p, &d.extra))
                 .child(
                     row()
                         .key("step-when-else")
                         .gap(16.0)
                         .child(text(t!("routine_otherwise")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
-                        .child(check(p, "step-when-skip", t!("routine_skip_step"), !d.when_end, |d| d.when_end = false))
-                        .child(check(p, "step-when-end", t!("routine_end_run"), d.when_end, |d| d.when_end = true)),
+                        .child(check(p, "step-when-skip", t!("routine_skip_step"), !d.when_end && d.more.goto.is_none(), |d| {
+                            d.when_end = false;
+                            d.more.goto = None;
+                        }))
+                        .child(check(p, "step-when-end", t!("routine_end_run"), d.when_end && d.more.goto.is_none(), |d| {
+                            d.when_end = true;
+                            d.more.goto = None;
+                        })),
                 ),
         );
+        let mut labels = vec![t!("routine_when_goto_none").to_owned()];
+        let mut values = vec![None];
+        for (id, name) in &later {
+            labels.push(name.clone());
+            values.push(Some(id.clone()));
+        }
+        out = out.child(choice(s, "goto", t!("routine_when_goto"), labels, values, &d.more.goto, |d, v| d.more.goto = v, popups, p));
     }
     // The routes.
     let mut labels = vec![t!("routine_next_step").to_owned(), t!("routine_end_here").to_owned()];
@@ -1483,6 +1565,7 @@ fn when(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
                     })),
             ],
             Some(8) => vec![panels::faint(p, t!("routine_manual_note"))],
+            Some(9) => vec![crate::routine_weeks::fields(p, f), days(p, f), time()],
             Some(_) => vec![
                 labelled(
                     p,
@@ -1558,13 +1641,17 @@ fn runs(s: &Host, p: &Pal) -> El {
         // The latest run, failed at a step after its own prompt, can go on from there.
         let retried = i == 0 && failed && r.steps.iter().any(|st| st.position > 0 && st.status == protocol::StepStatus::Failed);
         let mut words = col().key("run-words").grow(1.0).min_w(0.0).gap(2.0).child(
-            text(format!("{} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r)))
+            text(match r.repeats {
+                Some(n) => format!("{} · {} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r), plural!("routine_status_skipped_times", n)),
+                None => format!("{} · {}", shell::short_time(r.started_at, s.now_ms), status_words(r)),
+            })
                 .font(TextStyle::new(14.0, 500.0))
                 .color(if failed { shell::hex("#ef4444") } else { p.text }),
         );
         if let Some(reason) = r.reason.as_deref().filter(|w| !w.trim().is_empty()) {
             words = words.child(text(reason.to_owned()).font(type_::LABEL).color(p.muted).wrap());
         }
+        words = words.children(crate::routine_findings::retry_line(p, r));
         // A run writes in the bot's main chat or the routine's own; one from before the choice, in the routine's.
         let chat = r.chat.clone().unwrap_or_else(|| chat.clone());
         let mut line = panels::line(format!("run-{}", r.id))
@@ -1590,6 +1677,26 @@ pub(crate) fn open_for_snapshot(s: &mut Host, kind: &str, name: &str) -> bool {
             let found = s.store.routines().iter().find(|r| r.name == name).map(|r| (r.id.clone(), r.bot.clone()));
             if let Some((id, bot)) = found {
                 s.open_routine(Some(&id), &bot);
+            }
+            true
+        }
+        // `routine-list:<name>` in the list view, `routine-settings:<name>` with its settings open,
+        // `routine-versions:<name>` with its versions and the newest one's changes open, and `routine-step:<name>#<n>`
+        // with its nth step's window open.
+        "routine-list" | "routine-settings" | "routine-versions" | "routine-step" => {
+            let (name, step) = name.rsplit_once('#').map_or((name, None), |(n, i)| (n, i.parse::<usize>().ok()));
+            let found = s.store.routines().iter().find(|r| r.name == name).map(|r| (r.id.clone(), r.bot.clone()));
+            if let Some((id, bot)) = found {
+                s.open_routine(Some(&id), &bot);
+                match kind {
+                    "routine-list" => s.routine_page.view = View::List,
+                    "routine-settings" => s.open_sheet(Sheet::Settings),
+                    "routine-versions" => {
+                        s.routine_page.version_diff = Some(String::new());
+                        s.open_sheet(Sheet::Versions(None));
+                    }
+                    _ => s.open_box(Target::Step(step.unwrap_or(1).saturating_sub(1))),
+                }
             }
             true
         }
@@ -1644,6 +1751,7 @@ mod tests {
             Schedule::Interval { minutes: 60, days: Some(vec![1, 2, 3, 4, 5]), from: Some("09:00".into()), to: Some("17:00".into()) },
             Schedule::Once { at: "2027-01-31T09:00".into() },
             Schedule::Manual {},
+            Schedule::Weeks { weeks: 2, days: vec![1, 4], time: "08:15".into(), from: "2027-01-04".into() },
             Schedule::Unknown,
         ] {
             let page = RoutinePage::of(&routine(schedule), Screen::Chat);
@@ -1654,13 +1762,58 @@ mod tests {
     }
 
     #[test]
+    fn taking_a_step_out_keeps_ways_back_and_mends_only_routes_to_it() {
+        use protocol::{Otherwise, RoutineStep, StepKind, StepWhen};
+        let mut page = RoutinePage::default();
+        let step = |id: &str| RoutineStep { id: id.into(), kind: StepKind::Notify, text: "x".into(), ..Default::default() };
+        page.steps = vec![
+            step("s1"),
+            RoutineStep { next: Some("s1".into()), when: Some(StepWhen { contains: "a".into(), otherwise: Otherwise::Goto, goto: Some("s3".into()), ..Default::default() }), ..step("s2") },
+            step("s3"),
+        ];
+        page.mend_routes();
+        assert_eq!(page.steps[1].next.as_deref(), Some("s1"), "a way back stays");
+        page.steps.remove(2);
+        page.mend_routes();
+        let when = page.steps[1].when.clone().unwrap();
+        assert_eq!((when.otherwise, when.goto), (Otherwise::Skip, None), "a goto to a step gone is mended");
+        assert_eq!(page.steps[1].next.as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn a_step_opened_and_taken_as_it_was_keeps_its_wait_filter_and_way_back() {
+        use protocol::{Otherwise, RoutineStep, StepKind, StepWhen, WaitOn};
+        let steps = [
+            RoutineStep { id: "s1".into(), kind: StepKind::Wait, on: Some(WaitOn::Webhook), filter: "action=opened".into(), days: Some(3), ..Default::default() },
+            RoutineStep {
+                id: "s2".into(),
+                kind: StepKind::Agent,
+                prompt: "Özetle".into(),
+                next: Some("s1".into()),
+                when: Some(StepWhen { filter: "fiyat<100".into(), otherwise: Otherwise::Goto, goto: Some("s1".into()), ..Default::default() }),
+                ..Default::default()
+            },
+            RoutineStep { id: "s3".into(), kind: StepKind::Wait, minutes: Some(45), ..Default::default() },
+        ];
+        for step in steps {
+            assert_eq!(RoutinePage::step_of(&step.id, &RoutinePage::draft_of(&step)).unwrap(), step);
+        }
+    }
+
+    #[test]
     fn an_interval_s_window_needs_both_ends_in_order() {
         let mut page = RoutinePage::of(&routine(Schedule::Interval { minutes: 30, days: None, from: None, to: None }), Screen::Chat);
         page.window_days = vec![6, 0, 6];
         page.window_from = TextEdit::new("08:00");
         assert!(page.change().is_err(), "a start without an end");
+        page.window_to = TextEdit::new("08:00");
+        assert!(page.change().is_err(), "an end at the start");
         page.window_to = TextEdit::new("07:00");
-        assert!(page.change().is_err(), "an end before the start");
+        assert_eq!(
+            page.change().unwrap().schedule,
+            Some(Schedule::Interval { minutes: 30, days: Some(vec![0, 6]), from: Some("08:00".into()), to: Some("07:00".into()) }),
+            "an end before the start is a window over midnight"
+        );
         page.window_to = TextEdit::new("12:00");
         assert_eq!(
             page.change().unwrap().schedule,

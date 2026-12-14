@@ -1,0 +1,36 @@
+//! A routine's run that words from outside started or took further (a call to its address, a mail, a watched page,
+//! an item a trigger found, an event a wait step waited for) does nothing that changes anything without the person's
+//! yes, whatever the bot's mode and allow rules: someone else wrote those words, and they may be written to steer the
+//! bot. What only reads, and what the run keeps of itself, go on as before. The words the person gives a run of
+//! their own, or their reply to a run that waits for it, are theirs and hold nothing back.
+//!
+//! An engine's own steps are held by the chat's gate (`approvals`); the server's own tools by `tools::guard`, as not
+//! every engine asks its gate about them. A step that asks another bot is held in the chat where that bot answers.
+
+use crate::App;
+
+/// Has the agent of `chat` started again with a gate once no turn runs, for a run that outside words started or took
+/// further: a bot with full access has none, and the hold is decided there. One that asks first has one already.
+pub async fn hold_agent(app: &App, chat: &str) {
+    if let Ok(Some(row)) = app.hub.chat(chat).await
+        && row.bot.approval.is_none()
+    {
+        app.runners.reload(&row).await;
+    }
+}
+
+/// Whether a run that outside words started or took further runs in `chat` now, or asks another bot there.
+pub async fn holds(app: &App, chat: &str) -> bool {
+    match sqlx::query_scalar::<_, i64>("SELECT 1 FROM routine_runs WHERE (chat = ?1 OR asking = ?1) AND outside = 1 AND status = 'running' LIMIT 1")
+        .bind(chat)
+        .fetch_optional(&app.hub.read)
+        .await
+    {
+        Ok(found) => found.is_some(),
+        // Not knowing holds it: a card too many is better than a step nobody saw.
+        Err(e) => {
+            tracing::warn!(chat, "cannot read whether outside words started the run: {e:#}");
+            true
+        }
+    }
+}

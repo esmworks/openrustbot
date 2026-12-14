@@ -368,6 +368,8 @@ struct ChannelPost {
     ts: String,
     user: String,
     text: String,
+    /// Another app wrote it, not a person.
+    by_app: bool,
 }
 
 /// A top-level message of a channel the app is in (a reply in a thread only when it is also sent to the channel),
@@ -390,6 +392,7 @@ fn channel_post(event: &Value, bot: &str) -> Option<ChannelPost> {
         ts: ts.to_owned(),
         user: user.to_owned(),
         text: plain_text(event["text"].as_str().unwrap_or_default(), bot),
+        by_app: !event["bot_id"].is_null(),
     })
 }
 
@@ -405,7 +408,7 @@ async fn offer_to_routines(app: &Arc<App>, link: &Link, post: &ChannelPost) {
         return;
     }
     let from = user_name(app, &link.token, &post.user).await;
-    crate::routine_triggers::slack_message(app, &routines, &crate::routine_triggers::SlackPost { channel: &post.channel, ts: &post.ts, from: &from, text: &post.text }).await;
+    crate::routine_triggers::slack_message(app, &routines, &crate::routine_triggers::SlackPost { channel: &post.channel, ts: &post.ts, from: &from, text: &post.text, by_app: post.by_app }).await;
 }
 
 /// A reaction someone added to a message of a channel or private channel, as a routine's Slack trigger reads it.

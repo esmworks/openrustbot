@@ -466,7 +466,8 @@ async fn unasked(app: &App, caller: &Caller, row: &Row, recipients: &[Mailbox]) 
     if owner != row.owner || !crate::mail_recipients::covers_all(&crate::mail_recipients::of(app, &row.owner).await?, recipients) {
         return Ok(false);
     }
-    Ok(crate::routine_trials::look_of_chat(app, &caller.chat).await?.is_none())
+    // Nor in a run someone else's words started: they could name the recipients.
+    Ok(crate::routine_trials::look_of_chat(app, &caller.chat).await?.is_none() && !crate::routine_outside::holds(app, &caller.chat).await)
 }
 
 /// Shows the person a draft as Gmail holds it and sends it when they press Send, unless it changed in between: the

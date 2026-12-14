@@ -810,6 +810,20 @@ mod tests {
     }
 }
 
+/// What a rewind did to the routines the bot made, changed or deleted, in a line; none when it touched none.
+pub(crate) fn routines_put_back(routines: &[protocol::RewoundRoutine]) -> Option<String> {
+    let back = routines.iter().filter(|r| r.how != "kept").count();
+    let kept: Vec<&str> = routines.iter().filter(|r| r.how == "kept").map(|r| r.name.as_str()).collect();
+    let mut said = vec![];
+    if back > 0 {
+        said.push(crate::text::plural!("actions_rewind_routines_back", back));
+    }
+    if !kept.is_empty() {
+        said.push(crate::text::t!("actions_rewind_routines_kept", routines = kept.iter().take(5).copied().collect::<Vec<_>>().join(", ")));
+    }
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
 /// What a rewind did to the bot's files, in a line; none when it touched none.
 pub(crate) fn files_put_back(files: &[protocol::RewoundFile]) -> Option<String> {
     let back = files.iter().filter(|f| f.how != "kept").count();

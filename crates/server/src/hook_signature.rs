@@ -106,6 +106,25 @@ pub fn holds(secret: &str, headers: &HeaderMap, body: &[u8], now_s: i64) -> bool
     false
 }
 
+/// The kind of event a sender names in a header rather than in the body (GitHub, GitLab, Shopify, Sentry), which a
+/// filter reads as `event` when the body has none.
+pub fn event_header(headers: &HeaderMap) -> Option<String> {
+    ["x-github-event", "x-gitlab-event", "x-shopify-topic", "sentry-hook-resource"]
+        .iter()
+        .find_map(|h| headers.get(*h).and_then(|v| v.to_str().ok()))
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// What a call holds at `field`, its sender's event header standing in for an `event` its body lacks.
+pub fn call_values(body: &[u8], event: Option<&str>, field: &str) -> Vec<String> {
+    let found = values(body, field);
+    match event {
+        Some(e) if found.is_empty() && field == "event" => vec![e.to_owned()],
+        _ => found,
+    }
+}
+
 /// The id a sender gives a delivery, which it keeps when it sends the delivery again.
 pub fn delivery(headers: &HeaderMap, body: &[u8]) -> Option<String> {
     // GitLab sends `idempotency-key`, PagerDuty `x-webhook-id`; each stays the same when a delivery is sent again.

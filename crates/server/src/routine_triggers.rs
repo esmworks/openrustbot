@@ -24,7 +24,7 @@ const KEEP_DAYS: i64 = 60;
 pub const MINUTES_MAX: u32 = 1440;
 
 pub const EMAIL_FIELDS: &[&str] = &["from", "to", "subject", "text"];
-pub const SLACK_FIELDS: &[&str] = &["from", "text", "emoji"];
+pub const SLACK_FIELDS: &[&str] = &["from", "text", "emoji", "bot"];
 pub const TEAMS_FIELDS: &[&str] = &["from", "text"];
 pub const CALENDAR_FIELDS: &[&str] = &["title", "guest", "organizer", "description"];
 pub const WHATSAPP_FIELDS: &[&str] = &["from", "chat", "text"];
@@ -57,7 +57,7 @@ fn channel_id(id: &str) -> bool {
 /// The triggers of `s`, checked for what can be known without the database.
 pub(crate) fn checked(s: &RoutineSettings) -> Result<Kept, Error> {
     let email = match &s.email {
-        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))? }),
+        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))?, own: t.own }),
         None => None,
     };
     let table = match &s.table {
@@ -153,6 +153,16 @@ pub(crate) async fn table_holds_back(app: &App, owner: &str, check: &TableTrigge
         (false, true) => Some(format!("The table \"{}\" checked first has no rows.", table.name)),
         (false, false) => Some(format!("No row of the table \"{}\" checked first passes {:?}.", table.name, check.filter)),
     }
+}
+
+/// The rows of one of the person's tables, each as its cells by lower-case column name, for a check before a run.
+pub(crate) async fn table_rows(app: &App, owner: &str, table: &str) -> Result<Vec<std::collections::HashMap<String, String>>, String> {
+    let table = tables::get(app, owner, table).await.map_err(|e| format!("{e:#}"))?.ok_or("the table is gone")?;
+    let rows = tables::all_rows(app, &table.id).await.map_err(|e| format!("{e:#}"))?;
+    Ok(rows
+        .iter()
+        .map(|row| table.columns.iter().zip(tables::cells(&table.columns, &row.values)).map(|(c, v)| (c.name.to_lowercase(), v)).collect())
+        .collect())
 }
 
 /// The table trigger's table is one of the person's and holds the columns its filter names.
@@ -286,6 +296,7 @@ pub async fn problems(app: &App, routine: &str) -> Vec<String> {
         .filter_map(|k| match k.as_str() {
             "problem:email" => Some("email-needs-gmail".to_owned()),
             "problem:calendar" => Some("calendar-needs-google".to_owned()),
+            "problem:signin" => Some("signin-lost".to_owned()),
             _ => None,
         })
         .collect()
@@ -350,6 +361,8 @@ pub struct SlackPost<'a> {
     pub ts: &'a str,
     pub from: &'a str,
     pub text: &'a str,
+    /// Another app wrote it, not a person: `bot=yes` or `bot=no` in a filter.
+    pub by_app: bool,
 }
 
 /// A Teams conversation's id without the thread it names (`;messageid=…`): a reply belongs to its channel.
@@ -402,6 +415,7 @@ pub async fn slack_message(app: &App, routines: &[(String, Routine)], post: &Sla
     let value = |field: &str| match field {
         "from" => vec![post.from.to_owned()],
         "text" => vec![post.text.to_owned()],
+        "bot" => vec![if post.by_app { "yes" } else { "no" }.to_owned()],
         _ => vec![],
     };
     let given = cut(&format!("New message in the Slack channel {}\nFrom: {}\n\n{}", post.channel, post.from, post.text));

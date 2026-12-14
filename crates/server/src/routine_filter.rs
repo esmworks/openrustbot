@@ -43,7 +43,8 @@ pub fn parse(filter: &str) -> Result<Vec<Condition>, String> {
         return Err(format!("The filter is longer than {FILTER_MAX} characters."));
     }
     let mut out = Vec::new();
-    for line in filter.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    // A line starting with `#` is a note to the reader, such as which app and event a ready-made filter is for.
+    for line in filter.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         // The first of `=`, `<` and `>` is the condition's: a value may hold the others (`from=Ada <ada@example.com>`).
         if let Some(at) = line.find(['=', '<', '>']).filter(|&at| line[at..].starts_with(['<', '>'])) {
             let (more, rest) = (line[at..].starts_with('>'), &line[at + 1..]);
@@ -136,6 +137,17 @@ pub fn page_holds(text: &str, holds: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_ready_made_app_filter_parses_and_its_first_line_is_only_a_note() {
+        for app in protocol::HOOK_APPS {
+            for e in app.events {
+                let f = protocol::hook_app_filter(app.app, e.id).unwrap();
+                let conditions = parse(&f).unwrap_or_else(|why| panic!("{}/{}: {why}", app.app, e.id));
+                assert_eq!(conditions.len(), e.filter.lines().count(), "{}/{}", app.app, e.id);
+            }
+        }
+    }
 
     #[test]
     fn a_json_page_is_checked_by_its_fields_and_any_other_by_its_words() {

@@ -6,7 +6,7 @@ use super::{Report, Unpacked, millis, str_of};
 use crate::hub::ImportRoutine;
 use anyhow::Context;
 use i18n::Key;
-use protocol::{CalendarTrigger, CalendarWhen, FlowNote, FlowPoint, Missed, Otherwise, RoutineInput, RoutineSettings, RoutineStep, RunPlace, STEP_END, Schedule, SlackTrigger, StepKind, StepWhen, TableTrigger};
+use protocol::{CalendarTrigger, CalendarWhen, CheckKind, FlowNote, FlowPoint, Missed, NumberRule, Otherwise, RoutineCheck, RoutineInput, RoutineSettings, RoutineStep, RunPlace, STEP_END, Schedule, SlackTrigger, StepKind, StepWhen, TableTrigger};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -25,7 +25,6 @@ pub(super) struct BotFact {
 const STEPS_COMMAND: Key = Key::ImportLostStepsCommand;
 const STEPS_EVENT: Key = Key::ImportLostStepsEvent;
 const STEPS_CONDITION: Key = Key::ImportLostStepsCondition;
-const STEPS_BACK: Key = Key::ImportLostStepsBack;
 const STEPS_BOT: Key = Key::ImportLostStepsBot;
 const STEPS_OTHER: Key = Key::ImportLostStepsOther;
 /// What a routine had in Leaf Bot and holds here too, in the settings this server keeps for a routine imported
@@ -44,10 +43,14 @@ pub(super) fn schedule(v: Option<&Value>) -> Schedule {
         Some("hourly") => number("minute").and_then(|m| u8::try_from(m).ok()).map(|minute| Schedule::Hourly { minute }),
         Some("daily") => text("time").map(|time| Schedule::Daily { time }),
         Some("weekdays") => text("time").map(|time| Schedule::Weekdays { time }),
-        // Every few weeks cannot be said here; every week would run it more often than the person chose.
-        Some("weekly") if number("weeks").unwrap_or(1) <= 1 => {
+        Some("weekly") => {
             let days = o.get("days").and_then(Value::as_array).map(|d| d.iter().filter_map(|x| x.as_u64()?.try_into().ok()).collect());
-            days.zip(text("time")).map(|(days, time)| Schedule::Weekly { days, time })
+            match number("weeks").unwrap_or(1) {
+                0 | 1 => days.zip(text("time")).map(|(days, time)| Schedule::Weekly { days, time }),
+                // Weeks are counted from the week of its anchor there as here; a count this server does not take is
+                // left without a schedule below.
+                weeks => days.zip(text("time")).zip(text("anchor")).and_then(|((days, time), from)| Some(Schedule::Weeks { weeks: u8::try_from(weeks).ok()?, days, time, from })),
+            }
         }
         Some("monthly") => number("day").and_then(|d| u8::try_from(d).ok()).zip(text("time")).map(|(day, time)| Schedule::Monthly { day, time }),
         // Its days and hours come along; one this server would not take is left without a schedule below.
@@ -151,7 +154,8 @@ pub(super) fn read_routines(unpacked: &Unpacked, bots: &HashMap<String, BotFact>
             settings.report_only = false;
             lost.push(Key::ImportLostReportOnly);
         }
-        if set("condition") || set("check") {
+        // A connection's tool checked first names a connection, which does not come over.
+        if set("check") {
             lost.push(Key::ImportLostCheck);
         }
         // The table, Slack and calendar starts come over in `settings`. A start from mail does not: there it meant mail
@@ -202,11 +206,11 @@ fn steps(old: &[Value], own_bot: &str, engine: &str, others: &HashSet<String>, l
         let Some(s) = s.as_object() else { return Err(STEPS_OTHER) };
         let Some(id) = ids.get(i) else { return Err(STEPS_OTHER) };
         let text = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").trim().to_owned();
-        // A route to this step or one before it goes back, which runs here go only forward.
+        // A route back to this step or one before it runs here as it did there, as many times at most.
         let route = |k: &str| -> Result<Option<String>, Key> {
             match s.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
                 None => Ok(None),
-                Some(t) if t != STEP_END && ids.get(..=i).is_some_and(|before| before.contains(&t)) => Err(STEPS_BACK),
+                Some(t) if t != STEP_END && !ids.contains(&t) => Err(STEPS_OTHER),
                 Some(t) => Ok(Some(t.to_owned())),
             }
         };
@@ -246,7 +250,17 @@ fn steps(old: &[Value], own_bot: &str, engine: &str, others: &HashSet<String>, l
                 step.kind = StepKind::Wait;
                 step.minutes = Some(number("minutes").unwrap_or(60));
             }
-            Some("wait") => return Err(STEPS_EVENT),
+            Some("wait") => {
+                step.kind = StepKind::Wait;
+                step.on = Some(match s.get("on").and_then(Value::as_str) {
+                    // Its web address does not come over, so what calls it would never reach the step.
+                    Some("email") => protocol::WaitOn::Mail,
+                    Some("chat") => protocol::WaitOn::Reply,
+                    _ => return Err(STEPS_EVENT),
+                });
+                step.days = Some(number("timeoutDays").unwrap_or(7));
+                step.filter = s.get("filter").and_then(Value::as_str).unwrap_or("").trim().to_owned();
+            }
             Some("fetch") => {
                 step.kind = StepKind::Fetch;
                 step.url = text("url");
@@ -271,16 +285,29 @@ fn steps(old: &[Value], own_bot: &str, engine: &str, others: &HashSet<String>, l
         if let Some(w) = s.get("when").and_then(Value::as_object) {
             let contains = w.get("contains").and_then(Value::as_str).unwrap_or("").trim().to_owned();
             let filter = w.get("filter").and_then(Value::as_str).unwrap_or("").trim();
+            let goto = match w.get("goto").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
+                Some(t) if t == STEP_END || ids.contains(&t) => Some(t.to_owned()),
+                Some(_) => return Err(STEPS_CONDITION),
+                None => None,
+            };
             let otherwise = match w.get("otherwise").and_then(Value::as_str).unwrap_or("skip") {
                 "skip" => Otherwise::Skip,
                 "end" => Otherwise::End,
+                "goto" if goto.is_some() => Otherwise::Goto,
                 _ => return Err(STEPS_CONDITION),
             };
-            // A JSON filter, or none at all ("something reached it"), is not said here.
-            if contains.is_empty() || !filter.is_empty() {
+            // None at all ("something reached it") is not said here.
+            if contains.is_empty() && filter.is_empty() {
                 return Err(STEPS_CONDITION);
             }
-            step.when = Some(StepWhen { contains, ask: String::new(), absent: w.get("absent").and_then(Value::as_bool).unwrap_or(false), otherwise });
+            step.when = Some(StepWhen {
+                contains,
+                filter: filter.to_owned(),
+                goto: goto.filter(|_| otherwise == Otherwise::Goto),
+                ask: String::new(),
+                absent: w.get("absent").and_then(Value::as_bool).unwrap_or(false),
+                otherwise,
+            });
         }
         out.push(step);
     }
@@ -367,6 +394,16 @@ fn settings(r: &Map<String, Value>, tables: &HashMap<&str, &Vec<String>>, lost: 
     s.table = starts.table;
     s.slack = starts.slack;
     s.calendar = starts.calendar;
+    if let Some(c) = r.get("condition").filter(|c| !c.is_null()) {
+        match condition(c, tables) {
+            Some((checks, otherwise, again)) if alone(RoutineSettings { checks: checks.clone(), otherwise: otherwise.clone(), ..Default::default() }) => {
+                s.checks = checks;
+                s.otherwise = otherwise;
+                s.check_again_minutes = again;
+            }
+            _ => lost.push(Key::ImportLostCheck),
+        }
+    }
     match crate::routines::checked_settings(&s) {
         Ok(s) => (s, inputs_kept),
         Err(_) => {
@@ -374,6 +411,54 @@ fn settings(r: &Map<String, Value>, tables: &HashMap<&str, &Vec<String>>, lost: 
             (plain_settings(), false)
         }
     }
+}
+
+/// The checks made before a run at its time, its note when they hold it back and how often it looks again; none when
+/// one of them cannot be made here as it was there (a connection's tool, a file pattern, a number above or below its
+/// average), since the others alone would let runs through that the person held back.
+fn condition(v: &Value, tables: &HashMap<&str, &Vec<String>>) -> Option<(Vec<RoutineCheck>, Option<String>, Option<u32>)> {
+    let o = v.as_object()?;
+    let mut checks = vec![];
+    for c in o.get("checks")?.as_array()? {
+        let c = c.as_object()?;
+        let text = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or("").trim().to_owned();
+        let absent = c.get("absent").and_then(Value::as_bool).unwrap_or(false);
+        let hours = c.get("withinHours").and_then(Value::as_u64).and_then(|h| u32::try_from(h).ok()).filter(|h| *h > 0);
+        let base = RoutineCheck { absent, ask: text("ask"), ..Default::default() };
+        checks.push(match c.get("kind").and_then(Value::as_str)? {
+            "page" => RoutineCheck { kind: CheckKind::Page, url: text("url"), contains: text("contains"), ..base },
+            "email" => RoutineCheck { kind: CheckKind::Mail, filter: text("filter"), hours, ..base },
+            "whatsapp" => RoutineCheck { kind: CheckKind::Whatsapp, filter: text("filter"), hours, ..base },
+            "table" if tables.contains_key(text("tableId").as_str()) => RoutineCheck { kind: CheckKind::Table, table: text("tableId"), filter: text("filter"), ..base },
+            // Files in the bot's own folder, by a name or a pattern, a count and an age; "since midnight" (0 hours)
+            // and character classes have no form here.
+            "files" if c.get("folder").and_then(Value::as_str).unwrap_or("bot") == "bot"
+                && c.get("withinHours").and_then(Value::as_u64) != Some(0)
+                && !text("pattern").contains(['[', ']']) =>
+            {
+                let min = c.get("min").and_then(Value::as_u64).and_then(|m| u32::try_from(m).ok()).filter(|m| *m > 1);
+                RoutineCheck { kind: CheckKind::File, path: text("pattern"), min, hours, ..base }
+            }
+            "number" if c.get("from").and_then(Value::as_str) == Some("page") => {
+                let threshold = c.get("threshold").and_then(Value::as_f64)?;
+                let mut rule = NumberRule { path: text("path"), ..Default::default() };
+                match (c.get("than").and_then(Value::as_str).unwrap_or("value"), c.get("op").and_then(Value::as_str)?) {
+                    ("value", "above") => rule.above = Some(threshold),
+                    ("value", "below") => rule.below = Some(threshold),
+                    ("average", "either") => {
+                        rule.away = Some(threshold);
+                        rule.readings = c.get("window").and_then(Value::as_u64).and_then(|w| u32::try_from(w).ok());
+                    }
+                    _ => return None,
+                }
+                RoutineCheck { kind: CheckKind::Number, url: text("url"), number: Some(rule), ..base }
+            }
+            _ => return None,
+        });
+    }
+    let otherwise = o.get("otherwise").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+    let again = o.get("recheckMinutes").and_then(Value::as_u64).and_then(|m| u32::try_from(m).ok()).filter(|m| *m > 0);
+    (!checks.is_empty()).then_some((checks, otherwise, again))
 }
 
 /// Where the flow view's boxes sat; places this server would not keep are left to it.
@@ -401,11 +486,27 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_file_check_comes_over_with_its_pattern_count_and_age_but_not_since_midnight() {
+        let tables = HashMap::new();
+        let of = |c: Value| condition(&json!({ "checks": [c] }), &tables).map(|(c, _, _)| c);
+        let c = of(json!({ "kind": "files", "pattern": "in/*.csv", "min": 3, "withinHours": 24 })).unwrap();
+        let c = c.first().unwrap();
+        assert_eq!((c.kind, c.path.as_str(), c.min, c.hours), (CheckKind::File, "in/*.csv", Some(3), Some(24)));
+        assert!(of(json!({ "kind": "files", "pattern": "in/*.csv", "withinHours": 0 })).is_none());
+        assert!(of(json!({ "kind": "files", "pattern": "x", "folder": "group" })).is_none());
+    }
+
+    #[test]
     fn only_schedules_that_run_as_they_did_come_over() {
         let s = |v: Value| schedule(Some(&v));
         assert_eq!(s(json!({ "type": "daily", "time": "09:00" })), Schedule::Daily { time: "09:00".into() });
         assert_eq!(s(json!({ "type": "weekly", "days": [1, 3], "time": "08:30" })), Schedule::Weekly { days: vec![1, 3], time: "08:30".into() });
-        assert_eq!(s(json!({ "type": "weekly", "days": [5], "time": "10:00", "weeks": 2, "anchor": "2026-11-06" })), Schedule::Unknown);
+        assert_eq!(
+            s(json!({ "type": "weekly", "days": [5], "time": "10:00", "weeks": 2, "anchor": "2026-11-06" })),
+            Schedule::Weeks { weeks: 2, days: vec![5], time: "10:00".into(), from: "2026-11-06".into() }
+        );
+        assert_eq!(s(json!({ "type": "weekly", "days": [5], "time": "10:00", "weeks": 8, "anchor": "2026-11-06" })), Schedule::Unknown);
+        assert_eq!(s(json!({ "type": "weekly", "days": [5], "time": "10:00", "weeks": 2 })), Schedule::Unknown);
         assert_eq!(s(json!({ "type": "interval", "minutes": 30 })), Schedule::Interval { minutes: 30, days: None, from: None, to: None });
         assert_eq!(
             s(json!({ "type": "interval", "minutes": 30, "days": [1, 2], "from": "09:00", "to": "17:00" })),
@@ -521,21 +622,46 @@ mod tests {
         ]);
         assert_eq!((steps[0].bot.as_deref(), steps[0].on_error.as_deref(), steps[0].next.as_deref()), (Some("b-other"), Some("tell"), None));
         assert_eq!((steps[1].days, steps[1].on_reject.as_deref()), (Some(3), Some("end2")));
-        assert_eq!(steps[1].when, Some(StepWhen { contains: "taslak".into(), ask: String::new(), absent: false, otherwise: Otherwise::End }));
+        assert_eq!(steps[1].when, Some(StepWhen { contains: "taslak".into(), otherwise: Otherwise::End, ..Default::default() }));
         assert_eq!(steps[2].minutes, Some(30));
         assert_eq!((steps[5].with_before, steps[5].next.as_deref()), (true, Some("end")));
         assert!(!steps[6].with_before);
     }
 
     #[test]
+    fn checks_before_a_run_come_over_all_together_or_not_at_all() {
+        let tables = HashMap::new();
+        let page = json!({ "kind": "page", "url": "https://example.com/stok", "contains": "var", "absent": false });
+        let price = json!({ "kind": "number", "from": "page", "url": "https://example.com/fiyat", "path": "Fiyat:", "op": "either", "than": "average", "threshold": 10, "window": 5 });
+        let mail = json!({ "kind": "email", "filter": "from~=bank", "withinHours": 24, "ask": "Is a payment due?" });
+        let (checks, otherwise, again) = condition(&json!({ "checks": [page, price, mail], "recheckMinutes": 15, "recheckUntil": "18:00", "otherwise": "Bugün yok." }), &tables).unwrap();
+        assert_eq!(checks.len(), 3);
+        assert_eq!((checks[0].kind, checks[0].contains.as_str()), (CheckKind::Page, "var"));
+        assert_eq!(checks[1].number, Some(NumberRule { path: "Fiyat:".into(), away: Some(10.0), readings: Some(5), ..Default::default() }));
+        assert_eq!((checks[2].kind, checks[2].hours, checks[2].ask.as_str()), (CheckKind::Mail, Some(24), "Is a payment due?"));
+        assert_eq!((otherwise.as_deref(), again), (Some("Bugün yok."), Some(15)));
+        // One check that cannot be made here leaves them all behind.
+        let tool = json!({ "kind": "tool", "connectionId": "c1", "tool": "list" });
+        assert!(condition(&json!({ "checks": [page, tool] }), &tables).is_none());
+        let above_average = json!({ "kind": "number", "from": "page", "url": "https://example.com", "op": "above", "than": "average", "threshold": 5 });
+        assert!(condition(&json!({ "checks": [above_average] }), &tables).is_none());
+        assert!(condition(&json!({ "checks": [{ "kind": "files", "pattern": "[ab].pdf" }] }), &tables).is_none());
+    }
+
+    #[test]
     fn steps_this_server_cannot_run_as_they_ran_stay_behind_whole() {
         let one = |s: Value| read(json!([{ "id": "a", "kind": "notify", "text": "x" }, s])).0;
         assert_eq!(one(json!({ "id": "b", "kind": "command", "command": "  " })), Err(STEPS_COMMAND));
-        assert_eq!(one(json!({ "id": "b", "kind": "wait", "on": "webhook" })), Err(STEPS_EVENT));
-        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "next": "a" })), Err(STEPS_BACK));
-        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "next": "b" })), Err(STEPS_BACK));
-        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "when": { "contains": "", "filter": "status=ok" } })), Err(STEPS_CONDITION));
-        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "when": { "contains": "ok", "otherwise": "goto", "goto": "a" } })), Err(STEPS_CONDITION));
+        assert_eq!(one(json!({ "id": "b", "kind": "wait", "on": "telepathy" })), Err(STEPS_EVENT));
+        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "next": "zz" })), Err(STEPS_OTHER));
+        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "when": { "contains": "" } })), Err(STEPS_CONDITION));
+        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "when": { "contains": "ok", "otherwise": "goto", "goto": "zz" } })), Err(STEPS_CONDITION));
+        // Waits for an event, routes back and conditions that go elsewhere come over.
+        let wait = one(json!({ "id": "b", "kind": "wait", "on": "chat", "timeoutDays": 3, "filter": "ok" })).unwrap();
+        assert_eq!((wait[1].on, wait[1].days, wait[1].filter.as_str()), (Some(protocol::WaitOn::Reply), Some(3), "ok"));
+        assert_eq!(one(json!({ "id": "b", "kind": "notify", "text": "x", "next": "a" })).unwrap()[1].next.as_deref(), Some("a"));
+        let when = one(json!({ "id": "b", "kind": "notify", "text": "x", "when": { "filter": "status=ok", "otherwise": "goto", "goto": "a" } })).unwrap();
+        assert_eq!(when[1].when, Some(StepWhen { filter: "status=ok".into(), otherwise: Otherwise::Goto, goto: Some("a".into()), ..Default::default() }));
         assert_eq!(one(json!({ "id": "b", "kind": "agent", "prompt": "x", "bot": "b-gone" })), Err(STEPS_BOT));
         assert_eq!(one(json!({ "id": "b", "kind": "fetch", "url": "ftp://example.com" })), Err(STEPS_OTHER));
         assert_eq!(one(json!({ "kind": "notify", "text": "x" })), Err(STEPS_OTHER));

@@ -8,7 +8,6 @@
   "routine_cancel": "Batal",
   "routine_check_again": "Periksa lagi",
   "routine_check_again_every": "Setiap {{minutes}} menit",
-  "routine_check_again_hint": "Jika halaman tidak membiarkan suatu waktu berjalan, halaman diperiksa lagi, paling lama satu jam dan tidak melewati waktu berikutnya.",
   "routine_check_again_never": "Tidak: lewati waktunya",
   "routine_cron_fields": "Ekspresi cron memiliki lima kolom: menit jam tanggal bulan hari.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

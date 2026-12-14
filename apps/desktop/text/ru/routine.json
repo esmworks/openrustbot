@@ -8,7 +8,6 @@
   "routine_cancel": "Отмена",
   "routine_check_again": "Проверить снова",
   "routine_check_again_every": "Каждые {{minutes}} мин",
-  "routine_check_again_hint": "Если страница не даёт запуститься, она проверяется снова — не дольше часа и не позже следующего времени.",
   "routine_check_again_never": "Нет: пропустить время",
   "routine_cron_fields": "В выражении cron пять полей: минута час день месяц день недели.",
   "routine_date_at": "{{day}} {{month}} {{clock}}",

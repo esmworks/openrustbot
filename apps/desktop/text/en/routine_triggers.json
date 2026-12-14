@@ -24,7 +24,7 @@
   "routine_triggers_slack_channel_hint": "The id, not the name: C (or G for a private channel) followed by capital letters and digits.",
   "routine_triggers_slack_filter": "Message filter",
   "routine_triggers_slack_filter_example": "text~=order",
-  "routine_triggers_slack_filter_hint": "One condition a line, as for email. Fields: from, text, emoji.",
+  "routine_triggers_slack_filter_hint": "One condition a line, as for email. Fields: from, text, emoji, and bot (yes for a message another app wrote).",
   "routine_triggers_slack_hint": "A run for each top-level message in that channel of your paired Slack workspace, from anyone but the app. The app has to be in the channel.",
   "routine_triggers_slack_reactions": "Also on reactions",
   "routine_triggers_slack_reactions_hint": "A run also when someone adds a reaction to a message in the channel; the filter’s emoji field is its name, such as white_check_mark. The Slack app needs the reaction_added event and the reactions:read permission.",

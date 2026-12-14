@@ -616,6 +616,11 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
     // An archived bot's routines do not run (the server skips them) and come back with it.
     let archived = |r: &&protocol::Routine| s.store.bots().iter().any(|b| b.id == r.bot && b.archived == Some(true));
     let mut list: Vec<&protocol::Routine> = s.store.routines().iter().filter(|r| !archived(r)).collect();
+    let troubled = list.iter().filter(|r| s.routine_trouble(&r.id) > 0).count();
+    let only = s.settings.routines_needing_look && troubled > 0;
+    if only {
+        list.retain(|r| s.routine_trouble(&r.id) > 0);
+    }
     list.sort_by_key(|r| (!r.enabled, r.next_run_at.unwrap_or(i64::MAX)));
     if list.is_empty() {
         return vec![card(
@@ -636,6 +641,19 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
             if let Some(b) = bot {
                 face = face.child(shell::avatar(b, 28.0));
             }
+            let trouble = s.routine_trouble(&r.id);
+            if trouble > 0 {
+                face = face.child(
+                    el().key("routine-trouble")
+                        .label(if trouble == 2 { t!("settings_routine_failing") } else { t!("settings_routine_look") })
+                        .pin(Some(-2.0), None, None, Some(-2.0))
+                        .w(10.0)
+                        .h(10.0)
+                        .radius(5.0)
+                        .fill(if trouble == 2 { p.danger } else { p.warning })
+                        .border(2.0, p.layer1),
+                );
+            }
             item(
                 p,
                 &format!("routine-{}", r.id),
@@ -653,7 +671,21 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
             .on_press(move |s: &mut Host| s.open_routine(Some(&page), &bot_id))
         })
         .collect();
-    let mut out = vec![card(p, "routines", None, None, rows)];
+    let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
+    if troubled > 0 {
+        let chip = |key: &str, words: String, on: bool, to: bool| {
+            button(p, key, &words, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| s.settings.routines_needing_look = to)
+        };
+        out.push(
+            row()
+                .key("routines-filter")
+                .w_full()
+                .gap(6.0)
+                .child(chip("routines-all", t!("settings_routines_all").into(), !only, false))
+                .child(chip("routines-look", plural!("settings_routines_needing_look", troubled), only, true)),
+        );
+    }
+    out.push(card(p, "routines", None, None, rows));
     out.extend(crate::routine_days::view(s, p));
     out.push(routine_feed(s, p));
     out
@@ -854,6 +886,11 @@ fn access_words(action: &str) -> &'static str {
         "connection.added" => t!("settings_access_connection_added"),
         "connection.deleted" => t!("settings_access_connection_deleted"),
         "mail.recipients" => t!("settings_access_mail"),
+        "routine.created" => t!("settings_access_routine_created"),
+        "routine.changed" => t!("settings_access_routine_changed"),
+        "routine.paused" => t!("settings_access_routine_paused"),
+        "routine.resumed" => t!("settings_access_routine_resumed"),
+        "routine.deleted" => t!("settings_access_routine_deleted"),
         _ => t!("settings_access_other"),
     }
 }

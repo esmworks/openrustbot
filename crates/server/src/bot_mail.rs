@@ -274,6 +274,7 @@ pub async fn receive(app: &App, to: &str, raw: &[u8]) -> anyhow::Result<Kept> {
     for old in gone {
         let _ = std::fs::remove_dir_all(crate::project_dir::bot_dir(&app.config.data_dir, &bot).join("mail").join(old));
     }
+    crate::routine_mail::arrived(app, &bot).await;
     Ok(Kept::Saved(id))
 }
 
