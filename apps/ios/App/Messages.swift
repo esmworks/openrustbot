@@ -286,7 +286,7 @@ struct CardView: View {
                 if let text = s.text { Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
             case .page(let p):
                 // The page opens in the browser; its link opens that page and its data only.
-                if let url = URL(string: p.link, relativeTo: api.endpoint.base) {
+                if let url = webLink(p.link, relativeTo: api.endpoint.base) {
                     Link(destination: url) { Label(p.title, glyph: .externalLink) }
                         .font(.system(size: 17, weight: .semibold))
                 } else {

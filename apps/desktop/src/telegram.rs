@@ -73,7 +73,7 @@ impl Host {
     fn open_pair_link(&mut self) {
         if let Some(Some(link)) = &self.bot_panel.telegram
             && let Some(url) = &link.pair_link
-            && let Err(e) = crate::system_open::open(url)
+            && let Err(e) = crate::system_open::open_link(url)
         {
             self.said = Some(t!("telegram_open_failed", error = e));
         }

@@ -106,7 +106,7 @@ struct ItemsCard: View {
         let actions = item.actions ?? []
         if item.link != nil || !actions.isEmpty {
             HStack(spacing: 6) {
-                if let link = item.link, let url = URL(string: link) {
+                if let link = item.link, let url = webLink(link) {
                     Link(String(localized: "Open link"), destination: url).font(.system(size: 14, weight: .medium)).buttonStyle(GhostButton())
                 }
                 ForEach(actions, id: \.self) { a in

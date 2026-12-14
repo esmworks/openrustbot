@@ -17,6 +17,9 @@ const MAX_POINTER_SIDE: u32 = 256;
 /// The largest screen side taken. The bytes come from a computer the bot runs, so a size is checked before the frame
 /// is made: 65535 by 65535 would ask for 17 GB.
 const MAX_SIDE: u32 = 8192;
+/// The longest update taken, all its rectangles together: one raw rectangle the size of the largest screen fits, and
+/// a computer that sends many cannot make the viewer hold more than this while it waits for the rest.
+const MAX_UPDATE: usize = (MAX_SIDE as usize) * (MAX_SIDE as usize) * 4;
 /// What an update that is shorter than it measured says; its length was checked, so this is only a guard.
 const SHORT_UPDATE: &str = "an update of the screen ended early";
 
@@ -370,6 +373,9 @@ impl Viewer {
                 }
                 other => bail!("the screen used encoding {other}, which was not asked for"),
             };
+            if at > MAX_UPDATE + 4 + 12 * usize::from(u16_at(b, 2)?) {
+                bail!("an update of the screen is too large");
+            }
             if b.len() < at {
                 return Ok(None);
             }

@@ -78,7 +78,7 @@ impl Host {
     }
 
     pub(crate) fn open_in_browser(&mut self, url: &str) {
-        if let Err(e) = crate::system_open::open(url) {
+        if let Err(e) = crate::system_open::open_link(url) {
             self.say(t!("apps_open_failed", error = e), None);
         }
     }
