@@ -20,8 +20,6 @@
   "screen_ask_send": "Senden",
   "screen_ask_shrink": "Verkleinern",
   "screen_ask_thinking": "Denkt nach…",
-  "screen_ask_title": "Vom Bildschirm",
-  "screen_ask_title_app": "Vom Bildschirm: {{app}}",
   "screen_ask_tray": "Zum Bildschirm fragen… (⌥Leertaste)",
   "screen_ask_with_picture": "Bild",
   "screen_ask_with_words": "Text",

@@ -20,8 +20,6 @@
   "screen_ask_send": "发送",
   "screen_ask_shrink": "缩小",
   "screen_ask_thinking": "思考中…",
-  "screen_ask_title": "来自屏幕",
-  "screen_ask_title_app": "来自屏幕：{{app}}",
   "screen_ask_tray": "询问屏幕内容…（⌥空格）",
   "screen_ask_with_picture": "图片",
   "screen_ask_with_words": "文字",

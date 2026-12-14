@@ -20,8 +20,6 @@
   "screen_ask_send": "Send",
   "screen_ask_shrink": "Make small",
   "screen_ask_thinking": "Thinking…",
-  "screen_ask_title": "From the screen",
-  "screen_ask_title_app": "From the screen: {{app}}",
   "screen_ask_tray": "Ask about the screen… (⌥Space)",
   "screen_ask_with_picture": "picture",
   "screen_ask_with_words": "text",

@@ -20,8 +20,6 @@
   "screen_ask_send": "Enviar",
   "screen_ask_shrink": "Minimizar",
   "screen_ask_thinking": "Pensando…",
-  "screen_ask_title": "Desde la pantalla",
-  "screen_ask_title_app": "Desde la pantalla: {{app}}",
   "screen_ask_tray": "Preguntar sobre la pantalla… (⌥Espacio)",
   "screen_ask_with_picture": "imagen",
   "screen_ask_with_words": "texto",

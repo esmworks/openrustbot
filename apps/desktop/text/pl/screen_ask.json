@@ -20,8 +20,6 @@
   "screen_ask_send": "Wyślij",
   "screen_ask_shrink": "Zmniejsz",
   "screen_ask_thinking": "Myśli…",
-  "screen_ask_title": "Z ekranu",
-  "screen_ask_title_app": "Z ekranu: {{app}}",
   "screen_ask_tray": "Zapytaj o ekran… (⌥Spacja)",
   "screen_ask_with_picture": "obraz",
   "screen_ask_with_words": "tekst",

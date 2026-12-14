@@ -20,8 +20,6 @@
   "screen_ask_send": "Отправить",
   "screen_ask_shrink": "Свернуть",
   "screen_ask_thinking": "Думает…",
-  "screen_ask_title": "С экрана",
-  "screen_ask_title_app": "С экрана: {{app}}",
   "screen_ask_tray": "Спросить об экране… (⌥Пробел)",
   "screen_ask_with_picture": "изображение",
   "screen_ask_with_words": "текст",

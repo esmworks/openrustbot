@@ -3,9 +3,10 @@
 //! beside what was picked to ask a bot about it. The question goes with a picture of what was picked and the words it
 //! shows, and the bot's answer comes into the panel; further questions follow in the same chat.
 //!
-//! Each question opens a chat of its own with the bot, made when the first question is sent, so a panel closed
-//! without asking leaves nothing behind. The chat is an ordinary one: it is in the app's list, and the panel opens it
-//! there.
+//! The questions go to the bot's main chat, so what is asked about the screen stays with the rest of the talk with
+//! that bot instead of piling up as chats of their own. A bot with no main chat yet gets one when the first question
+//! is sent, so a panel closed without asking leaves nothing behind. The panel shows only its own part of that chat:
+//! its first question and what follows it.
 
 use crate::panels::Loaded;
 use crate::screen_native::{self as native, Frame};
@@ -14,7 +15,8 @@ use crate::shell::{self, ARROW_UP, CHEVRON_DOWN, MINUS, X};
 use crate::text::t;
 use crate::{Host, Incoming};
 use opencode_kit::model::Attachment;
-use protocol::{Author, Bot, Part};
+use client::store::LiveTurn;
+use protocol::{Author, Bot, ChatMessage, Part};
 use rune::{
     AppHandle, Color, Cx, DisplayTarget, El, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions,
     OverlayPlacement, OverlaySpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input,
@@ -42,7 +44,7 @@ pub struct Line {
 /// What the panel asks of the app.
 #[derive(Debug)]
 enum Out {
-    Send { bot: String, chat: Option<String>, title: String, words: String, files: Vec<Attachment> },
+    Send { bot: String, chat: Option<String>, words: String, files: Vec<Attachment> },
     Open { chat: String },
 }
 
@@ -66,7 +68,7 @@ pub struct Ask {
     choosing: bool,
     edit: TextEdit,
     chat: Option<String>,
-    /// Sent, and the chat not made yet.
+    /// Sent, and the chat not found or made yet.
     making: bool,
     talk: Vec<Line>,
     working: bool,
@@ -84,8 +86,9 @@ pub struct Ask {
 thread_local! {
     static HANDLE: RefCell<Option<OverlayHandle<Ask>>> = const { RefCell::new(None) };
     static APP: RefCell<Option<AppHandle<Host>>> = const { RefCell::new(None) };
-    /// The chat the panel shows, for the app to feed it.
-    static CHAT: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The chat the panel shows, for the app to feed it, and the nonce of the panel's first question in it: the
+    /// main chat holds older talk too, and the panel shows what follows that question.
+    static CHAT: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
     static LAST: RefCell<Option<(Vec<Line>, bool)>> = const { RefCell::new(None) };
     /// The bot asked last, the panel's first choice the next time.
     static LAST_BOT: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -185,45 +188,56 @@ impl Host {
         });
     }
 
-    /// Sends the panel's question: in its chat, or in a new one with `bot`, made first.
-    fn screen_ask_send(&mut self, bot: String, chat: Option<String>, title: String, words: String, files: Vec<Attachment>) {
+    /// Sends the panel's question: in its chat, or, the first one, in the main chat of `bot`, made first when the bot
+    /// has none.
+    fn screen_ask_send(&mut self, bot: String, chat: Option<String>, words: String, files: Vec<Attachment>) {
         if self.me.is_none() {
             tell(|st| st.not_sent(t!("screen_ask_offline").into()));
             return;
         }
         LAST_BOT.with_borrow_mut(|b| *b = Some(bot.clone()));
-        match chat {
-            Some(chat) => self.screen_ask_out(chat, words, files),
+        if let Some(chat) = chat {
+            self.screen_ask_out(chat, client::nonce(), words, files);
+            return;
+        }
+        match crate::chat_menu::main_chat(self.store.chats(), &bot).map(|c| c.id.clone()) {
+            Some(main) => self.screen_ask_first(main, words, files),
             None => {
                 let api = self.api.clone();
                 self.spawn(async move {
-                    let made = api.new_chat(&bot, Some(&title)).await.map_err(|e| format!("{e:#}"));
+                    let made = api.new_chat(&bot, None).await.map_err(|e| format!("{e:#}"));
                     Some(Incoming::Panel(Loaded::ScreenAsk(made, words, files)))
                 });
             }
         }
     }
 
-    /// The chat for the panel's first question was made, or could not be.
+    /// The main chat for the panel's first question was made, or could not be.
     pub(crate) fn screen_ask_made(&mut self, made: Result<protocol::Chat, String>, words: String, files: Vec<Attachment>) {
         match made {
             Ok(chat) => {
                 let id = chat.id.clone();
                 self.store.apply(protocol::ServerMsg::Chat { rev: 0, chat });
-                CHAT.with_borrow_mut(|c| *c = Some(id.clone()));
-                let shown = id.clone();
-                tell(move |st| {
-                    st.chat = Some(shown);
-                    st.making = false;
-                });
-                self.screen_ask_out(id, words, files);
+                self.screen_ask_first(id, words, files);
             }
             Err(why) => tell(move |st| st.not_sent(t!("screen_ask_failed", why = why))),
         }
     }
 
-    fn screen_ask_out(&mut self, chat: String, words: String, files: Vec<Attachment>) {
-        self.send_out(crate::outbox::Unsent { chat, nonce: client::nonce(), words, files, reply: None, error: None, offline: false });
+    /// Sends the panel's first question in `chat` and ties the panel to it, from that question on.
+    fn screen_ask_first(&mut self, chat: String, words: String, files: Vec<Attachment>) {
+        let nonce = client::nonce();
+        CHAT.with_borrow_mut(|c| *c = Some((chat.clone(), nonce.clone())));
+        let shown = chat.clone();
+        tell(move |st| {
+            st.chat = Some(shown);
+            st.making = false;
+        });
+        self.screen_ask_out(chat, nonce, words, files);
+    }
+
+    fn screen_ask_out(&mut self, chat: String, nonce: String, words: String, files: Vec<Attachment>) {
+        self.send_out(crate::outbox::Unsent { chat, nonce, words, files, reply: None, error: None, offline: false });
         feed(self);
         self.rebuild();
     }
@@ -279,8 +293,8 @@ fn close_panel() {
 
 /// Hands the panel its chat's talk, when it changed since it was last given.
 pub fn feed(s: &Host) {
-    let Some(chat) = CHAT.with_borrow(Clone::clone) else { return };
-    let talk = talk_of(s, &chat);
+    let Some((chat, from)) = CHAT.with_borrow(Clone::clone) else { return };
+    let talk = talk_of(s.store.messages(&chat).iter().chain(s.store.pending(&chat)), s.store.live(&chat), &from);
     if LAST.with_borrow(|l| l.as_ref() == Some(&talk)) {
         return;
     }
@@ -308,12 +322,18 @@ fn tell(f: impl FnOnce(&mut Ask) + Send + 'static) {
     });
 }
 
-/// The chat's talk as the panel shows it, and whether the bot is still at it. The person's own lines lose what was
-/// read off the screen; the turn that is running shows what it has said so far.
-fn talk_of(s: &Host, chat: &str) -> (Vec<Line>, bool) {
+/// The chat's talk as the panel shows it, from the message sent with the nonce `from` (the panel's first question)
+/// on, and whether the bot is still at it; nothing until that message is in the chat, as what comes before it is
+/// older talk. The person's own lines lose what was read off the screen; the turn that is running shows what it has
+/// said so far.
+fn talk_of<'a>(messages: impl Iterator<Item = &'a ChatMessage>, live: Option<&LiveTurn>, from: &str) -> (Vec<Line>, bool) {
     let words = |parts: &[Part]| parts.iter().filter_map(|p| if let Part::Text { text } = p { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join("\n");
     let mut lines = Vec::new();
-    for m in s.store.messages(chat).iter().chain(s.store.pending(chat)) {
+    let mut ours = messages.skip_while(|m| m.client_nonce.as_deref() != Some(from)).peekable();
+    if ours.peek().is_none() {
+        return (lines, false);
+    }
+    for m in ours {
         let said = words(&m.parts);
         match &m.author {
             Author::Person { .. } => lines.push(Line { mine: true, words: question_of(&said).to_owned() }),
@@ -321,7 +341,6 @@ fn talk_of(s: &Host, chat: &str) -> (Vec<Line>, bool) {
             _ => {}
         }
     }
-    let live = s.store.live(chat);
     if let Some(live) = live {
         let said = words(&live.parts);
         if !said.trim().is_empty() {
@@ -420,7 +439,7 @@ impl Ask {
             return;
         };
         match out {
-            Out::Send { bot, chat, title, words, files } => app.update(move |s: &mut Host, _| s.screen_ask_send(bot, chat, title, words, files)),
+            Out::Send { bot, chat, words, files } => app.update(move |s: &mut Host, _| s.screen_ask_send(bot, chat, words, files)),
             Out::Open { chat } => {
                 app.open();
                 app.update(move |s: &mut Host, tx: &mut Tx| {
@@ -458,10 +477,6 @@ impl Ask {
         } else {
             (question.clone(), Vec::new())
         };
-        let title = match self.from.as_deref().filter(|a| !a.is_empty()) {
-            Some(app) => t!("screen_ask_title_app", app = app),
-            None => t!("screen_ask_title").to_owned(),
-        };
         self.making = first;
         self.error = None;
         self.choosing = false;
@@ -470,7 +485,7 @@ impl Ask {
         self.working = true;
         self.edit = TextEdit::new("");
         self.edit.focused = true;
-        self.ask(Out::Send { bot, chat: self.chat.clone(), title, words, files });
+        self.ask(Out::Send { bot, chat: self.chat.clone(), words, files });
         true
     }
 
@@ -846,6 +861,44 @@ mod tests {
         assert!(sent.contains("Takvim") && sent.contains("Launch review\n11:00"));
         assert_eq!(question_of(&sent), "Ne değişti?");
         assert_eq!(question_of("Sadece soru"), "Sadece soru");
+    }
+
+    fn said(person: bool, words: &str, nonce: Option<&str>) -> ChatMessage {
+        let author = if person { Author::Person { id: "p".into(), name: "P".into() } } else { Author::Bot { id: "b".into(), name: "B".into() } };
+        ChatMessage {
+            id: words.into(),
+            chat: "main".into(),
+            author,
+            parts: vec![Part::Text { text: words.into() }],
+            created_at: 0,
+            turn: None,
+            client_nonce: nonce.map(Into::into),
+            status: protocol::MessageStatus::Done,
+            error: None,
+            reaction: None,
+            reply_to: None,
+            event: None,
+        }
+    }
+
+    #[test]
+    fn the_panel_shows_the_main_chat_only_from_its_own_first_question_on() {
+        let older = [said(true, "Merhaba", Some("old")), said(false, "Merhaba Erhan!", None)];
+        let live = LiveTurn { turn: "t".into(), bot: "b".into(), parts: vec![Part::Text { text: "Yazıyor".into() }] };
+        // The first question is not in the chat yet: the older talk and its running turn stay out of the panel.
+        assert_eq!(talk_of(older.iter(), Some(&live), "n"), (Vec::new(), false));
+        let asked = compose("Ne değişti?", Some("Takvim"), None);
+        let chat = [older[0].clone(), older[1].clone(), said(true, &asked, Some("n")), said(false, "Toplantı 11:00'e kaydı.", None)];
+        let (lines, working) = talk_of(chat.iter(), Some(&live), "n");
+        assert!(working);
+        assert_eq!(
+            lines,
+            vec![
+                Line { mine: true, words: "Ne değişti?".into() },
+                Line { mine: false, words: "Toplantı 11:00'e kaydı.".into() },
+                Line { mine: false, words: "Yazıyor".into() },
+            ]
+        );
     }
 
     #[test]

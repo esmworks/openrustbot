@@ -20,8 +20,6 @@
   "screen_ask_send": "Envoyer",
   "screen_ask_shrink": "Réduire",
   "screen_ask_thinking": "Réflexion…",
-  "screen_ask_title": "Depuis l'écran",
-  "screen_ask_title_app": "Depuis l'écran : {{app}}",
   "screen_ask_tray": "Demander à propos de l'écran… (⌥Espace)",
   "screen_ask_with_picture": "image",
   "screen_ask_with_words": "texte",
