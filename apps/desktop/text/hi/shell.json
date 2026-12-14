@@ -60,7 +60,7 @@
   "shell_role_admin": "एडमिन",
   "shell_role_member": "सदस्य",
   "shell_role_owner": "मालिक",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "रूटीन",
   "shell_routine_add": "रूटीन जोड़ें",
   "shell_routine_next": "{{words}} · अगला {{when}}",

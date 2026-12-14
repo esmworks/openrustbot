@@ -60,7 +60,7 @@
   "shell_role_admin": "Yönetici",
   "shell_role_member": "Üye",
   "shell_role_owner": "Sahibi",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "Rutin",
   "shell_routine_add": "Rutin ekle",
   "shell_routine_next": "{{words}} · sıradaki {{when}}",

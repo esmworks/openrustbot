@@ -60,7 +60,7 @@
   "shell_role_admin": "Quản trị viên",
   "shell_role_member": "Thành viên",
   "shell_role_owner": "Chủ sở hữu",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "Quy trình",
   "shell_routine_add": "Thêm quy trình",
   "shell_routine_next": "{{words}} · tiếp theo {{when}}",

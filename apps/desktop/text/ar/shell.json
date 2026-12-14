@@ -60,7 +60,7 @@
   "shell_role_admin": "مدير",
   "shell_role_member": "عضو",
   "shell_role_owner": "مالك",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "روتين",
   "shell_routine_add": "إضافة روتين",
   "shell_routine_next": "{{words}} · التالي {{when}}",

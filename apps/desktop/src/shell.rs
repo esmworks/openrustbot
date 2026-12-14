@@ -1649,7 +1649,6 @@ fn card_line(card: &protocol::Card) -> String {
 /// and the settings. Before a server has answered it still shows, under that server's name, so a server that
 /// never answers can be left from its menu.
 fn person(s: &Host, p: &Pal) -> El {
-    let here = s.open == crate::servers::Open::Here;
     let (name, initials, under) = match &s.me {
         Some(me) => {
             let initials: String =
@@ -1659,13 +1658,12 @@ fn person(s: &Host, p: &Pal) -> El {
                 protocol::account::Role::Admin => t!("shell_role_admin"),
                 _ => t!("shell_role_member"),
             });
-            // Until the server answers, the line under the name says so instead of the role; on another
-            // computer's server it names that server too.
+            // Until the server answers, the line under the name says so instead of the role; after that it
+            // names the server too, this computer's included, so the line reads the same on every server.
             let under = match (s.connected, role) {
                 (false, _) => Some(t!("shell_connecting").to_owned()),
-                (true, Some(role)) if !here => Some(t!("shell_role_server", role = role, server = s.server_name(&s.open))),
-                (true, None) if !here => Some(s.server_name(&s.open)),
-                (true, role) => role.map(str::to_owned),
+                (true, Some(role)) => Some(t!("shell_role_server", role = role, server = s.server_name(&s.open))),
+                (true, None) => Some(s.server_name(&s.open)),
             };
             (me.name.clone(), initials, under)
         }

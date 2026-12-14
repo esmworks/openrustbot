@@ -60,7 +60,7 @@
   "shell_role_admin": "Administrator",
   "shell_role_member": "Członek",
   "shell_role_owner": "Właściciel",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "Rutyna",
   "shell_routine_add": "Dodaj rutynę",
   "shell_routine_next": "{{words}} · następna {{when}}",

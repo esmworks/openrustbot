@@ -60,7 +60,7 @@
   "shell_role_admin": "管理员",
   "shell_role_member": "成员",
   "shell_role_owner": "所有者",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "例程",
   "shell_routine_add": "添加例程",
   "shell_routine_next": "{{words}} · 下次 {{when}}",

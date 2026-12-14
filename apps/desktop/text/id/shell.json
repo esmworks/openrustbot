@@ -60,7 +60,7 @@
   "shell_role_admin": "Admin",
   "shell_role_member": "Anggota",
   "shell_role_owner": "Pemilik",
-  "shell_role_server": "{{role}} · {{server}}",
+  "shell_role_server": "{{server}} · {{role}}",
   "shell_routine": "Rutin",
   "shell_routine_add": "Tambah rutin",
   "shell_routine_next": "{{words}} · berikutnya {{when}}",
