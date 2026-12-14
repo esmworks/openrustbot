@@ -6,7 +6,7 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.50.0 — 2026-12-15
 
 ### Added
 
@@ -21,9 +21,12 @@ start.
   otherwise stays quiet with nothing left in the chat. A bot can put an emoji on the message it answers, now and then,
   and for a thanks or an ok may answer with the emoji alone. The desktop and iPhone apps show the bot's emoji under
   the person's message. Group chats and guests on chat apps get neither.
+- On the desktop the person puts an emoji on any reply of a bot, not only a turn's last, and answers messages and
+  presses a reply's buttons in the chat shown beside the main one as in the main one.
 - The bot's browser in the app can be watched while the bot works in it: the page is shown live with what the bot is
   doing, its tabs, an address field, back, forward and reload, and the bot goes on meanwhile. On a Mac that has the
-  app's own Chromium engine (its download on first use is still to come), the page is drawn by it, and the person and
+  app's own Chromium engine (downloaded once, about 130 MB packed, the first time a bot needs a browser), the page is
+  drawn by it, and the person and
   the bot use it together: the person clicks, types
   and scrolls in it at any time, and the bot's next step waits until they pause. Sites that check for a person,
   such as Cloudflare's, let the person through, as the engine is a real browser. The bot's mouse is shown gliding to
