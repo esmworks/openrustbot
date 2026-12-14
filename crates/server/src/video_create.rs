@@ -107,7 +107,7 @@ async fn xai_video(app: &App, key: &Key, model: &str, prompt: &str, seconds: u64
         .context("xAI started no video")?
         .to_owned();
     let url = wait(app, key, &id, started).await?;
-    fetch(app, &url, started).await
+    fetch(app, key, &url, started).await
 }
 
 /// Gemini's video: one request, answered when the video is made, with the video in the answer. The answer is read
@@ -225,23 +225,9 @@ async fn ask(app: &App, key: &Key, method: reqwest::Method, url: &str, body: Opt
 }
 
 /// The finished video, from the provider's temporary address and without the key, counted as it arrives.
-async fn fetch(app: &App, url: &str, started: Instant) -> anyhow::Result<axum::body::Bytes> {
+async fn fetch(app: &App, key: &Key, url: &str, started: Instant) -> anyhow::Result<axum::body::Bytes> {
     let left = WAIT.saturating_sub(started.elapsed()).max(Duration::from_secs(30));
-    let mut r = app.http.get(url).timeout(left).send().await.map_err(|e| anyhow::anyhow!("the video could not be fetched: {}", e.without_url()))?;
-    if !r.status().is_success() {
-        bail!("the video could not be fetched: HTTP {}", r.status());
-    }
-    if r.content_length().is_some_and(|n| n > MAX_BYTES as u64) {
-        bail!("The video is too large.");
-    }
-    let mut data = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(|e| anyhow::anyhow!("the video could not be fetched: {}", e.without_url()))? {
-        if data.len() + chunk.len() > MAX_BYTES {
-            bail!("The video is too large.");
-        }
-        data.extend_from_slice(&chunk);
-    }
-    Ok(data.into())
+    Ok(paid_media::download(app, key, url, left, MAX_BYTES, "video").await?.into())
 }
 
 /// An MP4 file: its first box is `ftyp`.

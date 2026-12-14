@@ -123,7 +123,7 @@ async fn openai_picture(app: &App, key: &paid_media::Key, v: &Value) -> anyhow::
             use base64::Engine;
             base64::engine::general_purpose::STANDARD.decode(b64).context("the provider's picture could not be read")
         }
-        (_, Some(url)) if url.starts_with("https://") => fetch(app, url).await,
+        (_, Some(url)) if url.starts_with("https://") => paid_media::download(app, key, url, TIMEOUT, MAX_BYTES, "picture").await,
         _ => bail!("{} sent no picture.", key.provider),
     }
 }
@@ -148,18 +148,6 @@ fn gemini_picture(v: &Value) -> anyhow::Result<Vec<u8>> {
         (None, false) => bail!("Gemini made no picture and said: {}", words.join(" ")),
         (None, true) => bail!("Gemini sent no picture."),
     }
-}
-
-/// A picture behind the provider's temporary address, fetched without the key.
-async fn fetch(app: &App, url: &str) -> anyhow::Result<Vec<u8>> {
-    let r = app.http.get(url).timeout(TIMEOUT).send().await.map_err(|e| anyhow::anyhow!("the picture could not be fetched: {}", e.without_url()))?;
-    if !r.status().is_success() {
-        bail!("the picture could not be fetched: HTTP {}", r.status());
-    }
-    if r.content_length().is_some_and(|n| n as usize > MAX_BYTES) {
-        bail!("The picture is too large.");
-    }
-    Ok(r.bytes().await?.to_vec())
 }
 
 /// The extension and type of a picture, read from its first bytes.
