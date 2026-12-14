@@ -56,7 +56,11 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&
     .await?;
     let routines: Vec<(String, String)> =
         sqlx::query_as("SELECT bot, prompt FROM routines WHERE owner = ?").bind(person).fetch_all(&app.hub.read).await?;
-    let made: BTreeSet<(String, String)> = routines.into_iter().map(|(bot, prompt)| (bot, same(&prompt))).collect();
+    let mut made: BTreeSet<(String, String)> = routines.into_iter().map(|(bot, prompt)| (bot, same(&prompt))).collect();
+    // Words the person said no to count as made: they are not offered again.
+    let declined: Vec<(String, String)> =
+        sqlx::query_as("SELECT bot, words FROM routine_ideas_declined WHERE person = ?").bind(person).fetch_all(&app.hub.read).await?;
+    made.extend(declined);
 
     struct Seen {
         text: String,
@@ -89,6 +93,19 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&
     ideas.sort_by(|a, b| b.days.cmp(&a.days).then(b.last_at.cmp(&a.last_at)));
     ideas.truncate(IDEAS_MAX);
     Ok(ideas)
+}
+
+/// Keeps the person's no to a routine for these words on this bot, as they are compared.
+pub async fn decline(app: &App, person: &str, bot: &str, text: &str) -> anyhow::Result<()> {
+    let mut w = app.hub.writer().await;
+    sqlx::query("INSERT OR REPLACE INTO routine_ideas_declined (person, bot, words, at) VALUES (?, ?, ?, ?)")
+        .bind(person)
+        .bind(bot)
+        .bind(same(text))
+        .bind(crate::now_ms())
+        .execute(&mut *w)
+        .await?;
+    Ok(())
 }
 
 /// The people who joined the server in the last days, the newest first, and not taken off since.

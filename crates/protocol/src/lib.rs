@@ -3732,6 +3732,15 @@ pub struct Today {
     pub arrivals: Vec<Arrival>,
 }
 
+/// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not
+/// offer them for that bot again.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclineRoutineIdea {
+    pub bot: String,
+    pub text: String,
+}
+
 /// The same words sent to one bot by hand on several days (`Today.routine_ideas`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]

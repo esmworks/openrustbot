@@ -79,5 +79,6 @@
   "today_routine_idea_make": "Rutin yap",
   "today_routine_idea_later": "Şimdi değil",
   "today_arrivals": "Sunucuya yeni gelenler",
-  "today_arrival_when": "Katıldı: {{day}}"
+  "today_arrival_when": "Katıldı: {{day}}",
+  "today_routine_idea_never": "Önerme"
 }

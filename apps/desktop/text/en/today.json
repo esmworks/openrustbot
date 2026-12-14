@@ -79,5 +79,6 @@
   "today_routine_idea_make": "Make a routine",
   "today_routine_idea_later": "Not now",
   "today_arrivals": "New on the server",
-  "today_arrival_when": "Joined {{day}}"
+  "today_arrival_when": "Joined {{day}}",
+  "today_routine_idea_never": "Don't suggest"
 }

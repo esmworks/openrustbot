@@ -129,6 +129,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/apps/{id}/save", post(crate::apps::save_route))
         .route("/api/apps/{id}", axum::routing::delete(crate::apps::delete_route))
         .route("/api/today", get(today))
+        .route("/api/today/routine-ideas/decline", post(decline_routine_idea))
         .route("/api/usage", get(usage_report))
         .route("/api/usage/csv", get(usage_csv))
         .route("/api/search", get(search_messages))
@@ -2289,6 +2290,15 @@ async fn today(
         day.arrivals = crate::today_ideas::arrivals(&app, &caller.person.id, crate::now_ms()).await?;
     }
     Ok(Json(day))
+}
+
+async fn decline_routine_idea(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Json(no): Json<protocol::DeclineRoutineIdea>,
+) -> Result<StatusCode, Failure> {
+    crate::today_ideas::decline(&app, &caller.person.id, &no.bot, &no.text).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(crate) fn is_manager(caller: &Caller) -> bool {

@@ -418,7 +418,19 @@ fn routine_ideas(s: &Host, p: &Pal, d: &Today) -> El {
                     d.routine_ideas.retain(|x| x.text != gone);
                 }
             });
-        b = b.child(opens(format!("idea-{i}"), idea.chat.clone(), p).child(words(p, idea.text.clone(), Some(said), false)).child(later).child(make));
+        let (no_bot, no_text) = (idea.bot.clone(), idea.text.clone());
+        let never = session_view::dock::button(p, &format!("idea-never-{i}"), t!("today_routine_idea_never"), session_view::dock::Variant::Ghost, None, true)
+            .on_press(move |s: &mut Host| {
+                if let Some(d) = s.today.as_mut() {
+                    d.routine_ideas.retain(|x| !(x.bot == no_bot && x.text == no_text));
+                }
+                let (api, bot, text) = (s.api.clone(), no_bot.clone(), no_text.clone());
+                s.act(async move {
+                    api.decline_routine_idea(&bot, &text).await?;
+                    Ok(crate::panels::Loaded::Done)
+                });
+            });
+        b = b.child(opens(format!("idea-{i}"), idea.chat.clone(), p).child(words(p, idea.text.clone(), Some(said), false)).child(never).child(later).child(make));
     }
     b
 }

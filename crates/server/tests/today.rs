@@ -185,6 +185,15 @@ async fn words_sent_by_hand_on_three_days_become_a_routine_idea_until_a_routine_
     let idea = &day_of.routine_ideas[0];
     assert_eq!((idea.bot.as_str(), idea.chat.as_str(), idea.text.as_str(), idea.days), (bot.as_str(), chat.as_str(), "Summarize my inbox for today", 3));
 
+    // Words the person said no to are not offered again, whatever their case and spacing; for another bot they still are.
+    let no = json!({ "bot": "another-bot", "text": "Summarize my inbox for today" });
+    assert_eq!(s.http("POST", "/api/today/routine-ideas/decline", Some(&no.to_string()), &[]).await.0, 204);
+    assert_eq!(today(&s, now - day, None).await.routine_ideas.len(), 1);
+    let no = json!({ "bot": bot, "text": "SUMMARIZE my inbox  for today" });
+    assert_eq!(s.http("POST", "/api/today/routine-ideas/decline", Some(&no.to_string()), &[]).await.0, 204);
+    assert!(today(&s, now - day, None).await.routine_ideas.is_empty());
+    sqlx::query("DELETE FROM routine_ideas_declined").execute(&mut connection(dir.path()).await).await.unwrap();
+
     // Once a routine sends the same words, the idea is gone.
     let body = json!({ "name": "Inbox", "prompt": "summarize my inbox for TODAY", "schedule": { "type": "interval", "minutes": 30 }, "timezone": "UTC" });
     let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;

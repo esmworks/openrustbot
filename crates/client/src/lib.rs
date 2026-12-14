@@ -540,6 +540,12 @@ impl Api {
         self.call(self.http.get(self.url(&format!("/api/today?since={since}&tz={tz}")))).await
     }
 
+    /// The person does not want a routine for these words on this bot: the day stops offering it.
+    pub async fn decline_routine_idea(&self, bot: &str, text: &str) -> anyhow::Result<()> {
+        self.checked(self.http.post(self.url("/api/today/routine-ideas/decline")).json(&protocol::DeclineRoutineIdea { bot: bot.to_owned(), text: text.to_owned() })).await?;
+        Ok(())
+    }
+
     /// What turns used and cost over the last `days` days (7, 30 or 90), on one bot or all.
     pub async fn usage(&self, days: u32, bot: Option<&str>) -> anyhow::Result<protocol::UsageReport> {
         let bot = bot.map(|b| format!("&bot={b}")).unwrap_or_default();
