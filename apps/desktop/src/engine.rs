@@ -41,6 +41,8 @@ pub struct Engine {
     idle: Option<BrowserHost>,
     /// The person's last input on a page that the server was told of.
     told_input: Option<std::time::Instant>,
+    /// The bot whose browser was asked to open again, its tab being gone from the engine.
+    reopened: Option<String>,
 }
 
 struct Opening {
@@ -264,6 +266,7 @@ impl Host {
     /// Moves the engine's pane on, and answers the server for each tab now in the engine with its DevTools target.
     /// Says whether anything changed.
     pub(crate) fn engine_poll(&mut self) -> bool {
+        self.engine_reopen();
         let Some(run) = self.engine.run.as_mut() else { return false };
         if run.child.try_wait().ok().flatten().is_some() {
             self.engine_stop();
@@ -317,7 +320,38 @@ impl Host {
     }
 }
 
+impl Host {
+    /// Opens the watched bot's browser again in the engine when its tab is gone (the engine quit with the app, or when
+    /// idle), at the address it showed, so the screen shows the page rather than waiting for the bot's next step.
+    fn engine_reopen(&mut self) {
+        let watched = self.desk.browser && self.desk.watched.watching && self.engine.link.is_some();
+        let Some(bot) = self.desk.full.clone().filter(|_| watched) else {
+            self.engine.reopened = None;
+            return;
+        };
+        let view = self.desk.watched.view.as_ref();
+        if self.engine.tab_of(&bot, view.map(|v| v.shown.as_str())).is_some() {
+            self.engine.reopened = None;
+            return;
+        }
+        if self.engine.reopened.as_deref() == Some(bot.as_str()) {
+            return;
+        }
+        let address = view.and_then(|v| v.tabs.iter().find(|t| t.id == v.shown)).map(|t| t.url.clone()).filter(|url| !url.is_empty() && url != "about:blank");
+        self.engine.reopened = Some(bot);
+        self.browser_ask(match address {
+            Some(address) => protocol::computer::BrowserAsk::Open { address },
+            None => protocol::computer::BrowserAsk::Reload,
+        });
+    }
+}
+
 impl Engine {
+    /// Whether this app lends its engine to the server the window is on: the bots' browser there is drawn by it.
+    pub(crate) fn lends(&self) -> bool {
+        self.link.is_some()
+    }
+
     /// The engine's tab the bot's browser shows: the one whose DevTools target the server shows, else the bot's
     /// newest.
     pub(crate) fn tab_of(&self, bot: &str, shown: Option<&str>) -> Option<u64> {

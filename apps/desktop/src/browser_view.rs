@@ -170,7 +170,7 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let side = mine && beside(s, window.0);
     let bars = TABS_H + if w.watching { TOOLBAR_H } else { 0.0 } + FOOT_H;
     let room = window.0 - 24.0;
-    let engine = engine_page(s, bot);
+    let engine = engine_page(s, p, bot);
     let shared = engine.is_some();
     let live = held || shared;
     let working = mine && s.chat.as_deref().is_some_and(|chat| s.store.live(chat).is_some());
@@ -211,11 +211,20 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
 /// person's mouse and keys reach it directly. The page is theirs and the bot's at once: the bot's next step waits for
 /// the person to pause.
 #[cfg(target_os = "macos")]
-fn engine_page(s: &Host, bot: &str) -> Option<El> {
+fn engine_page(s: &Host, p: &Pal, bot: &str) -> Option<El> {
     let shown = s.desk.watched.view.as_ref().map(|v| v.shown.as_str());
     let tab = s.engine.tab_of(bot, shown);
     s.desk.engine_page.set(tab.is_some());
-    let tab = tab?;
+    if !s.engine.lends() {
+        return None;
+    }
+    let Some(tab) = tab else {
+        return Some(
+            el().key("engine-frame").w_full().h_full().fill(crate::shell::hex("#151517")).center().child(
+                col().key("connecting").items_center().gap(12.0).child(text(t!("computer_connecting")).font(type_::LABEL).color(p.muted)),
+            ),
+        );
+    };
     let zoom = s.prefs.zoom.max(0.01);
     let page = s.engine.host()?.surface_el(
         "engine-page",
@@ -291,7 +300,7 @@ impl Host {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn engine_page(s: &Host, _: &str) -> Option<El> {
+fn engine_page(s: &Host, _: &Pal, _: &str) -> Option<El> {
     s.desk.engine_page.set(false);
     None
 }
