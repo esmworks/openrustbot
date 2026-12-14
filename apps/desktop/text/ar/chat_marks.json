@@ -1,8 +1,6 @@
 {
   "chat_marks_a_bot": "بوت",
-  "chat_marks_answered_by": "الجواب من",
   "chat_marks_between": "{{from}} و{{to}}",
-  "chat_marks_came_from": "رسالة من",
   "chat_marks_close": "إغلاق المحادثة",
   "chat_marks_routine_created": "أُنشئ الروتين",
   "chat_marks_routine_deleted": "حُذف الروتين",
@@ -10,5 +8,11 @@
   "chat_marks_routine_updated": "عُدّل الروتين",
   "chat_marks_run_done": "عمل الروتين",
   "chat_marks_run_going": "الروتين قيد العمل",
-  "chat_marks_sent_to": "أُرسلت الرسالة إلى"
+  "chat_marks_messages.zero": "{{count}} رسالة",
+  "chat_marks_messages.one": "رسالة واحدة ({{count}})",
+  "chat_marks_messages.two": "رسالتان ({{count}})",
+  "chat_marks_messages.few": "{{count}} رسائل",
+  "chat_marks_messages.many": "{{count}} رسالةً",
+  "chat_marks_messages.other": "{{count}} رسالة",
+  "chat_marks_open_exchange": "فتح المحادثة التي يتحدثان فيها"
 }

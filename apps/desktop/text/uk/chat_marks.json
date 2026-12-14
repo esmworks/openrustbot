@@ -1,8 +1,6 @@
 {
   "chat_marks_a_bot": "бот",
-  "chat_marks_answered_by": "Відповідь від",
   "chat_marks_between": "{{from}} і {{to}}",
-  "chat_marks_came_from": "Повідомлення від",
   "chat_marks_close": "Закрити чат",
   "chat_marks_routine_created": "Рутину створено",
   "chat_marks_routine_deleted": "Рутину видалено",
@@ -10,5 +8,9 @@
   "chat_marks_routine_updated": "Рутину оновлено",
   "chat_marks_run_done": "Рутину виконано",
   "chat_marks_run_going": "Рутина виконується",
-  "chat_marks_sent_to": "Повідомлення надіслано для"
+  "chat_marks_messages.one": "{{count}} повідомлення",
+  "chat_marks_messages.few": "{{count}} повідомлення",
+  "chat_marks_messages.many": "{{count}} повідомлень",
+  "chat_marks_messages.other": "{{count}} повідомлення",
+  "chat_marks_open_exchange": "Відкрити чат, де вони спілкуються"
 }

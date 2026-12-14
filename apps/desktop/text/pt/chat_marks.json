@@ -1,8 +1,6 @@
 {
   "chat_marks_a_bot": "um bot",
-  "chat_marks_answered_by": "Resposta de",
   "chat_marks_between": "{{from}} e {{to}}",
-  "chat_marks_came_from": "Mensagem de",
   "chat_marks_close": "Fechar a conversa",
   "chat_marks_routine_created": "Rotina criada",
   "chat_marks_routine_deleted": "Rotina excluída",
@@ -10,5 +8,7 @@
   "chat_marks_routine_updated": "Rotina atualizada",
   "chat_marks_run_done": "A rotina rodou",
   "chat_marks_run_going": "Rodando a rotina",
-  "chat_marks_sent_to": "Mensagem enviada a"
+  "chat_marks_messages.one": "{{count}} mensagem",
+  "chat_marks_messages.other": "{{count}} mensagens",
+  "chat_marks_open_exchange": "Abrir o chat em que conversam"
 }

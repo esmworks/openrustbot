@@ -5,10 +5,10 @@
   "chat_marks_routine_updated": "Routine updated",
   "chat_marks_routine_deleted": "Routine deleted",
   "chat_marks_routine_stopped": "Routine turned off after failing again and again",
-  "chat_marks_sent_to": "Message sent to",
-  "chat_marks_came_from": "Message from",
   "chat_marks_a_bot": "a bot",
   "chat_marks_between": "{{from}} and {{to}}",
   "chat_marks_close": "Close chat",
-  "chat_marks_answered_by": "Answer from"
+  "chat_marks_messages.one": "{{count}} message",
+  "chat_marks_messages.other": "{{count}} messages",
+  "chat_marks_open_exchange": "Open the chat where they talk"
 }

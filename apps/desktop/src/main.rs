@@ -19,7 +19,7 @@
 //! Headless check: `--snap out.png --settle --send "text"` sends one message and captures once the answer
 //! is saved; `--chat <title>` shows that chat first, `--attach <file>` sends that file with the message, `--finder`
 //! presses ⌘K (`--finder-text <words>` writes them in it and waits for the messages found), `--open settings`, `--open settings:<section>` (`settings:claude` the Claude page under Providers) or `--open bot:<name>` shows that screen (`bot-advanced:<name>` with its advanced settings unfolded), `--open chats`
-//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `models:effort` with
+//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `models:effort` with
 //! its effort's choices open. `--servers <file>` gives the list of servers (a headless run has none without it);
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
 //! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window;
@@ -383,6 +383,8 @@ struct Host {
     chat_menu_sub: Option<chat_menu::Sub>,
     /// The chat a chat between two bots was opened from, to go back to.
     between_back: Option<String>,
+    /// The lines of messages between two bots opened in place to show them, by the line's message.
+    exchanges_open: Vec<String>,
     /// The bot whose open chat was its last of the person's own and was deleted: the server makes it a fresh one,
     /// which opens when it comes.
     main_coming: Option<String>,
@@ -614,6 +616,7 @@ impl Host {
             chats_menu: false,
             chat_menu_sub: None,
             between_back: None,
+            exchanges_open: Vec::new(),
             main_coming: None,
             action_log: None,
             side: None,
@@ -1162,6 +1165,14 @@ impl Host {
                         _ => None,
                     };
                     self.store.apply(event);
+                    // A headless look at the lines of messages between two bots opened; the messages come after the
+                    // lists, where the other `--open`s are read.
+                    if let Some(m) = arrived.as_ref().filter(|m| matches!(m.event, Some(protocol::ChatEvent::BotMessage { .. })))
+                        && rune::is_headless()
+                        && arg("--open").as_deref() == Some("exchanges")
+                    {
+                        self.exchanges_open.push(m.id.clone());
+                    }
                     if let Some(message) = &arrived {
                         self.next_after(message);
                     }
