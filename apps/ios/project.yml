@@ -65,6 +65,10 @@ targets:
         # A server on the local network is often plain http.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Your OpenRustBot server may be on this network."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # An iPad app must name all four orientations, or App Store Connect refuses the upload; these are the
+        # orientations the app took before they were named.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_CFBundleDisplayName: OpenRustBot
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         # Names the `.icon` file above.
