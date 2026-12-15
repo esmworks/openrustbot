@@ -67,6 +67,17 @@ public struct AccountClient: Sendable {
         return list.servers
     }
 
+    /// Gives the account this phone's APNs token under its sign-in. A server linked to openrustbot.com sends notices
+    /// through the account, which reaches the phone only by a token it was given so; signing out takes it back.
+    public func registerPush(token: String, language: String) async throws {
+        struct Phone: Encodable {
+            var token: String
+            var platform = "ios"
+            var lang: String
+        }
+        let _: Empty = try await call("PUT", "/push/devices", body: Phone(token: token, lang: language == "tr" ? "tr" : "en"))
+    }
+
     /// Ends this phone's sign-in at the account.
     public func signOut() async throws {
         let _: Empty = try await call("POST", "/auth/signout", body: Optional<[String: String]>.none)

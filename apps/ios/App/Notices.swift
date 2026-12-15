@@ -31,6 +31,12 @@ final class Notices {
     /// Done on every start: the token can change, and the server keeps the level the person chose.
     func register(with api: Api) async -> String? {
         guard let token else { return nil }
+        // A server linked to openrustbot.com reaches the phone through the account, which takes the token from the
+        // phone's own sign-in; the server is told it too, to name the phone by it.
+        let account = AccountKeys.load()
+        if account.signIn != nil {
+            try? await account.client.registerPush(token: NoticeSeal.hex(token), language: Api.language)
+        }
         let phone = PushRegister(token: NoticeSeal.hex(token), sealKey: NoticeSeal.base64url(SealKeyStore.make()),
                                  name: UIDevice.current.name, lang: Api.language)
         return try? await api.registerPush(phone).id
@@ -46,10 +52,15 @@ final class Notices {
         Task {
             let center = UNUserNotificationCenter.current()
             let ids = await center.deliveredNotifications()
-                .filter { $0.request.content.userInfo["chat"] as? String == chat }
+                .filter { Notices.chat(of: $0.request.content) == chat }
                 .map(\.request.identifier)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
+    }
+
+    /// The chat a notice is about: `chat` from the server's own account service, `threadId` from openrustbot.com's.
+    nonisolated static func chat(of content: UNNotificationContent) -> String? {
+        content.userInfo["chat"] as? String ?? content.userInfo["threadId"] as? String
     }
 
     /// A phone that leaves its last server forgets the key, so a server it pairs with next gets a new one.
@@ -79,13 +90,13 @@ final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
 
     /// A notice for the chat already on screen is not shown over it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        let chat = notification.request.content.userInfo["chat"] as? String
+        let chat = Notices.chat(of: notification.request.content)
         let visible = await MainActor.run { Notices.shared.visibleChat }
         return chat != nil && chat == visible ? [] : [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let chat = response.notification.request.content.userInfo["chat"] as? String else { return }
+        guard let chat = Notices.chat(of: response.notification.request.content) else { return }
         await MainActor.run { Notices.shared.opened = chat }
     }
 }

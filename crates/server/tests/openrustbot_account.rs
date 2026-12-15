@@ -44,6 +44,8 @@ struct Account {
     /// Whether the server said it is a desktop app's own: on its claim, and on each host ticket.
     claimed_desktop: Option<bool>,
     ticket_desktop: Vec<bool>,
+    /// The notices the server asked the account to send, as it sent them.
+    pushes: Vec<Value>,
 }
 
 struct Stand {
@@ -149,6 +151,18 @@ async fn member(State((state, _)): State<Shared>, headers: HeaderMap, method: ax
     (StatusCode::NO_CONTENT, Json(Value::Null))
 }
 
+/// `POST /v1/host/push`: every phone named takes the notice.
+async fn host_push(State((state, _)): State<Shared>, headers: HeaderMap, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
+    let mut state = state.lock().unwrap();
+    if !host_of(&state, &headers) {
+        return refusal(StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+    let phones = body["devices"].as_array().map_or(0, Vec::len);
+    let user = body["users"][0].as_str().unwrap_or("").to_owned();
+    state.pushes.push(body);
+    (StatusCode::OK, Json(json!({ "configured": true, "sent": { user: phones } })))
+}
+
 impl Stand {
     async fn start() -> Stand {
         let state = Arc::new(Mutex::new(Account { codes: vec![CODE.into(), SECOND_CODE.into()], ..Default::default() }));
@@ -161,6 +175,7 @@ impl Stand {
             .route("/v1/host/invites/{id}", delete(revoke_invite))
             .route("/v1/host/members/{account}", patch(member).delete(member))
             .route("/v1/servers/{id}/ticket", post(client_ticket))
+            .route("/v1/host/push", post(host_push))
             .with_state((state.clone(), signer.clone()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -366,6 +381,54 @@ async fn a_server_claimed_on_openrustbot_com_lets_its_people_in_and_out() {
     assert_ne!(a.host_key(), "", "a new key with the new code");
     let again = device(&s, &a.ticket(ADA, Role::Owner, |_| {})).await;
     assert_eq!(again.me.id, s.app.owner.id);
+}
+
+#[tokio::test]
+async fn a_server_linked_to_openrustbot_com_notifies_phones_through_the_account() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url, "token": CODE }))).await;
+    assert_eq!(status, 200, "{text}");
+    let ada = device(&s, &a.ticket(ADA, Role::Owner, |_| {})).await;
+
+    // The phone gave the account its token itself; the server names it by the token's hash and keeps no token.
+    let token = "AB".repeat(32);
+    let key = [7u8; 32];
+    let phone = json!({ "token": token, "sealKey": B64.encode(key), "name": "Ada's phone", "lang": "tr" });
+    let (status, text) = as_(&s, &ada.token, "PUT", "/api/push/device", Some(phone)).await;
+    assert_eq!(status, 200, "{text}");
+    let device: protocol::PushDevice = serde_json::from_str(&text).unwrap();
+    use sha2::Digest as _;
+    let hash: String = sha2::Sha256::digest(token.to_lowercase().as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(device.id, hash);
+    let (_, text) = as_(&s, &ada.token, "GET", "/api/push", None).await;
+    assert!(text.contains("\"available\":true"), "{text}");
+
+    // A test notice goes to Ada's account, for that phone alone, with words only the phone's key opens.
+    let (status, text) = as_(&s, &ada.token, "POST", "/api/push/test", None).await;
+    assert_eq!(status, 200, "{text}");
+    let sent = a.state.lock().unwrap().pushes.last().cloned().unwrap();
+    assert_eq!(sent["users"], json!([ADA]));
+    assert_eq!(sent["devices"], json!([hash]));
+    assert_eq!(sent["kind"], "test");
+    let sealed = sent["sealed"][&hash].as_str().unwrap();
+    let opened = server::push::open(&key, sealed).unwrap();
+    assert_eq!(opened["t"], "OpenRustBot");
+    assert!(!sent.to_string().contains(&token), "the server never hands the account the token");
+
+    // A bot's answer is told as activity in its chat, so a tap opens it.
+    let chat = s.chat().await;
+    s.send(&chat, "n-1", "merhaba").await;
+    until("the answer's notice", async || a.state.lock().unwrap().pushes.iter().any(|p| p["kind"] == "activity")).await;
+    let reply = a.state.lock().unwrap().pushes.iter().find(|p| p["kind"] == "activity").cloned().unwrap();
+    assert_eq!(reply["threadId"], chat.as_str());
+    assert!(reply["botId"].is_string(), "{reply}");
+
+    // A phone that asks to follow a chat's work hears that nobody will move it on.
+    let (status, text) = as_(&s, &ada.token, "PUT", &format!("/api/chats/{chat}/activity"), Some(json!({ "token": "cd".repeat(32), "since": 0 }))).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("\"pushing\":false"), "{text}");
 }
 
 /// A relay that passes offers, answers and candidates between one server and its devices, as openrustbot.com's does.
