@@ -1,9 +1,134 @@
-# OpenRustBot
+<p align="center">
+  <img src="assets/icon/icon-1024.png" width="112" alt="OpenRustBot">
+</p>
+
+<h1 align="center">OpenRustBot</h1>
+
+<p align="center">
+  <b>The open-source Grok Bot alternative, written in Rust.</b><br>
+  A team of AI bots on your own server or your own computer, in one chat app.
+</p>
+
+<p align="center">
+  <a href="https://www.openrustbot.com">openrustbot.com</a> ·
+  <a href="https://github.com/esmworks/openrustbot/releases/latest">Download</a> ·
+  <a href="#on-a-server-of-your-own">Install on a server</a> ·
+  <a href="#why-rust">Why Rust</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/esmworks/openrustbot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/esmworks/openrustbot?label=release&color=A54725"></a>
+  <img alt="Written in Rust" src="https://img.shields.io/badge/written_in-Rust-A54725?logo=rust">
+  <img alt="macOS, Windows, Linux, iPhone" src="https://img.shields.io/badge/runs_on-macOS_·_Windows_·_Linux_·_iPhone-3D4553">
+  <img alt="Claude Code, Codex, codezal" src="https://img.shields.io/badge/agents-Claude_Code_·_Codex_·_codezal-3D4553">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3D4553"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/chat-light.png">
+    <img src="assets/readme/chat.png" width="880" alt="Ada, a research bot, writes the morning brief of what the other bots did overnight">
+  </picture>
+</p>
 
 OpenRustBot runs AI agents as bots, on a server of your own or on your own computer. Each bot works through an agent
 CLI (Claude Code, Codex, codezal with a model provider's key, Antigravity or another coding agent), keeps its own
 folder, notes, skills and routines, and can browse the web and use a desktop computer of its own. People reach their
 bots from the desktop app (macOS, Windows and Linux), the iPhone app, and Telegram, Slack, Discord and Microsoft Teams.
+
+They run on the Claude, ChatGPT, Copilot or Gemini plan you already have, ask before they do anything that matters,
+and keep their data in a folder of yours.
+
+## Download
+
+| Where | Get it |
+| --- | --- |
+| **macOS** (Apple silicon) | [OpenRustBot.dmg](https://github.com/esmworks/openrustbot/releases/latest), about 80 MB, signed and notarized |
+| **Windows** (x64) | [OpenRustBot-windows.zip](https://github.com/esmworks/openrustbot/releases/latest), about 65 MB |
+| **Linux** (x64) | [OpenRustBot-linux.tar.gz](https://github.com/esmworks/openrustbot/releases/latest), about 75 MB |
+| **A server** (Ubuntu or Debian) | `curl -fsSL https://openrustbot.com/install.sh \| sudo bash` ([details](#on-a-server-of-your-own)) |
+| **iPhone** | Pairs with your server from its Connection page ([People and phones](#people-and-phones)) |
+
+## What it does
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>A team, not one assistant.</b> Every bot has its own job, model, folder and memory. Put a few in a group
+      chat and they hear each other and pass the work on.
+    </td>
+    <td width="50%" valign="top">
+      <b>Real work on your code.</b> A coding bot runs Claude Code, Codex or codezal in your repository: it reads,
+      edits, runs the tests and opens the pull request.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/group-light.png">
+        <img src="assets/readme/group.png" alt="A group chat where Ada, Max and Nova prepare a launch together">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/coding-light.png">
+        <img src="assets/readme/coding.png" alt="Max, a coding bot, fixes a login timeout and opens a pull request">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Ready-made bots.</b> Add a researcher, a day planner, a ghostwriter or a subscription watcher with one
+      press; each comes with its skills and routines.
+    </td>
+    <td width="50%" valign="top">
+      <b>Yours to shape.</b> Pick a bot's face, write its instructions, give it a model and an effort, and a voice
+      that reads its replies aloud.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/discover-light.png">
+        <img src="assets/readme/discover.png" alt="Discover: ready-made bots to add">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/bot-settings-light.png">
+        <img src="assets/readme/bot-settings.png" alt="A bot's settings: avatar, name, instructions, model and voice">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+And more, each described further down:
+
+- **[Routines](#routines)**: a bot works on a schedule, on each new email or on each new row, and tells you what it did.
+- **[Its own computer](#the-bots-computers)**: a bot can browse and use a Linux desktop of its own, in a sandbox.
+- **[Bots working together](#bots-working-together)**: group chats where bots hear each other and pass work on.
+- **[Chat apps](#chat-apps)**: reach your bots from Telegram, Slack, Discord and Microsoft Teams.
+- **[Files](#files), [cards](#cards) and [skills](#skills)**: bots read and write files, show cards you answer, and learn kinds of work.
+- **[People and phones](#people-and-phones)**: invite others to your server and pair the iPhone app.
+- **[Backups](#backups)**: the whole data folder in one password-sealed archive, made while the server runs.
+
+## Why Rust
+
+OpenRustBot began as an Electron app. We rewrote the desktop app and its server in Rust, and measured both on the
+same Mac in December 2026:
+
+| | Earlier Electron app | OpenRustBot (Rust) |
+| --- | --- | --- |
+| Memory, both idle | 664 MB | **223 MB** |
+| Download for macOS | 393 MB | **77 MB** |
+| App on disk | 724 MB | **180 MB** |
+
+Memory is the macOS footprint of all of each app's processes. The disk sizes leave out the agent CLIs: the Electron
+app carried Claude's inside it, while OpenRustBot downloads the agents you pick.
+
+The parts inside are Rust and ours as well: [codezal](https://github.com/esmworks/codezal), the coding agent a bot
+runs with a model provider's key, and [kulube](https://github.com/esmworks/kulube), which runs the virtual machines a
+bot's computer lives in.
 
 ## On a server of your own
 
@@ -526,7 +651,7 @@ usage history, and pictures uploaded as a bot's face.
 ## Trademarks
 
 Rust and the Rust logo are trademarks of the Rust Foundation. This project is not affiliated with or endorsed by the
-Rust Foundation.
+Rust Foundation. Grok is a trademark of xAI; OpenRustBot is an independent project, not affiliated with xAI.
 
 ## License
 
