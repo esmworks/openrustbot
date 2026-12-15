@@ -230,8 +230,20 @@ enum Incoming {
     Engine(engine::Event),
     /// The offer of this computer as the bots' way out was taken up or dropped.
     Exit,
-    /// Another server answered; the window moves to it. `local_data` is set for this computer's server.
-    Switch { endpoint: Endpoint, open: servers::Open, local_data: Option<PathBuf> },
+    /// Another server answered; the window moves to it. `local_data` is set for this computer's server, and `state`
+    /// is what the server answered when it was reached, if it was.
+    Switch { endpoint: Endpoint, open: servers::Open, local_data: Option<PathBuf>, state: Option<Box<protocol::ServerState>> },
+}
+
+/// What the events of one drain asked to be done again, once the drain is through.
+#[derive(Default)]
+struct AfterEvents {
+    tray: bool,
+    models: bool,
+    today: bool,
+    apps: bool,
+    /// The routines whose run moved on, each once.
+    routines: Vec<String>,
 }
 
 /// What one drain of the inbox changed, which decides whether its commit animates.
@@ -365,6 +377,8 @@ struct Host {
     settings: panels::Settings,
     /// The setup this server is given once (`setup`).
     setup: setup::Setup,
+    /// The state read to see that a server answers before the window moves to it, so `setup` does not ask again.
+    first_state: Option<Box<protocol::ServerState>>,
     /// Recording in the composer, and the speech-to-text model.
     voice: voice::Voice,
     /// The line a panel shows at its top: what was done, or why not.
@@ -611,6 +625,7 @@ impl Host {
             new_bot_box: None,
             settings: Default::default(),
             setup: Default::default(),
+            first_state: None,
             voice: Default::default(),
             said: None,
             desk: computer::Desk::default(),
@@ -928,6 +943,28 @@ impl Host {
         });
     }
 
+    /// What a batch of events asked to be read or shown again, done once for all of them.
+    fn after_events(&mut self, after: AfterEvents) {
+        for routine in &after.routines {
+            self.routine_moved(routine);
+        }
+        if !after.routines.is_empty() {
+            self.routine_health_moved();
+        }
+        if after.tray {
+            self.refresh_tray();
+        }
+        if after.models {
+            self.read_open_bot_models();
+        }
+        if after.today && self.screen == panels::Screen::Tool(today::Tool::Today) {
+            self.ask_today();
+        }
+        if after.apps {
+            self.ask_apps_quietly();
+        }
+    }
+
     /// Applies what the network thread delivered, and says how the change should land.
     fn drain(&mut self) -> Drained {
         let items: Vec<Incoming> = self.inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).drain(..).collect();
@@ -942,6 +979,9 @@ impl Host {
                 ))
             ) || matches!(item, Incoming::Update(Update::Event(ServerMsg::Message { message, .. })) if matches!(message.author, Author::Bot { .. }))
         });
+        // What the events below ask of the tray, the day page, the apps and the models is done once for the batch,
+        // after it: a catch-up or a busy stretch brings hundreds of events, each of which asked again before.
+        let mut after = AfterEvents::default();
         for item in items {
             match item {
                 Incoming::Catalog(state) => self.catalog_read_again(state),
@@ -1068,8 +1108,8 @@ impl Host {
                 Incoming::Engine(event) => self.engine_event(event),
                 Incoming::Exit => {}
                 // What came with it in this batch is the last server's and goes with it.
-                Incoming::Switch { endpoint, open, local_data } => {
-                    self.switch_to(endpoint, open, local_data);
+                Incoming::Switch { endpoint, open, local_data, state } => {
+                    self.switch_to(endpoint, open, local_data, state);
                     return Drained::Other;
                 }
                 Incoming::Opened(chat) => {
@@ -1149,9 +1189,10 @@ impl Host {
                         self.form_edits.retain(|at, _| !at.starts_with(&mine));
                     }
                     // A routine's run moved on: the page open on it shows where.
-                    if let ServerMsg::Routine { routine, .. } = &event {
-                        self.routine_moved(&routine.id);
-                        self.routine_health_moved();
+                    if let ServerMsg::Routine { routine, .. } = &event
+                        && !after.routines.contains(&routine.id)
+                    {
+                        after.routines.push(routine.id.clone());
                     }
                     // A routine's trial answers in a chat of its own: its card shows how it ended.
                     if let ServerMsg::Message { message, .. } = &event {
@@ -1200,13 +1241,11 @@ impl Host {
                     if ends_turn {
                         self.restart_if_idle();
                     }
-                    self.refresh_tray();
+                    after.tray = true;
                     if self.store.take_stale_catalog() {
                         self.read_catalog_again();
                     }
-                    if models_moved {
-                        self.read_open_bot_models();
-                    }
+                    after.models |= models_moved;
                     if let Some(notice) = notice {
                         self.show_notice(notice);
                     }
@@ -1216,12 +1255,8 @@ impl Host {
                     {
                         self.actions.answered.insert(last.id.clone());
                     }
-                    if day_moved && self.screen == panels::Screen::Tool(today::Tool::Today) {
-                        self.ask_today();
-                    }
-                    if pages_moved {
-                        self.ask_apps_quietly();
-                    }
+                    after.today |= day_moved;
+                    after.apps |= pages_moved;
                     if let Some(bot) = gone {
                         self.open_after_delete(&bot);
                     }
@@ -1257,6 +1292,7 @@ impl Host {
                 Incoming::Uploaded { key, name, result } => self.uploaded(key, &name, result),
             }
         }
+        self.after_events(after);
         self.mark_seen();
         self.ask_panel();
         self.rebuild();
@@ -2190,7 +2226,11 @@ fn setup(s: &mut Host, waker: Waker) {
     s.start_updates();
     s.load_voice_settings();
     let api = s.api.clone();
+    let first = s.first_state.take();
     s.spawn(async move {
+        if let Some(state) = first {
+            return Some(Incoming::State(*state));
+        }
         loop {
             match api.state().await {
                 Ok(state) => return Some(Incoming::State(state)),

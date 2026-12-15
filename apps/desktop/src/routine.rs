@@ -571,11 +571,10 @@ impl Host {
     /// Reads the routine's latest runs and health again.
     pub(crate) fn ask_runs(&self, id: &str) {
         let (api, id) = (self.api.clone(), id.to_owned());
+        // The three are asked at once: over a tunnel each answer is a round trip of its own.
         self.job(async move {
-            let runs = api.routine_runs(&id).await?.runs;
-            let health = api.routine_health(&id).await?;
-            let trials = api.routine_trials(&id).await?.trials;
-            Ok(Loaded::Runs(id.clone(), runs, health, trials))
+            let (runs, health, trials) = tokio::join!(api.routine_runs(&id), api.routine_health(&id), api.routine_trials(&id));
+            Ok(Loaded::Runs(id.clone(), runs?.runs, health?, trials?.trials))
         });
     }
 
