@@ -100,7 +100,8 @@
   "botpage_watch_page": "Espera a que cambie {{page}}",
   "botpage_watch_page_holds": "Espera a que {{page}} diga: {{words}}",
   "botpage_watch_file": "Espera el archivo {{file}}",
-  "botpage_watch_file_holds": "Espera a que el archivo {{file}} diga: {{words}}",
   "botpage_watch_every": "se revisa cada {{minutes}} min, hasta {{until}}",
-  "botpage_watch_trouble": "la última revisión falló: {{why}}"
+  "botpage_watch_trouble": "la última revisión falló: {{why}}",
+  "botpage_notes": "Notas",
+  "botpage_notes_hint": "Lo que el bot recuerda. Una nota que aprendió en un chat dice cuándo y abre ese chat."
 }

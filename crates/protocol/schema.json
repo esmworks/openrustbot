@@ -7645,7 +7645,7 @@
             "string",
             "null"
           ],
-          "description": "For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without\nthem, any change of the page counts. A file counts once it is there and not empty."
+          "description": "For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without\nthem, any change of the page counts. A file has none: it counts once it is there and not empty."
         },
         "everyMinutes": {
           "type": "integer",

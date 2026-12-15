@@ -177,15 +177,7 @@ fn always() -> Vec<Tool> {
     },
     Tool {
         name: "followup_add",
-        description: "Keep a follow-up for yourself: at the time you give, you are woken once in this chat with your \
-                      note, to check where a thing stands and tell the person. Not a routine: it runs once. Write the \
-                      note so it stands on its own. To wait for something instead of a time, give page (an address: \
-                      you are woken when it changes, or with holds when it holds those words or, for a JSON answer, \
-                      field conditions like status=done, one a line) or file (a path in your folder: you are woken \
-                      once it is there and not empty, or with holds once it holds those words). It is looked at every \
-                      every_minutes with no AI, so waiting costs nothing; when is then when you give up and are woken \
-                      to say it did not happen (in 7 days when left out, at most 30). Use it for a build, an export, \
-                      an order or a reply on a page, instead of checking again and again yourself.",
+        description: crate::followup_tools::ADD_DESCRIPTION,
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -194,7 +186,7 @@ fn always() -> Vec<Tool> {
                 "timezone": { "type": "string", "description": "The person's IANA time zone for a time without an offset. When left out: the zone of your routines, else UTC." },
                 "page": { "type": "string", "description": "An http(s) address to wait on." },
                 "file": { "type": "string", "description": "A path inside your folder to wait for (out/report.csv)." },
-                "holds": { "type": "string", "description": "Words the page or file must hold, or field conditions on a JSON page (status=done), one a line." },
+                "holds": { "type": "string", "description": "Words the page must hold, or field conditions on a JSON page (status=done), one a line." },
                 "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15)." }
             },
             "required": ["note"]
@@ -550,7 +542,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "routine_copy" => crate::routine_tools::copy(app, caller, &args).await,
         "routine_set" => crate::routine_tools::set(app, caller, &args).await,
         "meetings_search" => meetings_search(app, caller, &args).await,
-        "followup_add" => followup_add(app, caller, &args).await,
+        "followup_add" => crate::followup_tools::add(app, caller, &args).await,
         "thread_start" => thread_start(app, caller, &args).await,
         "thread_list" => thread_list(app, caller).await,
         "skill_propose" => {
@@ -560,8 +552,8 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
             let not_repeating = args.get("not_duplicate_of").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
             crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &body, update, not_repeating).await
         }
-        "followup_list" => followup_list(app, caller).await,
-        "followup_drop" => followup_drop(app, caller, &args).await,
+        "followup_list" => crate::followup_tools::list(app, caller).await,
+        "followup_drop" => crate::followup_tools::drop(app, caller, &args).await,
         "tasks_list" => tasks_list(app, caller, &args).await,
         "task_create" => task_create(app, caller, &args).await,
         "task_update" => task_update(app, caller, &args).await,
@@ -715,7 +707,7 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
 /// fails: where it came from is a help to the person, not part of the note.
 async fn learned_here(app: &App, caller: &Caller, note: &str) {
     let kept = async {
-        if let Some(source) = notes::turn_source(&app.hub.read, &caller.chat).await? {
+        if let Some(source) = notes::turn_source(app, &caller.chat).await? {
             notes::set_source(&app.hub, note, &source).await?;
         }
         anyhow::Ok(())
@@ -933,49 +925,6 @@ async fn meetings_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Re
     Ok(out.join("\n\n"))
 }
 
-async fn followup_add(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let note = args["note"].as_str().context("note is needed")?;
-    let given = |k: &str| args[k].as_str().map(str::trim).filter(|v| !v.is_empty());
-    let watch = match (given("page"), given("file")) {
-        (Some(_), Some(_)) => bail!("give page or file, not both"),
-        (Some(target), None) => Some(("page", target)),
-        (None, Some(target)) => Some(("file", target)),
-        (None, None) => None,
-    };
-    let watch = watch
-        .map(|(kind, target)| crate::followup_watch::checked(kind, target, given("holds"), args["every_minutes"].as_u64()))
-        .transpose()
-        .map_err(anyhow::Error::msg)?;
-    let when = match (given("when"), &watch) {
-        (Some(w), _) => w,
-        (None, Some(_)) => "in 7 days",
-        (None, None) => bail!("when is needed, or page or file to wait for"),
-    };
-    let zone = match args["timezone"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-        Some(tz) => tz.to_owned(),
-        None => match crate::routine_tools::own_routines(app, caller).await?.last() {
-            Some(r) => r.timezone.clone(),
-            None => crate::usage::zone_name(app).await,
-        },
-    };
-    let tz = crate::schedule::time_zone(&zone).map_err(|e| anyhow::anyhow!("{}", e.render(i18n::Locale::En)))?;
-    let due = crate::followups::parse_when(when, crate::now_ms(), &tz).map_err(|e| anyhow::anyhow!("{e}"))?;
-    if watch.is_some() && due > crate::now_ms() + crate::followup_watch::WAIT_MAX_MS {
-        bail!("a follow-up waits at most 30 days for what it watches; give an earlier when");
-    }
-    let made = crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, note, due, watch).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(match &made.watch {
-        Some(w) => format!(
-            "Kept follow-up {}: {} is looked at every {} minutes, and you will be woken in this chat when it is seen, or at {} (read in {zone}) if it never is.",
-            made.id,
-            crate::followup_watch::describe(w),
-            w.every_minutes,
-            iso(made.due_at)
-        ),
-        None => format!("Kept follow-up {}: you will be woken in this chat at {} (read in {zone}).", made.id, iso(made.due_at)),
-    })
-}
-
 async fn thread_start(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let title = args["title"].as_str().context("title is needed")?;
     let task = args["task"].as_str().context("task is needed")?;
@@ -1003,26 +952,6 @@ async fn thread_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
         })
         .collect();
     Ok(if lines.is_empty() { "You have no threads.".into() } else { lines.join("\n") })
-}
-
-async fn followup_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
-    let lines: Vec<String> = crate::followups::list(app, &caller.person, &caller.bot)
-        .await?
-        .into_iter()
-        .map(|f| match &f.watch {
-            Some(w) => format!("- waits for {} until {} (id {}): {}", crate::followup_watch::describe(w), iso(f.due_at), f.id, f.note),
-            None => format!("- {} (id {}): {}", iso(f.due_at), f.id, f.note),
-        })
-        .collect();
-    Ok(if lines.is_empty() { "You have no open follow-ups.".into() } else { lines.join("\n") })
-}
-
-async fn followup_drop(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let id = args["id"].as_str().context("id is needed")?;
-    if !crate::followups::drop_one(app, &caller.person, Some(&caller.bot), id).await? {
-        bail!("You have no open follow-up {id}; followup_list shows them.");
-    }
-    Ok("Dropped the follow-up.".into())
 }
 
 /// A bot of the caller's person a task may be given to, by id or by name; the caller itself too.

@@ -100,7 +100,8 @@
   "botpage_watch_page": "Menunggu {{page}} berubah",
   "botpage_watch_page_holds": "Menunggu {{page}} memuat: {{words}}",
   "botpage_watch_file": "Menunggu berkas {{file}}",
-  "botpage_watch_file_holds": "Menunggu berkas {{file}} memuat: {{words}}",
   "botpage_watch_every": "dicek tiap {{minutes}} menit, sampai {{until}}",
-  "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}"
+  "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}",
+  "botpage_notes": "Catatan",
+  "botpage_notes_hint": "Yang diingat bot. Catatan yang dipelajari di obrolan menyebut kapan, dan membuka obrolan itu."
 }

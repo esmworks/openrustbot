@@ -102,7 +102,8 @@
   "botpage_watch_page": "Waits for {{page}} to change",
   "botpage_watch_page_holds": "Waits for {{page}} to say: {{words}}",
   "botpage_watch_file": "Waits for the file {{file}}",
-  "botpage_watch_file_holds": "Waits for the file {{file}} to say: {{words}}",
   "botpage_watch_every": "looked at every {{minutes}} min, until {{until}}",
-  "botpage_watch_trouble": "last look failed: {{why}}"
+  "botpage_watch_trouble": "last look failed: {{why}}",
+  "botpage_notes": "Notes",
+  "botpage_notes_hint": "What the bot remembers. A note it learned in a chat says when, and opens that chat."
 }

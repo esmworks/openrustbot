@@ -302,8 +302,16 @@ async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>
     if note.essential && essential_bytes(&mut tx, &owner, scope, Some(id)).await? + note.text.len() as u64 > scope.budget() {
         return Err(over_budget(scope));
     }
+    // Words the person wrote are not what the bot learned there any more; pinning or an end leaves the words as they were.
+    let rewritten = origin == "person" && before != note.text;
+    if rewritten {
+        note.source = None;
+    }
     note.origin = origin.into();
     note.updated_at = crate::now_ms();
+    if rewritten {
+        sqlx::query("UPDATE notes SET source_chat = NULL, source_message = NULL, source_at = NULL WHERE id = ?").bind(id).execute(&mut *tx).await?;
+    }
     sqlx::query("UPDATE notes SET text = ?, essential = ?, origin = ?, updated_at = ?, expires_at = ? WHERE id = ?")
         .bind(&note.text)
         .bind(note.essential)
@@ -442,24 +450,34 @@ pub async fn set_source(hub: &Hub, id: &str, source: &protocol::NoteSource) -> a
     Ok(())
 }
 
-/// The message that started the turn now working in `chat`: the person's latest. `None` in a chat no person wrote
-/// in (a routine's, another bot's).
-pub async fn turn_source(read: &SqlitePool, chat: &str) -> anyhow::Result<Option<protocol::NoteSource>> {
+/// The person's message that started the turn now working in `chat`: their latest before it started. `None` when
+/// no person's message started it (a follow-up, a routine, another bot, work coming back), as a message the person
+/// wrote earlier is not what the bot learned from then.
+pub async fn turn_source(app: &crate::App, chat: &str) -> anyhow::Result<Option<protocol::NoteSource>> {
+    if !app.runners.started_by_person(chat) {
+        return Ok(None);
+    }
+    let Some(turn) = app.hub.running_turn(chat).await else { return Ok(None) };
     let row: Option<(String, i64)> = sqlx::query_as(
-        "SELECT id, created_at FROM messages WHERE chat = ? AND author_kind = 'person' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        "SELECT id, created_at FROM messages WHERE chat = ? AND author_kind = 'person'
+           AND created_at <= (SELECT started_at FROM turns WHERE id = ?)
+         ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .bind(chat)
-    .fetch_optional(read)
+    .bind(turn)
+    .fetch_optional(&app.hub.read)
     .await?;
     Ok(row.map(|(message, at)| protocol::NoteSource { chat: chat.into(), message, at }))
 }
 
 /// What each of these notes said before its latest change, for those changed within the history's keeping time.
+/// Only a bot's own changes count: words the person took out of a note are not given back to the bot.
 pub async fn earlier(read: &SqlitePool, ids: &[&str]) -> anyhow::Result<std::collections::HashMap<String, String>> {
     let mut out = std::collections::HashMap::new();
     for id in ids {
         let before: Option<Option<String>> = sqlx::query_scalar(
-            "SELECT before FROM note_history WHERE note = ? AND action = 'update' ORDER BY at DESC, rowid DESC LIMIT 1",
+            "SELECT CASE WHEN by = 'person' THEN NULL ELSE before END FROM note_history
+              WHERE note = ? AND action = 'update' ORDER BY at DESC, rowid DESC LIMIT 1",
         )
         .bind(id)
         .fetch_optional(read)

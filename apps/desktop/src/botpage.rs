@@ -441,6 +441,9 @@ pub fn view(s: &Host, p: &Pal) -> El {
     }
     // The routines are in the side panel beside the chat; the page keeps what is not there.
     if !creating {
+        if let Some(n) = &f.notes {
+            sections.push(notes(p, &f.bot, n));
+        }
         if let Some(list) = &f.follow_ups {
             sections.push(follow_ups(p, list));
         }
@@ -1159,8 +1162,7 @@ fn follow_up_time(ms: i64) -> String {
 fn follow_up_when(f: &protocol::FollowUp) -> String {
     let Some(w) = &f.watch else { return follow_up_time(f.due_at) };
     let what = match (w.kind, &w.holds) {
-        (protocol::WatchKind::File, Some(h)) => t!("botpage_watch_file_holds", file = w.target.clone(), words = h.replace('\n', "; ")),
-        (protocol::WatchKind::File, None) => t!("botpage_watch_file", file = w.target.clone()),
+        (protocol::WatchKind::File, _) => t!("botpage_watch_file", file = w.target.clone()),
         (_, Some(h)) => t!("botpage_watch_page_holds", page = w.target.clone(), words = h.replace('\n', "; ")),
         (_, None) => t!("botpage_watch_page", page = w.target.clone()),
     };
@@ -1169,6 +1171,17 @@ fn follow_up_when(f: &protocol::FollowUp) -> String {
         out = format!("{out} · {}", t!("botpage_watch_trouble", why = trouble.clone()));
     }
     out
+}
+
+/// What the bot remembers, as a person reads it: who wrote each note and, for one the bot learned in a chat, when,
+/// with the chat to see what was said.
+fn notes(p: &Pal, bot: &str, n: &protocol::Notes) -> El {
+    let rows: Vec<El> = if n.notes.is_empty() {
+        vec![crate::settings::empty(p, "bot-notes-none", t!("settings_notes_none"))]
+    } else {
+        n.notes.iter().map(|note| crate::settings::note_row(p, Some(bot), note)).collect()
+    };
+    crate::settings::card(p, "bot-notes", Some(t!("botpage_notes")), Some(t!("botpage_notes_hint").into()), rows)
 }
 
 /// What the bot keeps for itself to come back to: each wakes it once, in the chat it was set in, at its time. The

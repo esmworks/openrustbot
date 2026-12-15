@@ -75,6 +75,7 @@ mod exit_link;
 pub mod files;
 pub mod fallback;
 pub mod fetch;
+pub mod followup_tools;
 pub mod followup_watch;
 pub mod followups;
 pub mod gmail;

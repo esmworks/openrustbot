@@ -3556,7 +3556,7 @@ pub struct FollowUpWatch {
     /// The page's address, or the path of the file inside the bot's folder.
     pub target: String,
     /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
-    /// them, any change of the page counts. A file counts once it is there and not empty.
+    /// them, any change of the page counts. A file has none: it counts once it is there and not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<String>,
     /// Minutes between two looks.

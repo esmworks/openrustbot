@@ -100,7 +100,8 @@
   "botpage_watch_page": "ينتظر تغيّر {{page}}",
   "botpage_watch_page_holds": "ينتظر أن تعرض {{page}}: {{words}}",
   "botpage_watch_file": "ينتظر الملف {{file}}",
-  "botpage_watch_file_holds": "ينتظر أن يحتوي الملف {{file}} على: {{words}}",
   "botpage_watch_every": "يُفحص كل {{minutes}} دقيقة، حتى {{until}}",
-  "botpage_watch_trouble": "فشل الفحص الأخير: {{why}}"
+  "botpage_watch_trouble": "فشل الفحص الأخير: {{why}}",
+  "botpage_notes": "الملاحظات",
+  "botpage_notes_hint": "ما يتذكره البوت. الملاحظة التي تعلّمها في محادثة تذكر متى وتفتح تلك المحادثة."
 }

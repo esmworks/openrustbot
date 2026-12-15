@@ -5008,7 +5008,7 @@ public struct FollowUpWatch: Codable, Sendable, Equatable {
     /// The page's address, or the path of the file inside the bot's folder.
     public var target: String
     /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
-    /// them, any change of the page counts. A file counts once it is there and not empty.
+    /// them, any change of the page counts. A file has none: it counts once it is there and not empty.
     public var holds: String?
     /// Minutes between two looks.
     public var everyMinutes: UInt32

@@ -102,7 +102,8 @@
   "botpage_watch_page": "{{page}} değişince uyanır",
   "botpage_watch_page_holds": "{{page}} şunu yazınca uyanır: {{words}}",
   "botpage_watch_file": "{{file}} dosyası gelince uyanır",
-  "botpage_watch_file_holds": "{{file}} dosyası şunu yazınca uyanır: {{words}}",
   "botpage_watch_every": "{{minutes}} dakikada bir bakılır, en geç {{until}}",
-  "botpage_watch_trouble": "son bakış okuyamadı: {{why}}"
+  "botpage_watch_trouble": "son bakış okuyamadı: {{why}}",
+  "botpage_notes": "Notlar",
+  "botpage_notes_hint": "Botun hatırladıkları. Bir sohbette öğrendiği not ne zaman öğrenildiğini söyler ve o sohbeti açar."
 }

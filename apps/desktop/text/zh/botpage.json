@@ -100,7 +100,8 @@
   "botpage_watch_page": "等待 {{page}} 变化",
   "botpage_watch_page_holds": "等待 {{page}} 出现:{{words}}",
   "botpage_watch_file": "等待文件 {{file}}",
-  "botpage_watch_file_holds": "等待文件 {{file}} 包含:{{words}}",
   "botpage_watch_every": "每 {{minutes}} 分钟检查一次,截至 {{until}}",
-  "botpage_watch_trouble": "上次检查失败:{{why}}"
+  "botpage_watch_trouble": "上次检查失败:{{why}}",
+  "botpage_notes": "笔记",
+  "botpage_notes_hint": "机器人记住的内容。在聊天中学到的笔记会显示时间，并可打开那段聊天。"
 }

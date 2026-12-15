@@ -143,8 +143,7 @@ struct FollowUpsSection: View {
         let words = w.holds?.replacingOccurrences(of: "\n", with: "; ")
         let what: String
         switch (w.kind, words) {
-        case (.file, let words?): what = String(localized: "Waits for the file \(w.target) to say: \(words)")
-        case (.file, nil): what = String(localized: "Waits for the file \(w.target)")
+        case (.file, _): what = String(localized: "Waits for the file \(w.target)")
         case (_, let words?): what = String(localized: "Waits for \(w.target) to say: \(words)")
         case (_, nil): what = String(localized: "Waits for \(w.target) to change")
         }

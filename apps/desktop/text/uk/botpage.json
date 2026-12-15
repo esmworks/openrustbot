@@ -100,7 +100,8 @@
   "botpage_watch_page": "Чекає змін {{page}}",
   "botpage_watch_page_holds": "Чекає, коли на {{page}} з'явиться: {{words}}",
   "botpage_watch_file": "Чекає файл {{file}}",
-  "botpage_watch_file_holds": "Чекає, коли у файлі {{file}} з'явиться: {{words}}",
   "botpage_watch_every": "перевірка кожні {{minutes}} хв, до {{until}}",
-  "botpage_watch_trouble": "остання перевірка не вдалася: {{why}}"
+  "botpage_watch_trouble": "остання перевірка не вдалася: {{why}}",
+  "botpage_notes": "Нотатки",
+  "botpage_notes_hint": "Що пам'ятає бот. Нотатка, засвоєна в чаті, показує коли й відкриває цей чат."
 }

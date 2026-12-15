@@ -100,7 +100,8 @@
   "botpage_watch_page": "Espera {{page}} mudar",
   "botpage_watch_page_holds": "Espera {{page}} mostrar: {{words}}",
   "botpage_watch_file": "Espera o arquivo {{file}}",
-  "botpage_watch_file_holds": "Espera o arquivo {{file}} conter: {{words}}",
   "botpage_watch_every": "verificado a cada {{minutes}} min, até {{until}}",
-  "botpage_watch_trouble": "a última verificação falhou: {{why}}"
+  "botpage_watch_trouble": "a última verificação falhou: {{why}}",
+  "botpage_notes": "Notas",
+  "botpage_notes_hint": "O que o bot lembra. Uma nota que aprendeu numa conversa diz quando e abre essa conversa."
 }
