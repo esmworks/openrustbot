@@ -250,6 +250,34 @@ impl Host {
 
 /// Brings a file down and reads what is shown of it: a picture shrunk, a video's first frame.
 async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> anyhow::Result<Shown> {
+    // A sent file never changes under its id: a copy brought down before (this run or an earlier one) is used again.
+    if let Source::Sent(id) = source {
+        match kind {
+            Kind::Picture => {
+                let at = crate::cards::file_place(&source.place(), SMALL_COPY, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
+                let bytes = match tokio::fs::read(&at).await {
+                    Ok(bytes) => bytes,
+                    Err(_) => {
+                        let bytes = api.download_small(id, KEPT_PX).await?;
+                        if let Some(dir) = at.parent()
+                            && tokio::fs::create_dir_all(dir).await.is_ok()
+                        {
+                            // Only a copy for the next time: one that cannot be written is brought again then.
+                            let _ = tokio::fs::write(&at, &bytes).await;
+                        }
+                        bytes
+                    }
+                };
+                return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
+            }
+            Kind::Video => {
+                let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
+                if tokio::fs::try_exists(&at).await.unwrap_or(false) {
+                    return tokio::task::spawn_blocking(move || first_frame(at)).await?;
+                }
+            }
+        }
+    }
     let bytes = match source {
         Source::Sent(id) => api.download(id).await?,
         Source::Named { chat, path } => match api.chat_file(chat, path, SHOWN_MAX).await? {
@@ -271,6 +299,9 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         }
     }
 }
+
+/// The name a sent picture's small copy is kept under, beside where the file itself goes when it is opened.
+const SMALL_COPY: &str = ".shown-small";
 
 /// A picture's pixels, shrunk to the size it is shown at.
 fn picture(bytes: &[u8]) -> anyhow::Result<Shown> {

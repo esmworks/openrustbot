@@ -1568,6 +1568,13 @@ impl Api {
         Ok(res.bytes().await?.to_vec())
     }
 
+    /// A sent picture no wider or taller than `width`, as a chat shows it; a server that makes no small copies, or a
+    /// picture that is that small already, gives the file itself.
+    pub async fn download_small(&self, file: &str, width: u32) -> anyhow::Result<Vec<u8>> {
+        let res = self.checked(self.http.get(self.url(&format!("/api/files/{file}?width={width}")))).await?;
+        Ok(res.bytes().await?.to_vec())
+    }
+
     pub async fn stop(&self, chat: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/chats/{chat}/stop")))).await
     }

@@ -189,8 +189,19 @@ struct ItemPicture: View {
             if let image { Image(uiImage: image).resizable().scaledToFill() }
         }
         .task(id: path) {
-            guard image == nil, let data = try? await api.chatFile(chat: chat, path: path) else { return }
-            image = UIImage(data: data)
+            let key = "\(chat)\n\(path)" as NSString
+            if image == nil, let kept = itemPictures.object(forKey: key) { image = kept }
+            guard image == nil, let data = try? await api.chatFile(chat: chat, path: path), let read = UIImage(data: data) else { return }
+            itemPictures.setObject(read, forKey: key)
+            image = read
         }
     }
 }
+
+/// The items' pictures brought down while the app runs, by chat and path: a card scrolled away and back, or a chat
+/// opened again, shows them at once instead of bringing each again. `NSCache` lets go of them when memory is short.
+private nonisolated(unsafe) let itemPictures: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 300
+    return cache
+}()

@@ -73,6 +73,7 @@ mod browser_profiles;
 mod browser_sync;
 mod exit_link;
 pub mod files;
+mod file_download;
 pub mod fallback;
 pub mod fetch;
 pub mod followups;

@@ -63,6 +63,15 @@ async fn a_file_goes_with_a_message_to_the_agent_and_back_to_its_sender_only() {
     assert_eq!(res.headers()["content-disposition"], "attachment; filename*=UTF-8''%C3%A7izim.png");
     assert_eq!(res.headers()["x-content-type-options"], "nosniff");
     assert_eq!(res.headers()["accept-ranges"], "bytes");
+    assert_eq!(res.headers()["etag"], format!("\"{sha}\""));
+    assert_eq!(res.bytes().await.unwrap(), PNG);
+    // An app that has it already is told so, with no body.
+    let res = reqwest::Client::new().get(&url).bearer_auth(KEY).header("If-None-Match", format!("\"{sha}\"")).send().await.unwrap();
+    assert_eq!(res.status(), 304);
+    assert!(res.bytes().await.unwrap().is_empty());
+    // A small copy of what cannot be read as a picture is the file itself.
+    let res = reqwest::Client::new().get(format!("{url}?width=64")).bearer_auth(KEY).send().await.unwrap();
+    assert_eq!((res.status().as_u16(), res.headers()["content-type"].to_str().unwrap().to_owned()), (200, "image/png".to_owned()));
     assert_eq!(res.bytes().await.unwrap(), PNG);
     // A video player seeks: it asks for a part.
     let res = reqwest::Client::new().get(&url).bearer_auth(KEY).header("Range", "bytes=4-7").send().await.unwrap();
@@ -105,6 +114,31 @@ async fn a_file_goes_with_a_message_to_the_agent_and_back_to_its_sender_only() {
     let hers: FileInfo = serde_json::from_str(&body).unwrap();
     let send = format!(r#"{{"clientNonce":"n3","text":"x","files":["{}"]}}"#, hers.id);
     assert_eq!(s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&send), &[]).await.0, 404, "only the sender's own files go");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_picture_a_chat_shows_comes_as_a_small_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(&dir.path().join("data")).await;
+    let mut big = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(800, 400, image::Rgb([200, 100, 50]))).write_to(&mut big, image::ImageFormat::Png).unwrap();
+    let (status, body) = upload(&s, KEY, "foto.png", "image/png", big.into_inner()).await;
+    assert_eq!(status, 200, "{body}");
+    let file: FileInfo = serde_json::from_str(&body).unwrap();
+    let url = format!("http://127.0.0.1:{}/api/files/{}?width=200", s.addr.port(), file.id);
+    for _ in 0..2 {
+        // Made the first time, kept for the second.
+        let res = reqwest::Client::new().get(&url).bearer_auth(KEY).send().await.unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers()["content-type"], "image/jpeg");
+        let tag = res.headers()["etag"].to_str().unwrap().to_owned();
+        assert!(tag.ends_with("-200\""), "{tag}");
+        let small = image::load_from_memory(&res.bytes().await.unwrap()).unwrap();
+        assert_eq!((small.width(), small.height()), (200, 100));
+        let res = reqwest::Client::new().get(&url).bearer_auth(KEY).header("If-None-Match", &tag).send().await.unwrap();
+        assert_eq!(res.status(), 304);
+    }
     s.shutdown().await;
 }
 
