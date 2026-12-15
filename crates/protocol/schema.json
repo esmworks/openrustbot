@@ -2877,7 +2877,7 @@
         {
           "type": "string",
           "const": "command",
-          "description": "A command the person wrote (`command`), run in the bot's computer: it holds when the command ends with code 0\nand what it prints holds `contains` or passes `filter`, when given. What it prints goes to the run as the\ninput `output`. Only the person writes one, as with a command step."
+          "description": "A command the person wrote (`command`), run in the bot's computer: it holds when the command ends with code 0\nand what it prints holds `contains` or passes `filter`, when given. What it prints goes to the run as the\ninput `output`. A bot adds or changes one only on the person's yes on a card, as with a command step."
         }
       ],
       "description": "What a check before a run looks at."

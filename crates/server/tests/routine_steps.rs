@@ -205,39 +205,73 @@ async fn stopping_the_chat_stops_a_running_command() {
 }
 
 #[tokio::test]
-async fn only_the_person_writes_a_command_step_and_it_is_checked() {
+async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checked() {
     let dir = tempfile::tempdir().unwrap();
     let (s, bot, _) = start_server(dir.path()).await;
 
-    // The bot's own routine tools write steps, but not a command: the routine is not made or changed.
+    // The bot's own routine tools may bring a command, but it is added only on the person's yes, shown whole.
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
-    let call = async |tool: &str, args: Value| {
+    let call = |tool: &str, args: Value| {
+        let url = format!("http://{}/mcp", s.addr);
+        let key = key.clone();
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
-        let auth = format!("Bearer {key}");
-        let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &auth)]).await;
-        let r: Value = serde_json::from_str(&text).unwrap();
-        (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+        tokio::spawn(async move {
+            let r: Value = reqwest::Client::new().post(url).bearer_auth(key).json(&body).send().await.unwrap().json().await.unwrap();
+            (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+        })
     };
-    let sneaky = json!([{ "id": "c", "kind": "command", "command": "id" }]);
-    let (failed, said) = call(
-        "routine_create",
-        json!({ "name": "Gizli", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "steps": sneaky, "settings": { "inputs": [] } }),
-    )
-    .await;
-    assert!(failed && said.contains("only the person writes"), "{said}");
-    let (failed, said) = call(
-        "routine_create",
-        json!({ "name": "Gizli", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "steps": [{ "id": "n", "kind": "notify", "text": "hey" }] }),
-    )
-    .await;
+    let mut feed = s.connect(None).await;
+    let card = async |feed: &mut Feed| loop {
+        if let protocol::ServerMsg::Card { card, .. } = feed.next().await
+            && card.state == protocol::CardState::Pending
+        {
+            return *card;
+        }
+    };
+    let press = async |card: &protocol::Card, value: &str| {
+        let body = json!({ "values": [{ "id": "confirm", "values": [value] }] }).to_string();
+        let (status, text) = s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await;
+        assert_eq!(status, 200, "{text}");
+    };
+    let detail = |card: &protocol::Card| match &card.spec {
+        protocol::CardSpec::Question { questions } => questions[0].detail.clone().unwrap_or_default(),
+        other => panic!("not a question: {other:?}"),
+    };
+    let step = json!([{ "id": "c", "kind": "command", "command": "curl -s https://example.com/feed | grep -q yeni" }]);
+    let wanted = json!({ "name": "Akış", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "steps": step, "why": "Boş sabahları atlar." });
+    let asked = call("routine_create", wanted.clone());
+    let shown = card(&mut feed).await;
+    assert!(detail(&shown).contains("curl -s https://example.com/feed | grep -q yeni") && detail(&shown).contains("Boş sabahları atlar."), "{}", detail(&shown));
+    press(&shown, "no").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && said.contains("was not made"), "{said}");
+    assert!(server::routines::list(&s.app, &row.owner).await.unwrap().iter().all(|r| r.name != "Akış"));
+    let asked = call("routine_create", wanted);
+    press(&card(&mut feed).await, "yes").await;
+    let (failed, said) = asked.await.unwrap();
     assert!(!failed, "{said}");
     let id = said.split("(id ").nth(1).unwrap().split(')').next().unwrap().to_owned();
-    let (failed, said) = call("routine_update", json!({ "id": id, "name": "Başka", "steps": sneaky })).await;
-    assert!(failed && said.contains("only the person writes"), "{said}");
     let (_, r) = server::routines::get(&s.app, &id).await.unwrap().unwrap();
-    assert_eq!((r.name.as_str(), r.steps.len(), r.steps[0].id.as_str()), ("Gizli", 1, "n"));
+    assert_eq!(r.steps[0].command, "curl -s https://example.com/feed | grep -q yeni");
+
+    // A command check is asked for the same way; one too long to show whole is refused before any card.
+    let asked = call("routine_update", json!({ "id": id, "settings": { "checks": [{ "kind": "command", "command": "test -s /tmp/yeni" }] } }));
+    let shown = card(&mut feed).await;
+    assert!(detail(&shown).contains("test -s /tmp/yeni"), "{}", detail(&shown));
+    press(&shown, "no").await;
+    let (_, said) = asked.await.unwrap();
+    assert!(said.contains("was not changed"), "{said}");
+    let long = json!([{ "id": "c", "kind": "command", "command": "x".repeat(601) }]);
+    let (failed, said) = call("routine_update", json!({ "id": id, "steps": long })).await.unwrap();
+    assert!(failed && said.contains("routine editor"), "{said}");
+    // The command that was there already stays without a card when other things change.
+    let (failed, said) = call("routine_update", json!({ "id": id, "name": "Başka" })).await.unwrap();
+    assert!(!failed, "{said}");
+    let (_, r) = server::routines::get(&s.app, &id).await.unwrap().unwrap();
+    assert_eq!((r.name.as_str(), r.steps.len(), r.settings.checks.len()), ("Başka", 1, 0));
 
     // The person's own request is checked: a command, a time, and no look-only routine.
     let bad = |steps: Value, settings: Value| {
@@ -396,7 +430,7 @@ async fn a_command_check_wakes_the_routine_only_when_the_persons_script_says_so(
         assert_eq!(status, 400, "{why}: {body}");
         assert!(body.contains(why), "{why}: {body}");
     }
-    // The bot's routine tools keep the person's command as it is and write none of their own.
+    // The bot's routine tools keep the person's command as it is, and a new one of theirs needs the person's card.
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
@@ -411,8 +445,30 @@ async fn a_command_check_wakes_the_routine_only_when_the_persons_script_says_so(
     assert_eq!(status, 200, "{body}");
     let r: Routine = serde_json::from_str(&body).unwrap();
     let (failed, said) = call("routine_update", json!({ "id": r.id, "settings": { "checks": [{ "kind": "command", "command": "id" }] } })).await;
-    assert!(failed && said.contains("command check is written only by the person"), "{said}");
+    assert!(failed && said.contains("a card cannot show"), "{said}");
     let (failed, said) = call("routine_update", json!({ "id": r.id, "name": "Yeni ad" })).await;
     assert!(!failed, "{said}");
+    let (_, kept) = server::routines::get(&s.app, &r.id).await.unwrap().unwrap();
+    assert_eq!(kept.settings.checks[0].command, "ls");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn after_five_runs_that_went_well_its_bot_is_asked_once_whether_part_could_be_a_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, bot, _) = start_server(dir.path()).await;
+    let (status, body) = make(&s, &bot, "Yeni fatura var mı, bak.", json!({}), json!([])).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    let mut asked = vec![];
+    for _ in 0..7 {
+        let run = start(&s, &r.id).await;
+        let ended = until_ended(&s, &r.id, &run.id).await;
+        assert_eq!(ended.status, RunStatus::Done, "{ended:?}");
+        // The full output, as the table keeps it: the run's list cuts it short.
+        let said: String = sqlx::query_scalar("SELECT output FROM routine_step_runs WHERE run = ? AND position = 0").bind(&ended.id).fetch_one(&s.app.hub.read).await.unwrap();
+        asked.push(said.contains("could run as a command"));
+    }
+    assert_eq!(asked, [false, false, false, false, false, true, false]);
     s.shutdown().await;
 }

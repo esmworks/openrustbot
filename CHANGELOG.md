@@ -6,6 +6,16 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- A bot can turn the mechanical part of a routine into a command that runs in its computer with no AI: a command
+  check that wakes it only when there is work, or a command step. The person sees the command whole on a card, with
+  the bot's reason, and only their yes adds it. After a routine's first five runs that go well, its bot is asked
+  once whether part of the work could be such a command, and offers it in its answer with roughly what it would
+  save; it changes nothing until the person says yes.
+
 ## 0.54.0 — 2026-12-15
 
 ### Added

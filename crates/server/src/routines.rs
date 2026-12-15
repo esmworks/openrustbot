@@ -1540,6 +1540,10 @@ async fn hand_over(
     if let Some(waits) = crate::waits::for_run(app, &routine.bot, &routine.id).await? {
         prompt.push_str(&format!("\n\n{waits}"));
     }
+    // Asked once, of a real run only: a rehearsal or advice is no time to offer to change the routine.
+    if let Some(offer) = crate::routine_scripting::offer(app, routine, &run.id).await? {
+        prompt.push_str(&format!("\n\n{offer}"));
+    }
     app.runners.send(chat, crate::runner::Command::Routine { prompt, run: run.id.clone() }).await;
     Ok(())
 }
