@@ -126,3 +126,77 @@ async fn a_bot_keeps_a_follow_up_and_is_woken_once_in_the_same_chat() {
     assert_eq!(s.http("DELETE", &format!("/api/followups/{id}"), None, &[]).await.0, 404);
     s.shutdown().await;
 }
+
+/// Brings a watching follow-up's next look to now, through a connection of its own.
+async fn look_now(dir: &std::path::Path, id: &str) {
+    use sqlx::Connection;
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE followups SET next_check_at = ? WHERE id = ?").bind(server::now_ms() - 1_000).bind(id).execute(&mut conn).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_follow_up_that_watches_a_file_wakes_the_bot_once_it_is_there_or_gives_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+
+    // What cannot be watched is refused with a reason.
+    for (args, why) in [
+        (json!({ "note": "x", "page": "file:///etc/passwd" }), "http(s)"),
+        (json!({ "note": "x", "file": "../other/out.csv" }), "inside your folder"),
+        (json!({ "note": "x", "file": "a.csv", "page": "https://example.com" }), "not both"),
+        (json!({ "note": "x", "file": "a.csv", "every_minutes": 1 }), "every_minutes"),
+        (json!({ "note": "x" }), "when is needed"),
+    ] {
+        let (error, text) = call(&s, &key, "followup_add", args.clone()).await;
+        assert!(error && text.contains(why), "{args}: {text}");
+    }
+
+    let (error, text) = call(&s, &key, "followup_add", json!({ "note": "Raporu kontrol et", "file": "out/report.csv", "every_minutes": 5 })).await;
+    assert!(!error, "{text}");
+    assert!(text.contains("looked at every 5 minutes"), "{text}");
+    let id = id_of(&text);
+    let mine = open_ones(&s, &bot).await.follow_ups;
+    let watch = mine[0].watch.clone().expect("it watches");
+    assert_eq!((watch.kind, watch.target.as_str()), (protocol::WatchKind::File, "out/report.csv"));
+    assert!(mine[0].due_at > server::now_ms() + 6 * 86_400_000, "it gives up in a week when no time is given");
+    let (_, listed) = call(&s, &key, "followup_list", json!({})).await;
+    assert!(listed.contains("waits for the file out/report.csv"), "{listed}");
+
+    // While the file is not there, a look finds nothing and wakes nobody.
+    let mut feed = s.connect(None).await;
+    server::followups::tick(&s.app, server::now_ms()).await.unwrap();
+    let mut looked = None;
+    for _ in 0..50 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        looked = open_ones(&s, &bot).await.follow_ups.first().and_then(|f| f.watch.clone()).and_then(|w| w.checked_at);
+        if looked.is_some() {
+            break;
+        }
+    }
+    assert!(looked.is_some(), "the look was kept");
+    assert_eq!(open_ones(&s, &bot).await.follow_ups.len(), 1, "still waiting");
+
+    // Once it is there, the next look wakes the bot in its chat, once.
+    let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &bot);
+    std::fs::create_dir_all(folder.join("out")).unwrap();
+    std::fs::write(folder.join("out/report.csv"), "a,b\n1,2\n").unwrap();
+    look_now(dir.path(), &id).await;
+    server::followups::tick(&s.app, server::now_ms()).await.unwrap();
+    let answer = finished_answer(&mut feed).await;
+    assert!(answer.contains("Raporu kontrol et") && answer.contains("was seen"), "{answer}");
+    assert!(open_ones(&s, &bot).await.follow_ups.is_empty(), "it came up and is closed");
+
+    // One that never sees its file wakes the bot at its end to say so.
+    let (_, text) = call(&s, &key, "followup_add", json!({ "note": "Yedek dosyası", "file": "never.csv", "when": "in 2 hours" })).await;
+    let id = id_of(&text);
+    set_due(dir.path(), &id, server::now_ms() - 1_000).await;
+    server::followups::tick(&s.app, server::now_ms()).await.unwrap();
+    let answer = finished_answer(&mut feed).await;
+    assert!(answer.contains("Yedek dosyası") && answer.contains("without seeing"), "{answer}");
+    assert!(open_ones(&s, &bot).await.follow_ups.is_empty());
+    s.shutdown().await;
+}

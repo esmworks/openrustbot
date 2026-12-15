@@ -1148,6 +1148,20 @@ pub struct Note {
     /// here until the person forgets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<i64>,
+    /// The message the bot learned it from, when a bot wrote it in a chat that is still there. The person can open
+    /// the chat there to see what was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<NoteSource>,
+}
+
+/// Where a note was learned: a message in one of the person's chats.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteSource {
+    pub chat: String,
+    pub message: String,
+    /// When the message was written (Unix ms).
+    pub at: i64,
 }
 
 /// `GET /api/notes` (the person's own) and `GET /api/bots/{bot}/notes`.
@@ -3525,9 +3539,44 @@ pub struct FollowUp {
     pub bot: String,
     /// What the bot wrote for itself.
     pub note: String,
-    /// When the bot is woken (Unix ms).
+    /// When the bot is woken (Unix ms). For a follow-up that watches something, the time it gives up waiting.
     pub due_at: i64,
     pub created_at: i64,
+    /// What the follow-up waits for, looked at with no AI; none for one that only waits for its time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<FollowUpWatch>,
+}
+
+/// What a follow-up waits for. The server looks at it every so often with no AI, and wakes the bot once when it is
+/// seen, or at `due_at` when it never was.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpWatch {
+    pub kind: WatchKind,
+    /// The page's address, or the path of the file inside the bot's folder.
+    pub target: String,
+    /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
+    /// them, any change of the page counts. A file counts once it is there and not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<String>,
+    /// Minutes between two looks.
+    pub every_minutes: u32,
+    /// When it was last looked at (Unix ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<i64>,
+    /// Why the last look could not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
+}
+
+/// What a follow-up watches.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchKind {
+    Page,
+    File,
+    #[serde(other)]
+    Unknown,
 }
 
 /// `GET /api/bots/{bot}/followups`: the bot's open follow-ups, the soonest first.

@@ -242,3 +242,51 @@ async fn only_the_person_a_bot_works_for_sees_or_answers_a_proposal_and_only_if_
     assert_eq!(body, "[]");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_proposal_is_built_from_its_steps_and_one_that_repeats_a_skill_is_refused_unless_the_bot_says_it_differs() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat, bot: row.bot.id.clone(), person: row.owner.clone() });
+
+    let (error, text) = call(
+        &s,
+        &key,
+        "skill_propose",
+        json!({
+            "name": "weekly-sales-report",
+            "description": "Writes the weekly sales report on Fridays.",
+            "steps": ["Read the sales sheet.", "Write the report in Turkish."],
+            "pitfalls": ["The sheet has a hidden tab for returns."],
+            "check": "The total matches the sheet."
+        }),
+    )
+    .await;
+    assert!(!error, "{text}");
+    let open = suggestions(&s, &[]).await;
+    assert_eq!(open.len(), 1);
+    assert_eq!(
+        open[0].body,
+        "## Steps\n\n1. Read the sales sheet.\n2. Write the report in Turkish.\n\n## Pitfalls\n\n- The sheet has a hidden tab for returns.\n\n## Check\n\nThe total matches the sheet."
+    );
+
+    // Too many steps, or nothing to follow, is refused.
+    let nine: Vec<String> = (1..=9).map(|n| format!("Step {n}.")).collect();
+    let (error, text) = call(&s, &key, "skill_propose", json!({ "name": "long-one", "description": "x", "steps": nine })).await;
+    assert!(error && text.contains("at most 8"), "{text}");
+    let (error, _) = call(&s, &key, "skill_propose", json!({ "name": "empty-one", "description": "x" })).await;
+    assert!(error);
+
+    // The same work under another name is refused while the first waits; said to be different, it is kept.
+    let again = json!({ "name": "sales-report-weekly", "description": "Another way to put it.", "steps": ["Do it."] });
+    let (error, text) = call(&s, &key, "skill_propose", again.clone()).await;
+    assert!(error && text.contains("weekly-sales-report") && text.contains("not_duplicate_of"), "{text}");
+    let mut differs = again;
+    differs["not_duplicate_of"] = json!("weekly-sales-report");
+    let (error, text) = call(&s, &key, "skill_propose", differs).await;
+    assert!(!error, "{text}");
+    assert_eq!(suggestions(&s, &[]).await.len(), 2);
+    s.shutdown().await;
+}

@@ -176,3 +176,48 @@ async fn every_bot_keeps_its_notes_even_when_an_older_app_asks_to_turn_memory_of
     assert!(!failed, "{said}");
     s.shutdown().await;
 }
+
+async fn bot_notes(s: &Server, bot: &str) -> Vec<protocol::Note> {
+    let (_, body) = s.http("GET", &format!("/api/bots/{bot}/notes"), None, &[]).await;
+    serde_json::from_str::<protocol::Notes>(&body).unwrap().notes
+}
+
+#[tokio::test]
+async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tells_what_it_said_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let mut feed = s.connect(None).await;
+
+    let first = s.send(&chat, "n1", "Faturalar ayın beşinde kesilir.").await;
+    feed.until_bot_message().await;
+    let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Faturalar ayın 5'inde kesilir." })).await;
+    let id = id_in(&said);
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
+    let source = note.source.expect("it keeps where it was learned");
+    assert_eq!((source.chat.as_str(), source.message.as_str()), (chat.as_str(), first.message.id.as_str()));
+
+    // A change learned later points at the later message, and search tells what the note said before.
+    let second = s.send(&chat, "n2", "Artık ayın onunda kesiliyor.").await;
+    feed.until_bot_message().await;
+    let (error, said) = call(&s, &key, "memory_write", json!({ "id": id, "text": "Faturalar ayın 10'unda kesilir." })).await;
+    assert!(!error, "{said}");
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
+    assert_eq!(note.source.unwrap().message, second.message.id);
+    let (_, found) = call(&s, &key, "memory_search", json!({ "query": "faturalar" })).await;
+    assert!(found.contains("learned ") && found.contains("It said before: Faturalar ayın 5'inde kesilir."), "{found}");
+
+    // The person's own note keeps none.
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/notes"), Some(&json!({ "text": "Ofis Bornova'da." }).to_string()), &[]).await;
+    let theirs: protocol::Note = serde_json::from_str(&body).unwrap();
+    assert!(theirs.source.is_none());
+
+    // When the chat is gone, so is where the note came from; the note stays.
+    assert_eq!(s.http("DELETE", &format!("/api/chats/{chat}"), None, &[]).await.0, 204);
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).expect("the note stays");
+    assert!(note.source.is_none());
+    s.shutdown().await;
+}

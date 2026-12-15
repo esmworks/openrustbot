@@ -84,7 +84,7 @@ impl From<anyhow::Error> for Error {
 
 type Result<T> = std::result::Result<T, Error>;
 
-pub(crate) const COLUMNS: &str = "id, bot, text, essential, origin, updated_at, expires_at";
+pub(crate) const COLUMNS: &str = "id, bot, text, essential, origin, updated_at, expires_at, source_chat, source_message, source_at";
 
 pub(crate) fn note_from(r: &SqliteRow) -> Note {
     Note {
@@ -95,7 +95,16 @@ pub(crate) fn note_from(r: &SqliteRow) -> Note {
         origin: r.get("origin"),
         updated_at: r.get("updated_at"),
         expires_at: r.get("expires_at"),
+        source: source_from(r),
     }
+}
+
+/// Where the note was learned, while its chat is there.
+fn source_from(r: &SqliteRow) -> Option<protocol::NoteSource> {
+    let chat: Option<String> = r.get("source_chat");
+    let message: Option<String> = r.get("source_message");
+    let at: Option<i64> = r.get("source_at");
+    Some(protocol::NoteSource { chat: chat?, message: message?, at: at? })
 }
 
 fn clean(text: &str) -> Result<String> {
@@ -184,7 +193,7 @@ pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essent
         return Err(over_budget(scope));
     }
     let now = crate::now_ms();
-    let note = Note { id: crate::new_id(), bot: scope.bot().map(Into::into), text, essential, origin: origin.into(), updated_at: now, expires_at };
+    let note = Note { id: crate::new_id(), bot: scope.bot().map(Into::into), text, essential, origin: origin.into(), updated_at: now, expires_at, source: None };
     sqlx::query("INSERT INTO notes (id, owner, bot, text, essential, origin, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&note.id)
         .bind(owner)
@@ -220,7 +229,7 @@ pub async fn bring_back(hub: &Hub, owner: &str, scope: Scope<'_>, id: &str, text
         }
     }
     let now = crate::now_ms();
-    let note = Note { id: id.into(), bot: scope.bot().map(Into::into), text, essential: false, origin: "person".into(), updated_at: now, expires_at: None };
+    let note = Note { id: id.into(), bot: scope.bot().map(Into::into), text, essential: false, origin: "person".into(), updated_at: now, expires_at: None, source: None };
     sqlx::query("INSERT INTO notes (id, owner, bot, text, essential, origin, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 'person', ?, ?)")
         .bind(&note.id)
         .bind(owner)
@@ -416,6 +425,52 @@ pub async fn mark_used(hub: &Hub, ids: &[&str]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Records the message a bot learned the note from: the latest one counts, as the note now says what it taught. The
+/// person's own note keeps none, and a message of another chat than the note's owner's is not taken.
+pub async fn set_source(hub: &Hub, id: &str, source: &protocol::NoteSource) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE notes SET source_chat = ?, source_message = ?, source_at = ?
+          WHERE id = ? AND origin = 'bot' AND owner = (SELECT owner FROM chats WHERE id = ?)",
+    )
+    .bind(&source.chat)
+    .bind(&source.message)
+    .bind(source.at)
+    .bind(id)
+    .bind(&source.chat)
+    .execute(&mut *hub.writer().await)
+    .await?;
+    Ok(())
+}
+
+/// The message that started the turn now working in `chat`: the person's latest. `None` in a chat no person wrote
+/// in (a routine's, another bot's).
+pub async fn turn_source(read: &SqlitePool, chat: &str) -> anyhow::Result<Option<protocol::NoteSource>> {
+    let row: Option<(String, i64)> = sqlx::query_as(
+        "SELECT id, created_at FROM messages WHERE chat = ? AND author_kind = 'person' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    )
+    .bind(chat)
+    .fetch_optional(read)
+    .await?;
+    Ok(row.map(|(message, at)| protocol::NoteSource { chat: chat.into(), message, at }))
+}
+
+/// What each of these notes said before its latest change, for those changed within the history's keeping time.
+pub async fn earlier(read: &SqlitePool, ids: &[&str]) -> anyhow::Result<std::collections::HashMap<String, String>> {
+    let mut out = std::collections::HashMap::new();
+    for id in ids {
+        let before: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT before FROM note_history WHERE note = ? AND action = 'update' ORDER BY at DESC, rowid DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(read)
+        .await?;
+        if let Some(Some(b)) = before {
+            out.insert((*id).to_owned(), b);
+        }
+    }
+    Ok(out)
+}
+
 /// When a note ends, from what an agent gave as `until`: a date `YYYY-MM-DD` (the end of that day in the server's time
 /// zone) or a full RFC 3339 time. Empty is no end. A time that has passed is refused: the note would be gone at once.
 pub async fn parse_until(app: &crate::App, until: &str) -> anyhow::Result<Option<i64>> {
@@ -519,6 +574,7 @@ mod tests {
             origin: "person".into(),
             updated_at: 0,
             expires_at: None,
+            source: None,
         };
         assert_eq!(render(&[]), None);
         let text = render(&[note("a", Some("b"), "Reports go out on Fridays."), note("p", None, "Ada\nprefers Turkish.")]).unwrap();
