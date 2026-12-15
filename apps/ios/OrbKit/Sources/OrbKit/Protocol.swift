@@ -2076,9 +2076,8 @@ public struct Card: Codable, Sendable, Equatable {
     public var answeredAt: Int64?
     /// The bot's reviewer's line on an approval card: something the person may want to look at before answering.
     public var review: String?
-    /// The chat the card shows and waits in when that is not `chat`: a bot asked it while answering another bot, in a
-    /// chat the person does not read, so it shows where the work began: the chat the asking bot wrote from.
-    /// Words written there answer it, as in its own chat.
+    /// The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the
+    /// person does not read, so it shows where the asking bot wrote from. Words written there answer it.
     public var shownIn: String?
 
     public init(id: String, chat: String, turn: String, bot: String, spec: CardSpec, state: CardState, answer: CardAnswer? = nil, createdAt: Int64, answeredAt: Int64? = nil, review: String? = nil, shownIn: String? = nil) {

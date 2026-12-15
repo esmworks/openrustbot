@@ -1668,9 +1668,8 @@ pub struct Card {
     /// The bot's reviewer's line on an approval card: something the person may want to look at before answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
-    /// The chat the card shows and waits in when that is not `chat`: a bot asked it while answering another bot, in a
-    /// chat the person does not read, so it shows where the work began: the chat the asking bot wrote from.
-    /// Words written there answer it, as in its own chat.
+    /// The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the
+    /// person does not read, so it shows where the asking bot wrote from. Words written there answer it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_in: Option<String>,
 }

@@ -117,6 +117,13 @@ pub fn photo(url: &str) -> Result<String, Key> {
     Ok(format!("data:{kind};base64,{data}"))
 }
 
+/// What the person wrote about themselves, as the bot reads it.
+pub(crate) async fn for_bot(app: &App, person: &str) -> anyhow::Result<Option<String>> {
+    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
+    let profile = profile(app, person).await?;
+    Ok(prompt(name.map(|(n,)| n).as_deref().unwrap_or_default(), &profile))
+}
+
 /// The lines a bot reads about the person it works for, in their own words; none when they wrote nothing.
 pub fn prompt(name: &str, p: &Profile) -> Option<String> {
     let mut lines = vec![];

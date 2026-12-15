@@ -514,10 +514,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
-            // A card this turn asks shows where the person reads, when another bot asked here.
             if let Origin::Bot(f) = &from {
-                let place = crate::card_place::find(&app, &chat, &f.chat).await;
-                app.hub.set_card_place(&chat.id, place);
+                crate::card_place::settle(&app, &chat, &f.chat).await;
             }
             answering = from;
             // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
@@ -1267,7 +1265,7 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     };
     let language = app.known_locale_of(&chat.owner);
     // The profile of the person in this chat, who may not be the bot's owner on a shared bot.
-    let about = match person_profile(app, &chat.owner).await {
+    let about = match crate::profile::for_bot(app, &chat.owner).await {
         Ok(about) => about,
         Err(e) => {
             tracing::error!(chat = chat.id, "cannot read the person's profile: {e:#}");
@@ -1276,13 +1274,6 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     };
     let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, about, notes].into_iter().flatten().collect();
     Some(parts.join("\n\n"))
-}
-
-/// What the person wrote about themselves, as the bot reads it.
-async fn person_profile(app: &App, person: &str) -> anyhow::Result<Option<String>> {
-    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
-    let profile = crate::profile::profile(app, person).await?;
-    Ok(crate::profile::prompt(name.map(|(n,)| n).as_deref().unwrap_or_default(), &profile))
 }
 
 /// The agents are made for coding: without this, a greeting starts a look around the working folder, and a bot

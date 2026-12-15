@@ -3056,7 +3056,7 @@
             "string",
             "null"
           ],
-          "description": "The chat the card shows and waits in when that is not `chat`: a bot asked it while answering another bot, in a\nchat the person does not read, so it shows where the work began: the chat the asking bot wrote from.\nWords written there answer it, as in its own chat."
+          "description": "The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the\nperson does not read, so it shows where the asking bot wrote from. Words written there answer it."
         }
       },
       "required": [

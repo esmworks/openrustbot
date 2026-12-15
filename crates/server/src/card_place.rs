@@ -4,7 +4,29 @@
 //! asking bots, every card goes where the first one's went.
 
 use crate::App;
-use crate::hub::ChatRow;
+use crate::hub::{ChatRow, Hub};
+
+impl Hub {
+    /// Has the cards of `chat`'s running turn show in `place`, or with `None` in `chat` itself again.
+    pub fn set_card_place(&self, chat: &str, place: Option<String>) {
+        let mut places = self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match place.filter(|p| p != chat) {
+            Some(place) => places.insert(chat.to_owned(), place),
+            None => places.remove(chat),
+        };
+    }
+
+    /// Where the cards of `chat`'s running turn show, when somewhere else.
+    pub fn card_place(&self, chat: &str) -> Option<String> {
+        self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).cloned()
+    }
+}
+
+/// Settles where the cards of a turn another bot started in `chat` from `asking` show: where the person reads.
+pub async fn settle(app: &App, chat: &ChatRow, asking: &str) {
+    let place = find(app, chat, asking).await;
+    app.hub.set_card_place(&chat.id, place);
+}
 
 /// Where the cards of a turn in `chat` that another bot started from `asking` show, or `None` for `chat` itself: a
 /// chat that is not one between two bots is read by the person already.

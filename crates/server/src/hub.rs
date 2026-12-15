@@ -27,7 +27,7 @@ pub struct Hub {
     /// The bots waiting on a card's answer.
     pub cards: crate::cards::Waiters,
     /// Where the cards of a chat's running turn show when it is not that chat, by chat (`card_place`).
-    card_places: std::sync::Mutex<HashMap<String, String>>,
+    pub(crate) card_places: std::sync::Mutex<HashMap<String, String>>,
     /// Whether every bot has a computer, as on a server elsewhere; on the desktop app's own server a bot has one only
     /// when its owner gives it, as the bots work on that computer itself.
     pub every_bot_has_a_computer: std::sync::atomic::AtomicBool,
@@ -1127,20 +1127,7 @@ impl Hub {
     /// Saves a note from the server in a group chat, such as why bots stopped handing work to each other.
     pub async fn add_system_message(&self, chat: &str, text: &str) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::System,
-            parts: vec![Part::Text { text: text.into() }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let mut message = crate::posted::done(chat, Author::System, vec![Part::Text { text: text.into() }]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1526,20 +1513,8 @@ impl Hub {
     /// Saves a message another bot wrote into `chat` (a question, or an answer coming back).
     pub async fn add_bot_message(&self, chat: &str, author: &protocol::Bot, text: &str) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::Bot { id: author.id.clone(), name: author.name.clone() },
-            parts: vec![Part::Text { text: text.into() }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let by = Author::Bot { id: author.id.clone(), name: author.name.clone() };
+        let mut message = crate::posted::done(chat, by, vec![Part::Text { text: text.into() }]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1547,20 +1522,9 @@ impl Hub {
     /// A message of the bot's with one file in it, such as a picture it took.
     pub async fn add_bot_file(&self, chat: &str, author: &protocol::Bot, file: &protocol::FileInfo) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::Bot { id: author.id.clone(), name: author.name.clone() },
-            parts: vec![Part::File { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), size: file.size }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let by = Author::Bot { id: author.id.clone(), name: author.name.clone() };
+        let file = Part::File { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), size: file.size };
+        let mut message = crate::posted::done(chat, by, vec![file]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1890,20 +1854,6 @@ impl Hub {
         self.add_card_in(chat, spec, true).await
     }
 
-    /// Has the cards of `chat`'s running turn show in `place`, or with `None` in `chat` itself again.
-    pub fn set_card_place(&self, chat: &str, place: Option<String>) {
-        let mut places = self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match place.filter(|p| p != chat) {
-            Some(place) => places.insert(chat.to_owned(), place),
-            None => places.remove(chat),
-        };
-    }
-
-    /// Where the cards of `chat`'s running turn show, when somewhere else.
-    pub fn card_place(&self, chat: &str) -> Option<String> {
-        self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).cloned()
-    }
-
     async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, parallel: bool) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
         // Only a card that waits for the person goes where they read; one that only shows stays with its turn.
@@ -1966,20 +1916,7 @@ impl Hub {
         let _ = self.tx.send(Arc::new(event));
         // Where it shows, as a message of the bot that asked, after the card so a client has the card it draws.
         if let Some(place) = &card.shown_in {
-            let mut message = ChatMessage {
-                id: new_id(),
-                chat: place.clone(),
-                author: asker,
-                parts: vec![Part::Card { id: card.id.clone() }],
-                created_at: now_ms(),
-                turn: None,
-                client_nonce: None,
-                status: MessageStatus::Done,
-                error: None,
-                reaction: None,
-                reply_to: None,
-                event: None,
-            };
+            let mut message = crate::posted::done(place, asker, vec![Part::Card { id: card.id.clone() }]);
             if let Err(e) = self.commit_message(&mut inner, &mut message).await {
                 tracing::error!(chat = place, card = card.id, "cannot show a card where the person reads: {e:#}");
             }
