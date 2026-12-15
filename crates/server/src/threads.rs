@@ -116,7 +116,7 @@ pub async fn start(app: &App, owner: &str, bot: &protocol::Bot, parent: &str, ti
         let chat = app.hub.chat(&made.id).await?.context("the thread's chat is gone")?;
         // The task shows in the thread's chat as what started it; the agent reads it with the framing.
         app.hub.add_person_message(&chat.id, &person, &new_id(), task).await?;
-        app.runners.send(&chat, crate::runner::Command::Thread { prompt: prompt(task), thread: id.clone() }).await;
+        app.runners.send(&chat, crate::runner::Command::Thread { prompt: prompt(task), thread: id.clone(), asked: app.runners.asked(parent) }).await;
         anyhow::Ok(())
     }
     .await;

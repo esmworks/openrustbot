@@ -2228,6 +2228,7 @@ async fn ask_bot_there(app: &App, there: &crate::hub::ChatRow, me: protocol::Bot
         depth: 1,
         budget: std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()),
         reply: crate::runner::Reply::Wait(tx),
+        asked: false,
     };
     crate::tools::post_to_bot(app, there, me, words, from).await.map_err(fail)?;
     let answer = match tokio::time::timeout(crate::tools::ASK_WAIT, rx).await {

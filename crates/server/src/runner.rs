@@ -45,7 +45,7 @@ pub enum Command {
     /// A trial of a routine (a rehearsal or advice), in the routine's trial chat.
     Trial { prompt: String, trial: String },
     /// A thread's task, its text already saved in the thread's chat; the thread learns how the turn ended.
-    Thread { prompt: String, thread: String },
+    Thread { prompt: String, thread: String, asked: bool },
     /// The person's emoji on a bot's message, told to the bot (`reactions`); an answer of only the quiet word goes.
     Reaction { prompt: String },
     /// A person's message in a group chat, already saved: the bots it names answer it (see `group_chats`).
@@ -79,8 +79,8 @@ enum Origin {
     Meeting(String),
     /// The id of the routine's trial.
     Trial(String),
-    /// The id of the thread.
-    Thread(String),
+    /// The id of the thread, and whether a turn that words sent with an ask key started began it (`asked_words`).
+    Thread(String, bool),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
 }
@@ -136,6 +136,8 @@ pub struct FromBot {
     /// Messages to other bots still allowed for everything that follows from one person's message.
     pub budget: Budget,
     pub reply: Reply,
+    /// The writing turn came from words sent with an ask key, and so does this one (`asked_words`).
+    pub asked: bool,
 }
 
 /// What is left of the messages to other bots that one person's message may lead to. Shared by every turn that
@@ -174,6 +176,8 @@ pub(crate) struct TurnInfo {
     run: Option<String>,
     /// A published page's words are among those that started it (`this_mac`).
     page: bool,
+    /// Words sent with an ask key are among those that started it, or a turn they started led to it (`asked_words`).
+    asked: bool,
 }
 
 impl TurnInfo {
@@ -184,7 +188,7 @@ impl TurnInfo {
 
     fn new(depth: u32, budget: Option<Budget>) -> Self {
         let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false }
+        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, asked: false }
     }
 
     /// A turn the agent started on its own; no person asked it.
@@ -211,6 +215,8 @@ pub struct Runners {
     pub(crate) idle: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
+    /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
+    asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// Marks a chat's turn as waiting for another chat until dropped.
@@ -241,6 +247,7 @@ impl Runners {
             stall_secs: crate::runner_watch::STALL.as_secs().into(),
             idle: Default::default(),
             idle_open_max: crate::runner_watch::IDLE_OPEN_MAX.into(),
+            asked_held: Default::default(),
         }
     }
 
@@ -265,6 +272,17 @@ impl Runners {
     /// Whether any chat's turn is running now.
     pub fn any_running(&self) -> bool {
         !self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+    }
+
+    /// Whether words sent with an ask key started the chat's running turn, or led to it (`asked_words`).
+    pub(crate) fn asked(&self, chat: &str) -> bool {
+        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.asked)
+    }
+
+    /// The words about to be handed to `chat` without their messages include some sent with an ask key: the turn that
+    /// takes them is marked so.
+    pub(crate) fn hold_asked(&self, chat: &str) {
+        self.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
     }
 
     /// Whether a person's message started the chat's running turn.
@@ -511,7 +529,16 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 continue;
             }
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
-            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
+            let asked = match &from {
+                Origin::Person => {
+                    let held = unnamed && app.runners.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
+                    held || crate::asked_words::among(&app, &taken).await
+                }
+                Origin::Bot(f) => f.asked,
+                Origin::Thread(_, asked) => *asked,
+                _ => false,
+            };
+            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             if let Origin::Bot(f) = &from {
@@ -628,7 +655,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::Wake { prompt }) => queue.push_back((prompt, Origin::Wake)),
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
-                Some(Command::Thread { prompt, thread }) => queue.push_back((prompt, Origin::Thread(thread))),
+                Some(Command::Thread { prompt, thread, asked }) => queue.push_back((prompt, Origin::Thread(thread, asked))),
                 Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
@@ -1415,7 +1442,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Task(task) => crate::tasks::finished(app, &task, message.as_ref()).await,
         Origin::Meeting(meeting) => crate::meetings::finished(app, &meeting, message.as_ref()).await,
         Origin::Trial(trial) => crate::routine_trials::trial_finished(app, &trial, message.as_ref()).await,
-        Origin::Thread(thread) => crate::threads::finished(app, &thread, message.as_ref()).await,
+        Origin::Thread(thread, _) => crate::threads::finished(app, &thread, message.as_ref()).await,
     }
 }
 
@@ -1445,7 +1472,7 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 write_in(app, &back.owner)
             );
             // The answer's turn stays at the answering turn's depth, so bots writing back and forth still stop.
-            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None };
+            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, asked: from.asked };
             app.runners.send(&back, Command::FromBot { prompt, from: Box::new(from) }).await;
         }
     }
@@ -1672,7 +1699,7 @@ mod tests {
     #[test]
     fn a_server_waiting_to_stop_starts_only_a_bots_question() {
         let bot = || {
-            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None }))
+            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, asked: false }))
         };
         let mut queue: VecDeque<(String, Origin)> = VecDeque::from([("hi".into(), Origin::Person), ("ask".into(), bot()), ("run".into(), Origin::Routine("r".into()))]);
         let mut ids: VecDeque<Option<String>> = VecDeque::from([Some("m1".into()), None, None]);

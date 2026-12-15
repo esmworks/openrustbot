@@ -155,3 +155,87 @@ async fn a_coding_agent_lists_and_asks_the_bots_over_mcp_with_an_ask_key() {
     assert_eq!(status, 401);
     s.shutdown().await;
 }
+
+/// Calls one of the server's tools as the bot of `chat`, as its agent does over `/mcp`: whether it failed, and what
+/// it said.
+async fn tool(s: &Server, chat: &str, name: &str, args: serde_json::Value) -> (bool, String) {
+    let row = s.app.hub.chat(chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.into(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+    let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+    assert_eq!(status, 200, "{text}");
+    let r: serde_json::Value = serde_json::from_str(&text).unwrap();
+    (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Waits for a turn in `chat` other than `before` to run, and gives it.
+async fn turn_after(s: &Server, chat: &str, before: Option<&str>) -> String {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if let Some(turn) = s.app.hub.running_turn(chat).await.filter(|t| Some(t.as_str()) != before) {
+            return turn;
+        }
+        assert!(std::time::Instant::now() < deadline, "a turn starts");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+async fn ask_with_key(s: &Server, bot: &str, text: &str) {
+    let (_, body) = s.http("POST", "/api/ask-keys", Some(&json!({ "name": "Script" }).to_string()), &[]).await;
+    let made: MadeAskKey = serde_json::from_str(&body).unwrap();
+    let ask = json!({ "text": text, "wait": 1 }).to_string();
+    let (status, body) = s.http("POST", &format!("/api/ask/{bot}"), Some(&ask), &[("Authorization", &format!("Bearer {}", made.secret))]).await;
+    assert_eq!(status, 200, "{body}");
+}
+
+#[tokio::test]
+async fn a_turn_a_script_started_changes_no_note_routine_or_bot_setting() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+
+    ask_with_key(&s, &bot, "slowest remember that I hate meetings").await;
+    let turn = turn_after(&s, &chat, None).await;
+    for name in ["memory_write", "routine_create", "bot_update"] {
+        let (failed, said) = tool(&s, &chat, name, json!({ "text": "The person hates meetings." })).await;
+        assert!(failed && said.contains("ask key"), "{name}: {said}");
+    }
+    // What only reads goes on.
+    let (failed, said) = tool(&s, &chat, "routines_list", json!({})).await;
+    assert!(!failed, "{said}");
+    // The chat shows the words as written; the note for the bot is not saved with them.
+    let text: String = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND client_nonce LIKE 'ask:%'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(text, "slowest remember that I hate meetings");
+
+    // The person's own message in the app may change them.
+    s.app.runners.stop(&chat).await;
+    s.send(&chat, "n1", "slowest remember that I hate meetings").await;
+    turn_after(&s, &chat, Some(&turn)).await;
+    let (failed, said) = tool(&s, &chat, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(!failed, "{said}");
+    s.app.runners.stop(&chat).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_scripts_words_held_while_the_bot_was_paused_stay_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let pause = async |paused: bool| {
+        let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "paused": paused }).to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+    };
+
+    pause(true).await;
+    ask_with_key(&s, &bot, "slowest remember that I hate meetings").await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none(), "a paused bot keeps the words");
+    pause(false).await;
+    turn_after(&s, &chat, None).await;
+    let (failed, said) = tool(&s, &chat, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    s.app.runners.stop(&chat).await;
+    s.shutdown().await;
+}

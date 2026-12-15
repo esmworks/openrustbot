@@ -497,6 +497,10 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
         app.runners.stop(&caller.chat).await;
         bail!("This step was refused, and your turn stops.");
     }
+    // Words sent with an ask key, not typed by the person, change nothing that lasts (`asked_words`).
+    if crate::asked_words::lasting(name) && app.runners.asked(&caller.chat) {
+        bail!("{}", crate::asked_words::REFUSED);
+    }
     // A routine run that someone else's words started asks the person before a tool that changes something
     // (`routine_outside`), here as not every engine asks its gate about these tools.
     if !crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name)
@@ -775,7 +779,7 @@ async fn hand_over<'a>(
         })?),
         _ => None,
     };
-    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply }).await?;
+    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, asked: app.runners.asked(&caller.chat) }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }
