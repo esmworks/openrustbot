@@ -214,7 +214,7 @@ async fn a_review_writes_notes_but_never_changes_what_the_person_wrote_or_pinned
     let op = |v: Value| format!("memory-op: {v}");
     let asks = [
         op(json!({ "op": "write", "about": "bot", "text": "The person wants weekly reports in Turkish.", "essential": true })),
-        op(json!({ "op": "write", "about": "person", "text": "Ada lives in Izmir." })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada lives in Izmir.", "from": 3 })),
         op(json!({ "op": "update", "id": theirs.id, "text": "Ada wants long answers." })),
         op(json!({ "op": "forget", "id": theirs.id })),
         op(json!({ "op": "update", "id": pinned.id, "text": "Reports never go out." })),
@@ -247,7 +247,18 @@ async fn a_review_writes_notes_but_never_changes_what_the_person_wrote_or_pinned
     let person = notes_of(&s, "/api/notes").await.notes;
     let own = person.iter().find(|n| n.id == theirs.id).expect("the person's note stays");
     assert_eq!((own.text.as_str(), own.origin.as_str()), ("Ada prefers short answers.", "person"));
-    assert!(person.iter().any(|n| n.text == "Ada lives in Izmir." && n.origin == "bot"));
+    let izmir = person.iter().find(|n| n.text == "Ada lives in Izmir." && n.origin == "bot").expect("the review wrote about the person");
+    // The line it named is the third the review read, counted as the review counts them.
+    let third: String = sqlx::query_scalar(
+        "SELECT id FROM messages WHERE chat = ? AND text <> '' AND author_kind IN ('person', 'bot') ORDER BY created_at, rowid LIMIT 1 OFFSET 2",
+    )
+    .bind(&chat)
+    .fetch_one(&s.app.hub.read)
+    .await
+    .unwrap();
+    let source = izmir.source.clone().expect("it keeps the line it was learned from");
+    assert_eq!((source.chat.as_str(), source.message.as_str()), (chat.as_str(), third.as_str()));
+    assert!(written.source.is_none(), "a write that names no line keeps none");
 
     // A skill is only proposed, and one at most: the person decides.
     let mut proposed: Vec<protocol::SkillSuggestion> = vec![];

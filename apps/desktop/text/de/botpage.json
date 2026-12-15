@@ -93,5 +93,12 @@
   "botpage_unsaved_words": "Nicht gespeicherte Änderungen verwerfen?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Oder selbst eingeben"
+  "botpage_emoji_write": "Oder selbst eingeben",
+  "botpage_watch_page": "Wartet, bis sich {{page}} ändert",
+  "botpage_watch_page_holds": "Wartet, bis {{page}} enthält: {{words}}",
+  "botpage_watch_file": "Wartet auf die Datei {{file}}",
+  "botpage_watch_every": "alle {{minutes}} Min. geprüft, bis {{until}}",
+  "botpage_watch_trouble": "letzte Prüfung fehlgeschlagen: {{why}}",
+  "botpage_notes": "Notizen",
+  "botpage_notes_hint": "Was der Bot sich merkt. Eine Notiz, die er in einem Chat gelernt hat, sagt wann und öffnet diesen Chat."
 }

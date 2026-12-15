@@ -295,5 +295,7 @@
   "settings_words_usage": "spesa costo prezzo dollaro limite token modello fattura fuso orario",
   "settings_words_vault": "chiave api segreto password privato",
   "settings_you_tag": "tu",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "appreso il {{day}}",
+  "settings_note_source": "Apri la chat in cui l'ha appreso"
 }

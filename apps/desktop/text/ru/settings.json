@@ -301,5 +301,7 @@
   "settings_words_usage": "расходы стоимость цена доллар лимит токен модель счёт часовой пояс",
   "settings_words_vault": "ключ api секрет пароль личное",
   "settings_you_tag": "вы",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "узнал {{day}}",
+  "settings_note_source": "Открыть чат, где это узнано"
 }

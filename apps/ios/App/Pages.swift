@@ -145,6 +145,8 @@ struct BotPanel: View {
     var edit: (() -> Void)?
     /// Opens a routine's editor, or with none a new routine's; none keeps the rows as they were, to read.
     var openRoutine: ((String?) -> Void)?
+    /// Opens the chat a note was learned in, at its message; none keeps the rows to read.
+    var openSource: ((NoteSource) -> Void)?
     @State private var notes: [Note] = []
     @State private var problem: String?
     @State private var forgetProblem: String?
@@ -219,7 +221,8 @@ struct BotPanel: View {
                 }
                 ForEach(Array(notes.enumerated()), id: \.element.id) { i, note in
                     if i > 0 { RowDivider() }
-                    PageRow(label: note.text, symbol: note.essential ? .pin : .stickyNote)
+                    PageRow(label: note.text, detail: learned(note), symbol: note.essential ? .pin : .stickyNote,
+                            action: note.source.flatMap { source in openSource.map { open in { open(source) } } })
                         .swipeToDelete(String(localized: "Forget")) { forget(note) }
                 }
                 if let forgetProblem {
@@ -240,6 +243,13 @@ struct BotPanel: View {
                 problem = error.localizedDescription
             }
         }
+    }
+
+    /// When the bot learned the note, for one it learned in a chat that is still there.
+    func learned(_ note: Note) -> String? {
+        guard let source = note.source else { return nil }
+        let day = Date(timeIntervalSince1970: TimeInterval(source.at) / 1000).formatted(date: .abbreviated, time: .omitted)
+        return String(localized: "Learned on \(day)")
     }
 
     /// What a routine's row does when pressed: open its editor, for the bot's owner.

@@ -176,3 +176,75 @@ async fn every_bot_keeps_its_notes_even_when_an_older_app_asks_to_turn_memory_of
     assert!(!failed, "{said}");
     s.shutdown().await;
 }
+
+async fn bot_notes(s: &Server, bot: &str) -> Vec<protocol::Note> {
+    let (_, body) = s.http("GET", &format!("/api/bots/{bot}/notes"), None, &[]).await;
+    serde_json::from_str::<protocol::Notes>(&body).unwrap().notes
+}
+
+/// Waits until a turn starts in `chat`.
+async fn turn_started(feed: &mut Feed, chat: &str) {
+    loop {
+        if let protocol::ServerMsg::TurnStarted { chat: c, .. } = feed.next().await
+            && c == chat
+        {
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tells_what_it_said_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let mut feed = s.connect(None).await;
+
+    // Written while the person's message is being answered, it keeps that message.
+    let first = s.send(&chat, "n1", "slowest: faturalar ayın beşinde kesilir.").await;
+    turn_started(&mut feed, &chat).await;
+    let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Faturalar ayın 5'inde kesilir." })).await;
+    let id = id_in(&said);
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
+    let source = note.source.expect("it keeps where it was learned");
+    assert_eq!((source.chat.as_str(), source.message.as_str()), (chat.as_str(), first.message.id.as_str()));
+    feed.until_bot_message().await;
+
+    // Written with no person's turn running (a follow-up, a routine, work coming back), it keeps none.
+    let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Ofisin kapısı 9'da açılır." })).await;
+    let other = id_in(&said);
+    assert!(bot_notes(&s, &bot).await.into_iter().find(|n| n.id == other).unwrap().source.is_none());
+
+    // A change learned later points at the later message, and search tells what the note said before.
+    let second = s.send(&chat, "n2", "slowest: artık ayın onunda kesiliyor.").await;
+    turn_started(&mut feed, &chat).await;
+    let (error, said) = call(&s, &key, "memory_write", json!({ "id": id, "text": "Faturalar ayın 10'unda kesilir." })).await;
+    assert!(!error, "{said}");
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
+    assert_eq!(note.source.unwrap().message, second.message.id);
+    let (_, found) = call(&s, &key, "memory_search", json!({ "query": "faturalar" })).await;
+    assert!(found.contains("learned ") && found.contains("It said before: Faturalar ayın 5'inde kesilir."), "{found}");
+    feed.until_bot_message().await;
+
+    // Rewritten where no person's message says why, it no longer points at the old message.
+    let (error, said) = call(&s, &key, "memory_write", json!({ "id": id, "text": "Faturalar ayın 11'inde kesilir." })).await;
+    assert!(!error, "{said}");
+    assert!(bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap().source.is_none());
+
+    // Once the person rewrites it, it is theirs: no source, and the bot is not told what they took out.
+    let (status, body) = s.http("PATCH", &format!("/api/notes/{id}"), Some(&json!({ "text": "Faturalar ayın 15'inde kesilir." }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
+    assert!(note.source.is_none());
+    let (_, found) = call(&s, &key, "memory_search", json!({ "query": "faturalar" })).await;
+    assert!(!found.contains("It said before"), "{found}");
+
+    // The person's own note keeps none.
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/notes"), Some(&json!({ "text": "Ofis Bornova'da." }).to_string()), &[]).await;
+    let theirs: protocol::Note = serde_json::from_str(&body).unwrap();
+    assert!(theirs.source.is_none());
+    s.shutdown().await;
+}

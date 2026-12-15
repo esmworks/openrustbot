@@ -307,5 +307,7 @@
   "settings_words_usage": "إنفاق تكلفة سعر دولار حد رمز نموذج فاتورة منطقة زمنية",
   "settings_words_vault": "مفتاح api سر كلمة مرور خاص",
   "settings_you_tag": "أنت",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "تعلّمها في {{day}}",
+  "settings_note_source": "افتح المحادثة التي تعلّمها فيها"
 }

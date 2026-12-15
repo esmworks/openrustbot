@@ -126,7 +126,7 @@ async fn track(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Strin
     let note = format!(
         "Reminder for promise {id}: the person promised {to} \"{what}\", due {day}. Remind them, and close it with promise_done when they say it is kept."
     );
-    match crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, &note, at).await {
+    match crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, &note, at, None).await {
         Ok(reminder) => {
             sqlx::query("UPDATE promises SET reminder = ? WHERE id = ?").bind(&reminder.id).bind(&id).execute(&mut *app.hub.writer().await).await?;
             Ok(format!("Kept promise {id}; you will be woken in this chat on {day} (read in {zone}) to remind the person."))

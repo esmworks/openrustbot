@@ -365,7 +365,7 @@ fn checked_inputs(inputs: &[RoutineInput]) -> Result<Vec<RoutineInput>, Error> {
 /// The settings as they are kept, or why they cannot be.
 /// Refuses a watched page or a check on a routine that has no times: they are read only at its times, so they
 /// would be kept and never looked at, and the person would believe their runs are held back by them.
-fn checked_timed(schedule: &protocol::Schedule, s: &RoutineSettings) -> Result<(), Error> {
+pub(crate) fn checked_timed(schedule: &protocol::Schedule, s: &RoutineSettings) -> Result<(), Error> {
     let looks = s.watch_url.is_some()
         || s.watch_tool.is_some()
         || s.check_url.is_some()

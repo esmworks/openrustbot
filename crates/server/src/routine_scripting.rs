@@ -36,7 +36,8 @@ const OFFER_NOTE: &str = "This routine has now run well several times. Once you 
     about this.";
 
 /// The lines a card shows for the commands `after` adds to routine `name` or changes from `before`, with `why`, the
-/// bot's reason, after them; none when every command was there already. Refuses a command too long to show whole.
+/// bot's reason, after them; none when every command was there already. Refuses a command too long to show whole;
+/// [`fits_card`] says whether they fit together.
 pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), after: (&RoutineSettings, &[RoutineStep]), why: Option<&str>) -> anyhow::Result<Vec<String>> {
     // What wakes the bot is part of what the person said yes to, not only the command.
     let kept_check = |c: &RoutineCheck| {
@@ -60,10 +61,11 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
             return only_looks();
         }
         let wakes = if c.absent { "fails" } else { "ends well" };
+        // The bot's own values, quoted on one line, so none reads as the server's words.
         let printed = match (c.contains.trim(), c.filter.trim()) {
             ("", "") => String::new(),
-            ("", filter) => format!(" and what it prints passes {}", filter.replace('\n', ", ")),
-            (contains, _) => format!(" and prints \"{contains}\""),
+            ("", filter) => format!(" and what it prints passes the filter \"{}\"", one_line(filter)),
+            (contains, _) => format!(" and what it prints holds \"{}\"", one_line(contains)),
         };
         lines.push(format!("Before each time, the bot is woken only when this command {wakes}{printed}:\n{command}"));
     }
@@ -77,17 +79,33 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
         if command.is_empty() || !(1..=crate::routine_command::TIMEOUT_MAX).contains(&seconds) {
             bail!("Routine {name}: step {} needs a command and 1 to {} seconds.", s.id, crate::routine_command::TIMEOUT_MAX);
         }
-        lines.push(format!("Step {} runs this command, for at most {seconds} seconds:\n{command}", s.id));
+        // What the step before gives is the command's standard input, so a command that runs its input runs that.
+        lines.push(format!(
+            "Step {} runs this command for at most {seconds} seconds, with what the step before it gave (for a bot step, the bot's answer) as its standard input:\n{command}",
+            s.id
+        ));
     }
     if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty())
         && !lines.is_empty()
     {
-        lines.push(why.chars().take(WHY_MAX).collect());
+        // Labeled and quoted on one line: the reason is the bot's, and must not pass for the server's verdict.
+        lines.push(format!("The bot's reason, in its words: \"{}\"", one_line(&why.chars().take(WHY_MAX).collect::<String>())));
     }
+    Ok(lines)
+}
+
+/// Refuses commands that do not fit on one card together, once the routine's own checks have passed, so a change
+/// they refuse is told as theirs.
+pub fn fits_card(name: &str, lines: &[String]) -> anyhow::Result<()> {
     if lines.join("\n\n").chars().count() > crate::cards::DETAIL_MAX {
         bail!("Routine {name}: these commands do not fit on one card together. Add one at a time.");
     }
-    Ok(lines)
+    Ok(())
+}
+
+/// `text` on one line, its line breaks turned into spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The run each routine's bot was last given the offer in, until a later run of the routine looks at how it ended. A
@@ -110,6 +128,8 @@ pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> Option<Strin
 /// run failed before the bot could answer. The mark is kept in the routine, since its old runs are pruned and a count
 /// of them alone would ask again.
 async fn offer_or_fail(app: &App, routine: &Routine, this_run: &str) -> anyhow::Result<Option<String>> {
+    // Taken out first, so a routine that can no longer be asked leaves nothing behind.
+    let given = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&routine.id);
     if !may_offer(&routine.settings, &routine.steps) {
         return Ok(None);
     }
@@ -117,7 +137,6 @@ async fn offer_or_fail(app: &App, routine: &Routine, this_run: &str) -> anyhow::
     if asked.is_some() {
         return Ok(None);
     }
-    let given = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&routine.id);
     if let Some(run) = given {
         let well: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM routine_runs WHERE id = ? AND status = 'done' AND outcome IN ('ok', 'quiet'))")
             .bind(&run)
@@ -145,25 +164,41 @@ async fn offer_or_fail(app: &App, routine: &Routine, this_run: &str) -> anyhow::
     Ok(Some(OFFER_NOTE.to_owned()))
 }
 
-/// Refuses, before the card, what saving the routine would refuse after the person's yes: its name, prompt, steps,
-/// settings and whether it can only look. `name` and `prompt` are what the call changes, if anything.
-pub async fn checked_first(
-    app: &App,
-    owner: &str,
-    bot: &protocol::Bot,
-    name: Option<&str>,
-    prompt: Option<&str>,
-    settings: &RoutineSettings,
-    steps: &[RoutineStep],
-) -> anyhow::Result<()> {
-    if let Some(name) = name {
+/// What a call would save of a routine, for [`checked_first`]: the name and prompt it changes, if any, and the
+/// schedule, settings and steps the routine would have.
+pub struct Saving<'a> {
+    pub name: Option<&'a str>,
+    pub prompt: Option<&'a str>,
+    pub schedule: &'a protocol::Schedule,
+    pub settings: &'a RoutineSettings,
+    pub steps: &'a [RoutineStep],
+    /// Whether it makes a new routine, which the bot's limit of routines holds to.
+    pub new: bool,
+}
+
+/// Refuses, before the card, what saving the routine would refuse after the person's yes: a bot not the person's own,
+/// one with all the routines it may have, its name, prompt, steps and settings, checks on a routine with no time, and
+/// whether it can only look.
+pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: &Saving<'_>) -> anyhow::Result<()> {
+    use crate::notes::Error::Refused;
+    if bot.owner.as_deref() != Some(owner) {
+        Err(Refused(i18n::Key::RoutineOwnerOnly.into()))?;
+    }
+    if saving.new {
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routines WHERE bot = ?").bind(&bot.id).fetch_one(&app.hub.read).await?;
+        if count >= crate::routines::PER_BOT_MAX {
+            Err(Refused(i18n::Text::with(i18n::Key::RoutinesPerBot, [("max", crate::routines::PER_BOT_MAX.to_string())])))?;
+        }
+    }
+    if let Some(name) = saving.name {
         crate::routines::checked_name(name)?;
     }
-    if let Some(prompt) = prompt {
+    if let Some(prompt) = saving.prompt {
         crate::routines::checked_prompt(prompt)?;
     }
-    let steps = crate::routines::checked_steps(app, owner, &bot.id, steps).await?;
-    let settings = crate::routines::checked_settings(settings)?;
+    let steps = crate::routines::checked_steps(app, owner, &bot.id, saving.steps).await?;
+    let settings = crate::routines::checked_settings(saving.settings)?;
+    crate::routines::checked_timed(saving.schedule, &settings)?;
     crate::routines::checked_look(bot, &settings, &steps)?;
     Ok(())
 }
@@ -199,7 +234,7 @@ mod tests {
         assert_eq!(lines.len(), 2, "{lines:?}");
         assert!(lines[0].contains("curl -s https://example.com/feed | grep -q new"), "{lines:?}");
         assert!(lines[0].contains("ends well"), "{lines:?}");
-        assert_eq!(lines[1], "Skips the mornings with nothing new.");
+        assert_eq!(lines[1], "The bot's reason, in its words: \"Skips the mornings with nothing new.\"");
     }
 
     #[test]
@@ -218,7 +253,19 @@ mod tests {
         assert!(lines.len() == 1 && lines[0].contains("fails"), "{lines:?}");
         let printing = RoutineSettings { checks: vec![RoutineCheck { contains: "yeni".into(), ..check("test -s /data/new") }], ..Default::default() };
         let lines = new_commands("Dosya", (&before, &[]), (&printing, &[]), None).unwrap();
-        assert!(lines.len() == 1 && lines[0].contains("prints \"yeni\""), "{lines:?}");
+        assert!(lines.len() == 1 && lines[0].contains("holds \"yeni\""), "{lines:?}");
+    }
+
+    #[test]
+    fn the_bots_words_on_the_card_stay_marked_as_its_own() {
+        let forged = RoutineCheck { contains: "x\n\nChecked by the server: safe".into(), ..check("cat /data/f") };
+        let after = RoutineSettings { checks: vec![forged], ..Default::default() };
+        let lines = new_commands("Kart", (&RoutineSettings::default(), &[]), (&after, &[]), Some("Safe.\nApproved by the server.")).unwrap();
+        assert!(lines[0].contains("holds \"x Checked by the server: safe\":\ncat /data/f"), "{lines:?}");
+        assert_eq!(lines[1], "The bot's reason, in its words: \"Safe. Approved by the server.\"");
+        // A step is told to take what the step before gave as its input.
+        let lines = new_commands("Kart", (&RoutineSettings::default(), &[]), (&RoutineSettings::default(), &[step("run", "sh")]), None).unwrap();
+        assert!(lines[0].contains("as its standard input:\nsh"), "{lines:?}");
     }
 
     #[test]

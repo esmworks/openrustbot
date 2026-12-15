@@ -3757,8 +3757,11 @@ public struct Note: Codable, Sendable, Equatable {
     /// From this time (Unix milliseconds) the note is no longer given to the agent or found by search, but it stays
     /// here until the person forgets it.
     public var expiresAt: Int64?
+    /// The message the bot learned it from, when a bot wrote it in a chat that is still there. The person can open
+    /// the chat there to see what was said.
+    public var source: NoteSource?
 
-    public init(id: String, bot: String? = nil, text: String, essential: Bool, origin: String, updatedAt: Int64, expiresAt: Int64? = nil) {
+    public init(id: String, bot: String? = nil, text: String, essential: Bool, origin: String, updatedAt: Int64, expiresAt: Int64? = nil, source: NoteSource? = nil) {
         self.id = id
         self.bot = bot
         self.text = text
@@ -3766,6 +3769,21 @@ public struct Note: Codable, Sendable, Equatable {
         self.origin = origin
         self.updatedAt = updatedAt
         self.expiresAt = expiresAt
+        self.source = source
+    }
+}
+
+/// Where a note was learned: a message in one of the person's chats.
+public struct NoteSource: Codable, Sendable, Equatable {
+    public var chat: String
+    public var message: String
+    /// When the message was written (Unix ms).
+    public var at: Int64
+
+    public init(chat: String, message: String, at: Int64) {
+        self.chat = chat
+        self.message = message
+        self.at = at
     }
 }
 
@@ -4970,16 +4988,71 @@ public struct FollowUp: Codable, Sendable, Equatable {
     public var bot: String
     /// What the bot wrote for itself.
     public var note: String
-    /// When the bot is woken (Unix ms).
+    /// When the bot is woken (Unix ms). For a follow-up that watches something, the time it gives up waiting.
     public var dueAt: Int64
     public var createdAt: Int64
+    /// What the follow-up waits for, looked at with no AI; none for one that only waits for its time.
+    public var watch: FollowUpWatch?
 
-    public init(id: String, bot: String, note: String, dueAt: Int64, createdAt: Int64) {
+    public init(id: String, bot: String, note: String, dueAt: Int64, createdAt: Int64, watch: FollowUpWatch? = nil) {
         self.id = id
         self.bot = bot
         self.note = note
         self.dueAt = dueAt
         self.createdAt = createdAt
+        self.watch = watch
+    }
+}
+
+/// What a follow-up waits for. The server looks at it every so often with no AI, and wakes the bot once when it is
+/// seen, or at `due_at` when it never was.
+public struct FollowUpWatch: Codable, Sendable, Equatable {
+    public var kind: WatchKind
+    /// The page's address, or the path of the file inside the bot's folder.
+    public var target: String
+    /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
+    /// them, any change of the page counts. A file has none: it counts once it is there and not empty.
+    public var holds: String?
+    /// Minutes between two looks.
+    public var everyMinutes: UInt32
+    /// When it was last looked at (Unix ms).
+    public var checkedAt: Int64?
+    /// Why the last look could not read it.
+    public var trouble: String?
+
+    public init(kind: WatchKind, target: String, holds: String? = nil, everyMinutes: UInt32, checkedAt: Int64? = nil, trouble: String? = nil) {
+        self.kind = kind
+        self.target = target
+        self.holds = holds
+        self.everyMinutes = everyMinutes
+        self.checkedAt = checkedAt
+        self.trouble = trouble
+    }
+}
+
+/// What a follow-up watches.
+public enum WatchKind: Codable, Sendable, Equatable {
+    case page
+    case file
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "page": self = .page
+        case "file": self = .file
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .page: try c.encode("page")
+        case .file: try c.encode("file")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 

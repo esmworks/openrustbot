@@ -5566,6 +5566,17 @@
           ],
           "format": "int64",
           "description": "From this time (Unix milliseconds) the note is no longer given to the agent or found by search, but it stays\nhere until the person forgets it."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NoteSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message the bot learned it from, when a bot wrote it in a chat that is still there. The person can open\nthe chat there to see what was said."
         }
       },
       "required": [
@@ -5576,6 +5587,28 @@
         "updatedAt"
       ],
       "description": "A note a bot keeps. With `bot` it is about that bot's work; without, about the person, for all their bots."
+    },
+    "NoteSource": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When the message was written (Unix ms)."
+        }
+      },
+      "required": [
+        "chat",
+        "message",
+        "at"
+      ],
+      "description": "Where a note was learned: a message in one of the person's chats."
     },
     "Notes": {
       "type": "object",
@@ -7563,11 +7596,22 @@
         "dueAt": {
           "type": "integer",
           "format": "int64",
-          "description": "When the bot is woken (Unix ms)."
+          "description": "When the bot is woken (Unix ms). For a follow-up that watches something, the time it gives up waiting."
         },
         "createdAt": {
           "type": "integer",
           "format": "int64"
+        },
+        "watch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FollowUpWatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the follow-up waits for, looked at with no AI; none for one that only waits for its time."
         }
       },
       "required": [
@@ -7578,6 +7622,60 @@
         "createdAt"
       ],
       "description": "Something a bot keeps for itself to come back to: at `due_at` it is woken once in the chat it was set in. It is\nnot a routine and does not show among them."
+    },
+    "FollowUpWatch": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/WatchKind"
+        },
+        "target": {
+          "type": "string",
+          "description": "The page's address, or the path of the file inside the bot's folder."
+        },
+        "holds": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without\nthem, any change of the page counts. A file has none: it counts once it is there and not empty."
+        },
+        "everyMinutes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Minutes between two looks."
+        },
+        "checkedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it was last looked at (Unix ms)."
+        },
+        "trouble": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the last look could not read it."
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "everyMinutes"
+      ],
+      "description": "What a follow-up waits for. The server looks at it every so often with no AI, and wakes the bot once when it is\nseen, or at `due_at` when it never was."
+    },
+    "WatchKind": {
+      "type": "string",
+      "enum": [
+        "page",
+        "file"
+      ],
+      "description": "What a follow-up watches."
     },
     "Thread": {
       "type": "object",

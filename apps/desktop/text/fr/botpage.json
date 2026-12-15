@@ -93,5 +93,12 @@
   "botpage_unsaved_words": "Abandonner les modifications non enregistrées ?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Ou écrivez-en un"
+  "botpage_emoji_write": "Ou écrivez-en un",
+  "botpage_watch_page": "Attend que {{page}} change",
+  "botpage_watch_page_holds": "Attend que {{page}} indique : {{words}}",
+  "botpage_watch_file": "Attend le fichier {{file}}",
+  "botpage_watch_every": "vérifié toutes les {{minutes}} min, jusqu'au {{until}}",
+  "botpage_watch_trouble": "dernière vérification échouée : {{why}}",
+  "botpage_notes": "Notes",
+  "botpage_notes_hint": "Ce dont le bot se souvient. Une note apprise dans une discussion indique quand et ouvre cette discussion."
 }

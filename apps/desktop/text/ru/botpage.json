@@ -93,5 +93,12 @@
   "botpage_unsaved_words": "Сбросить несохранённые изменения?",
   "botpage_tab_emoji": "Эмодзи",
   "botpage_emoji": "Эмодзи {{emoji}}",
-  "botpage_emoji_write": "Или введите своё"
+  "botpage_emoji_write": "Или введите своё",
+  "botpage_watch_page": "Ждёт изменения {{page}}",
+  "botpage_watch_page_holds": "Ждёт, когда на {{page}} появится: {{words}}",
+  "botpage_watch_file": "Ждёт файл {{file}}",
+  "botpage_watch_every": "проверка каждые {{minutes}} мин, до {{until}}",
+  "botpage_watch_trouble": "последняя проверка не удалась: {{why}}",
+  "botpage_notes": "Заметки",
+  "botpage_notes_hint": "Что помнит бот. Заметка, усвоенная в чате, показывает когда и открывает этот чат."
 }

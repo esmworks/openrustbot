@@ -629,7 +629,9 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
     let commands = crate::routine_scripting::new_commands(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1), text_of(args, "why").as_deref())?;
     if !commands.is_empty() {
-        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, Some(&new.name), Some(&new.prompt), &after.0, &after.1).await?;
+        let saving = crate::routine_scripting::Saving { name: Some(&new.name), prompt: Some(&new.prompt), schedule: &new.schedule, settings: &after.0, steps: &after.1, new: true };
+        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, &saving).await?;
+        crate::routine_scripting::fits_card(&new.name, &commands)?;
     }
     if let Some(why) = commands_allowed(app, caller, &whose, &new.name, &commands).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
@@ -679,7 +681,10 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
     let commands = crate::routine_scripting::new_commands(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after), text_of(args, "why").as_deref())?;
     if !commands.is_empty() {
-        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, change.name.as_deref(), change.prompt.as_deref(), settings_after, steps_after).await?;
+        let schedule = change.schedule.as_ref().unwrap_or(&routine.schedule);
+        let saving = crate::routine_scripting::Saving { name: change.name.as_deref(), prompt: change.prompt.as_deref(), schedule, settings: settings_after, steps: steps_after, new: false };
+        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, &saving).await?;
+        crate::routine_scripting::fits_card(&routine.name, &commands)?;
     }
     if let Some(why) = commands_allowed(app, caller, &whose, &routine.name, &commands).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
