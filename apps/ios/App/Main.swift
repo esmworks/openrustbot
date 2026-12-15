@@ -302,14 +302,16 @@ struct MainView: View {
         // A server the phone just left closes this view, which would otherwise write back what leaving it removed.
         guard phone.list.servers.contains(where: { $0.id == server.id }) else { return }
         let snapshot = store.snapshot(me: me, people: people)
-        let mark = snapshot.map { KeptMark(rev: $0.lastRev, drafts: $0.drafts, me: me, people: people) }
+        let mark = snapshot.map { KeptMark(rev: $0.lastRev, drafts: $0.drafts, me: me, people: people, tasks: $0.tasks, routines: $0.routines) }
         if !always, let mark, mark == kept { return }
         kept = mark
         if let snapshot {
-            // The write may still run as the app leaves the screen; the system is asked to wait for it.
-            let held = UIApplication.shared.beginBackgroundTask()
+            // The write may still run as the app leaves the screen; the system is asked to wait for it, and told it is
+            // over when its time runs out, as a task still held then gets the app ended.
+            let held = HeldTask()
+            held.id = UIApplication.shared.beginBackgroundTask { held.end() }
             StoreCache.saveInBackground(snapshot, server: server.id) {
-                Task { @MainActor in UIApplication.shared.endBackgroundTask(held) }
+                Task { @MainActor in held.end() }
             }
         }
         QuickActions.update(store)
@@ -406,12 +408,26 @@ struct MainView: View {
 }
 
 /// What a kept snapshot holds that can change: the server's rev covers everything the feed brought; the drafts, the
-/// person and the people change without it.
+/// person, the people, the tasks read from the server and a routine put here before its event change without it.
 struct KeptMark: Equatable {
     let rev: UInt64
     let drafts: [String: String]?
     let me: Person?
     let people: [PersonInfo]
+    let tasks: [BoardTask]
+    let routines: [Routine]
+}
+
+/// A background task asked of the system, ended once: when the work is done or when its time runs out.
+@MainActor
+final class HeldTask {
+    var id: UIBackgroundTaskIdentifier = .invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
 }
 
 /// Each time the phone has a network again after it had none, or moves to another one (Wi-Fi to cellular, a VPN up).

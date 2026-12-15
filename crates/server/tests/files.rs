@@ -177,25 +177,34 @@ async fn files_too_large_badly_named_or_too_many_are_refused() {
 }
 
 #[tokio::test]
-async fn the_api_answers_gzipped_to_an_app_that_asks_and_a_part_stays_as_it_is() {
+async fn the_api_answers_gzipped_to_an_app_that_asks_and_a_file_stays_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(&dir.path().join("data")).await;
     let base = format!("http://127.0.0.1:{}", s.addr.port());
     // Bytes as they come: a client that unpacks them itself takes the header away.
     let raw = reqwest::Client::builder().no_gzip().build().unwrap();
+    let instructions = "Kısa ve net yaz; her cevabın sonunda ne yaptığını söyle.\n".repeat(200);
+    let body = serde_json::json!({ "name": "Yazıcı", "engine": "claude", "instructions": instructions }).to_string();
+    let (status, body) = s.http("POST", "/api/bots", Some(&body), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let state = format!("{base}/api/state");
+    let res = raw.get(&state).bearer_auth(KEY).header("Accept-Encoding", "gzip").send().await.unwrap();
+    assert_eq!(res.headers()["content-encoding"], "gzip");
+    let packed = res.bytes().await.unwrap();
+    let mut unpacked = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&packed[..]), &mut unpacked).unwrap();
+    assert!(packed.len() < unpacked.len() / 3, "{} of {} bytes", packed.len(), unpacked.len());
+    let _: serde_json::Value = serde_json::from_str(&unpacked).unwrap();
+    let res = raw.get(&state).bearer_auth(KEY).send().await.unwrap();
+    assert!(res.headers().get("content-encoding").is_none(), "an app that does not ask gets it plain");
+    // A sent file carries a strong tag for its bytes, so it keeps them, whole or in part.
     let words = "satır\n".repeat(400);
     let (_, body) = upload(&s, KEY, "notlar.txt", "text/plain", words.clone().into_bytes()).await;
     let file: FileInfo = serde_json::from_str(&body).unwrap();
     let url = format!("{base}/api/files/{}", file.id);
     let res = raw.get(&url).bearer_auth(KEY).header("Accept-Encoding", "gzip").send().await.unwrap();
-    assert_eq!(res.headers()["content-encoding"], "gzip");
-    let packed = res.bytes().await.unwrap();
-    assert!(packed.len() < words.len() / 5, "{} bytes", packed.len());
-    let mut unpacked = String::new();
-    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&packed[..]), &mut unpacked).unwrap();
-    assert_eq!(unpacked, words);
-    let res = raw.get(&url).bearer_auth(KEY).send().await.unwrap();
-    assert!(res.headers().get("content-encoding").is_none(), "an app that does not ask gets it plain");
+    assert!(res.headers().get("content-encoding").is_none(), "a tagged file stays its bytes");
+    assert_eq!(res.bytes().await.unwrap(), words.as_bytes());
     let res = raw.get(&url).bearer_auth(KEY).header("Accept-Encoding", "gzip").header("Range", "bytes=0-1999").send().await.unwrap();
     assert_eq!(res.status(), 206);
     assert!(res.headers().get("content-encoding").is_none(), "a part stays the bytes asked for");

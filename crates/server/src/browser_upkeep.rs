@@ -15,11 +15,13 @@ pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(30);
 
 /// How long a browser left alone stays open, now.
 pub async fn idle(app: &crate::App) -> Duration {
-    let low = memory_low().await;
     if !app.config.local {
+        // A Mac says it is pressed (its warning level) as soon as it compresses memory, which a busy one does most of
+        // the time; a server there only gives way when it is critical.
+        let low = if cfg!(target_os = "macos") { mac_level().await.is_some_and(|l| mac_critical(&l)) } else { memory_low().await };
         return if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE };
     }
-    idle_for(low)
+    idle_for(memory_low().await)
 }
 
 fn idle_for(low: bool) -> Duration {
@@ -29,11 +31,7 @@ fn idle_for(low: bool) -> Duration {
 /// Whether the computer runs low on memory: the system says so on a Mac, and less than a tenth is available on Linux.
 async fn memory_low() -> bool {
     if cfg!(target_os = "macos") {
-        let asked = tokio::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.memorystatus_vm_pressure_level"]).kill_on_drop(true).output();
-        match tokio::time::timeout(Duration::from_secs(5), asked).await {
-            Ok(Ok(out)) if out.status.success() => mac_pressed(&String::from_utf8_lossy(&out.stdout)),
-            _ => false,
-        }
+        mac_level().await.is_some_and(|l| mac_pressed(&l))
     } else {
         // A container sees the machine's memory in `/proc/meminfo`, not the share it may take: that is in its cgroup.
         let cgroup = async {
@@ -57,9 +55,22 @@ fn cgroup_low(max: &str, current: &str, stat: &str) -> bool {
     }
 }
 
+/// The Mac's memory pressure level as the system gives it, if it does.
+async fn mac_level() -> Option<String> {
+    let asked = tokio::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.memorystatus_vm_pressure_level"]).kill_on_drop(true).output();
+    match tokio::time::timeout(Duration::from_secs(5), asked).await {
+        Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).into_owned()),
+        _ => None,
+    }
+}
+
 /// The Mac's pressure level: 1 normal, 2 warning, 4 critical.
 fn mac_pressed(level: &str) -> bool {
     level.trim().parse::<u32>().is_ok_and(|l| l >= 2)
+}
+
+fn mac_critical(level: &str) -> bool {
+    level.trim().parse::<u32>().is_ok_and(|l| l >= 4)
 }
 
 fn linux_low(meminfo: &str) -> bool {
@@ -134,6 +145,7 @@ mod tests {
     #[test]
     fn low_memory_is_read_from_the_system() {
         assert!(!mac_pressed("1\n") && mac_pressed("2\n") && mac_pressed("4") && !mac_pressed("garbage"));
+        assert!(!mac_critical("2\n") && mac_critical("4\n") && !mac_critical("garbage"));
         assert!(linux_low("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    1000000 kB\n"));
         assert!(!linux_low("MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n"));
         assert!(!linux_low("nothing here"));

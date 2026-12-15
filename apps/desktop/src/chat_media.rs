@@ -263,22 +263,19 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
                     }
                 }
                 let bytes = api.download_small(id, KEPT_PX).await?;
-                if let Some(dir) = at.parent()
-                    && tokio::fs::create_dir_all(dir).await.is_ok()
-                {
-                    // Written beside it and moved in place, so an app ended mid-write leaves no half picture to read
-                    // next time. Only a copy for the next time: one that cannot be written is brought again then.
-                    let part = at.with_extension("part");
-                    if tokio::fs::write(&part, &bytes).await.is_ok() {
-                        let _ = tokio::fs::rename(&part, &at).await;
-                    }
-                }
+                // Only a copy for the next time: one that cannot be written is brought again then.
+                let _ = crate::file_preview::write_whole(&at, &bytes).await;
                 return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
             }
             Kind::Video => {
                 let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
                 if tokio::fs::try_exists(&at).await.unwrap_or(false) {
-                    return tokio::task::spawn_blocking(move || first_frame(at)).await?;
+                    let again = at.clone();
+                    match tokio::task::spawn_blocking(move || first_frame(again)).await? {
+                        Ok(Shown::Ready { pixels: None, .. }) | Err(_) => _ = tokio::fs::remove_file(&at).await,
+                        // A copy with no frame (written by a version that could leave it half) is brought again.
+                        shown => return shown,
+                    }
                 }
             }
         }
@@ -296,10 +293,7 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         Kind::Video => {
             // The frame is read from a file: the copy the preview opens later.
             let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
-            if let Some(dir) = at.parent() {
-                tokio::fs::create_dir_all(dir).await?;
-            }
-            tokio::fs::write(&at, bytes).await?;
+            crate::file_preview::write_whole(&at, &bytes).await?;
             tokio::task::spawn_blocking(move || first_frame(at)).await?
         }
     }

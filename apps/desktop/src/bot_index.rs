@@ -31,7 +31,7 @@ impl BotIndex {
                 chats.entry(c.bot.clone()).or_default().push(i);
             }
         }
-        let at = |i: &usize| store.messages(&store.chats()[*i].id).last().map_or(0, |m| m.created_at);
+        let at = |i: &usize| store.chats().get(*i).and_then(|c| store.messages(&c.id).last()).map_or(0, |m| m.created_at);
         for list in chats.values_mut() {
             list.sort_by_key(|i| std::cmp::Reverse(at(i)));
         }

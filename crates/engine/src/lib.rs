@@ -422,10 +422,13 @@ impl Driver {
         }
     }
 
-    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while.
+    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while, and
+    /// Claude gives up a short-lived one.
     pub fn set_person(&mut self, person: bool) {
-        if let Driver::Codezal(d) = self {
-            d.set_person(person);
+        match self {
+            Driver::Codezal(d) => d.set_person(person),
+            Driver::Claude(d) => d.set_person(person),
+            _ => {}
         }
     }
 

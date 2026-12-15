@@ -5,7 +5,8 @@
 //! started for a run on the clock asks for five minutes, which still covers the steps of the run itself, unless a run
 //! of the same bot (the same instructions and tools) is due soon enough to read the longer one. Runs started by hand
 //! or by outside words, processes started for the person, and runs in the person's main chat with the bot keep the
-//! hour: someone may well write again within it, to the same process.
+//! hour: someone may well write again within it, to the same process. A person writing in the routine's own chat while
+//! its process is still open gets a new one with the hour (`Claude::set_person`).
 
 use crate::App;
 

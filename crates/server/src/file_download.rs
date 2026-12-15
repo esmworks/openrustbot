@@ -61,7 +61,6 @@ pub(crate) async fn download_file(
         (header::ETAG, tag.clone()),
         // Private: it is the sender's alone. It never changes under its id.
         (header::CACHE_CONTROL, "private, max-age=31536000, immutable".to_owned()),
-        (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}")),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
     let unchanged = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim() == tag));
@@ -71,9 +70,11 @@ pub(crate) async fn download_file(
     if let Some(width) = small
         && let Some((mime, bytes)) = small_copy(&hash, &path, width).await
     {
+        // Shown, not saved: no file name, which would name another type than the copy's.
         kept.push((header::CONTENT_TYPE, mime.to_owned()));
         return Ok(with(StatusCode::OK, kept, bytes.to_vec()));
     }
+    kept.push((header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}")));
     kept.push((header::CONTENT_TYPE, info.mime.clone()));
     kept.push((header::ACCEPT_RANGES, "bytes".to_owned()));
     let len = tokio::fs::metadata(&path).await.map_err(anyhow::Error::from)?.len();

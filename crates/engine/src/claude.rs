@@ -82,6 +82,9 @@ pub struct Claude {
     between: unasked::Between,
     /// Work the agent started in the background still runs.
     background: bool,
+    /// The process was started with the five-minute prompt cache and a person's turn comes: the next turn starts a
+    /// process with the hour-long one, as they may well write again within it.
+    respawn: bool,
 }
 
 /// How long a turn told to stop has to end before its process is ended with it.
@@ -119,6 +122,16 @@ impl Claude {
             stop_by: None,
             between: Default::default(),
             background: false,
+            respawn: false,
+        }
+    }
+
+    /// Says whether the coming turn is a person's. One that comes to a process started with the five-minute prompt
+    /// cache (`ChatSetup::short_cache`) starts a new process, resuming the session, with the hour-long cache.
+    pub fn set_person(&mut self, person: bool) {
+        if person && self.setup.short_cache {
+            self.setup.short_cache = false;
+            self.respawn = self.process.is_some();
         }
     }
 
@@ -139,6 +152,9 @@ impl Claude {
 
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
+        if std::mem::take(&mut self.respawn) && !self.background {
+            self.close().await;
+        }
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
@@ -1433,6 +1449,17 @@ mod tests {
         fn decide(&self, _: crate::PermissionRequest) -> crate::DecisionFuture {
             Box::pin(async { crate::Decision::Allow })
         }
+    }
+
+    #[test]
+    fn a_person_writing_gives_up_the_short_prompt_cache_and_a_bot_does_not() {
+        let config = ClaudeConfig { bin: "claude".into(), model: None, config_dir: None, scrub_env: false, transcript: None, sandbox: None };
+        let mut claude = Claude::new(config, ChatSetup { short_cache: true, ..Default::default() });
+        claude.set_person(false);
+        assert!(claude.setup.short_cache, "a bot's or a routine's turn keeps it");
+        claude.set_person(true);
+        assert!(!claude.setup.short_cache);
+        assert!(!claude.respawn, "no process ran, so the next one starts with the hour as it is");
     }
 
     #[test]

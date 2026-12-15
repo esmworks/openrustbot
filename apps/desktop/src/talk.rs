@@ -83,7 +83,7 @@ impl Host {
             self.talk.messages.truncate(tail.live_at);
             self.talk.messages.extend(live_rows(&self.store, &chat, &tail, &inputs.notes, &open));
             self.findable.messages.truncate(tail.live_at);
-            self.findable.messages.extend(find::findable_rows(&self.talk.messages[tail.live_at..]));
+            self.findable.messages.extend(find::findable_rows(self.talk.messages.get(tail.live_at..).unwrap_or_default()));
         } else {
             let (talk, tail) = build(&self.store, &chat, &inputs.notes, me.as_deref(), Some(&marks), &open);
             self.talk = talk;

@@ -15,9 +15,11 @@ pub(crate) fn layer() -> CompressionLayer<impl Predicate> {
     CompressionLayer::new().compress_when(SizeAbove::new(SMALLEST).and(words))
 }
 
-/// Whether an answer is words worth packing: JSON or text, and not a part of something.
+/// Whether an answer is words worth packing: JSON or text, and not a part of something. One with a tag (a sent file)
+/// is left as it is: its packed bytes would carry the same strong tag as the bytes themselves, which an app or a cache
+/// that asks whether it changed would take for one another.
 fn words(headers: &HeaderMap) -> bool {
-    if headers.contains_key(header::CONTENT_RANGE) {
+    if headers.contains_key(header::CONTENT_RANGE) || headers.contains_key(header::ETAG) {
         return false;
     }
     let kind = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
@@ -43,5 +45,8 @@ mod tests {
         assert!(!words(&with("image/png", false)) && !words(&with("video/mp4", false)) && !words(&with("application/pdf", false)));
         assert!(!words(&with("text/plain", true)), "a part of a file stays the bytes asked for");
         assert!(!words(&with("text/event-stream", false)) && !words(&HeaderMap::new()));
+        let mut tagged = with("text/plain", false);
+        tagged.insert(header::ETAG, "\"abc\"".parse().unwrap());
+        assert!(!words(&tagged), "a tagged file keeps its bytes, so its tag stays true");
     }
 }
