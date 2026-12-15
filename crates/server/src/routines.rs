@@ -542,7 +542,7 @@ pub(crate) fn checked_look_on(engine: &str, bot: &str, settings: &RoutineSetting
         return Err(Error::Refused(Key::RoutineReportOnlyBot.into()));
     }
     // A command is not held to looking: it could change anything its computer reaches.
-    if steps.iter().any(|s| s.kind == StepKind::Command) {
+    if steps.iter().any(|s| s.kind == StepKind::Command) || settings.checks.iter().any(|c| c.kind == protocol::CheckKind::Command) {
         return Err(Error::Refused(Key::RoutineReportOnlyCommand.into()));
     }
     Ok(())

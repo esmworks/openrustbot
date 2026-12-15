@@ -847,7 +847,11 @@ async fn screen_up(bin: &Path, name: &str) -> anyhow::Result<()> {
 /// What a command did, as the agent reads it.
 fn describe(out: &Out, seconds: u64) -> String {
     let mut text = if out.timed_out {
-        format!("The command did not finish in {seconds} seconds and was killed.")
+        // Killed part way, it may have done some of its work: run again as it is, it could do that twice.
+        format!(
+            "The command did not finish in {seconds} seconds and was killed. Whether it did part of its work is unknown: \
+             look at what it was to change (a file, a row, a message sent) before running it again."
+        )
     } else {
         format!(
             "exit code: {}",

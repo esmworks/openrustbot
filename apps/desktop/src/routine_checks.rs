@@ -48,6 +48,7 @@ pub struct Row {
     pub rule: Rule,
     pub amount: TextEdit,
     pub readings: TextEdit,
+    pub command: TextEdit,
     /// The check as it came, so what this window does not write (a tool, a table) stays.
     kept: RoutineCheck,
 }
@@ -88,6 +89,7 @@ impl Row {
             rule,
             amount: TextEdit::new(&amount_text(amount)),
             readings: TextEdit::new(&n.readings.map(|r| r.to_string()).unwrap_or_default()),
+            command: TextEdit::new(&c.command),
             kept: c.clone(),
         }
     }
@@ -126,6 +128,13 @@ impl Row {
             CheckKind::Mail | CheckKind::Whatsapp => {
                 c.filter = words(&self.filter);
                 c.hours = hours()?;
+            }
+            CheckKind::Command => {
+                c.command = words(&self.command);
+                if c.command.is_empty() {
+                    return Err(bad());
+                }
+                c.contains = words(&self.contains);
             }
             CheckKind::Number => {
                 // A number read from a connection's tool keeps its tool; this window writes a page's address.
@@ -194,6 +203,7 @@ fn kind_label(k: CheckKind) -> &'static str {
         CheckKind::Mail => t!("routine_checks_mail"),
         CheckKind::Whatsapp => t!("routine_checks_whatsapp"),
         CheckKind::Number => t!("routine_checks_number"),
+        CheckKind::Command => t!("routine_checks_command"),
         CheckKind::Tool => t!("routine_checks_tool"),
         CheckKind::Table => t!("routine_checks_table"),
         CheckKind::Unknown => t!("routine_checks_other"),
@@ -229,7 +239,7 @@ fn one(p: &Pal, i: usize, r: &Row) -> El {
     let k = format!("chk-{i}");
     let mut c = col().key(k.clone()).w_full().gap(10.0).px(12.0).py(10.0).radius(12.0).fill(p.layer1).border(1.0, p.border);
     let mut head = row().key("head").w_full().gap(6.0).center_y().wrap();
-    let editable = [CheckKind::Page, CheckKind::File, CheckKind::Mail, CheckKind::Whatsapp, CheckKind::Number];
+    let editable = [CheckKind::Page, CheckKind::File, CheckKind::Mail, CheckKind::Whatsapp, CheckKind::Number, CheckKind::Command];
     if editable.contains(&r.kind) {
         for kind in editable {
             head = head.child(chip(p, format!("{k}-kind-{}", kind_label(kind)), kind_label(kind), r.kind == kind).on_press(move |s: &mut Host| with_row(s, i, |r| r.kind = kind)));
@@ -273,6 +283,14 @@ fn one(p: &Pal, i: usize, r: &Row) -> El {
             c = c
                 .child(field(p, format!("{k}-filter"), t!("routine_checks_filter"), example, &r.filter, i, |r| &mut r.filter))
                 .child(field(p, format!("{k}-hours"), t!("routine_checks_hours"), t!("routine_checks_hours_example"), &r.hours, i, |r| &mut r.hours));
+        }
+        CheckKind::Command => {
+            c = c
+                .child(
+                    labelled(p, &format!("{k}-command-field"), t!("routine_checks_command_field"), Some(&t!("routine_checks_command_hint", example = "{{output}}")))
+                        .child(boxed(p, format!("{k}-command"), t!("routine_checks_command_field"), "test -s inbox/new.csv", &r.command, edit(i, |r| &mut r.command))),
+                )
+                .child(field(p, format!("{k}-contains"), t!("routine_checks_output_contains"), t!("routine_checks_contains_example"), &r.contains, i, |r| &mut r.contains));
         }
         CheckKind::Number => {
             let mut rules = row().key(format!("{k}-rules")).gap(6.0).wrap();

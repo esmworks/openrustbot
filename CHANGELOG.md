@@ -6,6 +6,31 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.52.0 — 2026-12-15
+
+### Added
+
+- A routine's checks before a run at its time take a command the person writes, run in the bot's computer: the time
+  runs only when it ends with code 0 (and its output holds the words asked for, when given), so a script that finds
+  no new work keeps the bot asleep and spends no model. What it printed reaches the run as `{{output}}`. Only the
+  person writes one, in the app, as with a command step; a routine that only looks holds none. Each check starts the
+  bot's computer at the routine's time, if it is not running.
+- A connection with more than 30 tools is given to Codex, codezal and the other agents that take every tool with each
+  request as three tools: one finds tools by words, one shows a tool's arguments, one runs it. Rules, approval cards
+  and what the bot did name the tool that ran, as before. Claude finds tools on its own and keeps the whole list.
+
+### Changed
+
+- "New chat" pressed again on an empty new chat stays in it, instead of leaving one more empty chat in the list.
+- A bot's command killed at its time limit tells the bot that part of its work may be done, so it looks before
+  running it again rather than doing it twice.
+- More kinds of keys are hidden in what agents say and in the logs: SendGrid, PyPI, Notion, Stripe restricted keys,
+  Hugging Face, npm and Shopify tokens, and the password in a `user:password@` address.
+- The apps, the server and the phone are faster: the API packs its larger answers for an app that asks, pictures are
+  made small two at a time and kept beside their files, and the phone draws a chat's list once for each change.
+- An update that does not answer goes back to the release before with the database as it was before the update, when
+  that release cannot open the one the new release migrated; before, the server stayed down.
+
 ## 0.51.0 — 2026-12-15
 
 ### Added

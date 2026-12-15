@@ -135,6 +135,21 @@ fn why_failed(stderr: &str, code: Option<i32>) -> String {
     if cut.is_empty() { status } else { format!("{status}\n{cut}") }
 }
 
+/// The seconds a command check may take: it decides whether a time runs, so it is to be quick.
+pub const CHECK_SECONDS: u64 = 60;
+
+/// Runs a routine's command check in `bot`'s computer: whether it ended with code 0, and what it printed. `Err` when
+/// it could not be run or did not finish, so the time is skipped for that reason rather than for the check.
+pub async fn check(app: &App, bot: &str, command: &str) -> Result<(bool, String), String> {
+    let stop = tokio::sync::Notify::new();
+    let what = crate::computer::step_command::StepCommand { command, stdin: &[], env: &[], seconds: CHECK_SECONDS };
+    match app.computers.run_for_step(app, bot, &what, &stop).await {
+        Err(e) => Err(format!("the bot's computer is not available: {e:#}")),
+        Ok(r) if r.timed_out || r.cancelled => Err(format!("the command did not finish in {CHECK_SECONDS} seconds")),
+        Ok(r) => Ok((r.code == Some(0), r.stdout)),
+    }
+}
+
 /// Runs a command step of `run` in `bot`'s computer with `input` on its standard input.
 pub async fn run(app: &App, run: &str, bot: &str, step: &RoutineStep, input: &str, inputs: &[RoutineInput]) -> Outcome {
     let seconds = u64::from(step.timeout_seconds.unwrap_or(TIMEOUT_DEFAULT).clamp(1, TIMEOUT_MAX));

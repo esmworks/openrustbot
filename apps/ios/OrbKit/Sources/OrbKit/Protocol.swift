@@ -1906,10 +1906,12 @@ public struct RoutineCheck: Codable, Sendable, Equatable {
     /// how recently it changed; none: at any time.
     public var hours: UInt32?
     public var number: NumberRule?
+    /// A command check's shell command.
+    public var command: String?
     /// A yes/no question a small model answers on what the check found, up to 500 characters.
     public var ask: String?
 
-    public init(kind: CheckKind, absent: Bool? = nil, url: String? = nil, tool: WatchedTool? = nil, table: String? = nil, filter: String? = nil, contains: String? = nil, path: String? = nil, min: UInt32? = nil, hours: UInt32? = nil, number: NumberRule? = nil, ask: String? = nil) {
+    public init(kind: CheckKind, absent: Bool? = nil, url: String? = nil, tool: WatchedTool? = nil, table: String? = nil, filter: String? = nil, contains: String? = nil, path: String? = nil, min: UInt32? = nil, hours: UInt32? = nil, number: NumberRule? = nil, command: String? = nil, ask: String? = nil) {
         self.kind = kind
         self.absent = absent
         self.url = url
@@ -1921,6 +1923,7 @@ public struct RoutineCheck: Codable, Sendable, Equatable {
         self.min = min
         self.hours = hours
         self.number = number
+        self.command = command
         self.ask = ask
     }
 }
@@ -1934,6 +1937,7 @@ public enum CheckKind: Codable, Sendable, Equatable {
     case mail
     case whatsapp
     case number
+    case command
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -1947,6 +1951,7 @@ public enum CheckKind: Codable, Sendable, Equatable {
         case "mail": self = .mail
         case "whatsapp": self = .whatsapp
         case "number": self = .number
+        case "command": self = .command
         default: self = .unknown(s)
         }
     }
@@ -1961,6 +1966,7 @@ public enum CheckKind: Codable, Sendable, Equatable {
         case .mail: try c.encode("mail")
         case .whatsapp: try c.encode("whatsapp")
         case .number: try c.encode("number")
+        case .command: try c.encode("command")
         case .unknown(let s): try c.encode(s)
         }
     }

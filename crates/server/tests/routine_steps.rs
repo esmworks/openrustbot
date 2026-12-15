@@ -363,3 +363,56 @@ async fn a_step_with_its_own_model_runs_on_it_and_the_steps_around_it_on_the_rou
     }
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_command_check_wakes_the_routine_only_when_the_persons_script_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, bot, _) = start_server(dir.path()).await;
+    let owner = s.app.hub.bot(&bot).await.unwrap().unwrap().0;
+    let held = async |checks: Value| {
+        let (status, body) = make(&s, &bot, "x", json!({ "checks": checks }), json!([])).await;
+        assert_eq!(status, 200, "{body}");
+        let r: Routine = serde_json::from_str(&body).unwrap();
+        server::routine_conditions::holds_back(&s.app, &owner, &r, 0).await
+    };
+
+    // Code 0 runs the time, and what the script printed reaches the run as `output`.
+    let inputs = held(json!([{ "kind": "command", "command": " echo 3 yeni dosya " }])).await.unwrap();
+    assert_eq!(inputs.iter().map(|i| (i.name.as_str(), i.value.as_str())).collect::<Vec<_>>(), [("output", "3 yeni dosya")]);
+    // Another code holds the time back, saying which command; so do words its output does not hold.
+    let why = held(json!([{ "kind": "command", "command": "exit 1" }])).await.unwrap_err();
+    assert!(why.contains("Check 1 did not hold") && why.contains("`exit 1`"), "{why}");
+    let why = held(json!([{ "kind": "command", "command": "echo hazır değil", "contains": "tamam" }])).await.unwrap_err();
+    assert!(why.contains("did not hold"), "{why}");
+    // Held on what is missing, a failing script runs the time and gives no output.
+    assert!(held(json!([{ "kind": "command", "command": "exit 2", "absent": true }])).await.unwrap().is_empty());
+
+    // Only the person writes one: not empty, and not in a routine that only looks.
+    for (settings, why) in [
+        (json!({ "checks": [{ "kind": "command", "command": "  " }] }), "Check 1 cannot be kept"),
+        (json!({ "checks": [{ "kind": "command", "command": "ls" }], "reportOnly": true }), "command check"),
+    ] {
+        let (status, body) = make(&s, &bot, "x", settings, json!([])).await;
+        assert_eq!(status, 400, "{why}: {body}");
+        assert!(body.contains(why), "{why}: {body}");
+    }
+    // The bot's routine tools keep the person's command as it is and write none of their own.
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let call = async |tool: &str, args: Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let auth = format!("Bearer {key}");
+        let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &auth)]).await;
+        let r: Value = serde_json::from_str(&text).unwrap();
+        (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    };
+    let (status, body) = make(&s, &row.bot.id, "x", json!({ "checks": [{ "kind": "command", "command": "ls" }] }), json!([])).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    let (failed, said) = call("routine_update", json!({ "id": r.id, "settings": { "checks": [{ "kind": "command", "command": "id" }] } })).await;
+    assert!(failed && said.contains("command check is written only by the person"), "{said}");
+    let (failed, said) = call("routine_update", json!({ "id": r.id, "name": "Yeni ad" })).await;
+    assert!(!failed, "{said}");
+    s.shutdown().await;
+}

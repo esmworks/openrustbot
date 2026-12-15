@@ -208,6 +208,7 @@ pub mod library;
 pub mod stop_words;
 pub mod team;
 pub mod tools;
+pub mod tool_catalog;
 mod speech;
 mod transcribe;
 pub mod totp;
