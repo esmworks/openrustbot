@@ -11,6 +11,7 @@ apps/browser-engine/src/frame_authority.rs 1211
 apps/browser-engine/src/handlers.rs 1473
 apps/browser-engine/src/prompts.rs 1144
 apps/desktop/src/computer.rs 1002
+apps/desktop/src/main.rs 2908
 apps/desktop/src/panels.rs 1206
 apps/desktop/src/routine.rs 1716
 apps/desktop/src/settings.rs 1230
@@ -21,7 +22,7 @@ crates/engine/src/claude.rs 1185
 crates/engine/src/codex.rs 1315
 crates/protocol/src/lib.rs 2373
 crates/server/src/api.rs 2897
-crates/server/src/browser.rs 1519
+crates/server/src/browser.rs 1619
 crates/server/src/connections.rs 1104
 crates/server/src/hub.rs 2474
 crates/server/src/leafbot.rs 1015

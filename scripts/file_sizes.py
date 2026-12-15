@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Holds the project's rule that a file passing about 1000 lines of code gets no new work (CLAUDE.md).
 
-A file's code is its lines before its tests (`#[cfg(test)]` at the start of a line in Rust). The files already past
+A file's code is its lines before its test module (`#[cfg(test)]` over a `mod` in Rust). The files already past
 the limit are listed in scripts/file_sizes.txt with their size; such a file may shrink but not grow, and no other file
 may pass the limit. `--update` writes the list again from the files as they are now, for after a file was split or
 shrank; it never lets a listed file grow. With no list, `--update` starts one from the files as they are.
@@ -21,13 +21,13 @@ SKIP_FILES = {"apps/ios/OrbKit/Sources/OrbKit/Protocol.swift"}
 
 
 def code_lines(path):
-    count = 0
     with open(path, encoding="utf-8", errors="replace") as f:
-        for line in f:
-            if line.startswith("#[cfg(test)]"):
-                break
-            count += 1
-    return count
+        lines = f.readlines()
+    # The tests are the module under `#[cfg(test)]`; that line over a `use` or a helper is code's.
+    for i, line in enumerate(lines):
+        if line.startswith("#[cfg(test)]") and i + 1 < len(lines) and lines[i + 1].lstrip().startswith(("mod ", "pub mod ", "pub(crate) mod ")):
+            return i
+    return len(lines)
 
 
 def sizes():
