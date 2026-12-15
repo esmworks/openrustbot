@@ -104,8 +104,13 @@ fn group_of(c: &Chat, seen: bool, now: i64) -> usize {
 
 /// Whether a chat is in the list. Routines write in the bot's main chat, so a routine's own chat is not, unless it
 /// needs the person (something unread or a card waiting, as when a chat app writes into the main chat and the run
-/// wrote there instead) or they keep it on top.
-fn listed(c: &Chat, seen: bool) -> bool {
+/// wrote there instead) or they keep it on top. A chat in which another bot writes to this one is read from the line
+/// in the main chat that opens it in place, so the list keeps only the main chat and the person's own beside it; it
+/// shows one only while a card there waits for the person, which they could not reach otherwise.
+fn listed(c: &Chat, seen: bool, waiting: bool) -> bool {
+    if c.from_bot.is_some() {
+        return waiting;
+    }
     c.routine.is_none() || !seen || c.on_top
 }
 
@@ -130,12 +135,6 @@ fn shown_name(s: &Host, c: &Chat, bot_name: &str, main: Option<&str>) -> String 
 fn sender<'a>(s: &'a Host, c: &Chat) -> Option<&'a protocol::Bot> {
     let from = c.from_bot.as_deref()?;
     s.store.bots().iter().find(|b| b.id == from)
-}
-
-/// Whether a chat another bot opened came from a bot the person archived or deleted: nothing more comes from it, so
-/// once read it is put with the archived chats.
-fn sender_gone(s: &Host, c: &Chat) -> bool {
-    c.from_bot.is_some() && sender(s, c).is_none_or(|b| b.archived == Some(true))
 }
 
 /// A line of the menu: an icon and words.
@@ -197,10 +196,10 @@ pub fn chats_menu(s: &Host, p: &Pal) -> Option<El> {
         t!("chat_menu_snoozed"),
         t!("chat_menu_archived"),
     ];
-    let seen = |c: &Chat| !s.unread(&c.id) && s.store.waiting_card(&c.id).is_none();
-    let group = |c: &Chat| if seen(c) && sender_gone(s, c) { 5 } else { group_of(c, seen(c), now) };
+    let waiting = |c: &Chat| s.store.waiting_card(&c.id).is_some();
+    let seen = |c: &Chat| !s.unread(&c.id) && !waiting(c);
     for (n, label) in labels.into_iter().enumerate() {
-        let mut these: Vec<&&Chat> = chats.iter().filter(|c| listed(c, seen(c)) && group(c) == n).collect();
+        let mut these: Vec<&&Chat> = chats.iter().filter(|c| listed(c, seen(c), waiting(c)) && group_of(c, seen(c), now) == n).collect();
         if these.is_empty() {
             continue;
         }
@@ -583,10 +582,19 @@ mod tests {
     #[test]
     fn a_routines_chat_is_listed_only_while_it_needs_the_person() {
         let of = |id: &str| Chat { routine: Some(id.into()), ..chat(id) };
-        assert!(!listed(&of("r"), true), "its runs write in the main chat");
-        assert!(listed(&of("r"), false), "unread or a card waiting");
-        assert!(listed(&Chat { on_top: true, ..of("r") }, true), "kept on top");
-        assert!(listed(&chat("plain"), true));
+        assert!(!listed(&of("r"), true, false), "its runs write in the main chat");
+        assert!(listed(&of("r"), false, false), "unread or a card waiting");
+        assert!(listed(&Chat { on_top: true, ..of("r") }, true, false), "kept on top");
+        assert!(listed(&chat("plain"), true, false));
+    }
+
+    #[test]
+    fn a_chat_between_two_bots_is_listed_only_while_a_card_there_waits() {
+        let between = Chat { from_bot: Some("other".into()), ..chat("x") };
+        assert!(!listed(&between, true, false), "read from the line in the main chat");
+        assert!(!listed(&between, false, false), "unread, the line in the main chat says so");
+        assert!(!listed(&Chat { on_top: true, ..between.clone() }, true, false));
+        assert!(listed(&between, false, true), "a card there waits for the person");
     }
 
     #[test]

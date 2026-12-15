@@ -149,7 +149,9 @@ fn always() -> Vec<Tool> {
         name: "bot_send",
         description: "Give another bot work and go on: its answer comes to this chat later as a new message. It does \
                       not see this chat, so the message must carry everything it needs. With expect_reply false no \
-                      answer comes back (for passing on information).",
+                      answer comes back: the other bot reads the message in its main chat with the person and tells \
+                      the person there what they should know of it (for passing on information, or work it reports to \
+                      the person itself).",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -793,8 +795,13 @@ async fn hand_over<'a>(
     Ok((to, waiting))
 }
 
-/// Saves `message` from `me` in `chat` (the chat in which `me` writes to another bot) and queues it there; `from`
-/// says where the answer goes, and its bot is set to `me`.
+/// Saves `message` from `me` in `chat` (the chat in which `me` writes to another bot) and queues it; `from` says where
+/// the answer goes, and its bot is set to `me`.
+///
+/// The person does not read `chat`: their chats show a line that the message went and came, which opens it in place.
+/// A message that wants an answer is answered there, and the bot that asked passes on to the person what matters. One
+/// that wants none would leave the answer with nobody, so it is answered in the other bot's main chat with the person,
+/// which reads it where the person does and remembers it when they speak of it later.
 pub(crate) async fn post_to_bot(
     app: &App,
     chat: &crate::hub::ChatRow,
@@ -804,15 +811,53 @@ pub(crate) async fn post_to_bot(
 ) -> anyhow::Result<()> {
     app.hub.add_bot_message(&chat.id, &me, message).await?;
     let expects = !matches!(from.reply, crate::runner::Reply::None);
+    let main = if expects { None } else { person_chat(app, chat).await };
+    let note = match (expects, &main) {
+        (true, _) => format!(
+            "The person does not read this chat. Your answer goes back to {}, which passes on to the person what \
+             matters; a question for the person goes in your answer too.",
+            me.name
+        ),
+        (false, Some(_)) => format!(
+            "It expects no answer: nothing you write goes back to it. This is your main chat with the person, who \
+             reads what you write here and did not see the message: tell them what they should know or decide from \
+             it, or do the work it hands you and report to them. If there is nothing for them, answer with only {}.",
+            crate::routines::QUIET
+        ),
+        (false, None) => format!(
+            "It expects no answer, and nobody reads what you write here, the person included. If there is nothing \
+             to do, answer with only {}.",
+            crate::routines::QUIET
+        ),
+    };
     let prompt = format!(
-        "A message from the bot {}. It does not see your other chats{} {}\n\n{message}",
+        "A message from the bot {}. It does not see your other chats. {note} {}\n\n{message}",
         me.name,
-        if expects { "; your answer goes back to it." } else { ", and it expects no answer." },
         crate::runner::write_in(app, &chat.owner)
     );
     from.bot = me;
-    app.runners.send(chat, crate::runner::Command::FromBot { prompt, from: Box::new(from) }).await;
+    app.runners.send(main.as_ref().unwrap_or(chat), crate::runner::Command::FromBot { prompt, from: Box::new(from) }).await;
     Ok(())
+}
+
+/// The main chat with the person of the bot that `chat` writes to, unless it is in the archive, where the person
+/// would not see it.
+async fn person_chat(app: &App, chat: &crate::hub::ChatRow) -> Option<crate::hub::ChatRow> {
+    let id = match app.hub.main_chat(&chat.owner, &chat.bot.id).await {
+        Ok(id) => id?,
+        Err(e) => {
+            tracing::warn!(bot = chat.bot.id, "cannot find a bot's main chat: {e:#}");
+            return None;
+        }
+    };
+    match app.hub.chat(&id).await {
+        Ok(Some(main)) if !main.archived => Some(main),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::warn!(chat = id, "cannot read a bot's main chat: {e:#}");
+            None
+        }
+    }
 }
 
 async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -821,12 +866,12 @@ async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
     match tokio::time::timeout(ASK_WAIT, rx).await {
         Ok(Ok(answer)) => {
             let text = crate::runner::answer_text(&answer);
-            // This chat shows that the answer came, which the person reads where the two bots talk; the bot asking
-            // passes on what matters in its own answer.
+            // This chat shows that the answer came, which opens it in place; the person does not read the chat in
+            // which the two bots talk, so the bot asking passes on what matters in its own answer.
             if let Err(e) = app.hub.mark_bot_answer(&caller.chat, &to, &answer.chat).await {
                 tracing::warn!(chat = caller.chat, "cannot show a bot's answer: {e:#}");
             }
-            Ok(text)
+            Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.)"))
         }
         Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
         Err(_) => bail!("{} did not answer within {} minutes.", to.name, ASK_WAIT.as_secs() / 60),

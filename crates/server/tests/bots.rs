@@ -140,10 +140,11 @@ async fn bots_writing_to_bots_stop_after_a_few_steps() {
     let c = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Cem".into(), ..Default::default() }, "script").await.unwrap().bot.id;
     let key = |chat: &str, bot: &str| s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.into(), bot: bot.into(), person: owner.clone() });
 
-    // A gives B slow work, B passes it to C, C to A: each turn is one step further from the person.
+    // A gives B slow work, B passes it to C, C to A: each turn is one step further from the person. Each wants an
+    // answer, so each is answered in the chat in which the two bots talk.
     let mut from = (chat.clone(), a.clone());
     for (step, to) in [(1, &b), (2, &c), (3, &a)] {
-        let (failed, said) = call(&s, &key(&from.0, &from.1), "bot_send", json!({ "bot": to, "message": "slow", "expect_reply": false })).await;
+        let (failed, said) = call(&s, &key(&from.0, &from.1), "bot_send", json!({ "bot": to, "message": "slow" })).await;
         assert!(!failed, "{said}");
         let there = s.app.hub.exchange_chat(&owner, &bot(&s, to).await, &bot(&s, &from.1).await).await.unwrap();
         until("the turn to start", async || s.app.runners.depth(&there.id) == step).await;
@@ -168,6 +169,46 @@ async fn bots_writing_to_bots_stop_after_a_few_steps() {
     }
     let (failed, said) = call(&s, &first, "bot_send", json!({ "bot": "Cem", "message": "x" })).await;
     assert!(failed && said.contains("10 times already"), "{said}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_that_wants_no_answer_is_answered_where_the_person_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let owner = row.owner.clone();
+    let me = row.bot.clone();
+    let cem = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Cem".into(), ..Default::default() }, "script").await.unwrap().bot;
+    let cem_main = s.app.hub.main_chat(&owner, &cem.id).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() });
+
+    // The message is kept where the two bots talk, and Cem's main chat shows it came; Cem answers there, told that the
+    // person reads it and did not see the message, so its main chat remembers it when the person speaks of it.
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "Bugünkü taslak hazır.", "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    let exchange = s.app.hub.exchange_chat(&owner, &cem, &bot(&s, &me.id).await).await.unwrap();
+    assert_eq!(texts_by(&s, &exchange.id, &me.id).await, vec!["Bugünkü taslak hazır.".to_owned()]);
+    until("Cem's answer in its main chat", async || !texts_by(&s, &cem_main, &cem.id).await.is_empty()).await;
+    let answer = &texts_by(&s, &cem_main, &cem.id).await[0];
+    assert!(answer.contains("Bugünkü taslak hazır.") && answer.contains("This is your main chat with the person"), "{answer}");
+    assert!(texts_by(&s, &exchange.id, &cem.id).await.is_empty(), "nothing is written where nobody reads");
+    let came = protocol::ChatEvent::BotMessage { bot: me.id.clone(), chat: exchange.id.clone(), sent: false };
+    assert!(events(&s, &cem_main).await.contains(&came));
+
+    // An answer of only the quiet word, when there is nothing for the person, is taken out again.
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "hush", "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    until("the quiet answer to go", async || {
+        let ended: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE chat = ? AND status != 'running'")
+            .bind(&cem_main)
+            .fetch_one(&s.app.hub.read)
+            .await
+            .unwrap();
+        ended == 2 && texts_by(&s, &cem_main, &cem.id).await.len() == 1
+    })
+    .await;
     s.shutdown().await;
 }
 
