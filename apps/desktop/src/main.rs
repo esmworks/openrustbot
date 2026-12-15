@@ -122,6 +122,7 @@ mod new_bot;
 mod doing;
 mod find;
 mod talk;
+mod bot_index;
 mod group;
 mod meetings;
 mod motion;
@@ -322,6 +323,8 @@ struct Host {
     /// that turn alone (`talk`).
     talk_kept: Option<talk::Kept>,
     side_kept: Option<talk::Kept>,
+    /// Each bot's chats and the cards they wait on, as of the store's last change.
+    bot_index: bot_index::Kept,
     /// The chat as Find reads it: without the lines drawn as cards, whose ids and sizes no one sees.
     findable: Transcript,
     /// The first bot message that came after the person last read the chat open on screen, as it was when they
@@ -596,6 +599,7 @@ impl Host {
             talk: Transcript { session: String::new(), messages: Vec::new() },
             talk_kept: None,
             side_kept: None,
+            bot_index: Default::default(),
             findable: Transcript { session: String::new(), messages: Vec::new() },
             first_new: None,
             entered: None,
