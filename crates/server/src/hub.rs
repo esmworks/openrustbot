@@ -1901,7 +1901,8 @@ impl Hub {
 
     async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, parallel: bool) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
-        let shown_in = self.card_place(chat);
+        // Only a card that waits for the person goes where they read; one that only shows stays with its turn.
+        let shown_in = if spec.shows_only() { None } else { self.card_place(chat) };
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else {
@@ -2078,12 +2079,13 @@ impl Hub {
     }
 
     /// The card that waits for an answer in the chat, if one does: one of its running turn's, or one another bot's
-    /// turn shows here ([`protocol::Card::shown_in`]), the chat's own first. A card left pending by a turn that is
-    /// over (its closing failed) waits for nobody.
+    /// turn shows here ([`protocol::Card::shown_in`]), the chat's own first. A card shown elsewhere still counts in its
+    /// own chat, where an app that does not know `shown_in` sends the words that answer it. A card left pending by a
+    /// turn that is over (its closing failed) waits for nobody.
     pub async fn waiting_card(&self, chat: &str) -> anyhow::Result<Option<protocol::Card>> {
         let id: Option<String> = sqlx::query_scalar(
             "SELECT c.id FROM cards c JOIN turns t ON t.id = c.turn AND t.status = 'running'
-              WHERE COALESCE(c.shown_in, c.chat) = ?1 AND c.state = 'pending' ORDER BY c.shown_in IS NOT NULL, c.created_at LIMIT 1",
+              WHERE (c.chat = ?1 OR c.shown_in = ?1) AND c.state = 'pending' ORDER BY c.chat != ?1, c.created_at LIMIT 1",
         )
             .bind(chat)
             .fetch_optional(&self.read)

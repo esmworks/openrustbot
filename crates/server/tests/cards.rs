@@ -379,7 +379,8 @@ async fn a_card_asked_between_bots_shows_where_the_person_reads_and_is_answered_
     assert_eq!((card.chat.as_str(), card.place()), (between.id.as_str(), kahya_main.as_str()));
     until_card_message(&s, &kahya_main, &card.id).await;
     assert_eq!(s.app.hub.waiting_card(&kahya_main).await.unwrap().map(|c| c.id), Some(card.id.clone()));
-    assert!(s.app.hub.waiting_card(&between.id).await.unwrap().is_none(), "nobody reads the chat between the bots");
+    // An app that does not know where it shows still answers it in its own chat.
+    assert_eq!(s.app.hub.waiting_card(&between.id).await.unwrap().map(|c| c.id), Some(card.id.clone()));
     let body = json!({ "clientNonce": "n1", "text": "Evet, gönder" }).to_string();
     let (status, body) = s.http("POST", &format!("/api/chats/{kahya_main}/messages"), Some(&body), &[]).await;
     assert_eq!(status, 200, "{body}");
