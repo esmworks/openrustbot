@@ -26,7 +26,7 @@ pub(crate) async fn next(driver: &mut Driver, running: bool) -> Next {
 
 /// Opens the chat's turn for the answer the driver took up; false, with the answer let go of, when the turn cannot
 /// be opened. Nothing was asked, so nothing is sent again if it fails.
-pub(crate) async fn open(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
+pub(crate) async fn open(app: &App, chat: &ChatRow, driver: &mut Driver, asked: bool) -> bool {
     // A limit holds every turn back; the agent's own words are let go of, as before.
     match crate::usage::reached(app, chat).await {
         Ok(Some(_)) => {
@@ -43,7 +43,7 @@ pub(crate) async fn open(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool
         return false;
     }
     driver.set_person(false);
-    let info = crate::runner::TurnInfo::unasked();
+    let info = crate::runner::TurnInfo::unasked(asked);
     app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
     tracing::info!(chat = chat.id, "the agent answers on its own; shown as a turn");
     true

@@ -162,7 +162,8 @@ pub async fn stop_since(app: &App, parent: &str, since: i64) -> anyhow::Result<(
 }
 
 /// After a thread's turn: the thread keeps how it ended, and the chat it came from hears of it.
-pub async fn finished(app: &App, id: &str, message: Option<&protocol::ChatMessage>) {
+/// `asked` when words sent with an ask key started the thread, so its report back keeps their mark (`asked_words`).
+pub async fn finished(app: &App, id: &str, asked: bool, message: Option<&protocol::ChatMessage>) {
     let (status, report) = match message {
         Some(m) if m.status == protocol::MessageStatus::Done => (ThreadStatus::Done, crate::runner::answer_text(m)),
         Some(m) if m.status == protocol::MessageStatus::Stopped => (ThreadStatus::Stopped, "The person stopped the thread.".to_owned()),
@@ -181,7 +182,7 @@ pub async fn finished(app: &App, id: &str, message: Option<&protocol::ChatMessag
     }
     match ended {
         Ok(true) if status != ThreadStatus::Stopped => {
-            if let Err(e) = report_back(app, id, status, &report).await {
+            if let Err(e) = report_back(app, id, status, &report, asked).await {
                 tracing::error!(thread = id, "cannot report a thread back: {e:#}");
             }
         }
@@ -207,7 +208,7 @@ async fn set_end(app: &App, id: &str, status: ThreadStatus, report: &str) -> any
     Ok(done.rows_affected() > 0)
 }
 
-async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str) -> anyhow::Result<()> {
+async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str, asked: bool) -> anyhow::Result<()> {
     let row = sqlx::query("SELECT parent, title FROM threads WHERE id = ?").bind(id).fetch_one(&app.hub.read).await?;
     let (parent, title): (String, String) = (row.get(0), row.get(1));
     let Some(chat) = app.hub.chat(&parent).await?.filter(|c| !c.archived) else { return Ok(()) };
@@ -219,7 +220,7 @@ async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str) ->
          this, so ask no questions with a card; put any question in your reply. Change or send nothing without asking the person.",
         title = title.replace('\n', " "),
     );
-    app.runners.send(&chat, crate::runner::Command::Wake { prompt }).await;
+    app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked }).await;
     Ok(())
 }
 

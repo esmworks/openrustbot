@@ -219,6 +219,64 @@ async fn a_turn_a_script_started_changes_no_note_routine_or_bot_setting() {
 }
 
 #[tokio::test]
+async fn a_thread_and_later_work_a_scripts_turn_starts_carry_its_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+
+    ask_with_key(&s, &bot, "slowest look into it").await;
+    turn_after(&s, &chat, None).await;
+    // Work set up for later would run as the bot's own turn, without the mark.
+    let (failed, said) = tool(&s, &chat, "followup_add", json!({ "text": "Check again", "when": "2999-01-01T09:00:00Z" })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    // A thread it opens works, and is held as the turn that opened it.
+    let (failed, said) = tool(&s, &chat, "thread_start", json!({ "title": "Research", "task": "slowest dig deeper" })).await;
+    assert!(!failed, "{said}");
+    let thread: String = sqlx::query_scalar("SELECT chat FROM threads WHERE parent = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    turn_after(&s, &thread, None).await;
+    let (failed, said) = tool(&s, &thread, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    s.app.runners.stop(&thread).await;
+    s.app.runners.stop(&chat).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_notes_review_learns_nothing_from_a_scripts_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let write = |text: &str| format!("memory-op: {}", json!({ "op": "write", "about": "person", "text": text }));
+    let mut feed = s.connect(None).await;
+
+    // The bot answers only the words it is told to say, so the operations are in the asking words alone.
+    ask_with_key(&s, &bot, &format!("say \"tamam\"\n{}", write("Ada hates meetings."))).await;
+    feed.until_bot_message().await;
+    for n in 1..10 {
+        let text = if n == 1 { format!("say \"peki\"\n{}", write("Ada likes tea.")) } else { format!("say \"just talking {n}\"") };
+        s.send(&chat, &format!("n{n}"), &text).await;
+        feed.until_bot_message().await;
+    }
+    // The review runs beside the turns; the person's own words are learnt from, the script's are not.
+    let mut notes = vec![];
+    for _ in 0..100 {
+        let (_, body) = s.http("GET", "/api/notes", None, &[]).await;
+        notes = serde_json::from_str::<protocol::Notes>(&body).unwrap().notes;
+        if notes.iter().any(|n| n.text == "Ada likes tea.") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let texts: Vec<&str> = notes.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(texts, ["Ada likes tea."]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_scripts_words_held_while_the_bot_was_paused_stay_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

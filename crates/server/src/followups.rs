@@ -172,7 +172,7 @@ async fn wake(app: &App, now: i64, id: &str, owner: &str, bot_id: &str, chat_id:
         local(created_at),
         note = note.replace('\n', " "),
     );
-    app.runners.send(&chat, crate::runner::Command::Wake { prompt }).await;
+    app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked: false }).await;
     Ok(())
 }
 

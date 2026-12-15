@@ -383,11 +383,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     if !offered(app, caller) {
         bail!("You may not use the person's screen now. Do not try again unless they ask.");
     }
-    // A routine's, a task's, another bot's or a page's turn, or work between turns, has no person watching who asked
-    // for it: the screen is theirs, so it is used only in a turn their own message started.
-    if !crate::cards::person_here(app, caller).await || app.runners.woken_by_page(&caller.chat) {
+    // A routine's, a task's, another bot's, a page's or a script's turn, or work between turns, has no person
+    // watching who asked for it: the screen is theirs, so it is used only in a turn their own message started.
+    if !crate::cards::person_here(app, caller).await || app.runners.woken_by_page(&caller.chat) || app.runners.asked(&caller.chat) {
         bail!("The person's screen is used only in a turn their own message in the app started, not in a routine's, \
-               another bot's or a page's, nor between turns. Tell them what you would do there instead.");
+               another bot's, a page's or a script's with an ask key, nor between turns. Tell them what you would do \
+               there instead.");
     }
     let step = step(name, args)?;
     let name = match app.hub.bot(&caller.bot).await? {

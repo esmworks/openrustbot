@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Changed
+
+- Words sent to a bot with an ask key (`POST /api/ask/{bot}` or the ask MCP server) are taken as a script's, not as
+  the person's own. The bot answers them as before, but a turn they start, and the threads, continues and bots it
+  leads to, no longer write or forget notes, make or change routines, change a bot's settings, instructions or skills,
+  set up follow-ups, waits or tasks, or use the person's Mac screen; the bot says what it would have changed instead.
+  The words no longer answer a card or a routine run waiting for the person, and the notes review leaves them out. A
+  script that had a bot save notes or set up routines this way now gets that refusal; the person asks for it in the app.
+
 ## 0.54.0 — 2026-12-15
 
 ### Added
