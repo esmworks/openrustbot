@@ -273,6 +273,9 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
     // What saving would refuse after the yes is refused before the card: an empty check, too many steps.
     let (failed, said) = call("routine_update", json!({ "id": id, "settings": { "checks": [{ "kind": "command", "command": "  " }] } })).await.unwrap();
     assert!(failed && said.contains("Check 1 cannot be kept"), "{said}");
+    let untimed = json!({ "id": id, "schedule": { "type": "manual" }, "settings": { "checks": [{ "kind": "command", "command": "test -s /tmp/yeni" }] } });
+    let (failed, said) = call("routine_update", untimed).await.unwrap();
+    assert!(failed && said.contains("runs only when started cannot"), "{said}");
     let many: Vec<Value> = (0..11).map(|i| json!({ "id": format!("s{i}"), "kind": "command", "command": "true" })).collect();
     let (failed, said) = call("routine_update", json!({ "id": id, "steps": many })).await.unwrap();
     assert!(failed && said.contains("at most 10"), "{said}");
