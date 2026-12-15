@@ -1459,7 +1459,9 @@ impl Host {
     /// For headless checks: the sent message has its answer, and an open panel has what it reads.
     fn ready(&self) -> bool {
         let Some(chat) = self.chat.as_deref() else { return false };
-        if !self.connected || self.switching || self.settings.server_busy {
+        // The opening screen stays a few frames after the first answer, until the feed has caught up; a capture
+        // taken then would show it instead of the chat.
+        if arriving::shown(self) || !self.connected || self.switching || self.settings.server_busy {
             return false;
         }
         // The header waits for the open bot's model list, to name its model as the list does.
