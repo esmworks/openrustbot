@@ -540,7 +540,7 @@
   "routine_step_ask": "Step {step}'s question is at most {max} characters.",
   "routine_step_model": "Step {step}'s model is at most {max} characters with no spaces, and for a bot on codezal is written provider/model.",
   "routine_step_model_bot": "Step {step} asks another bot, which runs on its own model, so it cannot name one.",
-  "routine_report_only_command": "A routine that only looks cannot have a command step, which could change what its computer reaches.",
+  "routine_report_only_command": "A routine that only looks cannot have a command step or a command check, which could change what its computer reaches.",
   "import_lost_email_trigger": "its start from mail (there it meant mail sent to the bot's own address; here a routine watches the person's Gmail inbox)",
   "import_lost_trigger_filter": "a start from a table, Slack channel or calendar whose table, channel or filter this server does not take",
   "import_left_behind": "Not brought over: {what} ({count}).",

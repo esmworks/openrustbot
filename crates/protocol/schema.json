@@ -2834,6 +2834,10 @@
             }
           ]
         },
+        "command": {
+          "type": "string",
+          "description": "A command check's shell command."
+        },
         "ask": {
           "type": "string",
           "description": "A yes/no question a small model answers on what the check found, up to 500 characters."
@@ -2884,6 +2888,11 @@
           "type": "string",
           "const": "number",
           "description": "A number read from a page (`url`) or a tool, compared as `number` says."
+        },
+        {
+          "type": "string",
+          "const": "command",
+          "description": "A command the person wrote (`command`), run in the bot's computer: it holds when the command ends with code 0\nand what it prints holds `contains` or passes `filter`, when given. What it prints goes to the run as the\ninput `output`. Only the person writes one, as with a command step."
         }
       ],
       "description": "What a check before a run looks at."

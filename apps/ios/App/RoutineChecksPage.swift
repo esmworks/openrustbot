@@ -118,12 +118,13 @@ struct RoutineChecksPage: View {
         case .mail: String(localized: "A mail")
         case .whatsapp: String(localized: "A WhatsApp message")
         case .number: String(localized: "A number")
+        case .command: String(localized: "A command")
         case .unknown(let v): v
         }
     }
 
     static func summary(of check: RoutineCheck) -> String {
-        let what = [check.url, check.path, check.filter, check.contains, check.ask, check.tool.map { "\($0.connection) · \($0.tool)" }]
+        let what = [check.command, check.url, check.path, check.filter, check.contains, check.ask, check.tool.map { "\($0.connection) · \($0.tool)" }]
             .compactMap { $0 }.filter { !$0.isEmpty }.first ?? String(localized: "Nothing written yet")
         return check.absent == true ? String(localized: "Holds when it is not there: \(what)") : what
     }

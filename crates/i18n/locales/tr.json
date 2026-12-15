@@ -540,7 +540,7 @@
   "routine_step_ask": "{step}. adımın sorusu en çok {max} karakter olabilir.",
   "routine_step_model": "{step}. adımın modeli boşluksuz ve en çok {max} karakter olmalı; codezal botunda sağlayıcı/model biçiminde yazılır.",
   "routine_step_model_bot": "{step}. adım başka bir bota soruyor; o bot kendi modeliyle çalışır, bu yüzden model veremez.",
-  "routine_report_only_command": "Yalnızca bakan bir rutinde komut adımı olamaz; komut, bilgisayarının eriştiği şeyleri değiştirebilir.",
+  "routine_report_only_command": "Yalnızca bakan bir rutinde komut adımı ya da komut kontrolü olamaz; komut, bilgisayarının eriştiği şeyleri değiştirebilir.",
   "import_lost_email_trigger": "postayla başlamasını (orada botun kendi adresine gelen posta demekti; burada rutin kişinin Gmail kutusunu izler)",
   "import_lost_trigger_filter": "tablo, Slack kanalı ya da takvimden başlamasını (bu sunucu tabloyu, kanalı ya da süzgeci kabul etmiyor)",
   "import_left_behind": "Getirilmedi: {what} ({count}).",
