@@ -8,8 +8,20 @@ start.
 
 ## Unreleased
 
+### Added
+
+- A bot can turn the mechanical part of a routine into a command that runs in its computer with no AI: a command
+  check that wakes it only when there is work, or a command step. The person sees the command whole on a card, with
+  the bot's reason, and only their yes adds it. After a routine's first five runs that go well, its bot is asked
+  once whether part of the work could be such a command, and offers it in its answer with roughly what it would
+  save; it changes nothing until the person says yes.
+
 ### Changed
 
+- Every bot reads the person's chats with their other bots again, read-only, when its work needs it or the person
+  asks, so a bot that looks over the others sees what was said, not only what they answer. A guest's chat on a chat
+  app and a bot another person shared still keep to their own chats, and the chats of a bot another person shared
+  are not read by the person's other bots.
 - Words sent to a bot with an ask key (`POST /api/ask/{bot}` or the ask MCP server) are taken as a script's, not as
   the person's own. The bot answers them as before, but a turn they start, and the threads, continues and bots it
   leads to, no longer write or forget notes, make or change routines, change a bot's settings, instructions or skills,

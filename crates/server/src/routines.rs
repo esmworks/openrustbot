@@ -180,7 +180,7 @@ fn step_problem(key: Key, n: usize) -> Error {
 
 /// The steps as they are saved, or why they cannot be. A route may go back to a step before it; a run counts the
 /// times it does and ends after [`protocol::routine_parts::BACKS_MAX`], so a loop always ends.
-async fn checked_steps(app: &App, owner: &str, own_bot: &str, steps: &[RoutineStep]) -> Result<Vec<RoutineStep>, Error> {
+pub(crate) async fn checked_steps(app: &App, owner: &str, own_bot: &str, steps: &[RoutineStep]) -> Result<Vec<RoutineStep>, Error> {
     // The other bots a step may ask: the owner's own, not archived.
     let mut others = std::collections::HashSet::new();
     for id in steps.iter().filter_map(|s| s.bot.as_deref().map(str::trim)).filter(|b| !b.is_empty() && *b != own_bot) {
@@ -526,7 +526,7 @@ pub(crate) fn checked_notes(notes: Vec<protocol::FlowNote>) -> Result<Vec<protoc
 
 /// Whether a routine that only looks can be held to it: its bot's engine asks before each step, and no step asks
 /// another bot, whose turn would not be held.
-fn checked_look(bot: &protocol::Bot, settings: &RoutineSettings, steps: &[RoutineStep]) -> Result<(), Error> {
+pub(crate) fn checked_look(bot: &protocol::Bot, settings: &RoutineSettings, steps: &[RoutineStep]) -> Result<(), Error> {
     checked_look_on(bot.engine.as_deref().unwrap_or_default(), &bot.id, settings, steps)
 }
 
@@ -1536,9 +1536,9 @@ async fn hand_over(
     let event = protocol::ChatEvent::RoutineRun { routine: routine.id.clone(), run: run.id.clone(), name: routine.name.clone() };
     app.hub.add_run_prompt(&chat.id, person, &nonce(&run.id, 0), &filled, event).await?;
     let mut prompt = run_words(app, routine, &filled, &run.id, with.given.as_deref(), chat.id != routine.chat).await?;
-    // Told to a real run only: a rehearsal of the routine must not take a wait for its own.
-    if let Some(waits) = crate::waits::for_run(app, &routine.bot, &routine.id).await? {
-        prompt.push_str(&format!("\n\n{waits}"));
+    // Told to a real run only: a rehearsal (or advice) must not take a wait for its own, nor offer to change the routine.
+    for told in [crate::waits::for_run(app, &routine.bot, &routine.id).await?, crate::routine_scripting::offer(app, routine, &run.id).await].into_iter().flatten() {
+        prompt.push_str(&format!("\n\n{told}"));
     }
     app.runners.send(chat, crate::runner::Command::Routine { prompt, run: run.id.clone() }).await;
     Ok(())

@@ -1,8 +1,9 @@
 //! A routine's command step: a shell command the person wrote, run in the routine bot's own computer. The previous
 //! step's output is its standard input. The run's inputs reach it as environment variables
 //! (`OPENRUSTBOT_INPUT_<NAME>`), and each `{{name}}` in the command is rewritten to read such a variable, quoted, so
-//! what an input holds (a mail's subject, a page's text) is data to the command and never shell syntax. Only the
-//! person writes one: no tool a bot has takes steps, and a routine that only looks may not hold one.
+//! what an input holds (a mail's subject, a page's text) is data to the command and never shell syntax. A bot adds
+//! or changes one only on the person's yes, on a card that shows it whole (`routine_scripting`), and a routine that
+//! only looks may not hold one.
 //!
 //! Without a computer the step fails; there is no sandbox of the server's own to fall back on, and the server's
 //! host is never used.
