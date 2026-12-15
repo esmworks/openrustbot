@@ -1,7 +1,9 @@
 //! Keeping the bots' browsers small on the desktop app's own server, where they share the person's computer: a
 //! browser left alone is closed after a few minutes rather than ten, after half a minute while the computer runs low
 //! on memory, and the windows a site opens on its own are closed, since the bot drives only its one page and nobody
-//! sees the others. A server elsewhere keeps its browsers as before.
+//! sees the others. A server elsewhere keeps a browser left alone ten minutes, and half a minute too while its machine
+//! or its container runs low on memory: a browser takes hundreds of megabytes, and a server out of memory is stopped
+//! by the system, turns and all.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -13,10 +15,11 @@ pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(30);
 
 /// How long a browser left alone stays open, now.
 pub async fn idle(app: &crate::App) -> Duration {
+    let low = memory_low().await;
     if !app.config.local {
-        return crate::browser::IDLE;
+        return if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE };
     }
-    idle_for(memory_low().await)
+    idle_for(low)
 }
 
 fn idle_for(low: bool) -> Duration {
@@ -32,7 +35,21 @@ async fn memory_low() -> bool {
             _ => false,
         }
     } else {
-        tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
+        // A container sees the machine's memory in `/proc/meminfo`, not the share it may take: that is in its cgroup.
+        let cgroup = async {
+            let max = tokio::fs::read_to_string("/sys/fs/cgroup/memory.max").await.ok()?;
+            let current = tokio::fs::read_to_string("/sys/fs/cgroup/memory.current").await.ok()?;
+            Some(cgroup_low(&max, &current))
+        };
+        cgroup.await.unwrap_or(false) || tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
+    }
+}
+
+/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`) is never low by it.
+fn cgroup_low(max: &str, current: &str) -> bool {
+    match (max.trim().parse::<u64>(), current.trim().parse::<u64>()) {
+        (Ok(max), Ok(current)) if max > 0 => max.saturating_sub(current) * 10 < max,
+        _ => false,
     }
 }
 
@@ -116,6 +133,8 @@ mod tests {
         assert!(linux_low("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    1000000 kB\n"));
         assert!(!linux_low("MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n"));
         assert!(!linux_low("nothing here"));
+        assert!(cgroup_low("1000000000\n", "950000000\n") && !cgroup_low("1000000000", "500000000"));
+        assert!(!cgroup_low("max\n", "950000000") && !cgroup_low("", ""));
         assert_eq!((idle_for(false), idle_for(true)), (LOCAL_IDLE, LOW_MEMORY_IDLE));
         assert!(LOCAL_IDLE < crate::browser::IDLE);
     }
