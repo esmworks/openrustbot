@@ -77,6 +77,12 @@ pub fn browser_screen_path(bot: &str) -> String {
 /// screen, and the browser is the person's from the start.
 pub const BROWSER_WATCH_QUERY: &str = "watch=1";
 
+/// `?watch=1&glance=1` on [`browser_screen_path`]: the app only glances at the bot's browser, for the small picture of
+/// its page in the bot's panel while the bot browses. It is spoken as [`BROWSER_WATCH_QUERY`], but the server starts no
+/// browser for it, keeps none open for it, takes none of the app's mouse, keys or asks, and does not tell the bot the
+/// person looks at its page: they only see it from afar.
+pub const BROWSER_GLANCE_QUERY: &str = "watch=1&glance=1";
+
 /// What the server tells the app watching the bot's browser.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]

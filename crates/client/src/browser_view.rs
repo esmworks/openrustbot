@@ -4,7 +4,7 @@
 
 use crate::{Api, Screen, rfb};
 use futures_util::{SinkExt, StreamExt};
-use protocol::computer::{BROWSER_WATCH_QUERY, BrowserAsk, BrowserSays};
+use protocol::computer::{BROWSER_GLANCE_QUERY, BROWSER_WATCH_QUERY, BrowserAsk, BrowserSays};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
 
@@ -85,5 +85,57 @@ impl Api {
                 },
             }
         }
+    }
+
+    /// Glances at the bot's browser on the server until it closes, the connection drops, or the future is dropped: `on`
+    /// hears a picture of the page as [`Screen::Jpeg`] at most once every `every`, and what the server says of the
+    /// browser as [`Screen::Browser`]. Nothing goes to the page. False when the server lets this app not glance at the
+    /// bot's browser: the bot browses on its computer's desktop, its browser is off, or the server does not watch (it
+    /// would give the browser to the person, so the glance ends at once there).
+    pub async fn glance_browser(&self, bot: &str, every: std::time::Duration, mut on: impl FnMut(Screen<'_>) + Send) -> anyhow::Result<bool> {
+        let endpoint = self.endpoint();
+        let base = endpoint.base.replacen("http", "ws", 1);
+        let mut req = format!("{base}{}?{BROWSER_GLANCE_QUERY}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
+        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let ws = match tokio_tungstenite::connect_async(req).await {
+            Ok((ws, _)) => ws,
+            Err(tungstenite::Error::Http(answer)) if answer.status().is_client_error() => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        let (mut tx, mut rx) = ws.split();
+        let mut watching = false;
+        // The next picture is asked for once `every` has passed since the last one came.
+        let mut ask_at: Option<tokio::time::Instant> = None;
+        loop {
+            let due = ask_at;
+            tokio::select! {
+                msg = rx.next() => match msg {
+                    Some(Ok(tungstenite::Message::Binary(_))) if !watching => break,
+                    Some(Ok(tungstenite::Message::Binary(data))) => {
+                        on(Screen::Jpeg(&data));
+                        ask_at = Some(tokio::time::Instant::now() + every);
+                    }
+                    Some(Ok(tungstenite::Message::Text(text))) => match serde_json::from_str::<BrowserSays>(&text) {
+                        Ok(says) => {
+                            if says == BrowserSays::Watching {
+                                watching = true;
+                                on(Screen::Live);
+                            }
+                            on(Screen::Browser(says));
+                        }
+                        Err(e) => eprintln!("the browser's screen said what is not known: {e}"),
+                    },
+                    Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(true),
+                    Some(Err(e)) => return Err(e.into()),
+                    Some(Ok(_)) => {}
+                },
+                () = async { tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)).await }, if due.is_some() => {
+                    ask_at = None;
+                    tx.send(tungstenite::Message::Binary(rfb::next_picture().into())).await?;
+                }
+            }
+        }
+        let _ = tx.send(tungstenite::Message::Close(None)).await;
+        Ok(false)
     }
 }

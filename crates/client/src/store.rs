@@ -197,6 +197,11 @@ impl ChatStore {
         self.live.get(chat)
     }
 
+    /// The turns running now, in no order.
+    pub fn live_turns(&self) -> impl Iterator<Item = &LiveTurn> {
+        self.live.values()
+    }
+
     /// How many chats have a turn running.
     pub fn working(&self) -> usize {
         self.live.len()

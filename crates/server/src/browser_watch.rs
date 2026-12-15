@@ -43,18 +43,67 @@ const WHEEL_GESTURE: Duration = Duration::from_millis(300);
 
 
 /// Shows the bot's browser to its owner on `socket` until they close it, the browser closes, or a limit is reached.
-pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket) -> anyhow::Result<()> {
+/// One who only glances at it (`glance`, [`protocol::computer::BROWSER_GLANCE_QUERY`]) starts no browser and sees only
+/// its pictures and what the bot does: their mouse, keys and asks are dropped, and they do not count as watching it.
+pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket, glance: bool) -> anyhow::Result<()> {
     // Said first, so the app knows the browser is not the person's while it starts.
     tell(&mut socket, &BrowserSays::Watching).await?;
+    let _glancing = glance.then(|| Glancing::new(&app, &bot));
     let mut seen = app.browsers.watch(&bot);
     let starting = seen.borrow().at.is_none();
-    if starting {
+    if starting && !glance {
         with_page(&app, &bot, async |_| Ok(())).await?;
     }
     let mut watch = Watch::new(app.clone(), bot.clone());
+    watch.glance = glance;
     let watched = watch.run(&mut socket, &mut seen).await;
-    app.browsers.looked_at(&bot, None);
+    if !glance {
+        app.browsers.looked_at(&bot, None);
+    }
     watched
+}
+
+/// A follower of the bot's browser that only glances at it, counted while it follows: the browser closes when the bot
+/// leaves it unused as though nobody followed it, and the bot is not told the person looks at its page.
+struct Glancing {
+    app: Arc<App>,
+    bot: String,
+}
+
+impl Glancing {
+    fn new(app: &Arc<App>, bot: &str) -> Self {
+        *app.browsers.glancing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(bot.to_owned()).or_default() += 1;
+        Glancing { app: app.clone(), bot: bot.to_owned() }
+    }
+}
+
+impl Drop for Glancing {
+    fn drop(&mut self) {
+        let mut all = self.app.browsers.glancing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(n) = all.get_mut(&self.bot) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                all.remove(&self.bot);
+            }
+        }
+    }
+}
+
+impl crate::browser::Browsers {
+    /// The page the person watching the bot's browser looks at, as words the bot reads before theirs: what they write
+    /// there is most likely about it.
+    pub(crate) fn looked_at_note(&self, bot: &str) -> Option<String> {
+        if !self.watched(bot) {
+            return None;
+        }
+        let all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (title, url) = all.get(bot)?;
+        let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect();
+        Some(format!(
+            "[The person is looking at your browser and wrote this there, while it showed \"{title}\" ({url}). They may \
+             have gone to that page themselves: read it before you answer about it.]\n\n"
+        ))
+    }
 }
 
 async fn tell(socket: &mut WebSocket, says: &BrowserSays) -> anyhow::Result<()> {
@@ -103,6 +152,11 @@ struct Watch {
     tab_order: Vec<String>,
     view: BrowserView,
     sent: Option<BrowserView>,
+    /// It only glances at the page: what the viewer sends but its asks for pictures is dropped.
+    glance: bool,
+    /// A picture came from the tab since the last look, and the bot was at work in it at the last look ([`Watch::snap`]).
+    framed: bool,
+    was_busy: bool,
 }
 
 impl Watch {
@@ -128,6 +182,9 @@ impl Watch {
             tab_order: vec![],
             view: BrowserView::default(),
             sent: None,
+            glance: false,
+            framed: false,
+            was_busy: false,
         }
     }
 
@@ -203,6 +260,9 @@ impl Watch {
                         self.connect(at).await;
                     }
                     self.look().await;
+                    if self.glance {
+                        self.snap().await;
+                    }
                 }
             }
             self.flush(socket).await?;
@@ -229,6 +289,7 @@ impl Watch {
             match m {
                 Said::Chosen | Said::Hello => {}
                 Said::Update { .. } => self.wanted = true,
+                Said::Input(_) if self.glance => {}
                 // The person who holds the browser uses its mouse and keys; one who watches only scrolls the page.
                 Said::Input(m) => {
                     let held = self.hold == Hold::Yes;
@@ -261,6 +322,9 @@ impl Watch {
     }
 
     fn ask(&mut self, ask: BrowserAsk) {
+        if self.glance {
+            return;
+        }
         match ask {
             BrowserAsk::Take => self.start_hold(),
             BrowserAsk::Release => self.release(),
@@ -337,6 +401,21 @@ impl Watch {
         }
         if let Some(jpeg) = e.get("params").and_then(jpeg_of) {
             self.newest = Some(jpeg);
+            self.framed = true;
+        }
+    }
+
+    /// One who glances sees the page change though the browser sends no pictures of it, as it may not for a tab nobody
+    /// shows, such as the bot's tab in the app's engine while the person is elsewhere: while the bot works in the
+    /// browser, and once more after, a look that found no new picture takes one.
+    async fn snap(&mut self) {
+        let framed = std::mem::replace(&mut self.framed, false);
+        let busy = self.view.doing.is_some();
+        let was_busy = std::mem::replace(&mut self.was_busy, busy);
+        let Some(peer) = self.peer.as_mut().filter(|_| !framed && (busy || was_busy)) else { return };
+        match peer.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": QUALITY })).await {
+            Ok(r) => self.newest = jpeg_of(&r).or(self.newest.take()),
+            Err(e) => tracing::debug!(bot = self.bot, "no picture of the glanced tab was taken: {e:#}"),
         }
     }
 
@@ -381,7 +460,9 @@ impl Watch {
         self.view.waiting = self.hold == Hold::Asked;
         if self.sent.as_ref() != Some(&self.view) {
             let page = self.view.tabs.iter().find(|t| t.id == self.view.shown).map(|t| (t.title.clone(), t.url.clone()));
-            self.app.browsers.looked_at(&self.bot, page);
+            if !self.glance {
+                self.app.browsers.looked_at(&self.bot, page);
+            }
             tell(socket, &BrowserSays::View(self.view.clone())).await?;
             self.sent = Some(self.view.clone());
         }

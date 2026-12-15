@@ -6,6 +6,15 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- While a bot works in its browser, the Browser card in its panel lights green, says what the bot does there and
+  shows a small picture of the page that changes with it, so the person sees the bot at work without opening the
+  browser. The last picture stays once the bot is done. Looking at it this way starts no browser, keeps none open and
+  is not told to the bot.
+
 ## 0.53.0 — 2026-12-15
 
 ### Added
