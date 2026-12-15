@@ -1,7 +1,8 @@
 # Installing the server
 
-There are two ways to run the server: the install script, which sets it up as systemd services on Ubuntu or Debian,
-and Docker, on any system. The script does not use Docker; for Docker, see
+There are two ways to run the server on a machine of its own: the install script, which sets it up as systemd
+services on Ubuntu or Debian, and Docker, on any system. On your own computer, the
+[desktop app](desktop-app.md) runs the server itself. The script does not use Docker; for Docker, see
 [Running the server in Docker](#running-the-server-in-docker).
 
 ## On a server of your own

@@ -19,7 +19,7 @@ It skips the download for a CLI it is given:
 | Claude Code | `--claude-bin` | `OPENRUSTBOT_CLAUDE_BIN` |
 | Codex | `--codex-bin` | `OPENRUSTBOT_CODEX_BIN` |
 | codezal | `--codezal-bin` | `OPENRUSTBOT_CODEZAL_BIN` |
-| Antigravity | `--agent-bin antigravity=<path>` | |
+| Antigravity | `--agent-bin antigravity=<path>` | `OPENRUSTBOT_AGENT_BINS` (`antigravity=<path>`) |
 
 - Pinned builds exist for macOS and for Linux with the GNU C library (2.39 or newer for codezal), on arm64 and x64.
   Elsewhere, Windows included, give the CLIs.

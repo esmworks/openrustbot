@@ -18,7 +18,8 @@ Where the service cannot start sandboxes, it says why in its log, and bots brows
 
 | Server | At once |
 | --- | --- |
-| A server | At most `ORB_COMPUTER_MAX` (4), in `ORB_COMPUTER_MEMORY` (10g) together |
+| A Dokploy server | At most `ORB_COMPUTER_MAX` (4), in `ORB_COMPUTER_MEMORY` (10g) together |
+| A server set up with `docker/install.sh` | Worked out from the machine at every install and update: `ORB_COMPUTER_MEMORY` is half of the memory left after a gigabyte (2 GB at least), and `ORB_COMPUTER_MAX` one desktop for each gigabyte of it, 16 at most. `OPENRUSTBOT_SIZING=manual` in `/opt/openrustbot/.env` keeps numbers set there by hand. |
 | The desktop app's own server | As many as fit beside 8 GB kept for the person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. Its computers (kulube's virtual machines or Docker's containers) share the person's machine. |
 
 `OPENRUSTBOT_COMPUTER_MAX` sets the number on any server.

@@ -138,10 +138,10 @@ On Ubuntu (22.04 or later) or Debian (12 or later), with at least 1 GB of memory
 curl -fsSL https://openrustbot.com/install.sh | sudo bash
 ```
 
-It installs the server as systemd services, with Caddy and a Let's Encrypt certificate in front of it, and on a
-machine with 8 GB of memory or more the bots' computers too. Afterwards `sudo openrustbot status`, `logs`, `update`
-and `access-key` manage it. What it installs, where it keeps the data and every command are in
-[Installing the server](docs/install.md).
+It installs the server as systemd services, with Caddy and a Let's Encrypt certificate in front of it unless another
+program holds ports 80 and 443, and on a machine with 8 GB of memory or more the bots' computers too. Afterwards
+`sudo openrustbot status`, `logs`, `update` and `access-key` manage it. What it installs, where it keeps the data and
+every command are in [Installing the server](docs/install.md).
 
 ## Running the server in Docker
 
