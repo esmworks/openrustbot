@@ -22,6 +22,9 @@ start.
   so its bots answer at once with the logins those CLIs have. A server elsewhere downloads them as before. While the
   first setup waits for a CLI being downloaded, its row now opens as soon as the download is done, and while the
   window shows this computer's server the setup names this computer rather than "the server".
+- The bot a new server starts with is no longer left named "Claude" and on Claude: when the first setup moves past
+  its AI step, that bot is named "Assistant" in the app's language and, when Claude is not signed in, put on the
+  subscription that is (ChatGPT, else Google). A bot the person already named, moved or gave a model is left alone.
 
 ## 0.53.0 — 2026-12-15
 
