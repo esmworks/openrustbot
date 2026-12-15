@@ -640,7 +640,8 @@ impl Hub {
 
     /// Whether a file still has these bytes.
     pub async fn file_bytes_used(&self, sha256: &str) -> anyhow::Result<bool> {
-        Ok(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM files WHERE sha256 = ?").bind(sha256).fetch_one(&self.read).await? > 0)
+        // EXISTS stops at the first row; a count reads every file with these bytes.
+        Ok(sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM files WHERE sha256 = ?)").bind(sha256).fetch_one(&self.read).await?)
     }
 
     /// Makes a bot and its first chat.
@@ -1190,16 +1191,18 @@ impl Hub {
 
     /// Whether a bot answered message `id` of `chat`: a bot's message was saved after it.
     pub async fn answered(&self, chat: &str, id: &str) -> anyhow::Result<bool> {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM messages m, messages after
+        // EXISTS stops at the first reply; a count read every bot message of the chat after it, in a long chat each time
+        // a message is deleted or taken back.
+        let answered: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM messages m, messages after
              WHERE m.id = ? AND after.chat = ? AND after.author_kind = 'bot'
-               AND (after.created_at > m.created_at OR (after.created_at = m.created_at AND after.id > m.id))",
+               AND (after.created_at > m.created_at OR (after.created_at = m.created_at AND after.id > m.id)))",
         )
         .bind(id)
         .bind(chat)
         .fetch_one(&self.read)
         .await?;
-        Ok(n > 0)
+        Ok(answered)
     }
 
     /// Puts `emoji` on message `id`, or takes the one there off: the person's on a bot's message, the bot's on the
