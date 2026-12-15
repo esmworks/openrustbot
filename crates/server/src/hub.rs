@@ -1426,30 +1426,43 @@ impl Hub {
     }
 
     /// `hello`, the saved changes after `since`, and the turns running now, followed by the live feed.
+    ///
+    /// Only the last rev, the running turns and the feed are taken under the writer's lock. The changes up to that
+    /// rev are read after it is let go, from the readers' pool: an app catching up from the start reads the whole log,
+    /// and every write (each word of a running reply included) waited on that before. Every change up to the rev was
+    /// committed before it was taken, so the readers see it; one after it is sent after the feed was joined, so it
+    /// comes through the feed. A change of the log in between (a message's older entries dropped, a chat deleted) also
+    /// writes a change after the rev, which comes through the feed.
     pub async fn subscribe(&self, since: Option<u64>) -> anyhow::Result<(Vec<ServerMsg>, Feed)> {
-        let mut inner = self.inner.lock().await;
-        let rev = current_rev(&mut inner.conn).await?;
+        let (rev, running, feed) = {
+            let mut inner = self.inner.lock().await;
+            let rev = current_rev(&mut inner.conn).await?;
+            let running: Vec<ServerMsg> = inner
+                .live
+                .iter()
+                .map(|(chat, live)| ServerMsg::TurnSnapshot {
+                    chat: chat.clone(),
+                    turn: live.turn.clone(),
+                    bot: live.bot.id.clone(),
+                    parts: live.parts.clone(),
+                })
+                .collect();
+            (rev, running, self.tx.subscribe())
+        };
         let mut out = vec![ServerMsg::Hello {
             rev,
             min_app: protocol::MIN_APP.into(),
             server_version: env!("CARGO_PKG_VERSION").into(),
         }];
-        let rows = sqlx::query("SELECT payload FROM events WHERE rev > ? ORDER BY rev")
+        let rows = sqlx::query("SELECT payload FROM events WHERE rev > ? AND rev <= ? ORDER BY rev")
             .bind(since.unwrap_or(0) as i64)
-            .fetch_all(&mut inner.conn)
+            .bind(rev as i64)
+            .fetch_all(&self.read)
             .await?;
         for row in rows {
             out.push(serde_json::from_str(row.get::<&str, _>(0))?);
         }
-        for (chat, live) in &inner.live {
-            out.push(ServerMsg::TurnSnapshot {
-                chat: chat.clone(),
-                turn: live.turn.clone(),
-                bot: live.bot.id.clone(),
-                parts: live.parts.clone(),
-            });
-        }
-        let feed = self.tx.subscribe();
+        out.extend(running);
         Ok((out, feed))
     }
 
