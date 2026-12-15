@@ -185,6 +185,8 @@ pub(crate) enum Undo {
     Unarchive(String),
     /// A chat's place in the list, as it was.
     Chat(String, protocol::EditChat),
+    /// The routines "Pause all" switched off.
+    Routines(Vec<String>),
 }
 
 pub(crate) struct Note {
@@ -300,6 +302,7 @@ impl Host {
                 self.change_bot(id, change);
             }
             Undo::Chat(id, change) => self.place_chat(id, change, None, None),
+            Undo::Routines(ids) => self.resume_routines(ids),
         }
     }
 

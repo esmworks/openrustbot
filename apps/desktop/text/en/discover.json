@@ -99,8 +99,6 @@
   "discover_how_oauth": "Your browser opens {{name}}'s sign-in page; once you sign in there, your bots can use its tools on your account's behalf.",
   "discover_how_token": "You make an API key in your {{name}} account and paste it here. It is kept encrypted and never shown again.",
   "discover_manage": "Manage",
-  "discover_manager_note": "It is made as a manager: it can read your other bots' chats and hand them work.",
-  "discover_manages": "manages its other bots",
   "discover_needs_account_name": "Give this account a name first.",
   "discover_needs_client": "{{name}} needs your app's client ID first.",
   "discover_needs_secret": "{{name}} needs your app's client secret too.",

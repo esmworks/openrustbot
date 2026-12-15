@@ -136,7 +136,7 @@ struct ChatView: View {
     var loading: Bool { !store.caughtUp && store.problem == nil && !waitedEnough }
 
     /// Nothing has been said in the chat yet, so the bot's colour can fill more of it without being read through.
-    var isEmpty: Bool { !loading && store.messages.isEmpty && store.pending.isEmpty && store.live == nil }
+    var isEmpty: Bool { !loading && store.messages.isEmpty && store.pending.isEmpty && !store.liveOpen }
 
     var messageList: some View {
         ScrollViewReader { proxy in
@@ -146,7 +146,7 @@ struct ChatView: View {
                 // messages are drawn and measured; earlier ones come a page at a time.
                 VStack(alignment: .leading, spacing: 16) {
                     let all = store.messages + store.pending
-                    if all.isEmpty && store.live == nil {
+                    if all.isEmpty && !store.liveOpen {
                         empty
                     }
                     if all.count > shown {
@@ -160,7 +160,7 @@ struct ChatView: View {
                     ForEach(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) }, id: \.id) { m in
                         if m.event != nil {
                             let at = store.messages.firstIndex { $0.id == m.id } ?? 0
-                            if let words = Marks.words(store.messages, at: at, live: store.live != nil) {
+                            if let words = Marks.words(store.messages, at: at, live: store.liveOpen) {
                                 ChatMarkLine(message: m, words: words, store: store, openRoutine: openRoutine, openChat: openChat)
                                     .id(m.id)
                             }
@@ -180,13 +180,15 @@ struct ChatView: View {
                                 .buttonStyle(SoftButton())
                         }
                     }
-                    if let live = store.live {
-                        PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll)
+                    // Drawn by a view of its own, the only one that reads the turn's words: the rows above are not
+                    // drawn again for each word that streams in.
+                    if store.liveOpen {
+                        LiveTurnView(store: store, api: api, opened: $opened, showAll: showAll) {
+                            if lit == nil, atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                        }
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
-                    ForEach(store.unplacedCards(shown: Array(all.suffix(shown))), id: \.id) { card in
-                        CardView(card: card, api: api, store: store)
-                    }
+                    UnplacedCards(store: store, api: api, shown: Array(all.suffix(shown)))
                     if let error {
                         Text(error).font(.system(size: 15)).foregroundStyle(Palette.destructive)
                             .frame(maxWidth: .infinity)
@@ -231,7 +233,6 @@ struct ChatView: View {
                     proxy.scrollTo("end", anchor: .bottom)
                 }
             }
-            .onChange(of: store.live) { if lit == nil, atEnd { proxy.scrollTo("end", anchor: .bottom) } }
             .overlay(alignment: .bottomTrailing) {
                 if !atEnd {
                     Button {
@@ -601,7 +602,7 @@ struct ChatView: View {
                         .background(tintHex.map { Color(hex: $0) } ?? Palette.primary, in: Circle())
                 }
                 .accessibilityLabel(Text("Send the voice note"))
-            } else if store.live != nil && !canSend {
+            } else if store.liveOpen && !canSend {
                 Button {
                     if let chat = store.chat { run { try await api.stop(chat: chat) } }
                 } label: {
@@ -762,5 +763,36 @@ struct SoftButton: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(height: 34)
             .background(configuration.isPressed ? Palette.accent : Palette.muted, in: Capsule())
+    }
+}
+
+/// The turn being written in the open chat. It alone reads the turn's words, so only it is drawn again as they stream
+/// in; `grew` follows each change, to keep the chat at its end.
+struct LiveTurnView: View {
+    let store: ChatStore
+    let api: Api
+    @Binding var opened: Set<String>
+    let showAll: Bool
+    let grew: () -> Void
+
+    var body: some View {
+        if let live = store.live {
+            PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll)
+                .onChange(of: live) { grew() }
+        }
+    }
+}
+
+/// The open chat's waiting cards that no message shown holds. A view of its own, as which cards the running turn
+/// holds changes with its words, and the rows around it are not drawn again for each.
+struct UnplacedCards: View {
+    let store: ChatStore
+    let api: Api
+    let shown: [ChatMessage]
+
+    var body: some View {
+        ForEach(store.unplacedCards(shown: shown), id: \.id) { card in
+            CardView(card: card, api: api, store: store)
+        }
     }
 }

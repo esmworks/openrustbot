@@ -1,11 +1,13 @@
 //! Notices to people's phones: a bot's finished answer, a card that waits for them, work that failed; and Live
 //! Activities that follow a chat's work while the phone is closed.
 //!
-//! Apple's key is not here: the account service the server is linked to relays every notice (`apps/account`,
-//! `push`). The server registers a phone's token there and keeps only the name the relay gives it, which works for
-//! this server alone. Each notice's words are sealed with a key the phone made for this server (AES-256-GCM), so the
-//! relay carries them to Apple without reading them; the phone opens them. Without a link to such a service the
-//! server says it cannot send, and nothing else changes.
+//! Apple's key is not here: the account service the server is linked to relays every notice. The server's own
+//! account service (`apps/account`, `push`) is handed a phone's token, and the server keeps only the name it gives,
+//! which works for this server alone. The openrustbot.com account has each phone register its token itself, under
+//! the phone's sign-in; the server names that phone by its token's hash and its person by their account, and Live
+//! Activities are not moved. Each notice's words are sealed with a key the phone made for this server (AES-256-GCM),
+//! so the relay carries them to Apple without reading them; the phone opens them. Without a link to such a service
+//! the server says it cannot send, and nothing else changes.
 
 use crate::access::{Caller, Kind};
 use crate::api::{Failure, bad};
@@ -22,6 +24,7 @@ use protocol::{
     PushLevel, PushMute, PushRegister, ServerMsg,
 };
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -99,14 +102,73 @@ fn bound(device: &str, person: &str) -> Vec<u8> {
     format!("push-seal:{device}:{person}").into_bytes()
 }
 
-/// The relay's address and the server's bearer for it, when the server is linked to its own account service.
-async fn relay(app: &App) -> Result<(String, String), Text> {
+/// The account service that carries notices to Apple, as the server's link names it.
+struct Relay {
+    kind: Kind,
+    service: String,
+    /// The server's bearer for the service's host routes.
+    secret: String,
+}
+
+impl Relay {
+    /// The openrustbot.com account keeps each phone's token under the phone's own sign-in, so the server names a phone
+    /// by its token's hash and a person by their account; the server's own account service (`apps/account`) keeps
+    /// the tokens the server hands it. Only the latter moves Live Activities.
+    fn by_account(&self) -> bool {
+        self.kind == Kind::Openrustbot
+    }
+}
+
+/// Where the server's notices go, when it is linked to an account service.
+async fn relay(app: &App) -> Result<Relay, Text> {
     let state = app.link.lock().await;
     match &state.link {
-        Some(l) if l.kind == Kind::Own => Ok((l.service.trim_end_matches('/').to_owned(), l.secret.clone())),
-        Some(_) => Err(Key::PushNeedsOwnService.into()),
+        Some(l) => Ok(Relay { kind: l.kind, service: l.service.trim_end_matches('/').to_owned(), secret: l.secret.clone() }),
         None => Err(Key::PushNotLinked.into()),
     }
+}
+
+/// How the openrustbot.com account names a phone: the SHA-256 of its token in lowercase hex, the token taken in lower
+/// case.
+fn device_of_token(token: &str) -> String {
+    Sha256::digest(token.trim().to_ascii_lowercase().as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `POST /v1/host/push` as the openrustbot.com account takes it: the people to notify by their account, and the
+/// phones of theirs that want this notice.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountPush<'a> {
+    users: [&'a str; 1],
+    devices: &'a [String],
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thread_id: Option<&'a str>,
+    sealed: &'a std::collections::BTreeMap<String, String>,
+}
+
+/// The openrustbot.com account's answer: for each person named, how many of their phones took the notice.
+#[derive(serde::Deserialize)]
+struct AccountPushResult {
+    configured: bool,
+    #[serde(default)]
+    sent: HashMap<String, u32>,
+}
+
+/// The account's words for a notice: something happened, or the person is wanted.
+fn account_kind(kind: PushKind) -> &'static str {
+    match kind {
+        PushKind::Reply | PushKind::Error => "activity",
+        PushKind::NeedsYou => "needsYou",
+        PushKind::Test => "test",
+    }
+}
+
+/// An id the account passes on for a tap to open, or none when it is not one the account takes.
+fn account_id(id: Option<&str>) -> Option<&str> {
+    id.filter(|id| (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
 }
 
 fn unreachable(e: impl std::fmt::Display) -> Failure {
@@ -184,23 +246,32 @@ pub async fn list(app: &App, caller: &Caller) -> Result<PushDevices, Failure> {
 /// `PUT /api/push/device`: registers the phone with the relay and keeps the name it gives.
 pub async fn register(app: &App, caller: &Caller, given: PushRegister) -> Result<PushDevice, Failure> {
     let key = seal_key(&given.seal_key)?;
-    let (service, secret) = relay(app).await.map_err(bad)?;
+    let relay = relay(app).await.map_err(bad)?;
     let name = given.name.map(|n| n.trim().chars().take(60).collect::<String>()).filter(|n| !n.is_empty());
-    let resp = app
-        .http
-        .put(format!("{service}/v1/host/push/devices"))
-        .bearer_auth(&secret)
-        .json(&PushDeviceNew { token: given.token, lang: given.lang })
-        .send()
-        .await
-        .map_err(|e| unreachable(e.without_url()))?;
-    if resp.status() == StatusCode::BAD_REQUEST {
-        return Err(bad(Key::PushBadToken));
-    }
-    if !resp.status().is_success() {
-        return Err(unreachable(resp.status()));
-    }
-    let made: PushDeviceMade = resp.json().await.map_err(|e| unreachable(e.without_url()))?;
+    let made = if relay.by_account() {
+        // The phone registered its token with the account itself, under its sign-in; the server only names it.
+        let token = given.token.trim();
+        if token.len() < 32 || token.len() > 200 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(bad(Key::PushBadToken));
+        }
+        PushDeviceMade { device: device_of_token(token) }
+    } else {
+        let resp = app
+            .http
+            .put(format!("{}/v1/host/push/devices", relay.service))
+            .bearer_auth(&relay.secret)
+            .json(&PushDeviceNew { token: given.token, lang: given.lang })
+            .send()
+            .await
+            .map_err(|e| unreachable(e.without_url()))?;
+        if resp.status() == StatusCode::BAD_REQUEST {
+            return Err(bad(Key::PushBadToken));
+        }
+        if !resp.status().is_success() {
+            return Err(unreachable(resp.status()));
+        }
+        resp.json().await.map_err(|e| unreachable(e.without_url()))?
+    };
     let now = now_ms();
     // A phone that changed hands on this server (paired anew as someone else) is the new person's now, at the level
     // it asks for; the same person's phone registering again keeps the level they chose unless it names one.
@@ -256,9 +327,13 @@ pub async fn remove(app: &App, caller: &Caller, id: &str) -> Result<(), Failure>
 }
 
 async fn forget_at_relay(app: &App, ids: &[String]) {
-    let Ok((service, secret)) = relay(app).await else { return };
+    // The account forgets a phone's token when the phone signs out there, not when a server lets go of it.
+    let Ok(relay) = relay(app).await else { return };
+    if relay.by_account() {
+        return;
+    }
     for id in ids {
-        if let Err(e) = app.http.delete(format!("{service}/v1/host/push/devices/{id}")).bearer_auth(&secret).send().await {
+        if let Err(e) = app.http.delete(format!("{}/v1/host/push/devices/{id}", relay.service)).bearer_auth(&relay.secret).send().await {
             tracing::warn!("the push relay did not forget a phone: {}", e.without_url());
         }
     }
@@ -345,11 +420,14 @@ async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot
         }
         devices.push(id);
     }
-    let (service, secret) = relay(app).await.map_err(|t| t.render(i18n::Locale::En))?;
+    let relay = relay(app).await.map_err(|t| t.render(i18n::Locale::En))?;
+    if relay.by_account() {
+        return notify_by_account(app, &relay, person, &devices, kind, chat, bot, &sealed).await;
+    }
     let resp = app
         .http
-        .post(format!("{service}/v1/host/push"))
-        .bearer_auth(&secret)
+        .post(format!("{}/v1/host/push", relay.service))
+        .bearer_auth(&relay.secret)
         .json(&HostPush { devices, kind, chat: chat.map(str::to_owned), sealed })
         .send()
         .await
@@ -365,6 +443,52 @@ async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot
         forget(app, &result.gone).await;
     }
     Ok(result.sent)
+}
+
+/// Sends one notice through the openrustbot.com account: to the person's account, and only to the phones named.
+#[expect(clippy::too_many_arguments, reason = "the notice's parts, passed on from `notify` as they are")]
+async fn notify_by_account(
+    app: &App,
+    relay: &Relay,
+    person: &str,
+    devices: &[String],
+    kind: PushKind,
+    chat: Option<&str>,
+    bot: Option<&str>,
+    sealed: &std::collections::BTreeMap<String, String>,
+) -> Result<u32, String> {
+    // Someone who came in without the account (the owner before the link, a key) has no phones there.
+    let account: Option<String> = sqlx::query_scalar("SELECT account FROM people WHERE id = ?")
+        .bind(person)
+        .fetch_optional(&app.hub.read)
+        .await
+        .map_err(|e| e.to_string())?
+        .flatten();
+    let Some(account) = account else { return Ok(0) };
+    let body = AccountPush {
+        users: [&account],
+        devices,
+        kind: account_kind(kind),
+        bot_id: account_id(bot),
+        thread_id: account_id(chat),
+        sealed,
+    };
+    let resp = app
+        .http
+        .post(format!("{}/v1/host/push", relay.service))
+        .bearer_auth(&relay.secret)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.without_url().to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("the push relay answered {}", resp.status()));
+    }
+    let result: AccountPushResult = resp.json().await.map_err(|e| e.without_url().to_string())?;
+    if !result.configured {
+        return Err(Text::from(Key::PushRelayNotConfigured).render(i18n::Locale::En));
+    }
+    Ok(result.sent.values().sum())
 }
 
 async fn forget(app: &App, ids: &[String]) {
@@ -384,7 +508,8 @@ pub async fn start_activity(app: &App, caller: &Caller, chat: &str, given: Activ
     if token.len() < 32 || token.len() > 200 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(bad(Key::PushBadToken));
     }
-    if relay(app).await.is_err() {
+    // The openrustbot.com account does not move Live Activities; the phone ends one nobody moves on.
+    if relay(app).await.ok().is_none_or(|r| r.by_account()) {
         return Ok(ActivityStarted { pushing: false });
     }
     let now = now_ms();
@@ -440,12 +565,15 @@ async fn move_activities(app: &App, chat: &str, phase: ActivityPhase, end: bool)
     if due.is_empty() {
         return;
     }
-    let Ok((service, secret)) = relay(app).await else { return };
+    let Ok(relay) = relay(app).await else { return };
+    if relay.by_account() {
+        return;
+    }
     for a in due {
         let sent = app
             .http
-            .post(format!("{service}/v1/host/push/activity"))
-            .bearer_auth(&secret)
+            .post(format!("{}/v1/host/push/activity", relay.service))
+            .bearer_auth(&relay.secret)
             .json(&HostActivity { token: a.token.clone(), phase, since: a.since, end })
             .send()
             .await;
@@ -518,7 +646,8 @@ async fn on_event(app: &App, msg: &ServerMsg) {
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
             let title = Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]).render(app.locale_of(&chat.owner));
-            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(&card.chat), Some(&card.bot), &title, &question).await {
+            // Opened where it shows: a card asked between bots shows where the person reads.
+            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &question).await {
                 tracing::debug!("a card's notice did not go: {e}");
             }
         }
@@ -577,15 +706,6 @@ pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions
     let body = Text::with(Key::ReviewFlaggedBody, [("guest", guest.to_owned()), ("questions", questions.to_owned())]).render(app.locale_of(&found.owner));
     if let Err(e) = notify(app, &found.owner, PushKind::NeedsYou, Some(chat), Some(&found.bot.id), &found.bot.name, &body).await {
         tracing::debug!("a review's notice did not go: {e}");
-    }
-}
-
-/// Tells `chat`'s owner that one of its routines turned itself off, since no message of a bot's carries the news.
-pub(crate) async fn routine_stopped(app: &App, chat: &str, routine: &str, count: i64) {
-    let Ok(Some(found)) = app.hub.chat(chat).await else { return };
-    let body = Text::with(Key::PushRoutineStoppedBody, [("name", routine.to_owned()), ("count", count.to_string())]).render(app.locale_of(&found.owner));
-    if let Err(e) = notify(app, &found.owner, PushKind::Error, Some(chat), Some(&found.bot.id), &found.bot.name, &body).await {
-        tracing::debug!("a routine's notice did not go: {e}");
     }
 }
 

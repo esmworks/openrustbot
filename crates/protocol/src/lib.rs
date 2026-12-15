@@ -481,12 +481,6 @@ pub struct Bot {
     pub engine: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
-    /// A manager reads the chats of its person's other bots.
-    #[serde(default)]
-    pub manager: Option<bool>,
-    /// The manager bot it reports to, which answers the questions it asks its person; none when it reports to no one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reports_to: Option<String>,
     /// A second model that looks at a step waiting on the person's yes: `claude` for Claude's small model; none
     /// for no reviewer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -733,11 +727,6 @@ pub struct UpdateBot {
     pub effort: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
-    #[serde(default)]
-    pub manager: Option<bool>,
-    /// The manager bot it reports to, one of the owner's; empty for none. The owner's alone.
-    #[serde(default)]
-    pub reports_to: Option<String>,
     /// The reviewer, `claude` or empty for none. The owner's alone.
     #[serde(default)]
     pub reviewer: Option<String>,
@@ -1403,33 +1392,6 @@ pub struct AgentInfo {
     pub installed: bool,
 }
 
-/// A model a bot can be given, in `GET /api/models/claude`, `GET /api/models/codex`, `GET /api/models/{agent}` and `GET /api/providers/{provider}/models`.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelChoice {
-    /// What the bot's model is set to: `opus` for Claude, the provider's own id (`moonshotai/kimi-k2`) for a
-    /// provider, whose bots name it as `provider/id`.
-    pub id: String,
-    pub name: String,
-    /// The efforts the model takes, from [`EFFORTS`]; empty when it takes none. Not given when unknown, and then
-    /// every effort is offered.
-    #[serde(default)]
-    pub efforts: Option<Vec<String>>,
-}
-
-/// How hard a bot's model can be told to think, lowest first.
-pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-
-/// The models of Claude or of one provider. `error` says why the list is short or empty: no key, a key the
-/// provider refused, a provider that lists none; a model it does not list can still be written by hand.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelList {
-    pub models: Vec<ModelChoice>,
-    #[serde(default)]
-    pub error: Option<String>,
-}
-
 /// `PUT /api/providers/{provider}`.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -1693,6 +1655,17 @@ pub struct Card {
     /// The bot's reviewer's line on an approval card: something the person may want to look at before answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
+    /// The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the
+    /// person does not read, so it shows where the asking bot wrote from. Words written there answer it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_in: Option<String>,
+}
+
+impl Card {
+    /// The chat the person sees the card in and answers it from.
+    pub fn place(&self) -> &str {
+        self.shown_in.as_deref().unwrap_or(&self.chat)
+    }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -2358,6 +2331,7 @@ pub mod password_managers;
 pub mod database;
 pub mod items;
 pub mod library;
+pub mod models;
 pub mod plan;
 pub mod hook_apps;
 pub mod routine_parts;
@@ -2377,6 +2351,7 @@ pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
+pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
@@ -4165,9 +4140,6 @@ pub struct Starter {
     pub name: String,
     pub description: String,
     pub instructions: String,
-    /// It reads the chats of its person's other bots, to lead them.
-    #[serde(default)]
-    pub manager: bool,
     #[serde(default)]
     pub skills: Vec<String>,
     #[serde(default)]

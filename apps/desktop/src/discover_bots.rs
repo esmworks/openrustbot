@@ -33,9 +33,6 @@ fn brings(s: &Starter) -> String {
     if !s.routines.is_empty() {
         parts.push(plural!("discover_brings_routines_off", s.routines.len()));
     }
-    if s.manager {
-        parts.push(t!("discover_manages").to_owned());
-    }
     parts.join(" · ")
 }
 
@@ -170,9 +167,6 @@ fn page(s: &Host, p: &Pal, c: &Catalog, x: &Starter) -> Vec<El> {
             )
             .child(add_button(s, p, x, Variant::Submit)),
     ];
-    if x.manager {
-        out.push(panels::faint(p, t!("discover_manager_note")));
-    }
     if x.browser {
         out.push(panels::faint(p, t!("discover_browser_note")));
     }

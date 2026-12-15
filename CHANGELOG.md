@@ -6,6 +6,106 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.54.0 — 2026-12-15
+
+### Added
+
+- The form that adds a server offers, for a Linux machine with no server yet, to have one of the person's bots set
+  it up: the app gets a one-time install code from the openrustbot.com account and writes the task in that bot's
+  chat, where the person adds the machine's SSH address and sends it. The bot installs the server with the code, so
+  it joins the account and shows in the account's list; its access key never goes through the chat.
+- While a bot works in its browser, the Browser card in its panel lights green, says what the bot does there and
+  shows a small picture of the page that changes with it, so the person sees the bot at work without opening the
+  browser. The last picture stays once the bot is done. Looking at it this way starts no browser, keeps none open and
+  is not told to the bot.
+
+### Changed
+
+- On a computer that already has Claude Code or Codex, the desktop app's own server runs those rather than
+  downloading its own copies first, when it has none yet and they are not older than the versions it was tested with,
+  so its bots answer at once with the logins those CLIs have. A server elsewhere downloads them as before. While the
+  first setup waits for a CLI being downloaded, its row now opens as soon as the download is done, and while the
+  window shows this computer's server the setup names this computer rather than "the server".
+- The bot a new server starts with is no longer left named "Claude" and on Claude: when the first setup moves past
+  its AI step, that bot is named "Assistant" in the app's language and, when Claude is not signed in, put on the
+  subscription that is (ChatGPT, else Google). A bot the person already named, moved or gave a model is left alone.
+- A bot left on Claude's default model now shows which model that default stands for, as in "Default (Opus 5.5)",
+  in the chat header, the model menu and the first setup. Claude Code names it when it lists its models, so it shows
+  before the bot has answered and follows the plan of the Claude account the server is signed in with.
+
+## 0.53.0 — 2026-12-15
+
+### Added
+
+- A card a bot asks while it answers another bot shows where the work began, not in the chat between the two bots,
+  which the person does not open: in the asking bot's chat, or the chat its routine runs in. Down a chain of bots
+  every card goes where the first one's went, and words written there answer it. An app that does not know where a
+  card shows can still answer it from the card's own chat.
+
+### Changed
+
+- There is no manager bot any more: every bot reads, changes, gives skills to, archives and makes the person's other
+  bots, and keeps their routines, when the person asks. Outside a turn the person's own message started, such a
+  change waits for their yes on a card whatever the bot's mode; new instructions for another bot and archiving one
+  always ask. A bot reads only its own chats with the person, no bot answers another bot's card in their place, and
+  the reports-to choice, the team cards, the pinned shield and the Manager switch are gone. A guest's chat on a chat
+  app and a bot another person shared work on themselves only.
+
+### Fixed
+
+- On Linux a new Claude, Codex or other agent install that the server had just written could be taken for broken and
+  passed over, when another program started at that moment; the start check now tries again.
+
+## 0.52.0 — 2026-12-15
+
+### Added
+
+- A routine's checks before a run at its time take a command the person writes, run in the bot's computer: the time
+  runs only when it ends with code 0 (and its output holds the words asked for, when given), so a script that finds
+  no new work keeps the bot asleep and spends no model. What it printed reaches the run as `{{output}}`. Only the
+  person writes one, in the app, as with a command step; a routine that only looks holds none. Each check starts the
+  bot's computer at the routine's time, if it is not running.
+- A connection with more than 30 tools is given to Codex, codezal and the other agents that take every tool with each
+  request as three tools: one finds tools by words, one shows a tool's arguments, one runs it. Rules, approval cards
+  and what the bot did name the tool that ran, as before. Claude finds tools on its own and keeps the whole list.
+
+### Changed
+
+- "New chat" pressed again on an empty new chat stays in it, instead of leaving one more empty chat in the list.
+- A bot's command killed at its time limit tells the bot that part of its work may be done, so it looks before
+  running it again rather than doing it twice.
+- More kinds of keys are hidden in what agents say and in the logs: SendGrid, PyPI, Notion, Stripe restricted keys,
+  Hugging Face, npm and Shopify tokens, and the password in a `user:password@` address.
+- The apps, the server and the phone are faster: the API packs its larger answers for an app that asks, pictures are
+  made small two at a time and kept beside their files, and the phone draws a chat's list once for each change.
+- An update that does not answer goes back to the release before with the database as it was before the update, when
+  that release cannot open the one the new release migrated; before, the server stayed down.
+
+## 0.51.0 — 2026-12-15
+
+### Added
+
+- Coding agents on any computer (Claude Code, Codex, Cursor) reach the person's bots as an MCP server at
+  `/api/ask-mcp`, let in by an ask key: `bots_list` lists the bots and `bot_ask` hands one a job and gives its answer.
+  The words and the answer are in the person's chat with the bot, as with the ask route. Settings › Connection shows,
+  with a new key, the command that adds the bots to Claude Code.
+- "Pause all" in the routines list switches off every routine that is on. The note's Undo, or "Resume paused" in the
+  list later on, switches the same ones on again; those that were off before, or were switched on and off by hand
+  since, stay as they are.
+- A message that is only "stop" ("dur", and the word in the apps' other languages) stops the bot's turn as the Stop
+  button does while a turn runs, in the apps' chats, the ask box and chat apps; with no turn going it is an ordinary
+  message. "stop" alone in a chat app stops the bot at any time, as before.
+
+### Changed
+
+- A routine that keeps failing is no longer switched off after ten failures in a row. After three it runs at its times
+  at most once an hour, and after six at most once every four hours, until a run goes well; a run by hand still tries
+  at once. A failure on a usage limit, a sign-in or the provider does not count. The weekly note in its chat says so.
+- A turn that runs out of steps goes on by itself in a new turn, up to five times an hour for each bot, instead of
+  waiting for "continue". Only a turn the person started does; a routine's run or another bot's message still stops.
+- A connection's tool answer longer than 50 KB is written to a file in the bot's folder (`mcp-results/`, the last 50
+  kept), and the bot gets its start and the file's path, instead of the whole answer filling its context.
+
 ## 0.50.0 — 2026-12-15
 
 ### Added

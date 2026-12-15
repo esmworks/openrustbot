@@ -53,6 +53,8 @@ pub struct ChatStore {
     connected_at: Option<u64>,
     /// A change to the lists was passed over while the feed caught up; they are read again once it has.
     catalog_stale: bool,
+    /// See [`ChatStore::changes`].
+    changes: u64,
 }
 
 impl ChatStore {
@@ -62,8 +64,16 @@ impl ChatStore {
         self.min_app.as_deref().filter(|min| older(mine, min))
     }
 
+    /// How many times the lists, the messages, the cards or the places changed. What a view works out from them (each
+    /// bot's chats in order, the cards they wait on) holds while this stays the same. A running turn's news, and the
+    /// computers' and plans' states, do not count.
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
     /// Takes the lists of `GET /api/state`; later events keep them current.
     pub fn set_catalog(&mut self, bots: Vec<Bot>, groups: Vec<Group>, chats: Vec<Chat>) {
+        self.changes += 1;
         self.bots = bots;
         self.groups = groups;
         self.chats = chats;
@@ -116,11 +126,13 @@ impl ChatStore {
     /// Takes the routines of `GET /api/state`; later events keep them current.
     /// Takes `places` of `GET /api/state`.
     pub fn set_places(&mut self, places: Vec<BotPlace>) {
+        self.changes += 1;
         self.places = places.into_iter().map(|p| (p.bot.clone(), p)).collect();
     }
 
     /// Places changed here before the server confirms them, as its event will.
     pub fn put_places(&mut self, places: Vec<BotPlace>) {
+        self.changes += 1;
         for place in places {
             self.places.insert(place.bot.clone(), place);
         }
@@ -147,6 +159,7 @@ impl ChatStore {
     }
 
     pub fn set_routines(&mut self, routines: Vec<Routine>) {
+        self.changes += 1;
         self.routines = routines;
     }
 
@@ -155,6 +168,7 @@ impl ChatStore {
     }
 
     pub fn set_tasks(&mut self, tasks: Vec<Task>) {
+        self.changes += 1;
         self.tasks = tasks;
     }
 
@@ -183,6 +197,11 @@ impl ChatStore {
         self.live.get(chat)
     }
 
+    /// The turns running now, in no order.
+    pub fn live_turns(&self) -> impl Iterator<Item = &LiveTurn> {
+        self.live.values()
+    }
+
     /// How many chats have a turn running.
     pub fn working(&self) -> usize {
         self.live.len()
@@ -193,14 +212,16 @@ impl ChatStore {
         self.cards.get(id)
     }
 
-    /// The card that waits for an answer in the chat; what is written there answers it.
     /// Every card that waits on the person for an answer, in no order.
     pub fn waiting_cards(&self) -> impl Iterator<Item = &Card> {
         self.cards.values().filter(|c| c.state == CardState::Pending)
     }
 
+    /// The card that waits for an answer in the chat; what is written there answers it. A card another bot's turn
+    /// shows in the chat counts as the chat's (`Card::shown_in`), after one of its own.
     pub fn waiting_card(&self, chat: &str) -> Option<&Card> {
-        self.cards.values().find(|c| c.chat == chat && c.state == CardState::Pending)
+        let waiting = || self.waiting_cards().filter(move |c| c.place() == chat);
+        waiting().find(|c| c.shown_in.is_none()).or_else(|| waiting().next())
     }
 
     pub fn pending(&self, chat: &str) -> impl Iterator<Item = &ChatMessage> {
@@ -209,6 +230,7 @@ impl ChatStore {
 
     /// Shows a message right away, before the server confirms it.
     pub fn add_pending(&mut self, message: ChatMessage) {
+        self.changes += 1;
         self.pending.push(message);
     }
 
@@ -216,6 +238,7 @@ impl ChatStore {
     /// feed that missed it does not leave the message out of the chat until it is read again. The feed's copy, when
     /// it came first, is kept.
     pub fn sent(&mut self, message: ChatMessage) {
+        self.changes += 1;
         if let Some(nonce) = &message.client_nonce {
             self.pending.retain(|m| m.client_nonce.as_ref() != Some(nonce));
         }
@@ -228,12 +251,14 @@ impl ChatStore {
 
     /// Forgets a pending message whose send failed.
     pub fn drop_pending(&mut self, nonce: &str) {
+        self.changes += 1;
         self.pending.retain(|m| m.client_nonce.as_deref() != Some(nonce));
     }
 
     /// Changes the words of a message's text part as shown here, as reading it asks (a table sorted by a column); the
     /// server's copy stays as it was, and the next reading of the chat brings it back.
     pub fn reword(&mut self, chat: &str, message: &str, part: usize, text: String) {
+        self.changes += 1;
         if let Some(Part::Text { text: old }) =
             self.messages.get_mut(chat).and_then(|l| l.iter_mut().find(|m| m.id == message)).and_then(|m| m.parts.get_mut(part))
         {
@@ -242,6 +267,18 @@ impl ChatStore {
     }
 
     pub fn apply(&mut self, event: ServerMsg) {
+        if !matches!(
+            event,
+            ServerMsg::TurnStarted { .. }
+                | ServerMsg::Delta { .. }
+                | ServerMsg::Thought { .. }
+                | ServerMsg::Tool { .. }
+                | ServerMsg::TurnSnapshot { .. }
+                | ServerMsg::Computer { .. }
+                | ServerMsg::Plan { .. }
+        ) {
+            self.changes += 1;
+        }
         if let Some(rev) = event.rev() {
             self.last_rev = Some(self.last_rev.map_or(rev, |r| r.max(rev)));
         }
@@ -541,6 +578,7 @@ mod tests {
             created_at: 1,
             answered_at: None,
             review: None,
+            shown_in: None,
         };
         s.apply(ServerMsg::Card { rev: 2, card: Box::new(card.clone()) });
         assert_eq!(s.live("c").unwrap().parts, [Part::Card { id: "k".into() }]);
@@ -550,6 +588,30 @@ mod tests {
         assert_eq!(s.live("c").unwrap().parts.len(), 1, "shown once");
         assert!(s.waiting_card("c").is_none());
         assert_eq!(s.last_rev, Some(3));
+    }
+
+    #[test]
+    fn a_card_asked_between_bots_waits_where_it_shows() {
+        let mut s = ChatStore::default();
+        s.apply(ServerMsg::TurnStarted { chat: "between".into(), turn: "t".into(), bot: "b".into() });
+        let card = |id: &str, chat: &str, shown_in: Option<&str>| Card {
+            id: id.into(),
+            chat: chat.into(),
+            turn: "t".into(),
+            bot: "b".into(),
+            spec: protocol::CardSpec::Question { questions: vec![] },
+            state: CardState::Pending,
+            answer: None,
+            created_at: 1,
+            answered_at: None,
+            review: None,
+            shown_in: shown_in.map(Into::into),
+        };
+        s.apply(ServerMsg::Card { rev: 2, card: Box::new(card("k", "between", Some("main"))) });
+        assert_eq!(s.waiting_card("main").map(|c| c.id.as_str()), Some("k"));
+        assert!(s.waiting_card("between").is_none(), "nobody reads the chat between the bots");
+        s.apply(ServerMsg::Card { rev: 3, card: Box::new(card("own", "main", None)) });
+        assert_eq!(s.waiting_card("main").map(|c| c.id.as_str()), Some("own"), "the chat's own card first");
     }
 
     #[test]

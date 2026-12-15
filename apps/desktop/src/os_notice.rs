@@ -214,12 +214,13 @@ impl crate::Host {
                     _ => None,
                 }?;
                 let new = card.created_at > self.started_ms && self.store.card(&card.id).is_none();
-                if !new || card.state != CardState::Pending || in_sight(&card.chat) || between_bots(&card.chat) {
+                // A card asked between bots shows where the person reads, and is told from there.
+                if !new || card.state != CardState::Pending || in_sight(card.place()) || between_bots(card.place()) {
                     return None;
                 }
                 let bot = self.store.bots().iter().find(|b| b.id == card.bot).map(|b| b.name.clone()).unwrap_or_default();
                 let title = crate::text::t!("os_notice_waits", bot = bot);
-                Some(Notice { id: card.id.clone(), title, body: body(&asks), chat: card.chat.clone() })
+                Some(Notice { id: card.id.clone(), title, body: body(&asks), chat: card.place().to_owned() })
             }
             _ => None,
         }

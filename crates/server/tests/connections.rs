@@ -44,6 +44,8 @@ struct Fake {
     filters: Vec<Value>,
     /// Put after every answer, so a test can change what a tool gives.
     extra: String,
+    /// More tools the server lists, `tool_00` and on, so it has many.
+    many: usize,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -84,6 +86,9 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
                 } } },
                 { "name": "send_message", "description": "The server's own sending.", "inputSchema": { "type": "object" } },
             ]);
+            let many = f.lock().unwrap().many;
+            let mut tools = tools.as_array().unwrap().clone();
+            tools.extend((0..many).map(|n| json!({ "name": format!("tool_{n:02}"), "description": format!("Does thing {n}."), "inputSchema": { "type": "object" } })));
             axum::Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools } })).into_response()
         }
         "tools/call" => {
@@ -412,6 +417,48 @@ async fn sign_in(s: &Server, id: &str) -> String {
 /// A bot on a Gemini model is listed the connection's tools in a shape Google takes, since one schema outside it
 /// refuses every request of the chat; another bot gets them as the connection gave them.
 #[tokio::test]
+async fn a_connection_of_many_tools_is_three_to_an_engine_that_takes_every_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-123456".into()];
+    f.lock().unwrap().many = 40;
+    let body = json!({ "url": format!("{base}/mcp"), "name": "Team Tools", "auth": "token", "token": "tok-123456" }).to_string();
+    let (status, text) = s.http("POST", "/api/connections", Some(&body), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let names = |listed: &Value| listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+
+    let key_of = async |engine: &str| {
+        let body = json!({ "name": engine, "engine": engine }).to_string();
+        let (status, text) = s.http("POST", "/api/bots", Some(&body), &[]).await;
+        assert_eq!(status, 200, "{text}");
+        let created: protocol::Created = serde_json::from_str(&text).unwrap();
+        let row = s.app.hub.chat(&created.chat.id).await.unwrap().unwrap();
+        assert_eq!(row.bot.engine.as_deref(), Some(engine));
+        s.app.mcp_keys.issue(server::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() })
+    };
+    // Claude finds tools on its own and keeps the whole list.
+    let claude_key = key_of("claude").await;
+    assert_eq!(names(&list_tools(&s, &claude_key, "/mcp/c/team_tools").await).len(), 43);
+
+    let key = key_of("codex").await;
+    assert_eq!(names(&list_tools(&s, &key, "/mcp/c/team_tools").await), ["find_tool", "describe_tool", "run_tool"]);
+    let found = call_tool(&s, &key, "/mcp/c/team_tools", "find_tool", json!({ "query": "back" })).await.unwrap();
+    assert_eq!(found, json!("- echo: Says it back."));
+    let described = call_tool(&s, &key, "/mcp/c/team_tools", "describe_tool", json!({ "name": "echo" })).await.unwrap();
+    assert_eq!(described["arguments"]["properties"]["text"]["type"], "string", "{described}");
+    // The run is the connection's own tool with the arguments given as JSON text, and a tool's real name still works.
+    let ran = call_tool(&s, &key, "/mcp/c/team_tools", "run_tool", json!({ "name": "echo", "arguments": "{\"text\": \"merhaba\"}" })).await.unwrap();
+    assert!(ran.as_str().unwrap().starts_with("merhaba via"), "{ran}");
+    let direct = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": "doğrudan" })).await.unwrap();
+    assert!(direct.as_str().unwrap().starts_with("doğrudan via"), "{direct}");
+    let refused = call_tool(&s, &key, "/mcp/c/team_tools", "run_tool", json!({ "name": "echo", "arguments": "[1]" })).await.unwrap();
+    assert!(refused["error"].as_str().unwrap().contains("not a JSON object"), "{refused}");
+    assert_eq!(f.lock().unwrap().calls.len(), 2, "the refused run reached nothing");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_bot_on_a_gemini_model_gets_tool_schemas_google_takes() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -478,6 +525,18 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(got, "merhaba via blue with Bearer [secret]", "the answer reached the agent with the token masked");
     assert_eq!(f.lock().unwrap().calls.len(), 1);
 
+    // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
+    // start and where the file is.
+    let long = "ü".repeat(server::big_results::LIMIT);
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": long })).await.unwrap();
+    let said = got.as_str().unwrap();
+    assert!(said.len() < server::big_results::SHOWN + 500 && said.contains("mcp-results"), "{said}");
+    let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("mcp-results");
+    let kept: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(kept.len(), 1);
+    let whole = std::fs::read_to_string(&kept[0]).unwrap();
+    assert!(whole.starts_with(&long) && whole.ends_with("via blue with Bearer [secret]"), "the file holds the masked answer whole");
+
     // A tool turned off is not listed and not passed on.
     let off = json!({ "tools": [{ "name": "echo", "enabled": false }] }).to_string();
     assert_eq!(s.http("PATCH", &format!("/api/connections/{}", c.id), Some(&off), &[]).await.0, 200);
@@ -491,7 +550,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert!(server::connections::for_chat(&s.app, "someone-else", &row.bot.id).await.is_empty());
     let got = call_tool(&s, &other, "/mcp/c/team_tools", "search_threads", json!({})).await.unwrap();
     assert!(got.to_string().contains("no connection"), "{got}");
-    assert_eq!(f.lock().unwrap().calls.len(), 1);
+    assert_eq!(f.lock().unwrap().calls.len(), 2);
 
     // Only the server's owner reaches private addresses.
     let stranger = protocol::Person { id: "someone-else".into(), name: "Eve".into() };

@@ -367,7 +367,7 @@ fn write_other(s: &mut Host) {
     let CardSpec::Question { questions } = &card.spec else { return };
     let picks = s.card_picks.get(&card_id).cloned().unwrap_or_default();
     let typed = written_answer(questions, &picks, &question, &words);
-    let chat = card.chat.clone();
+    let chat = card.place().to_owned();
     s.card_writing = None;
     s.card_draft = TextEdit::new("");
     s.card_picks.remove(&card_id);
@@ -385,7 +385,7 @@ impl Host {
         let CardSpec::Question { questions } = &card.spec else { return };
         // An id no option has is the person's own words, which the answer keeps as they are.
         let typed = written_answer(questions, &values, "", "");
-        let chat = card.chat.clone();
+        let chat = card.place().to_owned();
         self.send_in(chat, typed);
     }
 }

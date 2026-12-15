@@ -52,6 +52,9 @@ pub enum Command {
     GroupSaid(Box<protocol::ChatMessage>),
     Stop,
     Continue,
+    /// A person's turn that ran out of steps goes on (`out_of_steps`): before anything queued after it, so a message
+    /// written meanwhile does not take its place.
+    GoOn,
     /// The bot changed (instructions, model): the agent is started again with them once no turn runs.
     Reload(Box<ChatRow>),
     /// Too many agents sit open without a turn: this chat's closes, unless a turn runs; the next message starts it again.
@@ -80,6 +83,17 @@ enum Origin {
     Thread(String),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
+}
+
+/// Whether an answer of only the quiet word is taken out of the chat: a routine's, a bot's to the person's emoji, and
+/// a bot's to another bot's message that wants no answer, which it reads where the person reads it and so answers only
+/// when the person should hear of it.
+fn may_stay_quiet(origin: &Origin) -> bool {
+    match origin {
+        Origin::Routine(_) | Origin::Reaction => true,
+        Origin::Bot(from) => matches!(from.reply, Reply::None),
+        _ => false,
+    }
 }
 
 /// The effort of a bot that names none: medium, which is enough for most turns and costs less than the high that
@@ -500,6 +514,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
+            if let Origin::Bot(f) = &from {
+                crate::card_place::settle(&app, &chat, &f.chat).await;
+            }
             answering = from;
             // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
             quiet_hold = Default::default();
@@ -530,8 +547,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             driver.set_person(person);
             // The bot's folder as the person's turn finds it, so a rewind can put its files back.
             let looked = if person { crate::turn_files::before(&app, &chat).await } else { None };
-            // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone.
-            match start(&app, &chat, &mut driver, &text, matches!(answering, Origin::Bot(_) | Origin::Reaction)).await {
+            // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone, nor is an
+            // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
+            let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);
+            let hushed = for_bot && !matches!(&answering, Origin::Bot(from) if matches!(from.reply, Reply::None));
+            match start(&app, &chat, &mut driver, &text, for_bot, hushed).await {
                 Ok(()) => {
                     if let Some(looked) = looked
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -616,6 +636,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     if !running && queue.is_empty() {
                         queue.push_back((CONTINUE_PROMPT.into(), Origin::Person));
                     }
+                }
+                Some(Command::GoOn) => {
+                    queued_ids.resize(queue.len(), None);
+                    queue.push_front((CONTINUE_PROMPT.into(), Origin::Person));
+                    queued_ids.push_front(None);
                 }
                 Some(Command::Reload(changed)) => reload = Some(changed),
                 Some(Command::Release) => {
@@ -797,10 +822,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         }
                     };
                 }
-                // A routine's answer of only its quiet word is held back while it streams, as the run takes it out; so
-                // is a bot's to the person's emoji.
+                // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
                 let event = match event {
-                    Some(event) if matches!(answering, Origin::Routine(_) | Origin::Reaction) => match quiet_hold.pass(event) {
+                    Some(event) if may_stay_quiet(&answering) => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
@@ -1191,6 +1215,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         plan_first: chat.bot.approval.as_deref() == Some("plan") && look.is_none() && chat.guest.is_none(),
         credential: account.and_then(|(_, c)| c),
         advisor_model,
+        short_cache: matches!(agent, Agent::Claude(_)) && crate::routine_cache::short(app, &chat.id, &chat.bot.id).await,
     };
     let driver = match agent {
         Agent::Codezal(provider) => Driver::Codezal(Box::new(engine::codezal::Codezal::new(app.config.codezal.clone(), setup, provider))),
@@ -1240,7 +1265,7 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     };
     let language = app.known_locale_of(&chat.owner);
     // The profile of the person in this chat, who may not be the bot's owner on a shared bot.
-    let about = match person_profile(app, &chat.owner).await {
+    let about = match crate::profile::for_bot(app, &chat.owner).await {
         Ok(about) => about,
         Err(e) => {
             tracing::error!(chat = chat.id, "cannot read the person's profile: {e:#}");
@@ -1249,13 +1274,6 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     };
     let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, about, notes].into_iter().flatten().collect();
     Some(parts.join("\n\n"))
-}
-
-/// What the person wrote about themselves, as the bot reads it.
-async fn person_profile(app: &App, person: &str) -> anyhow::Result<Option<String>> {
-    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
-    let profile = crate::profile::profile(app, person).await?;
-    Ok(crate::profile::prompt(name.map(|(n,)| n).as_deref().unwrap_or_default(), &profile))
 }
 
 /// The agents are made for coding: without this, a greeting starts a look around the working folder, and a bot
@@ -1288,7 +1306,7 @@ fn preamble(bot: &protocol::Bot, language: Option<i18n::Locale>) -> String {
 }
 
 /// Which language a bot writes in when another bot or a routine, not the person, writes to it: the notes around such
-/// a message are in English, and the person reads the exchange.
+/// a message are in English, and what the bot writes reaches the person.
 pub(crate) fn write_in(app: &App, person: &str) -> String {
     match app.known_locale_of(person) {
         Some(l) => format!("Write in {}, the language of the person you work for.", l.english_name()),
@@ -1331,11 +1349,11 @@ pub(crate) async fn codezal_provider(app: &App, chat: &ChatRow, model: &str) -> 
 }
 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
-/// the turn cannot even be saved, it is only logged. A turn that answers another bot or the person's emoji (`for_bot`)
-/// is kept from the phone before it can end, and does not stop for a plan.
-pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool) -> Result<(), Option<protocol::ChatMessage>> {
+/// the turn cannot even be saved, it is only logged. A turn that another bot or the person's emoji started (`for_bot`)
+/// does not stop for a plan; one whose answer is not for the person (`hushed`) is kept from the phone before it can end.
+pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool) -> Result<(), Option<protocol::ChatMessage>> {
     match app.hub.start_turn(chat).await {
-        Ok(turn) if for_bot => app.push.hush(&turn),
+        Ok(turn) if hushed => app.push.hush(&turn),
         Ok(_) => {}
         Err(e) => {
             tracing::error!(chat = chat.id, "cannot open a turn: {e:#}");
@@ -1383,7 +1401,13 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
-            if let Some(message) = message {
+            app.hub.set_card_place(&chat.id, None);
+            if matches!(from.reply, Reply::None) {
+                // Only the quiet word: the bot found nothing the person should hear of.
+                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && answer_text(m).trim() == crate::routines::QUIET) {
+                    crate::reactions::remove(app, m).await;
+                }
+            } else if let Some(message) = message {
                 deliver(app, chat, from, message).await;
             }
         }
@@ -1408,14 +1432,15 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 _ => return,
             };
             let text = answer_text(&answer);
-            // The chat asking shows that the answer came; the answer is read where the two bots talk, and the turn
-            // below passes it on.
+            // The chat asking shows that the answer came, and opens it in place; the person does not read the chat in
+            // which the two bots talk, so the turn below passes on what matters of it.
             if let Err(e) = app.hub.mark_bot_answer(&back.id, &chat.bot, &chat.id).await {
                 tracing::error!(chat = back.id, "cannot show a bot's answer: {e:#}");
                 return;
             }
             let prompt = format!(
-                "The answer of the bot {} to your message. {}\n\n{text}",
+                "The answer of the bot {} to your message. The person has not read it: tell them what matters of it. \
+                 {}\n\n{text}",
                 chat.bot.name,
                 write_in(app, &back.owner)
             );
@@ -1527,6 +1552,10 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 // The bot runs on its owner's key, so that is whose plan moved.
                 app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
             }
+            // A person's turn that ran out of steps goes on by itself, and says so rather than asking for "continue".
+            let going_on = matches!(end, End::Failed(why) if crate::out_of_steps::goes_on(app, row, chat, why));
+            let said_going_on = End::Failed(crate::out_of_steps::GOING_ON.into());
+            let end = if going_on { &said_going_on } else { end };
             // A failure carries the agent's own words, which may hold a key it printed.
             let end = match end {
                 End::Failed(why) => &End::Failed(crate::agent_secrets::hidden_in(app, row, why).await),
@@ -1548,7 +1577,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             if let Some(turn) = app.hub.running_turn(chat).await {
                 crate::turn_files::ended(app, chat, &turn).await;
             }
-            return Some(end_turn(app, chat, end).await);
+            let message = end_turn(app, chat, end).await;
+            if going_on {
+                crate::out_of_steps::go_on(app, row);
+            }
+            return Some(message);
         }
     };
     if let Err(e) = result {

@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Autorisations et bot responsable",
+  "bot_form_advanced_hint": "Autorisations, dossiers et ordinateur",
   "bot_form_effort": "Quelle profondeur de réflexion ? (effort)",
   "bot_form_engine_hint_agent": "Un agent de code installé sur le serveur, avec sa propre connexion.",
   "bot_form_engine_hint_claude": "Utilise la connexion Claude dans Réglages → Fournisseurs.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Choisir…",
   "bot_form_project_dir_pick_failed": "Le dossier n’a pas pu être choisi : {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/projet",
-  "bot_form_reports_to": "Rend compte à",
-  "bot_form_reports_to_hint": "Le bot responsable répond aux questions que ce bot vous pose quand il sait ce que vous diriez. L’approbation d’une étape, un secret et un formulaire restent à vous.",
-  "bot_form_reports_to_none": "Personne",
   "bot_form_reviewer": "Relecteur",
   "bot_form_reviewer_claude": "Claude (petit modèle)",
   "bot_form_reviewer_hint": "Tant que la carte d’approbation d’une étape attend, un autre modèle l’examine et ajoute une ligne à la carte si quelque chose semble anormal. Il ne décide jamais et ne retient jamais le bot. L’étape et votre dernier message sont envoyés à Claude via la connexion Claude de ce serveur ; chaque examen coûte à peu près autant qu’un court message et compte dans les limites du bot.",

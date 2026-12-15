@@ -34,6 +34,10 @@ struct StoreTests {
         #expect(live.parts.count == 3)
         if case .tool(let t) = live.parts[1] { #expect(t.status == .completed) } else { Issue.record("tool part") }
         if case .text(let t) = live.parts[2] { #expect(t.text == "dünya") } else { Issue.record("text part") }
+        #expect(store.liveOpen && store.isLive("c1") && !store.isLive("c2"))
+        // The saved answer ends the turn.
+        for line in all.dropFirst(7) { store.apply(json: line) }
+        #expect(store.live == nil && !store.liveOpen && !store.isLive("c1"))
     }
 
     @Test func aCardShowsInItsTurnAndWaitsUntilAnswered() throws {

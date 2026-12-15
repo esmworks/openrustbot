@@ -139,7 +139,8 @@ struct Args {
     #[arg(long, value_enum, default_value_t = EngineArg::Claude)]
     engine: EngineArg,
     /// A `claude` executable installed here. Without it the server installs the version it was tested with into the
-    /// data folder.
+    /// data folder; the desktop app's own server first runs the person's `claude` from the search path, when the
+    /// folder has no install yet and that one is not older than the pinned version.
     #[arg(long, env = "OPENRUSTBOT_CLAUDE_BIN")]
     claude_bin: Option<PathBuf>,
     #[arg(long)]
@@ -180,7 +181,8 @@ struct Args {
     #[arg(long, env = "OPENRUSTBOT_CODEZAL_SANDBOX", default_value_t = true, action = clap::ArgAction::Set)]
     codezal_sandbox: bool,
     /// The `codex` executable for bots on the Codex engine. Installed into the data folder at the pinned version when
-    /// not given.
+    /// not given; the desktop app's own server first runs the person's `codex` from the search path, as with
+    /// `--claude-bin`.
     #[arg(long, env = "OPENRUSTBOT_CODEX_BIN")]
     codex_bin: Option<PathBuf>,
     /// The folder holding Codex's login (`auth.json`); the server user's own `~/.codex` when not given. Bots do
@@ -304,6 +306,17 @@ async fn main() -> anyhow::Result<()> {
 async fn serve(args: Args) -> anyhow::Result<()> {
     // Before anything is written or installed in the folder.
     let _lock = server::lock_data_dir(&args.data_dir)?;
+    // The script engine is for trying the server out: it installs nothing.
+    let real = matches!(args.engine, EngineArg::Claude);
+    // Before a CLI installed on this computer is weighed against the versions known to break.
+    runtimes::remote_blocked::load_kept(&args.data_dir);
+    let local = std::env::var_os(server::STARTED_BY_DESKTOP).is_some();
+    let mut claude_given = args.claude_bin;
+    let mut codex_given = args.codex_bin;
+    if real && local {
+        claude_given = claude_given.or(installed_here(&args.data_dir, "claude").await);
+        codex_given = codex_given.or(installed_here(&args.data_dir, "codex").await);
+    }
     // The CLIs given are used as they are; the others are installed in the background, one after the other, so the
     // server answers meanwhile and a turn that needs one says it is not there yet.
     let mut install = vec![];
@@ -328,11 +341,9 @@ async fn serve(args: Args) -> anyhow::Result<()> {
             }
         }
     };
-    // The script engine is for trying the server out: it installs nothing.
-    let real = matches!(args.engine, EngineArg::Claude);
-    let claude_bin = cli("claude", args.claude_bin, real);
+    let claude_bin = cli("claude", claude_given, real);
     let codezal_bin = cli("codezal", args.codezal_bin, real);
-    let codex_bin = cli("codex", args.codex_bin, real);
+    let codex_bin = cli("codex", codex_given, real);
     let mut agent_bins: std::collections::HashMap<String, PathBuf> = args.agent_bins.into_iter().collect();
     let antigravity = cli("antigravity", agent_bins.remove("antigravity"), real);
     agent_bins.insert("antigravity".into(), antigravity);
@@ -378,7 +389,7 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         access_poll: std::time::Duration::from_secs(60),
         card_waits: Default::default(),
         reaction_wait: server::reactions::WAIT,
-        local: std::env::var_os(server::STARTED_BY_DESKTOP).is_some(),
+        local,
         relay: args.relay_url,
     })
     .await;
@@ -395,7 +406,6 @@ async fn serve(args: Args) -> anyhow::Result<()> {
     }
     // After the server has made its data folder, and only once it starts.
     if !install.is_empty() {
-        runtimes::remote_blocked::load_kept(&args.data_dir);
         let mut ready = true;
         for pinned in &install {
             match pinned.prepare() {
@@ -433,6 +443,19 @@ async fn serve(args: Args) -> anyhow::Result<()> {
     server::prices::spawn_refresh(app.clone());
     tracing::info!(file = %args.data_dir.join("access-key").display(), "access key");
     server::serve(app, std::time::Duration::from_secs(args.drain_secs)).await
+}
+
+/// On the desktop app's own server, the person's own install of a CLI, run while the data folder has no install of
+/// the pinned one: a computer that has Claude Code or Codex already then needs no download before its bots answer. A
+/// folder that has the pinned install keeps it, so an update of the server does not move it to a version not tested.
+async fn installed_here(data_dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+    let pinned = runtimes::pinned(data_dir, name).ok()?;
+    if pinned.current_executable().exists() {
+        return None;
+    }
+    let (bin, version) = runtimes::system::find(&pinned).await?;
+    tracing::info!(cli = name, %version, bin = %bin.display(), "using the one installed on this computer");
+    Some(bin)
 }
 
 /// Installs the pinned CLI and links it once it starts; when that fails, the install before it is run meanwhile.

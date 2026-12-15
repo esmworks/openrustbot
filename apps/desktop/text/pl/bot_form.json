@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Uprawnienia i bot-menedżer",
+  "bot_form_advanced_hint": "Uprawnienia, foldery i komputer",
   "bot_form_effort": "Jak mocno ma myśleć? (wysiłek)",
   "bot_form_engine_hint_agent": "Agent programistyczny zainstalowany na serwerze, z własnym logowaniem tam.",
   "bot_form_engine_hint_claude": "Używa logowania do Claude z Ustawienia → Dostawcy.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Wybierz…",
   "bot_form_project_dir_pick_failed": "Nie udało się wybrać folderu: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/projekt",
-  "bot_form_reports_to": "Raportuje do",
-  "bot_form_reports_to_hint": "Bot-menedżer odpowiada na pytania, które ten bot ci zadaje, gdy wie, co byś odpowiedział. Zatwierdzenie kroku, sekret i formularz pozostają po twojej stronie.",
-  "bot_form_reports_to_none": "Nikt",
   "bot_form_reviewer": "Recenzent",
   "bot_form_reviewer_claude": "Claude (mały model)",
   "bot_form_reviewer_hint": "Gdy karta zatwierdzenia kroku czeka, inny model ją przegląda i dodaje do niej wiersz, jeśli coś wygląda źle. Nigdy nie decyduje i nigdy nie wstrzymuje bota. Krok i twoja ostatnia wiadomość trafiają do Claude przez logowanie Claude tego serwera; każde spojrzenie kosztuje mniej więcej tyle, co krótka wiadomość, i wlicza się do limitów bota.",

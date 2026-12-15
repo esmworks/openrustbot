@@ -135,6 +135,9 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             json!({ "tools": for_model(&app, &caller, tools).await })
         }
         (Served::Connection(slug), "tools/list") => match crate::connections::tools(&app, &caller, slug).await {
+            Ok(tools) if crate::tool_catalog::compact(&app, &caller, tools.len()).await => {
+                json!({ "tools": for_model(&app, &caller, crate::tool_catalog::three(slug, tools.len())).await })
+            }
             Ok(tools) => json!({ "tools": for_model(&app, &caller, tools).await }),
             Err(e) => return rpc_error(id, -32002, &format!("{e:#}")),
         },
@@ -143,7 +146,13 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let done = match &served {
                 Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
-                Served::Connection(slug) => crate::connections::call(&app, &caller, slug, name, args).await,
+                Served::Connection(slug) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
+                    Some(done) => done,
+                    None => match crate::connections::call(&app, &caller, slug, name, args).await {
+                        Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
+                        failed => failed,
+                    },
+                },
             };
             match done {
                 Ok(result) => result,

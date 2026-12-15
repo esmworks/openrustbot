@@ -321,7 +321,7 @@ struct CardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             case .items(let it):
-                ItemsCard(spec: it, chat: card.chat, api: api, store: store)
+                ItemsCard(spec: it, card: card.id, chat: card.chat, api: api, store: store)
             case .unknown:
                 Text("A card this app cannot show.").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
             }

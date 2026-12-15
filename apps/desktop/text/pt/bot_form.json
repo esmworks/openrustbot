@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Permissões e o bot gerente",
+  "bot_form_advanced_hint": "Permissões, pastas e o computador",
   "bot_form_effort": "Quanto ele deve pensar? (esforço)",
   "bot_form_engine_hint_agent": "Um agente de programação instalado no servidor, com o próprio login lá.",
   "bot_form_engine_hint_claude": "Usa o login do Claude em Configurações → Provedores.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Escolher…",
   "bot_form_project_dir_pick_failed": "Não foi possível escolher a pasta: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/projeto",
-  "bot_form_reports_to": "Responde a",
-  "bot_form_reports_to_hint": "O bot gerente responde as perguntas que este bot faz a você quando sabe o que você diria. A aprovação de uma etapa, um segredo e um formulário continuam com você.",
-  "bot_form_reports_to_none": "Ninguém",
   "bot_form_reviewer": "Revisor",
   "bot_form_reviewer_claude": "Claude (modelo pequeno)",
   "bot_form_reviewer_hint": "Enquanto o cartão de aprovação de uma etapa espera, outro modelo o examina e acrescenta uma linha ao cartão quando algo parece errado. Ele nunca decide e nunca trava o bot. A etapa e sua última mensagem vão para o Claude pelo login do Claude deste servidor; cada análise custa cerca de uma mensagem curta e conta para os limites do bot.",

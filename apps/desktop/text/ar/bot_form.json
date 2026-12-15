@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "الأذونات والبوت المدير",
+  "bot_form_advanced_hint": "الأذونات والمجلدات والحاسوب",
   "bot_form_effort": "ما مقدار تفكيره؟ (الجهد)",
   "bot_form_engine_hint_agent": "وكيل برمجة مثبّت على الخادم، وله تسجيل دخول خاص به هناك.",
   "bot_form_engine_hint_claude": "يستخدم تسجيل دخول Claude في الإعدادات ← المزوّدون.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "اختيار…",
   "bot_form_project_dir_pick_failed": "تعذّر اختيار المجلد: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/project",
-  "bot_form_reports_to": "يرفع تقاريره إلى",
-  "bot_form_reports_to_hint": "يجيب البوت المدير عن الأسئلة التي يطرحها عليك هذا البوت عندما يعرف ما كنت ستقوله. أما موافقة الخطوة والسر والنموذج فتبقى لك.",
-  "bot_form_reports_to_none": "لا أحد",
   "bot_form_reviewer": "المراجع",
   "bot_form_reviewer_claude": "Claude (نموذج صغير)",
   "bot_form_reviewer_hint": "بينما تنتظر بطاقة موافقة خطوةٍ، ينظر فيها نموذج آخر ويضيف سطرًا إلى البطاقة إذا بدا شيء غير سليم. لا يقرّر أبدًا ولا يعطّل البوت. تذهب الخطوة وآخر رسالة منك إلى Claude عبر تسجيل دخول Claude في هذا الخادم؛ وتكلّف كل نظرة نحو ما تكلّفه رسالة قصيرة وتُحتسب ضمن حدود البوت.",

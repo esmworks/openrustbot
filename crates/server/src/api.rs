@@ -209,7 +209,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/files", post(upload_file))
         .route("/api/cards/{card}/answer", post(answer_card))
         .route("/api/cards/{card}/skip", post(skip_card))
-        .route("/api/files/{file}", get(download_file))
+        .route("/api/files/{file}", get(crate::file_download::download_file))
         .route("/api/pair", post(new_pair_code))
         .route("/api/sessions", get(list_sessions))
         .route("/api/sessions/{session}", axum::routing::delete(end_session))
@@ -221,6 +221,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::password_managers::routes())
         .merge(crate::db_seal::routes())
         .merge(crate::ask_api::routes())
+        .merge(crate::routine_pause::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticate));
     Router::new()
         .route("/api/health", get(health))
@@ -240,7 +241,7 @@ pub fn router(app: AppState) -> Router {
         .route(crate::mcp::CONNECTION_PATH, post(crate::mcp::handle_connection))
         // The browser comes back here from a sign-in; the single-use `state` it carries stands for the person.
         .route(crate::connections::CALLBACK_PATH, get(connection_callback))
-        .merge(api)
+        .merge(api.layer(crate::compress::layer()))
         .layer(middleware::from_fn_with_state(app.clone(), check_host))
         // A bot's page, outside the checks above: it runs in an origin of its own, so its requests carry
         // `Origin: null`. Its token stands for the person for that page only; the host is checked there.
@@ -514,8 +515,8 @@ async fn add_starter(
         ..Default::default()
     };
     let mut made = make_bot(&app, &me, new).await?;
-    if starter.manager || starter.browser {
-        let change = UpdateBot { manager: starter.manager.then_some(true), browser: starter.browser.then_some(true), ..Default::default() };
+    if starter.browser {
+        let change = UpdateBot { browser: Some(true), ..Default::default() };
         made.bot = app.hub.update_bot(&made.bot.id, &change).await?;
     }
     for name in &starter.skills {
@@ -550,7 +551,7 @@ async fn update_bot(
 }
 
 /// Checks a change to a bot and makes it, with what follows from it: chats started again, a computer stopped,
-/// held words handed over. The app's page and a manager bot's tools change bots through this.
+/// held words handed over. The app's page and the bots' own tools change bots through this.
 pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &str, mut change: UpdateBot) -> Result<protocol::Bot, Failure> {
     let bot = bot.to_owned();
     // On a server elsewhere every bot has a computer, and apps from before still send their switch, so what they say
@@ -559,10 +560,9 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         change.computer = None;
     }
     let current = usable_bot(app, me, &bot, Use::Edit).await?;
-    // The group is the owner's sidebar; archiving and the manager's reach change the bot for everyone. Anyone who
-    // may edit it may pause it.
-    let for_everyone = change.archived.is_some() || change.manager.is_some() || change.browser.is_some() || change.computer.is_some() || change.computer_image.is_some()
-        || change.approval.is_some() || change.allow_rules.is_some() || change.ask_rules.is_some() || change.block_rules.is_some() || change.project_dir.is_some() || change.reports_to.is_some()
+    // The group is the owner's sidebar; archiving changes the bot for everyone. Anyone who may edit it may pause it.
+    let for_everyone = change.archived.is_some() || change.browser.is_some() || change.computer.is_some() || change.computer_image.is_some()
+        || change.approval.is_some() || change.allow_rules.is_some() || change.ask_rules.is_some() || change.block_rules.is_some() || change.project_dir.is_some()
         || change.locked_dirs.is_some() || change.folder_only.is_some() || change.reviewer.is_some() || change.account.is_some() || change.backup_accounts.is_some() || change.browser_profile.is_some();
     if current.owner.as_deref() != Some(me.id.as_str()) && for_everyone {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::OwnerOnlyBot.into()));
@@ -604,7 +604,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     if let Some(written) = change.project_dir.as_deref().filter(|d| !d.trim().is_empty()) {
         // A place on the server's computer: given by the one who runs the server or administers it.
         if current.project_dir.as_deref() != Some(written) {
-            if !is_manager(caller) {
+            if !is_admin(caller) {
                 return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::ProjectDirAdminOnly.into()));
             }
             let home = engine::platform::home().unwrap_or_default();
@@ -639,14 +639,6 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     if change.reviewer.as_deref().is_some_and(|r| !crate::reviewer::known(r)) {
         return Err(bad(Key::ReviewerUnknown));
     }
-    if let Some(manager) = change.reports_to.as_deref().filter(|m| !m.is_empty()) {
-        let manages = change.manager.unwrap_or(current.manager == Some(true));
-        let target = app.hub.bot(manager).await?;
-        let fits = target.as_ref().is_some_and(|(owner, m)| *owner == me.id && m.manager == Some(true) && m.archived != Some(true) && m.id != bot);
-        if manages || !fits {
-            return Err(bad(if manages { Key::ReportsToFromManager } else { Key::ReportsToNotManager }));
-        }
-    }
     let new_doc = change.instructions_url.clone().filter(|u| !u.is_empty() && current.instructions_doc.as_ref().is_none_or(|d| d.url != *u));
     if let Some(mode) = change.approval.as_deref() && !matches!(mode, "full" | "ask" | "plan") {
         return Err(bad(Key::ApprovalBadMode));
@@ -673,20 +665,6 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     // Switched to full access, what the bot waits on would not be asked now.
     if change.approval.as_deref() == Some("full") && matches!(current.approval.as_deref(), Some("ask" | "plan")) {
         crate::approvals::allow_on_full_access(app, &bot).await;
-    }
-    // A manager's tools follow its team, so the managers the bot leaves and joins start their chats again.
-    if let Some(manager) = &change.reports_to {
-        for m in [current.reports_to.as_deref(), Some(manager.as_str())].into_iter().flatten().filter(|m| !m.is_empty()) {
-            for chat in app.hub.bot_chats(m).await? {
-                if let Some(row) = app.hub.chat(&chat).await? {
-                    app.runners.reload(&row).await;
-                }
-            }
-        }
-    }
-    // A bot made a manager goes up among its owner's pinned faces, where the shield shows whose chats it may read.
-    if change.manager == Some(true) && current.manager != Some(true) {
-        pin_last(app, &me.id, &bot).await?;
     }
     // A document given is read at once, so the person sees what it says.
     if new_doc.is_some() {
@@ -725,8 +703,6 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         ("projectDir", change.project_dir.is_some()),
         ("lockedDirs", change.locked_dirs.is_some()),
         ("folderOnly", change.folder_only.is_some()),
-        ("manager", change.manager.is_some()),
-        ("reportsTo", change.reports_to.is_some()),
         ("reviewer", change.reviewer.is_some()),
         ("account", change.account.is_some()),
         ("backupAccounts", change.backup_accounts.is_some()),
@@ -757,17 +733,6 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         }
     }
     Ok(updated)
-}
-
-/// Pins `bot` last among `person`'s pinned bots, unless it is pinned already.
-async fn pin_last(app: &App, person: &str, bot: &str) -> anyhow::Result<()> {
-    let places = app.hub.places(person).await?;
-    if places.iter().any(|p| p.bot == bot && p.pinned) {
-        return Ok(());
-    }
-    let position = places.iter().filter(|p| p.pinned).map(|p| p.position + 1).max().unwrap_or(0);
-    app.hub.set_places(person, &[protocol::BotPlace { bot: bot.to_owned(), pinned: true, position }]).await?;
-    Ok(())
 }
 
 /// A bot as `me` sees it: where it works on its owner's computer, and the owner's sidebar, are the owner's.
@@ -1202,6 +1167,10 @@ pub(crate) async fn deliver_with(
         None => None,
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
+    // "stop" alone while a turn runs is the Stop button, from places that have none.
+    if sent.created && crate::stop_words::stopped(app, chat, nonce, text, !infos.is_empty()).await {
+        return Ok(sent);
+    }
     if sent.created {
         let answered = match &waiting {
             Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {
@@ -1493,52 +1462,6 @@ async fn upload_file(
 struct FileQuery {
     #[serde(default)]
     name: String,
-}
-
-/// `GET /api/files/{file}`: the file, for its sender only. It is always a download, never shown as a page.
-async fn download_file(
-    State(app): State<AppState>,
-    axum::Extension(me): axum::Extension<Person>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-) -> Result<Response, Failure> {
-    let Some((info, path)) = crate::files::get(&app, &me.id, &id).await? else {
-        return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into()));
-    };
-    // A file is at most `files::MAX_BYTES`, so it is read whole, and the part a player seeks to is cut from it.
-    let mut bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
-    let len = bytes.len() as u64;
-    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
-    let (status, content_range) = match crate::files::wanted(range, len) {
-        crate::files::Wanted::Whole => (StatusCode::OK, None),
-        crate::files::Wanted::Part(start, end) => {
-            bytes = bytes.get(start as usize..=end as usize).unwrap_or_default().to_vec();
-            (StatusCode::PARTIAL_CONTENT, Some(format!("bytes {start}-{end}/{len}")))
-        }
-        crate::files::Wanted::Beyond => {
-            return Ok((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response());
-        }
-    };
-    let encoded: String = info
-        .name
-        .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
-        .collect();
-    let mut response = (
-        status,
-        [
-            (header::CONTENT_TYPE, info.mime.clone()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}")),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-            (header::ACCEPT_RANGES, "bytes".to_owned()),
-        ],
-        bytes,
-    )
-        .into_response();
-    if let Some(r) = content_range.and_then(|r| header::HeaderValue::from_str(&r).ok()) {
-        response.headers_mut().insert(header::CONTENT_RANGE, r);
-    }
-    Ok(response)
 }
 
 async fn stop(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(chat): Path<String>) -> Result<StatusCode, Failure> {
@@ -2312,7 +2235,7 @@ async fn today(
     let since = query.since.unwrap_or_else(|| crate::now_ms() - 24 * 3600 * 1000);
     let mut day = crate::today::of(&app, &caller.person.id, since, query.tz.as_deref()).await?;
     day.second = crate::second_yes::waiting_for(&app, &caller.person.id, caller.role).await?;
-    if is_manager(&caller) {
+    if is_admin(&caller) {
         day.arrivals = crate::today_ideas::arrivals(&app, &caller.person.id, crate::now_ms()).await?;
     }
     Ok(Json(day))
@@ -2327,7 +2250,7 @@ async fn decline_routine_idea(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub(crate) fn is_manager(caller: &Caller) -> bool {
+pub(crate) fn is_admin(caller: &Caller) -> bool {
     matches!(caller.role, protocol::account::Role::Owner | protocol::account::Role::Admin)
 }
 
@@ -2393,7 +2316,7 @@ async fn usage_report(
         return Err(bad(Key::UsageDays));
     }
     let bot = q.bot.as_deref().filter(|b| !b.is_empty());
-    Ok(Json(crate::usage::report(&app, &caller.person.id, is_manager(&caller), days, bot).await?))
+    Ok(Json(crate::usage::report(&app, &caller.person.id, is_admin(&caller), days, bot).await?))
 }
 
 /// The same days' turns as CSV, a line for each day, bot, routine and model; private like the report.
@@ -2411,7 +2334,7 @@ async fn usage_csv(
     let today = jiff::Timestamp::now().to_zoned_datetime(tz.clone()).date();
     let first = today.checked_sub(jiff::Span::new().days(i64::from(days.saturating_sub(1)))).unwrap_or(today);
     let since = first.to_zoned_datetime(tz.clone()).map(|z| z.timestamp().as_millisecond()).unwrap_or(0);
-    let only = (!is_manager(&caller)).then_some(caller.person.id.as_str());
+    let only = (!is_admin(&caller)).then_some(caller.person.id.as_str());
     let bot = q.bot.as_deref().filter(|b| !b.is_empty());
     let mut r = crate::usage_routines::csv(&app, only, bot, since, &tz).await?.into_response();
     r.headers_mut().insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("text/csv; charset=utf-8"));
@@ -2429,7 +2352,7 @@ async fn edit_server_settings(
     b: Body<protocol::EditServerSettings>,
 ) -> Result<Json<protocol::ServerSettings>, Failure> {
     let edit = body(b)?;
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     let fields = crate::access_log::fields_of(&edit);
@@ -2441,7 +2364,7 @@ async fn edit_server_settings(
 /// A bot's limits are for its owner, and for the server's owner and admins, who answer for what it spends.
 async fn limited_bot(app: &App, caller: &Caller, bot: &str) -> Result<(), Failure> {
     match app.hub.bot(bot).await? {
-        Some((owner, _)) if owner == caller.person.id || is_manager(caller) => Ok(()),
+        Some((owner, _)) if owner == caller.person.id || is_admin(caller) => Ok(()),
         _ => Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into())),
     }
 }
@@ -2483,7 +2406,7 @@ async fn edit_computer(
     b: Body<protocol::EditComputerSettings>,
 ) -> Result<Json<protocol::ComputerStatus>, Failure> {
     let edit = body(b)?;
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     if !app.config.local {
@@ -2575,7 +2498,7 @@ async fn disconnect_chat_app(State(app): State<AppState>, axum::Extension(me): a
 
 /// A person sees their own limit; the owner and the admins see and set everyone's.
 async fn person_limits(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(person): Path<String>) -> Result<Json<protocol::Limits>, Failure> {
-    if person != caller.person.id && !is_manager(&caller) {
+    if person != caller.person.id && !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     Ok(Json(crate::usage::of_person(&app, &person).await?))
@@ -2588,7 +2511,7 @@ async fn set_person_limits(
     b: Body<protocol::SetLimits>,
 ) -> Result<Json<protocol::Limits>, Failure> {
     let limits = body(b)?;
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     let fields = crate::access_log::fields_of(&limits);
@@ -2650,7 +2573,7 @@ pub(crate) fn who_is(me: &Person) -> protocol::Person {
 
 /// The record of changes to who may do what, for the server's managers.
 async fn access_log(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, axum::extract::Query(q): axum::extract::Query<BeforeQuery>) -> Result<Json<protocol::AccessChanges>, Failure> {
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     Ok(Json(crate::access_log::list(&app, q.before).await?))

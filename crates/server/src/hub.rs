@@ -26,6 +26,8 @@ pub struct Hub {
     owners: std::sync::RwLock<Owners>,
     /// The bots waiting on a card's answer.
     pub cards: crate::cards::Waiters,
+    /// Where the cards of a chat's running turn show when it is not that chat, by chat (`card_place`).
+    pub(crate) card_places: std::sync::Mutex<HashMap<String, String>>,
     /// Whether every bot has a computer, as on a server elsewhere; on the desktop app's own server a bot has one only
     /// when its owner gives it, as the bots work on that computer itself.
     pub every_bot_has_a_computer: std::sync::atomic::AtomicBool,
@@ -150,18 +152,18 @@ mod spaces;
 pub use unheld::Unheld;
 pub use import::{ImportBot, ImportChat, ImportNote, ImportRoom, ImportRoutine, Imported, Written};
 
-const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b.model, b.engine, b.archived_at, b.manager, b.owner,
+const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b.model, b.engine, b.archived_at, b.owner,
     (SELECT json_group_array(json_object('person', NULLIF(s.person, '*'), 'level', s.level)) FROM bot_shares s WHERE s.bot = b.id),
     b.color, b.description, b.paused_at, b.effort, b.browser, b.computer, b.computer_image, b.approval,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'allow' ORDER BY position)),
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'ask' ORDER BY position)),
     b.project_dir, b.voice,
-    b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reports_to, b.reviewer,
+    b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reviewer,
     b.account, b.backup_accounts, b.browser_profile, b.locked_dirs,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position)),
     b.folder_only";
 
-/// A bot from the thirty-five columns of [`BOT_COLUMNS`], starting at `at`.
+/// A bot from the thirty-three columns of [`BOT_COLUMNS`], starting at `at`.
 fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
@@ -172,35 +174,33 @@ fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> pro
         model: r.get(at + 5),
         engine: Some(r.get(at + 6)),
         archived: r.get::<Option<i64>, _>(at + 7).map(|_| true),
-        manager: (r.get::<i64, _>(at + 8) != 0).then_some(true),
-        owner: Some(r.get(at + 9)),
-        shares: serde_json::from_str(r.get::<&str, _>(at + 10)).unwrap_or_default(),
-        color: r.get(at + 11),
-        description: r.get(at + 12),
-        paused: r.get::<Option<i64>, _>(at + 13).map(|_| true),
-        effort: r.get(at + 14),
-        browser: (r.get::<i64, _>(at + 15) != 0).then_some(true),
-        computer: (every_computer || r.get::<i64, _>(at + 16) != 0).then_some(true),
-        computer_image: r.get::<Option<String>, _>(at + 17).filter(|i| !i.is_empty()),
-        approval: Some(r.get::<String, _>(at + 18)).filter(|a| a == "ask" || a == "plan"),
-        allow_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
-        ask_rules: serde_json::from_str(r.get::<&str, _>(at + 20)).unwrap_or_default(),
-        project_dir: r.get::<Option<String>, _>(at + 21).filter(|d| !d.is_empty()),
-        voice: r.get::<Option<String>, _>(at + 22).filter(|v| !v.is_empty()),
-        instructions_doc: r.get::<Option<String>, _>(at + 23).filter(|u| !u.is_empty()).map(|url| protocol::InstructionsDoc {
+        owner: Some(r.get(at + 8)),
+        shares: serde_json::from_str(r.get::<&str, _>(at + 9)).unwrap_or_default(),
+        color: r.get(at + 10),
+        description: r.get(at + 11),
+        paused: r.get::<Option<i64>, _>(at + 12).map(|_| true),
+        effort: r.get(at + 13),
+        browser: (r.get::<i64, _>(at + 14) != 0).then_some(true),
+        computer: (every_computer || r.get::<i64, _>(at + 15) != 0).then_some(true),
+        computer_image: r.get::<Option<String>, _>(at + 16).filter(|i| !i.is_empty()),
+        approval: Some(r.get::<String, _>(at + 17)).filter(|a| a == "ask" || a == "plan"),
+        allow_rules: serde_json::from_str(r.get::<&str, _>(at + 18)).unwrap_or_default(),
+        ask_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
+        project_dir: r.get::<Option<String>, _>(at + 20).filter(|d| !d.is_empty()),
+        voice: r.get::<Option<String>, _>(at + 21).filter(|v| !v.is_empty()),
+        instructions_doc: r.get::<Option<String>, _>(at + 22).filter(|u| !u.is_empty()).map(|url| protocol::InstructionsDoc {
             url,
-            checked_at: r.get(at + 24),
-            error: r.get(at + 25),
-            pending: r.get(at + 26),
+            checked_at: r.get(at + 23),
+            error: r.get(at + 24),
+            pending: r.get(at + 25),
         }),
-        reports_to: r.get::<Option<String>, _>(at + 27).filter(|m| !m.is_empty()),
-        reviewer: r.get::<Option<String>, _>(at + 28).filter(|m| !m.is_empty()),
-        account: r.get::<Option<String>, _>(at + 29).filter(|a| !a.is_empty()),
-        backup_accounts: serde_json::from_str(r.get::<&str, _>(at + 30)).unwrap_or_default(),
-        browser_profile: r.get::<Option<String>, _>(at + 31).filter(|p| !p.is_empty()),
-        locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 32)).unwrap_or_default(),
-        block_rules: serde_json::from_str(r.get::<&str, _>(at + 33)).unwrap_or_default(),
-        folder_only: r.get::<i64, _>(at + 34) != 0,
+        reviewer: r.get::<Option<String>, _>(at + 26).filter(|m| !m.is_empty()),
+        account: r.get::<Option<String>, _>(at + 27).filter(|a| !a.is_empty()),
+        backup_accounts: serde_json::from_str(r.get::<&str, _>(at + 28)).unwrap_or_default(),
+        browser_profile: r.get::<Option<String>, _>(at + 29).filter(|p| !p.is_empty()),
+        locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 30)).unwrap_or_default(),
+        block_rules: serde_json::from_str(r.get::<&str, _>(at + 31)).unwrap_or_default(),
+        folder_only: r.get::<i64, _>(at + 32) != 0,
     }
 }
 
@@ -213,7 +213,7 @@ impl Hub {
 impl Hub {
     pub fn new(conn: SqliteConnection, read: SqlitePool) -> Self {
         let (tx, _) = broadcast::channel(1024);
-        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default(), every_bot_has_a_computer: std::sync::atomic::AtomicBool::new(true) }
+        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default(), card_places: Default::default(), every_bot_has_a_computer: std::sync::atomic::AtomicBool::new(true) }
     }
 
     /// The single writer connection, for the modules that keep their own tables (notes). Held briefly.
@@ -640,7 +640,8 @@ impl Hub {
 
     /// Whether a file still has these bytes.
     pub async fn file_bytes_used(&self, sha256: &str) -> anyhow::Result<bool> {
-        Ok(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM files WHERE sha256 = ?").bind(sha256).fetch_one(&self.read).await? > 0)
+        // EXISTS stops at the first row; a count reads every file with these bytes.
+        Ok(sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM files WHERE sha256 = ?)").bind(sha256).fetch_one(&self.read).await?)
     }
 
     /// Makes a bot and its first chat.
@@ -740,15 +741,6 @@ impl Hub {
                         .await?;
                 }
             }
-        }
-        if let Some(manager) = change.manager {
-            sqlx::query("UPDATE bots SET manager = ? WHERE id = ?").bind(manager).bind(id).execute(&mut *tx).await?;
-            // A manager reports to no one; a bot that stops being one has no team.
-            let (column, value) = if manager { ("id", id) } else { ("reports_to", id) };
-            sqlx::query(&format!("UPDATE bots SET reports_to = NULL WHERE {column} = ?")).bind(value).execute(&mut *tx).await?;
-        }
-        if let Some(manager) = &change.reports_to {
-            sqlx::query("UPDATE bots SET reports_to = ? WHERE id = ?").bind(Some(manager.as_str()).filter(|m| !m.is_empty())).bind(id).execute(&mut *tx).await?;
         }
         if let Some(reviewer) = &change.reviewer {
             sqlx::query("UPDATE bots SET reviewer = ? WHERE id = ?").bind(Some(reviewer.as_str()).filter(|r| !r.is_empty())).bind(id).execute(&mut *tx).await?;
@@ -1135,20 +1127,7 @@ impl Hub {
     /// Saves a note from the server in a group chat, such as why bots stopped handing work to each other.
     pub async fn add_system_message(&self, chat: &str, text: &str) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::System,
-            parts: vec![Part::Text { text: text.into() }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let mut message = crate::posted::done(chat, Author::System, vec![Part::Text { text: text.into() }]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1190,16 +1169,18 @@ impl Hub {
 
     /// Whether a bot answered message `id` of `chat`: a bot's message was saved after it.
     pub async fn answered(&self, chat: &str, id: &str) -> anyhow::Result<bool> {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM messages m, messages after
+        // EXISTS stops at the first reply; a count read every bot message of the chat after it, in a long chat each time
+        // a message is deleted or taken back.
+        let answered: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM messages m, messages after
              WHERE m.id = ? AND after.chat = ? AND after.author_kind = 'bot'
-               AND (after.created_at > m.created_at OR (after.created_at = m.created_at AND after.id > m.id))",
+               AND (after.created_at > m.created_at OR (after.created_at = m.created_at AND after.id > m.id)))",
         )
         .bind(id)
         .bind(chat)
         .fetch_one(&self.read)
         .await?;
-        Ok(n > 0)
+        Ok(answered)
     }
 
     /// Puts `emoji` on message `id`, or takes the one there off: the person's on a bot's message, the bot's on the
@@ -1426,30 +1407,43 @@ impl Hub {
     }
 
     /// `hello`, the saved changes after `since`, and the turns running now, followed by the live feed.
+    ///
+    /// Only the last rev, the running turns and the feed are taken under the writer's lock. The changes up to that
+    /// rev are read after it is let go, from the readers' pool: an app catching up from the start reads the whole log,
+    /// and every write (each word of a running reply included) waited on that before. Every change up to the rev was
+    /// committed before it was taken, so the readers see it; one after it is sent after the feed was joined, so it
+    /// comes through the feed. A change of the log in between (a message's older entries dropped, a chat deleted) also
+    /// writes a change after the rev, which comes through the feed.
     pub async fn subscribe(&self, since: Option<u64>) -> anyhow::Result<(Vec<ServerMsg>, Feed)> {
-        let mut inner = self.inner.lock().await;
-        let rev = current_rev(&mut inner.conn).await?;
+        let (rev, running, feed) = {
+            let mut inner = self.inner.lock().await;
+            let rev = current_rev(&mut inner.conn).await?;
+            let running: Vec<ServerMsg> = inner
+                .live
+                .iter()
+                .map(|(chat, live)| ServerMsg::TurnSnapshot {
+                    chat: chat.clone(),
+                    turn: live.turn.clone(),
+                    bot: live.bot.id.clone(),
+                    parts: live.parts.clone(),
+                })
+                .collect();
+            (rev, running, self.tx.subscribe())
+        };
         let mut out = vec![ServerMsg::Hello {
             rev,
             min_app: protocol::MIN_APP.into(),
             server_version: env!("CARGO_PKG_VERSION").into(),
         }];
-        let rows = sqlx::query("SELECT payload FROM events WHERE rev > ? ORDER BY rev")
+        let rows = sqlx::query("SELECT payload FROM events WHERE rev > ? AND rev <= ? ORDER BY rev")
             .bind(since.unwrap_or(0) as i64)
-            .fetch_all(&mut inner.conn)
+            .bind(rev as i64)
+            .fetch_all(&self.read)
             .await?;
         for row in rows {
             out.push(serde_json::from_str(row.get::<&str, _>(0))?);
         }
-        for (chat, live) in &inner.live {
-            out.push(ServerMsg::TurnSnapshot {
-                chat: chat.clone(),
-                turn: live.turn.clone(),
-                bot: live.bot.id.clone(),
-                parts: live.parts.clone(),
-            });
-        }
-        let feed = self.tx.subscribe();
+        out.extend(running);
         Ok((out, feed))
     }
 
@@ -1519,20 +1513,8 @@ impl Hub {
     /// Saves a message another bot wrote into `chat` (a question, or an answer coming back).
     pub async fn add_bot_message(&self, chat: &str, author: &protocol::Bot, text: &str) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::Bot { id: author.id.clone(), name: author.name.clone() },
-            parts: vec![Part::Text { text: text.into() }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let by = Author::Bot { id: author.id.clone(), name: author.name.clone() };
+        let mut message = crate::posted::done(chat, by, vec![Part::Text { text: text.into() }]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1540,20 +1522,9 @@ impl Hub {
     /// A message of the bot's with one file in it, such as a picture it took.
     pub async fn add_bot_file(&self, chat: &str, author: &protocol::Bot, file: &protocol::FileInfo) -> anyhow::Result<ChatMessage> {
         let mut inner = self.inner.lock().await;
-        let mut message = ChatMessage {
-            id: new_id(),
-            chat: chat.into(),
-            author: Author::Bot { id: author.id.clone(), name: author.name.clone() },
-            parts: vec![Part::File { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), size: file.size }],
-            created_at: now_ms(),
-            turn: None,
-            client_nonce: None,
-            status: MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
+        let by = Author::Bot { id: author.id.clone(), name: author.name.clone() };
+        let file = Part::File { id: file.id.clone(), name: file.name.clone(), mime: file.mime.clone(), size: file.size };
+        let mut message = crate::posted::done(chat, by, vec![file]);
         self.commit_message(&mut inner, &mut message).await?;
         Ok(message)
     }
@@ -1885,6 +1856,8 @@ impl Hub {
 
     async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, parallel: bool) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
+        // Only a card that waits for the person goes where they read; one that only shows stays with its turn.
+        let shown_in = if spec.shows_only() { None } else { self.card_place(chat) };
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else {
@@ -1913,9 +1886,11 @@ impl Hub {
             created_at: now_ms(),
             answered_at: None,
             review: None,
+            shown_in,
         };
+        let asker = Author::Bot { id: l.bot.id.clone(), name: l.bot.name.clone() };
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at, shown_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&card.id)
             .bind(chat)
             .bind(&card.turn)
@@ -1923,6 +1898,7 @@ impl Hub {
             .bind(serde_json::to_string(&card.spec)?)
             .bind(card_state_str(state))
             .bind(card.created_at)
+            .bind(&card.shown_in)
             .execute(&mut *tx)
             .await?;
         let event = write_event(&mut tx, Some(chat), None, |rev| ServerMsg::Card { rev, card: Box::new(card.clone()) }).await?;
@@ -1938,6 +1914,13 @@ impl Hub {
             self.cards.open(&card.id, chat);
         }
         let _ = self.tx.send(Arc::new(event));
+        // Where it shows, as a message of the bot that asked, after the card so a client has the card it draws.
+        if let Some(place) = &card.shown_in {
+            let mut message = crate::posted::done(place, asker, vec![Part::Card { id: card.id.clone() }]);
+            if let Err(e) = self.commit_message(&mut inner, &mut message).await {
+                tracing::error!(chat = place, card = card.id, "cannot show a card where the person reads: {e:#}");
+            }
+        }
         Ok(card)
     }
 
@@ -2037,11 +2020,14 @@ impl Hub {
         Ok(out)
     }
 
-    /// The card that waits for an answer in the chat's running turn, if one does. A card left pending by a turn
-    /// that is over (its closing failed) waits for nobody.
+    /// The card that waits for an answer in the chat, if one does: one of its running turn's, or one another bot's
+    /// turn shows here ([`protocol::Card::shown_in`]), the chat's own first. A card shown elsewhere still counts in its
+    /// own chat, where an app that does not know `shown_in` sends the words that answer it. A card left pending by a
+    /// turn that is over (its closing failed) waits for nobody.
     pub async fn waiting_card(&self, chat: &str) -> anyhow::Result<Option<protocol::Card>> {
         let id: Option<String> = sqlx::query_scalar(
-            "SELECT c.id FROM cards c JOIN turns t ON t.id = c.turn AND t.status = 'running' WHERE c.chat = ? AND c.state = 'pending'",
+            "SELECT c.id FROM cards c JOIN turns t ON t.id = c.turn AND t.status = 'running'
+              WHERE (c.chat = ?1 OR c.shown_in = ?1) AND c.state = 'pending' ORDER BY c.chat != ?1, c.created_at LIMIT 1",
         )
             .bind(chat)
             .fetch_optional(&self.read)
@@ -2340,7 +2326,7 @@ async fn expire_cards(conn: &mut SqliteConnection, chat: Option<&str>) -> anyhow
 }
 
 async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<protocol::Card>> {
-    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review FROM cards WHERE id = ?")
+    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review, shown_in FROM cards WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await?;
@@ -2356,6 +2342,7 @@ async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Opti
         created_at: r.get(7),
         answered_at: r.get(8),
         review: r.get(9),
+        shown_in: r.get(10),
     }))
 }
 

@@ -304,7 +304,7 @@ async fn a_bot_changes_and_runs_its_routine_from_the_chat_and_the_run_comes_afte
 }
 
 #[tokio::test]
-async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
+async fn a_bot_fixes_another_bots_routines_and_waits_for_a_yes_when_the_person_is_away() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -317,16 +317,23 @@ async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
     assert_eq!(status, 200, "{body}");
     let id = serde_json::from_str::<Routine>(&body).unwrap().id;
 
-    // A bot that is not a manager keeps to its own.
-    let (failed, said) = mcp_call(&s, &key, "routines_list", json!({ "bot": "Paşa" })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
+    // Without naming the bot, a routine is its own.
     let (failed, said) = mcp_call(&s, &key, "routine_update", json!({ "id": id, "enabled": false })).await;
     assert!(failed && said.contains("You have no routine"), "{said}");
     // Naming itself is its own routines.
     assert_eq!(mcp_call(&s, &key, "routines_list", json!({ "bot": me.name })).await.1, "You have no routines.");
 
-    // A manager lists, fixes, makes, runs and deletes them, with no card to wait for.
-    s.app.hub.update_bot(&me.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
+    // With the person away, another bot's routine changes only after a yes, whatever the bot's mode; with no turn to
+    // show the card in, nothing changes.
+    let (failed, said) = mcp_call(&s, &key, "routine_update", json!({ "bot": "Paşa", "id": id, "prompt": "Başka bir şey yap." })).await;
+    assert!(failed && said.contains("a card cannot show"), "{said}");
+    assert_eq!(routine(&s, &id).await.prompt, "DEVAM");
+    // Reading needs no yes.
+    let (failed, list) = mcp_call(&s, &key, "routines_list", json!({ "bot": "Paşa" })).await;
+    assert!(!failed && list.contains(&format!("Senkron (id {id})")), "{list}");
+
+    // In the person's own turn it lists, fixes, makes, runs and deletes them, with no card to wait for.
+    s.app.hub.start_turn(&row).await.unwrap();
     let (failed, list) = mcp_call(&s, &key, "routines_list", json!({ "bot": "paşa" })).await;
     assert!(!failed && list.contains(&format!("Senkron (id {id})")), "{list}");
     let (failed, said) = mcp_call(&s, &key, "routine_update", json!({ "bot": "Paşa", "id": id, "prompt": "Siparişleri eşitle." })).await;
@@ -338,7 +345,7 @@ async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
     assert!(!failed && said.contains("Rapor for Paşa") && said.contains("Europe/Istanbul"), "{said}");
     let (failed, list) = mcp_call(&s, &key, "routines_list", json!({ "bot": pasa.id })).await;
     assert!(!failed && list.contains("Rapor (id"), "{list}");
-    // The manager's own routines stay apart.
+    // Its own routines stay apart.
     assert_eq!(mcp_call(&s, &key, "routines_list", json!({})).await.1, "You have no routines.");
     let (failed, said) = mcp_call(&s, &key, "routine_delete", json!({ "bot": "Paşa", "id": id })).await;
     assert!(!failed, "{said}");
@@ -347,7 +354,7 @@ async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
     let (failed, said) = mcp_call(&s, &key, "routines_list", json!({ "bot": "Kimse" })).await;
     assert!(failed && said.contains("There is no bot"), "{said}");
 
-    // The whole prompt comes with routine_read, before the manager replaces it.
+    // The whole prompt comes with routine_read, before the bot replaces it.
     let long = "Siparişleri eşitle.\nSonra termin listesini güncelle.";
     let (_, made) = mcp_call(&s, &key, "routine_create", json!({ "bot": "Paşa", "name": "Uzun", "prompt": long, "schedule": { "type": "manual" } })).await;
     let uzun = made.split("(id ").nth(1).unwrap().split(')').next().unwrap().to_owned();
@@ -355,14 +362,6 @@ async fn a_manager_fixes_another_bots_routines_itself_and_no_other_bot_may() {
     assert!(!list.contains("termin listesi"), "{list}");
     let (failed, one) = mcp_call(&s, &key, "routine_read", json!({ "bot": "Paşa", "id": uzun })).await;
     assert!(!failed && one.contains(long) && one.contains("It has not run yet."), "{one}");
-
-    // Another manager's routines are read, but changing them is the person's.
-    let mira = new_bot(&s, "Mira").await;
-    s.app.hub.update_bot(&mira.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
-    let (failed, said) = mcp_call(&s, &key, "routines_list", json!({ "bot": "Mira" })).await;
-    assert!(!failed && said.contains("Mira has no routines"), "{said}");
-    let (failed, said) = mcp_call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": { "type": "manual" } })).await;
-    assert!(failed && said.contains("manager too"), "{said}");
     s.shutdown().await;
 }
 
@@ -1376,7 +1375,7 @@ async fn a_run_in_the_main_chat_and_the_persons_own_message_each_get_their_turn_
 }
 
 #[tokio::test]
-async fn a_routine_that_fails_ten_times_in_a_row_turns_itself_off_and_says_so_in_its_chat() {
+async fn a_routine_that_keeps_failing_stays_on_and_runs_its_times_less_often() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -1393,29 +1392,44 @@ async fn a_routine_that_fails_ten_times_in_a_row_turns_itself_off_and_says_so_in
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
     let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
     sqlx::query("UPDATE routine_runs SET reason = 'The server stopped during the run.' WHERE id = ?").bind(&run.id).execute(&mut conn).await.unwrap();
-    for n in 2..=server::routines::STOP_AFTER_FAILURES + 1 {
-        assert!(routine(&s, &r.id).await.enabled, "still on after {} failures", n - 2);
+    let by_hand = async || {
         let (status, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), None, &[]).await;
-        assert_eq!(status, 200, "{body}");
+        assert_eq!(status, 200, "a run by hand is never held: {body}");
         let run: RoutineRun = serde_json::from_str(&body).unwrap();
         assert_eq!(until_ended(&s, &r.id, &run.id).await.status, RunStatus::Failed);
+    };
+    let at_its_time = async |at: i64| {
+        set_next(dir.path(), &r.id, at).await;
+        server::routines::tick(&s.app, at).await.unwrap();
+        runs(&s, &r.id).await.into_iter().next().unwrap()
+    };
+    for _ in 0..3 {
+        by_hand().await;
     }
-    // The run reads as ended a moment before the routine is turned off.
-    let mut marks: Vec<String> = vec![];
-    for _ in 0..500 {
-        marks = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND text LIKE 'Routine turned off%'")
-            .bind(&r.chat)
-            .fetch_all(&s.app.hub.read)
-            .await
-            .unwrap();
-        if !marks.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    let now = server::now_ms();
+    let held = at_its_time(now).await;
+    assert_eq!(held.status, RunStatus::Skipped, "{held:?}");
+    assert!(held.reason.as_deref().is_some_and(|r| r.contains("It failed 3 times in a row") && r.contains("once an hour")), "{held:?}");
+
+    // An hour after the last failure its time runs again.
+    let ran = at_its_time(now + 2 * 3_600_000).await;
+    assert_ne!(ran.status, RunStatus::Skipped, "{ran:?}");
+    assert_eq!(until_ended(&s, &r.id, &ran.id).await.status, RunStatus::Failed);
+
+    // After six in a row it waits four hours, and it stays on all the while.
+    for _ in 0..2 {
+        by_hand().await;
     }
-    let off = routine(&s, &r.id).await;
-    assert!(!off.enabled && off.next_run_at.is_none(), "{off:?}");
-    assert_eq!(marks.len(), 1, "{marks:?}");
+    let held = at_its_time(server::now_ms() + 3 * 3_600_000).await;
+    assert!(held.status == RunStatus::Skipped && held.reason.as_deref().is_some_and(|r| r.contains("once every four hours")), "{held:?}");
+    let on = routine(&s, &r.id).await;
+    assert!(on.enabled && on.next_run_at.is_some(), "{on:?}");
+    let marks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND text LIKE 'Routine turned off%'")
+        .bind(&r.chat)
+        .fetch_one(&s.app.hub.read)
+        .await
+        .unwrap();
+    assert_eq!(marks, 0);
     s.shutdown().await;
 }
 
@@ -1511,7 +1525,10 @@ async fn a_routine_held_back_by_its_page_looks_again_a_little_later() {
     let r: Routine = serde_json::from_str(&body).unwrap();
     assert_eq!(r.settings.check_again_minutes, Some(5), "held to five minutes at least");
 
-    let now = server::now_ms();
+    // Tomorrow at 03:00 UTC, far from the routine's own 09:00: run near nine, the next regular time came before a look
+    // again, and the test failed by the clock.
+    const DAY: i64 = 86_400_000;
+    let now = (server::now_ms() / DAY + 1) * DAY + 3 * 3_600_000;
     set_next(dir.path(), &r.id, now - 1000).await;
     server::routines::tick(&s.app, now).await.unwrap();
     let first = runs(&s, &r.id).await.into_iter().next().unwrap();
@@ -1687,5 +1704,64 @@ async fn a_routine_runs_at_its_time_only_when_its_file_is_there_and_mail_came() 
         .unwrap();
     let ran = look(2000).await;
     assert_ne!(ran.status, RunStatus::Skipped, "{ran:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn pause_all_switches_off_the_routines_that_were_on_and_resume_puts_back_only_those() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let make = |name: &str| json!({ "name": name, "prompt": "Özet yaz.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC" }).to_string();
+    let mut ids = vec![];
+    for name in ["Sabah", "Öğle", "Akşam"] {
+        let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&make(name)), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        ids.push(serde_json::from_str::<Routine>(&body).unwrap().id);
+    }
+    // One was off before: the pause leaves it out, so the undo does not switch it on.
+    let (status, _) = s.http("PATCH", &format!("/api/routines/{}", ids[2]), Some(&json!({ "enabled": false }).to_string()), &[]).await;
+    assert_eq!(status, 200);
+
+    let (status, body) = s.http("POST", "/api/routines/pause-all", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut paused: Vec<String> = serde_json::from_str(&body).unwrap();
+    paused.sort();
+    let mut were_on = vec![ids[0].clone(), ids[1].clone()];
+    were_on.sort();
+    assert_eq!(paused, were_on);
+    for id in &ids {
+        let r = routine(&s, id).await;
+        assert!(!r.enabled && r.next_run_at.is_none(), "{r:?}");
+    }
+    let (_, body) = s.http("POST", "/api/routines/pause-all", None, &[]).await;
+    assert_eq!(body, "[]", "nothing is on any more");
+
+    // Another person's routine or an unknown id is passed over.
+    let (status, body) = s.http("POST", "/api/routines/resume", Some(&json!([paused[0], paused[1], "nope"]).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let resumed: Vec<String> = serde_json::from_str(&body).unwrap();
+    assert_eq!(resumed.len(), 2);
+    assert!(routine(&s, &ids[0]).await.enabled && routine(&s, &ids[1]).await.enabled);
+    assert!(routine(&s, &ids[0]).await.next_run_at.is_some());
+    assert!(!routine(&s, &ids[2]).await.enabled, "the one that was off stays off");
+
+    // Days later, with none named, the server puts back those the pause switched off; one switched on by hand in
+    // between and off again is no longer held by it.
+    let (_, body) = s.http("POST", "/api/routines/pause-all", None, &[]).await;
+    assert_eq!(serde_json::from_str::<Vec<String>>(&body).unwrap().len(), 2);
+    for on in [true, false] {
+        let (status, _) = s.http("PATCH", &format!("/api/routines/{}", ids[1]), Some(&json!({ "enabled": on }).to_string()), &[]).await;
+        assert_eq!(status, 200);
+    }
+    let (_, body) = s.http("GET", "/api/routines/paused", None, &[]).await;
+    assert_eq!(serde_json::from_str::<Vec<String>>(&body).unwrap(), vec![ids[0].clone()], "the apps learn which are held");
+    let (_, body) = s.http("POST", "/api/routines/resume", Some("[]"), &[]).await;
+    assert_eq!(serde_json::from_str::<Vec<String>>(&body).unwrap(), vec![ids[0].clone()]);
+    assert!(routine(&s, &ids[0]).await.enabled);
+    assert!(!routine(&s, &ids[1]).await.enabled && !routine(&s, &ids[2]).await.enabled);
+    let (_, body) = s.http("POST", "/api/routines/resume", Some("[]"), &[]).await;
+    assert_eq!(body, "[]", "nothing is held any more");
     s.shutdown().await;
 }

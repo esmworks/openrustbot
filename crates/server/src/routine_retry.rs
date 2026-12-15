@@ -29,21 +29,19 @@ pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
     ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), trouble);
 }
 
-/// Whether the run failed on something that passes by itself, or that the person mends outside the routine: a usage
-/// limit, a refused sign-in, the provider busy or out of reach. Such a failure does not count toward switching the
-/// routine off; its instructions are not what is wrong.
-pub(crate) fn passing_failure(run: &str) -> bool {
-    ENGINE_FAILED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(run)
-        .is_some_and(|t| matches!(t.kind, Kind::Limit | Kind::Auth | Kind::Overloaded | Kind::Network))
-}
+/// The note, with the run's id after it, on a run that failed on a usage limit, a refused sign-in or the provider
+/// busy or out of reach.
+pub(crate) const PASSING_PREFIX: &str = "passing:";
 
 /// After a run ended failed: sets when it is tried again, or notes a refused sign-in, when its engine failed.
 pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str) {
     let Some(trouble) = ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run) else { return };
     let now = crate::now_ms();
+    // A failure that passes by itself, or that the person mends outside the routine, says nothing of its instructions:
+    // it does not space the routine's times out (`routine_backoff`).
+    if matches!(trouble.kind, Kind::Limit | Kind::Auth | Kind::Overloaded | Kind::Network) {
+        crate::routine_triggers::note(app, routine, &format!("{PASSING_PREFIX}{run}"), now).await;
+    }
     let at = match trouble.kind {
         Kind::Overloaded | Kind::Network => Some(now + AGAIN_AFTER),
         Kind::Limit => {

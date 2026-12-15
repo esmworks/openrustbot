@@ -1,7 +1,7 @@
 //! The tools a bot keeps its own routines with: list, read, make, change, run now, stop and delete them, and say that
-//! the run it is answering failed. A manager bot keeps the other bots' routines with them too, naming the bot, so it
-//! can fix a routine it finds wrong instead of asking that bot to. It reads another manager's as well, but changes
-//! only those of the bots that are not managers. A change of what a routine's runs are let do, its model or lifting its
+//! the run it is answering failed. A bot keeps the person's other bots' routines with them too, naming the bot, so it
+//! can fix a routine it finds wrong instead of asking that bot to; in a turn the person's own message did not start, a
+//! change of another bot's routine waits for their yes on a card, as a change of that bot does. A change of what a routine's runs are let do, its model or lifting its
 //! hold to looking only, is made at once in a turn the person's own message started and waits for their yes on a card
 //! in any other, as a change of a bot's model does. A change leaves a line in the chat it was asked in,
 //! so the person sees it happen where they asked for it; a run asked for in the chat its result goes to starts once the
@@ -52,7 +52,7 @@ fn schedule_schema() -> Value {
 fn bot_schema() -> Value {
     json!({
         "type": "string",
-        "description": "Manager only: another bot's name or id, from bots_list, to work on its routines. Leave out for your own."
+        "description": "Another of the person's bots, by name or id from bots_list, to work on its routines. Leave out for your own."
     })
 }
 
@@ -121,7 +121,7 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "routines_list",
-            description: "List your routines: prompts you run on a schedule. A manager lists another bot's with bot. \
+            description: "List your routines: prompts you run on a schedule. For another bot's, name it in bot. \
                           The list shows each prompt's first line; routine_read gives the whole prompt, to read before \
                           you change it, as routine_update replaces the whole prompt.",
             input_schema: json!({
@@ -132,7 +132,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "routine_read",
             description: "Read one of your routines: its prompt, steps, schedule, model, where it runs, whether it is \
-                          on, and how its last runs went. A manager reads another bot's with bot.",
+                          on, and how its last runs went. For another bot's, name it in bot.",
             input_schema: json!({
                 "type": "object",
                 "properties": { "id": { "type": "string", "description": "The routine's id, from routines_list." }, "bot": bot_schema() },
@@ -142,7 +142,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "routine_stop",
             description: "Stop the run of one of your routines that is going or waiting, when the person asks for it. \
-                          The routine stays on; only this run ends. A manager stops another bot's with bot.",
+                          The routine stays on; only this run ends. For another bot's, name it in bot.",
             input_schema: json!({
                 "type": "object",
                 "properties": { "id": { "type": "string", "description": "The routine's id, from routines_list." }, "bot": bot_schema() },
@@ -189,8 +189,7 @@ pub fn tools() -> Vec<Tool> {
             name: "routine_update",
             description: "Change one of your routines: its name, prompt, schedule, time zone, model, whether it only \
                           looks, its last day, whether it is on, its steps, settings and triggers, or its web address. \
-                          Give only what changes; read it first with routine_read. A manager changes another bot's with \
-                          bot.",
+                          Give only what changes; read it first with routine_read. For another bot's, name it in bot.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -275,17 +274,16 @@ async fn routines_of(app: &App, caller: &Caller, bot: &str) -> anyhow::Result<Ve
     Ok(crate::routines::list(app, &caller.person).await?.into_iter().filter(|r| r.bot == bot).collect())
 }
 
-/// Whether a call only reads the routines or changes them.
+/// Whether a call only reads the routines or changes them, and what the change is, for the card.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Work {
     Read,
-    Change,
+    Change(&'static str),
 }
 
-/// The bot a call works on the routines of: the caller itself, or the bot it names. Only a manager names another, and
-/// it needs no card for it: the person made it a manager to look after the other bots, and each change still leaves its
-/// line in the manager's chat. Another manager's routines are read, but their changes are left to the person, as its
-/// settings are.
+/// The bot a call works on the routines of: the caller itself, or the bot it names. A change of another bot's routine is
+/// made at once in a turn the person's own message started, as a change of that bot is, and waits for their yes on a
+/// card in any other, whatever the caller's mode. Each change still leaves its line in the chat it was asked in.
 async fn whose(app: &App, caller: &Caller, args: &Value, work: Work) -> anyhow::Result<Whose> {
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
     let Some(name) = text_of(args, "bot") else { return Ok(Whose { bot: me, other: false }) };
@@ -293,11 +291,16 @@ async fn whose(app: &App, caller: &Caller, args: &Value, work: Work) -> anyhow::
     if bot.id == me.id {
         return Ok(Whose { bot: me, other: false });
     }
-    if me.manager != Some(true) {
-        bail!("Only a manager bot works on another bot's routines; leave bot out for your own, or ask {} with bot_ask.", bot.name);
-    }
-    if bot.manager == Some(true) && work == Work::Change {
-        bail!("{} is a manager too; only the person changes another manager's routines.", bot.name);
+    crate::bot_managing::may_reach_others(app, caller).await?;
+    if let Work::Change(what) = work
+        && !crate::cards::person_here(app, caller).await
+    {
+        let locale = app.locale_of(&caller.person);
+        let question = i18n::Text::with(i18n::Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
+        let routine = text_of(args, "id").or_else(|| text_of(args, "name")).map(|r| format!(": {r}")).unwrap_or_default();
+        if let Some(why) = crate::bot_managing::ask_for_other(app, caller, &question, &format!("{what}{routine}")).await? {
+            bail!("{}'s routines were not changed. {why}", bot.name);
+        }
     }
     Ok(Whose { bot, other: true })
 }
@@ -516,10 +519,15 @@ fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::Rou
     h
 }
 
-/// Refuses steps that bring a command the person did not write: a command runs on their computer as written, so only
-/// they add or change one, in the app. Commands already there may stay as they are, moved or not.
-fn commands_kept(name: &str, before: &[protocol::RoutineStep], after: &[protocol::RoutineStep]) -> anyhow::Result<()> {
-    use protocol::StepKind;
+/// Refuses steps or checks that bring a command the person did not write: a command runs on their computer as
+/// written, so only they add or change one, in the app. Commands already there may stay as they are, moved or not.
+fn commands_kept(name: &str, before: (&protocol::RoutineSettings, &[protocol::RoutineStep]), after: (&protocol::RoutineSettings, &[protocol::RoutineStep])) -> anyhow::Result<()> {
+    use protocol::{CheckKind, StepKind};
+    let their_check = |c: &protocol::RoutineCheck| before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim());
+    if after.0.checks.iter().any(|c| c.kind == CheckKind::Command && !their_check(c)) {
+        bail!("Routine {name}: a command check is written only by the person, in the app's routine editor. Leave it out or keep their command as it is.");
+    }
+    let (before, after) = (before.1, after.1);
     let theirs = |s: &protocol::RoutineStep| before.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
     if let Some(s) = after.iter().find(|s| s.kind == StepKind::Command && !theirs(s)) {
         bail!("Routine {name}: step {} is a command step, which only the person writes, in the app's routine editor. Leave it out or keep their command as it is.", s.id);
@@ -575,9 +583,9 @@ async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Val
 }
 
 pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Make a routine")).await?;
     let schedule = schedule_of(args)?.context("schedule is needed")?;
-    // The bot's own routines say its zone best; a bot with none yet takes the manager's.
+    // The bot's own routines say its zone best; a bot with none yet takes the zone of the bot that makes it the routine.
     let timezone = match text_of(args, "timezone") {
         Some(tz) => tz,
         None => match routines_of(app, caller, &whose.bot.id).await?.last() {
@@ -602,7 +610,7 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         notes: None,
     };
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
-    commands_kept(&new.name, &[], &after.1)?;
+    commands_kept(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1))?;
     let holds = hold_changes(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
@@ -628,7 +636,7 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
 }
 
 pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Change a routine")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     let change = EditRoutine {
         name: text_of(args, "name"),
@@ -646,7 +654,7 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     }
     let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
-    commands_kept(&routine.name, &routine.steps, steps_after)?;
+    commands_kept(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after))?;
     let holds = hold_changes(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
@@ -671,7 +679,7 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
 }
 
 pub async fn copy(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Copy a routine")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     let copy = crate::routine_copy::copy(app, &caller.person, &routine, text_of(args, "name")).await?;
     crate::routine_undo::keep(app, &caller.chat, &caller.person, &copy.id, RoutineChange::Created, None).await;
@@ -701,7 +709,7 @@ pub async fn set(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
 }
 
 pub async fn delete(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Delete a routine")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     crate::routines::delete(app, &caller.person, &routine.id).await?;
     crate::routine_undo::keep(app, &caller.chat, &caller.person, &routine.id, RoutineChange::Deleted, Some(&routine)).await;
@@ -724,7 +732,7 @@ async fn turn_of_run(app: &App, turn: &str) -> anyhow::Result<bool> {
 }
 
 pub async fn run(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Run a routine now")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     if args.get("rehearse").and_then(Value::as_bool) == Some(true) {
         let start = protocol::StartTrial { kind: protocol::TrialKind::Rehearsal, ..Default::default() };
@@ -900,7 +908,7 @@ fn step_line(step: &protocol::RoutineStep, bots: &[protocol::Bot]) -> String {
 }
 
 pub async fn stop(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let whose = whose(app, caller, args, Work::Change).await?;
+    let whose = whose(app, caller, args, Work::Change("Stop a routine's run")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
     let going = crate::routines::runs(app, &routine.id, 1).await?.into_iter().next().filter(|r| matches!(r.status, protocol::RunStatus::Running | protocol::RunStatus::Waiting));
     let Some(run) = going else { bail!("{} has no run going.", routine.name) };

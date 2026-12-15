@@ -16,7 +16,9 @@ futures-util.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 uuid.workspace = true
-reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
+# Spreads reconnect waits, so devices that lost a server together do not all ask again at the same moment.
+rand.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "gzip"] }
 tokio-tungstenite = "0.28"
 # ZRLE, the encoding a computer's screen is sent in, is zlib-packed.
 flate2 = "1"

@@ -1,6 +1,6 @@
 //! Settings › Connection's ask keys: keys a script asks the person's bots with (`POST /api/ask/{bot}`), each standing
 //! for the person on that route alone. A key's secret is shown once, when it is made, with a command that asks a bot
-//! with it; deleting a key shuts its script out at once.
+//! with it and one that adds the bots to Claude Code as an MCP server; deleting a key shuts its script out at once.
 
 use protocol::{AskKey, MadeAskKey};
 use rune::{El, TextEdit, Tx, row};
@@ -41,6 +41,11 @@ pub(crate) fn card_of(s: &Host, p: &Pal) -> El {
         let copy_command = button(p, "ask-key-copy-command", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(example.clone()));
         rows.push(item(p, "ask-key-made", None, made.secret.clone(), Some(t!("ask_keys_once", name = made.key.name.as_str())), vec![copy_secret]));
         rows.push(item(p, "ask-key-command", None, command, Some(t!("ask_keys_command_hint").into()), vec![copy_command]));
+        // The same key opens the bots to coding agents as an MCP server (the server's `ask_mcp`).
+        let mcp = format!("claude mcp add --transport http openrustbot {} --header \"Authorization: Bearer {}\"", s.api.address_of("/api/ask-mcp"), made.secret);
+        let copied = mcp.clone();
+        let copy_mcp = button(p, "ask-key-copy-mcp", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(copied.clone()));
+        rows.push(item(p, "ask-key-mcp", None, mcp, Some(t!("ask_keys_mcp_hint").into()), vec![copy_mcp]));
     }
     let now = crate::now_ms();
     match &f.ask_keys {

@@ -65,7 +65,10 @@ pub fn connection_of(bot: &Bot) -> String {
 /// provider.
 pub fn label(s: &Host, bot: &Bot) -> String {
     let model = bot.model.as_deref().filter(|m| !m.is_empty());
-    let Some(model) = model else { return t!("models_default_model").into() };
+    let Some(model) = model else {
+        let list = s.model_lists.get(&connection_of(bot)).and_then(|l| l.as_ref());
+        return stands_for(list).map_or_else(|| t!("models_default_model").into(), |m| t!("models_default_named", model = m));
+    };
     let (source, id) = match (bot.engine.as_deref(), model.split_once('/')) {
         (Some("codezal"), Some((provider, id))) => (provider, id),
         (Some("codex"), _) => (CODEX, model),
@@ -77,6 +80,11 @@ pub fn label(s: &Host, bot: &Bot) -> String {
         .and_then(|l| l.as_ref())
         .and_then(|l| l.models.iter().find(|m| m.id == id))
         .map_or_else(|| id.rsplit('/').next().unwrap_or(id).to_owned(), |m| m.name.clone())
+}
+
+/// The model a source's default stands for now, when its list says.
+fn stands_for(list: Option<&ModelList>) -> Option<&str> {
+    list?.models.iter().find(|m| m.id.is_empty())?.stands_for.as_deref()
 }
 
 impl Host {
@@ -108,13 +116,12 @@ impl Host {
     }
 
     /// Reads the model list of the open chat's bot when it is not known yet, so the header names its model as the
-    /// list does ("Opus 5.5") rather than by the id it is saved under ("opus").
+    /// list does ("Opus 5.5") rather than by the id it is saved under ("opus"), and its default by the model it
+    /// stands for.
     pub(crate) fn read_open_bot_models(&mut self) {
         let Some(bot) = self.open_bot_id().and_then(|id| self.store.bots().iter().find(|b| b.id == id)) else { return };
-        if bot.model.as_deref().is_some_and(|m| !m.is_empty()) {
-            let source = connection_of(bot);
-            self.read_models(&source);
-        }
+        let source = connection_of(bot);
+        self.read_models(&source);
     }
 
     /// Reads which of the other coding agents the server has, once.
@@ -190,8 +197,9 @@ impl Host {
 fn shown(source: &str, list: Option<&ModelList>, wanted: &str) -> Vec<(String, String)> {
     let finds = |m: &ModelChoice| wanted.is_empty() || m.id.to_lowercase().contains(wanted) || m.name.to_lowercase().contains(wanted);
     let mut rows: Vec<(String, String)> = vec![];
-    if own_models(source) && (wanted.is_empty() || t!("models_default").to_lowercase().contains(wanted)) {
-        rows.push((String::new(), t!("models_default").into()));
+    let default = stands_for(list).map_or_else(|| t!("models_default").to_owned(), |m| t!("models_default_named", model = m));
+    if own_models(source) && (wanted.is_empty() || default.to_lowercase().contains(wanted)) {
+        rows.push((String::new(), default));
     }
     // Claude's default is listed with an empty id, for its efforts; the row above stands for it.
     rows.extend(list.into_iter().flat_map(|l| &l.models).filter(|m| !m.id.is_empty() && finds(m)).map(|m| (m.id.clone(), m.name.clone())));
@@ -518,7 +526,6 @@ mod tests {
             engine: Some(engine.into()),
             browser_profile: None,
             archived: None,
-            manager: None,
             paused: None,
             owner: None,
             shares: vec![],
@@ -528,7 +535,6 @@ mod tests {
             project_dir: None,
             voice: None,
             instructions_doc: None,
-            reports_to: None,
             reviewer: None,
             approval: None,
             allow_rules: vec![],
@@ -539,6 +545,17 @@ mod tests {
             locked_dirs: vec![],
             folder_only: false,
         }
+    }
+
+    #[test]
+    fn the_default_is_named_by_the_model_it_stands_for_when_the_list_says() {
+        let mut default = ModelChoice { id: String::new(), name: "Default (recommended)".into(), ..Default::default() };
+        let plain = ModelList { models: vec![default.clone()], error: None };
+        assert_eq!(stands_for(Some(&plain)), None);
+        default.stands_for = Some("Opus 5.5".into());
+        let named = ModelList { models: vec![default], error: None };
+        assert_eq!(stands_for(Some(&named)), Some("Opus 5.5"));
+        assert!(shown(CLAUDE, Some(&named), "").first().is_some_and(|(id, name)| id.is_empty() && name.contains("Opus 5.5")));
     }
 
     #[test]
@@ -581,7 +598,7 @@ mod tests {
         // Its default is a row of its own, as Claude's is.
         let back = change_for(&on_codex, CODEX, "", None).unwrap();
         assert_eq!((back.model.as_deref(), back.engine), (Some(""), None));
-        let list = ModelList { models: vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: None }, ModelChoice { id: "gpt-6-luna".into(), name: "GPT-6-Luna".into(), efforts: None }], error: None };
+        let list = ModelList { models: vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: None, ..Default::default() }, ModelChoice { id: "gpt-6-luna".into(), name: "GPT-6-Luna".into(), efforts: None, ..Default::default() }], error: None };
         assert_eq!(shown(CODEX, Some(&list), "").into_iter().map(|(id, _)| id).collect::<Vec<_>>(), ["", "gpt-6-luna"]);
     }
 
@@ -604,7 +621,7 @@ mod tests {
     #[test]
     fn the_search_shows_claudes_default_once_and_enter_takes_the_first_row() {
         crate::text::for_tests();
-        let m = |id: &str, name: &str| ModelChoice { id: id.into(), name: name.into(), efforts: None };
+        let m = |id: &str, name: &str| ModelChoice { id: id.into(), name: name.into(), efforts: None, ..Default::default() };
         let list = ModelList { models: vec![m("", "Default (recommended)"), m("opus", "Opus 5.5"), m("fable", "Fable 5.2")], error: None };
         let ids = |wanted: &str| shown(CLAUDE, Some(&list), wanted).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
         assert_eq!(ids(""), ["", "opus", "fable"]);

@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 
 pub mod current;
 pub mod remote_blocked;
+pub mod system;
 
 /// The pinned versions, built into the server.
 #[expect(clippy::expect_used, reason = "the lock file is built into the binary and a test reads it")]

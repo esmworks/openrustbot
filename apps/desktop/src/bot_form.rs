@@ -1,6 +1,6 @@
 //! The parts of a bot's page that say how it runs: what runs it and its model, how hard it thinks, and its advanced
-//! settings, folded away until asked for. Those are what the bot may do without asking, its own browser and computer,
-//! and the manager mark, each a card with what it means.
+//! settings, folded away until asked for. Those are what the bot may do without asking and its own browser and
+//! computer, each a card with what it means.
 //!
 //! The approval mode of a bot that exists is sent as soon as it is picked, like each rule: a permission is not
 //! something to leave half-saved behind the Save button. On a bot still to be made it goes with the rest, right after
@@ -302,7 +302,7 @@ fn card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, run
 
 /// Settings most bots leave alone, folded away until asked for.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, managers: &[(String, String)], browser_profile: Option<El>, here: bool) -> El {
+pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, browser_profile: Option<El>, here: bool) -> El {
     let toggle = row()
         .key("advanced-toggle")
         .role("button")
@@ -358,40 +358,9 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, manag
         switch_card(p, "own-computer", t!("botpage_computer_own"), t!("botpage_computer_own_hint"), None, on)
             .on_press(move |s: &mut Host| s.set_own_computer(!on))
     });
-    out = out.children(doc).children(folder).children(locked).children(browser_profile).children(own_computer).children(reset_computer(f, p, bot.is_some()));
-    out.child(
-        switch_card(p, "manager", t!("botpage_manager"), t!("botpage_manager_hint"), None, f.manager)
-            .on_press(|s: &mut Host| s.bot_panel.manager = !s.bot_panel.manager),
-    )
-    .children(reports_to(p, f, managers))
+    out.children(doc).children(folder).children(locked).children(browser_profile).children(own_computer).children(reset_computer(f, p, bot.is_some()))
 }
 
-/// The manager bot it reports to, which answers the questions it asks; offered when the bot is not a manager itself
-/// and the person has one.
-fn reports_to(p: &Pal, f: &BotPanel, managers: &[(String, String)]) -> Option<El> {
-    if f.manager || (managers.is_empty() && f.reports_to.is_none()) {
-        return None;
-    }
-    let none = t!("bot_form_reports_to_none");
-    let mut choices: Vec<(Option<String>, String)> = vec![(None, none.to_owned())];
-    choices.extend(managers.iter().map(|(id, name)| (Some(id.clone()), name.clone())));
-    let options: Vec<String> = choices.iter().map(|(_, name)| name.clone()).collect();
-    let current = choices.iter().find(|(id, _)| *id == f.reports_to).map_or(none.to_owned(), |(_, name)| name.clone());
-    let select = Select::new("bot-reports-to", &options)
-        .label(t!("bot_form_reports_to"))
-        .current(Some(current.as_str()))
-        .appearance(SelectAppearance::Field)
-        .width(HALF_W)
-        .menu_width(HALF_W)
-        .open(f.reports_to_open)
-        .on_toggle(|s: &mut Host| s.bot_panel.reports_to_open = !s.bot_panel.reports_to_open)
-        .on_close(|s: &mut Host| s.bot_panel.reports_to_open = false)
-        .on_choose(move |s: &mut Host, chosen: &str, _: &mut Tx| {
-            s.bot_panel.reports_to_open = false;
-            s.bot_panel.reports_to = choices.iter().find(|(_, name)| name == chosen).and_then(|(id, _)| id.clone());
-        });
-    Some(labelled(p, "reports-to", t!("bot_form_reports_to"), Some(t!("bot_form_reports_to_hint"))).w(HALF_W).child(mounted(p, select)))
-}
 
 /// Whether the bot works on its own or asks before a step, with what that means; nothing on an engine that cannot
 /// ask.
@@ -575,11 +544,9 @@ pub(crate) fn after_making(f: &BotPanel) -> Vec<protocol::UpdateBot> {
         ..Default::default()
     };
     let rest = protocol::UpdateBot {
-        manager: f.manager.then_some(true),
         effort: f.effort.clone(),
         browser: f.browser.then_some(true),
         computer_image: (!image.is_empty()).then(|| image.to_owned()),
-        reports_to: f.reports_to.clone().filter(|_| !f.manager),
         reviewer: f.reviewer.clone(),
         voice: f.voice.clone(),
         ..Default::default()
@@ -670,7 +637,6 @@ mod tests {
     #[test]
     fn asking_first_goes_alone_before_the_rest_of_what_a_new_bot_is_given() {
         let f = BotPanel {
-            manager: true,
             effort: Some("high".into()),
             ask_first: true,
             browser: true,
@@ -682,7 +648,6 @@ mod tests {
         assert_eq!(changes[0], protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() });
         let rest = &changes[1];
         assert_eq!(rest.approval, None);
-        assert_eq!(rest.manager, Some(true));
         assert_eq!(rest.effort.as_deref(), Some("high"));
         assert_eq!((rest.browser, rest.computer), (Some(true), None));
         assert_eq!(rest.computer_image.as_deref(), Some("ubuntu:24.04"));
@@ -691,10 +656,10 @@ mod tests {
 
     #[test]
     fn a_project_folder_goes_alone_so_one_turned_down_leaves_the_rest_given() {
-        let f = BotPanel { manager: true, project_dir: TextEdit::new(" /Users/me/app "), ..Default::default() };
+        let f = BotPanel { effort: Some("high".into()), project_dir: TextEdit::new(" /Users/me/app "), ..Default::default() };
         let changes = after_making(&f);
         assert_eq!(changes.len(), 2);
-        assert_eq!(changes[0].manager, Some(true));
+        assert_eq!(changes[0].effort.as_deref(), Some("high"));
         assert_eq!(changes[1], protocol::UpdateBot { project_dir: Some("/Users/me/app".into()), ..Default::default() });
     }
 

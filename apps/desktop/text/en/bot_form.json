@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Permissions and the manager bot",
+  "bot_form_advanced_hint": "Permissions, folders and the computer",
   "bot_form_effort": "How hard should it think? (effort)",
   "bot_form_engine_hint_agent": "A coding agent installed on the server, with its own login there.",
   "bot_form_engine_hint_claude": "Uses the Claude login in Settings → Providers.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Choose…",
   "bot_form_project_dir_pick_failed": "The folder could not be chosen: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/project",
-  "bot_form_reports_to": "Reports to",
-  "bot_form_reports_to_hint": "The manager bot answers the questions this bot asks you when it knows what you would say. A step's approval, a secret and a form stay yours.",
-  "bot_form_reports_to_none": "No one",
   "bot_form_reviewer": "Reviewer",
   "bot_form_reviewer_claude": "Claude (small model)",
   "bot_form_reviewer_hint": "While a step's approval card waits, another model looks at it and adds a line to the card when something looks wrong. It never decides and never holds the bot up. The step and your last message go to Claude on this server's Claude sign-in; each look costs about as much as a short message and counts toward the bot's limits.",

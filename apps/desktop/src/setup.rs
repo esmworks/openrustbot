@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use protocol::{Bot, Starter};
+use protocol::{Bot, Starter, UpdateBot};
 use rune::{El, ScrollSpec, TextStyle, col, el, row, spacer, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
@@ -175,6 +175,25 @@ fn main_bot(s: &Host) -> Option<Bot> {
         .map(|b| (*b).clone())
 }
 
+/// The bot a new server makes its owner, named after Claude and put on it before the server knows which AI the person
+/// has or which language they read.
+const FIRST_BOT_NAME: &str = "Claude";
+const FIRST_BOT_AVATAR: &str = "object:mascot-forest";
+
+/// For the server's first bot while nobody has changed it: its name in the person's language and, when Claude is not
+/// signed in, the first subscription that is. A bot the person named, moved or gave a model is left as it is.
+fn first_bot_change(bot: &Bot, signed_in: &[&str], name: &str) -> Option<UpdateBot> {
+    let untouched = bot.name == FIRST_BOT_NAME
+        && bot.engine.as_deref().is_none_or(|e| e == "claude")
+        && bot.model.as_deref().is_none_or(str::is_empty)
+        && bot.avatar.as_deref() == Some(FIRST_BOT_AVATAR);
+    if !untouched {
+        return None;
+    }
+    let engine = if signed_in.contains(&"claude") { None } else { ["codex", "antigravity"].into_iter().find(|e| signed_in.contains(e)) };
+    Some(UpdateBot { name: Some(name.to_owned()), engine: engine.map(str::to_owned), ..Default::default() })
+}
+
 impl Host {
     /// Once the server has said who the person is: someone who runs it and has not set it up here is asked whether
     /// an AI is connected.
@@ -254,9 +273,24 @@ impl Host {
         self.said = None;
         self.model_menu = None;
         self.setup.step = step;
-        if step == Step::Ai {
-            self.load_subscriptions_quietly();
+        match step {
+            Step::Ai => self.load_subscriptions_quietly(),
+            Step::Model => self.fit_first_bot(),
+            Step::Bots => {}
         }
+    }
+
+    /// Once the AI is chosen: the server's first bot gets its name and that AI, so its model is asked for next, and
+    /// that AI's models are read so its default is shown by the model it stands for.
+    fn fit_first_bot(&mut self) {
+        let Some(bot) = main_bot(self) else { return };
+        let signed_in: Vec<&str> = self.settings.subs.list.iter().flatten().filter(|x| x.signed_in).map(|x| x.id.as_str()).collect();
+        let change = first_bot_change(&bot, &signed_in, t!("setup_first_bot_name"));
+        let engine = change.as_ref().and_then(|c| c.engine.clone()).or_else(|| bot.engine.clone());
+        self.read_models(&crate::models::connection_of(&Bot { engine, ..bot.clone() }));
+        let Some(change) = change else { return };
+        let api = self.api.clone();
+        self.act(async move { Ok(Loaded::Bot(api.update_bot(&bot.id, &change).await?)) });
     }
 
     /// Ends the setup for this server; finished, the main bot's chat opens.
@@ -381,7 +415,7 @@ fn model_step(s: &Host, p: &Pal) -> Vec<El> {
     let Some(bot) = main_bot(s) else {
         return vec![
             figures(&["mascot-compass"], 72.0),
-            heading(p, t!("setup_model_title_none").into(), t!("setup_model_no_bot").into()),
+            heading(p, t!("setup_model_title_none").into(), if s.open == crate::servers::Open::Here { t!("setup_model_no_bot_here") } else { t!("setup_model_no_bot") }.into()),
         ];
     };
     let model = crate::models::label(s, &bot);
@@ -567,6 +601,29 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_bot_is_named_for_the_person_and_put_on_the_ai_they_signed_in_to() {
+        let first = Bot {
+            name: FIRST_BOT_NAME.into(),
+            engine: Some("claude".into()),
+            avatar: Some(FIRST_BOT_AVATAR.into()),
+            ..Default::default()
+        };
+        let kept = first_bot_change(&first, &["claude", "codex"], "Asistan").expect("untouched");
+        assert_eq!((kept.name.as_deref(), kept.engine), (Some("Asistan"), None), "Claude signed in: it stays on Claude");
+        let moved = first_bot_change(&first, &["codex", "antigravity"], "Asistan").expect("untouched");
+        assert_eq!(moved.engine.as_deref(), Some("codex"));
+        let google = first_bot_change(&first, &["antigravity"], "Asistan").expect("untouched");
+        assert_eq!(google.engine.as_deref(), Some("antigravity"));
+        assert_eq!(first_bot_change(&first, &[], "Asistan").expect("untouched").engine, None, "nothing signed in: left on Claude");
+        let named = Bot { name: "Ada".into(), ..first.clone() };
+        assert!(first_bot_change(&named, &["codex"], "Asistan").is_none(), "a bot the person named");
+        let modelled = Bot { model: Some("opus".into()), ..first.clone() };
+        assert!(first_bot_change(&modelled, &["codex"], "Asistan").is_none(), "a bot given a model");
+        let elsewhere = Bot { engine: Some("codex".into()), ..first };
+        assert!(first_bot_change(&elsewhere, &["claude"], "Asistan").is_none(), "a bot moved already");
+    }
 
     #[test]
     fn a_server_is_thought_of_only_when_the_person_runs_it_and_has_not_set_it_up_here() {

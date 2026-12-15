@@ -8,8 +8,7 @@ use anyhow::{Context, bail};
 use i18n::{Key, Text};
 use serde_json::{Value, json};
 
-/// The tools offered to `caller`: the browser's and the computer's only when its bot has one, and setting up bots only
-/// to a manager.
+/// The tools offered to `caller`: the browser's and the computer's only when its bot has one.
 pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     if app.hub.is_group_chat(&caller.chat) {
         return vec![];
@@ -55,14 +54,8 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     if !app.hub.is_group_chat(&caller.chat) {
         tools.extend(crate::waits::offered());
     }
-    let manager = app.hub.bot(&caller.bot).await.ok().flatten().is_some_and(|(_, b)| b.manager == Some(true));
-    tools.extend(crate::bot_managing::tools(manager));
-    if manager {
-        tools.extend(crate::bot_making::tools());
-        if crate::team::has_team(app, &caller.bot).await {
-            tools.extend(crate::team::tools());
-        }
-    }
+    tools.extend(crate::bot_managing::tools());
+    tools.extend(crate::bot_making::tools());
     tools
 }
 
@@ -135,7 +128,7 @@ fn always() -> Vec<Tool> {
         description: "Ask another bot and wait for its answer (up to 10 minutes). It does not see this chat: the message \
                       must carry everything it needs (context, names, the result you expect). For longer work use \
                       bot_send, which does not wait. Do not ask a bot about its own settings, instructions, skills or \
-                      routines: a manager reads them with bot_read, routines_list and routine_read.",
+                      routines: read them with bot_read, routines_list and routine_read.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -149,7 +142,9 @@ fn always() -> Vec<Tool> {
         name: "bot_send",
         description: "Give another bot work and go on: its answer comes to this chat later as a new message. It does \
                       not see this chat, so the message must carry everything it needs. With expect_reply false no \
-                      answer comes back (for passing on information).",
+                      answer comes back: the other bot reads the message in its main chat with the person and tells \
+                      the person there what they should know of it (for passing on information, or work it reports to \
+                      the person itself).",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -593,7 +588,6 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         other if crate::bot_making::is_tool(other) => crate::bot_making::call(app, caller, other, &args).await,
         other if crate::bot_mail::is_tool(other) => crate::bot_mail::call(app, caller, other, &args).await,
         other if crate::bot_managing::is_tool(other) => crate::bot_managing::call(app, caller, other, &args).await,
-        other if crate::team::is_tool(other) => crate::team::call(app, caller, other, &args).await,
         other if crate::api_documents::is_tool(other) => crate::api_documents::call(app, caller, other, &args).await,
         other if crate::promises::is_tool(other) => crate::promises::call(app, caller, other, &args).await,
         crate::today_read::NAME => crate::today_read::call(app, caller, &args).await,
@@ -741,24 +735,17 @@ const MESSAGE_MAX: usize = 20_000;
 
 async fn bots_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
     let bots = app.hub.bots(&caller.person).await?;
-    let name_of = |id: &str| bots.iter().find(|b| b.id == id).map_or_else(|| id.to_owned(), |b| b.name.clone());
     let lines: Vec<String> = bots
         .iter()
         .filter(|b| b.id != caller.bot && b.archived != Some(true))
         .map(|b| {
             let mut marks = String::new();
-            if b.manager == Some(true) {
-                marks.push_str(" · manager");
-            }
             if b.paused == Some(true) {
                 marks.push_str(" · paused, takes no work");
             }
             let engine = b.engine.as_deref().filter(|e| !e.is_empty()).unwrap_or("claude");
             let model = b.model.as_deref().filter(|m| !m.is_empty()).unwrap_or("default model");
             marks.push_str(&format!(" · {engine}, {model}"));
-            if let Some(manager) = b.reports_to.as_deref().filter(|m| !m.is_empty()) {
-                marks.push_str(&format!(" · reports to {}", name_of(manager)));
-            }
             let first_line = |text: Option<&str>| -> String { text.unwrap_or("").trim().lines().next().unwrap_or("").chars().take(120).collect() };
             let about = Some(first_line(b.description.as_deref())).filter(|d| !d.is_empty()).unwrap_or_else(|| first_line(b.instructions.as_deref()));
             if about.is_empty() { format!("- {} (id {}){marks}", b.name, b.id) } else { format!("- {} (id {}){marks}: {about}", b.name, b.id) }
@@ -824,8 +811,13 @@ async fn hand_over<'a>(
     Ok((to, waiting))
 }
 
-/// Saves `message` from `me` in `chat` (the chat in which `me` writes to another bot) and queues it there; `from`
-/// says where the answer goes, and its bot is set to `me`.
+/// Saves `message` from `me` in `chat` (the chat in which `me` writes to another bot) and queues it; `from` says where
+/// the answer goes, and its bot is set to `me`.
+///
+/// The person does not read `chat`: their chats show a line that the message went and came, which opens it in place.
+/// A message that wants an answer is answered there, and the bot that asked passes on to the person what matters. One
+/// that wants none would leave the answer with nobody, so it is answered in the other bot's main chat with the person,
+/// which reads it where the person does and remembers it when they speak of it later.
 pub(crate) async fn post_to_bot(
     app: &App,
     chat: &crate::hub::ChatRow,
@@ -835,15 +827,54 @@ pub(crate) async fn post_to_bot(
 ) -> anyhow::Result<()> {
     app.hub.add_bot_message(&chat.id, &me, message).await?;
     let expects = !matches!(from.reply, crate::runner::Reply::None);
+    let main = if expects { None } else { person_chat(app, chat).await };
+    let note = match (expects, &main) {
+        (true, _) => format!(
+            "The person does not read this chat. Your answer goes back to {}, which passes on to the person what \
+             matters. When you need the person's answer or decision, ask them on a card: it shows where they read, \
+             and waits for them.",
+            me.name
+        ),
+        (false, Some(_)) => format!(
+            "It expects no answer: nothing you write goes back to it. This is your main chat with the person, who \
+             reads what you write here and did not see the message: tell them what they should know or decide from \
+             it, or do the work it hands you and report to them. If there is nothing for them, answer with only {}.",
+            crate::routines::QUIET
+        ),
+        (false, None) => format!(
+            "It expects no answer, and nobody reads what you write here, the person included. If there is nothing \
+             to do, answer with only {}.",
+            crate::routines::QUIET
+        ),
+    };
     let prompt = format!(
-        "A message from the bot {}. It does not see your other chats{} {}\n\n{message}",
+        "A message from the bot {}. It does not see your other chats. {note} {}\n\n{message}",
         me.name,
-        if expects { "; your answer goes back to it." } else { ", and it expects no answer." },
         crate::runner::write_in(app, &chat.owner)
     );
     from.bot = me;
-    app.runners.send(chat, crate::runner::Command::FromBot { prompt, from: Box::new(from) }).await;
+    app.runners.send(main.as_ref().unwrap_or(chat), crate::runner::Command::FromBot { prompt, from: Box::new(from) }).await;
     Ok(())
+}
+
+/// The main chat with the person of the bot that `chat` writes to, unless it is in the archive, where the person
+/// would not see it.
+async fn person_chat(app: &App, chat: &crate::hub::ChatRow) -> Option<crate::hub::ChatRow> {
+    let id = match app.hub.main_chat(&chat.owner, &chat.bot.id).await {
+        Ok(id) => id?,
+        Err(e) => {
+            tracing::warn!(bot = chat.bot.id, "cannot find a bot's main chat: {e:#}");
+            return None;
+        }
+    };
+    match app.hub.chat(&id).await {
+        Ok(Some(main)) if !main.archived => Some(main),
+        Ok(_) => None,
+        Err(e) => {
+            tracing::warn!(chat = id, "cannot read a bot's main chat: {e:#}");
+            None
+        }
+    }
 }
 
 async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -852,12 +883,12 @@ async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
     match tokio::time::timeout(ASK_WAIT, rx).await {
         Ok(Ok(answer)) => {
             let text = crate::runner::answer_text(&answer);
-            // This chat shows that the answer came, which the person reads where the two bots talk; the bot asking
-            // passes on what matters in its own answer.
+            // This chat shows that the answer came, which opens it in place; the person does not read the chat in
+            // which the two bots talk, so the bot asking passes on what matters in its own answer.
             if let Err(e) = app.hub.mark_bot_answer(&caller.chat, &to, &answer.chat).await {
                 tracing::warn!(chat = caller.chat, "cannot show a bot's answer: {e:#}");
             }
-            Ok(text)
+            Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.)"))
         }
         Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
         Err(_) => bail!("{} did not answer within {} minutes.", to.name, ASK_WAIT.as_secs() / 60),
@@ -877,16 +908,12 @@ async fn bot_send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
 
 async fn bot_chats_read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    let name = args["bot"].as_str().map(str::trim).context("bot is needed")?;
-    // Any bot reads its own chats with the person; only a manager reads another bot's.
-    let bot = if name.eq_ignore_ascii_case("me") || name == me.id || name.to_lowercase() == me.name.to_lowercase() {
-        me
-    } else if me.manager != Some(true) {
-        bail!("Only a manager bot reads other bots' chats; the person can make this bot one. Your own chats are read with bot \"me\".");
-    } else {
-        other_bot(app, caller, name).await?
-    };
-    crate::bot_chats::read(app, &caller.person, &bot, args).await
+    // A bot reads only its own chats with the person: what the person told another bot stays with that bot.
+    let named = args["bot"].as_str().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("me"));
+    if let Some(name) = named.filter(|n| *n != me.id && n.to_lowercase() != me.name.to_lowercase()) {
+        bail!("A bot reads only its own chats; ask {name} with bot_ask instead.");
+    }
+    crate::bot_chats::read(app, &caller.person, &me, args).await
 }
 
 async fn meetings_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

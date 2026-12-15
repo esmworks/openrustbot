@@ -19,6 +19,19 @@ const WAITS_UNANSWERED: u32 = 2;
 const QUIET_RUNS_MIN: u32 = 5;
 const QUIET_SHARE: f64 = 0.8;
 
+/// Whether an earlier version turned `routine` off after its failures and it stayed off since: the mark it wrote in
+/// the routine's chat comes after the routine's last run.
+async fn turned_off_by_failures(app: &App, routine: &Routine) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE chat = ? AND text LIKE 'Routine turned off after %'
+         AND created_at >= COALESCE((SELECT MAX(ended_at) FROM routine_runs WHERE routine = ? AND status != 'skipped'), 0))",
+    )
+    .bind(&routine.chat)
+    .bind(&routine.id)
+    .fetch_one(&app.hub.read)
+    .await?)
+}
+
 /// The findings for `routine`, whose last 30 days `h` counted; the most pressing first.
 pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow::Result<Vec<HealthFinding>> {
     let since = crate::now_ms() - LOOK_BACK_DAYS * DAY;
@@ -30,8 +43,9 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
         .fetch_all(&app.hub.read)
         .await?;
     let in_a_row = latest.iter().take_while(|o| o.as_deref() == Some("failed")).count() as u32;
-    // One that turned itself off after its failures waits for the person; one still on keeps failing.
-    if !routine.enabled && i64::from(in_a_row) >= crate::routines::STOP_AFTER_FAILURES {
+    // One an earlier version turned off after its failures (its chat says so, after its last run) waits for the person;
+    // one the person switched off is theirs; one still on keeps failing.
+    if !routine.enabled && i64::from(in_a_row) >= crate::routines::STOP_AFTER_FAILURES && turned_off_by_failures(app, routine).await? {
         out.push(HealthFinding { code: "turned-off".into(), count: in_a_row, ..Default::default() });
     } else if routine.enabled && in_a_row >= FAILING_IN_A_ROW {
         out.push(HealthFinding { code: "failing".into(), count: in_a_row, ..Default::default() });

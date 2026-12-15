@@ -14,6 +14,10 @@ use std::time::Duration;
 /// How long a new install has to name its version.
 const STARTS_WITHIN: Duration = Duration::from_secs(30);
 
+/// How often a start refused because the file is still open for writing is tried again, and how long apart.
+const BUSY_TRIES: u32 = 20;
+const BUSY_PAUSE: Duration = Duration::from_millis(50);
+
 impl Pinned {
     /// The link the engines are given, beside the installs.
     pub fn current(&self) -> PathBuf {
@@ -188,8 +192,19 @@ fn whole(dir: &Path, executable: &str) -> bool {
 
 /// Runs `bin --version` and checks it names `version`.
 async fn starts(bin: &Path, version: &str) -> anyhow::Result<()> {
-    let run = tokio::process::Command::new(bin).arg("--version").stdin(std::process::Stdio::null()).kill_on_drop(true).output();
-    let out = tokio::time::timeout(STARTS_WITHIN, run).await.context("it did not answer in time")??;
+    let mut busy = 0;
+    let out = loop {
+        let run = tokio::process::Command::new(bin).arg("--version").stdin(std::process::Stdio::null()).kill_on_drop(true).output();
+        match tokio::time::timeout(STARTS_WITHIN, run).await.context("it did not answer in time")? {
+            // A process forked elsewhere in the server while the install was being written still holds the file open
+            // for writing until it runs its own program, which takes moments; until then Linux refuses to run it.
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && busy < BUSY_TRIES => {
+                busy += 1;
+                tokio::time::sleep(BUSY_PAUSE).await;
+            }
+            out => break out?,
+        }
+    };
     ensure!(out.status.success(), "it ended with {}", out.status);
     let named = crate::parse_version(&String::from_utf8_lossy(&out.stdout));
     ensure!(named.as_deref() == Some(version), "it names version {}", named.as_deref().unwrap_or("none"));

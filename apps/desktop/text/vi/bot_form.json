@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Quyền và bot quản lý",
+  "bot_form_advanced_hint": "Quyền, thư mục và máy tính",
   "bot_form_effort": "Bot nên suy nghĩ kỹ đến đâu? (mức nỗ lực)",
   "bot_form_engine_hint_agent": "Một agent lập trình cài trên máy chủ, có đăng nhập riêng ở đó.",
   "bot_form_engine_hint_claude": "Dùng đăng nhập Claude trong Cài đặt → Nhà cung cấp.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Chọn…",
   "bot_form_project_dir_pick_failed": "Không chọn được thư mục: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/project",
-  "bot_form_reports_to": "Báo cáo cho",
-  "bot_form_reports_to_hint": "Bot quản lý trả lời những câu hỏi mà bot này hỏi bạn khi nó biết bạn sẽ nói gì. Phê duyệt một bước, một bí mật và một biểu mẫu vẫn do bạn quyết.",
-  "bot_form_reports_to_none": "Không ai",
   "bot_form_reviewer": "Người kiểm tra",
   "bot_form_reviewer_claude": "Claude (mô hình nhỏ)",
   "bot_form_reviewer_hint": "Trong lúc thẻ phê duyệt của một bước đang chờ, một mô hình khác xem nó và thêm một dòng vào thẻ khi có điều gì đáng ngờ. Nó không bao giờ quyết định và không giữ bot lại. Bước đó và tin nhắn cuối của bạn được gửi đến Claude qua đăng nhập Claude của máy chủ này; mỗi lần xem tốn tương đương một tin nhắn ngắn và được tính vào giới hạn của bot.",

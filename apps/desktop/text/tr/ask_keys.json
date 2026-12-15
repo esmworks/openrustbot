@@ -6,6 +6,7 @@
   "ask_keys_copy": "Kopyala",
   "ask_keys_once": "{{name}} için anahtar. Yalnızca şimdi gösteriliyor: betiğe kopyalayın.",
   "ask_keys_command_hint": "Bir bota sorar ve cevabını bekler. İki dakikadan uzun beklemek için \"wait\": 300 ekleyin.",
+  "ask_keys_mcp_hint": "Botlarınızı Claude Code'a araç olarak ekler (bots_list, bot_ask). Codex, Cursor ve diğer ajanlar aynı adresi ve anahtarı HTTP üzerinden bir MCP sunucusu olarak alır.",
   "ask_keys_example_text": "Bugün takvimimde ne var?",
   "ask_keys_none": "Henüz anahtar yok.",
   "ask_keys_used": "Son kullanım {{time}}",

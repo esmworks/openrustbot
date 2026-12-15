@@ -82,6 +82,9 @@ pub struct Claude {
     between: unasked::Between,
     /// Work the agent started in the background still runs.
     background: bool,
+    /// The process was started with the five-minute prompt cache and a person's turn comes: the next turn starts a
+    /// process with the hour-long one, as they may well write again within it.
+    respawn: bool,
 }
 
 /// How long a turn told to stop has to end before its process is ended with it.
@@ -94,13 +97,7 @@ struct Process {
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
-/// A model the CLI offers: the value `--model` takes, its name, and the efforts it takes.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ClaudeModel {
-    pub value: String,
-    pub name: String,
-    pub efforts: Vec<String>,
-}
+pub use crate::claude_models::ClaudeModel;
 
 impl Claude {
     pub fn new(config: ClaudeConfig, setup: ChatSetup) -> Self {
@@ -119,6 +116,16 @@ impl Claude {
             stop_by: None,
             between: Default::default(),
             background: false,
+            respawn: false,
+        }
+    }
+
+    /// Says whether the coming turn is a person's. One that comes to a process started with the five-minute prompt
+    /// cache (`ChatSetup::short_cache`) starts a new process, resuming the session, with the hour-long cache.
+    pub fn set_person(&mut self, person: bool) {
+        if person && self.setup.short_cache {
+            self.setup.short_cache = false;
+            self.respawn = self.process.is_some();
         }
     }
 
@@ -139,6 +146,9 @@ impl Claude {
 
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
+        if std::mem::take(&mut self.respawn) && !self.background {
+            self.close().await;
+        }
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
@@ -310,19 +320,7 @@ impl Claude {
             Ok(None) => anyhow::bail!("Claude stopped before listing its models: {}", tail.last().map_or("", String::as_str)),
             Err(_) => anyhow::bail!("Claude did not list its models in time"),
         };
-        Ok(models
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|m| {
-                let value = m["value"].as_str()?.to_owned();
-                let name = m["displayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&value).to_owned();
-                // A model that does not say it takes an effort takes none.
-                let levels = m["supportedEffortLevels"].as_array().into_iter().flatten().filter_map(|l| l.as_str());
-                let efforts = if m["supportsEffort"] == true { levels.map(str::to_owned).collect() } else { vec![] };
-                Some(ClaudeModel { value, name, efforts })
-            })
-            .collect())
+        Ok(crate::claude_models::parse(&models))
     }
 
     pub async fn close(&mut self) {
@@ -478,6 +476,9 @@ impl Claude {
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
         // The server reads the CLI's output, so the CLI stays at the version it was tested with.
         cmd.env("DISABLE_AUTOUPDATER", "1");
+        if self.setup.short_cache {
+            cmd.env("CLAUDE_CODE_PROMPT_CACHE_TTL", "5m").env("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "5m");
+        }
         if let Some(dir) = &self.config.config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
         }
@@ -492,7 +493,7 @@ impl Claude {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         crate::platform::own_group(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| crate::cannot_start(&self.config.bin, e))?;
+        let mut child = crate::start(&mut cmd, &self.config.bin)?;
         tracing::info!(pid = child.id(), resume = self.setup.resume, "claude started");
 
         let record = Recorder::open(self.config.transcript.as_deref());
@@ -1430,6 +1431,17 @@ mod tests {
         fn decide(&self, _: crate::PermissionRequest) -> crate::DecisionFuture {
             Box::pin(async { crate::Decision::Allow })
         }
+    }
+
+    #[test]
+    fn a_person_writing_gives_up_the_short_prompt_cache_and_a_bot_does_not() {
+        let config = ClaudeConfig { bin: "claude".into(), model: None, config_dir: None, scrub_env: false, transcript: None, sandbox: None };
+        let mut claude = Claude::new(config, ChatSetup { short_cache: true, ..Default::default() });
+        claude.set_person(false);
+        assert!(claude.setup.short_cache, "a bot's or a routine's turn keeps it");
+        claude.set_person(true);
+        assert!(!claude.setup.short_cache);
+        assert!(!claude.respawn, "no process ran, so the next one starts with the hour as it is");
     }
 
     #[test]

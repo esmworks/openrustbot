@@ -6,6 +6,7 @@ pub mod acp;
 pub mod agents;
 pub mod antigravity_plan;
 pub mod claude;
+mod claude_models;
 mod claude_question;
 mod codex_tool_servers;
 mod claude_words;
@@ -225,6 +226,9 @@ pub struct ChatSetup {
     /// A stronger Claude model the agent may consult mid-turn (Claude only); the CLI drops it when the agent's own
     /// model outranks it.
     pub advisor_model: Option<String>,
+    /// Nothing is likely to read this process's prompt cache an hour on (a scheduled run whose next one is far off):
+    /// Claude keeps it five minutes, which costs less to write than the hour a signed-in account gets otherwise.
+    pub short_cache: bool,
 }
 
 /// A credential an agent CLI is started with, in its environment and nowhere else.
@@ -419,10 +423,13 @@ impl Driver {
         }
     }
 
-    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while.
+    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while, and
+    /// Claude gives up a short-lived one.
     pub fn set_person(&mut self, person: bool) {
-        if let Driver::Codezal(d) = self {
-            d.set_person(person);
+        match self {
+            Driver::Codezal(d) => d.set_person(person),
+            Driver::Claude(d) => d.set_person(person),
+            _ => {}
         }
     }
 
@@ -470,6 +477,24 @@ impl Driver {
 /// chat. `said` is the exchange, oldest first.
 pub fn handoff_text(said: &str, text: &str) -> String {
     format!("This chat continues in a new session, which has none of it. What was said so far, oldest first:\n\n{said}\n\nThe person now writes:\n{text}")
+}
+
+/// Starts `cmd`, the CLI at `bin`, trying again for a moment while Linux refuses because the file is busy: a process
+/// forked elsewhere while the CLI was being written (an install, a test's script) holds the file open for writing until
+/// it runs its own program, which takes moments. A short pause on this thread, and only then.
+pub(crate) fn start(cmd: &mut tokio::process::Command, bin: &std::path::Path) -> anyhow::Result<tokio::process::Child> {
+    const BUSY_TRIES: u32 = 20;
+    const BUSY_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+    let mut busy = 0;
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && busy < BUSY_TRIES => {
+                busy += 1;
+                std::thread::sleep(BUSY_PAUSE);
+            }
+            started => return started.map_err(|e| cannot_start(bin, e)),
+        }
+    }
 }
 
 /// Why a CLI did not start, saying what to do when it is not there: the server installs the CLIs it was not given

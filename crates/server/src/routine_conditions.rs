@@ -4,7 +4,9 @@
 //! on what it found, so "a mail from the bank that asks for a payment" does not wake the bot for every mail.
 //!
 //! A number check keeps one reading for each time it looks, so it can hold when the number moves away from what it
-//! usually is; the number it read goes to the run as an input (`number`, `number2`, …).
+//! usually is; the number it read goes to the run as an input (`number`, `number2`, …). A command check runs the
+//! person's own script in the bot's computer, so a routine wakes the bot only when the script says there is work;
+//! what the script printed goes to the run as `output`.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -124,6 +126,13 @@ pub fn checked(checks: &[RoutineCheck]) -> Result<Vec<RoutineCheck>, Error> {
                     ..rule
                 });
             }
+            CheckKind::Command => {
+                let command = c.command.trim();
+                if command.is_empty() || command.chars().count() > crate::routine_command::COMMAND_MAX || command.contains('\0') {
+                    return Err(bad(n, &format!("its command is empty or longer than {} characters", crate::routine_command::COMMAND_MAX)));
+                }
+                kept.command = command.to_owned();
+            }
             CheckKind::Unknown => return Err(bad(n, "its kind is not one this server knows")),
         }
         out.push(kept);
@@ -145,17 +154,23 @@ pub async fn check_owned(app: &App, owner: &str, bot: &str, checks: &[RoutineChe
     Ok(())
 }
 
-/// What a check found: whether it holds, what it saw (for a model question), and the number it read.
+/// What a check found: whether it holds, what it saw (for a model question), and the number it read or the output a
+/// command printed.
 struct Found {
     holds: bool,
     seen: String,
     number: Option<f64>,
+    output: Option<String>,
 }
+
+/// What a command check's output is cut to when it goes to the run.
+const OUTPUT_MAX: usize = 4000;
 
 /// Why a run at its time `slot` does not go, by its checks: `Err` with the reason when one does not hold or cannot
 /// be read, else the numbers they read, as inputs for the run.
 pub async fn holds_back(app: &App, owner: &str, routine: &Routine, slot: i64) -> Result<Vec<RoutineInput>, String> {
     let mut found_numbers = vec![];
+    let mut outputs = 0;
     for (i, c) in routine.settings.checks.iter().enumerate() {
         let n = i + 1;
         let found = look(app, owner, routine, i, c, slot).await.map_err(|why| format!("Check {n} could not be read: {why}"))?;
@@ -171,8 +186,14 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, slot: i64) ->
             }
         }
         if let Some(number) = found.number {
-            let name = if found_numbers.is_empty() { "number".to_owned() } else { format!("number{}", found_numbers.len() + 1) };
+            let count = found_numbers.iter().filter(|i: &&RoutineInput| i.name.starts_with("number")).count();
+            let name = if count == 0 { "number".to_owned() } else { format!("number{}", count + 1) };
             found_numbers.push(RoutineInput { name, value: shown_number(number) });
+        }
+        if let Some(output) = found.output.filter(|_| !c.absent) {
+            outputs += 1;
+            let name = if outputs == 1 { "output".to_owned() } else { format!("output{outputs}") };
+            found_numbers.push(RoutineInput { name, value: output.trim().chars().take(OUTPUT_MAX).collect() });
         }
     }
     Ok(found_numbers)
@@ -180,6 +201,10 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, slot: i64) ->
 
 /// A check in a few words, for a skipped time's reason.
 fn say(c: &RoutineCheck) -> String {
+    if c.kind == CheckKind::Command {
+        let command: String = c.command.lines().next().unwrap_or_default().chars().take(80).collect();
+        return if c.absent { format!("the command `{command}` ended well") } else { format!("the command `{command}` did not end well or print what was asked") };
+    }
     let what = match c.kind {
         CheckKind::Page => format!("the page {}", c.url),
         CheckKind::Tool => c.tool.as_ref().map_or_else(String::new, |t| format!("what {} of {} gives", t.tool, t.connection)),
@@ -192,7 +217,7 @@ fn say(c: &RoutineCheck) -> String {
         CheckKind::Mail => "a mail".to_owned(),
         CheckKind::Whatsapp => "a WhatsApp message".to_owned(),
         CheckKind::Number => return "the number was not where it should be".to_owned(),
-        CheckKind::Unknown => "a check this server does not know".to_owned(),
+        CheckKind::Command | CheckKind::Unknown => "a check this server does not know".to_owned(),
     };
     let wanted = match (c.contains.is_empty(), c.filter.is_empty()) {
         (false, _) => format!(" that holds \"{}\"", c.contains),
@@ -216,11 +241,17 @@ fn text_holds(text: &str, contains: &str, filter: &str) -> bool {
 }
 
 async fn look(app: &App, owner: &str, routine: &Routine, index: usize, c: &RoutineCheck, slot: i64) -> Result<Found, String> {
-    let plain = |holds: bool, seen: String| Ok(Found { holds, seen, number: None });
+    let plain = |holds: bool, seen: String| Ok(Found { holds, seen, number: None, output: None });
     match c.kind {
         CheckKind::Page => {
             let text = crate::fetch::read(app, owner, &c.url).await?;
             plain(text_holds(&text, &c.contains, &c.filter), text)
+        }
+        CheckKind::Command => {
+            let (ended_well, printed) = crate::routine_command::check(app, &routine.bot, &c.command).await?;
+            // With no words or filter, the code alone says; an empty output is no reason to skip.
+            let asked = c.contains.is_empty() && c.filter.is_empty() || text_holds(&printed, &c.contains, &c.filter);
+            Ok(Found { holds: ended_well && asked, seen: printed.clone(), number: None, output: Some(printed) })
         }
         CheckKind::Tool => {
             let w = c.tool.as_ref().ok_or("it names no tool")?;
@@ -313,7 +344,7 @@ async fn look(app: &App, owner: &str, routine: &Routine, index: usize, c: &Routi
                 }
             }
             keep_reading(app, &routine.id, index, slot, number).await.map_err(|e| format!("{e:#}"))?;
-            Ok(Found { holds, seen: text.chars().take(ASK_SHOWN).collect(), number: Some(number) })
+            Ok(Found { holds, seen: text.chars().take(ASK_SHOWN).collect(), number: Some(number), output: None })
         }
         CheckKind::Unknown => Err("its kind is not one this server knows".into()),
     }

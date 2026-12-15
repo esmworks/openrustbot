@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Permessi e bot responsabile",
+  "bot_form_advanced_hint": "Permessi, cartelle e computer",
   "bot_form_effort": "Quanto deve ragionare? (impegno)",
   "bot_form_engine_hint_agent": "Un agente di programmazione installato sul server, con il suo accesso lì.",
   "bot_form_engine_hint_claude": "Usa l’accesso Claude in Impostazioni → Provider.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Scegli…",
   "bot_form_project_dir_pick_failed": "Impossibile scegliere la cartella: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/progetto",
-  "bot_form_reports_to": "Risponde a",
-  "bot_form_reports_to_hint": "Il bot responsabile risponde alle domande che questo bot ti fa quando sa cosa diresti. L’approvazione di un passo, un segreto e un modulo restano tuoi.",
-  "bot_form_reports_to_none": "Nessuno",
   "bot_form_reviewer": "Revisore",
   "bot_form_reviewer_claude": "Claude (modello piccolo)",
   "bot_form_reviewer_hint": "Mentre la scheda di approvazione di un passo è in attesa, un altro modello la guarda e aggiunge una riga alla scheda quando qualcosa non quadra. Non decide mai e non ferma mai il bot. Il passo e il tuo ultimo messaggio vanno a Claude con l’accesso Claude di questo server; ogni controllo costa quanto un messaggio breve e conta nei limiti del bot.",

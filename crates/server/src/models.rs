@@ -13,9 +13,10 @@ const KEEP: Duration = Duration::from_secs(30 * 60);
 /// A list as it was read: when, its models, and its error untranslated.
 type Entry = (Instant, Vec<ModelChoice>, Option<Text>);
 
-/// Kept lists, by `claude` or `<person>/<provider>`.
+/// Kept lists, by `claude` or `<person>/<provider>`; and the subscriptions whose finished sign-in has dropped its
+/// list already, as the page asks about a finished one again and again until it is closed.
 #[derive(Default)]
-pub struct Kept(tokio::sync::Mutex<std::collections::HashMap<String, Entry>>);
+pub struct Kept(tokio::sync::Mutex<std::collections::HashMap<String, Entry>>, std::sync::Mutex<std::collections::HashSet<String>>);
 
 impl Kept {
     async fn get(&self, key: &str) -> Option<(Vec<ModelChoice>, Option<Text>)> {
@@ -32,6 +33,29 @@ impl Kept {
 
     async fn put(&self, key: String, models: Vec<ModelChoice>, error: Option<Text>) {
         self.0.lock().await.insert(key, (Instant::now(), models, error));
+    }
+
+    /// A sign-in of a subscription (`claude`, `codex`, `antigravity`) started, or it was signed out: its list is
+    /// forgotten, and forgotten again once a sign-in finishes. Another account may have another plan, and so other
+    /// models, which the picker would otherwise not show for half an hour.
+    pub async fn sign_in_changed(&self, subscription: &str) {
+        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(subscription);
+        self.forget_list(subscription).await;
+    }
+
+    /// A sign-in of `subscription` was seen finished: its list goes the first time only.
+    pub async fn sign_in_finished(&self, subscription: &str) {
+        if self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(subscription.to_owned()) {
+            self.forget_list(subscription).await;
+        }
+    }
+
+    async fn forget_list(&self, subscription: &str) {
+        let key = match subscription {
+            "claude" | "codex" => subscription.to_owned(),
+            other => format!("agent:{other}"),
+        };
+        self.0.lock().await.remove(&key);
     }
 
     /// Forgets a person's provider lists, after their keys changed.
@@ -66,7 +90,7 @@ pub async fn claude(app: &App, locale: Locale) -> ModelList {
                     // efforts that default takes.
                     let models: Vec<ModelChoice> = list
                         .into_iter()
-                        .map(|m| ModelChoice { id: if m.value == "default" { String::new() } else { m.value }, name: m.name, efforts: Some(m.efforts) })
+                        .map(|m| ModelChoice { id: if m.value == "default" { String::new() } else { m.value }, name: m.name, efforts: Some(m.efforts), stands_for: m.stands_for })
                         .collect();
                     app.models.put("claude".into(), models.clone(), None).await;
                     (models, None)
@@ -78,7 +102,7 @@ pub async fn claude(app: &App, locale: Locale) -> ModelList {
                     }
                     let models = match app.models.last_good("claude").await {
                         Some(models) => models,
-                        None => CLAUDE_FALLBACK.iter().map(|(id, name)| ModelChoice { id: (*id).into(), name: (*name).into(), efforts: None }).collect(),
+                        None => CLAUDE_FALLBACK.iter().map(|(id, name)| ModelChoice { id: (*id).into(), name: (*name).into(), efforts: None, ..Default::default() }).collect(),
                     };
                     (models, Some(Key::ClaudeModelsFailed.into()))
                 }
@@ -102,8 +126,8 @@ pub async fn codex(app: &App, locale: Locale) -> ModelList {
                     let efforts = |m: &engine::codex::Model| m.efforts.iter().filter(|e| protocol::EFFORTS.contains(&e.as_str())).cloned().collect::<Vec<_>>();
                     // The bot without a model of its own is listed with an empty id, for the efforts its default takes.
                     let default = list.iter().find(|m| m.is_default).or(list.first()).map(&efforts);
-                    let mut models = vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: default }];
-                    models.extend(list.iter().map(|m| ModelChoice { id: m.id.clone(), name: m.name.clone(), efforts: Some(efforts(m)) }));
+                    let mut models = vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: default, ..Default::default() }];
+                    models.extend(list.iter().map(|m| ModelChoice { id: m.id.clone(), name: m.name.clone(), efforts: Some(efforts(m)), ..Default::default() }));
                     app.models.put("codex".into(), models.clone(), None).await;
                     (models, None)
                 }
@@ -137,8 +161,8 @@ pub async fn agent(app: &App, spec: &'static engine::agents::AgentSpec, locale: 
             let _ = tokio::fs::remove_dir_all(&scratch).await;
             match read {
                 Ok(list) if !list.models.is_empty() => {
-                    let mut models = vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: None }];
-                    models.extend(list.models.into_iter().map(|(id, name)| ModelChoice { id, name, efforts: None }));
+                    let mut models = vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: None, ..Default::default() }];
+                    models.extend(list.models.into_iter().map(|(id, name)| ModelChoice { id, name, efforts: None, ..Default::default() }));
                     app.models.put(key, models.clone(), None).await;
                     (models, None)
                 }
@@ -236,7 +260,7 @@ fn parse(body: &serde_json::Value, newest_first: bool) -> Option<Vec<ModelChoice
             let id = m.get("id")?.as_str()?.to_owned();
             let name = m.get("display_name").or_else(|| m.get("name")).and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(&id).to_owned();
             // Providers do not say which efforts a model takes.
-            Some(ModelChoice { id, name, efforts: None })
+            Some(ModelChoice { id, name, efforts: None, ..Default::default() })
         })
         .collect();
     if !newest_first {
@@ -252,9 +276,31 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
+    async fn a_finished_sign_in_drops_its_list_once_and_a_new_one_again() {
+        let kept = Kept::default();
+        let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None, ..Default::default() }];
+        kept.put("codex".into(), one.clone(), None).await;
+        kept.put("agent:antigravity".into(), one.clone(), None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_none());
+        assert!(kept.get("agent:antigravity").await.is_some(), "another subscription's list stays");
+        // The page asks again while the finished sign-in is shown: the list read since stays.
+        kept.put("codex".into(), one.clone(), None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_some());
+        kept.sign_in_changed("codex").await;
+        assert!(kept.get("codex").await.is_none());
+        kept.put("codex".into(), one, None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_none(), "the next sign-in's end drops it again");
+        kept.sign_in_changed("antigravity").await;
+        assert!(kept.get("agent:antigravity").await.is_none());
+    }
+
+    #[tokio::test]
     async fn the_last_good_list_outlives_its_keeping_and_an_error_does_not_count() {
         let kept = Kept::default();
-        let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None }];
+        let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None, ..Default::default() }];
         let old = Instant::now().checked_sub(KEEP + Duration::from_secs(1)).unwrap_or_else(Instant::now);
         kept.0.lock().await.insert("a".into(), (old, one.clone(), None));
         if old.elapsed() >= KEEP {

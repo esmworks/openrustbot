@@ -54,7 +54,7 @@ pub async fn claude(config: &ClaudeConfig, scratch: &Path, model: &str, system: 
     .stderr(Stdio::piped())
     .kill_on_drop(true);
     crate::platform::own_group(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| crate::cannot_start(&config.bin, e))?;
+    let mut child = crate::start(&mut cmd, &config.bin)?;
     let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("the Claude process has no piped stdin"))?;
     let ask = async {
         stdin.write_all(user.as_bytes()).await?;

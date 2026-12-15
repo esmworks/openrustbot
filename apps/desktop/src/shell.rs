@@ -719,21 +719,15 @@ fn preview<'a>(messages: impl IntoIterator<Item = &'a ChatMessage>) -> Option<St
 impl Host {
     /// The bot's chats, the one with the latest word first.
     pub(crate) fn chats_of(&self, bot: &str) -> Vec<&Chat> {
-        // A meeting's chat is where the bot wrote its minutes; it lives on the meetings page, not in the bot's row. A
-        // thread's chat is shown as a line in the chat it came from.
-        let mut chats: Vec<&Chat> = self.store.chats().iter().filter(|c| c.bot == bot && c.meeting.is_none() && c.thread_of.is_none() && c.group.is_none()).collect();
-        let at = |c: &Chat| self.store.messages(&c.id).last().map_or(0, |m| m.created_at);
-        chats.sort_by_key(|c| std::cmp::Reverse(at(c)));
-        chats
+        self.bot_index.chats_of(&self.store, bot)
     }
 
     /// The bot's latest message in any of its chats.
     fn bot_last(&self, bot: &str) -> Option<&ChatMessage> {
         // What other bots write to it, and its answers to them, are theirs to read: lines in the chats say they came.
-        self.store
-            .chats()
-            .iter()
-            .filter(|c| c.bot == bot && c.meeting.is_none() && c.thread_of.is_none() && c.group.is_none() && c.from_bot.is_none())
+        self.chats_of(bot)
+            .into_iter()
+            .filter(|c| c.from_bot.is_none())
             // A routine's runs are read on the routine's page; the bot's row shows what was said with the person.
             .filter(|c| c.routine.is_none())
             .filter_map(|c| self.store.messages(&c.id).last())
@@ -764,7 +758,7 @@ impl Host {
     pub(crate) fn waiting(&self, bot: &str) -> Option<&protocol::Card> {
         self.chats_of(bot)
             .into_iter()
-            .filter_map(|c| self.store.waiting_card(&c.id))
+            .filter_map(|c| self.bot_index.waiting_card(&self.store, &c.id))
             .find(|c| matches!(c.spec, protocol::CardSpec::Question { .. } | protocol::CardSpec::Form { .. }))
     }
 
@@ -1159,19 +1153,6 @@ fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<String
     let compact = s.prefs.density == crate::prefs::Density::Compact;
     let side = if compact { 26.0 } else { 38.0 };
     let mut face = el().key("face").w(side).h(side).child(moving_face(s, bot, side, doing(s, &bot.id, working), "row"));
-    if bot.manager == Some(true) {
-        face = face.child(
-            el().key("manager")
-                .label(t!("shell_manager"))
-                .pin(None, Some(-3.0), Some(-3.0), None)
-                .w(16.0)
-                .h(16.0)
-                .radius(8.0)
-                .fill(p.bg_deep)
-                .center()
-                .child(icon(&SHIELD_CHECK, 12.0).color(hex("#0ea5e9"))),
-        );
-    }
     if working {
         face = face.child(
             el().key("working")
@@ -1549,8 +1530,8 @@ fn pinned_area(s: &Host, p: &Pal) -> El {
     drop_on_section(area, Spot::Pinned)
 }
 
-/// A pinned bot: its face at 68 points with its name under it, the manager's shield at the top right, a dot for an
-/// unread answer at the top left and one for a running turn at the bottom right.
+/// A pinned bot: its face at 68 points with its name under it, a dot for an unread answer at the top left and one for
+/// a running turn at the bottom right.
 fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) -> El {
     let selected = match &s.screen {
         panels::Screen::Chat => s.open_bot_id() == Some(bot.id.as_str()),
@@ -1571,20 +1552,6 @@ fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) -> El {
                 .radius(5.0)
                 .fill(hex("#0ea5e9"))
                 .border(2.0, p.bg_deep),
-        );
-    }
-    if bot.manager == Some(true) {
-        face = face.child(
-            el().key("manager")
-                .label(t!("shell_manager"))
-                .pin(None, Some(-4.0), Some(-4.0), None)
-                .w(20.0)
-                .h(20.0)
-                .radius(10.0)
-                .fill(p.bg_base)
-                .border(1.0, p.border)
-                .center()
-                .child(icon(&SHIELD_CHECK, 12.0).color(bot_color(bot))),
         );
     }
     if working {

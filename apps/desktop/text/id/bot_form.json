@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Izin dan bot manajer",
+  "bot_form_advanced_hint": "Izin, folder, dan komputer",
   "bot_form_effort": "Seberapa keras ia harus berpikir? (effort)",
   "bot_form_engine_hint_agent": "Agen pengodean yang terpasang di server, dengan login-nya sendiri di sana.",
   "bot_form_engine_hint_claude": "Memakai login Claude di Pengaturan → Penyedia.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Pilih…",
   "bot_form_project_dir_pick_failed": "Folder tidak bisa dipilih: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/project",
-  "bot_form_reports_to": "Melapor ke",
-  "bot_form_reports_to_hint": "Bot manajer menjawab pertanyaan yang diajukan bot ini kepada Anda saat ia tahu apa jawaban Anda. Persetujuan langkah, rahasia, dan formulir tetap di tangan Anda.",
-  "bot_form_reports_to_none": "Tidak ada",
   "bot_form_reviewer": "Peninjau",
   "bot_form_reviewer_claude": "Claude (model kecil)",
   "bot_form_reviewer_hint": "Selama kartu persetujuan sebuah langkah menunggu, model lain memeriksanya dan menambahkan satu baris ke kartu jika ada yang tampak salah. Ia tidak pernah memutuskan dan tidak pernah menahan bot. Langkah itu dan pesan terakhir Anda dikirim ke Claude lewat login Claude server ini; tiap pemeriksaan berbiaya sekitar sebuah pesan pendek dan dihitung ke batas bot.",

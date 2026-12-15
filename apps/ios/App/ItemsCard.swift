@@ -8,6 +8,8 @@ import UIKit
 /// another card of the chat waits, a press sends nothing, as a message then would answer that card.
 struct ItemsCard: View {
     let spec: CardSpecItems
+    /// The card's id: a picture is kept by it, so a later card showing a file the bot wrote again brings it again.
+    let card: String
     let chat: String
     let api: Api
     let store: ChatStore?
@@ -119,7 +121,7 @@ struct ItemsCard: View {
     func tile(_ item: CardItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let path = item.image {
-                ItemPicture(chat: chat, path: path, api: api)
+                ItemPicture(card: card, chat: chat, path: path, api: api)
                     .frame(width: 200, height: 128)
                     .clipped()
                     .overlay(alignment: .topLeading) {
@@ -153,7 +155,7 @@ struct ItemsCard: View {
     func listRow(_ item: CardItem) -> some View {
         HStack(alignment: .top, spacing: 12) {
             if let path = item.image {
-                ItemPicture(chat: chat, path: path, api: api)
+                ItemPicture(card: card, chat: chat, path: path, api: api)
                     .frame(width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
@@ -178,6 +180,7 @@ struct ItemsCard: View {
 
 /// An item's picture, fetched from the bot's folders once it shows; a soft square while it comes or when it cannot.
 struct ItemPicture: View {
+    let card: String
     let chat: String
     let path: String
     let api: Api
@@ -189,8 +192,19 @@ struct ItemPicture: View {
             if let image { Image(uiImage: image).resizable().scaledToFill() }
         }
         .task(id: path) {
-            guard image == nil, let data = try? await api.chatFile(chat: chat, path: path) else { return }
-            image = UIImage(data: data)
+            let key = "\(card)\n\(chat)\n\(path)" as NSString
+            if image == nil, let kept = itemPictures.object(forKey: key) { image = kept }
+            guard image == nil, let data = try? await api.chatFile(chat: chat, path: path), let read = UIImage(data: data) else { return }
+            itemPictures.setObject(read, forKey: key)
+            image = read
         }
     }
 }
+
+/// The items' pictures brought down while the app runs, by card and path: a card scrolled away and back, or a chat
+/// opened again, shows them at once instead of bringing each again. `NSCache` lets go of them when memory is short.
+private nonisolated(unsafe) let itemPictures: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 300
+    return cache
+}()

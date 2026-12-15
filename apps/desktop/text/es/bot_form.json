@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Permisos y el bot responsable",
+  "bot_form_advanced_hint": "Permisos, carpetas y el ordenador",
   "bot_form_effort": "¿Cuánto debe pensar? (esfuerzo)",
   "bot_form_engine_hint_agent": "Un agente de programación instalado en el servidor, con su propio inicio de sesión allí.",
   "bot_form_engine_hint_claude": "Usa el inicio de sesión de Claude en Ajustes → Proveedores.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Elegir…",
   "bot_form_project_dir_pick_failed": "No se pudo elegir la carpeta: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/proyecto",
-  "bot_form_reports_to": "Responde ante",
-  "bot_form_reports_to_hint": "El bot responsable contesta las preguntas que este bot te hace cuando sabe lo que tú dirías. La aprobación de un paso, un secreto y un formulario siguen siendo tuyos.",
-  "bot_form_reports_to_none": "Nadie",
   "bot_form_reviewer": "Revisor",
   "bot_form_reviewer_claude": "Claude (modelo pequeño)",
   "bot_form_reviewer_hint": "Mientras la tarjeta de aprobación de un paso espera, otro modelo la mira y añade una línea a la tarjeta cuando algo parece mal. Nunca decide y nunca detiene al bot. El paso y tu último mensaje van a Claude con el inicio de sesión de Claude de este servidor; cada revisión cuesta lo que un mensaje corto y cuenta para los límites del bot.",

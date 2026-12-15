@@ -333,15 +333,6 @@ struct BotRow: View {
         Button(action: open) {
             HStack(spacing: 12) {
                 BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 48)
-                    .overlay(alignment: .topTrailing) {
-                        if bot.manager == true {
-                            Glyph.shieldCheck.image(12)
-                                .foregroundStyle(Palette.foreground)
-                                .frame(width: 18, height: 18)
-                                .background(Palette.sidebar, in: Circle())
-                                .offset(x: 3, y: -3)
-                        }
-                    }
                     .overlay(alignment: .bottomTrailing) {
                         if running {
                             Circle().fill(Palette.success).frame(width: 13, height: 13)
@@ -367,8 +358,8 @@ struct BotRow: View {
     }
 }
 
-/// A pinned bot: its face at 80 points with its name under it, the manager's shield at the top right, a dot for an
-/// unread answer at the top left and one for a running turn at the bottom right.
+/// A pinned bot: its face at 80 points with its name under it, a dot for an unread answer at the top left and one for
+/// a running turn at the bottom right.
 struct PinnedTile: View {
     let bot: Bot
     let running: Bool
@@ -385,15 +376,6 @@ struct PinnedTile: View {
                                 .overlay(Circle().stroke(Palette.sidebar, lineWidth: 2))
                                 .offset(x: -2, y: -2)
                                 .accessibilityLabel(Text("New messages"))
-                        }
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if bot.manager == true {
-                            Glyph.shieldCheck.image(14)
-                                .foregroundStyle(Palette.foreground)
-                                .frame(width: 22, height: 22)
-                                .background(Palette.sidebar, in: Circle())
-                                .offset(x: 4, y: -4)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
@@ -592,8 +574,24 @@ func previewLine(_ m: ChatMessage, me: String?) -> String {
     return words
 }
 
-/// Markdown's marks taken out, so a line of a reply reads as words: headings, quotes, emphasis, code and links.
+/// Markdown's marks taken out, so a line of a reply reads as words: headings, quotes, emphasis, code and links. The
+/// list asks for each row each time it is drawn, so what was worked out is kept for the same words.
 func unmarked(_ text: String) -> String {
+    let key = text as NSString
+    if let kept = unmarkedLines.object(forKey: key) { return kept as String }
+    let words = readUnmarked(text)
+    unmarkedLines.setObject(words as NSString, forKey: key)
+    return words
+}
+
+/// The rows' lines worked out lately. `NSCache` lets go of them when memory is short.
+private nonisolated(unsafe) let unmarkedLines: NSCache<NSString, NSString> = {
+    let cache = NSCache<NSString, NSString>()
+    cache.countLimit = 500
+    return cache
+}()
+
+private func readUnmarked(_ text: String) -> String {
     let lines = text.split(separator: "\n").map { line in
         var l = Substring(line.trimmingCharacters(in: .whitespaces))
         while l.hasPrefix("#") || l.hasPrefix(">") { l = l.dropFirst() }

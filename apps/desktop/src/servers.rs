@@ -9,6 +9,9 @@
 //! keys. `--servers <file>` reads and writes another one; a headless check without it reads and writes none, so a
 //! scripted run never opens or changes the person's servers.
 
+pub(crate) mod bot_setup;
+pub(crate) mod list;
+
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -50,7 +53,7 @@ impl Host {
                         Ok(local) => {
                             crate::FAILED_RESTARTS.store(0, Ordering::Relaxed);
                             *crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = local.stop_on_quit;
-                            Incoming::Switch { endpoint: local.endpoint, open: Open::Here, local_data: Some(data) }
+                            Incoming::Switch { endpoint: local.endpoint, open: Open::Here, local_data: Some(data), state: None }
                         }
                         Err(e) => Incoming::Panel(Loaded::ServerRefused(t!("servers_here_failed", error = format!("{e:#}")))),
                     })
@@ -62,11 +65,13 @@ impl Host {
                 if let Some(server) = remote.relayed().map(str::to_owned) {
                     self.spawn(async move {
                         let reached = match crate::tunnel::open(server).await {
-                            Ok(endpoint) => reach(&endpoint).await.map(|_| endpoint),
+                            Ok(endpoint) => reach(&endpoint).await.map(|state| (endpoint, state)),
                             Err(why) => Err(why),
                         };
                         Some(match reached {
-                            Ok(endpoint) => Incoming::Switch { endpoint, open: Open::Remote(id), local_data: None },
+                            Ok((endpoint, state)) => {
+                                Incoming::Switch { endpoint, open: Open::Remote(id), local_data: None, state: Some(Box::new(state)) }
+                            }
                             Err(why) => Incoming::Panel(Loaded::ServerRefused(t!("servers_open_failed", name = remote.name, why = why))),
                         })
                     });
@@ -75,7 +80,7 @@ impl Host {
                 self.spawn(async move {
                     let endpoint = Endpoint { base: remote.base.clone(), key: remote.key.clone() };
                     Some(match reach(&endpoint).await {
-                        Ok(_) => Incoming::Switch { endpoint, open: Open::Remote(id), local_data: None },
+                        Ok(state) => Incoming::Switch { endpoint, open: Open::Remote(id), local_data: None, state: Some(Box::new(state)) },
                         Err(why) => Incoming::Panel(Loaded::ServerRefused(t!("servers_open_failed", name = remote.name, why = why))),
                     })
                 });
@@ -87,7 +92,7 @@ impl Host {
 
     /// A new window on the server that answered. Only what belongs to this computer comes along (the look, the
     /// zoom, the list's width); the last server's people, bots, chats and open requests go with its window.
-    pub(crate) fn switch_to(&mut self, endpoint: Endpoint, open: Open, local_data: Option<PathBuf>) {
+    pub(crate) fn switch_to(&mut self, endpoint: Endpoint, open: Open, local_data: Option<PathBuf>, state: Option<Box<protocol::ServerState>>) {
         let Some(waker) = self.waker.clone() else { return };
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_background();
@@ -116,6 +121,7 @@ impl Host {
         fresh.arriving = self.arriving;
         let opening = self.arriving;
         *self = fresh;
+        self.first_state = state;
         crate::setup(self, waker);
         let name = self.server_name(&open);
         match (saved, forgotten) {
@@ -242,16 +248,18 @@ async fn add(given: Given) -> Result<(Remote, String), String> {
     };
     let me = reach(&Endpoint { base: base.clone(), key: key.clone() })
         .await
+        .map(|state| state.me.name)
         .map_err(|why| t!("servers_not_added", name = name_of(&base), why = why))?;
     let id = format!("s{:x}", crate::now_ms());
     Ok((Remote { id, name: name_of(&base), base, key }, me))
 }
 
-/// The name the server knows the key's person by, or why it gave none, in words for the person.
-async fn reach(endpoint: &Endpoint) -> Result<String, String> {
+/// What the server answers for the key's person, or why it gave nothing, in words for the person. The window that
+/// moves to the server starts from this answer rather than asking for it again.
+async fn reach(endpoint: &Endpoint) -> Result<protocol::ServerState, String> {
     let api = Api::new(endpoint.clone()).with_language(crate::text::current().id());
     match tokio::time::timeout(ANSWER_WITHIN, api.state()).await {
-        Ok(Ok(state)) => Ok(state.me.name),
+        Ok(Ok(state)) => Ok(state),
         Ok(Err(e)) => Err(why(&e)),
         Err(_) => Err(plural!("servers_reach_timeout", ANSWER_WITHIN.as_secs())),
     }

@@ -131,7 +131,12 @@ async fn a_bot_fills_the_persons_card_only_where_they_allowed_it_and_never_reads
     let work = json!({ "label": "İş", "number": "4242 4242 4242 4242", "expMonth": 12, "expYear": 30, "cvc": "737", "holder": "Ada Lovelace" });
     let (status, text) = s.http("POST", "/api/vault/cards", Some(&work.to_string()), &[]).await;
     assert_eq!(status, 200, "{text}");
-    assert!(text.contains("\"last4\":\"4242\"") && text.contains("\"brand\":\"visa\"") && !text.contains("42424242") && !text.contains("737"), "{text}");
+    // Looked for by field: the card's random id may hold "737" or other digits of its own.
+    let kept: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let kept = kept.as_object().unwrap();
+    assert!(kept["last4"] == "4242" && kept["brand"] == "visa" && kept["hasCvc"] == true, "{text}");
+    assert!(!kept.contains_key("number") && !kept.contains_key("cvc"), "{text}");
+    assert!(kept.values().filter_map(|v| v.as_str()).all(|v| v != "737" && !v.contains("4242424242424242")), "{text}");
     let old = json!({ "label": "Eski", "number": "5555555555554444", "expMonth": 1, "expYear": 2025 });
     assert_eq!(s.http("POST", "/api/vault/cards", Some(&old.to_string()), &[]).await.0, 200);
 

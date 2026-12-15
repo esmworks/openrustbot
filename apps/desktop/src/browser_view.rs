@@ -13,6 +13,8 @@ use session_view::palette::Pal;
 use crate::Host;
 use crate::text::t;
 
+pub(crate) mod glance;
+
 /// The bot's browser as this window watches it.
 pub struct Watched {
     /// The server said the person watches it; until then the browser is taken to be theirs, as on a server that knows
@@ -127,7 +129,7 @@ const PANEL_W: f32 = 400.0;
 const PANEL_ROOM: f32 = 1200.0;
 
 /// The words for the bot's browser tool running now.
-fn doing_words(tool: &str) -> &'static str {
+pub(crate) fn doing_words(tool: &str) -> &'static str {
     match tool {
         "browser_open" | "browser_back" => t!("browser_doing_open"),
         "browser_read" | "browser_view" | "browser_screenshot" => t!("browser_doing_read"),

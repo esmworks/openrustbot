@@ -69,7 +69,8 @@ pub(crate) fn create_for(f: &BotPanel) -> protocol::CreateBot {
 }
 
 /// What the page changed of `bot`. Only that is sent, so a field another device changed meanwhile is not written
-/// back. The place and the manager mark are the owner's alone: the server refuses them from anyone else.
+/// back. The place and the settings of what the bot may reach are the owner's alone: the server refuses them from
+/// anyone else.
 fn update_for(f: &BotPanel, bot: &Bot, mine: bool) -> protocol::UpdateBot {
     let changed = |now: &str, before: Option<&str>| Some(now.trim().to_owned()).filter(|v| v != before.unwrap_or(""));
     protocol::UpdateBot {
@@ -83,9 +84,6 @@ fn update_for(f: &BotPanel, bot: &Bot, mine: bool) -> protocol::UpdateBot {
             .filter(|_| bot.instructions_doc.is_none() && f.instructions_url.text.trim().is_empty()),
         instructions_url: changed(&f.instructions_url.text, bot.instructions_doc.as_ref().map(|d| d.url.as_str())),
         group: changed(f.group.as_deref().unwrap_or(""), bot.group.as_deref()).filter(|_| mine),
-        manager: (f.manager != (bot.manager == Some(true)) && mine).then_some(f.manager),
-        // A manager reports to no one; the server clears it when the bot becomes one.
-        reports_to: changed(f.reports_to.as_deref().unwrap_or(""), bot.reports_to.as_deref()).filter(|_| mine && !f.manager),
         reviewer: changed(f.reviewer.as_deref().unwrap_or(""), bot.reviewer.as_deref()).filter(|_| mine),
         browser: (f.browser != (bot.browser == Some(true)) && mine).then_some(f.browser),
         computer_image: changed(&f.computer_image.text, bot.computer_image.as_deref()).filter(|_| mine),
@@ -268,12 +266,10 @@ impl Host {
         if self.bot_panel.bot == bot.id {
             self.bot_panel.group = bot.group.clone();
             self.bot_panel.new_group = TextEdit::new("");
-            self.bot_panel.manager = bot.manager == Some(true);
             self.bot_panel.browser = bot.browser == Some(true);
             self.bot_panel.computer_image = TextEdit::new(bot.computer_image.as_deref().unwrap_or(""));
             self.bot_panel.project_dir = TextEdit::new(bot.project_dir.as_deref().unwrap_or(""));
             self.bot_panel.voice = bot.voice.clone();
-            self.bot_panel.reports_to = bot.reports_to.clone();
             self.bot_panel.reviewer = bot.reviewer.clone();
             self.bot_panel.instructions_url = TextEdit::new(bot.instructions_doc.as_ref().map_or("", |d| d.url.as_str()));
             // What a document gave is shown as it now is.
@@ -422,16 +418,9 @@ pub fn view(s: &Host, p: &Pal) -> El {
         sections.push(shares(s, p));
     }
     if mine {
-        let managers: Vec<(String, String)> = s
-            .store
-            .bots()
-            .iter()
-            .filter(|b| b.manager == Some(true) && b.archived != Some(true) && b.id != f.bot && b.owner == bot.and_then(|x| x.owner.clone()).or_else(|| s.me.as_ref().map(|m| m.id.clone())))
-            .map(|b| (b.id.clone(), b.name.clone()))
-            .collect();
         let profile = crate::browser_profiles::bot_picker(p, f).filter(|_| !creating);
         let here = s.open == crate::servers::Open::Here;
-        sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, &managers, profile, here));
+        sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, profile, here));
     }
     if !creating && let Some(l) = &f.limits {
         sections.push(limits(p, f, l));
@@ -997,7 +986,6 @@ mod tests {
             color: bot.color.clone(),
             description: TextEdit::new(bot.description.as_deref().unwrap_or("")),
             voice: bot.voice.clone(),
-            reports_to: bot.reports_to.clone(),
             reviewer: bot.reviewer.clone(),
             ..Default::default()
         }
@@ -1036,18 +1024,6 @@ mod tests {
         assert_eq!(update_for(&f, &b, true).effort.as_deref(), Some(""), "left to the model");
     }
 
-    #[test]
-    fn the_manager_picked_is_sent_and_a_manager_reports_to_no_one() {
-        let b = bot();
-        let mut f = BotPanel { reports_to: Some("m1".into()), ..page_of(&b) };
-        assert_eq!(update_for(&f, &b, true).reports_to.as_deref(), Some("m1"));
-        assert_eq!(update_for(&f, &b, false).reports_to, None, "the owner's alone");
-        f.manager = true;
-        assert_eq!(update_for(&f, &b, true).reports_to, None, "made a manager, the server clears it");
-        let reporting = Bot { reports_to: Some("m1".into()), ..bot() };
-        let f = BotPanel { reports_to: None, ..page_of(&reporting) };
-        assert_eq!(update_for(&f, &reporting, true).reports_to.as_deref(), Some(""));
-    }
 
     #[test]
     fn the_reviewer_picked_is_sent_by_the_owner_and_none_clears_it() {
@@ -1097,21 +1073,21 @@ mod tests {
     }
 
     #[test]
-    fn taking_a_bot_out_of_its_group_sends_an_empty_group_and_a_manager_flip_sends_only_that() {
+    fn taking_a_bot_out_of_its_group_sends_an_empty_group_and_a_browser_flip_sends_only_that() {
         let b = bot();
         let mut f = page_of(&b);
         f.group = None;
         assert_eq!(update_for(&f, &b, true), UpdateBot { group: Some(String::new()), ..Default::default() });
         let mut f = page_of(&b);
-        f.manager = true;
-        assert_eq!(update_for(&f, &b, true), UpdateBot { manager: Some(true), ..Default::default() });
+        f.browser = true;
+        assert_eq!(update_for(&f, &b, true), UpdateBot { browser: Some(true), ..Default::default() });
     }
 
     #[test]
-    fn someone_editing_a_shared_bot_sends_neither_its_place_nor_the_manager_mark() {
+    fn someone_editing_a_shared_bot_sends_neither_its_place_nor_its_browser() {
         let b = bot();
         let mut f = page_of(&b);
-        (f.group, f.manager) = (None, true);
+        (f.group, f.browser) = (None, true);
         f.name = TextEdit::new("Yazman");
         assert_eq!(update_for(&f, &b, false), UpdateBot { name: Some("Yazman".into()), ..Default::default() });
     }
