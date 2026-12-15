@@ -174,6 +174,9 @@ impl Host {
         let api = self.api.clone();
         // A server from before this list has none to give, which is no failure to show.
         self.job(async move { Ok(Loaded::RoutinesHealth(api.routines_health().await.unwrap_or_default())) });
+        let api = self.api.clone();
+        // So does a server from before "Pause all".
+        self.job(async move { Ok(Loaded::RoutinesHeld(api.paused_routines().await.unwrap_or_default())) });
     }
 
     pub(crate) fn routines_health_loaded(&mut self, list: RoutinesHealth) {

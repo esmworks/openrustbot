@@ -52,6 +52,9 @@ pub enum Command {
     GroupSaid(Box<protocol::ChatMessage>),
     Stop,
     Continue,
+    /// A person's turn that ran out of steps goes on (`out_of_steps`): before anything queued after it, so a message
+    /// written meanwhile does not take its place.
+    GoOn,
     /// The bot changed (instructions, model): the agent is started again with them once no turn runs.
     Reload(Box<ChatRow>),
     /// Too many agents sit open without a turn: this chat's closes, unless a turn runs; the next message starts it again.
@@ -638,6 +641,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         queue.push_back((CONTINUE_PROMPT.into(), Origin::Person));
                     }
                 }
+                Some(Command::GoOn) => {
+                    queued_ids.resize(queue.len(), None);
+                    queue.push_front((CONTINUE_PROMPT.into(), Origin::Person));
+                    queued_ids.push_front(None);
+                }
                 Some(Command::Reload(changed)) => reload = Some(changed),
                 Some(Command::Release) => {
                     if !running && driver.is_open() {
@@ -1211,6 +1219,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         plan_first: chat.bot.approval.as_deref() == Some("plan") && look.is_none() && chat.guest.is_none(),
         credential: account.and_then(|(_, c)| c),
         advisor_model,
+        short_cache: matches!(agent, Agent::Claude(_)) && crate::routine_cache::short(app, &chat.id, &chat.bot.id).await,
     };
     let driver = match agent {
         Agent::Codezal(provider) => Driver::Codezal(Box::new(engine::codezal::Codezal::new(app.config.codezal.clone(), setup, provider))),
@@ -1554,6 +1563,10 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 // The bot runs on its owner's key, so that is whose plan moved.
                 app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
             }
+            // A person's turn that ran out of steps goes on by itself, and says so rather than asking for "continue".
+            let going_on = matches!(end, End::Failed(why) if crate::out_of_steps::goes_on(app, row, chat, why));
+            let said_going_on = End::Failed(crate::out_of_steps::GOING_ON.into());
+            let end = if going_on { &said_going_on } else { end };
             // A failure carries the agent's own words, which may hold a key it printed.
             let end = match end {
                 End::Failed(why) => &End::Failed(crate::agent_secrets::hidden_in(app, row, why).await),
@@ -1575,7 +1588,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             if let Some(turn) = app.hub.running_turn(chat).await {
                 crate::turn_files::ended(app, chat, &turn).await;
             }
-            return Some(end_turn(app, chat, end).await);
+            let message = end_turn(app, chat, end).await;
+            if going_on {
+                crate::out_of_steps::go_on(app, row);
+            }
+            return Some(message);
         }
     };
     if let Err(e) = result {

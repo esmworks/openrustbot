@@ -111,3 +111,47 @@ async fn a_question_asked_while_the_person_s_turn_runs_gets_its_own_turn_and_ans
     s.shutdown().await;
 }
 
+
+#[tokio::test]
+async fn a_coding_agent_lists_and_asks_the_bots_over_mcp_with_an_ask_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot;
+    let (_, body) = s.http("POST", "/api/ask-keys", Some(&json!({ "name": "Claude Code" }).to_string()), &[]).await;
+    let made: MadeAskKey = serde_json::from_str(&body).unwrap();
+    let auth = format!("Bearer {}", made.secret);
+    let rpc = async |method: &str, params: serde_json::Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }).to_string();
+        let (status, body) = s.http("POST", "/api/ask-mcp", Some(&body), &[("Authorization", &auth)]).await;
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["result"].clone()
+    };
+
+    let init = rpc("initialize", json!({ "protocolVersion": "2025-06-18" })).await;
+    assert_eq!(init["capabilities"]["tools"], json!({}));
+    let tools = rpc("tools/list", json!({})).await;
+    let names: Vec<&str> = tools["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["bots_list", "bot_ask"]);
+
+    let listed = rpc("tools/call", json!({ "name": "bots_list", "arguments": {} })).await;
+    let text = listed["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains(&bot.id) && text.contains(&bot.name), "{text}");
+
+    // By name, as an agent writes it; the answer comes back and the words are in the person's chat.
+    let asked = rpc("tools/call", json!({ "name": "bot_ask", "arguments": { "bot": bot.name.to_uppercase(), "message": "say \"MCP hazır\"", "wait_seconds": 30 } })).await;
+    assert_eq!(asked["content"][0]["text"], "MCP hazır", "{asked}");
+    assert!(asked.get("isError").is_none());
+    let said: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND text = 'say \"MCP hazır\"'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(said, 1);
+
+    let missing = rpc("tools/call", json!({ "name": "bot_ask", "arguments": { "bot": "Nobody", "message": "hi" } })).await;
+    assert_eq!(missing["isError"], true, "{missing}");
+
+    // Without a key nothing answers, and the key still opens no other route.
+    let (status, _) = s.http("POST", "/api/ask-mcp", Some(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#), &[("Authorization", "Bearer akx.wrong")]).await;
+    assert_eq!(status, 401);
+    let (status, _) = s.http("GET", "/api/state", None, &[("Authorization", &auth)]).await;
+    assert_eq!(status, 401);
+    s.shutdown().await;
+}

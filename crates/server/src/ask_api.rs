@@ -5,8 +5,8 @@
 //!
 //! A script is let in with an ask key the person made for it (`/api/ask-keys`), or with what the apps use. An ask key
 //! stands for its person on this route alone: it reads no chat, changes no setting and opens no socket, so a key left
-//! in a script lets someone ask the person's bots and no more. Only a key's hash is kept; the key is shown once, when
-//! it is made, and deleting it shuts it out at once.
+//! in a script lets someone list the person's bots (name, id and description) and ask them, and no more. Only a key's hash is kept; the key is shown once, when
+//! it is made, and deleting it shuts it out at once. The same asking is open to coding agents over MCP (`ask_mcp`).
 
 use crate::App;
 use crate::api::{Failure, bad};
@@ -46,9 +46,10 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new().route("/api/ask-keys", get(list).post(make)).route("/api/ask-keys/{id}", axum::routing::delete(remove))
 }
 
-/// The ask route, outside the apps' access check: it reads the key itself.
+/// The ask routes, outside the apps' access check: they read the key themselves. Besides the plain route, the same
+/// asking is offered over MCP to coding agents (`ask_mcp`).
 pub(crate) fn ask_route() -> Router<AppState> {
-    Router::new().route("/api/ask/{bot}", post(ask))
+    Router::new().route("/api/ask/{bot}", post(ask)).route(crate::ask_mcp::PATH, post(crate::ask_mcp::handle))
 }
 
 fn hash(secret: &str) -> String {
@@ -128,7 +129,7 @@ async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Person>> {
 }
 
 /// Who asks: an ask key's person, or whoever the apps' access key or a device's session is.
-async fn asker(app: &App, headers: &HeaderMap) -> Result<Person, Failure> {
+pub(crate) async fn asker(app: &App, headers: &HeaderMap) -> Result<Person, Failure> {
     let refused = || Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::KeyNeeded.into());
     let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).ok_or_else(refused)?;
     if crate::api::same(given.as_bytes(), app.access_key.as_bytes()) {
@@ -146,21 +147,26 @@ async fn asker(app: &App, headers: &HeaderMap) -> Result<Person, Failure> {
 async fn ask(State(app): State<AppState>, Path(bot): Path<String>, headers: HeaderMap, body: Result<Json<Ask>, axum::extract::rejection::JsonRejection>) -> Result<Json<Asked>, Failure> {
     let me = asker(&app, &headers).await?;
     let Json(body) = body.map_err(|e| Failure(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, i18n::Text::Raw(e.body_text())))?;
+    Ok(Json(ask_bot(&app, &me, &bot, &body).await?))
+}
+
+/// Sends `body` to `me`'s main chat with `bot` and waits for its answer as long as the body asks.
+pub(crate) async fn ask_bot(app: &App, me: &Person, bot: &str, body: &Ask) -> Result<Asked, Failure> {
     let text = body.text.trim();
     if text.is_empty() || text.chars().count() > TEXT_MAX {
         return Err(bad(i18n::Text::with(Key::AskTextNeeded, [("max", TEXT_MAX.to_string())])));
     }
-    if app.hub.use_of(&me.id, &bot).is_none() {
+    if app.hub.use_of(&me.id, bot).is_none() {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into()));
     }
-    let chat = match app.hub.main_chat(&me.id, &bot).await? {
+    let chat = match app.hub.main_chat(&me.id, bot).await? {
         Some(id) => id,
         None => {
-            let name = app.hub.bot(&bot).await?.map(|(_, b)| b.name).unwrap_or_default();
-            app.hub.create_chat(&me.id, &bot, &name).await?.id
+            let name = app.hub.bot(bot).await?.map(|(_, b)| b.name).unwrap_or_default();
+            app.hub.create_chat(&me.id, bot, &name).await?.id
         }
     };
-    let chat = crate::api::visible_chat(&app, &me, &chat).await?;
+    let chat = crate::api::visible_chat(app, me, &chat).await?;
     // A turn already going answers what came before; the answer looked for is from a turn after it.
     let before = app.hub.running_turn(&chat.id).await;
     let nonce = match body.nonce.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
@@ -168,15 +174,15 @@ async fn ask(State(app): State<AppState>, Path(bot): Path<String>, headers: Head
         Some(_) => return Err(Failure(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, i18n::Text::Raw("A nonce is 100 characters at most.".into()))),
         None => format!("{NONCE_PREFIX}{}", crate::new_id()),
     };
-    let sent = crate::api::deliver(&app, &me, &chat, &nonce, text, vec![], None).await?;
+    let sent = crate::api::deliver(app, me, &chat, &nonce, text, vec![], None).await?;
     let wait = Duration::from_secs(u64::from(body.wait.unwrap_or(WAIT).clamp(1, WAIT_MAX)));
-    let answered = tokio::time::timeout(wait, answer_after(&app, &chat.id, sent.rev, before.as_deref())).await;
+    let answered = tokio::time::timeout(wait, answer_after(app, &chat.id, sent.rev, before.as_deref())).await;
     let (done, status, answer) = match answered {
         Ok(Ok(Some((status, words)))) => (true, Some(status), Some(words)),
         Ok(Err(e)) => return Err(e.into()),
         _ => (false, None, None),
     };
-    Ok(Json(Asked { chat: chat.id, message: sent.message.id, done, status, answer }))
+    Ok(Asked { chat: chat.id, message: sent.message.id, done, status, answer })
 }
 
 /// The bot's answer in `chat` after the message at `rev`: the words of the first turn that started after it and has

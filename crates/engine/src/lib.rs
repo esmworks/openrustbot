@@ -225,6 +225,9 @@ pub struct ChatSetup {
     /// A stronger Claude model the agent may consult mid-turn (Claude only); the CLI drops it when the agent's own
     /// model outranks it.
     pub advisor_model: Option<String>,
+    /// Nothing is likely to read this process's prompt cache an hour on (a scheduled run whose next one is far off):
+    /// Claude keeps it five minutes, which costs less to write than the hour a signed-in account gets otherwise.
+    pub short_cache: bool,
 }
 
 /// A credential an agent CLI is started with, in its environment and nowhere else.
@@ -419,10 +422,13 @@ impl Driver {
         }
     }
 
-    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while.
+    /// Says whether the coming turn is a person's: codezal keeps the cache of such a turn alive for a while, and
+    /// Claude gives up a short-lived one.
     pub fn set_person(&mut self, person: bool) {
-        if let Driver::Codezal(d) = self {
-            d.set_person(person);
+        match self {
+            Driver::Codezal(d) => d.set_person(person),
+            Driver::Claude(d) => d.set_person(person),
+            _ => {}
         }
     }
 

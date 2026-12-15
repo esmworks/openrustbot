@@ -674,18 +674,32 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
         })
         .collect();
     let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
-    if troubled > 0 {
+    let any_on = s.store.routines().iter().any(|r| r.enabled);
+    // With none on, the routines "Pause all" switched off can be put back, however long ago; an archived bot's are not
+    // shown here, so they do not count.
+    let held = !any_on && s.store.routines().iter().filter(|r| !archived(r)).any(|r| s.settings.routines_held.contains(&r.id));
+    if troubled > 0 || any_on || held {
         let chip = |key: &str, words: String, on: bool, to: bool| {
             button(p, key, &words, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| s.settings.routines_needing_look = to)
         };
-        out.push(
-            row()
-                .key("routines-filter")
-                .w_full()
-                .gap(6.0)
+        let mut bar = row().key("routines-filter").w_full().gap(6.0).center_y();
+        if troubled > 0 {
+            bar = bar
                 .child(chip("routines-all", t!("settings_routines_all").into(), !only, false))
-                .child(chip("routines-look", plural!("settings_routines_needing_look", troubled), only, true)),
-        );
+                .child(chip("routines-look", plural!("settings_routines_needing_look", troubled), only, true));
+        }
+        if any_on {
+            // Every routine off at once, before a trip or while a service is down; the note's Undo puts them back.
+            bar = bar.child(spacer()).child(
+                button(p, "routines-pause-all", t!("settings_routines_pause_all"), Variant::Ghost, None, true).on_press(|s: &mut Host| s.pause_all_routines()),
+            );
+        } else if held {
+            bar = bar.child(spacer()).child(
+                button(p, "routines-resume-paused", t!("settings_routines_resume_paused"), Variant::Ghost, None, true)
+                    .on_press(|s: &mut Host| s.resume_routines(vec![])),
+            );
+        }
+        out.push(bar);
     }
     out.push(card(p, "routines", None, None, rows));
     out.extend(crate::routine_days::view(s, p));

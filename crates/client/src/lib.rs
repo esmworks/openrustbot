@@ -530,6 +530,22 @@ impl Api {
         self.call(self.http.patch(self.url(&format!("/api/routines/{routine}"))).json(change)).await
     }
 
+    /// Switches off every routine that is on; the ids of those it switched off, to switch them on again.
+    pub async fn pause_all_routines(&self) -> anyhow::Result<Vec<String>> {
+        self.call(self.http.post(self.url("/api/routines/pause-all"))).await
+    }
+
+    /// The routines "Pause all" switched off that are still off.
+    pub async fn paused_routines(&self) -> anyhow::Result<Vec<String>> {
+        self.call(self.http.get(self.url("/api/routines/paused"))).await
+    }
+
+    /// Switches on the routines named that are off, or with none named those "Pause all" switched off; the ids of
+    /// those it switched on.
+    pub async fn resume_routines(&self, routines: &[String]) -> anyhow::Result<Vec<String>> {
+        self.call(self.http.post(self.url("/api/routines/resume")).json(routines)).await
+    }
+
     pub async fn delete_routine(&self, routine: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/routines/{routine}")))).await
     }
@@ -1565,6 +1581,13 @@ impl Api {
     /// A file sent in a chat, whole: the server keeps files small enough to read at once.
     pub async fn download(&self, file: &str) -> anyhow::Result<Vec<u8>> {
         let res = self.checked(self.http.get(self.url(&format!("/api/files/{file}")))).await?;
+        Ok(res.bytes().await?.to_vec())
+    }
+
+    /// A sent picture no wider or taller than `width`, as a chat shows it; a server that makes no small copies, or a
+    /// picture that is that small already, gives the file itself.
+    pub async fn download_small(&self, file: &str, width: u32) -> anyhow::Result<Vec<u8>> {
+        let res = self.checked(self.http.get(self.url(&format!("/api/files/{file}?width={width}")))).await?;
         Ok(res.bytes().await?.to_vec())
     }
 

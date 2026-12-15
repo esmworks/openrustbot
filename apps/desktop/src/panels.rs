@@ -217,6 +217,8 @@ pub struct Settings {
     pub routines_health_at: i64,
     /// The routines list shows only those that need a look.
     pub routines_needing_look: bool,
+    /// The routines "Pause all" switched off that are still off, which "Resume paused" puts back.
+    pub routines_held: Vec<String>,
     /// How far ahead the days of the routines look, once the person picked; see `routine_days::span`.
     pub upcoming_days: u32,
     /// The gaps the person's bots flagged, the one being answered, and its answer as written.
@@ -435,6 +437,10 @@ pub enum Loaded {
     Rewound(String, String),
     /// What a routine button did, for the note at the bottom.
     Told(String),
+    /// The routines "Pause all" switched off, which its note's Undo switches on again.
+    RoutinesPaused(Vec<String>),
+    /// The routines "Pause all" switched off that are still off.
+    RoutinesHeld(Vec<String>),
     /// A routine's run started from a list of routines: the chat it writes in, which opens, and the note.
     RunStarted(Option<String>, String),
     /// A routine's latest runs, and how its last 30 days went.
@@ -705,6 +711,12 @@ impl Host {
                 self.rewound(&chat, words);
             }
             Loaded::Told(words) => self.say(words, None),
+            Loaded::RoutinesPaused(ids) if ids.is_empty() => self.say(t!("settings_routines_none_on"), None),
+            Loaded::RoutinesPaused(ids) => {
+                self.settings.routines_held = ids.clone();
+                self.say(plural!("settings_routines_paused", ids.len()), Some(crate::ui::Undo::Routines(ids)));
+            }
+            Loaded::RoutinesHeld(ids) => self.settings.routines_held = ids,
             Loaded::RunStarted(chat, words) => {
                 self.say(words, None);
                 if let Some(chat) = chat {
@@ -1046,6 +1058,23 @@ impl Host {
                 }
             }?;
             Ok(Loaded::Told(said.into()))
+        });
+    }
+
+    /// Switches off every routine that is on, with a note whose Undo switches the same ones on again.
+    pub(crate) fn pause_all_routines(&self) {
+        let api = self.api.clone();
+        self.act(async move { Ok(Loaded::RoutinesPaused(api.pause_all_routines().await?)) });
+    }
+
+    pub(crate) fn resume_routines(&mut self, ids: Vec<String>) {
+        // Those put back are no longer held; the list is read again with the routines' health.
+        self.settings.routines_held.retain(|id| !ids.is_empty() && !ids.contains(id));
+        let api = self.api.clone();
+        self.act(async move {
+            // None named: those "Pause all" switched off, which the server keeps, also days later.
+            let resumed = api.resume_routines(&ids).await?;
+            Ok(Loaded::Told(if resumed.is_empty() { t!("settings_routines_none_paused").to_owned() } else { plural!("settings_routines_resumed", resumed.len()) }))
         });
     }
 

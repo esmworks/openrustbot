@@ -1,7 +1,9 @@
 //! Keeping the bots' browsers small on the desktop app's own server, where they share the person's computer: a
 //! browser left alone is closed after a few minutes rather than ten, after half a minute while the computer runs low
 //! on memory, and the windows a site opens on its own are closed, since the bot drives only its one page and nobody
-//! sees the others. A server elsewhere keeps its browsers as before.
+//! sees the others. A server elsewhere keeps a browser left alone ten minutes, and half a minute too while its machine
+//! or its container runs low on memory: a browser takes hundreds of megabytes, and a server out of memory is stopped
+//! by the system, turns and all.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -14,7 +16,10 @@ pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(30);
 /// How long a browser left alone stays open, now.
 pub async fn idle(app: &crate::App) -> Duration {
     if !app.config.local {
-        return crate::browser::IDLE;
+        // A Mac says it is pressed (its warning level) as soon as it compresses memory, which a busy one does most of
+        // the time; a server there only gives way when it is critical.
+        let low = if cfg!(target_os = "macos") { mac_level().await.is_some_and(|l| mac_critical(&l)) } else { memory_low().await };
+        return if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE };
     }
     idle_for(memory_low().await)
 }
@@ -26,19 +31,46 @@ fn idle_for(low: bool) -> Duration {
 /// Whether the computer runs low on memory: the system says so on a Mac, and less than a tenth is available on Linux.
 async fn memory_low() -> bool {
     if cfg!(target_os = "macos") {
-        let asked = tokio::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.memorystatus_vm_pressure_level"]).kill_on_drop(true).output();
-        match tokio::time::timeout(Duration::from_secs(5), asked).await {
-            Ok(Ok(out)) if out.status.success() => mac_pressed(&String::from_utf8_lossy(&out.stdout)),
-            _ => false,
-        }
+        mac_level().await.is_some_and(|l| mac_pressed(&l))
     } else {
-        tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
+        // A container sees the machine's memory in `/proc/meminfo`, not the share it may take: that is in its cgroup.
+        let cgroup = async {
+            let max = tokio::fs::read_to_string("/sys/fs/cgroup/memory.max").await.ok()?;
+            let current = tokio::fs::read_to_string("/sys/fs/cgroup/memory.current").await.ok()?;
+            let stat = tokio::fs::read_to_string("/sys/fs/cgroup/memory.stat").await.unwrap_or_default();
+            Some(cgroup_low(&max, &current, &stat))
+        };
+        cgroup.await.unwrap_or(false) || tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
+    }
+}
+
+/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`) is never low by it. What it uses
+/// counts the files it read lately, which the kernel lets go of when memory is wanted (`inactive_file` in its
+/// `memory.stat`): a server that reads its database fills its limit with them and is not short of memory for that.
+fn cgroup_low(max: &str, current: &str, stat: &str) -> bool {
+    let cached = stat.lines().find_map(|l| l.strip_prefix("inactive_file ")?.trim().parse::<u64>().ok()).unwrap_or(0);
+    match (max.trim().parse::<u64>(), current.trim().parse::<u64>()) {
+        (Ok(max), Ok(current)) if max > 0 => max.saturating_sub(current.saturating_sub(cached)) * 10 < max,
+        _ => false,
+    }
+}
+
+/// The Mac's memory pressure level as the system gives it, if it does.
+async fn mac_level() -> Option<String> {
+    let asked = tokio::process::Command::new("/usr/sbin/sysctl").args(["-n", "kern.memorystatus_vm_pressure_level"]).kill_on_drop(true).output();
+    match tokio::time::timeout(Duration::from_secs(5), asked).await {
+        Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).into_owned()),
+        _ => None,
     }
 }
 
 /// The Mac's pressure level: 1 normal, 2 warning, 4 critical.
 fn mac_pressed(level: &str) -> bool {
     level.trim().parse::<u32>().is_ok_and(|l| l >= 2)
+}
+
+fn mac_critical(level: &str) -> bool {
+    level.trim().parse::<u32>().is_ok_and(|l| l >= 4)
 }
 
 fn linux_low(meminfo: &str) -> bool {
@@ -113,9 +145,14 @@ mod tests {
     #[test]
     fn low_memory_is_read_from_the_system() {
         assert!(!mac_pressed("1\n") && mac_pressed("2\n") && mac_pressed("4") && !mac_pressed("garbage"));
+        assert!(!mac_critical("2\n") && mac_critical("4\n") && !mac_critical("garbage"));
         assert!(linux_low("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    1000000 kB\n"));
         assert!(!linux_low("MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n"));
         assert!(!linux_low("nothing here"));
+        assert!(cgroup_low("1000000000\n", "950000000\n", "") && !cgroup_low("1000000000", "500000000", ""));
+        assert!(!cgroup_low("max\n", "950000000", "") && !cgroup_low("", "", ""));
+        let stat = "anon 400000000\nfile 550000000\nactive_file 50000000\ninactive_file 500000000\n";
+        assert!(!cgroup_low("1000000000", "950000000", stat), "files read lately that the kernel can drop are not a shortage");
         assert_eq!((idle_for(false), idle_for(true)), (LOCAL_IDLE, LOW_MEMORY_IDLE));
         assert!(LOCAL_IDLE < crate::browser::IDLE);
     }

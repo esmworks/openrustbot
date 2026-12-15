@@ -74,7 +74,7 @@ impl Host {
             Some(match started {
                 Ok(local) => {
                     *crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = local.stop_on_quit;
-                    Incoming::Switch { endpoint: local.endpoint, open: servers::Open::Here, local_data: Some(data) }
+                    Incoming::Switch { endpoint: local.endpoint, open: servers::Open::Here, local_data: Some(data), state: None }
                 }
                 Err(e) => Incoming::Panel(Loaded::ServerRefused(t!("seal_restart_failed", error = format!("{e:#}")))),
             })
