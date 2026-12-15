@@ -41,7 +41,7 @@ and keep their data in a folder of yours.
 
 ## Download
 
-| | |
+| Where | Get it |
 | --- | --- |
 | **macOS** (Apple silicon) | [OpenRustBot.dmg](https://github.com/esmworks/openrustbot/releases/latest), about 80 MB, signed and notarized |
 | **Windows** (x64) | [OpenRustBot-windows.zip](https://github.com/esmworks/openrustbot/releases/latest), about 65 MB |
@@ -54,8 +54,8 @@ and keep their data in a folder of yours.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <b>A team, not one assistant.</b> Every bot in the list has its own job, model, folder and memory. Talk to
-      them like contacts, put them in groups, or let them hand work to each other.
+      <b>A team, not one assistant.</b> Every bot has its own job, model, folder and memory. Put a few in a group
+      chat and they hear each other and pass the work on.
     </td>
     <td width="50%" valign="top">
       <b>Real work on your code.</b> A coding bot runs Claude Code, Codex or codezal in your repository: it reads,
@@ -63,7 +63,12 @@ and keep their data in a folder of yours.
     </td>
   </tr>
   <tr>
-    <td><img src="assets/readme/chat.png" alt="A bot's chat with the team list and the bot's panel"></td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="assets/readme/group-light.png">
+        <img src="assets/readme/group.png" alt="A group chat where Ada, Max and Nova prepare a launch together">
+      </picture>
+    </td>
     <td>
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="assets/readme/coding-light.png">
