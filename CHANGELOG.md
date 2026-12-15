@@ -6,6 +6,15 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- The form that adds a server offers, for a Linux machine with no server yet, to have one of the person's bots set
+  it up: the app gets a one-time install code from the openrustbot.com account and writes the task in that bot's
+  chat, where the person adds the machine's SSH address and sends it. The bot installs the server with the code, so
+  it joins the account and shows in the account's list; its access key never goes through the chat.
+
 ## 0.53.0 — 2026-12-15
 
 ### Added

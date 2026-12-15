@@ -234,3 +234,29 @@ impl Host {
         });
     }
 }
+
+/// The text box of a chat a bot is asked something in: the words alone when nothing was written there, or when what
+/// was written is an earlier such ask that starts the same way, which the newer one replaces; else what the person was
+/// writing stays, with the words under it.
+pub(crate) fn with_draft(written: &str, words: &str) -> String {
+    let first = words.lines().next().unwrap_or_default().trim();
+    if written.trim().is_empty() || (!first.is_empty() && written.contains(first)) {
+        words.to_owned()
+    } else {
+        format!("{}\n\n{words}", written.trim_end())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_draft;
+
+    #[test]
+    fn an_ask_keeps_what_the_person_was_writing_and_replaces_an_earlier_ask() {
+        let ask = "Set up the server.\n\nSSH address: ";
+        assert_eq!(with_draft("", ask), ask);
+        assert_eq!(with_draft("  \n", ask), ask);
+        assert_eq!(with_draft("half a thought\n", ask), format!("half a thought\n\n{ask}"));
+        assert_eq!(with_draft("Set up the server.\n\nSSH address: root@old", ask), ask);
+    }
+}

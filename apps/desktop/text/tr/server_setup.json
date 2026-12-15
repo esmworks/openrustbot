@@ -1,0 +1,8 @@
+{
+  "servers_bot_setup_button": "{{bot}} ile kur",
+  "servers_bot_setup_failed": "Hesaptan kurulum kodu alınamadı: {{why}}",
+  "servers_bot_setup_hint": "{{bot}}, Linux makinenize SSH ile bağlanıp OpenRustBot'u kurar ve sunucuyu openrustbot.com hesabınıza bağlar. Görev {{bot}} ile sohbetinize yazılır; siz gönderene kadar hiçbir şey çalışmaz.",
+  "servers_bot_setup_name": "Yeni sunucu",
+  "servers_bot_setup_task": "Linux sunucuma SSH ile bağlan ve OpenRustBot'u oraya sunucu olarak kur.\n\n1. SSH ile bağlan. Bağlanamazsan neyin eksik olduğunu söyle (kullanıcı, anahtar ya da parola).\n2. Makinede Ubuntu 22.04, Debian 12 ya da daha yenisi olmalı. Değilse dur ve bana söyle.\n3. Şu komutu çalıştır. Soru sormaz ve birkaç dakika sürer. Root olarak bağlandıysan ve makinede sudo yoksa sudo'yu çıkar:\n\n{{command}}\n\n4. Komut \"OpenRustBot is ready.\" (ya da \"OpenRustBot hazır.\") satırıyla biter, ardından sunucunun openrustbot.com hesabıma bağlandığını yazar. Bağlanamadığını ya da kurulum kodunun reddedildiğini yazarsa bana söyle; yeni bir kod alırım.\n5. Kurulum kodu bir kez ve 15 dakika çalışır. Onu hiçbir yere kaydetme ve bana geri yazma.\n6. Bitince bana sunucunun adresini söyle. Erişim anahtarını sohbete yazma: sunucu Ayarlar › Bağlantı'daki openrustbot.com kartında görünür (Yenile'ye, sonra Ekle'ye basılır).\n\nSSH adresi (kullanıcı@sunucu): ",
+  "servers_bot_setup_title": "Makinede henüz sunucu yok mu?"
+}

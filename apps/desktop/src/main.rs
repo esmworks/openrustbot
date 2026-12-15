@@ -852,7 +852,7 @@ impl Host {
         if self.ask_draft.as_ref().is_some_and(|(bot, _)| self.open_bot_id() == Some(bot.as_str()))
             && let Some((_, words)) = self.ask_draft.take()
         {
-            self.edit = TextEdit::new(&words);
+            self.edit = TextEdit::new(crate::routine_findings::with_draft(&self.edit.text, &words));
             self.edit.focused = true;
         }
         if !self.track_entry() {
