@@ -332,6 +332,8 @@ struct Host {
     first_new: Option<(String, String)>,
     /// The chat on screen when last looked, so coming back to it from a page counts as coming onto it.
     entered: Option<String>,
+    /// The chat "New chat" last made, while nothing is written in it: pressing it again opens this one.
+    new_chat: Option<String>,
     /// When the person scrolled up from the end of the chat on screen, so the jump button counts the replies since.
     away: Option<(String, i64)>,
     /// Find in the open chat (⌘F).
@@ -603,6 +605,7 @@ impl Host {
             findable: Transcript { session: String::new(), messages: Vec::new() },
             first_new: None,
             entered: None,
+            new_chat: None,
             away: None,
             find: Default::default(),
             version: 0,
@@ -887,8 +890,18 @@ impl Host {
         messages.iter().skip(1).find(|m| matches!(m.author, Author::Bot { .. }) && m.created_at > since).map(|m| m.id.clone())
     }
 
-    /// Opens a new chat with `bot` and shows it once the server made it.
-    fn open_chat(&self, bot: String) {
+    /// Opens a new chat with `bot` and shows it once the server made it. The new chat made before, while it still
+    /// holds nothing, is opened again instead, so pressing "New chat" twice leaves no empty chat in the list.
+    fn open_chat(&mut self, bot: String) {
+        let unused = self.new_chat.clone().filter(|id| {
+            self.store.chats().iter().any(|c| &c.id == id && c.bot == bot && !c.archived && c.running_turn.is_none())
+                && self.store.messages(id).is_empty()
+                && self.store.pending(id).next().is_none()
+        });
+        if let Some(id) = unused {
+            self.select(&id);
+            return;
+        }
         let api = self.api.clone();
         self.spawn(async move {
             match api.new_chat(&bot, None).await {
@@ -1136,6 +1149,7 @@ impl Host {
                 }
                 Incoming::Opened(chat) => {
                     let id = chat.id.clone();
+                    self.new_chat = Some(id.clone());
                     self.store.apply(ServerMsg::Chat { rev: 0, chat });
                     self.select(&id);
                 }
