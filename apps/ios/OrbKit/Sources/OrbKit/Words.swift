@@ -10,7 +10,7 @@ public func shownWords(_ text: String) -> AttributedString {
     var prose: [String] = []
     var code: [String]?
     func endProse() {
-        if !prose.isEmpty { pieces.append(inline(prose.joined(separator: "\n"))) }
+        if !prose.isEmpty { pieces.append(paragraphs(prose)) }
         prose = []
     }
     func endCode() {
@@ -172,6 +172,56 @@ private func block(_ line: String) -> String {
     }
     return line
 }
+
+/// `inline` of the lines joined, a paragraph at a time. A paragraph read before (the earlier paragraphs of a reply that
+/// is still streaming in, a message drawn again after it was scrolled away or its chat opened again) is taken as it was
+/// read, so a growing reply reads only its last paragraph again. Inline marks never reach over a blank line, so the
+/// paragraphs read apart read as the whole would.
+private func paragraphs(_ lines: [String]) -> AttributedString {
+    // Each blank line, and each run of lines between them; joined with line breaks they are the lines joined.
+    var segments: [(text: String, paragraph: Bool)] = []
+    var run: [String] = []
+    func endRun() {
+        if !run.isEmpty { segments.append((run.joined(separator: "\n"), true)) }
+        run = []
+    }
+    for line in lines {
+        if line.allSatisfy({ $0 == " " || $0 == "\t" }) {
+            endRun()
+            segments.append((line, false))
+        } else {
+            run.append(line)
+        }
+    }
+    endRun()
+    var shown = AttributedString()
+    for (i, segment) in segments.enumerated() {
+        if i > 0 { shown += AttributedString("\n") }
+        shown += segment.paragraph ? readParagraph(segment.text) : AttributedString(segment.text)
+    }
+    return shown
+}
+
+/// A paragraph's `inline`, kept for the next time the same paragraph is drawn.
+private func readParagraph(_ source: String) -> AttributedString {
+    let key = source as NSString
+    if let kept = readParagraphs.object(forKey: key) { return kept.shown }
+    let shown = inline(source)
+    readParagraphs.setObject(ReadParagraph(shown), forKey: key)
+    return shown
+}
+
+private final class ReadParagraph {
+    let shown: AttributedString
+    init(_ shown: AttributedString) { self.shown = shown }
+}
+
+/// The paragraphs read lately. `NSCache` may be used from any thread and lets go of them when memory is short.
+private nonisolated(unsafe) let readParagraphs: NSCache<NSString, ReadParagraph> = {
+    let cache = NSCache<NSString, ReadParagraph>()
+    cache.countLimit = 2000
+    return cache
+}()
 
 private func inline(_ source: String) -> AttributedString {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)

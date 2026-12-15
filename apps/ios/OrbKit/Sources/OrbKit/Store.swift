@@ -20,8 +20,16 @@ public final class ChatStore {
     private var saved: [String: [ChatMessage]] = [:]
     /// Messages sent from here that the server has not confirmed yet, in any chat.
     private var unconfirmed: [ChatMessage] = []
-    /// The turn being written in each chat that has one.
-    private var lives: [String: LiveTurn] = [:]
+    /// The turn being written in each chat that has one. It changes with every word streamed in; whether a chat has
+    /// one at all is kept apart in `running`, so a view that only asks that is not drawn again for each word.
+    private var lives: [String: LiveTurn] = [:] {
+        didSet {
+            let now = Set(lives.keys)
+            if now != running { running = now }
+        }
+    }
+    /// The chats a turn is being written in.
+    private var running: Set<String> = []
     /// The open chat's saved messages, oldest first.
     public var messages: [ChatMessage] { chat.flatMap { saved[$0] } ?? [] }
     /// The open chat's messages sent from here that the server has not confirmed yet.
@@ -31,7 +39,9 @@ public final class ChatStore {
     /// Any chat's saved messages, oldest first: a line of two bots shows what they wrote in theirs.
     public func messages(of chat: String) -> [ChatMessage] { saved[chat] ?? [] }
     /// Whether a turn is being written in `chat`.
-    public func isLive(_ chat: String) -> Bool { lives[chat] != nil }
+    public func isLive(_ chat: String) -> Bool { running.contains(chat) }
+    /// Whether a turn is being written in the open chat; unlike `live`, it does not change with each word.
+    public var liveOpen: Bool { chat.map { running.contains($0) } ?? false }
     /// The highest rev applied; sent as `since` on the next connection.
     public private(set) var lastRev: UInt64?
     /// The oldest app version the server talks to, from its last `hello`.

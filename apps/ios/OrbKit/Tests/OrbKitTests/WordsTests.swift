@@ -18,6 +18,18 @@ struct WordsTests {
         #expect(String(shownWords("```\nnever closed").characters) == "never closed")
     }
 
+    @Test func paragraphsReadApartAreDrawnAsTheWholeIs() {
+        // Read a paragraph at a time, from what was read before where it can: a reply streaming in, then whole.
+        let growing = ["**Bir** iki", "**Bir** iki\n\nüç *dö", "**Bir** iki\n\nüç *dört*\n  \nbeş"]
+        let drawn = ["Bir iki", "Bir iki\n\nüç *dö", "Bir iki\n\nüç dört\n  \nbeş"]
+        for (text, words) in zip(growing, drawn) {
+            #expect(String(shownWords(text).characters) == words)
+        }
+        let whole = shownWords(growing[2])
+        #expect(whole.runs.contains { String(whole[$0.range].characters) == "Bir" && $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        #expect(whole.runs.contains { String(whole[$0.range].characters) == "dört" && $0.inlinePresentationIntent?.contains(.emphasized) == true })
+    }
+
     @Test func plainWordsComeBackAsWritten() {
         #expect(String(shownWords("Fiyat 3.5 TL, #etiket ve %d").characters) == "Fiyat 3.5 TL, #etiket ve %d")
         #expect(String(shownWords("1. bir\n2. iki").characters) == "1. bir\n2. iki")

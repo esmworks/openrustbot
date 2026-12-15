@@ -592,8 +592,24 @@ func previewLine(_ m: ChatMessage, me: String?) -> String {
     return words
 }
 
-/// Markdown's marks taken out, so a line of a reply reads as words: headings, quotes, emphasis, code and links.
+/// Markdown's marks taken out, so a line of a reply reads as words: headings, quotes, emphasis, code and links. The
+/// list asks for each row each time it is drawn, so what was worked out is kept for the same words.
 func unmarked(_ text: String) -> String {
+    let key = text as NSString
+    if let kept = unmarkedLines.object(forKey: key) { return kept as String }
+    let words = readUnmarked(text)
+    unmarkedLines.setObject(words as NSString, forKey: key)
+    return words
+}
+
+/// The rows' lines worked out lately. `NSCache` lets go of them when memory is short.
+private nonisolated(unsafe) let unmarkedLines: NSCache<NSString, NSString> = {
+    let cache = NSCache<NSString, NSString>()
+    cache.countLimit = 500
+    return cache
+}()
+
+private func readUnmarked(_ text: String) -> String {
     let lines = text.split(separator: "\n").map { line in
         var l = Substring(line.trimmingCharacters(in: .whitespaces))
         while l.hasPrefix("#") || l.hasPrefix(">") { l = l.dropFirst() }
