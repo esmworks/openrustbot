@@ -15,6 +15,14 @@ start.
   chat, where the person adds the machine's SSH address and sends it. The bot installs the server with the code, so
   it joins the account and shows in the account's list; its access key never goes through the chat.
 
+### Changed
+
+- On a computer that already has Claude Code or Codex, the desktop app's own server runs those rather than
+  downloading its own copies first, when it has none yet and they are not older than the versions it was tested with,
+  so its bots answer at once with the logins those CLIs have. A server elsewhere downloads them as before. While the
+  first setup waits for a CLI being downloaded, its row now opens as soon as the download is done, and while the
+  window shows this computer's server the setup names this computer rather than "the server".
+
 ## 0.53.0 — 2026-12-15
 
 ### Added
