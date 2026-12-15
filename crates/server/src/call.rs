@@ -110,6 +110,16 @@ pub async fn call(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
     if chat.archived {
         return Err(bad(Key::BotArchived));
     }
+    // The voice brings the person's words to their own chat with the bot: a group chat's turns run elsewhere, a guest's
+    // chat speaks to the guest, and in a chat between two bots the other bot writes.
+    let between_bots: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM chats WHERE id = ? AND from_bot IS NOT NULL)")
+        .bind(&chat.id)
+        .fetch_one(&app.hub.read)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if chat.group || chat.guest.is_some() || between_bots {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::CallNotHere.into()));
+    }
     let settings = crate::voice_settings::read(&app, &me.id).await?;
     let Some((provider, model)) = crate::voice_settings::live_model(&settings.live) else {
         return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::CallOff.into()));

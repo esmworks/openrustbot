@@ -67,6 +67,8 @@ pub(crate) struct Voice {
     pub(crate) settings: Option<protocol::VoiceSettings>,
     /// A live voice call with a bot.
     call: Option<call::Call>,
+    /// The chat a call waits to start in, while macOS asks the person for the microphone.
+    call_asked: Option<String>,
 }
 
 /// Whether this computer can record: Rune has a microphone backend for a Mac window only.

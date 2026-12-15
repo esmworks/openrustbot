@@ -617,6 +617,7 @@
   "call_off": "Calls are off: choose a live voice in the voice settings first.",
   "call_no_key": "There is no key for {provider}; add it in the AI providers settings to call with this voice.",
   "call_busy": "You are already in a call; hang up that one first.",
+  "call_not_here": "Calls are with a bot in your own chat with it; this chat is a group, a guest's or one between two bots.",
   "media_image_model": "The picture model must be a provider and a model, like gemini/gemini-3.1-flash-image, from OpenAI, xAI or Google Gemini.",
   "media_video_model": "The video model must be a provider and a model, like gemini/gemini-omni-1.1-flash, from xAI or Google Gemini.",
   "speech_off": "Choose a text-to-speech model in the AI services settings first.",

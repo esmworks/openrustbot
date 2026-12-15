@@ -48,11 +48,19 @@ final class LiveCall {
         guard await AVAudioApplication.requestRecordPermission() else {
             return String(localized: "OpenRustBot may not use the microphone. Allow it in Settings to call your bots.")
         }
+        // Hung up while the phone asked for the microphone.
+        guard ended == nil else { return nil }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
             let line = try await api.voiceCall(chat: chat)
+            // Hung up while the call was opening: nothing is started, and the line goes.
+            guard ended == nil else {
+                line.close()
+                stop()
+                return nil
+            }
             self.line = line
             let input = engine.inputNode
             try input.setVoiceProcessingEnabled(true)
@@ -150,7 +158,7 @@ final class LiveCall {
     }
 
     /// Counts a piece of the voice played, called on the audio thread.
-    nonisolated private static func played(_ call: LiveCall) -> AVAudioPlayerNodeCompletionHandler {
+    nonisolated private static func played(_ call: LiveCall) -> @Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void {
         { [weak call] _ in
             Task { @MainActor in
                 if let call, call.queued > 0 { call.queued -= 1 }

@@ -134,7 +134,7 @@ struct ChatView: View {
                 if let pair { PairPill(from: pair.from, to: pair.to) } else { pill }
             }
             if let bot, pair == nil {
-                if canCall && store.openGroup == nil && liveCall == nil {
+                if canCall && store.openGroup == nil && liveCall?.over ?? true {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Call the bot", glyph: .phone) { startCall() }
                     }
@@ -697,7 +697,7 @@ struct ChatView: View {
 
     /// Calls the chat's bot; a voice note being recorded is dropped, as the call takes the microphone.
     func startCall() {
-        guard liveCall == nil, let chat = store.chat else { return }
+        guard liveCall?.over ?? true, let chat = store.chat else { return }
         voice.cancel()
         writing = false
         let call = LiveCall(chat: chat)

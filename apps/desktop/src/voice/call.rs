@@ -189,8 +189,15 @@ impl Host {
             return;
         }
         let (Some(rt), Some(waker), Some(chat)) = (&self.runtime, self.waker.clone(), self.chat.clone()) else { return };
-        if matches!(rune::Recorder::permission(), rune::MicPermission::Denied | rune::MicPermission::Restricted) {
-            return self.note_here(t!("voice_mic_denied").into());
+        match rune::Recorder::permission() {
+            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.note_here(t!("voice_mic_denied").into()),
+            // The first call asks for the microphone; `call_poll` starts it once the person answered.
+            rune::MicPermission::Undetermined => {
+                self.voice.call_asked = Some(chat);
+                rune::Recorder::request_permission(move |_| waker());
+                return;
+            }
+            _ => {}
         }
         let output = match AudioOutput::open(AudioOutputSpec::new(SampleFormat::I16, protocol::CALL_RATE, 1).app_name("OpenRustBot").stream_name("Call")) {
             Ok(o) => o,
@@ -271,6 +278,13 @@ impl Host {
 
     /// Ends a call that ended, or whose chat the person left; keeps its clock moving. Whether anything changed.
     pub(crate) fn call_poll(&mut self, now: f64, tx: &mut Tx) -> bool {
+        if self.voice.call_asked.is_some() && rune::Recorder::permission() != rune::MicPermission::Undetermined {
+            // Called from the chat it was asked in, still on screen; a refusal is said by `call_start`.
+            if self.voice.call_asked.take() == self.chat && self.screen == crate::panels::Screen::Chat {
+                self.call_start();
+            }
+            return true;
+        }
         let Some(call) = &self.voice.call else { return false };
         let ended = call.lock().ended.take();
         let left = self.screen != crate::panels::Screen::Chat || !call.in_chat(self.chat.as_deref());

@@ -617,6 +617,7 @@
   "call_off": "Aramalar kapalı: önce ses ayarlarından bir canlı ses seç.",
   "call_no_key": "{provider} için anahtar yok; bu sesle aramak için yapay zekâ sağlayıcıları ayarlarına ekle.",
   "call_busy": "Zaten bir aramadasın; önce onu kapat.",
+  "call_not_here": "Arama, botla kendi sohbetinizde yapılır; bu sohbet bir grup, bir misafirin ya da iki bot arasındaki bir sohbet.",
   "media_image_model": "Resim modeli bir sağlayıcı ve model olmalı (gemini/gemini-3.1-flash-image gibi); sağlayıcı OpenAI, xAI ya da Google Gemini olmalı.",
   "media_video_model": "Video modeli bir sağlayıcı ve model olmalı (gemini/gemini-omni-1.1-flash gibi); sağlayıcı xAI ya da Google Gemini olmalı.",
   "speech_off": "Önce Yapay zekâ servisleri ayarlarından bir seslendirme modeli seçin.",
