@@ -33,7 +33,7 @@ pub fn tool() -> Tool {
         input_schema: json!({
             "type": "object",
             "properties": {
-                "bot": { "type": "string", "description": "Another of the person's bots, by name or id from bots_list; your own chats without it." },
+                "bot": { "type": "string", "description": "Another of the person's bots, by name or id from bots_list; your own chats without it. Its guests' chats and group chats are left out." },
                 "chat": { "type": "string", "description": "Only this chat, by the id shown with its title." },
                 "before": { "type": "string", "description": "Only messages older than this message id." },
                 "message": { "type": "string", "description": "Read this one message whole, a part at a time." },
@@ -66,8 +66,31 @@ const SELECT: &str = "SELECT m.id, c.id, c.title, COALESCE(p.name, b.name), m.te
      LEFT JOIN bots b ON m.author_kind = 'bot' AND b.id = m.author_id
      WHERE c.owner = ? AND c.bot = ?";
 
+/// Left out when a bot reads another bot's chats: a guest's chat on a chat app (or a thread of one), where someone other
+/// than the person writes, and a group chat, whose row names its first bot only and holds other people's words.
+const NOT_GUESTS_OR_GROUPS: &str =
+    " AND c.group_chat = 0 AND NOT EXISTS (SELECT 1 FROM guest_chats g WHERE g.chat IN (c.id, c.thread_of))";
+
+/// Which of a bot's chats a read takes in.
+#[derive(Clone, Copy)]
+pub enum Reader {
+    /// The bot itself: all its chats with the person.
+    Itself,
+    /// Another of the person's bots: their chats with it, but guests' and group chats.
+    Other,
+}
+
+impl Reader {
+    fn filter(self) -> &'static str {
+        match self {
+            Reader::Itself => "",
+            Reader::Other => NOT_GUESTS_OR_GROUPS,
+        }
+    }
+}
+
 /// Reads `bot`'s chats with `owner` as `args` asks; the caller has checked that it may.
-pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, args: &Value) -> anyhow::Result<String> {
+pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, args: &Value) -> anyhow::Result<String> {
     let text = |key: &str| args[key].as_str().map(str::trim).filter(|s| !s.is_empty());
     let offset = match &args["offset"] {
         Value::Null => None,
@@ -77,18 +100,27 @@ pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, args: &Value) -> 
         if text("before").is_some() || text("chat").is_some() {
             bail!("message reads one message; before and chat are for lists.");
         }
-        return read_message(app, owner, bot, id, offset.unwrap_or(0)).await;
+        return read_message(app, owner, bot, reader, id, offset.unwrap_or(0)).await;
     }
     if offset.is_some() {
         bail!("offset goes with message.");
     }
     let limit = args["limit"].as_i64().unwrap_or(DEFAULT_LIMIT).clamp(1, 50);
-    list(app, owner, bot, text("chat"), text("before"), limit).await
+    list(app, owner, bot, reader, text("chat"), text("before"), limit).await
 }
 
-async fn list(app: &App, owner: &str, bot: &protocol::Bot, chat: Option<&str>, before: Option<&str>, limit: i64) -> anyhow::Result<String> {
+async fn list(
+    app: &App,
+    owner: &str,
+    bot: &protocol::Bot,
+    reader: Reader,
+    chat: Option<&str>,
+    before: Option<&str>,
+    limit: i64,
+) -> anyhow::Result<String> {
+    let kept = reader.filter();
     if let Some(chat) = chat {
-        let known: Option<String> = sqlx::query_scalar("SELECT id FROM chats WHERE id = ? AND owner = ? AND bot = ?")
+        let known: Option<String> = sqlx::query_scalar(&format!("SELECT c.id FROM chats c WHERE c.id = ? AND c.owner = ? AND c.bot = ?{kept}"))
             .bind(chat)
             .bind(owner)
             .bind(&bot.id)
@@ -99,11 +131,11 @@ async fn list(app: &App, owner: &str, bot: &protocol::Bot, chat: Option<&str>, b
         }
     }
     let after = match before {
-        Some(id) => Some(find(app, owner, bot, id).await?),
+        Some(id) => Some(find(app, owner, bot, reader, id).await?),
         None => None,
     };
     let sql = format!(
-        "{SELECT} AND m.text <> '' AND (? IS NULL OR c.id = ?)
+        "{SELECT}{kept} AND m.text <> '' AND (? IS NULL OR c.id = ?)
          AND (? IS NULL OR m.created_at < ? OR (m.created_at = ? AND m.id < ?))
          ORDER BY m.created_at DESC, m.id DESC LIMIT ?"
     );
@@ -166,8 +198,8 @@ fn render(newest_first: &[Row]) -> String {
     out
 }
 
-async fn find(app: &App, owner: &str, bot: &protocol::Bot, id: &str) -> anyhow::Result<Row> {
-    let found: Option<Columns> = sqlx::query_as(&format!("{SELECT} AND m.id = ?"))
+async fn find(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, id: &str) -> anyhow::Result<Row> {
+    let found: Option<Columns> = sqlx::query_as(&format!("{SELECT}{} AND m.id = ?", reader.filter()))
         .bind(owner)
         .bind(&bot.id)
         .bind(id)
@@ -176,8 +208,8 @@ async fn find(app: &App, owner: &str, bot: &protocol::Bot, id: &str) -> anyhow::
     found.map(row).with_context(|| format!("{} has no message {id}; use a message id shown by this tool.", bot.name))
 }
 
-async fn read_message(app: &App, owner: &str, bot: &protocol::Bot, id: &str, offset: usize) -> anyhow::Result<String> {
-    let r = find(app, owner, bot, id).await?;
+async fn read_message(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, id: &str, offset: usize) -> anyhow::Result<String> {
+    let r = find(app, owner, bot, reader, id).await?;
     let total = r.text.chars().count();
     if offset > total {
         bail!("The message has {total} characters; offset is past its end.");

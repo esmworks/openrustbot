@@ -20,8 +20,8 @@ start.
 
 - Every bot reads the person's chats with their other bots again, read-only, when its work needs it or the person
   asks, so a bot that looks over the others sees what was said, not only what they answer. A guest's chat on a chat
-  app and a bot another person shared still keep to their own chats, and the chats of a bot another person shared
-  are not read by the person's other bots.
+  app and a bot another person shared still keep to their own chats, the chats of a bot another person shared are
+  not read by the person's other bots, and another bot's guests' chats and group chats are left out.
 - Words sent to a bot with an ask key (`POST /api/ask/{bot}` or the ask MCP server) are taken as a script's, not as
   the person's own. The bot answers them as before, but a turn they start, and the threads, continues and bots it
   leads to, no longer write or forget notes, make or change routines, change a bot's settings, instructions or skills,
