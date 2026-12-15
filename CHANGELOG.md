@@ -6,7 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.53.0 — 2026-12-15
+
+### Added
+
+- A card a bot asks while it answers another bot shows where the work began, not in the chat between the two bots,
+  which the person does not open: in the asking bot's chat, or the chat its routine runs in. Down a chain of bots
+  every card goes where the first one's went, and words written there answer it. An app that does not know where a
+  card shows can still answer it from the card's own chat.
 
 ### Changed
 
@@ -16,6 +23,11 @@ start.
   always ask. A bot reads only its own chats with the person, no bot answers another bot's card in their place, and
   the reports-to choice, the team cards, the pinned shield and the Manager switch are gone. A guest's chat on a chat
   app and a bot another person shared work on themselves only.
+
+### Fixed
+
+- On Linux a new Claude, Codex or other agent install that the server had just written could be taken for broken and
+  passed over, when another program started at that moment; the start check now tries again.
 
 ## 0.52.0 — 2026-12-15
 
