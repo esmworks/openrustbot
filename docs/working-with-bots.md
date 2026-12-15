@@ -1,0 +1,72 @@
+# Working with bots
+
+## Bots working together
+
+A bot can list its person's other bots and write to them: `bot_ask` waits for the answer (up to ten minutes),
+`bot_send` gives work and the answer comes back to the asking chat later as a new message. Each pair has its own chat
+("From <bot>"), so the person sees what was asked and answered. Bots writing to bots stop after three steps from the
+person's message, and one turn writes to other bots at most ten times. A bot marked `manager` (`PATCH /api/bots/<id>`
+with `{"manager": true}`) may also read the person's chats with the other bots.
+
+## Files
+
+A file goes up on its own and then with a message (up to ten, 25 MB each):
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/pdf' --data-binary @plan.pdf \
+  'http://127.0.0.1:7420/api/files?name=plan.pdf'
+curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  http://127.0.0.1:7420/api/chats/<chat>/messages -d '{"clientNonce":"1","text":"Read this","files":["<id>"]}'
+```
+
+The bytes are kept once under `<data>/files/`, named by their SHA-256. The agent gets a copy in its bot's folder,
+under `attachments/<person>/`, and the path in its prompt. Only the sender downloads a file (`GET /api/files/<id>`).
+Everyone who uses a shared bot shares its folder, so a bot shared with others can read what each of them sent it.
+
+## Cards
+
+A bot asks the person through a card instead of a question in its reply: `ask_user` (one to three questions,
+answered by choosing an option or in words; a secret one is asked alone, masked and never saved), `ask_form` (text, longer text,
+a choice of options, a date) and `show_status` (what it is doing, changed in place). The bot's tool call waits for
+the answer and gets it as its result; after two minutes it returns "still waiting" and `wait_for_card` goes on.
+The card closes when the person answers or skips it, when the turn ends, or after an hour.
+
+The apps answer with `POST /api/cards/<id>/answer` (`{"values":[{"id":"q1","values":["2"]}]}`, option ids or the
+text written) or `POST /api/cards/<id>/skip`. The server checks the answer against the card it saved, so only what
+the card offered is taken. Words written in the chat while a card waits answer it and start no turn of their own;
+a message with files goes as a message, and while a secret waits a message is refused. Only someone reading the chat can answer, so a bot that another bot or a
+routine started cannot ask.
+
+## Skills
+
+A skill is an Agent Skills folder: a `SKILL.md` saying when to use it and what to do. The server writes it into the
+bot's folder, under `.claude/skills/` for Claude Code and `.agents/skills/` for codezal, and the CLI reads it on its next
+start. Other files in a skill's folder (a script, say) are left as they are.
+
+```sh
+curl -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  http://127.0.0.1:7420/api/bots/<bot>/skills/weekly-report \
+  -d '{"description":"Writes the weekly report on Fridays.","body":"1. Collect the week'"'"'s notes.\n2. Write a short report."}'
+```
+
+`GET /api/bots/<bot>/skills` lists them, `DELETE` on the same path removes one. Those who may only talk with a shared
+bot see its skills but do not change them.
+
+## Routines
+
+A routine is a prompt a bot runs on a schedule, in a chat of its own: hourly, daily, Monday to Friday, weekly, every
+two to four weeks from a chosen week, monthly, every few minutes (five at least), a five-field cron expression or once
+at a set time, read in the routine's time zone; or only when it is started. Besides its clock, a routine can be
+started by a call to its own address, a new mail in the owner's Gmail, a row added to or changed in a table, a Slack
+message, a Google Calendar event or WhatsApp messages. It can be split into steps whose conditions send the run on or
+back, and check a page, a file or a mail with no AI before a run at its time.
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  http://127.0.0.1:7420/api/bots/<bot>/routines \
+  -d '{"name":"Morning","prompt":"Summarise the day ahead.","schedule":{"type":"weekdays","time":"08:30"},"timezone":"Europe/Istanbul"}'
+```
+
+`POST /api/routines/<id>/run` runs it now, `GET /api/routines/<id>/runs` shows its history. A run that is due while
+the previous one still goes is skipped, and so is one the server missed by more than 15 minutes. A bot can also set
+up its own routines from a chat (`routine_create`).

@@ -1,0 +1,69 @@
+# The bots' computers
+
+Every bot has a computer: a Linux desktop with Google Chrome that the owner watches and takes over in the app. On a
+Dokploy server they run in the `computer` service, one bubblewrap sandbox per bot in a single container, with no
+privilege and no Docker socket; a server set up with `docker/install.sh` runs the same service from the published
+image. Each sandbox has its own files, processes and network: a bot cannot see another's
+files or reach another's browser. The server gives the service the same commands it would give Docker, through
+`orb-docker` and a socket in the `computer-socket` volume; the bots' files are in the `computer-data` volume.
+
+The service's container must be able to open user namespaces, which Ubuntu 23.10 and later refuse to containers unless
+an AppArmor profile allows it: `openrustbot-userns`. `docker/install.sh` loads it, and on a Dokploy server the
+one-shot `computer-apparmor` service does, before the computer service starts at each deploy: it writes the profile to
+the host's `/etc/apparmor.d`, loads it, and exits. It runs privileged and shares the host's processes, which it needs
+to reach the host's AppArmor; it runs only the script built into the image, `docker/apparmor/load-on-host.sh`.
+
+If a deploy stops with `service "computer-apparmor" didn't complete successfully`, its log says why. A host whose
+AppArmor is older than the profile (AppArmor 4, Ubuntu 24.04 and later) and that does not restrict user namespaces, such
+as Debian 12, sets `OPENRUSTBOT_APPARMOR=unconfined` in the Environment tab, and the service then loads nothing. A host
+that still shows `apparmor failed to apply profile: write ... attr/apparmor/exec: no such file or directory` for the
+computer service runs an older compose file; load the profile by hand once:
+
+```bash
+sudo install -m 0644 docker/apparmor/openrustbot-userns /etc/apparmor.d/openrustbot-userns
+sudo apparmor_parser -r /etc/apparmor.d/openrustbot-userns
+```
+
+At most
+`ORB_COMPUTER_MAX` computers (4) run at once, in `ORB_COMPUTER_MEMORY` (10g) together; one left unused sleeps after 30
+minutes. Where the service cannot start sandboxes, it says why in its log, and bots browse with the server's Chromium.
+
+When one more computer is needed than may run, the one left alone longest is put to sleep to make room; it keeps its
+files and sign-ins and wakes in seconds when its bot needs it. A computer a bot is working on, a step waits for, a
+person controls or watches, or a background command holds is never put to sleep for another; when all of them are in
+use, the new one says so and starts once one is free. On the desktop app's own server, whose computers (kulube's virtual
+machines or Docker's containers) share the person's machine, as many run at once as fit beside 8 GB kept for the
+person's own work, at most six: 2 GB each under kulube, 4 GB under Docker. `OPENRUSTBOT_COMPUTER_MAX` sets the number
+on any server.
+
+On the desktop app's own server a bot browses in a headless Chrome on the Mac, so opening a page does not wake its
+computer: Google's Chrome for Testing headless shell, pinned by version and digest, downloaded into the data folder the
+first time a bot needs a browser (about 100 MB to download and 210 MB on disk, once for all bots) unless the Mac
+already has a headless Chromium. Until
+it is there, a bot browses in its computer's Chrome. When a site turns the headless browser away (a refusal or a bot
+check that does not pass), the page is opened again in the Chrome on the bot's computer in the same step, and the bot
+browses there while it keeps at it and for 30 minutes after; a step that clicked or typed is not taken again there,
+the bot is told to read the page, which moves it. The bot's panel opens the headless browser beside its computer. Sign-ins go along as cookies, through the bot's browser profile;
+what a site keeps only in the page's own storage stays with the browser it was made in.
+
+Opening the bot's headless browser in the app watches it: the page is shown live while the bot works in it, with
+what the bot is doing, its tabs, and a box to write to the bot. The pictures come over a DevTools connection of the
+server's own to the tab the bot drives, so watching never makes the bot wait. "Take over" holds the browser as a step
+of the bot's holds it: the bot's step under way ends first, its next ones wait, and the person's mouse and keys, the
+address field, back, forward, reload and the tabs work until they give it back. A message sent from the box gives it
+back first. The app asks for this with `?watch=1` on the browser's screen; a server without it gives the browser to
+the person at once, as before.
+
+A bot can also use the screen of the Mac the desktop app runs on, beside its own computer, with the tools
+`mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`, offered to the person's own bots
+while the window is on this Mac's server. The first time in a turn it asks on a card in its chat: this once, always for
+this bot, or not. Settings › This Mac turns asking off, shows the macOS permissions and lists the bots that no longer
+ask, each with a way to have it ask again. These choices are kept on this Mac only.
+The app takes each step itself, so the screen is used only while the app runs, and it needs the Screen Recording and
+Accessibility permissions. The screen is used only in a turn the person's own message started, in the app or from
+their own paired Telegram, Slack or Discord account: a routine's, a task's, another bot's or a published page's turn,
+and work between turns, are refused, and a guest on a chat app gets none of the server's tools. A bot set to ask before its
+steps asks before each one except looking. While a bot uses the screen, the strip at the top of the screen says so and
+the menu bar can stop it, also part way through a step. A chat of someone the bot is shared with never gets these
+tools. A bot chooses for each step where to work: its browser, its own computer or this screen; its own computer
+starts only when a step needs it, so a bot that works on this screen alone leaves it asleep.
