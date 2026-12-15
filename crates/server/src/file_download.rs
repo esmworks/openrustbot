@@ -106,10 +106,13 @@ fn pictured(mime: &str) -> bool {
     matches!(mime, "image/jpeg" | "image/png" | "image/gif" | "image/webp")
 }
 
+/// A small copy's type and bytes.
+type SmallCopy = (&'static str, Arc<[u8]>);
+
 /// The copies made, by file and width, and the order they were made in.
 #[derive(Default)]
 struct Kept {
-    copies: HashMap<(String, u32), (&'static str, Arc<[u8]>)>,
+    copies: HashMap<(String, u32), SmallCopy>,
     order: VecDeque<(String, u32)>,
     bytes: usize,
 }
@@ -118,7 +121,7 @@ static KEPT: LazyLock<Mutex<Kept>> = LazyLock::new(Default::default);
 
 /// The picture at `path` no wider or taller than `width`, and its type; none when it cannot be read as one, or is
 /// that small already (the file itself is then as good).
-async fn small_copy(hash: &str, path: &std::path::Path, width: u32) -> Option<(&'static str, Arc<[u8]>)> {
+async fn small_copy(hash: &str, path: &std::path::Path, width: u32) -> Option<SmallCopy> {
     let key = (hash.to_owned(), width);
     if let Some(copy) = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).copies.get(&key) {
         return Some(copy.clone());

@@ -240,7 +240,7 @@ pub fn router(app: AppState) -> Router {
         .route(crate::mcp::CONNECTION_PATH, post(crate::mcp::handle_connection))
         // The browser comes back here from a sign-in; the single-use `state` it carries stands for the person.
         .route(crate::connections::CALLBACK_PATH, get(connection_callback))
-        .merge(api)
+        .merge(api.layer(crate::compress::layer()))
         .layer(middleware::from_fn_with_state(app.clone(), check_host))
         // A bot's page, outside the checks above: it runs in an origin of its own, so its requests carry
         // `Origin: null`. Its token stands for the person for that page only; the host is checked there.

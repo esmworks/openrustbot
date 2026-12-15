@@ -68,6 +68,9 @@ mail-parser = "0.11.9"
 # of the watched browser with it.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 
+# Shrinks the API's JSON for an app on a slow link (`compress.rs`).
+tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
+
 [dev-dependencies]
 client = { path = "../client" }
 openrustbot-account = { path = "../../apps/account" }

@@ -175,3 +175,30 @@ async fn files_too_large_badly_named_or_too_many_are_refused() {
     assert_eq!(s.http("POST", &format!("/api/chats/{chat}/messages"), Some(send), &[]).await.0, 404);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_api_answers_gzipped_to_an_app_that_asks_and_a_part_stays_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(&dir.path().join("data")).await;
+    let base = format!("http://127.0.0.1:{}", s.addr.port());
+    // Bytes as they come: a client that unpacks them itself takes the header away.
+    let raw = reqwest::Client::builder().no_gzip().build().unwrap();
+    let words = "satır\n".repeat(400);
+    let (_, body) = upload(&s, KEY, "notlar.txt", "text/plain", words.clone().into_bytes()).await;
+    let file: FileInfo = serde_json::from_str(&body).unwrap();
+    let url = format!("{base}/api/files/{}", file.id);
+    let res = raw.get(&url).bearer_auth(KEY).header("Accept-Encoding", "gzip").send().await.unwrap();
+    assert_eq!(res.headers()["content-encoding"], "gzip");
+    let packed = res.bytes().await.unwrap();
+    assert!(packed.len() < words.len() / 5, "{} bytes", packed.len());
+    let mut unpacked = String::new();
+    std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&packed[..]), &mut unpacked).unwrap();
+    assert_eq!(unpacked, words);
+    let res = raw.get(&url).bearer_auth(KEY).send().await.unwrap();
+    assert!(res.headers().get("content-encoding").is_none(), "an app that does not ask gets it plain");
+    let res = raw.get(&url).bearer_auth(KEY).header("Accept-Encoding", "gzip").header("Range", "bytes=0-1999").send().await.unwrap();
+    assert_eq!(res.status(), 206);
+    assert!(res.headers().get("content-encoding").is_none(), "a part stays the bytes asked for");
+    assert_eq!(res.bytes().await.unwrap().len(), 2000);
+    s.shutdown().await;
+}
