@@ -6,6 +6,7 @@
   "ask_keys_copy": "Copy",
   "ask_keys_once": "The key for {{name}}. It is shown only now: copy it into the script.",
   "ask_keys_command_hint": "Asks a bot and waits for its answer. Add \"wait\": 300 to wait longer than two minutes.",
+  "ask_keys_mcp_hint": "Adds your bots to Claude Code as tools (bots_list, bot_ask). Codex, Cursor and other agents take the same address and key as an MCP server over HTTP.",
   "ask_keys_example_text": "What is on my calendar today?",
   "ask_keys_none": "No keys yet.",
   "ask_keys_used": "Last used {{time}}",

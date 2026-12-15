@@ -143,7 +143,10 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let done = match &served {
                 Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
-                Served::Connection(slug) => crate::connections::call(&app, &caller, slug, name, args).await,
+                Served::Connection(slug) => match crate::connections::call(&app, &caller, slug, name, args).await {
+                    Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
+                    failed => failed,
+                },
             };
             match done {
                 Ok(result) => result,

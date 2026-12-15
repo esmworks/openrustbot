@@ -221,6 +221,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::password_managers::routes())
         .merge(crate::db_seal::routes())
         .merge(crate::ask_api::routes())
+        .merge(crate::routine_pause::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticate));
     Router::new()
         .route("/api/health", get(health))
@@ -1202,6 +1203,18 @@ pub(crate) async fn deliver_with(
         None => None,
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
+    // "stop" alone while a turn runs is the Stop button, from places that have none (`stop_words`). A script's question
+    // through the ask API is always a question.
+    if sent.created
+        && infos.is_empty()
+        && !nonce.starts_with(crate::ask_api::NONCE_PREFIX)
+        && crate::stop_words::is_stop(text)
+        && app.hub.running_turn(&chat.id).await.is_some()
+    {
+        app.runners.send(chat, Command::Stop).await;
+        crate::routine_command::stop_in_chat(app, &chat.id).await;
+        return Ok(sent);
+    }
     if sent.created {
         let answered = match &waiting {
             Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {

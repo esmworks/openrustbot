@@ -1,0 +1,57 @@
+//! All of a person's routines switched off at once, and the same ones on again. Before a trip, a change of plans or a
+//! run of trouble with a service, the person stops every routine with one press instead of one switch at a time, and
+//! puts back exactly those that were on: what was off before stays off. The app keeps which ones it switched off for
+//! its "Undo"; the server keeps nothing of it, so a pause is plain routines being off and nothing new can go stale.
+
+use crate::App;
+use crate::api::{Body, Failure, body, who_is};
+use axum::extract::State;
+use axum::routing::post;
+use axum::{Extension, Json, Router};
+use protocol::Person;
+use std::sync::Arc;
+
+pub(crate) fn routes() -> Router<Arc<App>> {
+    Router::new().route("/api/routines/pause-all", post(pause_all)).route("/api/routines/resume", post(resume))
+}
+
+/// Switches off every routine of the person that is on; gives their ids, for the app to switch them on again.
+async fn pause_all(State(app): State<Arc<App>>, Extension(me): Extension<Person>) -> Result<Json<Vec<String>>, Failure> {
+    let mut paused = vec![];
+    for routine in crate::routines::list(&app, &me.id).await?.into_iter().filter(|r| r.enabled) {
+        let before = routine.clone();
+        let change = protocol::EditRoutine { enabled: Some(false), ..Default::default() };
+        match crate::routines::edit(&app, &me.id, routine, &change).await {
+            Ok(changed) => {
+                crate::access_log::routine(&app, Some(&who_is(&me)), &changed, Some(&before), false).await;
+                paused.push(changed.id);
+            }
+            // One that cannot be switched off now stays on; the others are still paused.
+            Err(e) => tracing::warn!(routine = before.id, "cannot pause a routine: {e:?}"),
+        }
+    }
+    Ok(Json(paused))
+}
+
+/// Switches on the routines named, those of the person's that are off; gives the ids it switched on. One that cannot
+/// run any more (its last day is gone) stays off.
+async fn resume(State(app): State<Arc<App>>, Extension(me): Extension<Person>, b: Body<Vec<String>>) -> Result<Json<Vec<String>>, Failure> {
+    let ids = body(b)?;
+    let mut resumed = vec![];
+    for id in ids.iter().take(1000) {
+        let Some((owner, routine)) = crate::routines::get(&app, id).await? else { continue };
+        if owner != me.id || routine.enabled {
+            continue;
+        }
+        let before = routine.clone();
+        let change = protocol::EditRoutine { enabled: Some(true), ..Default::default() };
+        match crate::routines::edit(&app, &me.id, routine, &change).await {
+            Ok(changed) => {
+                crate::access_log::routine(&app, Some(&who_is(&me)), &changed, Some(&before), false).await;
+                resumed.push(changed.id);
+            }
+            Err(e) => tracing::info!(routine = id, "a paused routine stays off: {e:?}"),
+        }
+    }
+    Ok(Json(resumed))
+}

@@ -1527,6 +1527,10 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 // The bot runs on its owner's key, so that is whose plan moved.
                 app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
             }
+            // A person's turn that ran out of steps goes on by itself, and says so rather than asking for "continue".
+            let going_on = matches!(end, End::Failed(why) if crate::out_of_steps::goes_on(app, row, chat, why));
+            let said_going_on = End::Failed(crate::out_of_steps::GOING_ON.into());
+            let end = if going_on { &said_going_on } else { end };
             // A failure carries the agent's own words, which may hold a key it printed.
             let end = match end {
                 End::Failed(why) => &End::Failed(crate::agent_secrets::hidden_in(app, row, why).await),
@@ -1548,7 +1552,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             if let Some(turn) = app.hub.running_turn(chat).await {
                 crate::turn_files::ended(app, chat, &turn).await;
             }
-            return Some(end_turn(app, chat, end).await);
+            let message = end_turn(app, chat, end).await;
+            if going_on {
+                crate::out_of_steps::go_on(app, row);
+            }
+            return Some(message);
         }
     };
     if let Err(e) = result {

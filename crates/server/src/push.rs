@@ -580,15 +580,6 @@ pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions
     }
 }
 
-/// Tells `chat`'s owner that one of its routines turned itself off, since no message of a bot's carries the news.
-pub(crate) async fn routine_stopped(app: &App, chat: &str, routine: &str, count: i64) {
-    let Ok(Some(found)) = app.hub.chat(chat).await else { return };
-    let body = Text::with(Key::PushRoutineStoppedBody, [("name", routine.to_owned()), ("count", count.to_string())]).render(app.locale_of(&found.owner));
-    if let Err(e) = notify(app, &found.owner, PushKind::Error, Some(chat), Some(&found.bot.id), &found.bot.name, &body).await {
-        tracing::debug!("a routine's notice did not go: {e}");
-    }
-}
-
 /// Tells the owner of a routine that its bot's sign-in was refused, so its runs wait: a notice, as the chat line alone
 /// is read only by someone who opens it.
 pub(crate) async fn routine_signed_out(app: &App, chat: &str, routine: &str) {

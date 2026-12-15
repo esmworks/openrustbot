@@ -530,6 +530,16 @@ impl Api {
         self.call(self.http.patch(self.url(&format!("/api/routines/{routine}"))).json(change)).await
     }
 
+    /// Switches off every routine that is on; the ids of those it switched off, to switch them on again.
+    pub async fn pause_all_routines(&self) -> anyhow::Result<Vec<String>> {
+        self.call(self.http.post(self.url("/api/routines/pause-all"))).await
+    }
+
+    /// Switches on the routines named that are off; the ids of those it switched on.
+    pub async fn resume_routines(&self, routines: &[String]) -> anyhow::Result<Vec<String>> {
+        self.call(self.http.post(self.url("/api/routines/resume")).json(routines)).await
+    }
+
     pub async fn delete_routine(&self, routine: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/routines/{routine}")))).await
     }

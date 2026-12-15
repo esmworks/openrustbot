@@ -285,6 +285,35 @@ async fn stop_ends_the_turn_as_stopped() {
 }
 
 #[tokio::test]
+async fn a_message_that_is_only_stop_stops_the_turn_and_starts_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n", "slow text that is long enough to stop").await;
+    loop {
+        if let ServerMsg::Delta { .. } = feed.next().await {
+            break;
+        }
+    }
+    s.send(&chat, "d", "Dur!").await;
+    let (_, answer) = feed.until_bot_message().await;
+    assert_eq!(answer.status, MessageStatus::Stopped);
+    // The word is in the chat, and no turn answers it.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none());
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT author_kind, text FROM messages WHERE chat = ? ORDER BY rowid").bind(&chat).fetch_all(&s.app.hub.read).await.unwrap();
+    assert!(rows.iter().any(|(_, t)| t == "Dur!"), "the word is kept in the chat: {rows:?}");
+    assert_eq!(rows.iter().filter(|(k, _)| k == "bot").count(), 1, "nothing answers the word: {rows:?}");
+
+    // With no turn going, the word is an ordinary message.
+    s.send(&chat, "e", "stop").await;
+    let (_, answer) = feed.until_bot_message().await;
+    assert_eq!(text_of(&answer), "You wrote: stop");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_turn_cut_by_a_restart_comes_back_interrupted_and_can_continue() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
