@@ -47,6 +47,10 @@ DIR=/opt/openrustbot
 USER_NAME=openrustbot
 STATE=/var/lib/openrustbot
 DATA=$STATE/data
+# The database as it was before an update, so a release taken back can open it: a new release's migrations make a
+# database the release before refuses.
+BEFORE_UPDATE=$STATE/before-update
+DB_FILE=openrustbot.sqlite
 AGENT_HOME=$STATE/home
 # The computer service's user, in the server's group so the two reach each other's socket, and its folders: the
 # desktop file system the sandboxes run over, and every bot's computer's files, which the server's user cannot open.
@@ -529,9 +533,30 @@ switch_release() {
   local was=
   [ -L "$DIR/current" ] && was=$(readlink "$DIR/current")
   if [ -n "$was" ] && [ "$was" != "$RELEASE_DIR" ]; then
+    keep_database
     ln -sfn "$was" "$DIR/.previous" && mv -T "$DIR/.previous" "$DIR/previous"
   fi
   ln -sfn "$RELEASE_DIR" "$DIR/.current" && mv -T "$DIR/.current" "$DIR/current"
+}
+
+# Copies the database while the server is stopped, before a new release migrates it.
+keep_database() {
+  rm -rf "$BEFORE_UPDATE"
+  [ -f "$DATA/$DB_FILE" ] || return 0
+  systemctl stop openrustbot 2>/dev/null || true
+  install -d -m 0700 "$BEFORE_UPDATE"
+  local f
+  for f in "$DATA/$DB_FILE" "$DATA/$DB_FILE-wal" "$DATA/$DB_FILE-shm"; do
+    [ ! -f "$f" ] || cp -p "$f" "$BEFORE_UPDATE/" || { rm -rf "$BEFORE_UPDATE"; return 0; }
+  done
+}
+
+# Puts the database back as it was before the update. What the new release wrote in its minutes goes with it.
+restore_database() {
+  [ -f "$BEFORE_UPDATE/$DB_FILE" ] || return 1
+  systemctl stop openrustbot 2>/dev/null || true
+  rm -f "$DATA/$DB_FILE" "$DATA/$DB_FILE-wal" "$DATA/$DB_FILE-shm"
+  cp -p "$BEFORE_UPDATE/$DB_FILE"* "$DATA/"
 }
 
 # Keeps the current and the previous release; older ones go.
@@ -974,7 +999,10 @@ answers() {
 # put in place and started again.
 wait_healthy() {
   step "Sunucunun yanıt vermesi bekleniyor" "Waiting for the server to answer"
-  answers "${OPENRUSTBOT_WAIT_TRIES:-90}" && return 0
+  if answers "${OPENRUSTBOT_WAIT_TRIES:-90}"; then
+    rm -rf "$BEFORE_UPDATE"
+    return 0
+  fi
   if [ -L "$DIR/previous" ]; then
     warn "Yeni sürüm yanıt vermedi; önceki sürüme dönülüyor." "The new release did not answer; going back to the previous one."
     local failed
@@ -989,6 +1017,14 @@ wait_healthy() {
     systemctl restart openrustbot
     answers 60 && die "Önceki sürüm çalışıyor; yeni sürüm yanıt vermedi. Kayıtlar: sudo openrustbot logs server" \
       "The previous release is running; the new one did not answer. Logs: sudo openrustbot logs server"
+    # The new release changed the database past what the previous one opens: the copy from before the update goes back.
+    if restore_database; then
+      warn "Önceki sürüm veritabanını açamadı; güncellemeden önceki kopyası geri konuyor." \
+        "The previous release could not open the database; its copy from before the update is put back."
+      systemctl restart openrustbot
+      answers 60 && die "Önceki sürüm, güncellemeden önceki veritabanıyla çalışıyor; yeni sürüm yanıt vermedi. Kayıtlar: sudo openrustbot logs server" \
+        "The previous release is running on the database from before the update; the new one did not answer. Logs: sudo openrustbot logs server"
+    fi
   fi
   die "Sunucu yanıt vermedi; kayıtlar için: sudo openrustbot logs server" "The server did not answer; see the logs: sudo openrustbot logs server"
 }
