@@ -209,7 +209,8 @@ fn only_reacted(parts: &[Part]) -> bool {
     reacted
 }
 
-async fn remove(app: &App, m: &ChatMessage) {
+/// Takes a bot's answer out of its chat, and the files nothing else uses with it.
+pub(crate) async fn remove(app: &App, m: &ChatMessage) {
     match app.hub.delete_messages(&m.chat, std::slice::from_ref(&m.id)).await {
         Ok(hashes) => {
             if let Err(e) = crate::files::remove_unused(app, hashes).await {

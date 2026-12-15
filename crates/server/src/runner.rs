@@ -85,6 +85,17 @@ enum Origin {
     Reaction,
 }
 
+/// Whether an answer of only the quiet word is taken out of the chat: a routine's, a bot's to the person's emoji, and
+/// a bot's to another bot's message that wants no answer, which it reads where the person reads it and so answers only
+/// when the person should hear of it.
+fn may_stay_quiet(origin: &Origin) -> bool {
+    match origin {
+        Origin::Routine(_) | Origin::Reaction => true,
+        Origin::Bot(from) => matches!(from.reply, Reply::None),
+        _ => false,
+    }
+}
+
 /// The effort of a bot that names none: medium, which is enough for most turns and costs less than the high that
 /// most models take by themselves. Claude's CLI is told it only for a model it said takes it, as it may refuse an
 /// effort for a model that takes none; an engine of another kind takes the nearest it has, or runs without.
@@ -533,8 +544,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             driver.set_person(person);
             // The bot's folder as the person's turn finds it, so a rewind can put its files back.
             let looked = if person { crate::turn_files::before(&app, &chat).await } else { None };
-            // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone.
-            match start(&app, &chat, &mut driver, &text, matches!(answering, Origin::Bot(_) | Origin::Reaction)).await {
+            // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone, nor is an
+            // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
+            let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);
+            let hushed = for_bot && !matches!(&answering, Origin::Bot(from) if matches!(from.reply, Reply::None));
+            match start(&app, &chat, &mut driver, &text, for_bot, hushed).await {
                 Ok(()) => {
                     if let Some(looked) = looked
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -805,10 +819,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         }
                     };
                 }
-                // A routine's answer of only its quiet word is held back while it streams, as the run takes it out; so
-                // is a bot's to the person's emoji.
+                // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
                 let event = match event {
-                    Some(event) if matches!(answering, Origin::Routine(_) | Origin::Reaction) => match quiet_hold.pass(event) {
+                    Some(event) if may_stay_quiet(&answering) => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
@@ -1296,7 +1309,7 @@ fn preamble(bot: &protocol::Bot, language: Option<i18n::Locale>) -> String {
 }
 
 /// Which language a bot writes in when another bot or a routine, not the person, writes to it: the notes around such
-/// a message are in English, and the person reads the exchange.
+/// a message are in English, and what the bot writes reaches the person.
 pub(crate) fn write_in(app: &App, person: &str) -> String {
     match app.known_locale_of(person) {
         Some(l) => format!("Write in {}, the language of the person you work for.", l.english_name()),
@@ -1339,11 +1352,11 @@ pub(crate) async fn codezal_provider(app: &App, chat: &ChatRow, model: &str) -> 
 }
 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
-/// the turn cannot even be saved, it is only logged. A turn that answers another bot or the person's emoji (`for_bot`)
-/// is kept from the phone before it can end, and does not stop for a plan.
-pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool) -> Result<(), Option<protocol::ChatMessage>> {
+/// the turn cannot even be saved, it is only logged. A turn that another bot or the person's emoji started (`for_bot`)
+/// does not stop for a plan; one whose answer is not for the person (`hushed`) is kept from the phone before it can end.
+pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool) -> Result<(), Option<protocol::ChatMessage>> {
     match app.hub.start_turn(chat).await {
-        Ok(turn) if for_bot => app.push.hush(&turn),
+        Ok(turn) if hushed => app.push.hush(&turn),
         Ok(_) => {}
         Err(e) => {
             tracing::error!(chat = chat.id, "cannot open a turn: {e:#}");
@@ -1391,7 +1404,12 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
-            if let Some(message) = message {
+            if matches!(from.reply, Reply::None) {
+                // Only the quiet word: the bot found nothing the person should hear of.
+                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && answer_text(m).trim() == crate::routines::QUIET) {
+                    crate::reactions::remove(app, m).await;
+                }
+            } else if let Some(message) = message {
                 deliver(app, chat, from, message).await;
             }
         }
@@ -1416,14 +1434,15 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 _ => return,
             };
             let text = answer_text(&answer);
-            // The chat asking shows that the answer came; the answer is read where the two bots talk, and the turn
-            // below passes it on.
+            // The chat asking shows that the answer came, and opens it in place; the person does not read the chat in
+            // which the two bots talk, so the turn below passes on what matters of it.
             if let Err(e) = app.hub.mark_bot_answer(&back.id, &chat.bot, &chat.id).await {
                 tracing::error!(chat = back.id, "cannot show a bot's answer: {e:#}");
                 return;
             }
             let prompt = format!(
-                "The answer of the bot {} to your message. {}\n\n{text}",
+                "The answer of the bot {} to your message. The person has not read it: tell them what matters of it. \
+                 {}\n\n{text}",
                 chat.bot.name,
                 write_in(app, &back.owner)
             );

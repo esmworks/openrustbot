@@ -590,7 +590,7 @@ async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open
     if matches!(o.driver, Driver::Agent(_)) && !o.driver.is_open() && seat.session_started {
         o.driver.set_recap(recap(app, &room.id, &bot.id).await);
     }
-    match crate::runner::start(app, &o.row, &mut o.driver, &prompt, false).await {
+    match crate::runner::start(app, &o.row, &mut o.driver, &prompt, false, false).await {
         Ok(()) => {
             if let Err(e) = app.hub.set_seat_cursor(&room.id, &bot.id, upto).await {
                 tracing::error!(chat = room.id, "cannot save what a session was told: {e:#}");
