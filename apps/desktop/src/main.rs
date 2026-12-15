@@ -1457,11 +1457,10 @@ impl Host {
         self.engine_sync();
     }
 
-    /// For headless checks: the sent message has its answer, and an open panel has what it reads.
+    /// For headless checks: the opening screen (it outlasts the first answer) is gone, the sent message has its
+    /// answer, and an open panel has what it reads.
     fn ready(&self) -> bool {
         let Some(chat) = self.chat.as_deref() else { return false };
-        // The opening screen stays a few frames after the first answer, until the feed has caught up; a capture
-        // taken then would show it instead of the chat.
         if arriving::shown(self) || !self.connected || self.switching || self.settings.server_busy {
             return false;
         }
@@ -1478,12 +1477,8 @@ impl Host {
         {
             return false;
         }
-        // The chat waits for the pictures and videos it shows.
-        if self.media.fetching() {
-            return false;
-        }
-        // The account menu waits to know whether this computer's server runs.
-        if self.account_menu && self.settings.here_running.is_none() {
+        // The chat waits for the pictures and videos it shows, the account menu to know whether this computer's server runs.
+        if self.media.fetching() || (self.account_menu && self.settings.here_running.is_none()) {
             return false;
         }
         if !setup::ready(self) {

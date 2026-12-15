@@ -9,6 +9,8 @@ options:
 # The extensions must carry the app's own version to be installed with it.
 settings:
   base:
+    # The Apple team the app and its extensions are signed for.
+    DEVELOPMENT_TEAM: URU3Q835QP
     MARKETING_VERSION: "0.54.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
@@ -47,6 +49,11 @@ targets:
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
       - sdk: libresolv.tbd
+    # Automatic signing registers on the team only the capabilities named here, whatever the entitlements say.
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS: {enabled: 1}
+        com.apple.Push: {enabled: 1}
     # Notices, and the app group whose Keychain the notification extension reads the seal key from.
     entitlements:
       path: App/OrbPhone.entitlements
@@ -84,6 +91,9 @@ targets:
     sources: [NoticeService]
     dependencies:
       - package: OrbKit
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS: {enabled: 1}
     entitlements:
       path: NoticeService/NoticeService.entitlements
       properties:
@@ -120,6 +130,9 @@ targets:
     sources: [ShareTarget]
     dependencies:
       - package: OrbKit
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS: {enabled: 1}
     # The bots the app lists for it, the shares that wait for the app, and the open server's key in the group's
     # Keychain.
     entitlements:

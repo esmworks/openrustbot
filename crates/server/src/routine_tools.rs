@@ -88,8 +88,9 @@ fn steps_schema() -> Value {
                         model?}; notify {text, withBefore: add what the step before gave}; fetch {url: https, {{name}} \
                         only after the host}; extract {fields: name=path lines from the JSON before it}; wait {minutes} \
                         or wait {on: \"webhook\"|\"mail\"|\"reply\", days, filter?} for an event; approval {question, \
-                        days, onReject?}; command {command, timeoutSeconds} (a shell command on the bot's computer; only \
-                        the person writes one, so keep theirs as they are). Any step: next (a step id, an earlier one loops, or \
+                        days, onReject?}; command {command, timeoutSeconds} (a shell command in your computer, no AI; a \
+                        new or changed one goes to the person whole on a card, so at most 600 characters; with it give \
+                        why). Any step: next (a step id, an earlier one loops, or \
                         \"end\"), onError (agent, fetch, extract, command), when {contains?, filter?, ask?, absent, \
                         otherwise: \"skip\"|\"end\"|\"goto\", goto?}. {{name}} in a step's text stands for an input."
     })
@@ -101,11 +102,21 @@ fn settings_schema() -> Value {
         "description": "How it runs and what else starts it; only the keys given change, null clears one. Keys: \
                         inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
-                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read); checkAgainMinutes 5-180; skipAtLimit; \
+                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read; {kind: \"command\", command, contains?} \
+                        runs in your computer before each time and wakes you only when it ends well, confirmed on a card \
+                        like a command step); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own} (own: mail to your own address, not the person's Gmail); \
                         table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; calendar \
                         {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \
                         is one condition a line: field=value, field!=value, field~=words, field>5, or field alone."
+    })
+}
+
+fn why_schema() -> Value {
+    json!({
+        "type": "string",
+        "description": "With a command you add or change: one sentence for the person's card on what it does for \
+                        them, like \"Skips the mornings with no new invoice, about 20 runs a month.\""
     })
 }
 
@@ -179,6 +190,7 @@ pub fn tools() -> Vec<Tool> {
                     "steps": steps_schema(),
                     "settings": settings_schema(),
                     "webhook": webhook_schema(),
+                    "why": why_schema(),
                     "enabled": { "type": "boolean", "description": "false makes it off, to turn on later. Default true." },
                     "bot": bot_schema()
                 },
@@ -205,6 +217,7 @@ pub fn tools() -> Vec<Tool> {
                     "steps": steps_schema(),
                     "settings": settings_schema(),
                     "webhook": webhook_schema(),
+                    "why": why_schema(),
                     "bot": bot_schema()
                 },
                 "required": ["id"]
@@ -519,20 +532,24 @@ fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::Rou
     h
 }
 
-/// Refuses steps or checks that bring a command the person did not write: a command runs on their computer as
-/// written, so only they add or change one, in the app. Commands already there may stay as they are, moved or not.
-fn commands_kept(name: &str, before: (&protocol::RoutineSettings, &[protocol::RoutineStep]), after: (&protocol::RoutineSettings, &[protocol::RoutineStep])) -> anyhow::Result<()> {
-    use protocol::{CheckKind, StepKind};
-    let their_check = |c: &protocol::RoutineCheck| before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim());
-    if after.0.checks.iter().any(|c| c.kind == CheckKind::Command && !their_check(c)) {
-        bail!("Routine {name}: a command check is written only by the person, in the app's routine editor. Leave it out or keep their command as it is.");
+/// Asks the person on a card of its own for the commands `lines` show (`None` is a yes): a command runs as written
+/// in the bot's computer, so only the person's yes on the card adds one, whatever the bot's mode or who started the turn.
+async fn commands_allowed(app: &App, caller: &Caller, routine: &str, lines: &[String]) -> anyhow::Result<Option<String>> {
+    if lines.is_empty() {
+        return Ok(None);
     }
-    let (before, after) = (before.1, after.1);
-    let theirs = |s: &protocol::RoutineStep| before.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
-    if let Some(s) = after.iter().find(|s| s.kind == StepKind::Command && !theirs(s)) {
-        bail!("Routine {name}: step {} is a command step, which only the person writes, in the app's routine editor. Leave it out or keep their command as it is.", s.id);
+    if !app.computers.usable().await {
+        return Ok(Some("A command runs in the bot's computer, and this server cannot run one now.".into()));
     }
-    Ok(())
+    let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
+    let question = i18n::Text::with(i18n::Key::RoutineCommandConfirm, [("bot", me.name), ("routine", routine.to_owned())]).render(app.locale_of(&caller.person));
+    let yes = crate::cards::confirm_always(app, caller, &question, &lines.join("\n\n"), i18n::Key::RoutineCommandAllow.into(), i18n::Key::RoutineCommandDeny.into()).await?;
+    Ok(match yes {
+        crate::cards::Confirmed::Yes => None,
+        crate::cards::Confirmed::No => Some("The person did not add the command.".into()),
+        crate::cards::Confirmed::Expired => Some("Nobody answered the card in time.".into()),
+        crate::cards::Confirmed::Wrote(w) => Some(format!("The person wrote in the chat instead of pressing yes: {w:?}. Call again for a new card if they want it.")),
+    })
 }
 
 /// Asks the person on a card for the changes in `holds` (`None` is a yes): those they confirm always on a card of
@@ -610,7 +627,10 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         notes: None,
     };
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
-    commands_kept(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1))?;
+    let commands = crate::routine_scripting::new_commands(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1), text_of(args, "why").as_deref())?;
+    if let Some(why) = commands_allowed(app, caller, &new.name, &commands).await? {
+        return Ok(format!("The routine {} was not made. {why}", new.name));
+    }
     let holds = hold_changes(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
@@ -654,7 +674,10 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     }
     let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
-    commands_kept(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after))?;
+    let commands = crate::routine_scripting::new_commands(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after), text_of(args, "why").as_deref())?;
+    if let Some(why) = commands_allowed(app, caller, &routine.name, &commands).await? {
+        return Ok(format!("The routine {} was not changed. {why}", routine.name));
+    }
     let holds = hold_changes(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));

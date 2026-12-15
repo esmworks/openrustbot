@@ -35,7 +35,7 @@ pub enum CheckKind {
     Number,
     /// A command the person wrote (`command`), run in the bot's computer: it holds when the command ends with code 0
     /// and what it prints holds `contains` or passes `filter`, when given. What it prints goes to the run as the
-    /// input `output`. Only the person writes one, as with a command step.
+    /// input `output`. A bot adds or changes one only on the person's yes on a card, as with a command step.
     Command,
     #[serde(other)]
     #[schemars(skip)]

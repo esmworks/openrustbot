@@ -1,14 +1,23 @@
 # People, phones and accounts
 
+On its own the server has one person, its owner, who uses the access key. Phones pair with it, and linking it to an
+account lets other people in.
+
 ## People and phones
 
-On its own the server has one person, its owner, who uses the access key. A phone pairs with a QR code the desktop
-shows (`POST /api/pair`): the code holds the server's address and a one-time code that lives two minutes, and the
-phone trades it for a session of its own. Start the server with `--public-url` (or `--allow-host`) so the code
-carries an address the phone can reach.
+### Pairing a phone
 
-The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodeproj`. It scans the QR code, or takes
-the same `openrustbot://pair?...` link opened or pasted, and keeps its session in the Keychain. Typing the address and the access key is the fallback.
+A phone pairs with a QR code the desktop shows (`POST /api/pair`): the code holds the server's address and a one-time
+code that lives two minutes, and the phone trades it for a session of its own. Start the server with `--public-url`
+(or `--allow-host`) so the code carries an address the phone can reach.
+
+The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodeproj`.
+
+- It scans the QR code, or takes the same `openrustbot://pair?...` link opened or pasted.
+- It keeps its session in the Keychain.
+- Typing the address and the access key is the fallback.
+
+### Letting other people in
 
 To let other people in, link the server to an OpenRustBot account on openrustbot.com. On the machine it runs on (in a
 container, `docker exec -it <container> openrustbot-server login`):
@@ -18,47 +27,69 @@ openrustbot-server login
 ```
 
 It asks for the owner's email and the code openrustbot.com sends to it, signs in once to make an install code for the
-server, links the server with it and signs out again. A desktop app signed in to openrustbot.com does the same for a
-server it has open by its address (Link to account on Settings › Bağlantı), and for its own server without being
-asked. An install code from the site's "Add a server" page works too: `openrustbot-server link` redeems it, read from
-`OPENRUSTBOT_LINK_TOKEN` so it stays out of the command line.
+server, links the server with it and signs out again.
 
-The server gives itself an id, makes an Ed25519 key and signs the code with it; openrustbot.com keeps the key and gives
-the server a token for its own calls. The id outlives an unlink, so a server linked again by the same owner comes
-back as the same server. People then come with short tickets openrustbot.com signs for this server (checked against
-`https://api.openrustbot.com/.well-known/jwks.json`, for the key the server holds now), and the person a ticket names is
-made on first sight. The owner and the admins invite people by address and change or end their access through the
-server (`/api/account/invites`, `/api/account/members/{person}`), which passes it on to openrustbot.com; only the owner
-brings in an admin. openrustbot.com tells a server of access changes only by raising an access counter, which the server
-reads once a minute: every session made from a ticket signed before the counter rose ends, and a session from a
-ticket lasts at most ten minutes, so a signed-out device loses the server within that. The apps reach a linked
-server at its own address or, when it has none, through the openrustbot.com relay: the server keeps a connection to
-the relay, and a device the account lets in meets it there and opens a WebRTC connection that carries its requests to
-the server. Neither end trusts the relay; each checks the other by the fingerprints of the connection they actually
-have.
+Other ways to link:
 
-The server's own account service (below) still works the same way, with the token from its server list:
-`openrustbot-server link --account https://account.example.com --token "$LINK_TOKEN"`. The owner then invites people
-by email there. Each person signs in with their account, has their own bots, chats, notes and routines, and sees
-nobody else's. Removing someone there, or signing out one of their devices, signs them out of the server within a
-minute.
+- **From the desktop app.** A desktop app signed in to openrustbot.com does the same for a server it has open by its
+  address (Link to account on Settings › Bağlantı), and for its own server without being asked.
+- **With an install code** from the site's "Add a server" page: `openrustbot-server link` redeems it, read from
+  `OPENRUSTBOT_LINK_TOKEN` so it stays out of the command line.
 
-A bot's owner can share it with some people or with everyone (`PUT /api/bots/<bot>/shares`), to talk with or also
-to edit. Each person talks with a shared bot in chats of their own, and what the bot remembers about them stays
-theirs. A shared bot runs on its owner's API key and, for Claude, the server's Claude login, so whoever shares a bot
-shares that subscription too; an API key is the safer choice for a shared bot. A full-access bot can read the
-server's files whoever talks to it, so share one only with people you trust with the server.
+### How a linked server trusts openrustbot.com
+
+- **The link.** The server gives itself an id, makes an Ed25519 key and signs the code with it; openrustbot.com keeps
+  the key and gives the server a token for its own calls. The id outlives an unlink, so a server linked again by the
+  same owner comes back as the same server.
+- **Tickets.** People then come with short tickets openrustbot.com signs for this server (checked against
+  `https://api.openrustbot.com/.well-known/jwks.json`, for the key the server holds now), and the person a ticket names
+  is made on first sight.
+- **Invites.** The owner and the admins invite people by address and change or end their access through the server
+  (`/api/account/invites`, `/api/account/members/{person}`), which passes it on to openrustbot.com. Only the owner
+  brings in an admin.
+- **Ending access.** openrustbot.com tells a server of access changes only by raising an access counter, which the
+  server reads once a minute: every session made from a ticket signed before the counter rose ends. A session from a
+  ticket lasts at most ten minutes, so a signed-out device loses the server within that.
+- **Reaching the server.** The apps reach a linked server at its own address or, when it has none, through the
+  openrustbot.com relay: the server keeps a connection to the relay, and a device the account lets in meets it there
+  and opens a WebRTC connection that carries its requests to the server. Neither end trusts the relay; each checks the
+  other by the fingerprints of the connection they actually have.
+
+### With your own account service
+
+The server's own [account service](#the-account-service) still works the same way, with the token from its server
+list:
+
+```sh
+openrustbot-server link --account https://account.example.com --token "$LINK_TOKEN"
+```
+
+The owner then invites people by email there. Each person signs in with their account, has their own bots, chats,
+notes and routines, and sees nobody else's. Removing someone there, or signing out one of their devices, signs them
+out of the server within a minute.
+
+### Sharing a bot
+
+A bot's owner can share it with some people or with everyone (`PUT /api/bots/<bot>/shares`), to talk with or also to
+edit.
+
+- Each person talks with a shared bot in chats of their own, and what the bot remembers about them stays theirs.
+- A shared bot runs on its owner's API key and, for Claude, the server's Claude login, so whoever shares a bot shares
+  that subscription too. An API key is the safer choice for a shared bot.
+- A full-access bot can read the server's files whoever talks to it, so share one only with people you trust with the
+  server.
 
 ## The account service
 
 `apps/account` is an OpenRustBot account service to run yourself: people sign in with a code sent to their email,
-link their servers, invite others by address and get short tickets a server checks on its own, against the keys
-the service publishes at `/.well-known/jwks.json`.
+link their servers, invite others by address and get short tickets a server checks on its own, against the keys the
+service publishes at `/.well-known/jwks.json`.
 
 ```sh
 cargo run -p openrustbot-account -- --data-dir ./account-data --issuer https://account.example.com \
   --smtp-url 'smtps://user:password@smtp.example.com:465' --mail-from 'OpenRustBot <hello@example.com>'
 ```
 
-`--mail-to-log` writes the emails to the log instead, for trying the service out; the sign-in codes are then in the
-log. A plain `smtp://` URL to another machine is sent with STARTTLS.
+- `--mail-to-log` writes the emails to the log instead, for trying the service out; the sign-in codes are then in the
+  log.
+- A plain `smtp://` URL to another machine is sent with STARTTLS.
