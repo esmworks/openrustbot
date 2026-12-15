@@ -14,8 +14,9 @@ A bot can list its person's other bots and write to them:
 - Each pair has its own chat ("From <bot>"), so the person sees what was asked and answered.
 - Bots writing to bots stop after three steps from the person's message, and one turn writes to other bots at most ten
   times.
-- A bot marked `manager` (`PATCH /api/bots/<id>` with `{"manager": true}`) may also read the person's chats with the
-  other bots.
+- Any bot reads the person's chats with their other bots with `bot_chats_read` and `bot`, read-only, when its work
+  needs it or the person asks. Guests' chats on a chat app and group chats are left out; in a guest's or a group
+  chat, and for a bot another person shared, a bot reads its own chats only.
 
 ## Files
 

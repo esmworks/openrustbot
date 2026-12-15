@@ -20,8 +20,8 @@ start.
 
 - Every bot reads the person's chats with their other bots again, read-only, when its work needs it or the person
   asks, so a bot that looks over the others sees what was said, not only what they answer. A guest's chat on a chat
-  app and a bot another person shared still keep to their own chats, and the chats of a bot another person shared
-  are not read by the person's other bots.
+  app and a bot another person shared still keep to their own chats, the chats of a bot another person shared are
+  not read by the person's other bots, and another bot's guests' chats and group chats are left out.
 
 ## 0.54.0 — 2026-12-15
 

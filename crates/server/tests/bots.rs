@@ -121,6 +121,28 @@ async fn bots_ask_each_other_and_answers_come_back() {
     assert!(!failed && said.contains("Chat \""), "{said}");
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({})).await;
     assert!(!failed && said.contains("Chat \""), "{said}");
+
+    // A guest's chat with Bora on a chat app, and a group chat on Bora's row, are left out of another bot's read;
+    // Bora itself still reads its guest's chat.
+    let guest = s.app.hub.create_chat(&owner, &bora.id, "Slack: Ada").await.unwrap();
+    s.app.hub.add_bot_message(&guest.id, &bora, "guest zebra").await.unwrap();
+    let group = s.app.hub.create_chat(&owner, &bora.id, "Group").await.unwrap();
+    s.app.hub.add_bot_message(&group.id, &bora, "group zebra").await.unwrap();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, 'Ada')").bind(&guest.id).execute(&mut conn).await.unwrap();
+    sqlx::query("UPDATE chats SET group_chat = 1 WHERE id = ?").bind(&group.id).execute(&mut conn).await.unwrap();
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": bora.id })).await;
+    assert!(!failed && !said.contains("zebra"), "{said}");
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "chat": guest.id })).await;
+    assert!(failed && said.contains("has no chat"), "{said}");
+    let bora_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: bora_main.clone(), bot: bora.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &bora_key, "bot_chats_read", json!({ "chat": guest.id })).await;
+    assert!(!failed && said.contains("guest zebra"), "{said}");
+    // From a guest's chat a bot reads none of the other bots' chats.
+    let guest_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: guest.id.clone(), bot: bora.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &guest_key, "bot_chats_read", json!({ "bot": me.id })).await;
+    assert!(failed && said.contains("you work on yourself only"), "{said}");
     s.shutdown().await;
 }
 
