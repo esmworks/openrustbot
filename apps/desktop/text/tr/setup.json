@@ -25,5 +25,6 @@
   "setup_skip": "Kurulumu atla",
   "setup_step_ai": "Yapay zekâ",
   "setup_step_bots": "Hazır botlar",
-  "setup_step_model": "Model"
+  "setup_step_model": "Model",
+  "setup_model_no_bot_here": "Bu bilgisayarda henüz size ait bir bot yok. Sonraki adımda hazır bir bot ekleyebilirsiniz."
 }

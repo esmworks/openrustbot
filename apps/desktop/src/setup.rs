@@ -381,7 +381,7 @@ fn model_step(s: &Host, p: &Pal) -> Vec<El> {
     let Some(bot) = main_bot(s) else {
         return vec![
             figures(&["mascot-compass"], 72.0),
-            heading(p, t!("setup_model_title_none").into(), t!("setup_model_no_bot").into()),
+            heading(p, t!("setup_model_title_none").into(), if s.open == crate::servers::Open::Here { t!("setup_model_no_bot_here") } else { t!("setup_model_no_bot") }.into()),
         ];
     };
     let model = crate::models::label(s, &bot);

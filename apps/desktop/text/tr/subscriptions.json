@@ -24,5 +24,10 @@
   "subs_paste_label": "Sayfanın gösterdiği kod",
   "subs_send": "Gönder",
   "subs_manage": "Yönet",
-  "subs_install_failed": "{{cli}} kurulamadı: {{error}}. Sunucu bir sonraki açılışında yeniden dener"
+  "subs_install_failed": "{{cli}} kurulamadı: {{error}}. Sunucu bir sonraki açılışında yeniden dener",
+  "subs_hint_here": "Claude, Codex ve Gemini (Antigravity) üzerindeki botlar kendi aboneliklerinize yapılan bu girişlerle çalışır. OpenRustBot bu programların her birinin denendiği sürümdeki kendi kopyasını bu bilgisayarda tutar ve onu bütün botlar için bir kez giriş yaptırır.",
+  "subs_none_here": "Bu bilgisayarda giriş yapılacak abonelik yok.",
+  "subs_not_installed_here": "{{cli}} henüz bu bilgisayarda yok; indiriliyor",
+  "subs_install_failed_here": "{{cli}} kurulamadı: {{error}}. OpenRustBot bir sonraki açılışında yeniden dener",
+  "subs_sign_out_words_here": "Bu bilgisayardaki {{name}} girişi kaldırılır. Bu girişle çalışan botlar, biri yeniden giriş yapana kadar yanıt veremez."
 }
