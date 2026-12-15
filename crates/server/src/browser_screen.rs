@@ -50,7 +50,7 @@ pub async fn screen(
     Ok(upgrade
         .on_upgrade(move |socket| async move {
             let done = if opened.watch == Some(1) {
-                crate::browser_watch::serve(app, bot.clone(), socket).await
+                crate::browser_watch::serve(app, bot.clone(), socket, opened.glance == Some(1)).await
             } else {
                 with_page(&app, &bot, async |s| serve(s, socket).await).await
             };
@@ -61,10 +61,12 @@ pub async fn screen(
         .into_response())
 }
 
-/// How the app opened the screen: with `watch=1` ([`protocol::computer::BROWSER_WATCH_QUERY`]) it watches first.
+/// How the app opened the screen: with `watch=1` ([`protocol::computer::BROWSER_WATCH_QUERY`]) it watches first, and
+/// with `glance=1` as well ([`protocol::computer::BROWSER_GLANCE_QUERY`]) it only glances at the page.
 #[derive(serde::Deserialize, Default)]
 pub struct Opened {
     watch: Option<u8>,
+    glance: Option<u8>,
 }
 
 /// Shows the browser to the viewer on `socket` and takes its input, until either side closes or a limit is reached.

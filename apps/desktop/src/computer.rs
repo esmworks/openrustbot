@@ -22,8 +22,8 @@ use crate::shell::{self, MONITOR, hex};
 use crate::text::t;
 use crate::{Host, Incoming};
 
-const SCREEN_W: f32 = protocol::computer::SCREEN_WIDTH as f32;
-const SCREEN_H: f32 = protocol::computer::SCREEN_HEIGHT as f32;
+pub(crate) const SCREEN_W: f32 = protocol::computer::SCREEN_WIDTH as f32;
+pub(crate) const SCREEN_H: f32 = protocol::computer::SCREEN_HEIGHT as f32;
 /// How long after its screen drops the server is asked how the computer is.
 const CHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// The least time between two screens opened again on their own.
@@ -33,7 +33,7 @@ const NOTCH: f32 = 40.0;
 
 macro_rules! lucide {
     ($name:ident, $id:literal, $body:literal) => {
-        static $name: Icon = Icon {
+        pub(crate) static $name: Icon = Icon {
             name: $id,
             view: 24.0,
             body: concat!(
@@ -113,6 +113,10 @@ pub struct Desk {
     pub(crate) engine_page: Cell<bool>,
     /// The card was drawn in the last view: a window too narrow for the panel keeps no screen open for it.
     pub card_shown: Cell<bool>,
+    /// The glance at the bot's browser its card shows while the bot browses, and whether that card was drawn in the
+    /// last view (`browser_view::glance`).
+    pub(crate) glance: RefCell<crate::browser_view::glance::Glances>,
+    pub(crate) glance_shown: Cell<bool>,
     /// Whether the server can run computers, once asked: every bot has one where it can, and none where it cannot.
     pub available: Cell<Option<bool>>,
     /// When it was last asked. It is asked again after a while: a request that failed leaves no answer, and a
@@ -126,6 +130,12 @@ impl Desk {
     /// The screen opened under `id` is the one shown.
     pub(crate) fn shows(&self, id: u64) -> bool {
         self.link.borrow().as_ref().is_some_and(|l| l.id == id)
+    }
+
+    /// No card was drawn yet in this view: a card drawn says so, and a screen or glance kept for one not drawn ends.
+    pub(crate) fn unseen(&self) {
+        self.card_shown.set(false);
+        self.glance_shown.set(false);
     }
 
     /// The bot's browser opened or left starts with nothing known of it.
@@ -152,6 +162,8 @@ impl Default for Desk {
             device_scale: Cell::new(2.0),
             engine_page: Cell::new(false),
             card_shown: Cell::new(false),
+            glance: RefCell::default(),
+            glance_shown: Cell::new(false),
             available: Cell::new(None),
             asked: Cell::new(None),
             reopened: Cell::new(None),
@@ -326,6 +338,7 @@ impl Host {
         if let Some(bot) = wanted {
             self.watch_screen(&bot);
         }
+        self.glance_sync();
     }
 
     /// The bot whose screen this window shows: the one filling it, or the one in the panel.
@@ -411,7 +424,7 @@ impl Host {
     }
 
     /// Opens the bot's own browser on the server filling the window, its mouse and keyboard this window's.
-    fn open_browser(&mut self, bot: &str) {
+    pub(crate) fn open_browser(&mut self, bot: &str) {
         self.desk.watched_reset();
         self.desk.watched.replied_after = self.chat.as_deref().and_then(|chat| self.store.messages(chat).last()).map(|m| m.id.clone());
         self.desk.full = Some(bot.to_owned());
@@ -493,20 +506,20 @@ impl Host {
 const ASK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The width of the small screen at the end of the card; its height keeps the computer's shape.
-const THUMB_W: f32 = 84.0;
+pub(crate) const THUMB_W: f32 = 84.0;
 
 /// The bot's computer in its panel, for a bot that has one: a row with what the computer is doing and a small picture
 /// of its screen, kept to one line so the panel's other sections stay in sight. A press opens the screen full.
 pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
     if bot.computer != Some(true) {
-        return browser_card(p, bot);
+        return crate::browser_view::glance::card(s, p, bot);
     }
     if s.desk.asked.get().is_none_or(|at| at.elapsed() >= ASK_AGAIN_AFTER) {
         s.desk.asked.set(Some(std::time::Instant::now()));
         s.load_computer_status(String::new());
     }
     if s.desk.available.get() == Some(false) {
-        return browser_card(p, bot);
+        return crate::browser_view::glance::card(s, p, bot);
     }
     if s.desk.available.get() != Some(true) {
         return None;
@@ -594,53 +607,13 @@ pub fn card(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
                     .child(thumb)
                     .on_press(move |s: &mut Host| s.open_computer(&open)),
             )
-            .children((s.open == crate::servers::Open::Here).then(|| browser_row(p, bot))
+            .children((s.open == crate::servers::Open::Here).then(|| crate::browser_view::glance::card_row(s, p, bot))
             ),
     )
 }
 
 fn browses(s: &Host, bot: &str) -> bool {
     s.store.bots().iter().any(|b| b.id == bot)
-}
-
-/// Where the server runs no computers, the bot browses in a browser of its own on the server that nobody sees: the
-/// card opens it filling the window, where the person sees it and uses it, as when a page asks for a person.
-fn browser_card(p: &Pal, bot: &Bot) -> Option<El> {
-    Some(
-        col()
-            .key("computer")
-            .w_full()
-            .gap(10.0)
-            .child(row().key("computer-head").w_full().h(32.0).center_y().child(text(t!("browser_title")).font(rune::TextStyle::new(14.0, 600.0)).color(p.text)))
-            .child(browser_row(p, bot)),
-    )
-}
-
-/// The row that opens the bot's browser on the server filling the window.
-fn browser_row(p: &Pal, bot: &Bot) -> El {
-    let open = bot.id.clone();
-    row()
-        .key("browser-card")
-        .role("button")
-        .label(t!("browser_open"))
-        .w_full()
-        .px(16.0)
-        .py(12.0)
-        .gap(12.0)
-        .center_y()
-        .radius(16.0)
-        .fill(shell::soft(p))
-        .hover(p.layer2)
-        .child(
-            col()
-                .key("browser-words")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(text(t!("browser_open")).font(rune::TextStyle::new(14.0, 500.0)).color(p.text).truncate())
-                .child(text(t!("browser_hint")).font(rune::TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
-        )
-        .child(icon(&MONITOR, 18.0).color(p.muted))
-        .on_press(move |s: &mut Host| s.open_browser(&open))
 }
 
 // ---- The full screen -----------------------------------------------------------------------------------------------

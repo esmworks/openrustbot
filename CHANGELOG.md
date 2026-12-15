@@ -14,6 +14,10 @@ start.
   it up: the app gets a one-time install code from the openrustbot.com account and writes the task in that bot's
   chat, where the person adds the machine's SSH address and sends it. The bot installs the server with the code, so
   it joins the account and shows in the account's list; its access key never goes through the chat.
+- While a bot works in its browser, the Browser card in its panel lights green, says what the bot does there and
+  shows a small picture of the page that changes with it, so the person sees the bot at work without opening the
+  browser. The last picture stays once the bot is done. Looking at it this way starts no browser, keeps none open and
+  is not told to the bot.
 
 ### Changed
 

@@ -2594,7 +2594,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     let beside = if side_chat::shown(s).is_some() { side_chat::SIDE_W } else { 0.0 };
     let wide = cx.window_size().0 >= s.prefs.sidebar + shell::PANEL_W + 520.0 + beside;
     // A panel too narrow to show keeps no screen open for its hidden card.
-    s.desk.card_shown.set(false);
+    s.desk.unseen();
     // Always dark, like a screen: the computer's own colours read best on black, and its buttons with them.
     if let Some(full) = computer::full_screen(s, pal(true), (cx.window_size().0 / s.prefs.zoom.max(0.5), cx.window_size().1 / s.prefs.zoom.max(0.5))) {
         // The bot's computer over the whole window, until Collapse or Escape puts it back in its card.

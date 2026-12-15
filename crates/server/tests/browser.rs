@@ -817,6 +817,99 @@ async fn the_owner_watches_the_bot_browse_and_takes_the_browser_only_when_they_a
     s.shutdown().await;
 }
 
+/// The app's card glances at the bot's browser while the bot browses: the glance starts no browser, sees the page the
+/// bot opened, and is no watcher, so the browser the bot leaves unused still closes, and the glance is told so.
+#[tokio::test]
+async fn a_glance_at_the_bots_browser_starts_none_sees_its_page_and_keeps_none_open() {
+    use futures_util::StreamExt;
+    use protocol::computer::BrowserSays;
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let path = protocol::computer::browser_screen_path(&bot);
+    let glance = async || {
+        let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_GLANCE_QUERY).into_client_request().unwrap();
+        req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+        tokio_tungstenite::connect_async(req).await.unwrap().0
+    };
+    let wait = std::time::Duration::from_secs(20);
+
+    // Through the app's client: with no browser running the glance ends, a bot not the person's own is refused for
+    // now, and a server that does not watch (it speaks RFB first) is not to be glanced at again.
+    let every = std::time::Duration::from_millis(100);
+    let api = client::Api::new(client::Endpoint { base: format!("http://{}", s.addr), key: KEY.into() });
+    assert_eq!(tokio::time::timeout(wait, api.glance_browser(&bot, every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::Ended);
+    assert_eq!(tokio::time::timeout(wait, api.glance_browser("no-such-bot", every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::Refused);
+    let old = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let old_base = format!("http://{}", old.local_addr().unwrap());
+    let speaks_rfb = axum::routing::get(|ws: axum::extract::ws::WebSocketUpgrade| async move {
+        ws.on_upgrade(|mut socket| async move {
+            let _ = socket.send(axum::extract::ws::Message::Binary(b"RFB 003.008\n".to_vec().into())).await;
+            let _ = socket.recv().await;
+        })
+    });
+    let old_server = axum::Router::new().route(&path, speaks_rfb);
+    tokio::spawn(async move { axum::serve(old, old_server).await });
+    let old_api = client::Api::new(client::Endpoint { base: old_base, key: KEY.into() });
+    assert_eq!(tokio::time::timeout(wait, old_api.glance_browser(&bot, every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::NoWatching);
+    assert!(s.app.browsers.pids().await.is_empty(), "a glance started a browser");
+
+    // No browser runs: the glance is told it is closed, and none is started for it.
+    let mut ws = glance().await;
+    let mut said = vec![];
+    let ended = async {
+        while let Some(Ok(msg)) = ws.next().await {
+            if let tungstenite::Message::Text(text) = msg {
+                said.push(serde_json::from_str::<BrowserSays>(&text).unwrap());
+            }
+        }
+    };
+    tokio::time::timeout(wait, ended).await.expect("the glance at no browser ends");
+    assert_eq!(said, vec![BrowserSays::Watching, BrowserSays::Closed]);
+    assert!(s.app.browsers.pids().await.is_empty(), "a glance started a browser");
+
+    // The bot opens a page: the glance sees it.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/drawn-red") })).await;
+    assert!(!failed, "{page}");
+    let mut ws = glance().await;
+    let red = |data: &[u8]| {
+        let p = image::load_from_memory_with_format(data, image::ImageFormat::Jpeg).expect("a JPEG picture").into_rgb8();
+        p.pixels().filter(|px| px[0] > 200 && px[1] < 60 && px[2] < 60).count() > 100_000
+    };
+    let pictured = async {
+        loop {
+            if let tungstenite::Message::Binary(data) = ws.next().await.unwrap().unwrap()
+                && red(&data)
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(wait, pictured).await.expect("the glance sees the page the bot opened");
+
+    // Nobody watches: the browser the bot left unused closes, and the glance is told so.
+    s.app.browsers.close_idle(std::time::Duration::ZERO).await;
+    assert!(s.app.browsers.pids().await.is_empty(), "a glance kept the browser open");
+    let closed = async {
+        loop {
+            match ws.next().await {
+                Some(Ok(tungstenite::Message::Text(text))) if serde_json::from_str::<BrowserSays>(&text).unwrap() == BrowserSays::Closed => return,
+                Some(Ok(_)) => {}
+                _ => panic!("the glance ended without being told the browser closed"),
+            }
+        }
+    };
+    tokio::time::timeout(wait, closed).await.expect("the glance is told the browser closed");
+    s.shutdown().await;
+}
+
 /// The person who holds the bot's browser goes to an address, back again, opens a tab and closes it; the bot goes on
 /// from where they left it.
 #[tokio::test]
