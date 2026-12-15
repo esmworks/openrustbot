@@ -301,5 +301,7 @@
   "settings_words_usage": "витрати вартість ціна долар ліміт токен модель рахунок часовий пояс",
   "settings_words_vault": "ключ api секрет пароль особисте",
   "settings_you_tag": "ви",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "дізнався {{day}}",
+  "settings_note_source": "Відкрити чат, де це дізнано"
 }

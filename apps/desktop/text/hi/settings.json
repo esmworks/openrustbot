@@ -295,5 +295,7 @@
   "settings_words_usage": "खर्च लागत कीमत डॉलर सीमा टोकन मॉडल बिल टाइम ज़ोन",
   "settings_words_vault": "की api सीक्रेट पासवर्ड निजी",
   "settings_you_tag": "आप",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "{{day}} को सीखा",
+  "settings_note_source": "वह चैट खोलें जहाँ यह सीखा"
 }

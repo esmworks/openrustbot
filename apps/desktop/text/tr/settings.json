@@ -295,5 +295,7 @@
   "settings_words_usage": "harcama maliyet fiyat dolar sınır limit token model fatura",
   "settings_words_vault": "anahtar api sır şifre parola gizli",
   "settings_you_tag": "siz",
-  "settings_zoom_percent": "%{{value}}"
+  "settings_zoom_percent": "%{{value}}",
+  "settings_note_learned": "öğrenildi: {{day}}",
+  "settings_note_source": "Öğrendiği sohbeti aç"
 }

@@ -83,8 +83,9 @@ async fn announce(app: &App, person: &str) {
 }
 
 /// The bot's proposal, for the person the caller works for: a new skill, or with `updates` a new text for one it
-/// has. The refusals are for the bot to read.
-pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, body: &str, updates: bool) -> anyhow::Result<String> {
+/// has. A new one close to a skill the bot has or a proposal that waits is refused unless `not_repeating` names that
+/// one, as the bot's word that it is a different task. The refusals are for the bot to read.
+pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, body: &str, updates: bool, not_repeating: Option<&str>) -> anyhow::Result<String> {
     if app.hub.use_of(&caller.person, &caller.bot) < Some(Use::Edit) {
         bail!(
             "The person you work for may not change this bot's skills, so a skill cannot be proposed to them. \
@@ -99,6 +100,33 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
         (true, false) => bail!("You already have a skill named {name}. Propose it again under another name, or propose it with update to change it."),
         (false, true) => bail!("You have no skill named {name} to update. Propose it as a new skill."),
         _ => {}
+    }
+    if !updates {
+        let skills: Vec<(String, String)> =
+            crate::skills::list(&app.config.data_dir, &caller.bot)?.into_iter().map(|s| (s.name, s.description)).collect();
+        let waiting: Vec<(String, String)> = sqlx::query_as("SELECT name, description FROM skill_suggestions WHERE person = ? AND bot = ?")
+            .bind(&caller.person)
+            .bind(&caller.bot)
+            .fetch_all(&app.hub.read)
+            .await?;
+        let like = |list: &[(String, String)]| {
+            crate::skill_shape::repeats(name, &description, list.iter().map(|(n, d)| (n.as_str(), d.as_str())))
+                .filter(|other| not_repeating != Some(*other))
+                .map(str::to_owned)
+        };
+        // A skill it has can be changed with update; a proposal that waits cannot, until the person answers it.
+        if let Some(other) = like(&skills) {
+            bail!(
+                "This looks like your skill {other}. If it is the same work, propose {other} again with update to change \
+                 its steps. If it is a different task, propose it again with not_duplicate_of: {other}."
+            );
+        }
+        if let Some(other) = like(&waiting) {
+            bail!(
+                "This looks like {other}, which you proposed and the person has not answered yet. If it is the same \
+                 work, wait for their answer. If it is a different task, propose it again with not_duplicate_of: {other}."
+            );
+        }
     }
     let id = new_id();
     {
@@ -189,12 +217,16 @@ pub fn failure(r: Refused) -> crate::api::Failure {
 }
 
 /// The tool's description: when a bot should propose a skill, kept here and not in every turn's prompt.
-pub const TOOL_DESCRIPTION: &str = "Propose a skill (a reusable set of instructions) to the person you work for. Do it after you \
-    finished a task of many steps that the person is likely to ask for again, or when the person asks you to turn this \
-    conversation into a skill; do not propose one for a one-off task. Nothing is saved until the person accepts, and \
-    they can change it first. name: lowercase letters and digits joined by hyphens, at most 64 (weekly-report). \
-    description: one line saying when you should use the skill. body: the steps you can follow next time, written so \
-    they stand on their own, without this conversation's details. Never put secrets, passwords, tokens or personal \
-    data in it. A few proposals may wait at once, and a name you already have is refused unless you set update: then \
-    the proposal replaces that skill's description and body, which suits a skill whose steps turned out wrong or \
-    out of date.";
+pub const TOOL_DESCRIPTION: &str = "Propose a skill (a reusable set of instructions) to the person you work for. Do it when \
+    this conversation showed a way of doing work the person will ask for again that you did not have: you failed or \
+    had to try again before it worked, the person corrected how you did it, or they taught you the steps; or when \
+    the person asks you to turn this conversation into a skill. Do not propose one for a one-off task, or for what \
+    went right the first time. Nothing is saved until the person accepts, and they can change it first. name: \
+    lowercase letters and digits joined by hyphens, at most 64 (weekly-report). description: one line saying when \
+    you should use the skill. steps: at most 8, each one thing to do, written so they stand on their own, without this \
+    conversation's details; pitfalls: at most 5 things that went wrong or nearly did; check: how to tell the work came \
+    out right. body: words to put before the steps, or the whole text when steps do not fit. Never put secrets, \
+    passwords, tokens or personal data in it. A few proposals may wait at once. A name you already have is refused \
+    unless you set update: then the proposal replaces that skill's description and text, which suits a skill whose \
+    steps turned out wrong or out of date. A new skill close to one you have is refused too; propose it as an update \
+    of that one, or, when it is really a different task, name that one in not_duplicate_of.";

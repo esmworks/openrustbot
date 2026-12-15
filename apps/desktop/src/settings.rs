@@ -12,6 +12,8 @@ use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+pub(crate) mod note_rows;
+
 const NAV_W: f32 = 256.0;
 const PAGE_W: f32 = 768.0;
 
@@ -506,7 +508,7 @@ fn provider(s: &Host, p: &Pal, pr: &protocol::Provider) -> El {
     col().key(format!("provider-open-{}", pr.id)).w_full().child(head).child(form)
 }
 
-fn icon_press(p: &Pal, key: &str, what: &'static Icon, label: &str) -> El {
+pub(crate) fn icon_press(p: &Pal, key: &str, what: &'static Icon, label: &str) -> El {
     el().key(key.to_owned())
         .role("button")
         .label(label.to_owned())
@@ -528,30 +530,7 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
         Some(n) => {
             hint = t!("settings_memory_budget", used = n.essential_bytes, budget = n.essential_budget);
             for note in &n.notes {
-                let (id, id2, pinned) = (note.id.clone(), note.id.clone(), note.essential);
-                let mut by = (if note.origin == "bot" { t!("settings_note_by_bot") } else { t!("settings_note_by_you") }).to_owned();
-                // The server still lists a note that has run out, which it no longer gives or finds.
-                if note.expires_at.is_some_and(|t| t <= crate::now_ms()) {
-                    by = format!("{by} · {}", t!("settings_note_ended"));
-                }
-                let pin_label = if pinned { t!("settings_unpin") } else { t!("settings_pin") };
-                let mut pin = icon_press(p, &format!("pin-{}", note.id), &shell::PIN, pin_label)
-                    .on_press(move |s: &mut Host| s.note_essential(None, id.clone(), !pinned));
-                if pinned {
-                    pin = pin.fill(p.layer3);
-                }
-                rows.push(item(
-                    p,
-                    &format!("note-{}", note.id),
-                    None,
-                    note.text.clone(),
-                    Some(by),
-                    vec![
-                        pin,
-                        icon_press(p, &format!("forget-{}", note.id), &shell::TRASH, t!("settings_delete"))
-                            .on_press(move |s: &mut Host| s.forget_note(None, id2.clone())),
-                    ],
-                ));
+                rows.push(note_rows::row(p, None, note));
             }
             if n.notes.is_empty() {
                 rows.push(empty(p, "notes-none", t!("settings_notes_none")));
@@ -612,6 +591,7 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
     }
     out
 }
+
 
 /// Every routine of the person's bots: its bot, its schedule and its switch; the row opens it.
 fn routines(s: &Host, p: &Pal) -> Vec<El> {

@@ -172,17 +172,19 @@ fn always() -> Vec<Tool> {
     },
     Tool {
         name: "followup_add",
-        description: "Keep a follow-up for yourself: at the time you give, you are woken once in this chat with your \
-                      note, to check where a thing stands and tell the person. Not a routine: it runs once. Write the \
-                      note so it stands on its own.",
+        description: crate::followup_tools::ADD_DESCRIPTION,
         input_schema: json!({
             "type": "object",
             "properties": {
-                "when": { "type": "string", "description": "An ISO time (2026-12-10T09:00:00+03:00, or 2026-12-10 09:00 read in the time zone) or a relative one (in 3 days, in 2 hours, tomorrow at 09:00)." },
+                "when": { "type": "string", "description": "An ISO time (2026-12-10T09:00:00+03:00, or 2026-12-10 09:00 read in the time zone) or a relative one (in 3 days, in 2 hours, tomorrow at 09:00). Needed unless you give page or file." },
                 "note": { "type": "string", "description": "What to come back to, at most 1000 characters." },
-                "timezone": { "type": "string", "description": "The person's IANA time zone for a time without an offset. When left out: the zone of your routines, else UTC." }
+                "timezone": { "type": "string", "description": "The person's IANA time zone for a time without an offset. When left out: the zone of your routines, else UTC." },
+                "page": { "type": "string", "description": "An http(s) address to wait on." },
+                "file": { "type": "string", "description": "A path inside your folder to wait for (out/report.csv)." },
+                "holds": { "type": "string", "description": "Words the page must hold, or field conditions on a JSON page (status=done), one a line." },
+                "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15)." }
             },
-            "required": ["when", "note"]
+            "required": ["note"]
         }),
     },
     Tool {
@@ -209,10 +211,14 @@ fn always() -> Vec<Tool> {
             "properties": {
                 "name": { "type": "string", "description": "Lowercase letters and digits joined by hyphens, at most 64." },
                 "description": { "type": "string", "description": "One line: when you should use the skill, at most 1024 characters." },
-                "body": { "type": "string", "description": "The steps to follow, in Markdown." },
-                "update": { "type": "boolean", "description": "Replace your skill of this name instead of adding a new one." }
+                "steps": { "type": "array", "items": { "type": "string" }, "maxItems": 8, "description": "What to do, in order, one thing each." },
+                "pitfalls": { "type": "array", "items": { "type": "string" }, "maxItems": 5, "description": "What went wrong or nearly did, and how to avoid it." },
+                "check": { "type": "string", "description": "How to tell the work came out right." },
+                "body": { "type": "string", "description": "Words before the steps, in Markdown; or the whole text when there are no steps." },
+                "update": { "type": "boolean", "description": "Replace your skill of this name instead of adding a new one." },
+                "not_duplicate_of": { "type": "string", "description": "A skill this one resembles but is a different task from, when a proposal was refused as a repeat of it." }
             },
-            "required": ["name", "description", "body"]
+            "required": ["name", "description"]
         }),
     },
     Tool {
@@ -531,16 +537,18 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "routine_copy" => crate::routine_tools::copy(app, caller, &args).await,
         "routine_set" => crate::routine_tools::set(app, caller, &args).await,
         "meetings_search" => meetings_search(app, caller, &args).await,
-        "followup_add" => followup_add(app, caller, &args).await,
+        "followup_add" => crate::followup_tools::add(app, caller, &args).await,
         "thread_start" => thread_start(app, caller, &args).await,
         "thread_list" => thread_list(app, caller).await,
         "skill_propose" => {
             let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned).with_context(|| format!("{key} is needed"));
             let update = args.get("update").and_then(Value::as_bool).unwrap_or(false);
-            crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &text("body")?, update).await
+            let body = crate::skill_shape::body_of(&args).map_err(anyhow::Error::msg)?;
+            let not_repeating = args.get("not_duplicate_of").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
+            crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &body, update, not_repeating).await
         }
-        "followup_list" => followup_list(app, caller).await,
-        "followup_drop" => followup_drop(app, caller, &args).await,
+        "followup_list" => crate::followup_tools::list(app, caller).await,
+        "followup_drop" => crate::followup_tools::drop(app, caller, &args).await,
         "tasks_list" => tasks_list(app, caller, &args).await,
         "task_create" => task_create(app, caller, &args).await,
         "task_update" => task_update(app, caller, &args).await,
@@ -612,13 +620,18 @@ async fn memory_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Resu
     if found.is_empty() {
         return Ok("No notes match.".into());
     }
+    let ids: Vec<&str> = found.iter().map(|n| n.id.as_str()).collect();
+    let earlier = notes::earlier(&app.hub.read, &ids).await?;
     let lines: Vec<String> = found
         .iter()
         .map(|n| {
             let about = if n.bot.is_some() { "about your work" } else { "about the person" };
             let always = if n.essential { " · always given" } else { "" };
             let ends = n.expires_at.map(|t| format!(" · until {}", iso(t))).unwrap_or_default();
-            format!("(note {} · {about}{always}{ends} · {}) {}", n.id, iso(n.updated_at), n.text)
+            let learned = n.source.as_ref().map(|s| format!(" · learned {} in a chat", iso(s.at))).unwrap_or_default();
+            // What it said before shows that a fact changed, which a bot reading only the new words would not know.
+            let was = earlier.get(&n.id).map(|b| format!("\nIt said before: {}", b.replace('\n', " "))).unwrap_or_default();
+            format!("(note {} · {about}{always}{ends}{learned} · {}) {}{was}", n.id, iso(n.updated_at), n.text)
         })
         .collect();
     Ok(lines.join("\n\n"))
@@ -650,6 +663,9 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
         let (owner, before) = visible_note(app, caller, id).await?;
         let was = before.essential;
         let note = notes::update(&app.hub, id, Some(text), always, "bot", until).await?;
+        if note.text != before.text {
+            notes::learned_here(app, &caller.chat, id).await;
+        }
         app.memory_work.notes_changed();
         if note.essential || was {
             notes::restart_agents(app, &owner, note.bot.as_deref()).await?;
@@ -668,6 +684,9 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
     // Notes are the person's, those about the bot's work too: on a shared bot each person's stay apart.
     let always = always.unwrap_or(false);
     let (note, new) = notes::create(&app.hub, &caller.person, scope, text, always, "bot", until.flatten()).await?;
+    if new {
+        notes::learned_here(app, &caller.chat, &note.id).await;
+    }
     app.memory_work.notes_changed();
     let kept = match source {
         Some(source) => crate::note_sources::kept_words(crate::note_sources::keep(app, &note.id, &caller.bot, source).await?),
@@ -932,22 +951,6 @@ async fn meetings_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Re
     Ok(out.join("\n\n"))
 }
 
-async fn followup_add(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let when = args["when"].as_str().context("when is needed")?;
-    let note = args["note"].as_str().context("note is needed")?;
-    let zone = match args["timezone"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-        Some(tz) => tz.to_owned(),
-        None => match crate::routine_tools::own_routines(app, caller).await?.last() {
-            Some(r) => r.timezone.clone(),
-            None => crate::usage::zone_name(app).await,
-        },
-    };
-    let tz = crate::schedule::time_zone(&zone).map_err(|e| anyhow::anyhow!("{}", e.render(i18n::Locale::En)))?;
-    let due = crate::followups::parse_when(when, crate::now_ms(), &tz).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let made = crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, note, due).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(format!("Kept follow-up {}: you will be woken in this chat at {} (read in {zone}).", made.id, iso(made.due_at)))
-}
-
 async fn thread_start(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let title = args["title"].as_str().context("title is needed")?;
     let task = args["task"].as_str().context("task is needed")?;
@@ -975,23 +978,6 @@ async fn thread_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
         })
         .collect();
     Ok(if lines.is_empty() { "You have no threads.".into() } else { lines.join("\n") })
-}
-
-async fn followup_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
-    let lines: Vec<String> = crate::followups::list(app, &caller.person, &caller.bot)
-        .await?
-        .into_iter()
-        .map(|f| format!("- {} (id {}): {}", iso(f.due_at), f.id, f.note))
-        .collect();
-    Ok(if lines.is_empty() { "You have no open follow-ups.".into() } else { lines.join("\n") })
-}
-
-async fn followup_drop(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let id = args["id"].as_str().context("id is needed")?;
-    if !crate::followups::drop_one(app, &caller.person, Some(&caller.bot), id).await? {
-        bail!("You have no open follow-up {id}; followup_list shows them.");
-    }
-    Ok("Dropped the follow-up.".into())
 }
 
 /// A bot of the caller's person a task may be given to, by id or by name; the caller itself too.

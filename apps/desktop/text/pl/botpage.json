@@ -93,5 +93,12 @@
   "botpage_unsaved_words": "Odrzucić niezapisane zmiany?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Albo wpisz własne"
+  "botpage_emoji_write": "Albo wpisz własne",
+  "botpage_watch_page": "Czeka, aż {{page}} się zmieni",
+  "botpage_watch_page_holds": "Czeka, aż {{page}} pokaże: {{words}}",
+  "botpage_watch_file": "Czeka na plik {{file}}",
+  "botpage_watch_every": "sprawdzane co {{minutes}} min, do {{until}}",
+  "botpage_watch_trouble": "ostatnie sprawdzenie nie powiodło się: {{why}}",
+  "botpage_notes": "Notatki",
+  "botpage_notes_hint": "Co bot pamięta. Notatka, której nauczył się na czacie, mówi kiedy i otwiera ten czat."
 }

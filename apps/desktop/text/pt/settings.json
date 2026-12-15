@@ -295,5 +295,7 @@
   "settings_words_usage": "gasto custo preço dólar limite token modelo fatura fuso horário",
   "settings_words_vault": "chave api segredo senha privado",
   "settings_you_tag": "você",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "aprendido em {{day}}",
+  "settings_note_source": "Abrir a conversa onde aprendeu"
 }

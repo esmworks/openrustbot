@@ -295,5 +295,7 @@
   "settings_words_usage": "spending cost price dollar limit token model bill",
   "settings_words_vault": "key api secret password private",
   "settings_you_tag": "you",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "learned on {{day}}",
+  "settings_note_source": "Open the chat it was learned in"
 }
