@@ -221,8 +221,11 @@ mod tests {
         std::fs::write(root.join("out/report.csv"), "a,b\n1,2\n").unwrap();
         assert_eq!(file_there(&root, "out/report.csv"), Ok(true));
         // A link out of the folder is not looked through.
-        std::fs::write(dir.path().join("secret.txt"), "x").unwrap();
-        std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt")).unwrap();
-        assert!(file_there(&root, "link.txt").is_err());
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.path().join("secret.txt"), "x").unwrap();
+            std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("link.txt")).unwrap();
+            assert!(file_there(&root, "link.txt").is_err());
+        }
     }
 }
