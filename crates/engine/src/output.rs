@@ -204,12 +204,10 @@ fn secret_value_at(lower: &str) -> Option<usize> {
 fn url_password(word: &str) -> Option<(usize, usize)> {
     let after = word.find("://")? + 3;
     let rest = word.get(after..)?;
-    let at = rest.find('@')?;
-    let user_info = rest.get(..at)?;
-    // A path or query before the `@` means the `@` is not the address's.
-    if user_info.contains('/') || user_info.contains('?') {
-        return None;
-    }
+    // The address's own part ends at its path or query; its last `@` ends the user and password, which may hold one.
+    let authority = rest.get(..rest.find(['/', '?', '#']).unwrap_or(rest.len()))?;
+    let at = authority.rfind('@')?;
+    let user_info = authority.get(..at)?;
     let colon = user_info.find(':')?;
     (colon + 1 < at).then_some((after + colon + 1, after + at))
 }
@@ -327,6 +325,7 @@ mod tests {
         assert_eq!(without_secrets("notion ntn_1234567890abcdefghijklmnop and secret_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH"), "notion *** and ***");
         assert_eq!(without_secrets("stripe rk_live_51abcdefghijklmnopqrst hf_abcdefghijklmnopqrstu npm_abcdefghijklmnopqrstu"), "stripe *** *** ***");
         assert_eq!(without_secrets("cloning https://ada:hunter2pass@git.example.com/repo.git"), "cloning https://ada:***@git.example.com/repo.git");
+        assert_eq!(without_secrets("db postgres://ada:p@ss@db.example.com:5432/x"), "db postgres://ada:***@db.example.com:5432/x");
         for plain in ["eyJ.not.a", "a.b.c", "AKIA", "AKIAlowercase1234567", "sk-short", "version 1.2.3", "secret_name", "https://example.com/a@b", "mail ada@example.com", "hf_hub_download_file", "npm_config_registry_url"] {
             assert_eq!(without_secrets(plain), plain);
         }
