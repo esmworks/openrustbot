@@ -5,7 +5,7 @@
 //!
 //! A script is let in with an ask key the person made for it (`/api/ask-keys`), or with what the apps use. An ask key
 //! stands for its person on this route alone: it reads no chat, changes no setting and opens no socket, so a key left
-//! in a script lets someone ask the person's bots and no more. Only a key's hash is kept; the key is shown once, when
+//! in a script lets someone list the person's bots (name, id and description) and ask them, and no more. Only a key's hash is kept; the key is shown once, when
 //! it is made, and deleting it shuts it out at once. The same asking is open to coding agents over MCP (`ask_mcp`).
 
 use crate::App;

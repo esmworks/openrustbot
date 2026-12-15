@@ -675,8 +675,9 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
         .collect();
     let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
     let any_on = s.store.routines().iter().any(|r| r.enabled);
-    // With none on, the routines "Pause all" switched off can be put back, however long ago.
-    let held = !any_on && !s.store.routines().is_empty();
+    // With none on, the routines "Pause all" switched off can be put back, however long ago; an archived bot's are not
+    // shown here, so they do not count.
+    let held = !any_on && s.store.routines().iter().filter(|r| !archived(r)).any(|r| s.settings.routines_held.contains(&r.id));
     if troubled > 0 || any_on || held {
         let chip = |key: &str, words: String, on: bool, to: bool| {
             button(p, key, &words, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| s.settings.routines_needing_look = to)

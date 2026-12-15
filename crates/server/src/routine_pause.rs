@@ -21,7 +21,25 @@ pub(crate) async fn switched_on(app: &App, routine: &str) {
 }
 
 pub(crate) fn routes() -> Router<Arc<App>> {
-    Router::new().route("/api/routines/pause-all", post(pause_all)).route("/api/routines/resume", post(resume))
+    Router::new()
+        .route("/api/routines/pause-all", post(pause_all))
+        .route("/api/routines/resume", post(resume))
+        .route("/api/routines/paused", axum::routing::get(paused))
+}
+
+/// The person's routines "Pause all" switched off that are still off, for the apps to offer to resume them.
+async fn paused(State(app): State<Arc<App>>, Extension(me): Extension<Person>) -> Result<Json<Vec<String>>, Failure> {
+    Ok(Json(held(&app, &me.id).await?))
+}
+
+async fn held(app: &App, owner: &str) -> anyhow::Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT e.routine FROM routine_events e JOIN routines r ON r.id = e.routine WHERE e.key = ? AND r.owner = ? AND r.enabled = 0",
+    )
+    .bind(NOTE)
+    .bind(owner)
+    .fetch_all(&app.hub.read)
+    .await?)
 }
 
 /// Switches off every routine of the person that is on; gives their ids, for the app to switch them on again.
@@ -49,12 +67,7 @@ async fn pause_all(State(app): State<Arc<App>>, Extension(me): Extension<Person>
 async fn resume(State(app): State<Arc<App>>, Extension(me): Extension<Person>, b: Body<Vec<String>>) -> Result<Json<Vec<String>>, Failure> {
     let mut ids = body(b)?;
     if ids.is_empty() {
-        ids = sqlx::query_scalar("SELECT e.routine FROM routine_events e JOIN routines r ON r.id = e.routine WHERE e.key = ? AND r.owner = ?")
-            .bind(NOTE)
-            .bind(&me.id)
-            .fetch_all(&app.hub.read)
-            .await
-            .map_err(anyhow::Error::from)?;
+        ids = held(&app, &me.id).await?;
     }
     let mut resumed = vec![];
     for id in ids.iter().take(1000) {

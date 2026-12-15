@@ -1753,6 +1753,8 @@ async fn pause_all_switches_off_the_routines_that_were_on_and_resume_puts_back_o
         let (status, _) = s.http("PATCH", &format!("/api/routines/{}", ids[1]), Some(&json!({ "enabled": on }).to_string()), &[]).await;
         assert_eq!(status, 200);
     }
+    let (_, body) = s.http("GET", "/api/routines/paused", None, &[]).await;
+    assert_eq!(serde_json::from_str::<Vec<String>>(&body).unwrap(), vec![ids[0].clone()], "the apps learn which are held");
     let (_, body) = s.http("POST", "/api/routines/resume", Some("[]"), &[]).await;
     assert_eq!(serde_json::from_str::<Vec<String>>(&body).unwrap(), vec![ids[0].clone()]);
     assert!(routine(&s, &ids[0]).await.enabled);

@@ -66,7 +66,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "bots_list",
-            "description": "List the person's bots: each one's name, id and what it does.",
+            "description": "List the person's bots: each one's name, id and description.",
             "inputSchema": { "type": "object", "properties": {} },
         },
         {
@@ -103,7 +103,8 @@ async fn bots_list(app: &App, me: &Person) -> Result<String, String> {
         .filter(|b| b.archived != Some(true))
         .map(|b| {
             let first_line = |text: Option<&str>| -> String { text.unwrap_or("").trim().lines().next().unwrap_or("").chars().take(120).collect() };
-            let about = Some(first_line(b.description.as_deref())).filter(|d| !d.is_empty()).unwrap_or_else(|| first_line(b.instructions.as_deref()));
+            // The description only: a bot's instructions are the person's own, and a key left in a script must not show them.
+            let about = first_line(b.description.as_deref());
             let paused = if b.paused == Some(true) { " · paused, takes no work" } else { "" };
             if about.is_empty() { format!("- {} (id {}){paused}", b.name, b.id) } else { format!("- {} (id {}){paused}: {about}", b.name, b.id) }
         })

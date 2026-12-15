@@ -37,10 +37,10 @@ fn counted(map: &mut HashMap<String, VecDeque<Instant>>, bot: &str, now: Instant
     true
 }
 
-/// Whether the turn that ended with `why` goes on by itself: it ran out of steps, a person's message started it, and
-/// its bot has not gone on too often this hour.
+/// Whether the turn that ended with `why` goes on by itself: it ran out of steps, a person's message started it, the
+/// server is not closing, and its bot has not gone on too often this hour.
 pub fn goes_on(app: &App, row: &ChatRow, chat: &str, why: &str) -> bool {
-    why == engine::OUT_OF_STEPS && row.guest.is_none() && app.runners.started_by_person(chat) && may_go_on(&row.bot.id)
+    why == engine::OUT_OF_STEPS && row.guest.is_none() && app.runners.started_by_person(chat) && app.runners.app().is_some() && may_go_on(&row.bot.id)
 }
 
 /// Starts the turn that goes on, once the one that ran out of steps has ended.
@@ -49,7 +49,7 @@ pub fn go_on(app: &App, row: &ChatRow) {
     let row = row.clone();
     tokio::spawn(async move {
         tracing::info!(chat = row.id, bot = row.bot.id, "the turn ran out of steps; the next goes on by itself");
-        app.runners.send(&row, crate::runner::Command::Continue).await;
+        app.runners.send(&row, crate::runner::Command::GoOn).await;
     });
 }
 

@@ -1203,16 +1203,8 @@ pub(crate) async fn deliver_with(
         None => None,
     };
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
-    // "stop" alone while a turn runs is the Stop button, from places that have none (`stop_words`). A script's question
-    // through the ask API is always a question.
-    if sent.created
-        && infos.is_empty()
-        && !nonce.starts_with(crate::ask_api::NONCE_PREFIX)
-        && crate::stop_words::is_stop(text)
-        && app.hub.running_turn(&chat.id).await.is_some()
-    {
-        app.runners.send(chat, Command::Stop).await;
-        crate::routine_command::stop_in_chat(app, &chat.id).await;
+    // "stop" alone while a turn runs is the Stop button, from places that have none.
+    if sent.created && crate::stop_words::stopped(app, chat, nonce, text, !infos.is_empty()).await {
         return Ok(sent);
     }
     if sent.created {

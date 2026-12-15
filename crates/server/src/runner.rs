@@ -52,6 +52,9 @@ pub enum Command {
     GroupSaid(Box<protocol::ChatMessage>),
     Stop,
     Continue,
+    /// A person's turn that ran out of steps goes on (`out_of_steps`): before anything queued after it, so a message
+    /// written meanwhile does not take its place.
+    GoOn,
     /// The bot changed (instructions, model): the agent is started again with them once no turn runs.
     Reload(Box<ChatRow>),
     /// Too many agents sit open without a turn: this chat's closes, unless a turn runs; the next message starts it again.
@@ -616,6 +619,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     if !running && queue.is_empty() {
                         queue.push_back((CONTINUE_PROMPT.into(), Origin::Person));
                     }
+                }
+                Some(Command::GoOn) => {
+                    queued_ids.resize(queue.len(), None);
+                    queue.push_front((CONTINUE_PROMPT.into(), Origin::Person));
+                    queued_ids.push_front(None);
                 }
                 Some(Command::Reload(changed)) => reload = Some(changed),
                 Some(Command::Release) => {

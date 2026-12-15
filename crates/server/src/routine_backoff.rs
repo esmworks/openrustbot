@@ -24,13 +24,17 @@ pub fn wait_after(in_a_row: usize) -> Option<i64> {
 
 /// The reason `routine`'s time at `now` is left out, while it waits after its failures; `None` when it runs.
 pub async fn held(app: &App, routine: &str, now: i64) -> Option<String> {
-    // A run the server's restart cut off says nothing of the routine, so it counts neither way.
+    // A run the server's restart cut off says nothing of the routine, so it counts neither way; nor does one that failed
+    // on a usage limit, a sign-in or the provider (`routine_retry::after_failure`).
     let latest: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
-        "SELECT outcome, ended_at FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting')
-         AND ended_at IS NOT NULL AND COALESCE(reason, '') != ? ORDER BY started_at DESC, rowid DESC LIMIT ?",
+        "SELECT r.outcome, r.ended_at FROM routine_runs r WHERE r.routine = ? AND r.status NOT IN ('skipped', 'running', 'waiting')
+         AND r.ended_at IS NOT NULL AND COALESCE(r.reason, '') != ?
+         AND NOT EXISTS (SELECT 1 FROM routine_events e WHERE e.routine = r.routine AND e.key = ? || r.id)
+         ORDER BY r.started_at DESC, r.rowid DESC LIMIT ?",
     )
     .bind(routine)
     .bind(crate::routines::SERVER_STOPPED)
+    .bind(crate::routine_retry::PASSING_PREFIX)
     .bind(HOURLY_UNTIL as i64)
     .fetch_all(&app.hub.read)
     .await

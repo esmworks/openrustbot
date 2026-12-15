@@ -582,7 +582,7 @@ pub(crate) async fn handle(app: &Arc<App>, bot: &str, kind: Kind, heard: &Heard)
             .execute(&mut *w)
             .await?;
     }
-    if text.eq_ignore_ascii_case("!stop") || crate::stop_words::is_stop(text) {
+    if crate::stop_words::stops_chat_app(app, text, link.chat.as_deref()).await {
         if let Some(chat) = &link.chat {
             app.runners.stop(chat).await;
         }

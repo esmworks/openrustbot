@@ -489,7 +489,7 @@ pub async fn poll_due(app: &App, polled: &mut Polled, now: i64) {
 /// Forgets the keys of items older than [`KEEP_DAYS`]; the bookkeeping keys stay.
 pub async fn prune(app: &App, now: i64) {
     let done = sqlx::query(
-        "DELETE FROM routine_events WHERE at < ? AND (key LIKE 'mail:%' OR key LIKE 'table:%' OR key LIKE 'slackmsg:%' OR key LIKE 'calendar:%' OR key LIKE 'wa:%')",
+        "DELETE FROM routine_events WHERE at < ? AND (key LIKE 'mail:%' OR key LIKE 'table:%' OR key LIKE 'slackmsg:%' OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%')",
     )
     .bind(now - KEEP_DAYS * 86_400_000)
     .execute(&mut *app.hub.writer().await)
