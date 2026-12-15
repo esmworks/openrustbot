@@ -663,7 +663,9 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
         let (owner, before) = visible_note(app, caller, id).await?;
         let was = before.essential;
         let note = notes::update(&app.hub, id, Some(text), always, "bot", until).await?;
-        learned_here(app, caller, id).await;
+        if note.text != before.text {
+            learned_here(app, caller, id, true).await;
+        }
         app.memory_work.notes_changed();
         if note.essential || was {
             notes::restart_agents(app, &owner, note.bot.as_deref()).await?;
@@ -683,7 +685,7 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
     let always = always.unwrap_or(false);
     let (note, new) = notes::create(&app.hub, &caller.person, scope, text, always, "bot", until.flatten()).await?;
     if new {
-        learned_here(app, caller, &note.id).await;
+        learned_here(app, caller, &note.id, false).await;
     }
     app.memory_work.notes_changed();
     let kept = match source {
@@ -697,12 +699,15 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
     Ok(if new { format!("Saved note {}.{kept}", note.id) } else { format!("That note was saved already as {}.{kept}", note.id) })
 }
 
-/// Keeps the person's message that started this turn as where the note was learned. A note is still saved when this
-/// fails: where it came from is a help to the person, not part of the note.
-async fn learned_here(app: &App, caller: &Caller, note: &str) {
+/// Keeps the person's message that started this turn as where the note was learned; a rewrite in a turn no person's
+/// message started (`rewritten`) drops the old one. A note is still saved when this fails: where it came from is a
+/// help to the person, not part of the note.
+async fn learned_here(app: &App, caller: &Caller, note: &str, rewritten: bool) {
     let kept = async {
-        if let Some(source) = notes::turn_source(app, &caller.chat).await? {
-            notes::set_source(&app.hub, note, &source).await?;
+        match notes::turn_source(app, &caller.chat).await? {
+            Some(source) => notes::set_source(&app.hub, note, Some(&source)).await?,
+            None if rewritten => notes::set_source(&app.hub, note, None).await?,
+            None => {}
         }
         anyhow::Ok(())
     };

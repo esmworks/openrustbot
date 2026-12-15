@@ -435,7 +435,15 @@ pub async fn mark_used(hub: &Hub, ids: &[&str]) -> anyhow::Result<()> {
 
 /// Records the message a bot learned the note from: the latest one counts, as the note now says what it taught. The
 /// person's own note keeps none, and a message of another chat than the note's owner's is not taken.
-pub async fn set_source(hub: &Hub, id: &str, source: &protocol::NoteSource) -> anyhow::Result<()> {
+pub async fn set_source(hub: &Hub, id: &str, source: Option<&protocol::NoteSource>) -> anyhow::Result<()> {
+    // Words a bot rewrote where no person's message says why are not what the old message said.
+    let Some(source) = source else {
+        sqlx::query("UPDATE notes SET source_chat = NULL, source_message = NULL, source_at = NULL WHERE id = ?")
+            .bind(id)
+            .execute(&mut *hub.writer().await)
+            .await?;
+        return Ok(());
+    };
     sqlx::query(
         "UPDATE notes SET source_chat = ?, source_message = ?, source_at = ?
           WHERE id = ? AND origin = 'bot' AND owner = (SELECT owner FROM chats WHERE id = ?)",
@@ -454,7 +462,8 @@ pub async fn set_source(hub: &Hub, id: &str, source: &protocol::NoteSource) -> a
 /// no person's message started it (a follow-up, a routine, another bot, work coming back), as a message the person
 /// wrote earlier is not what the bot learned from then.
 pub async fn turn_source(app: &crate::App, chat: &str) -> anyhow::Result<Option<protocol::NoteSource>> {
-    if !app.runners.started_by_person(chat) {
+    // Words a published page brought in are a visitor's, not the person's.
+    if !app.runners.started_by_person(chat) || app.runners.woken_by_page(chat) {
         return Ok(None);
     }
     let Some(turn) = app.hub.running_turn(chat).await else { return Ok(None) };

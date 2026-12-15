@@ -229,6 +229,11 @@ async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tel
     assert!(found.contains("learned ") && found.contains("It said before: Faturalar ayın 5'inde kesilir."), "{found}");
     feed.until_bot_message().await;
 
+    // Rewritten where no person's message says why, it no longer points at the old message.
+    let (error, said) = call(&s, &key, "memory_write", json!({ "id": id, "text": "Faturalar ayın 11'inde kesilir." })).await;
+    assert!(!error, "{said}");
+    assert!(bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap().source.is_none());
+
     // Once the person rewrites it, it is theirs: no source, and the bot is not told what they took out.
     let (status, body) = s.http("PATCH", &format!("/api/notes/{id}"), Some(&json!({ "text": "Faturalar ayın 15'inde kesilir." }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");

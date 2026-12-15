@@ -206,14 +206,15 @@ async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[(Str
                 // Never pinned: what is always given is for the person to decide.
                 let made = notes::create(&app.hub, &chat.owner, scope, text, false, "bot", None).await;
                 if let (Ok((note, true)), Some(from)) = (&made, &from) {
-                    keep_source(app, &note.id, from).await;
+                    keep_source(app, &note.id, Some(from)).await;
                 }
                 made.map(|(_, new)| new)
             }
             (Some("update"), Some(id), Some(text)) => {
                 let changed = notes::update_for_review(&app.hub, who, id, text).await;
-                if let (Ok(note), Some(from)) = (&changed, &from) {
-                    keep_source(app, &note.id, from).await;
+                // A change with no line it came from drops the old one, which no longer says what the note says.
+                if let Ok(note) = &changed {
+                    keep_source(app, &note.id, from.as_ref()).await;
                 }
                 changed.map(|_| true)
             }
@@ -254,7 +255,7 @@ fn learned_from(chat: &ChatRow, op: &Value, messages: &[(String, i64)]) -> Optio
     Some(protocol::NoteSource { chat: chat.id.clone(), message: message.clone(), at: *at })
 }
 
-async fn keep_source(app: &App, note: &str, from: &protocol::NoteSource) {
+async fn keep_source(app: &App, note: &str, from: Option<&protocol::NoteSource>) {
     if let Err(e) = notes::set_source(&app.hub, note, from).await {
         tracing::debug!(note, "cannot keep where a review learned a note: {e:#}");
     }
