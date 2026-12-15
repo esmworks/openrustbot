@@ -193,14 +193,16 @@ impl ChatStore {
         self.cards.get(id)
     }
 
-    /// The card that waits for an answer in the chat; what is written there answers it.
     /// Every card that waits on the person for an answer, in no order.
     pub fn waiting_cards(&self) -> impl Iterator<Item = &Card> {
         self.cards.values().filter(|c| c.state == CardState::Pending)
     }
 
+    /// The card that waits for an answer in the chat; what is written there answers it. A card another bot's turn
+    /// shows in the chat counts as the chat's (`Card::shown_in`), after one of its own.
     pub fn waiting_card(&self, chat: &str) -> Option<&Card> {
-        self.cards.values().find(|c| c.chat == chat && c.state == CardState::Pending)
+        let waiting = || self.waiting_cards().filter(move |c| c.place() == chat);
+        waiting().find(|c| c.shown_in.is_none()).or_else(|| waiting().next())
     }
 
     pub fn pending(&self, chat: &str) -> impl Iterator<Item = &ChatMessage> {
@@ -541,6 +543,7 @@ mod tests {
             created_at: 1,
             answered_at: None,
             review: None,
+            shown_in: None,
         };
         s.apply(ServerMsg::Card { rev: 2, card: Box::new(card.clone()) });
         assert_eq!(s.live("c").unwrap().parts, [Part::Card { id: "k".into() }]);
@@ -550,6 +553,30 @@ mod tests {
         assert_eq!(s.live("c").unwrap().parts.len(), 1, "shown once");
         assert!(s.waiting_card("c").is_none());
         assert_eq!(s.last_rev, Some(3));
+    }
+
+    #[test]
+    fn a_card_asked_between_bots_waits_where_it_shows() {
+        let mut s = ChatStore::default();
+        s.apply(ServerMsg::TurnStarted { chat: "between".into(), turn: "t".into(), bot: "b".into() });
+        let card = |id: &str, chat: &str, shown_in: Option<&str>| Card {
+            id: id.into(),
+            chat: chat.into(),
+            turn: "t".into(),
+            bot: "b".into(),
+            spec: protocol::CardSpec::Question { questions: vec![] },
+            state: CardState::Pending,
+            answer: None,
+            created_at: 1,
+            answered_at: None,
+            review: None,
+            shown_in: shown_in.map(Into::into),
+        };
+        s.apply(ServerMsg::Card { rev: 2, card: Box::new(card("k", "between", Some("main"))) });
+        assert_eq!(s.waiting_card("main").map(|c| c.id.as_str()), Some("k"));
+        assert!(s.waiting_card("between").is_none(), "nobody reads the chat between the bots");
+        s.apply(ServerMsg::Card { rev: 3, card: Box::new(card("own", "main", None)) });
+        assert_eq!(s.waiting_card("main").map(|c| c.id.as_str()), Some("own"), "the chat's own card first");
     }
 
     #[test]

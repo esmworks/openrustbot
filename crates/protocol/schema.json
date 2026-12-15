@@ -3056,6 +3056,13 @@
             "null"
           ],
           "description": "The bot's reviewer's line on an approval card: something the person may want to look at before answering."
+        },
+        "shownIn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat the card shows and waits in when that is not `chat`: a bot asked it while answering another bot, in a\nchat the person does not read, so it shows where the work began or with the manager of the bot that asked.\nWords written there answer it, as in its own chat."
         }
       },
       "required": [

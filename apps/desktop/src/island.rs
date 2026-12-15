@@ -288,7 +288,7 @@ fn waiting(card: &protocol::Card, bot: Bot) -> Option<Waiting> {
         CardSpec::Form { title, .. } => (title.clone(), None, Answer::InApp),
         _ => return None,
     };
-    Some(Waiting { card: card.id.clone(), chat: card.chat.clone(), bot, question, detail, answer, created_at: card.created_at })
+    Some(Waiting { card: card.id.clone(), chat: card.place().to_owned(), bot, question, detail, answer, created_at: card.created_at })
 }
 
 /// The main display's menu bar: its height, and whether it holds a camera notch. Read once, on the window's thread.
@@ -897,6 +897,7 @@ mod tests {
             created_at: 1,
             answered_at: None,
             review: None,
+            shown_in: None,
         }
     }
 

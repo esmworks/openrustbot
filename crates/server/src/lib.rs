@@ -58,6 +58,7 @@ mod browser_move;
 mod browser_shell;
 pub mod catalog;
 pub mod computer;
+pub mod card_place;
 pub mod cards;
 pub mod connection_catalog;
 pub mod connections;

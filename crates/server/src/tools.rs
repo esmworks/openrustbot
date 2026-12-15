@@ -790,7 +790,9 @@ async fn hand_over<'a>(
         })?),
         _ => None,
     };
-    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply }).await?;
+    let by_person = app.runners.started_by_person(&caller.chat);
+    let from = crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, by_person };
+    post_to_bot(app, &chat, me.clone(), message, from).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }
@@ -815,7 +817,8 @@ pub(crate) async fn post_to_bot(
     let note = match (expects, &main) {
         (true, _) => format!(
             "The person does not read this chat. Your answer goes back to {}, which passes on to the person what \
-             matters; a question for the person goes in your answer too.",
+             matters. When you need the person's answer or decision, ask them on a card: it shows where they read, \
+             and waits for them.",
             me.name
         ),
         (false, Some(_)) => format!(

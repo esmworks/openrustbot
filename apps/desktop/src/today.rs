@@ -353,7 +353,7 @@ fn waiting(s: &Host, p: &Pal, d: &Today) -> El {
         let face = s.store.bots().iter().find(|x| x.id == card.bot).map(|bot| shell::avatar(bot, 28.0));
         let asked = asks(&card.spec);
         b = b.child(
-            opens(format!("waiting-{}", card.id), card.chat.clone(), p)
+            opens(format!("waiting-{}", card.id), card.place().to_owned(), p)
                 .children(face)
                 .child(words(p, t!("today_asking", name = bot_name(s, &card.bot)), Some(asked).filter(|a| !a.is_empty()), false))
                 .child(text(t!("today_answer")).font(type_::LABEL).color(p.muted)),

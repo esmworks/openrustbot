@@ -156,6 +156,7 @@ mod tests {
             created_at: 0,
             answered_at: None,
             review: None,
+            shown_in: None,
         }
     }
 

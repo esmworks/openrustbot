@@ -1679,6 +1679,18 @@ pub struct Card {
     /// The bot's reviewer's line on an approval card: something the person may want to look at before answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<String>,
+    /// The chat the card shows and waits in when that is not `chat`: a bot asked it while answering another bot, in a
+    /// chat the person does not read, so it shows where the work began or with the manager of the bot that asked.
+    /// Words written there answer it, as in its own chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_in: Option<String>,
+}
+
+impl Card {
+    /// The chat the person sees the card in and answers it from.
+    pub fn place(&self) -> &str {
+        self.shown_in.as_deref().unwrap_or(&self.chat)
+    }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]

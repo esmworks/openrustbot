@@ -26,6 +26,8 @@ pub struct Hub {
     owners: std::sync::RwLock<Owners>,
     /// The bots waiting on a card's answer.
     pub cards: crate::cards::Waiters,
+    /// Where the cards of a chat's running turn show when it is not that chat, by chat (`card_place`).
+    card_places: std::sync::Mutex<HashMap<String, String>>,
     /// Whether every bot has a computer, as on a server elsewhere; on the desktop app's own server a bot has one only
     /// when its owner gives it, as the bots work on that computer itself.
     pub every_bot_has_a_computer: std::sync::atomic::AtomicBool,
@@ -213,7 +215,7 @@ impl Hub {
 impl Hub {
     pub fn new(conn: SqliteConnection, read: SqlitePool) -> Self {
         let (tx, _) = broadcast::channel(1024);
-        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default(), every_bot_has_a_computer: std::sync::atomic::AtomicBool::new(true) }
+        Hub { inner: Mutex::new(Inner { conn, live: HashMap::new(), unsaved: vec![] }), tx, read, owners: Default::default(), cards: Default::default(), card_places: Default::default(), every_bot_has_a_computer: std::sync::atomic::AtomicBool::new(true) }
     }
 
     /// The single writer connection, for the modules that keep their own tables (notes). Held briefly.
@@ -1883,8 +1885,23 @@ impl Hub {
         self.add_card_in(chat, spec, true).await
     }
 
+    /// Has the cards of `chat`'s running turn show in `place`, or with `None` in `chat` itself again.
+    pub fn set_card_place(&self, chat: &str, place: Option<String>) {
+        let mut places = self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match place.filter(|p| p != chat) {
+            Some(place) => places.insert(chat.to_owned(), place),
+            None => places.remove(chat),
+        };
+    }
+
+    /// Where the cards of `chat`'s running turn show, when somewhere else.
+    pub fn card_place(&self, chat: &str) -> Option<String> {
+        self.card_places.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).cloned()
+    }
+
     async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, parallel: bool) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
+        let shown_in = self.card_place(chat);
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else {
@@ -1913,9 +1930,11 @@ impl Hub {
             created_at: now_ms(),
             answered_at: None,
             review: None,
+            shown_in,
         };
+        let asker = Author::Bot { id: l.bot.id.clone(), name: l.bot.name.clone() };
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at, shown_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&card.id)
             .bind(chat)
             .bind(&card.turn)
@@ -1923,6 +1942,7 @@ impl Hub {
             .bind(serde_json::to_string(&card.spec)?)
             .bind(card_state_str(state))
             .bind(card.created_at)
+            .bind(&card.shown_in)
             .execute(&mut *tx)
             .await?;
         let event = write_event(&mut tx, Some(chat), None, |rev| ServerMsg::Card { rev, card: Box::new(card.clone()) }).await?;
@@ -1938,6 +1958,26 @@ impl Hub {
             self.cards.open(&card.id, chat);
         }
         let _ = self.tx.send(Arc::new(event));
+        // Where it shows, as a message of the bot that asked, after the card so a client has the card it draws.
+        if let Some(place) = &card.shown_in {
+            let mut message = ChatMessage {
+                id: new_id(),
+                chat: place.clone(),
+                author: asker,
+                parts: vec![Part::Card { id: card.id.clone() }],
+                created_at: now_ms(),
+                turn: None,
+                client_nonce: None,
+                status: MessageStatus::Done,
+                error: None,
+                reaction: None,
+                reply_to: None,
+                event: None,
+            };
+            if let Err(e) = self.commit_message(&mut inner, &mut message).await {
+                tracing::error!(chat = place, card = card.id, "cannot show a card where the person reads: {e:#}");
+            }
+        }
         Ok(card)
     }
 
@@ -2037,11 +2077,13 @@ impl Hub {
         Ok(out)
     }
 
-    /// The card that waits for an answer in the chat's running turn, if one does. A card left pending by a turn
-    /// that is over (its closing failed) waits for nobody.
+    /// The card that waits for an answer in the chat, if one does: one of its running turn's, or one another bot's
+    /// turn shows here ([`protocol::Card::shown_in`]), the chat's own first. A card left pending by a turn that is
+    /// over (its closing failed) waits for nobody.
     pub async fn waiting_card(&self, chat: &str) -> anyhow::Result<Option<protocol::Card>> {
         let id: Option<String> = sqlx::query_scalar(
-            "SELECT c.id FROM cards c JOIN turns t ON t.id = c.turn AND t.status = 'running' WHERE c.chat = ? AND c.state = 'pending'",
+            "SELECT c.id FROM cards c JOIN turns t ON t.id = c.turn AND t.status = 'running'
+              WHERE COALESCE(c.shown_in, c.chat) = ?1 AND c.state = 'pending' ORDER BY c.shown_in IS NOT NULL, c.created_at LIMIT 1",
         )
             .bind(chat)
             .fetch_optional(&self.read)
@@ -2340,7 +2382,7 @@ async fn expire_cards(conn: &mut SqliteConnection, chat: Option<&str>) -> anyhow
 }
 
 async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<protocol::Card>> {
-    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review FROM cards WHERE id = ?")
+    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review, shown_in FROM cards WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await?;
@@ -2356,6 +2398,7 @@ async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Opti
         created_at: r.get(7),
         answered_at: r.get(8),
         review: r.get(9),
+        shown_in: r.get(10),
     }))
 }
 

@@ -133,6 +133,8 @@ pub struct FromBot {
     /// Messages to other bots still allowed for everything that follows from one person's message.
     pub budget: Budget,
     pub reply: Reply,
+    /// Whether the person's message started the turn that wrote, so the person was at work in its chat.
+    pub by_person: bool,
 }
 
 /// What is left of the messages to other bots that one person's message may lead to. Shared by every turn that
@@ -511,6 +513,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
+            // A card this turn asks shows where the person reads, when another bot asked here.
+            if let Origin::Bot(f) = &from {
+                let place = crate::card_place::find(&app, &chat, &f.chat, f.by_person).await;
+                app.hub.set_card_place(&chat.id, place);
+            }
             answering = from;
             // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
             quiet_hold = Default::default();
@@ -1396,6 +1403,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
+            app.hub.set_card_place(&chat.id, None);
             if matches!(from.reply, Reply::None) {
                 // Only the quiet word: the bot found nothing the person should hear of.
                 if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && answer_text(m).trim() == crate::routines::QUIET) {
@@ -1439,7 +1447,7 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 write_in(app, &back.owner)
             );
             // The answer's turn stays at the answering turn's depth, so bots writing back and forth still stop.
-            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None };
+            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, by_person: false };
             app.runners.send(&back, Command::FromBot { prompt, from: Box::new(from) }).await;
         }
     }
@@ -1658,7 +1666,7 @@ mod tests {
     #[test]
     fn a_server_waiting_to_stop_starts_only_a_bots_question() {
         let bot = || {
-            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None }))
+            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, by_person: false }))
         };
         let mut queue: VecDeque<(String, Origin)> = VecDeque::from([("hi".into(), Origin::Person), ("ask".into(), bot()), ("run".into(), Origin::Routine("r".into()))]);
         let mut ids: VecDeque<Option<String>> = VecDeque::from([Some("m1".into()), None, None]);

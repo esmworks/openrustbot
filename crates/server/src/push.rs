@@ -518,7 +518,8 @@ async fn on_event(app: &App, msg: &ServerMsg) {
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
             let title = Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]).render(app.locale_of(&chat.owner));
-            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(&card.chat), Some(&card.bot), &title, &question).await {
+            // Opened where it shows: a card asked between bots shows where the person reads.
+            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &question).await {
                 tracing::debug!("a card's notice did not go: {e}");
             }
         }
