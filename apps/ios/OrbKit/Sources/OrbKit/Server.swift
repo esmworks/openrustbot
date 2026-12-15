@@ -386,7 +386,7 @@ public final class Feed {
             // A relayed server may be at another port, with another session, after the drop.
             guard let endpoint = try? await route.resolve() else {
                 store.connected = false
-                try? await Task.sleep(for: .seconds(wait))
+                try? await Task.sleep(for: .seconds(spread(wait)))
                 wait = min(wait * 2, 10)
                 continue
             }
@@ -446,7 +446,7 @@ public final class Feed {
                     }
                 }
             }
-            try? await Task.sleep(for: .seconds(wait))
+            try? await Task.sleep(for: .seconds(spread(wait)))
             wait = min(wait * 2, 10)
         }
     }
@@ -500,4 +500,10 @@ private struct Reaction: Encodable {
 
 private struct Pin: Encodable {
     let message: String?
+}
+
+/// `seconds` made a fifth longer or shorter at random: the phones and computers that lost a server together (it
+/// restarted, its network dropped) then come back one after another instead of all in the same instant.
+public func spread(_ seconds: Double) -> Double {
+    seconds * Double.random(in: 0.8...1.2)
 }
