@@ -25,6 +25,9 @@ start.
 - The bot a new server starts with is no longer left named "Claude" and on Claude: when the first setup moves past
   its AI step, that bot is named "Assistant" in the app's language and, when Claude is not signed in, put on the
   subscription that is (ChatGPT, else Google). A bot the person already named, moved or gave a model is left alone.
+- A bot left on Claude's default model now shows which model that default stands for, as in "Default (Opus 5.5)",
+  in the chat header, the model menu and the first setup. Claude Code names it when it lists its models, so it shows
+  before the bot has answered and follows the plan of the Claude account the server is signed in with.
 
 ## 0.53.0 — 2026-12-15
 

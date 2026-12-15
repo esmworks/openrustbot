@@ -97,13 +97,7 @@ struct Process {
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
-/// A model the CLI offers: the value `--model` takes, its name, and the efforts it takes.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ClaudeModel {
-    pub value: String,
-    pub name: String,
-    pub efforts: Vec<String>,
-}
+pub use crate::claude_models::ClaudeModel;
 
 impl Claude {
     pub fn new(config: ClaudeConfig, setup: ChatSetup) -> Self {
@@ -326,19 +320,7 @@ impl Claude {
             Ok(None) => anyhow::bail!("Claude stopped before listing its models: {}", tail.last().map_or("", String::as_str)),
             Err(_) => anyhow::bail!("Claude did not list its models in time"),
         };
-        Ok(models
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|m| {
-                let value = m["value"].as_str()?.to_owned();
-                let name = m["displayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&value).to_owned();
-                // A model that does not say it takes an effort takes none.
-                let levels = m["supportedEffortLevels"].as_array().into_iter().flatten().filter_map(|l| l.as_str());
-                let efforts = if m["supportsEffort"] == true { levels.map(str::to_owned).collect() } else { vec![] };
-                Some(ClaudeModel { value, name, efforts })
-            })
-            .collect())
+        Ok(crate::claude_models::parse(&models))
     }
 
     pub async fn close(&mut self) {

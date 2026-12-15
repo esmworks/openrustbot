@@ -14,5 +14,6 @@
   "models_note": "Botun modeli; bu botun tüm konuşmalarında kullanılır.",
   "models_reading": "Modeller okunuyor…",
   "models_search": "Modellerde ara",
-  "models_use": "“{{model}}” kullan"
+  "models_use": "“{{model}}” kullan",
+  "models_default_named": "Varsayılan ({{model}})"
 }

@@ -280,11 +280,15 @@ impl Host {
         }
     }
 
-    /// Once the AI is chosen: the server's first bot gets its name and that AI, so its model is asked for next.
+    /// Once the AI is chosen: the server's first bot gets its name and that AI, so its model is asked for next, and
+    /// that AI's models are read so its default is shown by the model it stands for.
     fn fit_first_bot(&mut self) {
         let Some(bot) = main_bot(self) else { return };
         let signed_in: Vec<&str> = self.settings.subs.list.iter().flatten().filter(|x| x.signed_in).map(|x| x.id.as_str()).collect();
-        let Some(change) = first_bot_change(&bot, &signed_in, t!("setup_first_bot_name")) else { return };
+        let change = first_bot_change(&bot, &signed_in, t!("setup_first_bot_name"));
+        let engine = change.as_ref().and_then(|c| c.engine.clone()).or_else(|| bot.engine.clone());
+        self.read_models(&crate::models::connection_of(&Bot { engine, ..bot.clone() }));
+        let Some(change) = change else { return };
         let api = self.api.clone();
         self.act(async move { Ok(Loaded::Bot(api.update_bot(&bot.id, &change).await?)) });
     }

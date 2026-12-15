@@ -1378,33 +1378,6 @@ pub struct AgentInfo {
     pub installed: bool,
 }
 
-/// A model a bot can be given, in `GET /api/models/claude`, `GET /api/models/codex`, `GET /api/models/{agent}` and `GET /api/providers/{provider}/models`.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelChoice {
-    /// What the bot's model is set to: `opus` for Claude, the provider's own id (`moonshotai/kimi-k2`) for a
-    /// provider, whose bots name it as `provider/id`.
-    pub id: String,
-    pub name: String,
-    /// The efforts the model takes, from [`EFFORTS`]; empty when it takes none. Not given when unknown, and then
-    /// every effort is offered.
-    #[serde(default)]
-    pub efforts: Option<Vec<String>>,
-}
-
-/// How hard a bot's model can be told to think, lowest first.
-pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-
-/// The models of Claude or of one provider. `error` says why the list is short or empty: no key, a key the
-/// provider refused, a provider that lists none; a model it does not list can still be written by hand.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelList {
-    pub models: Vec<ModelChoice>,
-    #[serde(default)]
-    pub error: Option<String>,
-}
-
 /// `PUT /api/providers/{provider}`.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -2344,6 +2317,7 @@ pub mod password_managers;
 pub mod database;
 pub mod items;
 pub mod library;
+pub mod models;
 pub mod plan;
 pub mod hook_apps;
 pub mod routine_parts;
@@ -2363,6 +2337,7 @@ pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
+pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
