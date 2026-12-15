@@ -8,6 +8,8 @@ struct MainView: View {
     let server: SavedServer
     @Environment(Phone.self) private var phone
     @Environment(\.scenePhase) private var scenePhase
+    /// What the last write kept, so a write that would keep the same is skipped.
+    @State private var kept: KeptMark?
     @State private var store: ChatStore
     @State private var connection: Feed?
     @State private var api: Api
@@ -97,7 +99,9 @@ struct MainView: View {
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) {
-            if scenePhase != .active { keep() } else if reached { Task { await Shares.send(server: server, api: api) } }
+            // Only on leaving for the background: `.inactive` comes first, and also for Control Center or a notice
+            // pulled down, which end nothing.
+            if scenePhase == .background { keep() } else if scenePhase == .active, reached { Task { await Shares.send(server: server, api: api) } }
             if scenePhase == .active { Notices.shared.clearVisible() }
         }
         // Also once the feed has caught up and whenever a bot changes: an app ended without leaving the screen first
@@ -211,6 +215,9 @@ struct MainView: View {
             store.problem = String(localized: "The address could not be read.")
             return
         }
+        // Grows while the server does not answer, so a phone left open on a server that is away asks less and less
+        // often; spread, so the phones of one server do not all ask in the same instant.
+        var wait = 2.0
         while !Task.isCancelled {
             do {
                 let state = try await api.state()
@@ -240,7 +247,8 @@ struct MainView: View {
                     return
                 }
                 store.problem = error.localizedDescription
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(spread(wait)))
+                wait = min(wait * 2, 30)
             }
         }
     }
@@ -265,15 +273,24 @@ struct MainView: View {
         me = state.me
         people = state.people ?? []
         if let tasks = try? await api.tasks() { store.setTasks(tasks) }
-        keep()
+        // The list read again can differ while the rev stays: written whatever the mark says.
+        keep(always: true)
     }
 
-    /// Writes what the phone keeps of this server.
-    func keep() {
+    /// Writes what the phone keeps of this server, unless it is what the last write kept; `always` writes anyway.
+    func keep(always: Bool = false) {
         // A server the phone just left closes this view, which would otherwise write back what leaving it removed.
         guard phone.list.servers.contains(where: { $0.id == server.id }) else { return }
-        if let snapshot = store.snapshot(me: me, people: people) {
-            StoreCache.save(snapshot, server: server.id)
+        let snapshot = store.snapshot(me: me, people: people)
+        let mark = snapshot.map { KeptMark(rev: $0.lastRev, drafts: $0.drafts, me: me, people: people) }
+        if !always, let mark, mark == kept { return }
+        kept = mark
+        if let snapshot {
+            // The write may still run as the app leaves the screen; the system is asked to wait for it.
+            let held = UIApplication.shared.beginBackgroundTask()
+            StoreCache.saveInBackground(snapshot, server: server.id) {
+                Task { @MainActor in UIApplication.shared.endBackgroundTask(held) }
+            }
         }
         QuickActions.update(store)
         Shares.publish(server: server, store: store, latestChat: latestChat(of:))
@@ -366,4 +383,13 @@ struct MainView: View {
         connection = c
         c.start()
     }
+}
+
+/// What a kept snapshot holds that can change: the server's rev covers everything the feed brought; the drafts, the
+/// person and the people change without it.
+struct KeptMark: Equatable {
+    let rev: UInt64
+    let drafts: [String: String]?
+    let me: Person?
+    let people: [PersonInfo]
 }

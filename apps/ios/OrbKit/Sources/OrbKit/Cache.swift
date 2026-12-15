@@ -50,6 +50,18 @@ public enum StoreCache {
         return snapshot
     }
 
+    /// Writes one after another, off the main thread: encoding every chat's messages takes long enough to be felt on
+    /// the screen, and an older snapshot must never land after a newer one.
+    private static let writer = DispatchQueue(label: "chats-cache", qos: .utility)
+
+    /// `save`, on the writer queue; `done` runs once the file is written (or could not be).
+    public static func saveInBackground(_ snapshot: StoreSnapshot, server: String, done: @escaping @Sendable () -> Void) {
+        writer.async {
+            save(snapshot, server: server)
+            done()
+        }
+    }
+
     public static func save(_ snapshot: StoreSnapshot, server: String) {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -63,6 +75,7 @@ public enum StoreCache {
 
     /// A server left for good, or signed out of: what it said stays on this phone no longer.
     public static func forget(server: String) {
-        try? FileManager.default.removeItem(at: file(server))
+        // After any write still waiting, so that write does not bring the file back.
+        writer.sync { _ = try? FileManager.default.removeItem(at: file(server)) }
     }
 }
