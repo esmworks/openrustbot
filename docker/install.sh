@@ -51,6 +51,8 @@ DATA=$STATE/data
 # database the release before refuses.
 BEFORE_UPDATE=$STATE/before-update
 DB_FILE=openrustbot.sqlite
+# Set once this run copied the database: only that copy is put back, never one an earlier run left.
+KEPT_DB=0
 AGENT_HOME=$STATE/home
 # The computer service's user, in the server's group so the two reach each other's socket, and its folders: the
 # desktop file system the sandboxes run over, and every bot's computer's files, which the server's user cannot open.
@@ -532,6 +534,8 @@ download_programs() {
 switch_release() {
   local was=
   [ -L "$DIR/current" ] && was=$(readlink "$DIR/current")
+  # A copy an earlier run left (it stopped before the new release answered) is older than the data now.
+  rm -rf "$BEFORE_UPDATE"
   if [ -n "$was" ] && [ "$was" != "$RELEASE_DIR" ]; then
     keep_database
     ln -sfn "$was" "$DIR/.previous" && mv -T "$DIR/.previous" "$DIR/previous"
@@ -541,7 +545,6 @@ switch_release() {
 
 # Copies the database while the server is stopped, before a new release migrates it.
 keep_database() {
-  rm -rf "$BEFORE_UPDATE"
   [ -f "$DATA/$DB_FILE" ] || return 0
   systemctl stop openrustbot 2>/dev/null || true
   install -d -m 0700 "$BEFORE_UPDATE"
@@ -549,11 +552,12 @@ keep_database() {
   for f in "$DATA/$DB_FILE" "$DATA/$DB_FILE-wal" "$DATA/$DB_FILE-shm"; do
     [ ! -f "$f" ] || cp -p "$f" "$BEFORE_UPDATE/" || { rm -rf "$BEFORE_UPDATE"; return 0; }
   done
+  KEPT_DB=1
 }
 
 # Puts the database back as it was before the update. What the new release wrote in its minutes goes with it.
 restore_database() {
-  [ -f "$BEFORE_UPDATE/$DB_FILE" ] || return 1
+  [ "$KEPT_DB" = 1 ] && [ -f "$BEFORE_UPDATE/$DB_FILE" ] || return 1
   systemctl stop openrustbot 2>/dev/null || true
   rm -f "$DATA/$DB_FILE" "$DATA/$DB_FILE-wal" "$DATA/$DB_FILE-shm"
   cp -p "$BEFORE_UPDATE/$DB_FILE"* "$DATA/"
