@@ -260,8 +260,10 @@ impl Host {
     }
 
     fn poll_subscriptions(&mut self) {
+        // A CLI the server is still downloading is read again too, so its row opens once it is there.
         let running = self.settings.subs.list.iter().flatten().any(|x| {
-            x.sign_in.as_ref().is_some_and(|i| matches!(i.state, SignInState::Waiting | SignInState::Checking))
+            (!x.installed && x.install_error.is_none())
+                || x.sign_in.as_ref().is_some_and(|i| matches!(i.state, SignInState::Waiting | SignInState::Checking))
         });
         if !running || self.settings.subs.polling || !self.on_subscriptions() {
             return;
