@@ -790,9 +790,7 @@ async fn hand_over<'a>(
         })?),
         _ => None,
     };
-    let by_person = app.runners.started_by_person(&caller.chat);
-    let from = crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, by_person };
-    post_to_bot(app, &chat, me.clone(), message, from).await?;
+    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }

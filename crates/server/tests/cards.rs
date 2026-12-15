@@ -341,48 +341,40 @@ async fn a_card_asked_between_bots_shows_where_the_person_reads_and_is_answered_
     let (owner, kahya) = (row.owner.clone(), row.bot.clone());
     let make = async |name: &str| s.app.hub.create_bot(&owner, &protocol::CreateBot { name: name.into(), ..Default::default() }, "script").await.unwrap().bot;
     let (mudur, cem) = (make("Müdür").await, make("Cem").await);
-    // Kahya manages, and Müdür reports to it.
-    for (bot, change) in [(&kahya.id, json!({ "manager": true })), (&mudur.id, json!({ "reportsTo": kahya.id }))] {
-        let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&change.to_string()), &[]).await;
-        assert_eq!(status, 200, "{body}");
-    }
     let main_of = async |bot: &str| s.app.hub.main_chat(&owner, bot).await.unwrap().unwrap();
     let (kahya_main, mudur_main) = (main_of(&kahya.id).await, main_of(&mudur.id).await);
     let bot = async |id: &str| s.app.hub.bot(id).await.unwrap().unwrap().1;
     let exchange = async |to: &str, from: &str| s.app.hub.exchange_chat(&owner, &bot(to).await, &bot(from).await).await.unwrap();
-    let place = async |there: &server::hub::ChatRow, asking: &str, by_person: bool| server::card_place::find(&s.app, there, asking, by_person).await;
+    let place = async |there: &server::hub::ChatRow, asking: &str| server::card_place::find(&s.app, there, asking).await;
 
-    // Asked from a chat the person is at work in, the card shows there.
+    // The card shows in the chat the asking bot wrote from: the person's chat with it, or the one its routine runs in.
     let to_cem = exchange(&cem.id, &mudur.id).await;
-    assert_eq!(place(&to_cem, &mudur_main, true).await.as_deref(), Some(mudur_main.as_str()));
-    // A routine's run of Müdür has nobody looking at its chat: the card goes to its manager, Kahya.
-    assert_eq!(place(&to_cem, &mudur_main, false).await.as_deref(), Some(kahya_main.as_str()));
-    // A bot with no manager keeps it in the chat it asked from.
-    let to_mudur = exchange(&mudur.id, &kahya.id).await;
-    assert_eq!(place(&to_mudur, &kahya_main, false).await.as_deref(), Some(kahya_main.as_str()));
+    assert_eq!(place(&to_cem, &mudur_main).await.as_deref(), Some(mudur_main.as_str()));
     // A chat that is not between bots is read by the person already.
-    assert_eq!(place(&s.app.hub.chat(&mudur_main).await.unwrap().unwrap(), &kahya_main, false).await, None);
-    // Down the chain every card goes where the first one's went.
-    s.app.hub.set_card_place(&to_cem.id, Some(kahya_main.clone()));
+    assert_eq!(place(&s.app.hub.chat(&mudur_main).await.unwrap().unwrap(), &kahya_main).await, None);
+    // Asked from a chat between bots whose turn has ended, the asking bot's main chat stands for it.
     let to_kahya = exchange(&kahya.id, &cem.id).await;
-    assert_eq!(place(&to_kahya, &to_cem.id, false).await.as_deref(), Some(kahya_main.as_str()));
+    assert_eq!(place(&to_kahya, &to_cem.id).await.as_deref(), Some(main_of(&cem.id).await.as_str()));
+    // Down the chain every card goes where the first one's went.
+    s.app.hub.set_card_place(&to_cem.id, Some(mudur_main.clone()));
+    assert_eq!(place(&to_kahya, &to_cem.id).await.as_deref(), Some(mudur_main.as_str()));
 
-    // Müdür's routine asks Kahya, and Kahya asks the person: the card shows in Kahya's main chat as Kahya's message,
-    // and the words written there answer it.
+    // Müdür's routine asks Kahya, and Kahya asks the person: the card shows in Müdür's main chat, where its routine
+    // runs, as Kahya's message, and the words written there answer it.
     let between = exchange(&kahya.id, &mudur.id).await;
     s.app.hub.start_turn(&between).await.unwrap();
-    s.app.hub.set_card_place(&between.id, place(&between, &mudur_main, false).await);
+    s.app.hub.set_card_place(&between.id, place(&between, &mudur_main).await);
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: between.id.clone(), bot: kahya.id.clone(), person: owner.clone() });
     let mut feed = s.connect(None).await;
     let asked = call_tool(&s, &key, "ask_user", json!({ "questions": [{ "question": "Taslak gönderilsin mi?" }] }));
     let card = asked_card(&mut feed).await;
-    assert_eq!((card.chat.as_str(), card.place()), (between.id.as_str(), kahya_main.as_str()));
-    until_card_message(&s, &kahya_main, &card.id).await;
-    assert_eq!(s.app.hub.waiting_card(&kahya_main).await.unwrap().map(|c| c.id), Some(card.id.clone()));
+    assert_eq!((card.chat.as_str(), card.place()), (between.id.as_str(), mudur_main.as_str()));
+    until_card_message(&s, &mudur_main, &card.id).await;
+    assert_eq!(s.app.hub.waiting_card(&mudur_main).await.unwrap().map(|c| c.id), Some(card.id.clone()));
     // An app that does not know where it shows still answers it in its own chat.
     assert_eq!(s.app.hub.waiting_card(&between.id).await.unwrap().map(|c| c.id), Some(card.id.clone()));
     let body = json!({ "clientNonce": "n1", "text": "Evet, gönder" }).to_string();
-    let (status, body) = s.http("POST", &format!("/api/chats/{kahya_main}/messages"), Some(&body), &[]).await;
+    let (status, body) = s.http("POST", &format!("/api/chats/{mudur_main}/messages"), Some(&body), &[]).await;
     assert_eq!(status, 200, "{body}");
     let got = asked.await.unwrap();
     assert_eq!((got["status"].as_str(), got["text"].as_str()), (Some("answered"), Some("Evet, gönder")), "{got}");
