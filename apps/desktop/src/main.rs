@@ -121,6 +121,7 @@ mod mascots;
 mod new_bot;
 mod doing;
 mod find;
+mod talk;
 mod group;
 mod meetings;
 mod motion;
@@ -185,7 +186,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use client::{Api, ChatStore, Endpoint, Update};
-use opencode_kit::model::{Assistant, Attachment, Message, Notice, NoticeKind, Part, Transcript, set_user_created};
+use opencode_kit::model::{Assistant, Attachment, Message, Part, Transcript};
 use protocol::{Author, MessageStatus, ServerMsg};
 use rune::{App, AppSpec, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, Waker, col, el, row};
 use rune_knobs::Knobs;
@@ -194,6 +195,10 @@ use session_view::dock::{Dock, DockHost};
 use session_view::palette::{Pal, pal};
 use session_view::{TimelineHost, ViewState};
 use crate::text::{plural, t};
+#[cfg(test)]
+use opencode_kit::model::{Notice, NoticeKind};
+#[cfg(test)]
+use talk::{Marks, needs_day, transcript};
 
 /// What the network thread passes to the window.
 enum Incoming {
@@ -313,6 +318,10 @@ struct Host {
     /// are another language's once the person picks one while the connection is down.
     disconnected: Option<String>,
     talk: Transcript,
+    /// What `talk` and the side chat's transcript were built from, so a drain of only a running turn's news rebuilds
+    /// that turn alone (`talk`).
+    talk_kept: Option<talk::Kept>,
+    side_kept: Option<talk::Kept>,
     /// The chat as Find reads it: without the lines drawn as cards, whose ids and sizes no one sees.
     findable: Transcript,
     /// The first bot message that came after the person last read the chat open on screen, as it was when they
@@ -585,6 +594,8 @@ impl Host {
             chat_notes: Default::default(),
             disconnected: None,
             talk: Transcript { session: String::new(), messages: Vec::new() },
+            talk_kept: None,
+            side_kept: None,
             findable: Transcript { session: String::new(), messages: Vec::new() },
             first_new: None,
             entered: None,
@@ -979,6 +990,13 @@ impl Host {
                 ))
             ) || matches!(item, Incoming::Update(Update::Event(ServerMsg::Message { message, .. })) if matches!(message.author, Author::Bot { .. }))
         });
+        // A running turn's text, thoughts and steps, and nothing else: the chat's rows before the turn stay as built.
+        let only_live = items.iter().all(|item| {
+            matches!(
+                item,
+                Incoming::Update(Update::Event(ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. }))
+            )
+        });
         // What the events below ask of the tray, the day page, the apps and the models is done once for the batch,
         // after it: a catch-up or a busy stretch brings hundreds of events, each of which asked again before.
         let mut after = AfterEvents::default();
@@ -1295,7 +1313,7 @@ impl Host {
         self.after_events(after);
         self.mark_seen();
         self.ask_panel();
-        self.rebuild();
+        self.rebuild_with(only_live);
         if stream { Drained::Stream } else { Drained::Other }
     }
 
@@ -1409,17 +1427,13 @@ impl Host {
     }
 
     fn rebuild(&mut self) {
-        let chat = self.chat.clone().unwrap_or_default();
-        let first_new = self.first_new.as_ref().filter(|(c, _)| *c == chat).map(|(_, m)| m.clone());
-        let marks = Marks { now: self.now_ms, first_new };
+        self.rebuild_with(false);
+    }
+
+    /// `rebuild`; `only_live` when all that came since the last one was the running turns' news.
+    fn rebuild_with(&mut self, only_live: bool) {
         self.side_check();
-        let (all, turns) = (self.prefs.all, &self.actions);
-        let notes: Vec<String> = self.notes.iter().chain(self.chat_notes.of(&chat)).cloned().collect();
-        self.talk = transcript(&self.store, &chat, &notes, self.me.as_ref().map(|m| m.id.as_str()), Some(&marks), &|turn| all || turns.whole(turn));
-        self.findable = find::findable(&self.talk);
-        if let Some(side) = &mut self.side {
-            side.talk = transcript(&self.store, &side.chat, self.chat_notes.of(&side.chat), self.me.as_ref().map(|m| m.id.as_str()), None, &|turn| all || turns.whole(turn));
-        }
+        self.rebuild_talk(only_live);
         self.version += 1;
         self.sync_secret();
         self.desk_sync();
@@ -1501,154 +1515,6 @@ impl Host {
             }
         }
     }
-}
-
-/// The store as a `session-view` transcript. A person's message becomes a user message; a bot message and
-/// the live turn become an assistant message keyed by the turn, so the streamed turn and its saved message
-/// are one row.
-///
-/// The timeline takes everything between two prompts as one turn, names no bot and reports only the turn's
-/// last error. A line between two bot messages ends the first one's steps, so its error shows; such a line
-/// starts a bot message that follows another's (a routine's run, a continued turn, another bot), and every bot
-/// message in a chat with more than one bot, where it names the bot. Someone else's message starts with
-/// their name.
-/// What the chat shows between its messages besides them: the day and time over the first message and after an hour's
-/// silence, and the line over the first new message.
-struct Marks {
-    now: i64,
-    first_new: Option<String>,
-}
-
-/// Over a message an hour or more after the one before it, or the first.
-fn needs_day(before: Option<i64>, at: i64) -> bool {
-    before.is_none_or(|b| at - b > 3_600_000)
-}
-
-fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, marks: Option<&Marks>, open: &dyn Fn(&str) -> bool) -> Transcript {
-    let saved: Vec<&protocol::ChatMessage> = store.messages(chat).iter().chain(store.pending(chat)).collect();
-    let row = store.chats().iter().find(|c| c.id == chat);
-    // A chat not listed yet names every bot once more than one has spoken in it.
-    let mut bots: Vec<&str> = saved.iter().filter_map(|m| match &m.author {
-        Author::Bot { id, .. } => Some(id.as_str()),
-        _ => None,
-    }).collect();
-    bots.sort_unstable();
-    bots.dedup();
-    // A bot's message names its bot where that is not plain from the chat: in a group, between two bots, or another
-    // bot's words in this bot's chat. The chat's own bot needs no name over its every answer.
-    let named = |bot: &str| match row {
-        Some(c) => c.group.is_some() || c.from_bot.is_some() || c.bot != bot,
-        None => bots.len() > 1,
-    };
-    let label = |messages: &mut Vec<Message>, id: &str, bot: &str, name: &str, after: Option<MessageStatus>| {
-        let words = if named(bot) {
-            chat_marks::who(bot, name)
-        } else {
-            match after {
-                Some(MessageStatus::Interrupted) => t!("main_notice_continued").to_owned(),
-                Some(_) => t!("main_notice_new_reply").to_owned(),
-                None => return,
-            }
-        };
-        messages.push(Message::Notice(Notice { id: format!("from-{id}"), kind: NoticeKind::Text(words) }));
-    };
-    let mut messages = Vec::new();
-    // The status of the bot message just before, when the last message was a bot's.
-    let mut after = None;
-    let mut before = None;
-    // The routine runs whose line is drawn, so a run's later steps draw no line of their own.
-    let mut runs_shown = Vec::new();
-    let live_words = store.live(chat).is_some_and(|l| has_words(&l.parts));
-    for (at, m) in saved.iter().enumerate() {
-        if let Some(marks) = marks {
-            if needs_day(before, m.created_at) {
-                let words = format!("{}day:{}", session_view::HOST_PART, shell::day_label(m.created_at, marks.now));
-                messages.push(Message::Notice(Notice { id: format!("day-{}", m.id), kind: NoticeKind::Text(words) }));
-            }
-            if marks.first_new.as_deref() == Some(m.id.as_str()) {
-                let words = format!("{}new", session_view::HOST_PART);
-                messages.push(Message::Notice(Notice { id: "first-new".into(), kind: NoticeKind::Text(words) }));
-            }
-        }
-        before = Some(m.created_at);
-        // What happened rather than what was said: a line between the messages, the run's instructions included.
-        if m.event.is_some() {
-            if let Some(words) = chat_marks::line(chat, m, &mut runs_shown) {
-                messages.push(Message::Notice(Notice { id: format!("mark-{}", m.id), kind: NoticeKind::Text(words) }));
-            }
-            after = None;
-            continue;
-        }
-        match &m.author {
-            Author::Bot { id: bot, name } => {
-                let (error, completed) = match m.status {
-                    MessageStatus::Interrupted => (Some(t!("main_turn_cut").to_owned()), Some(m.created_at)),
-                    MessageStatus::Failed => (Some(m.error.clone().unwrap_or_else(|| t!("main_turn_failed").into())), Some(m.created_at)),
-                    MessageStatus::Stopped => (Some(t!("main_turn_stopped").to_owned()), Some(m.created_at)),
-                    _ => (None, Some(m.created_at)),
-                };
-                let id = m.turn.clone().unwrap_or_else(|| m.id.clone());
-                label(&mut messages, &id, bot, name, after);
-                messages.push(Message::Assistant(Assistant {
-                    id: id.clone(),
-                    created: m.created_at,
-                    completed,
-                    error,
-                    agent: Some(name.clone()),
-                    parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))),
-                    ..Default::default()
-                }));
-                if has_words(&m.parts) && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
-                    let words = format!("{}{chat}:{id}", session_view::HOST_FOOTER);
-                    messages.push(Message::Notice(Notice { id: format!("reply-{}", m.id), kind: NoticeKind::Text(words) }));
-                }
-                after = Some(m.status);
-            }
-            // The server speaking in a group chat, such as that the bots stopped handing over to each other.
-            Author::System => {
-                messages.push(Message::Notice(Notice { id: format!("system-{}", m.id), kind: NoticeKind::Text(bubble_text(&m.parts)) }));
-                after = None;
-            }
-            author => {
-                set_user_created(&m.id, m.created_at);
-                let text = match author {
-                    Author::Person { id, name } if me.is_some_and(|me| me != id) => format!("{name}:\n{}", bubble_text(&m.parts)),
-                    _ => bubble_text(&m.parts),
-                };
-                messages.push(Message::User { id: m.id.clone(), text });
-                after = None;
-            }
-        }
-    }
-    if let Some(live) = store.live(chat) {
-        let name = store.bots().iter().find(|b| b.id == live.bot).map_or(live.bot.as_str(), |b| b.name.as_str());
-        label(&mut messages, &live.turn, &live.bot, name, after);
-        messages.push(Message::Assistant(Assistant {
-            id: live.turn.clone(),
-            created: now_ms(),
-            agent: Some(live.bot.clone()),
-            parts: parts(&live.parts, store, None, open(&live.turn)),
-            ..Default::default()
-        }));
-    }
-    for (i, note) in notes.iter().enumerate() {
-        messages.push(Message::Notice(Notice { id: format!("note-{i}"), kind: NoticeKind::Text(note.clone()) }));
-    }
-    Transcript { session: chat.to_owned(), messages }
-}
-
-/// Whether a bot's reply with words comes in `later` (or runs now, `live_words`) before the person writes again: the
-/// timeline then draws the turn's footer under that reply, not under the message before `later`.
-fn answered_after(later: &[&protocol::ChatMessage], live_words: bool) -> bool {
-    for m in later {
-        match &m.author {
-            _ if m.event.is_some() => {}
-            Author::Bot { .. } if has_words(&m.parts) => return true,
-            Author::Bot { .. } | Author::System => {}
-            _ => return false,
-        }
-    }
-    live_words
 }
 
 fn has_words(parts: &[protocol::Part]) -> bool {
