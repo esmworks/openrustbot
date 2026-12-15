@@ -302,8 +302,9 @@ async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>
     if note.essential && essential_bytes(&mut tx, &owner, scope, Some(id)).await? + note.text.len() as u64 > scope.budget() {
         return Err(over_budget(scope));
     }
-    // Words the person wrote are not what the bot learned there any more; pinning or an end leaves the words as they were.
-    let rewritten = origin == "person" && before != note.text;
+    // New words are not what the old message taught, whoever wrote them (the person, a tidy-up, a meeting): the
+    // caller that knows where they came from keeps that afterwards. Pinning or an end leaves the words as they were.
+    let rewritten = before != note.text;
     if rewritten {
         note.source = None;
     }
@@ -435,15 +436,7 @@ pub async fn mark_used(hub: &Hub, ids: &[&str]) -> anyhow::Result<()> {
 
 /// Records the message a bot learned the note from: the latest one counts, as the note now says what it taught. The
 /// person's own note keeps none, and a message of another chat than the note's owner's is not taken.
-pub async fn set_source(hub: &Hub, id: &str, source: Option<&protocol::NoteSource>) -> anyhow::Result<()> {
-    // Words a bot rewrote where no person's message says why are not what the old message said.
-    let Some(source) = source else {
-        sqlx::query("UPDATE notes SET source_chat = NULL, source_message = NULL, source_at = NULL WHERE id = ?")
-            .bind(id)
-            .execute(&mut *hub.writer().await)
-            .await?;
-        return Ok(());
-    };
+pub async fn set_source(hub: &Hub, id: &str, source: &protocol::NoteSource) -> anyhow::Result<()> {
     sqlx::query(
         "UPDATE notes SET source_chat = ?, source_message = ?, source_at = ?
           WHERE id = ? AND origin = 'bot' AND owner = (SELECT owner FROM chats WHERE id = ?)",
@@ -458,15 +451,13 @@ pub async fn set_source(hub: &Hub, id: &str, source: Option<&protocol::NoteSourc
     Ok(())
 }
 
-/// Keeps the person's message that started this turn as where the note was learned; a rewrite in a turn no person's
-/// message started (`rewritten`) drops the old one. A note is still saved when this fails: where it came from is a
-/// help to the person, not part of the note.
-pub async fn learned_here(app: &crate::App, chat: &str, note: &str, rewritten: bool) {
+/// Keeps the person's message that started this turn as where the note was learned; a note written or rewritten in a
+/// turn no person's message started keeps none (a rewrite dropped the old one). A note is still saved when this
+/// fails: where it came from is a help to the person, not part of the note.
+pub async fn learned_here(app: &crate::App, chat: &str, note: &str) {
     let kept = async {
-        match turn_source(app, chat).await? {
-            Some(source) => set_source(&app.hub, note, Some(&source)).await?,
-            None if rewritten => set_source(&app.hub, note, None).await?,
-            None => {}
+        if let Some(source) = turn_source(app, chat).await? {
+            set_source(&app.hub, note, &source).await?;
         }
         anyhow::Ok(())
     };

@@ -92,8 +92,9 @@ struct Span {
     text: String,
     /// The time of the last message read.
     until: i64,
-    /// Each line's message and its time, by the line's number less one.
-    messages: Vec<(String, i64)>,
+    /// Each line's message and its time, by the line's number less one; none for the bot's lines, which are not
+    /// where a note was learned.
+    messages: Vec<Option<(String, i64)>>,
 }
 
 /// The span of the chat to read: messages after the last review, or the latest ones of a chat never reviewed; `None`
@@ -135,7 +136,8 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         }
         out.push_str(&line);
         until = r.get("created_at");
-        messages.push((r.get("id"), until));
+        let person = r.get::<String, _>("author_kind") == "person";
+        messages.push(person.then(|| (r.get("id"), until)));
     }
     Ok((!out.is_empty()).then_some(Span { text: out, until, messages }))
 }
@@ -192,7 +194,7 @@ pub async fn review_chat(app: &App, chat_id: &str) -> anyhow::Result<usize> {
 }
 
 /// Applies what the model asked, as far as the rules allow; an operation that breaks one is skipped, not the rest.
-async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[(String, i64)]) -> usize {
+async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[Option<(String, i64)>]) -> usize {
     let who = Reviewer { owner: &chat.owner, bot: &chat.bot.id, by: "review" };
     let mut changed = 0;
     let mut proposed = false;
@@ -206,15 +208,15 @@ async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[(Str
                 // Never pinned: what is always given is for the person to decide.
                 let made = notes::create(&app.hub, &chat.owner, scope, text, false, "bot", None).await;
                 if let (Ok((note, true)), Some(from)) = (&made, &from) {
-                    keep_source(app, &note.id, Some(from)).await;
+                    keep_source(app, &note.id, from).await;
                 }
                 made.map(|(_, new)| new)
             }
             (Some("update"), Some(id), Some(text)) => {
                 let changed = notes::update_for_review(&app.hub, who, id, text).await;
-                // A change with no line it came from drops the old one, which no longer says what the note says.
-                if let Ok(note) = &changed {
-                    keep_source(app, &note.id, from.as_ref()).await;
+                // The change dropped the old source; the line it came from, when given, is the new one.
+                if let (Ok(note), Some(from)) = (&changed, &from) {
+                    keep_source(app, &note.id, from).await;
                 }
                 changed.map(|_| true)
             }
@@ -248,14 +250,15 @@ async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[(Str
     changed
 }
 
-/// The message an operation names as where it was learned (`from`, a line's number), when that line was read.
-fn learned_from(chat: &ChatRow, op: &Value, messages: &[(String, i64)]) -> Option<protocol::NoteSource> {
+/// The message an operation names as where it was learned (`from`, a line's number), when that line was read and is
+/// the person's.
+fn learned_from(chat: &ChatRow, op: &Value, messages: &[Option<(String, i64)>]) -> Option<protocol::NoteSource> {
     let line = usize::try_from(op.get("from")?.as_u64()?).ok()?;
-    let (message, at) = messages.get(line.checked_sub(1)?)?;
+    let (message, at) = messages.get(line.checked_sub(1)?)?.as_ref()?;
     Some(protocol::NoteSource { chat: chat.id.clone(), message: message.clone(), at: *at })
 }
 
-async fn keep_source(app: &App, note: &str, from: Option<&protocol::NoteSource>) {
+async fn keep_source(app: &App, note: &str, from: &protocol::NoteSource) {
     if let Err(e) = notes::set_source(&app.hub, note, from).await {
         tracing::debug!(note, "cannot keep where a review learned a note: {e:#}");
     }

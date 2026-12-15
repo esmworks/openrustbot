@@ -2,7 +2,7 @@
 //! that appears in the bot's folder (a build's output, an export). The server looks every so often with no AI, so
 //! the waiting costs nothing, and wakes the bot once in its chat when it sees it; at the follow-up's time it gives
 //! up and wakes the bot to say so. What is looked at is read as the routines' checks read it: a page through the
-//! server's fetch with its guards, a file only inside the bot's folder.
+//! server's fetch with its guards, a file only inside the folder the bot works in, in the chat it was set in.
 //!
 //! What was seen is not put in the bot's words: a page is someone else's text, which may be written to steer the
 //! bot, and the server reads a file as itself, not with the bot's walls. The bot is told only that it was seen, and
@@ -70,16 +70,20 @@ pub fn checked(kind: &str, target: &str, holds: Option<&str>, every_minutes: Opt
     Ok(FollowUpWatch { kind, target: target.to_owned(), holds, every_minutes: every as u32, checked_at: None, trouble: None })
 }
 
-/// Looks once at what `bot` of `owner` waits for. `before` is the page's first fingerprint, for a page watched for
-/// any change.
-pub async fn look(app: &App, owner: &str, bot: &str, w: &FollowUpWatch, before: Option<String>) -> Look {
+/// Looks once at what `bot` of `owner` waits for, set in `chat`. `before` is the page's first fingerprint, for a page
+/// watched for any change.
+pub async fn look(app: &App, owner: &str, bot: &str, chat: &str, w: &FollowUpWatch, before: Option<String>) -> Look {
     let read = match w.kind {
         WatchKind::Page => match tokio::time::timeout(LOOK, crate::fetch::read(app, owner, &w.target)).await {
             Ok(read) => read,
             Err(_) => Err(format!("It did not answer within {} seconds.", LOOK.as_secs())),
         },
         WatchKind::File => {
-            let root = crate::project_dir::bot_dir(&app.config.data_dir, bot);
+            // "Your folder" is where the bot works in that chat: its project's when it has one, else its own.
+            let root = match app.hub.chat(chat).await {
+                Ok(Some(row)) => crate::project_dir::place(&app.config.data_dir, &row).workdir,
+                _ => crate::project_dir::bot_dir(&app.config.data_dir, bot),
+            };
             let path = w.target.clone();
             return match tokio::task::spawn_blocking(move || file_there(&root, &path)).await {
                 Ok(Ok(true)) => Look::Seen(format!("The file {} is there.", w.target)),

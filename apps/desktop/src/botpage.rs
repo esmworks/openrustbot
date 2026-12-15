@@ -1139,8 +1139,10 @@ fn follow_up_when(f: &protocol::FollowUp) -> String {
     let Some(w) = &f.watch else { return follow_up_time(f.due_at) };
     let what = match (w.kind, &w.holds) {
         (protocol::WatchKind::File, _) => t!("botpage_watch_file", file = w.target.clone()),
-        (_, Some(h)) => t!("botpage_watch_page_holds", page = w.target.clone(), words = h.replace('\n', "; ")),
-        (_, None) => t!("botpage_watch_page", page = w.target.clone()),
+        (protocol::WatchKind::Page, Some(h)) => t!("botpage_watch_page_holds", page = w.target.clone(), words = h.replace('\n', "; ")),
+        (protocol::WatchKind::Page, None) => t!("botpage_watch_page", page = w.target.clone()),
+        // A kind a newer server knows: what it watches, without saying for what.
+        (protocol::WatchKind::Unknown, _) => w.target.clone(),
     };
     let mut out = format!("{what} · {}", t!("botpage_watch_every", minutes = w.every_minutes, until = follow_up_time(f.due_at)));
     if let Some(trouble) = &w.trouble {

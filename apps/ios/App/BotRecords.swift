@@ -144,8 +144,10 @@ struct FollowUpsSection: View {
         let what: String
         switch (w.kind, words) {
         case (.file, _): what = String(localized: "Waits for the file \(w.target)")
-        case (_, let words?): what = String(localized: "Waits for \(w.target) to say: \(words)")
-        case (_, nil): what = String(localized: "Waits for \(w.target) to change")
+        case (.page, let words?): what = String(localized: "Waits for \(w.target) to say: \(words)")
+        case (.page, nil): what = String(localized: "Waits for \(w.target) to change")
+        // A kind a newer server knows: what it watches, without saying for what.
+        default: what = w.target
         }
         var out = what + " · " + String(localized: "looked at every \(Int(w.everyMinutes)) min, until \(until)")
         if let trouble = w.trouble { out += " · " + String(localized: "last look failed: \(trouble)") }

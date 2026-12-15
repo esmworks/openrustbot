@@ -102,21 +102,29 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
         _ => {}
     }
     if !updates {
-        let mut others: Vec<(String, String)> =
+        let skills: Vec<(String, String)> =
             crate::skills::list(&app.config.data_dir, &caller.bot)?.into_iter().map(|s| (s.name, s.description)).collect();
-        others.extend(
-            sqlx::query_as::<_, (String, String)>("SELECT name, description FROM skill_suggestions WHERE person = ? AND bot = ?")
-                .bind(&caller.person)
-                .bind(&caller.bot)
-                .fetch_all(&app.hub.read)
-                .await?,
-        );
-        if let Some(other) = crate::skill_shape::repeats(name, &description, others.iter().map(|(n, d)| (n.as_str(), d.as_str())))
-            && not_repeating != Some(other)
-        {
+        let waiting: Vec<(String, String)> = sqlx::query_as("SELECT name, description FROM skill_suggestions WHERE person = ? AND bot = ?")
+            .bind(&caller.person)
+            .bind(&caller.bot)
+            .fetch_all(&app.hub.read)
+            .await?;
+        let like = |list: &[(String, String)]| {
+            crate::skill_shape::repeats(name, &description, list.iter().map(|(n, d)| (n.as_str(), d.as_str())))
+                .filter(|other| not_repeating != Some(*other))
+                .map(str::to_owned)
+        };
+        // A skill it has can be changed with update; a proposal that waits cannot, until the person answers it.
+        if let Some(other) = like(&skills) {
             bail!(
-                "This looks like {other}, which you have or proposed already. If it is the same work, propose {other} again with \
-                 update to change its steps. If it is a different task, propose it again with not_duplicate_of: {other}."
+                "This looks like your skill {other}. If it is the same work, propose {other} again with update to change \
+                 its steps. If it is a different task, propose it again with not_duplicate_of: {other}."
+            );
+        }
+        if let Some(other) = like(&waiting) {
+            bail!(
+                "This looks like {other}, which you proposed and the person has not answered yet. If it is the same \
+                 work, wait for their answer. If it is a different task, propose it again with not_duplicate_of: {other}."
             );
         }
     }

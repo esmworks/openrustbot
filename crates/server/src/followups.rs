@@ -100,7 +100,17 @@ pub async fn add(app: &App, owner: &str, bot: &str, chat: &str, note: &str, due_
     .await
     .map_err(anyhow::Error::from)?;
     if inserted.rows_affected() == 0 {
-        let max = if json.is_some() { crate::followup_watch::OPEN_MAX } else { OPEN_MAX };
+        // Which limit refused it: a watch may be refused by either.
+        let watches: i64 = if json.is_some() {
+            sqlx::query_scalar("SELECT COUNT(*) FROM followups WHERE owner = ? AND status = 'open' AND watch IS NOT NULL")
+                .bind(owner)
+                .fetch_one(&app.hub.read)
+                .await
+                .map_err(anyhow::Error::from)?
+        } else {
+            0
+        };
+        let max = if json.is_some() && watches >= crate::followup_watch::OPEN_MAX { crate::followup_watch::OPEN_MAX } else { OPEN_MAX };
         return Err(Error::Refused(i18n::Text::with(Key::FollowUpsFull, [("max", max.to_string())])));
     }
     app.routines_changed.notify_one();
@@ -206,7 +216,7 @@ async fn look_at_watches(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<
         let before: Option<String> = row.get(7);
         let app = app.clone();
         tokio::spawn(async move {
-            let look = crate::followup_watch::look(&app, &owner, &bot, &watch, before).await;
+            let look = crate::followup_watch::look(&app, &owner, &bot, &chat, &watch, before).await;
             if let Err(e) = looked(&app, &id, &owner, &bot, &chat, &note, created_at, &watch, look).await {
                 tracing::error!(followup = id, "cannot keep what a follow-up's look found: {e:#}");
             }

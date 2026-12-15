@@ -10,7 +10,7 @@ pub(crate) const ADD_DESCRIPTION: &str = "Keep a follow-up for yourself: at the 
     chat with your note, to check where a thing stands and tell the person. Not a routine: it runs once. Write the note \
     so it stands on its own. To wait for something instead of a time, give page (an address: you are woken when it \
     changes, or with holds when it holds those words or, for a JSON answer, field conditions like status=done, one a \
-    line) or file (a path in your folder: you are woken once it is there and not empty). You are told only that it was \
+    line) or file (a path in the folder you work in here: you are woken once it is there and not empty). You are told only that it was \
     seen; read it yourself then. It is looked at every every_minutes with no AI, so waiting costs nothing; when is then \
     when you give up and are woken to say it did not happen (in 7 days when left out, at most 30). Use it for a build, \
     an export, an order or a reply on a page, instead of checking again and again yourself.";

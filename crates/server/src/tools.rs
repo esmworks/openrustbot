@@ -664,7 +664,7 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
         let was = before.essential;
         let note = notes::update(&app.hub, id, Some(text), always, "bot", until).await?;
         if note.text != before.text {
-            notes::learned_here(app, &caller.chat, id, true).await;
+            notes::learned_here(app, &caller.chat, id).await;
         }
         app.memory_work.notes_changed();
         if note.essential || was {
@@ -685,7 +685,7 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
     let always = always.unwrap_or(false);
     let (note, new) = notes::create(&app.hub, &caller.person, scope, text, always, "bot", until.flatten()).await?;
     if new {
-        notes::learned_here(app, &caller.chat, &note.id, false).await;
+        notes::learned_here(app, &caller.chat, &note.id).await;
     }
     app.memory_work.notes_changed();
     let kept = match source {

@@ -283,6 +283,8 @@ async fn a_proposal_is_built_from_its_steps_and_one_that_repeats_a_skill_is_refu
     let again = json!({ "name": "sales-report-weekly", "description": "Another way to put it.", "steps": ["Do it."] });
     let (error, text) = call(&s, &key, "skill_propose", again.clone()).await;
     assert!(error && text.contains("weekly-sales-report") && text.contains("not_duplicate_of"), "{text}");
+    // It waits, so it cannot be updated: the bot is told to wait for the answer, not to update it.
+    assert!(text.contains("wait for their answer") && !text.contains("with update"), "{text}");
     let mut differs = again;
     differs["not_duplicate_of"] = json!("weekly-sales-report");
     let (error, text) = call(&s, &key, "skill_propose", differs).await;
