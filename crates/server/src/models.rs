@@ -34,6 +34,16 @@ impl Kept {
         self.0.lock().await.insert(key, (Instant::now(), models, error));
     }
 
+    /// Forgets the list of a subscription (`claude`, `codex`, `antigravity`) after its sign-in changed: another account
+    /// may have another plan, and so other models, which the picker would otherwise not show for half an hour.
+    pub async fn forget_signed_in(&self, subscription: &str) {
+        let key = match subscription {
+            "claude" | "codex" => subscription.to_owned(),
+            other => format!("agent:{other}"),
+        };
+        self.0.lock().await.remove(&key);
+    }
+
     /// Forgets a person's provider lists, after their keys changed.
     pub async fn forget(&self, person: &str) {
         let prefix = format!("{person}/");
