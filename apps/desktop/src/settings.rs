@@ -534,12 +534,21 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
                 if note.expires_at.is_some_and(|t| t <= crate::now_ms()) {
                     by = format!("{by} · {}", t!("settings_note_ended"));
                 }
+                if let Some(src) = &note.source {
+                    by = format!("{by} · {}", t!("settings_note_learned", day = shell::day_label(src.at, crate::now_ms())));
+                }
                 let pin_label = if pinned { t!("settings_unpin") } else { t!("settings_pin") };
                 let mut pin = icon_press(p, &format!("pin-{}", note.id), &shell::PIN, pin_label)
                     .on_press(move |s: &mut Host| s.note_essential(None, id.clone(), !pinned));
                 if pinned {
                     pin = pin.fill(p.layer3);
                 }
+                // The chat a bot learned it in, to see what was said.
+                let source = note.source.as_ref().map(|src| {
+                    let chat = src.chat.clone();
+                    icon_press(p, &format!("source-{}", note.id), &shell::MESSAGE_CIRCLE, t!("settings_note_source"))
+                        .on_press(move |s: &mut Host| s.open_chat_link(&chat))
+                });
                 rows.push(item(
                     p,
                     &format!("note-{}", note.id),
@@ -547,10 +556,16 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
                     note.text.clone(),
                     Some(by),
                     vec![
-                        pin,
-                        icon_press(p, &format!("forget-{}", note.id), &shell::TRASH, t!("settings_delete"))
-                            .on_press(move |s: &mut Host| s.forget_note(None, id2.clone())),
-                    ],
+                        source,
+                        Some(pin),
+                        Some(
+                            icon_press(p, &format!("forget-{}", note.id), &shell::TRASH, t!("settings_delete"))
+                                .on_press(move |s: &mut Host| s.forget_note(None, id2.clone())),
+                        ),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
                 ));
             }
             if n.notes.is_empty() {

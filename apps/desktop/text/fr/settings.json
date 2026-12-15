@@ -295,5 +295,7 @@
   "settings_words_usage": "dépenses coût prix dollar limite jeton modèle facture fuseau horaire",
   "settings_words_vault": "clé api secret mot de passe privé",
   "settings_you_tag": "vous",
-  "settings_zoom_percent": "{{value}} %"
+  "settings_zoom_percent": "{{value}} %",
+  "settings_note_learned": "appris le {{day}}",
+  "settings_note_source": "Ouvrir la discussion où il l'a appris"
 }

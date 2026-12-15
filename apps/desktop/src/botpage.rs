@@ -1154,6 +1154,23 @@ fn follow_up_time(ms: i64) -> String {
     format!("{:02}.{:02}.{} {:02}:{:02}", t.day, t.month, t.year, t.hour, t.minute)
 }
 
+/// When a follow-up comes up: its time, or for one that waits for something, what it waits for, how often it is
+/// looked at and until when, with the trouble of its last look.
+fn follow_up_when(f: &protocol::FollowUp) -> String {
+    let Some(w) = &f.watch else { return follow_up_time(f.due_at) };
+    let what = match (w.kind, &w.holds) {
+        (protocol::WatchKind::File, Some(h)) => t!("botpage_watch_file_holds", file = w.target.clone(), words = h.replace('\n', "; ")),
+        (protocol::WatchKind::File, None) => t!("botpage_watch_file", file = w.target.clone()),
+        (_, Some(h)) => t!("botpage_watch_page_holds", page = w.target.clone(), words = h.replace('\n', "; ")),
+        (_, None) => t!("botpage_watch_page", page = w.target.clone()),
+    };
+    let mut out = format!("{what} · {}", t!("botpage_watch_every", minutes = w.every_minutes, until = follow_up_time(f.due_at)));
+    if let Some(trouble) = &w.trouble {
+        out = format!("{out} · {}", t!("botpage_watch_trouble", why = trouble.clone()));
+    }
+    out
+}
+
 /// What the bot keeps for itself to come back to: each wakes it once, in the chat it was set in, at its time. The
 /// person can drop one. They are not routines and are not among them.
 fn follow_ups(p: &Pal, list: &[protocol::FollowUp]) -> El {
@@ -1190,7 +1207,7 @@ fn follow_ups(p: &Pal, list: &[protocol::FollowUp]) -> El {
                         .min_w(0.0)
                         .gap(2.0)
                         .child(text(f.note.clone()).color(p.text).wrap())
-                        .child(text(follow_up_time(f.due_at)).font(type_::LABEL).color(p.muted)),
+                        .child(text(follow_up_when(f)).font(type_::LABEL).color(p.muted).wrap()),
                 )
                 .child(
                     button(p, &format!("follow-up-drop-{}", f.id), t!("botpage_drop"), Variant::Neutral, None, true)

@@ -96,5 +96,11 @@
   "botpage_unsaved_words": "Odrzucić niezapisane zmiany?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Albo wpisz własne"
+  "botpage_emoji_write": "Albo wpisz własne",
+  "botpage_watch_page": "Czeka, aż {{page}} się zmieni",
+  "botpage_watch_page_holds": "Czeka, aż {{page}} pokaże: {{words}}",
+  "botpage_watch_file": "Czeka na plik {{file}}",
+  "botpage_watch_file_holds": "Czeka, aż plik {{file}} będzie zawierał: {{words}}",
+  "botpage_watch_every": "sprawdzane co {{minutes}} min, do {{until}}",
+  "botpage_watch_trouble": "ostatnie sprawdzenie nie powiodło się: {{why}}"
 }

@@ -7680,8 +7680,7 @@
       "type": "string",
       "enum": [
         "page",
-        "file",
-        "unknown"
+        "file"
       ],
       "description": "What a follow-up watches."
     },

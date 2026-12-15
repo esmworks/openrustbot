@@ -292,5 +292,7 @@
   "settings_words_usage": "pengeluaran biaya harga dolar batas token model tagihan zona waktu",
   "settings_words_vault": "kunci api rahasia kata sandi pribadi",
   "settings_you_tag": "Anda",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "dipelajari {{day}}",
+  "settings_note_source": "Buka obrolan tempat ini dipelajari"
 }

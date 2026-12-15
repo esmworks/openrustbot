@@ -96,5 +96,11 @@
   "botpage_unsaved_words": "Bỏ các thay đổi bạn chưa lưu?",
   "botpage_tab_emoji": "Biểu tượng cảm xúc",
   "botpage_emoji": "Biểu tượng {{emoji}}",
-  "botpage_emoji_write": "Hoặc tự nhập"
+  "botpage_emoji_write": "Hoặc tự nhập",
+  "botpage_watch_page": "Chờ {{page}} thay đổi",
+  "botpage_watch_page_holds": "Chờ {{page}} hiển thị: {{words}}",
+  "botpage_watch_file": "Chờ tệp {{file}}",
+  "botpage_watch_file_holds": "Chờ tệp {{file}} chứa: {{words}}",
+  "botpage_watch_every": "kiểm tra mỗi {{minutes}} phút, đến {{until}}",
+  "botpage_watch_trouble": "lần kiểm tra cuối thất bại: {{why}}"
 }

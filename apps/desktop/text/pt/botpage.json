@@ -96,5 +96,11 @@
   "botpage_unsaved_words": "Descartar as alterações não salvas?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Ou escreva um"
+  "botpage_emoji_write": "Ou escreva um",
+  "botpage_watch_page": "Espera {{page}} mudar",
+  "botpage_watch_page_holds": "Espera {{page}} mostrar: {{words}}",
+  "botpage_watch_file": "Espera o arquivo {{file}}",
+  "botpage_watch_file_holds": "Espera o arquivo {{file}} conter: {{words}}",
+  "botpage_watch_every": "verificado a cada {{minutes}} min, até {{until}}",
+  "botpage_watch_trouble": "a última verificação falhou: {{why}}"
 }

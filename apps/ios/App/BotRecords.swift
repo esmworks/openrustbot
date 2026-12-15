@@ -115,7 +115,7 @@ struct FollowUpsSection: View {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(f.note).font(.system(size: 17)).foregroundStyle(Palette.foreground)
-                                    Text(Date(timeIntervalSince1970: TimeInterval(f.dueAt) / 1000).formatted(date: .numeric, time: .shortened))
+                                    Text(when(f))
                                         .font(.system(size: 15)).foregroundStyle(Palette.mutedText)
                                 }
                                 Spacer(minLength: 8)
@@ -133,6 +133,24 @@ struct FollowUpsSection: View {
         // Read quietly: the server shows a bot's follow-ups to its owner alone, and for anyone else the section stays
         // away rather than saying there are none.
         .task(id: bot) { list = try? await api.followUps(bot: bot) }
+    }
+
+    /// When a follow-up comes up: its time, or for one that waits for something, what it waits for, how often it is
+    /// looked at and until when, with the trouble of its last look.
+    func when(_ f: FollowUp) -> String {
+        let until = Date(timeIntervalSince1970: TimeInterval(f.dueAt) / 1000).formatted(date: .numeric, time: .shortened)
+        guard let w = f.watch else { return until }
+        let words = w.holds?.replacingOccurrences(of: "\n", with: "; ")
+        let what: String
+        switch (w.kind, words) {
+        case (.file, let words?): what = String(localized: "Waits for the file \(w.target) to say: \(words)")
+        case (.file, nil): what = String(localized: "Waits for the file \(w.target)")
+        case (_, let words?): what = String(localized: "Waits for \(w.target) to say: \(words)")
+        case (_, nil): what = String(localized: "Waits for \(w.target) to change")
+        }
+        var out = what + " · " + String(localized: "looked at every \(Int(w.everyMinutes)) min, until \(until)")
+        if let trouble = w.trouble { out += " · " + String(localized: "last look failed: \(trouble)") }
+        return out
     }
 
     func drop(_ id: String) {

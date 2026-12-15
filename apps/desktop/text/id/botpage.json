@@ -96,5 +96,11 @@
   "botpage_unsaved_words": "Buang perubahan yang belum Anda simpan?",
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
-  "botpage_emoji_write": "Atau tulis sendiri"
+  "botpage_emoji_write": "Atau tulis sendiri",
+  "botpage_watch_page": "Menunggu {{page}} berubah",
+  "botpage_watch_page_holds": "Menunggu {{page}} memuat: {{words}}",
+  "botpage_watch_file": "Menunggu berkas {{file}}",
+  "botpage_watch_file_holds": "Menunggu berkas {{file}} memuat: {{words}}",
+  "botpage_watch_every": "dicek tiap {{minutes}} menit, sampai {{until}}",
+  "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}"
 }

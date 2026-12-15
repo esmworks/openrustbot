@@ -96,5 +96,11 @@
   "botpage_unsaved_words": "जो बदलाव आपने सहेजे नहीं हैं उन्हें छोड़ दें?",
   "botpage_tab_emoji": "इमोजी",
   "botpage_emoji": "इमोजी {{emoji}}",
-  "botpage_emoji_write": "या खुद लिखें"
+  "botpage_emoji_write": "या खुद लिखें",
+  "botpage_watch_page": "{{page}} बदलने का इंतज़ार",
+  "botpage_watch_page_holds": "{{page}} पर यह आने का इंतज़ार: {{words}}",
+  "botpage_watch_file": "फ़ाइल {{file}} का इंतज़ार",
+  "botpage_watch_file_holds": "फ़ाइल {{file}} में यह आने का इंतज़ार: {{words}}",
+  "botpage_watch_every": "हर {{minutes}} मिनट जाँच, {{until}} तक",
+  "botpage_watch_trouble": "पिछली जाँच विफल: {{why}}"
 }

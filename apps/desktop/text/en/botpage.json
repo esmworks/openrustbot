@@ -98,5 +98,11 @@
   "botpage_emoji": "Emoji {{emoji}}",
   "botpage_emoji_write": "Or write one",
   "botpage_computer_own": "Its own computer",
-  "botpage_computer_own_hint": "A separate Linux machine for this bot, apart from this Mac. Bots work on this Mac without it; give one to a bot you want kept apart. Turned off, its files stay."
+  "botpage_computer_own_hint": "A separate Linux machine for this bot, apart from this Mac. Bots work on this Mac without it; give one to a bot you want kept apart. Turned off, its files stay.",
+  "botpage_watch_page": "Waits for {{page}} to change",
+  "botpage_watch_page_holds": "Waits for {{page}} to say: {{words}}",
+  "botpage_watch_file": "Waits for the file {{file}}",
+  "botpage_watch_file_holds": "Waits for the file {{file}} to say: {{words}}",
+  "botpage_watch_every": "looked at every {{minutes}} min, until {{until}}",
+  "botpage_watch_trouble": "last look failed: {{why}}"
 }

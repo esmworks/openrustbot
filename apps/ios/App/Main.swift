@@ -151,7 +151,11 @@ struct MainView: View {
             if let me, let bot = store.bots.first(where: { $0.id == id }) {
                 BotPanel(bot: bot, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
                          edit: { path.append(.editBot(id)) },
-                         openRoutine: { path.append(.routine(bot: id, id: $0)) })
+                         openRoutine: { path.append(.routine(bot: id, id: $0)) },
+                         openSource: { source in
+                             path.append(.chat(source.chat))
+                             store.jumpTo = source.message
+                         })
             }
         case .settings:
             SettingsView(server: server, me: me, open: { path.append($0) }) {

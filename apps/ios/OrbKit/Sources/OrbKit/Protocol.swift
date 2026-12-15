@@ -5031,7 +5031,6 @@ public struct FollowUpWatch: Codable, Sendable, Equatable {
 public enum WatchKind: Codable, Sendable, Equatable {
     case page
     case file
-    case unknown
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -5040,7 +5039,6 @@ public enum WatchKind: Codable, Sendable, Equatable {
         switch s {
         case "page": self = .page
         case "file": self = .file
-        case "unknown": self = .unknown
         default: self = .unknown(s)
         }
     }
@@ -5050,7 +5048,6 @@ public enum WatchKind: Codable, Sendable, Equatable {
         switch self {
         case .page: try c.encode("page")
         case .file: try c.encode("file")
-        case .unknown: try c.encode("unknown")
         case .unknown(let s): try c.encode(s)
         }
     }

@@ -292,5 +292,7 @@
   "settings_words_usage": "chi tiêu chi phí giá đô la giới hạn token mô hình hóa đơn múi giờ spending cost price dollar limit model bill time zone",
   "settings_words_vault": "khóa api bí mật mật khẩu riêng tư kho key secret password private",
   "settings_you_tag": "bạn",
-  "settings_zoom_percent": "{{value}}%"
+  "settings_zoom_percent": "{{value}}%",
+  "settings_note_learned": "đã học vào {{day}}",
+  "settings_note_source": "Mở cuộc trò chuyện nơi đã học điều này"
 }

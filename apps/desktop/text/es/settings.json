@@ -295,5 +295,7 @@
   "settings_words_usage": "gasto coste precio dólar límite token modelo factura zona horaria",
   "settings_words_vault": "clave api secreto contraseña privado",
   "settings_you_tag": "tú",
-  "settings_zoom_percent": "{{value}} %"
+  "settings_zoom_percent": "{{value}} %",
+  "settings_note_learned": "aprendido el {{day}}",
+  "settings_note_source": "Abrir el chat donde lo aprendió"
 }

@@ -295,5 +295,7 @@
   "settings_words_usage": "ausgaben kosten preis dollar limit token modell rechnung zeitzone",
   "settings_words_vault": "schlüssel api geheimnis passwort privat",
   "settings_you_tag": "du",
-  "settings_zoom_percent": "{{value}} %"
+  "settings_zoom_percent": "{{value}} %",
+  "settings_note_learned": "gelernt am {{day}}",
+  "settings_note_source": "Chat öffnen, in dem es gelernt wurde"
 }

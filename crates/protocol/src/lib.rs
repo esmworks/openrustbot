@@ -3576,6 +3576,7 @@ pub enum WatchKind {
     Page,
     File,
     #[serde(other)]
+    #[schemars(skip)]
     Unknown,
 }
 
