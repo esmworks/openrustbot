@@ -98,8 +98,6 @@
   "discover_how_oauth": "浏览器会打开 {{name}} 的登录页面；你在那里登录后，你的机器人就可以代表你的账号使用它的工具。",
   "discover_how_token": "你在 {{name}} 账号中创建一个 API 密钥并粘贴到这里。它会加密保存，之后不再显示。",
   "discover_manage": "管理",
-  "discover_manager_note": "它会作为管理者创建：可以读取你其他机器人的会话并交给它们工作。",
-  "discover_manages": "管理它的其他机器人",
   "discover_needs_account_name": "请先为此账户命名。",
   "discover_needs_client": "{{name}} 需要先填写你应用的客户端 ID。",
   "discover_needs_secret": "{{name}} 还需要你应用的客户端密钥。",

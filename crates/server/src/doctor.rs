@@ -14,7 +14,7 @@
 use crate::App;
 use crate::hub::Unheld;
 use crate::access::Caller;
-use crate::api::{AppState, Body, Failure, body, is_manager, who_is};
+use crate::api::{AppState, Body, Failure, body, is_admin, who_is};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -195,7 +195,7 @@ pub async fn repair(app: &App, ids: &[String]) -> anyhow::Result<(DoctorReport, 
 }
 
 pub(crate) async fn get_report(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<DoctorReport>, Failure> {
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     Ok(Json(report(&app).await?))
@@ -203,7 +203,7 @@ pub(crate) async fn get_report(State(app): State<AppState>, axum::Extension(call
 
 pub(crate) async fn post_repair(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<DoctorRepair>) -> Result<Json<DoctorReport>, Failure> {
     let asked = body(b)?;
-    if !is_manager(&caller) {
+    if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
     let (out, done) = repair(&app, &asked.checks).await?;

@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "权限和管理机器人",
+  "bot_form_advanced_hint": "权限、文件夹和电脑",
   "bot_form_effort": "它应该想多深？（强度）",
   "bot_form_engine_hint_agent": "安装在服务器上的编码代理，在服务器上使用它自己的登录。",
   "bot_form_engine_hint_claude": "使用“设置 → 提供方”中的 Claude 登录。",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "选择…",
   "bot_form_project_dir_pick_failed": "无法选择文件夹：{{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/project",
-  "bot_form_reports_to": "汇报给",
-  "bot_form_reports_to_hint": "当机器人知道你会怎么回答时，由管理机器人回答此机器人向你提出的问题。某一步的审批、密钥和表单仍由你决定。",
-  "bot_form_reports_to_none": "无",
   "bot_form_reviewer": "审核者",
   "bot_form_reviewer_claude": "Claude（小模型）",
   "bot_form_reviewer_hint": "在某一步的审批卡片等待期间，另一个模型会检查它，发现可疑之处时在卡片上加一行提示。它从不做决定，也不会拖住机器人。该步骤和你的最后一条消息会通过此服务器的 Claude 登录发送给 Claude；每次检查的费用约相当于一条短消息，并计入机器人的限额。",

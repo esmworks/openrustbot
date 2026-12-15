@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "İzinler ve yönetici bot",
+  "bot_form_advanced_hint": "İzinler, klasörler ve bilgisayar",
   "bot_form_effort": "Ne kadar düşünsün? (effort)",
   "bot_form_engine_hint_agent": "Sunucuda kurulu bir kodlama ajanı; oradaki kendi girişini kullanır.",
   "bot_form_engine_hint_claude": "Ayarlar → Sağlayıcılar bölümündeki Claude girişini kullanır.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Seç…",
   "bot_form_project_dir_pick_failed": "Klasör seçilemedi: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/proje",
-  "bot_form_reports_to": "Bağlı olduğu yönetici",
-  "bot_form_reports_to_hint": "Yönetici bot, bu botun size sorduğu soruları sizin ne diyeceğinizi bildiğinde yanıtlar. Adım onayları, gizli bilgiler ve formlar sizde kalır.",
-  "bot_form_reports_to_none": "Hiçbiri",
   "bot_form_reviewer": "Denetçi",
   "bot_form_reviewer_claude": "Claude (küçük model)",
   "bot_form_reviewer_hint": "Bir adımın onay kartı beklerken başka bir model ona bakar; bir şey ters görünürse karta bir satır ekler. Hiçbir zaman karar vermez, botu bekletmez. Adım ve son mesajınız bu sunucunun Claude girişiyle Claude'a gider; her bakış kısa bir mesaj kadar tutar ve botun sınırlarına sayılır.",

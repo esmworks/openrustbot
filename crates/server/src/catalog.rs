@@ -48,7 +48,6 @@ struct FileStarter {
     name: Two,
     description: Two,
     instructions: Two,
-    manager: bool,
     skills: Vec<String>,
     routines: Vec<Brought>,
     /// Ids in the connection catalog (`connections.json`).
@@ -122,7 +121,6 @@ fn starter_in(s: &FileStarter, locale: Locale) -> Starter {
         name: s.name.get(locale),
         description: s.description.get(locale),
         instructions: s.instructions.get(locale),
-        manager: s.manager,
         skills: s.skills.clone(),
         routines,
         apps: s.apps.clone(),

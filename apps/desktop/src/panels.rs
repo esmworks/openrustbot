@@ -48,7 +48,6 @@ pub struct BotPanel {
     pub instructions: TextEdit,
     /// What runs it; none takes the server's default. Chosen only when the bot is made.
     pub engine: Option<String>,
-    pub manager: bool,
     /// The bot has a browser of its own (the switch on the page, saved with it).
     pub browser: bool,
     /// The image the bot's computer is made from (empty: the server's default).
@@ -60,9 +59,6 @@ pub struct BotPanel {
     pub voice_open: bool,
     /// The address of a document the instructions come from; empty for written ones.
     pub instructions_url: TextEdit,
-    /// The manager bot it reports to; none for no one.
-    pub reports_to: Option<String>,
-    pub reports_to_open: bool,
     /// Who looks at a step while its approval card waits: `claude`, or none.
     pub reviewer: Option<String>,
     pub reviewer_open: bool,
@@ -865,12 +861,10 @@ impl Host {
             face,
             group: bot.group.clone().filter(|g| self.store.groups().iter().any(|x| x.id == *g)),
             engine: bot.engine.clone(),
-            manager: bot.manager == Some(true),
             browser: bot.browser == Some(true),
             computer_image: edit(bot.computer_image.as_deref().unwrap_or("")),
             project_dir: edit(bot.project_dir.as_deref().unwrap_or("")),
             voice: bot.voice.clone(),
-            reports_to: bot.reports_to.clone(),
             reviewer: bot.reviewer.clone(),
             instructions_url: edit(bot.instructions_doc.as_ref().map_or("", |d| d.url.as_str())),
             model: edit(bot.model.as_deref().unwrap_or("")),

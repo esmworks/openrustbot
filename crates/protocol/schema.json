@@ -1175,21 +1175,6 @@
           ],
           "default": null
         },
-        "manager": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "description": "A manager reads the chats of its person's other bots.",
-          "default": null
-        },
-        "reportsTo": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The manager bot it reports to, which answers the questions it asks its person; none when it reports to no one."
-        },
         "reviewer": {
           "type": [
             "string",
@@ -4774,21 +4759,6 @@
             "boolean",
             "null"
           ],
-          "default": null
-        },
-        "manager": {
-          "type": [
-            "boolean",
-            "null"
-          ],
-          "default": null
-        },
-        "reportsTo": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The manager bot it reports to, one of the owner's; empty for none. The owner's alone.",
           "default": null
         },
         "reviewer": {
@@ -11029,11 +10999,6 @@
         },
         "instructions": {
           "type": "string"
-        },
-        "manager": {
-          "type": "boolean",
-          "description": "It reads the chats of its person's other bots, to lead them.",
-          "default": false
         },
         "skills": {
           "type": "array",

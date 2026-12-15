@@ -98,8 +98,6 @@
   "discover_how_oauth": "Trình duyệt của bạn mở trang đăng nhập của {{name}}; khi bạn đăng nhập ở đó, bot của bạn có thể dùng công cụ của nó thay mặt tài khoản của bạn.",
   "discover_how_token": "Bạn tạo một khóa API trong tài khoản {{name}} của mình và dán vào đây. Nó được lưu mã hóa và không bao giờ hiển thị lại.",
   "discover_manage": "Quản lý",
-  "discover_manager_note": "Nó được tạo làm bot quản lý: có thể đọc các cuộc trò chuyện của bot khác của bạn và giao việc cho chúng.",
-  "discover_manages": "quản lý các bot khác của nó",
   "discover_needs_account_name": "Hãy đặt tên cho tài khoản này trước.",
   "discover_needs_client": "{{name}} cần Client ID của ứng dụng bạn trước.",
   "discover_needs_secret": "{{name}} cũng cần client secret của ứng dụng bạn.",

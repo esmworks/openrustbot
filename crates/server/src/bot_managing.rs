@@ -1,11 +1,15 @@
-//! A bot changing its own settings and skills, and a manager bot looking after the person's other bots once they are
-//! made: changing one, archiving one, giving one a skill, and seeing which models a bot can be given. Every change goes
-//! through the same checks as the app's own bot page. A bot asked by the person to change something should not have to
-//! send them to that page, so a change is made at once in a turn the person's own message started. New instructions
-//! are the exception: they change what the bot does for good, and words it read elsewhere could have asked for them, so
-//! the person sees them on a card first. In a turn a routine, a task or another bot started, nobody reads the chat, so
-//! a change of what the bot runs on, whom it reports to or its skills waits for a card as well. Another manager is left
-//! to the person.
+//! A bot changing its own settings and skills, and any of the person's other bots when the person asks: changing one,
+//! archiving one, giving one a skill, and seeing which models a bot can be given. Every change goes through the same
+//! checks as the app's own bot page. A bot asked by the person to change something should not have to send them to that
+//! page, so a change is made at once in a turn the person's own message started. New instructions are the exception:
+//! they change what the bot does for good, and words it read elsewhere could have asked for them, so the person sees
+//! them on a card first. In a turn a routine, a task or another bot started, nobody reads the chat, so a change of what
+//! a bot runs on or of its skills waits for a card as well.
+//!
+//! Another bot is the person's, not the caller's: full access lets a bot take its own steps without asking, not change
+//! the person's other bots. So a change of another bot, outside a turn the person's own message started, and new
+//! instructions for it ask on a card whatever the caller's mode, and archiving one always does. In a guest's chat on a
+//! chat app someone else writes, and a bot another person shared is its owner's, so these work on themselves only.
 
 use crate::App;
 use crate::cards::{self, Confirmed};
@@ -21,8 +25,8 @@ const INSTRUCTIONS_SHOWN: usize = 600;
 /// At most this many models of one provider are listed, so the answer stays readable.
 const MODELS_LISTED: usize = 40;
 
-pub fn tools(manager: bool) -> Vec<Tool> {
-    let mut tools = vec![
+pub fn tools() -> Vec<Tool> {
+    vec![
         Tool {
             name: "models_list",
             description: "List the engines and models a bot can be given, for bot_update.",
@@ -30,56 +34,51 @@ pub fn tools(manager: bool) -> Vec<Tool> {
         },
         Tool {
             name: "bot_update",
-            description: "Change your own settings when the person asks: name, description, model, effort, engine, \
-                color; a manager changes another of the person's bots too. Give only the fields to change; an empty string \
-                clears description, model, effort or reports_to. When you ask before your steps, new instructions are shown to the person on a card first. \
-                Another manager cannot be changed. Read the bot with bot_read first: new instructions replace the old \
+            description: "Change your own settings or another of the person's bots when the person asks: name, \
+                description, model, effort, engine, color. Give only the fields to change; an empty string clears \
+                description, model or effort. New instructions are shown to the person on a card first. Read the bot with bot_read first: new instructions replace the old \
                 whole, so start from the ones it has. Call models_list before you change a model.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "bot": {"type": "string", "description": "Your own name for yourself; for a manager, another bot's name or id from bots_list."},
+                    "bot": {"type": "string", "description": "Your own name for yourself, or another bot's name or id from bots_list."},
                     "name": {"type": "string", "maxLength": 80},
                     "description": {"type": "string", "maxLength": 500},
                     "instructions": {"type": "string", "maxLength": 20000, "description": "The whole new instructions; they replace the old."},
                     "engine": {"type": "string", "enum": ["claude", "codezal", "codex"]},
                     "model": {"type": "string", "description": "A model from models_list; for codezal, provider/model."},
                     "effort": {"type": "string", "enum": protocol::EFFORTS},
-                    "color": {"type": "string", "description": "#rrggbb"},
-                    "reports_to": {"type": "string", "description": "Manager only: the manager bot it reports to, by name or id; empty for none."}
+                    "color": {"type": "string", "description": "#rrggbb"}
                 },
                 "required": ["bot"]
             }),
         },
         Tool {
             name: "bot_skill",
-            description: "Take a catalog skill for yourself, or drop one of yours; a manager gives another bot one of its \
-                own skills or a catalog skill, or takes one away. A skill given is copied into the bot by its name; a skill \
+            description: "Take a catalog skill for yourself, or drop one of yours; give another of the person's bots one \
+                of your own skills or a catalog skill, or take one away. A skill given is copied into the bot by its name; a skill \
                 of that name the bot has is replaced.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "bot": {"type": "string", "description": "Your own name for yourself; for a manager, another bot's name or id."},
+                    "bot": {"type": "string", "description": "Your own name for yourself, or another bot's name or id."},
                     "skill": {"type": "string", "description": "The skill's name, as in your skills or the catalog."},
                     "on": {"type": "boolean", "description": "true gives it, false takes it away."}
                 },
                 "required": ["bot", "skill", "on"]
             }),
         },
-    ];
-    if manager {
-        tools.push(Tool {
+        Tool {
             name: "bot_archive",
-            description: "Archive one of the person's bots (manager): it takes no more messages and its routines stop. The \
-                person can bring it back from the archive. A manager cannot be archived.",
+            description: "Archive another of the person's bots when they ask: it takes no more messages and its routines \
+                stop. The person says yes on a card first, and can bring it back from the archive.",
             input_schema: json!({
                 "type": "object",
                 "properties": {"bot": {"type": "string", "description": "The bot's name or id, from bots_list."}},
                 "required": ["bot"]
             }),
-        });
-    }
-    tools
+        },
+    ]
 }
 
 pub fn is_tool(name: &str) -> bool {
@@ -98,7 +97,6 @@ struct Change {
     model: Option<String>,
     effort: Option<String>,
     color: Option<String>,
-    reports_to: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -111,16 +109,13 @@ struct Skill {
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    if me.manager != Some(true) && name == "bot_archive" {
-        bail!("Only a manager bot archives other bots; the person can make this bot one.");
-    }
     let given = |e: serde_json::Error| anyhow::anyhow!("The arguments are not as the tool asks: {e}");
     match name {
         "models_list" => models_list(app, caller).await,
         "bot_update" => update(app, caller, &me, serde_json::from_value(args.clone()).map_err(given)?).await,
         "bot_archive" => {
             let bot = args.get("bot").and_then(Value::as_str).context("Give the bot.")?;
-            archive(app, caller, bot).await
+            archive(app, caller, &me, bot).await
         }
         "bot_skill" => skill(app, caller, &me, serde_json::from_value(args.clone()).map_err(given)?).await,
         other => bail!("unknown tool {other}"),
@@ -142,22 +137,45 @@ pub(crate) async fn target(app: &App, caller: &Caller, name: &str) -> anyhow::Re
     }
 }
 
-/// The person the bot works for, as the app's page would act for them. They act as a member: a manager bot never
-/// reaches what only the server's administrators may change.
+/// The person the bot works for, as the app's page would act for them. They act as a member: a bot never reaches what
+/// only the server's administrators may change.
 async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person, crate::access::Caller)> {
     let person = app.hub.person(&caller.person).await?.context("the person is gone")?;
     let access = crate::access::Caller { person: person.clone(), role: protocol::account::Role::Member, session: None, expires_at: None };
     Ok((person, access))
 }
 
-/// Asks the person on a card; `None` is a yes, otherwise what to tell the bot.
-pub(crate) async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
-    ask_with(app, caller, question, detail, Key::BotChangeAllow, Key::BotChangeDeny).await
+/// Refuses work on another bot in a chat where someone other than the person writes, and for a bot another person
+/// shared with them: that bot is its owner's, not a hand over the person's other bots.
+pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
+    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
+    if chat.guest.is_some() || chat.group {
+        bail!("Here someone other than the person you work for writes, so you work on yourself only; their other bots are theirs to change.");
+    }
+    if chat.bot.owner.as_deref().is_some_and(|o| o != chat.owner) {
+        bail!("You are another person's bot, shared with the person you work for, so you work on yourself only; their own bots are theirs to change.");
+    }
+    Ok(())
 }
 
-/// [`ask`], with the card's two answers named for what is asked.
-async fn ask_with(app: &App, caller: &Caller, question: &str, detail: &str, yes: Key, no: Key) -> anyhow::Result<Option<String>> {
-    Ok(match cards::confirm(app, caller, question, detail, yes.into(), no.into()).await? {
+/// Asks the person on a card when the bot asks before its steps; `None` is a yes, otherwise what to tell the bot.
+pub(crate) async fn ask(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
+    ask_with(app, caller, question, detail, Key::BotChangeAllow, Key::BotChangeDeny, false).await
+}
+
+/// Asks the person on a card whatever the bot's mode, for a change of another bot.
+pub(crate) async fn ask_for_other(app: &App, caller: &Caller, question: &str, detail: &str) -> anyhow::Result<Option<String>> {
+    ask_with(app, caller, question, detail, Key::BotChangeAllow, Key::BotChangeDeny, true).await
+}
+
+/// [`ask`], with the card's two answers named for what is asked; `always` shows it whatever the bot's mode.
+async fn ask_with(app: &App, caller: &Caller, question: &str, detail: &str, yes: Key, no: Key, always: bool) -> anyhow::Result<Option<String>> {
+    let answer = if always {
+        cards::confirm_always(app, caller, question, detail, yes.into(), no.into()).await?
+    } else {
+        cards::confirm(app, caller, question, detail, yes.into(), no.into()).await?
+    };
+    Ok(match answer {
         Confirmed::Yes => None,
         Confirmed::No => Some("The person did not allow it.".into()),
         Confirmed::Expired => Some("Nobody answered the card in time.".into()),
@@ -202,30 +220,13 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     let refused = |f: crate::api::Failure| anyhow::anyhow!(f.2.render(locale));
     let bot = target(app, caller, &c.bot).await?;
     let itself = bot.id == me.id;
-    if !itself && me.manager != Some(true) {
-        bail!("Only a manager bot changes another bot; give your own name to change yourself, or ask {} with bot_ask.", bot.name);
-    }
-    if c.reports_to.is_some() && me.manager != Some(true) {
-        bail!("Only a manager sets whom a bot reports to; the person does it on the bot's page.");
-    }
-    if !itself && bot.manager == Some(true) {
-        bail!("{} is a manager too; only the person changes another manager.", bot.name);
+    if !itself {
+        may_reach_others(app, caller).await?;
     }
     // These run commands without a sandbox, so only the person puts a bot on one, from the bot's page.
     if c.engine.as_deref().is_some_and(|e| !matches!(e, "claude" | "codezal" | "codex")) {
-        bail!("A manager puts a bot on claude, codezal or codex; the other agents are the person's to choose.");
+        bail!("A bot puts a bot on claude, codezal or codex; the other agents are the person's to choose.");
     }
-    let reports_to = match c.reports_to.as_deref().map(str::trim) {
-        None => None,
-        Some("") => Some(String::new()),
-        Some(m) => {
-            let manager = target(app, caller, m).await?;
-            if manager.manager != Some(true) {
-                bail!("{} is not a manager.", manager.name);
-            }
-            Some(manager.id)
-        }
-    };
     if let Some(n) = &c.name {
         crate::api::name(n, Key::BotNameLength, 80).map_err(refused)?;
     }
@@ -238,15 +239,16 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
         model: c.model,
         effort: c.effort,
         color: c.color,
-        reports_to,
         ..Default::default()
     };
     if change == protocol::UpdateBot::default() {
         bail!("Give at least one field to change.");
     }
     // See the module's notes for when a change waits for a card.
-    let runs_on = change.engine.is_some() || change.model.is_some() || change.effort.is_some() || change.reports_to.is_some();
-    if change.instructions.is_some() || (runs_on && !cards::person_here(app, caller).await) {
+    let runs_on = change.engine.is_some() || change.model.is_some() || change.effort.is_some();
+    let here = cards::person_here(app, caller).await;
+    let for_other = !itself && (change.instructions.is_some() || !here);
+    if for_other || change.instructions.is_some() || (runs_on && !here) {
         let mut lines = vec![];
         if let Some(n) = &change.name {
             lines.push(format!("Name: {n}"));
@@ -261,11 +263,15 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
                 lines.push(format!("{what}: {}", if v.is_empty() { "default" } else { v }));
             }
         }
-        if let Some(m) = &c.reports_to {
-            lines.push(format!("Reports to: {}", if m.trim().is_empty() { "nobody" } else { m.trim() }));
+        for (what, v) in [("Description", &change.description), ("Color", &change.color)] {
+            if let Some(v) = v {
+                lines.push(format!("{what}: {}", if v.is_empty() { "none" } else { v }));
+            }
         }
         let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
-        if let Some(why) = ask(app, caller, &question, &lines.join("\n")).await? {
+        let detail = lines.join("\n");
+        let answer = if for_other { ask_for_other(app, caller, &question, &detail).await? } else { ask(app, caller, &question, &detail).await? };
+        if let Some(why) = answer {
             return Ok(format!("{} was not changed. {why}", bot.name));
         }
     }
@@ -274,11 +280,17 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     Ok(format!("{} updated.", updated.name))
 }
 
-async fn archive(app: &App, caller: &Caller, name: &str) -> anyhow::Result<String> {
+async fn archive(app: &App, caller: &Caller, me: &protocol::Bot, name: &str) -> anyhow::Result<String> {
     let locale = app.locale_of(&caller.person);
     let bot = target(app, caller, name).await?;
-    if bot.manager == Some(true) {
-        bail!("A manager cannot be archived by a bot; the person archives it.");
+    if bot.id == me.id {
+        bail!("A bot does not archive itself; the person archives it from its page.");
+    }
+    may_reach_others(app, caller).await?;
+    let question = Text::with(Key::BotArchiveConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
+    let detail = "It takes no more messages and its routines stop. It can be brought back from the archive.";
+    if let Some(why) = ask_with(app, caller, &question, detail, Key::BotArchiveAllow, Key::BotChangeDeny, true).await? {
+        return Ok(format!("{} was not archived. {why}", bot.name));
     }
     let (person, access) = acting(app, caller).await?;
     let change = protocol::UpdateBot { archived: Some(true), ..Default::default() };
@@ -290,11 +302,8 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     let locale = app.locale_of(&caller.person);
     let bot = target(app, caller, &s.bot).await?;
     let itself = bot.id == me.id;
-    if !itself && bot.manager == Some(true) {
-        bail!("{} is a manager too; only the person changes another manager.", bot.name);
-    }
-    if !itself && me.manager != Some(true) {
-        bail!("Only a manager bot gives another bot a skill; give your own name for yourself.");
+    if !itself {
+        may_reach_others(app, caller).await?;
     }
     // See the module's notes for when a change waits for a card; only taking a catalog skill for itself never does.
     let card = !cards::person_here(app, caller).await;
@@ -308,14 +317,20 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
             bail!("{} has no skill {wanted}.", bot.name);
         }
         let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
-        if card && let Some(why) = ask(app, caller, &question, &format!("Take away the skill {wanted}")).await? {
+        let detail = format!("Take away the skill {wanted}");
+        let answer = match (card, itself) {
+            (false, _) => None,
+            (true, true) => ask(app, caller, &question, &detail).await?,
+            (true, false) => ask_for_other(app, caller, &question, &detail).await?,
+        };
+        if let Some(why) = answer {
             return Ok(format!("{} keeps the skill. {why}", bot.name));
         }
         let (d, id, n) = (app.config.data_dir.clone(), bot.id.clone(), wanted.clone());
         tokio::task::spawn_blocking(move || crate::skills::remove(&d, &id, &n)).await??;
         return Ok(format!("The {wanted} skill is off for {}.", bot.name));
     }
-    // The manager's own skill first, as that is the one it knows; then the catalog's.
+    // The giving bot's own skill first, as that is the one it knows; then the catalog's.
     let (d, own_id, n) = (data.clone(), me.id.clone(), wanted.clone());
     let own = tokio::task::spawn_blocking(move || crate::skills::get(&d, &own_id, &n)).await??;
     let (name, description, body) = match (own, crate::catalog::skill(&wanted, locale)) {
@@ -342,7 +357,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     let replaces = crate::skills::folder_name(&name).is_some_and(|f| crate::skills::exists(&data, &bot.id, &f));
     let detail = if replaces { format!("{description}\n\nThis replaces the {name} skill {} has now.", bot.name) } else { description.clone() };
     let question = Text::with(Key::BotSkillConfirm, [("bot", me.name.clone()), ("target", bot.name.clone()), ("skill", name.clone())]).render(locale);
-    if card && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny).await? {
+    if card && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny, true).await? {
         return Ok(format!("{} did not get the skill. {why}", bot.name));
     }
     let (id, n) = (bot.id.clone(), name.clone());
@@ -357,7 +372,7 @@ mod tests {
     /// Every field the tools offer is taken: refusing unknown fields must not refuse one of their own.
     #[test]
     fn every_field_the_tools_offer_is_taken() {
-        for tool in tools(true) {
+        for tool in tools() {
             let properties = tool.input_schema["properties"].as_object().cloned().unwrap_or_default();
             let args: serde_json::Map<String, Value> =
                 properties.iter().map(|(k, v)| (k.clone(), if v["type"] == "boolean" { Value::Bool(true) } else { Value::String("x".into()) })).collect();

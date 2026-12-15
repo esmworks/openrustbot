@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Changed
+
+- There is no manager bot any more: every bot reads, changes, gives skills to, archives and makes the person's other
+  bots, and keeps their routines, when the person asks. Outside a turn the person's own message started, such a
+  change waits for their yes on a card whatever the bot's mode; new instructions for another bot and archiving one
+  always ask. A bot reads only its own chats with the person, no bot answers another bot's card in their place, and
+  the reports-to choice, the team cards, the pinned shield and the Manager switch are gone. A guest's chat on a chat
+  app and a bot another person shared work on themselves only.
+
 ## 0.52.0 — 2026-12-15
 
 ### Added

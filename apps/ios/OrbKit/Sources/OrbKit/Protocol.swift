@@ -825,10 +825,6 @@ public struct Bot: Codable, Sendable, Equatable {
     /// `claude`, `codezal`, `codex` or `script`.
     public var engine: String?
     public var archived: Bool?
-    /// A manager reads the chats of its person's other bots.
-    public var manager: Bool?
-    /// The manager bot it reports to, which answers the questions it asks its person; none when it reports to no one.
-    public var reportsTo: String?
     /// A second model that looks at a step waiting on the person's yes: `claude` for Claude's small model; none
     /// for no reviewer.
     public var reviewer: String?
@@ -876,7 +872,7 @@ public struct Bot: Codable, Sendable, Equatable {
     /// Who else may use it, besides the owner.
     public var shares: [BotShare]?
 
-    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil) {
+    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil) {
         self.id = id
         self.name = name
         self.group = group
@@ -888,8 +884,6 @@ public struct Bot: Codable, Sendable, Equatable {
         self.effort = effort
         self.engine = engine
         self.archived = archived
-        self.manager = manager
-        self.reportsTo = reportsTo
         self.reviewer = reviewer
         self.paused = paused
         self.browser = browser
@@ -3276,9 +3270,6 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     /// One of [`EFFORTS`], or empty to leave it to the model.
     public var effort: String?
     public var archived: Bool?
-    public var manager: Bool?
-    /// The manager bot it reports to, one of the owner's; empty for none. The owner's alone.
-    public var reportsTo: String?
     /// The reviewer, `claude` or empty for none. The owner's alone.
     public var reviewer: String?
     /// Pauses (true) or resumes (false) the bot.
@@ -3319,7 +3310,7 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     /// alone.
     public var browserProfile: String?
 
-    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, manager: Bool? = nil, reportsTo: String? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil) {
+    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil) {
         self.name = name
         self.group = group
         self.avatar = avatar
@@ -3330,8 +3321,6 @@ public struct UpdateBot: Codable, Sendable, Equatable {
         self.engine = engine
         self.effort = effort
         self.archived = archived
-        self.manager = manager
-        self.reportsTo = reportsTo
         self.reviewer = reviewer
         self.paused = paused
         self.browser = browser
@@ -7072,8 +7061,6 @@ public struct Starter: Codable, Sendable, Equatable {
     public var name: String
     public var description: String
     public var instructions: String
-    /// It reads the chats of its person's other bots, to lead them.
-    public var manager: Bool?
     public var skills: [String]?
     public var routines: [StarterRoutine]?
     /// The connection catalog's services it works best with, most useful first; never connected for the person,
@@ -7085,12 +7072,11 @@ public struct Starter: Codable, Sendable, Equatable {
     /// The bot made from it has a browser of its own, for a job done on websites.
     public var browser: Bool?
 
-    public init(id: String, name: String, description: String, instructions: String, manager: Bool? = nil, skills: [String]? = nil, routines: [StarterRoutine]? = nil, apps: [String]? = nil, avatar: String? = nil, color: String? = nil, browser: Bool? = nil) {
+    public init(id: String, name: String, description: String, instructions: String, skills: [String]? = nil, routines: [StarterRoutine]? = nil, apps: [String]? = nil, avatar: String? = nil, color: String? = nil, browser: Bool? = nil) {
         self.id = id
         self.name = name
         self.description = description
         self.instructions = instructions
-        self.manager = manager
         self.skills = skills
         self.routines = routines
         self.apps = apps

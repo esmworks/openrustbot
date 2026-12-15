@@ -3,19 +3,16 @@ import SwiftUI
 
 /// Settings most bots leave alone, folded away until asked for, in the desktop's order: whether the bot asks before a
 /// step and who looks at the step, the rules of asking, its instructions document and folder when it has one, its
-/// browser profile, a fresh computer, and the manager bot. The permission mode and the rules of a bot that exists
+/// browser profile, and a fresh computer. The permission mode and the rules of a bot that exists
 /// change at once; the rest waits for Save. The browser switch and the computer's image are left out, as there.
 struct AdvancedSection: View {
     let api: Api
     /// None while the bot is still to be made.
     let bot: Bot?
     let engine: String
-    let managers: [Bot]
     @Binding var open: Bool
     @Binding var askFirst: Bool
     @Binding var reviewer: String
-    @Binding var manager: Bool
-    @Binding var reportsTo: String
     @Binding var projectDir: String
     @Binding var instructionsUrl: String
     @Binding var browserProfile: String?
@@ -34,7 +31,7 @@ struct AdvancedSection: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Advanced settings").font(.system(size: 17)).foregroundStyle(Palette.foreground)
-                            Text("Permissions and the manager bot").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
+                            Text("Permissions, folders and the computer").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
                         }
                         Spacer(minLength: 8)
                         Glyph.chevronDown.image(18).foregroundStyle(Palette.mutedText)
@@ -74,10 +71,6 @@ struct AdvancedSection: View {
                         PageRow(label: String(localized: "Reset the computer"), symbol: .history, destructive: true) { resetting = true }
                     }
                 }
-                PageSection(footer: String(localized: "It can read your chats with your other bots, and is pinned at the top of your list.")) {
-                    ToggleRow(label: String(localized: "Manager bot"), isOn: $manager)
-                }
-                if !manager, !managers.isEmpty || !reportsTo.isEmpty { reportsToPicker }
                 if let problem { ProblemLine(text: problem) }
             }
         }
@@ -123,16 +116,6 @@ struct AdvancedSection: View {
         }
     }
 
-    var reportsToPicker: some View {
-        PageSection(footer: String(localized: "The manager bot answers the questions this bot asks you when it knows what you would say. A step's approval, a secret and a form stay yours.")) {
-            MenuRow(label: String(localized: "Reports to"), value: managers.first { $0.id == reportsTo }?.name ?? (reportsTo.isEmpty ? String(localized: "No one") : reportsTo)) {
-                MenuChoice(title: String(localized: "No one"), picked: reportsTo.isEmpty) { reportsTo = "" }
-                ForEach(managers, id: \.id) { m in
-                    MenuChoice(title: m.name, picked: reportsTo == m.id) { reportsTo = m.id }
-                }
-            }
-        }
-    }
 
     func resetComputer() {
         guard let bot else { return }

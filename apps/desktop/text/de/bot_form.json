@@ -1,5 +1,5 @@
 {
-  "bot_form_advanced_hint": "Berechtigungen und der Manager-Bot",
+  "bot_form_advanced_hint": "Berechtigungen, Ordner und der Computer",
   "bot_form_effort": "Wie gründlich soll er nachdenken? (Aufwand)",
   "bot_form_engine_hint_agent": "Ein Coding-Agent, der auf dem Server installiert ist, mit eigener Anmeldung dort.",
   "bot_form_engine_hint_claude": "Nutzt die Claude-Anmeldung unter Einstellungen → Anbieter.",
@@ -34,9 +34,6 @@
   "bot_form_project_dir_pick": "Auswählen…",
   "bot_form_project_dir_pick_failed": "Der Ordner konnte nicht ausgewählt werden: {{why}}",
   "bot_form_project_dir_placeholder": "/Users/…/projekt",
-  "bot_form_reports_to": "Berichtet an",
-  "bot_form_reports_to_hint": "Der Manager-Bot beantwortet die Fragen, die dieser Bot dir stellt, wenn er weiß, was du antworten würdest. Die Freigabe eines Schritts, ein Geheimnis und ein Formular bleiben bei dir.",
-  "bot_form_reports_to_none": "Niemand",
   "bot_form_reviewer": "Prüfer",
   "bot_form_reviewer_claude": "Claude (kleines Modell)",
   "bot_form_reviewer_hint": "Solange die Freigabekarte eines Schritts wartet, sieht sie sich ein anderes Modell an und fügt der Karte eine Zeile hinzu, wenn etwas falsch aussieht. Es entscheidet nie und hält den Bot nie auf. Der Schritt und deine letzte Nachricht gehen über die Claude-Anmeldung dieses Servers an Claude; jede Prüfung kostet etwa so viel wie eine kurze Nachricht und zählt auf die Limits des Bots.",

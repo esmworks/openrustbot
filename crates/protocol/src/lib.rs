@@ -481,12 +481,6 @@ pub struct Bot {
     pub engine: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
-    /// A manager reads the chats of its person's other bots.
-    #[serde(default)]
-    pub manager: Option<bool>,
-    /// The manager bot it reports to, which answers the questions it asks its person; none when it reports to no one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reports_to: Option<String>,
     /// A second model that looks at a step waiting on the person's yes: `claude` for Claude's small model; none
     /// for no reviewer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -733,11 +727,6 @@ pub struct UpdateBot {
     pub effort: Option<String>,
     #[serde(default)]
     pub archived: Option<bool>,
-    #[serde(default)]
-    pub manager: Option<bool>,
-    /// The manager bot it reports to, one of the owner's; empty for none. The owner's alone.
-    #[serde(default)]
-    pub reports_to: Option<String>,
     /// The reviewer, `claude` or empty for none. The owner's alone.
     #[serde(default)]
     pub reviewer: Option<String>,
@@ -4127,9 +4116,6 @@ pub struct Starter {
     pub name: String,
     pub description: String,
     pub instructions: String,
-    /// It reads the chats of its person's other bots, to lead them.
-    #[serde(default)]
-    pub manager: bool,
     #[serde(default)]
     pub skills: Vec<String>,
     #[serde(default)]

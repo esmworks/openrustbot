@@ -178,10 +178,6 @@ struct BotPanel: View {
                     RowDivider()
                     PageRow(label: String(localized: "Owner"), value: name(owner))
                 }
-                if bot.manager == true {
-                    RowDivider()
-                    PageRow(label: String(localized: "Manager bot: reads the chats of its other bots"), symbol: .shieldCheck)
-                }
             }
             if let instructions = bot.instructions, !instructions.isEmpty {
                 PageSection(title: String(localized: "Instructions")) {

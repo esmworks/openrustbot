@@ -107,8 +107,6 @@
   "discover_how_oauth": "Przeglądarka otworzy stronę logowania {{name}}; gdy się tam zalogujesz, twoje boty mogą używać jego narzędzi w imieniu twojego konta.",
   "discover_how_token": "Tworzysz klucz API na koncie {{name}} i wklejasz go tutaj. Jest przechowywany w zaszyfrowanej postaci i nigdy nie jest pokazywany ponownie.",
   "discover_manage": "Zarządzaj",
-  "discover_manager_note": "Jest tworzony jako menedżer: może czytać czaty twoich innych botów i przekazywać im pracę.",
-  "discover_manages": "zarządza swoimi innymi botami",
   "discover_needs_account_name": "Najpierw nadaj temu kontu nazwę.",
   "discover_needs_client": "{{name}} potrzebuje najpierw Client ID twojej aplikacji.",
   "discover_needs_secret": "{{name}} potrzebuje też Client secret twojej aplikacji.",

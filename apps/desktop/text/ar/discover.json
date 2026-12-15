@@ -115,8 +115,6 @@
   "discover_how_oauth": "يفتح متصفحك صفحة تسجيل الدخول في {{name}}؛ وبعد أن تسجّل الدخول هناك تستطيع بوتاتك استخدام أدواته نيابةً عن حسابك.",
   "discover_how_token": "تنشئ مفتاح API في حسابك على {{name}} وتلصقه هنا. يُحفظ مشفّرًا ولا يُعرض مرة أخرى.",
   "discover_manage": "إدارة",
-  "discover_manager_note": "يُنشأ مديرًا: يستطيع قراءة محادثات بوتاتك الأخرى وتكليفها بالعمل.",
-  "discover_manages": "يدير بوتاته الأخرى",
   "discover_needs_account_name": "أعطِ هذا الحساب اسمًا أولًا.",
   "discover_needs_client": "يحتاج {{name}} أولًا إلى معرّف العميل (client ID) لتطبيقك.",
   "discover_needs_secret": "يحتاج {{name}} أيضًا إلى سر العميل (client secret) لتطبيقك.",

@@ -51,8 +51,6 @@ struct BotEditor: View {
     /// A bot still to be made asks first once it is; one that exists changes at once.
     @State private var askFirst = false
     @State private var reviewer: String
-    @State private var manager: Bool
-    @State private var reportsTo: String
     @State private var projectDir: String
     @State private var instructionsUrl: String
     @State private var browserProfile: String?
@@ -90,8 +88,6 @@ struct BotEditor: View {
         _account = State(initialValue: bot?.account ?? "")
         _backups = State(initialValue: bot?.backupAccounts ?? [])
         _reviewer = State(initialValue: bot?.reviewer ?? "")
-        _manager = State(initialValue: bot?.manager ?? false)
-        _reportsTo = State(initialValue: bot?.reportsTo ?? "")
         _projectDir = State(initialValue: bot?.projectDir ?? "")
         _instructionsUrl = State(initialValue: bot?.instructionsDoc?.url ?? "")
         _browserProfile = State(initialValue: bot?.browserProfile)
@@ -100,7 +96,7 @@ struct BotEditor: View {
     /// The bot as the server has it now, once it exists.
     var current: Bot? { made ?? bot }
 
-    /// The place, the manager mark and the advanced settings are the owner's alone.
+    /// The place and the advanced settings are the owner's alone.
     var mine: Bool {
         guard let owner = current?.owner, let me else { return true }
         return owner == me.id
@@ -117,12 +113,6 @@ struct BotEditor: View {
 
     /// A bot whose instructions come from a document is changed there, not here.
     var linked: Bool { current?.instructionsDoc != nil }
-
-    /// The owner's manager bots this one can report to.
-    var managers: [Bot] {
-        let owner = current?.owner ?? me?.id
-        return store.bots.filter { $0.manager == true && $0.archived != true && $0.id != current?.id && ($0.owner ?? me?.id) == owner }
-    }
 
     var title: String {
         if let current { return String(localized: "\(current.name) settings") }
@@ -161,8 +151,8 @@ struct BotEditor: View {
             }
             if mine {
                 AdvancedSection(
-                    api: api, bot: current, engine: engine, managers: managers, open: $advancedOpen, askFirst: $askFirst,
-                    reviewer: $reviewer, manager: $manager, reportsTo: $reportsTo, projectDir: $projectDir,
+                    api: api, bot: current, engine: engine, open: $advancedOpen, askFirst: $askFirst,
+                    reviewer: $reviewer, projectDir: $projectDir,
                     instructionsUrl: $instructionsUrl, browserProfile: $browserProfile, profiles: $profiles,
                     updated: { made = $0 }, tell: tell
                 )
@@ -399,9 +389,6 @@ struct BotEditor: View {
         if paused != (was.paused ?? false) { c.paused = paused }
         if mine {
             if group != (was.group ?? "") { c.group = group }
-            if manager != (was.manager ?? false) { c.manager = manager }
-            // A manager reports to no one; the server clears it when the bot becomes one.
-            if !manager, reportsTo != (was.reportsTo ?? "") { c.reportsTo = reportsTo }
             if reviewer != (was.reviewer ?? "") { c.reviewer = reviewer }
             let dir = projectDir.trimmingCharacters(in: .whitespacesAndNewlines)
             if dir != (was.projectDir ?? "") { c.projectDir = dir }
@@ -495,8 +482,6 @@ struct BotEditor: View {
         let asking = UpdateBot(approval: askFirst && canAsk(engine) ? "ask" : nil)
         let rest = UpdateBot(
             effort: effort.isEmpty ? nil : effort,
-            manager: manager ? true : nil,
-            reportsTo: manager || reportsTo.isEmpty ? nil : reportsTo,
             reviewer: reviewer.isEmpty ? nil : reviewer
         )
         return [asking, rest].filter { $0 != UpdateBot() }

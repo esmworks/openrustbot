@@ -1153,19 +1153,6 @@ fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<String
     let compact = s.prefs.density == crate::prefs::Density::Compact;
     let side = if compact { 26.0 } else { 38.0 };
     let mut face = el().key("face").w(side).h(side).child(moving_face(s, bot, side, doing(s, &bot.id, working), "row"));
-    if bot.manager == Some(true) {
-        face = face.child(
-            el().key("manager")
-                .label(t!("shell_manager"))
-                .pin(None, Some(-3.0), Some(-3.0), None)
-                .w(16.0)
-                .h(16.0)
-                .radius(8.0)
-                .fill(p.bg_deep)
-                .center()
-                .child(icon(&SHIELD_CHECK, 12.0).color(hex("#0ea5e9"))),
-        );
-    }
     if working {
         face = face.child(
             el().key("working")
@@ -1543,8 +1530,8 @@ fn pinned_area(s: &Host, p: &Pal) -> El {
     drop_on_section(area, Spot::Pinned)
 }
 
-/// A pinned bot: its face at 68 points with its name under it, the manager's shield at the top right, a dot for an
-/// unread answer at the top left and one for a running turn at the bottom right.
+/// A pinned bot: its face at 68 points with its name under it, a dot for an unread answer at the top left and one for
+/// a running turn at the bottom right.
 fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) -> El {
     let selected = match &s.screen {
         panels::Screen::Chat => s.open_bot_id() == Some(bot.id.as_str()),
@@ -1565,20 +1552,6 @@ fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) -> El {
                 .radius(5.0)
                 .fill(hex("#0ea5e9"))
                 .border(2.0, p.bg_deep),
-        );
-    }
-    if bot.manager == Some(true) {
-        face = face.child(
-            el().key("manager")
-                .label(t!("shell_manager"))
-                .pin(None, Some(-4.0), Some(-4.0), None)
-                .w(20.0)
-                .h(20.0)
-                .radius(10.0)
-                .fill(p.bg_base)
-                .border(1.0, p.border)
-                .center()
-                .child(icon(&SHIELD_CHECK, 12.0).color(bot_color(bot))),
         );
     }
     if working {

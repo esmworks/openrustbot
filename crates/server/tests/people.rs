@@ -388,14 +388,17 @@ async fn a_shared_bot_is_talked_with_in_chats_and_notes_of_ones_own() {
     assert!(!text.contains("zebra"), "{text}");
     let (_, text) = as_(&s, b, "POST", "/api/bots", Some(json!({ "name": "Boss" }))).await;
     let boss: protocol::Created = serde_json::from_str(&text).unwrap();
-    assert_eq!(as_(&s, b, "PATCH", &format!("/api/bots/{}", boss.bot.id), Some(json!({ "manager": true }))).await.0, 200);
     let boss_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: boss.chat.id.clone(), bot: boss.bot.id.clone(), person: bob.me.id.clone() });
-    let (_, text) = call(&s, &boss_key, "bot_chats_read", json!({ "bot": bot })).await;
-    assert!(!text.contains("zebra") && text.contains("hi from Bob"), "{text}");
-    // Its setup too, but not where its owner reaches it, which only Ada's page shows.
+    // Another bot's chats stay with it.
+    let (failed, text) = call(&s, &boss_key, "bot_chats_read", json!({ "bot": bot })).await;
+    assert!(failed && !text.contains("zebra") && !text.contains("hi from Bob"), "{text}");
+    // Its setup is read, but not where its owner reaches it, which only Ada's page shows.
     let (failed, text) = call(&s, &boss_key, "bot_read", json!({ "bot": bot })).await;
     assert!(!failed && text.contains("another person's bot") && text.contains("Runs on:"), "{text}");
     assert!(!text.contains("Chat apps:") && !text.contains("Mail address:"), "{text}");
+    // The other way round, the bot Ada shared reaches none of Bob's own bots.
+    let (failed, text) = call(&s, &bob_key, "bot_read", json!({ "bot": boss.bot.id })).await;
+    assert!(failed && text.contains("another person's bot"), "{text}");
 
     // Routines run in their owner's name, so only on the owner's bots.
     let routine = json!({ "name": "Daily", "prompt": "Hi", "schedule": { "type": "daily", "time": "08:00" }, "timezone": "UTC" });

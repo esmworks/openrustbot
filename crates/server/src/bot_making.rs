@@ -1,7 +1,6 @@
-//! A manager bot setting up new bots for the person it works for: every bot it means to make, with its skills and
-//! routines, is shown on one card, and nothing is made before the person presses yes there. What is made is held to
-//! what the person could make by hand: the same checks as the app's own form, never a manager, and routines that start
-//! switched off.
+//! A bot setting up new bots for the person it works for: every bot it means to make, with its skills and routines, is
+//! shown on one card, and nothing is made before the person presses yes there. What is made is held to what the person
+//! could make by hand: the same checks as the app's own form, and routines that start switched off.
 
 use crate::App;
 use crate::cards::{self, Confirmed};
@@ -24,7 +23,7 @@ pub fn tools() -> Vec<Tool> {
                       is shown on one card, and none is made unless the person presses yes there. Give each bot a name, one line on what it \
                       does, and instructions that work with no memory of this chat. Skills are catalog skill names \
                       (`skills`) or new ones written out (`new_skills`); routines start switched off, for the person \
-                      to turn on. The new bots are never managers. Only for a manager bot.",
+                      to turn on.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -121,9 +120,7 @@ struct Written {
 
 pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyhow::Result<String> {
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    if me.manager != Some(true) {
-        bail!("Only a manager bot sets up bots; the person can make this bot one.");
-    }
+    crate::bot_managing::may_reach_others(app, caller).await?;
     let plan: Plan = serde_json::from_value(args.clone()).map_err(|e| anyhow::anyhow!("The bots are not given as the tool asks: {e}"))?;
     if plan.bots.is_empty() || plan.bots.len() > MOST {
         bail!("Give between 1 and {MOST} bots.");
@@ -193,7 +190,14 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
         bail!("These bots do not fit on one card for the person to read; set up fewer at once, or give shorter descriptions.");
     }
     let question = Text::with(Key::BotsCreateConfirm, [("bot", me.name.clone())]).render(locale);
-    let why = match cards::confirm(app, caller, &question, &detail, Key::BotsCreateAllow.into(), Key::BotsCreateDeny.into()).await? {
+    // Outside the person's own turn the card shows whatever the bot's mode: new bots are the person's, not the bot's.
+    let (yes, no) = (Key::BotsCreateAllow.into(), Key::BotsCreateDeny.into());
+    let answer = if cards::person_here(app, caller).await {
+        cards::confirm(app, caller, &question, &detail, yes, no).await?
+    } else {
+        cards::confirm_always(app, caller, &question, &detail, yes, no).await?
+    };
+    let why = match answer {
         Confirmed::Yes => None,
         Confirmed::No => Some("The person did not allow it.".to_owned()),
         Confirmed::Expired => Some("Nobody answered the card in time.".to_owned()),

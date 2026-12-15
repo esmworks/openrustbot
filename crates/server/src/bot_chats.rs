@@ -1,4 +1,4 @@
-//! `bot_chats_read`: a bot reading its own chats with the person, or a manager bot another bot's.
+//! `bot_chats_read`: a bot reading its own chats with the person.
 //!
 //! Every answer stays in the reading bot's context for the rest of its session and is paid for on each later call,
 //! so one answer is kept within [`BUDGET`] characters. Nothing is lost by that: what an answer leaves out can be
@@ -25,21 +25,18 @@ pub const NAME: &str = "bot_chats_read";
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Read your own chats with the person you work for (bot \"me\"), or as a manager bot another \
-                      bot's, newest last. An answer is kept short: each message shows its first 500 characters and \
+        description: "Read your own chats with the person you work for, newest last. An answer is kept short: each message shows its first 500 characters and \
                       its message id. To read further back, call again with before set to the oldest message id \
                       shown; chat keeps to one chat; message with offset reads one message to its end.",
         input_schema: json!({
             "type": "object",
             "properties": {
-                "bot": { "type": "string", "description": "me for your own chats, or a bot's name or id from bots_list." },
                 "chat": { "type": "string", "description": "Only this chat, by the id shown with its title." },
                 "before": { "type": "string", "description": "Only messages older than this message id." },
                 "message": { "type": "string", "description": "Read this one message whole, a part at a time." },
                 "offset": { "type": "integer", "minimum": 0, "description": "With message: the character to read on from (0)." },
                 "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "At most this many messages (20)." }
-            },
-            "required": ["bot"]
+            }
         }),
     }
 }

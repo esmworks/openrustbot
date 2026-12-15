@@ -152,18 +152,18 @@ mod spaces;
 pub use unheld::Unheld;
 pub use import::{ImportBot, ImportChat, ImportNote, ImportRoom, ImportRoutine, Imported, Written};
 
-const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b.model, b.engine, b.archived_at, b.manager, b.owner,
+const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.instructions, b.model, b.engine, b.archived_at, b.owner,
     (SELECT json_group_array(json_object('person', NULLIF(s.person, '*'), 'level', s.level)) FROM bot_shares s WHERE s.bot = b.id),
     b.color, b.description, b.paused_at, b.effort, b.browser, b.computer, b.computer_image, b.approval,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'allow' ORDER BY position)),
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'ask' ORDER BY position)),
     b.project_dir, b.voice,
-    b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reports_to, b.reviewer,
+    b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reviewer,
     b.account, b.backup_accounts, b.browser_profile, b.locked_dirs,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position)),
     b.folder_only";
 
-/// A bot from the thirty-five columns of [`BOT_COLUMNS`], starting at `at`.
+/// A bot from the thirty-three columns of [`BOT_COLUMNS`], starting at `at`.
 fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
@@ -174,35 +174,33 @@ fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> pro
         model: r.get(at + 5),
         engine: Some(r.get(at + 6)),
         archived: r.get::<Option<i64>, _>(at + 7).map(|_| true),
-        manager: (r.get::<i64, _>(at + 8) != 0).then_some(true),
-        owner: Some(r.get(at + 9)),
-        shares: serde_json::from_str(r.get::<&str, _>(at + 10)).unwrap_or_default(),
-        color: r.get(at + 11),
-        description: r.get(at + 12),
-        paused: r.get::<Option<i64>, _>(at + 13).map(|_| true),
-        effort: r.get(at + 14),
-        browser: (r.get::<i64, _>(at + 15) != 0).then_some(true),
-        computer: (every_computer || r.get::<i64, _>(at + 16) != 0).then_some(true),
-        computer_image: r.get::<Option<String>, _>(at + 17).filter(|i| !i.is_empty()),
-        approval: Some(r.get::<String, _>(at + 18)).filter(|a| a == "ask" || a == "plan"),
-        allow_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
-        ask_rules: serde_json::from_str(r.get::<&str, _>(at + 20)).unwrap_or_default(),
-        project_dir: r.get::<Option<String>, _>(at + 21).filter(|d| !d.is_empty()),
-        voice: r.get::<Option<String>, _>(at + 22).filter(|v| !v.is_empty()),
-        instructions_doc: r.get::<Option<String>, _>(at + 23).filter(|u| !u.is_empty()).map(|url| protocol::InstructionsDoc {
+        owner: Some(r.get(at + 8)),
+        shares: serde_json::from_str(r.get::<&str, _>(at + 9)).unwrap_or_default(),
+        color: r.get(at + 10),
+        description: r.get(at + 11),
+        paused: r.get::<Option<i64>, _>(at + 12).map(|_| true),
+        effort: r.get(at + 13),
+        browser: (r.get::<i64, _>(at + 14) != 0).then_some(true),
+        computer: (every_computer || r.get::<i64, _>(at + 15) != 0).then_some(true),
+        computer_image: r.get::<Option<String>, _>(at + 16).filter(|i| !i.is_empty()),
+        approval: Some(r.get::<String, _>(at + 17)).filter(|a| a == "ask" || a == "plan"),
+        allow_rules: serde_json::from_str(r.get::<&str, _>(at + 18)).unwrap_or_default(),
+        ask_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
+        project_dir: r.get::<Option<String>, _>(at + 20).filter(|d| !d.is_empty()),
+        voice: r.get::<Option<String>, _>(at + 21).filter(|v| !v.is_empty()),
+        instructions_doc: r.get::<Option<String>, _>(at + 22).filter(|u| !u.is_empty()).map(|url| protocol::InstructionsDoc {
             url,
-            checked_at: r.get(at + 24),
-            error: r.get(at + 25),
-            pending: r.get(at + 26),
+            checked_at: r.get(at + 23),
+            error: r.get(at + 24),
+            pending: r.get(at + 25),
         }),
-        reports_to: r.get::<Option<String>, _>(at + 27).filter(|m| !m.is_empty()),
-        reviewer: r.get::<Option<String>, _>(at + 28).filter(|m| !m.is_empty()),
-        account: r.get::<Option<String>, _>(at + 29).filter(|a| !a.is_empty()),
-        backup_accounts: serde_json::from_str(r.get::<&str, _>(at + 30)).unwrap_or_default(),
-        browser_profile: r.get::<Option<String>, _>(at + 31).filter(|p| !p.is_empty()),
-        locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 32)).unwrap_or_default(),
-        block_rules: serde_json::from_str(r.get::<&str, _>(at + 33)).unwrap_or_default(),
-        folder_only: r.get::<i64, _>(at + 34) != 0,
+        reviewer: r.get::<Option<String>, _>(at + 26).filter(|m| !m.is_empty()),
+        account: r.get::<Option<String>, _>(at + 27).filter(|a| !a.is_empty()),
+        backup_accounts: serde_json::from_str(r.get::<&str, _>(at + 28)).unwrap_or_default(),
+        browser_profile: r.get::<Option<String>, _>(at + 29).filter(|p| !p.is_empty()),
+        locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 30)).unwrap_or_default(),
+        block_rules: serde_json::from_str(r.get::<&str, _>(at + 31)).unwrap_or_default(),
+        folder_only: r.get::<i64, _>(at + 32) != 0,
     }
 }
 
@@ -743,15 +741,6 @@ impl Hub {
                         .await?;
                 }
             }
-        }
-        if let Some(manager) = change.manager {
-            sqlx::query("UPDATE bots SET manager = ? WHERE id = ?").bind(manager).bind(id).execute(&mut *tx).await?;
-            // A manager reports to no one; a bot that stops being one has no team.
-            let (column, value) = if manager { ("id", id) } else { ("reports_to", id) };
-            sqlx::query(&format!("UPDATE bots SET reports_to = NULL WHERE {column} = ?")).bind(value).execute(&mut *tx).await?;
-        }
-        if let Some(manager) = &change.reports_to {
-            sqlx::query("UPDATE bots SET reports_to = ? WHERE id = ?").bind(Some(manager.as_str()).filter(|m| !m.is_empty())).bind(id).execute(&mut *tx).await?;
         }
         if let Some(reviewer) = &change.reviewer {
             sqlx::query("UPDATE bots SET reviewer = ? WHERE id = ?").bind(Some(reviewer.as_str()).filter(|r| !r.is_empty())).bind(id).execute(&mut *tx).await?;

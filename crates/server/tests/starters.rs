@@ -1,5 +1,5 @@
 //! The catalog: read in the app's language, and every ready-made bot made into a bot with its skills in its folder,
-//! its routines switched off and, for the ones that lead others, the manager's reach.
+//! and its routines switched off.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -28,7 +28,6 @@ async fn every_ready_made_bot_becomes_a_bot_with_its_skills_and_routines_switche
         assert_eq!(status, 200, "{}: {body}", starter.id);
         let made: Created = serde_json::from_str(&body).unwrap();
         assert_eq!(made.bot.name, starter.name);
-        assert_eq!(made.bot.manager.unwrap_or(false), starter.manager, "{}", starter.id);
         let (_, body) = s.http("GET", &format!("/api/bots/{}/skills", made.bot.id), None, &[]).await;
         let mut have: Vec<String> = serde_json::from_str::<Vec<Skill>>(&body).unwrap().into_iter().map(|k| k.name).collect();
         have.sort();

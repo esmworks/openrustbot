@@ -1,8 +1,8 @@
-//! `bot_read`: a bot reading its own setup, or a manager reading another bot's, in one call: what it runs on, whom it
-//! reports to, how it asks before its steps, what it is given (browser, computer, mail, chat apps, connections,
-//! skills), its routines, and its instructions in full. A manager that looks after the other bots reads here what the
-//! bot's page shows the person. Asking the bot instead spends a turn of each, and the bot answers from what it is told
-//! of itself, which leaves out most of this.
+//! `bot_read`: a bot reading its own setup or another of the person's bots, in one call: what it runs on, how it asks
+//! before its steps, what it is given (browser, computer, mail, chat apps, connections, skills), its routines, and its
+//! instructions in full. A bot that sets up another for the person reads here what the bot's page shows them. Asking
+//! the bot instead spends a turn of each, and the bot answers from what it is told of itself, which leaves out most of
+//! this.
 //!
 //! The instructions are given whole, never cut: `bot_update` replaces them whole, so a part read would become the
 //! whole written. Nothing secret is given: no tokens, pairing codes, webhook addresses or account credentials. Text
@@ -11,7 +11,7 @@
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
-use anyhow::{Context, bail};
+use anyhow::Context;
 use protocol::Bot;
 use serde_json::{Value, json};
 
@@ -20,9 +20,9 @@ pub const NAME: &str = "bot_read";
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Read a bot's whole setup: description, engine, model, effort, AI account, whom it reports to, \
+        description: "Read a bot's whole setup: description, engine, model, effort, AI account, \
                       how it asks before its steps, browser, computer, mail, chat apps, connections, skills, routines \
-                      and its instructions in full. Your own with bot \"me\"; a manager reads any of the person's bots. \
+                      and its instructions in full. Your own with bot \"me\", or any of the person's bots. \
                       Read a bot here instead of asking it about its settings, and before bot_update, which replaces \
                       the instructions whole.",
         input_schema: json!({
@@ -40,30 +40,20 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let name = args["bot"].as_str().map(str::trim).filter(|n| !n.is_empty()).context("bot is needed")?;
     let name = if name.eq_ignore_ascii_case("me") { me.id.as_str() } else { name };
     let bot = crate::bot_managing::target(app, caller, name).await?;
-    if bot.id != me.id && me.manager != Some(true) {
-        bail!(
-            "Only a manager bot reads another bot's setup; read your own with bot \"me\". The person can make this bot a \
-             manager."
-        );
+    if bot.id != me.id {
+        crate::bot_managing::may_reach_others(app, caller).await?;
     }
-    let bots = app.hub.bots(&caller.person).await?;
-    setup(app, caller, &bot, &bots).await
-}
-
-/// The bot's name among the person's bots, or the id when it is not one of them.
-fn name_of(bots: &[Bot], id: &str) -> String {
-    bots.iter().find(|b| b.id == id).map_or_else(|| id.to_owned(), |b| b.name.clone())
+    setup(app, caller, &bot).await
 }
 
 fn or_default<'a>(value: Option<&'a str>, default: &'a str) -> &'a str {
     value.map(str::trim).filter(|v| !v.is_empty()).unwrap_or(default)
 }
 
-async fn setup(app: &App, caller: &Caller, bot: &Bot, bots: &[Bot]) -> anyhow::Result<String> {
+async fn setup(app: &App, caller: &Caller, bot: &Bot) -> anyhow::Result<String> {
     let mut out = vec![heading(caller, bot)];
     out.push(format!("Description: {}", or_default(bot.description.as_deref(), "none")));
     out.extend(runs_on(app, caller, bot).await);
-    out.extend(team(bot, bots));
     out.extend(asking(bot));
     out.extend(given(app, caller, bot).await);
     out.push(skills(app, bot).await?);
@@ -74,9 +64,6 @@ async fn setup(app: &App, caller: &Caller, bot: &Bot, bots: &[Bot]) -> anyhow::R
 
 fn heading(caller: &Caller, bot: &Bot) -> String {
     let mut line = format!("{} (id {})", bot.name, bot.id);
-    if bot.manager == Some(true) {
-        line.push_str(" · manager");
-    }
     if bot.paused == Some(true) {
         line.push_str(" · paused: it starts no turn and runs no routine until the person resumes it");
     }
@@ -110,18 +97,6 @@ async fn runs_on(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
     lines
 }
 
-fn team(bot: &Bot, bots: &[Bot]) -> Vec<String> {
-    let mut lines = vec![];
-    if let Some(manager) = bot.reports_to.as_deref().filter(|m| !m.is_empty()) {
-        lines.push(format!("Reports to: {}.", name_of(bots, manager)));
-    }
-    let reporting: Vec<&str> =
-        bots.iter().filter(|b| b.reports_to.as_deref() == Some(bot.id.as_str()) && b.archived != Some(true)).map(|b| b.name.as_str()).collect();
-    if !reporting.is_empty() {
-        lines.push(format!("Its team, the bots that report to it: {}.", reporting.join(", ")));
-    }
-    lines
-}
 
 fn asking(bot: &Bot) -> Vec<String> {
     if bot.approval.as_deref() != Some("ask") {

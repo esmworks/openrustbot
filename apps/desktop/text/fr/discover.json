@@ -99,8 +99,6 @@
   "discover_how_oauth": "Votre navigateur ouvre la page de connexion de {{name}} ; une fois connecté, vos bots peuvent utiliser ses outils au nom de votre compte.",
   "discover_how_token": "Vous créez une clé d’API dans votre compte {{name}} et la collez ici. Elle est conservée chiffrée et n’est plus jamais affichée.",
   "discover_manage": "Gérer",
-  "discover_manager_note": "Il est créé comme bot responsable : il peut lire les conversations de vos autres bots et leur confier du travail.",
-  "discover_manages": "gère ses autres bots",
   "discover_needs_account_name": "Donne d’abord un nom à ce compte.",
   "discover_needs_client": "{{name}} a d’abord besoin de l’ID client de votre app.",
   "discover_needs_secret": "{{name}} a aussi besoin du secret client de votre app.",

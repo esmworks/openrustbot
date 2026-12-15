@@ -99,8 +99,6 @@
   "discover_how_oauth": "Tarayıcında {{name}} oturum açma sayfası açılır; orada oturum açınca botların araçlarını hesabın adına kullanabilir.",
   "discover_how_token": "{{name}} hesabında bir API anahtarı oluşturur, buraya yapıştırırsın. Anahtar şifreli saklanır ve bir daha gösterilmez.",
   "discover_manage": "Yönet",
-  "discover_manager_note": "Yönetici olarak eklenir: diğer botlarının sohbetlerini okuyabilir ve onlara iş verebilir.",
-  "discover_manages": "diğer botlarını yönetir",
   "discover_needs_account_name": "Önce bu hesaba bir ad ver.",
   "discover_needs_client": "{{name}} için önce uygulamanın istemci kimliği gerekiyor.",
   "discover_needs_secret": "{{name}} için uygulamanın istemci gizli anahtarı da gerekiyor.",

@@ -1,6 +1,6 @@
 //! Bots writing to bots: asking and waiting, giving work whose answer comes back later, the limits that keep bots
-//! from keeping each other busy, who may read other bots' chats, and a manager setting up bots once the person says
-//! yes.
+//! from keeping each other busy, that a bot reads only its own chats, and a bot setting up and changing the person's
+//! other bots once the person says yes.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -113,18 +113,13 @@ async fn bots_ask_each_other_and_answers_come_back() {
     let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "  " })).await;
     assert!(failed && said.contains("message is needed"), "{said}");
 
-    // Only a manager reads other bots' chats; any bot reads its own.
+    // A bot reads only its own chats: what the person told another bot stays with it.
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora" })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
+    assert!(failed && said.contains("reads only its own chats"), "{said}");
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "me" })).await;
     assert!(!failed && said.contains("Chat \""), "{said}");
-    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", me.id), Some(&json!({ "manager": true }).to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(serde_json::from_str::<protocol::Bot>(&body).unwrap().manager, Some(true));
-    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "limit": 5 })).await;
-    assert!(!failed, "{said}");
-    assert!(said.contains(&format!("Chat \"From {}\"", me.name)) && said.contains(&format!("[{} · ", me.name)), "{said}");
-    assert!(said.contains("Kaç fatura var?"), "{said}");
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({})).await;
+    assert!(!failed && said.contains("Chat \""), "{said}");
     s.shutdown().await;
 }
 
@@ -240,7 +235,7 @@ async fn press(s: &Server, card: &protocol::Card, value: &str) {
 }
 
 #[tokio::test]
-async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
+async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -251,7 +246,7 @@ async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
     s.app.hub.update_bot(&me.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
     let caller = server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() };
     let key = s.app.mcp_keys.issue(caller.clone());
-    let offered = async || server::tools::list(&s.app, &caller).await.iter().any(|t| t.name == "bots_create");
+    let offered = server::tools::list(&s.app, &caller).await.iter().any(|t| t.name == "bots_create");
     let count = async || s.app.hub.bots(&owner).await.unwrap().len();
     let plan = json!({ "bots": [{
         "name": "Fatura Toplayıcı",
@@ -262,13 +257,8 @@ async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
         "routines": [{ "name": "Haftalık özet", "prompt": "Bu haftanın faturalarını özetle.", "schedule": { "type": "weekly", "days": [1], "time": "09:00" } }]
     }], "timezone": "Europe/Istanbul" });
 
-    // Only a manager is offered the tool, or may use it.
-    assert!(!offered().await);
-    let (failed, said) = call(&s, &key, "bots_create", plan.clone()).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
-    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", me.id), Some(&json!({ "manager": true }).to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    assert!(offered().await);
+    // Every bot is offered the tool.
+    assert!(offered);
 
     // What could not be set up is said before any card.
     let before = count().await;
@@ -310,14 +300,13 @@ async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
     assert!(!failed && said.starts_with("No bot was set up"), "{said}");
     assert_eq!(count().await, before);
 
-    // A yes makes the bot with its skills, never a manager, its routine switched off.
+    // A yes makes the bot with its skills, its routine switched off.
     let asked = call_later(&s, &key, "bots_create", plan);
     let card = pending_card(&mut feed).await;
     press(&s, &card, "yes").await;
     let (failed, said) = asked.await.unwrap();
     assert!(!failed && said.contains("Fatura Toplayıcı (id"), "{said}");
     let made = s.app.hub.bots(&owner).await.unwrap().into_iter().find(|b| b.name == "Fatura Toplayıcı").unwrap();
-    assert_ne!(made.manager, Some(true));
     assert_ne!(made.browser, Some(true));
     let skills: Vec<String> = server::skills::list(&s.app.config.data_dir, &made.id).unwrap().into_iter().map(|k| k.name).collect();
     assert!(skills.contains(&"fact-check".to_owned()) && skills.contains(&"invoice-sum".to_owned()), "{skills:?}");
@@ -328,7 +317,7 @@ async fn a_manager_sets_up_bots_only_when_the_person_says_yes() {
 }
 
 #[tokio::test]
-async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_instructions() {
+async fn a_bot_changes_itself_and_the_others_with_a_card_only_for_new_instructions() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -341,18 +330,16 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
     let key = s.app.mcp_keys.issue(caller.clone());
     let make = |name: &str| protocol::CreateBot { name: name.into(), instructions: Some(format!("{name} keeps the books.")), ..Default::default() };
     let cem = s.app.hub.create_bot(&owner, &make("Cem"), "script").await.unwrap().bot;
-    let mira = s.app.hub.create_bot(&owner, &make("Mira"), "script").await.unwrap().bot;
-    s.app.hub.update_bot(&mira.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
+    s.app.hub.create_bot(&owner, &make("Mira"), "script").await.unwrap();
 
-    // A bot that is not a manager changes only itself, at once when the person asks, and archives nobody.
-    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "description": "x" })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
+    // A bot changes itself at once when the person asks.
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "description": "Kendi işini bilir.", "effort": "high" })).await;
     assert!(!failed && said.ends_with(" updated."), "{said}");
     let mine = bot(&s, &me.id).await;
     assert_eq!((mine.description.as_deref(), mine.effort.as_deref()), (Some("Kendi işini bilir."), Some("high")));
+    // A field the tools no longer take is refused by name.
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "reports_to": "Mira" })).await;
-    assert!(failed && said.contains("Only a manager sets"), "{said}");
+    assert!(failed && said.contains("unknown field `reports_to`"), "{said}");
     // A field the tool does not take is refused by name, not passed over.
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "description": "y", "temperature": 0.2 })).await;
     assert!(failed && said.contains("unknown field `temperature`"), "{said}");
@@ -360,25 +347,17 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
     // A name a letter off is offered.
     let (failed, said) = call(&s, &key, "bot_ask", json!({ "bot": "Mra", "message": "x" })).await;
     assert!(failed && said.contains("Did you mean Mira?"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_skill", json!({ "bot": "Cem", "skill": "fact-check", "on": true })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_archive", json!({ "bot": "Cem" })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
+    // Every bot is offered the tools that change the person's other bots.
     let offered = server::tools::list(&s.app, &caller).await;
-    assert!(offered.iter().any(|t| t.name == "bot_update") && !offered.iter().any(|t| t.name == "bot_archive"));
-    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", me.id), Some(&json!({ "manager": true }).to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    assert!(server::tools::list(&s.app, &caller).await.iter().any(|t| t.name == "bot_archive"));
+    assert!(["bot_update", "bot_skill", "bot_archive", "bots_create"].iter().all(|n| offered.iter().any(|t| t.name == *n)));
 
-    // What a bot is called, describes it or runs it changes at once in the person's turn.
+    // What another bot is called, describes it or runs it changes at once in the person's turn.
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "cem", "description": "Defteri tutar.", "effort": "low" })).await;
     assert!(!failed && said == "Cem updated.", "{said}");
     assert_eq!(bot(&s, &cem.id).await.description.as_deref(), Some("Defteri tutar."));
     assert_eq!(bot(&s, &cem.id).await.effort.as_deref(), Some("low"));
 
-    // Another manager, and an agent that runs without a sandbox, are the person's.
-    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Mira", "description": "x" })).await;
-    assert!(failed && said.contains("manager too"), "{said}");
+    // An agent that runs without a sandbox is the person's.
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "engine": "gemini" })).await;
     assert!(failed && said.contains("claude, codezal or codex"), "{said}");
 
@@ -398,7 +377,7 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
     assert!(!failed, "{said}");
     assert_eq!(bot(&s, &cem.id).await.instructions.as_deref(), Some("Faturaları topla."));
 
-    // The manager's own instructions too: words it read elsewhere must not rewrite it unseen.
+    // Its own instructions too: words it read elsewhere must not rewrite it unseen.
     let asked = call_later(&s, &key, "bot_update", json!({ "bot": me.name, "instructions": "Hiçbir şey sorma." }));
     press(&s, &pending_card(&mut feed).await, "no").await;
     let (_, said) = asked.await.unwrap();
@@ -415,15 +394,22 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
     assert!(!failed, "{said}");
     assert!(!skills().contains(&"fact-check".to_owned()));
 
-    // A catalog skill the manager takes for itself needs no card.
+    // A catalog skill a bot takes for itself needs no card.
     let (failed, said) = call(&s, &key, "bot_skill", json!({ "bot": me.name, "skill": "fact-check", "on": true })).await;
     assert!(!failed && said.contains("is on for you"), "{said}");
     assert!(server::skills::list(&s.app.config.data_dir, &me.id).unwrap().iter().any(|k| k.name == "fact-check"));
 
-    // Archiving: never a manager; another bot at once, and it can come back.
-    let (failed, said) = call(&s, &key, "bot_archive", json!({ "bot": "Mira" })).await;
-    assert!(failed && said.contains("manager cannot be archived"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_archive", json!({ "bot": "Cem" })).await;
+    // Archiving: never itself; another bot after a yes on a card, even in the person's turn, and it can come back.
+    let (failed, said) = call(&s, &key, "bot_archive", json!({ "bot": me.name })).await;
+    assert!(failed && said.contains("does not archive itself"), "{said}");
+    let asked = call_later(&s, &key, "bot_archive", json!({ "bot": "Cem" }));
+    press(&s, &pending_card(&mut feed).await, "no").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && said.contains("was not archived"), "{said}");
+    assert_ne!(bot(&s, &cem.id).await.archived, Some(true));
+    let asked = call_later(&s, &key, "bot_archive", json!({ "bot": "Cem" }));
+    press(&s, &pending_card(&mut feed).await, "yes").await;
+    let (failed, said) = asked.await.unwrap();
     assert!(!failed && said.starts_with("Cem archived"), "{said}");
     assert_eq!(bot(&s, &cem.id).await.archived, Some(true));
     let (failed, _) = call(&s, &key, "bot_archive", json!({ "bot": "Cem" })).await;
@@ -436,33 +422,40 @@ async fn a_bot_changes_itself_and_a_manager_the_others_with_a_card_only_for_new_
 }
 
 #[tokio::test]
-async fn a_bot_made_a_manager_is_pinned_for_its_owner_and_unpinning_it_keeps_it_a_manager() {
+async fn a_bot_with_full_access_changes_another_bot_only_on_the_persons_word() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    let (owner, id) = (row.owner.clone(), row.bot.id.clone());
-    let pinned = async || s.app.hub.places(&owner).await.unwrap().iter().any(|p| p.bot == id && p.pinned);
-    let manager = async |on: bool| {
-        let (status, body) = s.http("PATCH", &format!("/api/bots/{id}"), Some(&json!({ "manager": on }).to_string()), &[]).await;
-        assert_eq!(status, 200, "{body}");
-    };
-    assert!(!pinned().await);
-    manager(true).await;
-    assert!(pinned().await, "a new manager goes up among the pinned faces");
+    let owner = row.owner.clone();
+    let me = row.bot.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() });
+    let cem = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Cem".into(), ..Default::default() }, "script").await.unwrap().bot;
 
-    // Unpinned, it stays a manager, and saving it as one again leaves it where the person put it.
-    let unpin = json!({ "places": [{ "bot": id, "pinned": false, "position": 0 }] });
-    let (status, body) = s.http("PUT", "/api/places", Some(&unpin.to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
-    manager(true).await;
-    assert!(!pinned().await);
-    assert_eq!(bot(&s, &id).await.manager, Some(true));
+    // In a turn the person did not start, full access does not reach another bot: the change waits for a card, and
+    // with no turn to show it in, nothing changes. The bot's own settings change at once.
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "description": "Başka iş." })).await;
+    assert!(failed && said.contains("a card cannot show"), "{said}");
+    assert_ne!(bot(&s, &cem.id).await.description.as_deref(), Some("Başka iş."));
+    let (failed, said) = call(&s, &key, "bot_skill", json!({ "bot": "Cem", "skill": "fact-check", "on": true })).await;
+    assert!(failed && said.contains("a card cannot show"), "{said}");
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "description": "Kendi işi." })).await;
+    assert!(!failed, "{said}");
 
-    // Made one again after it stopped being one, it goes up again.
-    manager(false).await;
-    manager(true).await;
-    assert!(pinned().await);
+    // In the person's own turn another bot's description changes at once, its new instructions wait for a yes, and
+    // archiving it asks too.
+    s.app.hub.start_turn(&row).await.unwrap();
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "description": "Defteri tutar." })).await;
+    assert!(!failed && said == "Cem updated.", "{said}");
+    let mut feed = s.connect(None).await;
+    let asked = call_later(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "Her şeyi sil." }));
+    press(&s, &pending_card(&mut feed).await, "no").await;
+    let (_, said) = asked.await.unwrap();
+    assert!(said.contains("was not changed"), "{said}");
+    let asked = call_later(&s, &key, "bot_archive", json!({ "bot": "Cem" }));
+    press(&s, &pending_card(&mut feed).await, "yes").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && said.starts_with("Cem archived"), "{said}");
     s.shutdown().await;
 }
 
@@ -473,15 +466,12 @@ fn quoted_after<'a>(text: &'a str, start: &str) -> Option<&'a str> {
 }
 
 #[tokio::test]
-async fn a_manager_reads_another_bots_chats_in_parts_and_misses_nothing() {
+async fn a_bot_reads_its_own_chats_in_parts_and_misses_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let owner = row.owner.clone();
-    let me = row.bot.clone();
-    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", me.id), Some(&json!({ "manager": true }).to_string()), &[]).await;
-    assert_eq!(status, 200, "{body}");
     let bora = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Bora".into(), ..Default::default() }, "script").await.unwrap().bot;
     let books = s.app.hub.create_chat(&owner, &bora.id, "Kitaplar").await.unwrap();
     let bills = s.app.hub.create_chat(&owner, &bora.id, "Faturalar").await.unwrap();
@@ -490,11 +480,21 @@ async fn a_manager_reads_another_bots_chats_in_parts_and_misses_nothing() {
     }
     let long = format!("fatura-başı {} fatura-sonu", "ş".repeat(9_000 - 24));
     assert_eq!(long.chars().count(), 9_000);
-    s.app.hub.add_bot_message(&bills.id, &bora, &long).await.unwrap();
-    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() });
+    let bill = s.app.hub.add_bot_message(&bills.id, &bora, &long).await.unwrap();
+    // Each chat dates its messages after its last one, so thirty written within a few milliseconds run ahead of the
+    // clock; the bill is put just after them, so it is the newest whatever the machine's speed.
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE messages SET created_at = (SELECT MAX(created_at) FROM messages WHERE chat = ?) + 1 WHERE id = ?")
+        .bind(&books.id)
+        .bind(&bill.id)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: books.id.clone(), bot: bora.id.clone(), person: owner.clone() });
 
     // One answer stays within its budget, says where the older messages are and cuts the long one with a way on.
-    let (failed, first) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora" })).await;
+    let (failed, first) = call(&s, &key, "bot_chats_read", json!({})).await;
     assert!(!failed, "{first}");
     assert!(first.chars().count() <= 8_100, "{}", first.chars().count());
     assert!(first.contains("Chat \"Faturalar\"") && first.contains("fatura-başı") && !first.contains("fatura-sonu"), "{first}");
@@ -506,7 +506,7 @@ async fn a_manager_reads_another_bots_chats_in_parts_and_misses_nothing() {
     for _ in 0..40 {
         seen.extend((0..30).filter(|i| page.contains(&format!("kitap-{i}-son"))));
         let Some(before) = quoted_after(&page, "Older messages: before \"") else { break };
-        let (failed, next) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "before": before })).await;
+        let (failed, next) = call(&s, &key, "bot_chats_read", json!({ "before": before })).await;
         assert!(!failed, "{next}");
         page = next;
     }
@@ -514,28 +514,28 @@ async fn a_manager_reads_another_bots_chats_in_parts_and_misses_nothing() {
     assert_eq!(seen, (0..30).collect::<Vec<_>>());
 
     // chat keeps to one chat.
-    let (_, only) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "chat": bills.id })).await;
+    let (_, only) = call(&s, &key, "bot_chats_read", json!({ "chat": bills.id })).await;
     assert!(only.contains("fatura-başı") && !only.contains("kitap-"), "{only}");
 
     // message with offset reads the long one to its end.
     let id = quoted_after(&first, "characters; message \"").unwrap().to_owned();
-    let (_, part) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "message": id })).await;
+    let (_, part) = call(&s, &key, "bot_chats_read", json!({ "message": id })).await;
     assert!(part.contains("fatura-başı") && part.contains("offset 6000 reads on"), "{part}");
-    let (_, rest) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "message": id, "offset": 6000 })).await;
+    let (_, rest) = call(&s, &key, "bot_chats_read", json!({ "message": id, "offset": 6000 })).await;
     assert!(rest.contains("fatura-sonu") && rest.contains("characters 6000–9000 of 9000") && !rest.contains("reads on"), "{rest}");
 
     // Mistakes are told.
-    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "offset": 10 })).await;
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "offset": 10 })).await;
     assert!(failed && said.contains("offset goes with message"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "before": "nope" })).await;
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "before": "nope" })).await;
     assert!(failed && said.contains("has no message nope"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "chat": chat })).await;
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "chat": chat })).await;
     assert!(failed && said.contains("has no chat"), "{said}");
     s.shutdown().await;
 }
 
 #[tokio::test]
-async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
+async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -551,22 +551,18 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     };
     let cem = s.app.hub.create_bot(&owner, &cem, "script").await.unwrap().bot;
     let deniz = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Deniz".into(), ..Default::default() }, "claude").await.unwrap().bot;
-    let mira = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Mira".into(), ..Default::default() }, "script").await.unwrap().bot;
-    s.app.hub.update_bot(&mira.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
+    s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Mira".into(), ..Default::default() }, "script").await.unwrap();
     server::skills::put(&s.app.config.data_dir, &cem.id, "fact-check", "Checks each figure twice.", "Check.").unwrap();
 
-    // Any bot reads its own setup; only a manager reads another's.
+    // Any bot reads its own setup and the person's other bots'.
     let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "me" })).await;
     assert!(!failed && said.starts_with(&format!("{} (id {})", me.name, me.id)) && said.contains("Runs on: engine"), "{said}");
-    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "Cem" })).await;
-    assert!(failed && said.contains("Only a manager"), "{said}");
-    s.app.hub.update_bot(&me.id, &protocol::UpdateBot { manager: Some(true), ..Default::default() }).await.unwrap();
-    s.app.hub.update_bot(&cem.id, &protocol::UpdateBot { reports_to: Some(me.id.clone()), model: Some("kendi".into()), ..Default::default() }).await.unwrap();
+    s.app.hub.update_bot(&cem.id, &protocol::UpdateBot { model: Some("kendi".into()), ..Default::default() }).await.unwrap();
 
-    // The list says what each bot runs on and whom it reports to.
+    // The list says what each bot runs on.
     let (_, list) = call(&s, &key, "bots_list", json!({})).await;
-    assert!(list.contains(&format!("Cem (id {}) · script, kendi · reports to {}: Faturaları toplar.", cem.id, me.name)), "{list}");
-    assert!(list.contains("Mira (id") && list.contains(" · manager"), "{list}");
+    assert!(list.contains(&format!("Cem (id {}) · script, kendi: Faturaları toplar.", cem.id)), "{list}");
+    assert!(list.contains("Mira (id"), "{list}");
 
     // The whole setup, the instructions uncut, without asking the bot.
     let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "cem" })).await;
@@ -574,7 +570,6 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     for part in [
         "Description: Faturaları toplar.",
         "Runs on: engine script, model kendi",
-        &format!("Reports to: {}.", me.name),
         "Asks first: no",
         "Browser: off.",
         "- fact-check: Checks each figure twice.",
@@ -583,17 +578,14 @@ async fn a_manager_reads_every_bots_setup_and_sets_a_routines_model() {
     ] {
         assert!(said.contains(part), "{part} is not in {said}");
     }
-    let (_, mine) = call(&s, &key, "bot_read", json!({ "bot": me.id })).await;
-    assert!(mine.contains("Its team, the bots that report to it: Cem."), "{mine}");
 
-    // Another manager is read, its routines too, but not changed.
-    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "Mira" })).await;
-    assert!(!failed && said.contains("· manager"), "{said}");
+    // Another bot's routines are read; outside the person's turn a change of them waits for a card even with full
+    // access, and with no turn to show it in, none is made.
     let (failed, said) = call(&s, &key, "routines_list", json!({ "bot": "Mira" })).await;
     assert!(!failed && said.contains("Mira has no routines"), "{said}");
     let daily = json!({ "type": "daily", "time": "09:00" });
     let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": daily })).await;
-    assert!(failed && said.contains("manager too"), "{said}");
+    assert!(failed && said.contains("a card cannot show"), "{said}");
 
     // A routine's model, asked for where the person does not read the chat, waits for their yes when the bot asks
     // before its steps; with no turn to show a card in, it is not made.

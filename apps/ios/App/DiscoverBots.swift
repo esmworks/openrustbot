@@ -188,9 +188,6 @@ struct StarterSheet: View {
                         }
                     }
                     Text(starter.description).font(.system(size: 17)).foregroundStyle(Palette.foreground)
-                    if starter.manager == true {
-                        note(.shieldCheck, String(localized: "It is made as a manager: it can read your other bots' chats and hand them work."))
-                    }
                     if starter.browser == true {
                         note(.compass, String(localized: "It comes with a browser of its own, for work done on websites."))
                     }

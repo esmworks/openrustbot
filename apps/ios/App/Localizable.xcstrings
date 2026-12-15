@@ -19086,95 +19086,6 @@
         }
       }
     },
-    "Manager bot: reads the chats of its other bots" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بوت مدير: يقرأ محادثات بوتاته الأخرى"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manager-Bot: liest die Chats seiner anderen Bots"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gestor: lee las conversaciones de sus otros bots"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gestionnaire : lit les conversations de ses autres bots"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "मैनेजर बॉट: अपने दूसरे बॉट की बातचीत पढ़ता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot manajer: membaca obrolan bot-bot lainnya"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot manager: legge le conversazioni degli altri suoi bot"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot zarządzający: czyta rozmowy swoich innych botów"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gerente: lê as conversas dos seus outros bots"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Управляющий бот: читает чаты других своих ботов"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yönetici bot: diğer botlarının sohbetlerini okur"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бот-керівник: читає чати своїх інших ботів"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot quản lý: đọc các cuộc trò chuyện của những bot khác của nó"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理机器人：可读取其他机器人的会话"
-          }
-        }
-      }
-    },
     "Max" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -47000,95 +46911,6 @@
         }
       }
     },
-    "It is made as a manager: it can read your other bots' chats and hand them work." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yönetici olarak eklenir: diğer botlarının sohbetlerini okuyabilir ve onlara iş verebilir."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يُنشأ كمدير: يمكنه قراءة محادثات بوتاتك الأخرى وإسناد المهام إليها."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Er wird als Manager erstellt: Er kann die Chats deiner anderen Bots lesen und ihnen Arbeit übergeben."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se crea como gestor: puede leer los chats de tus otros bots y encargarles trabajo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il est créé comme gestionnaire : il peut lire les conversations de vos autres bots et leur confier du travail."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इसे मैनेजर के रूप में बनाया जाता है: यह आपके दूसरे बॉट की बातचीत पढ़ सकता है और उन्हें काम सौंप सकता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dibuat sebagai manajer: dapat membaca obrolan bot Anda yang lain dan memberi mereka tugas."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Viene creato come manager: può leggere le conversazioni degli altri tuoi bot e assegnare loro del lavoro."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jest tworzony jako zarządzający: może czytać rozmowy Twoich innych botów i zlecać im zadania."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ele é criado como gerente: pode ler as conversas dos seus outros bots e passar trabalho a eles."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Он создаётся как управляющий: может читать чаты ваших других ботов и поручать им работу."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Він створюється як керівник: може читати чати ваших інших ботів і доручати їм роботу."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Được tạo làm người quản lý: có thể đọc các cuộc trò chuyện của những bot khác của bạn và giao việc cho chúng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "它会作为管理者创建：可以读取你其他机器人的会话并给它们分配工作。"
-          }
-        }
-      }
-    },
     "Lowercase letters and digits joined by hyphens, such as weekly-report; the bot knows it by this name." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55544,95 +55366,6 @@
         }
       }
     },
-    "Permissions and the manager bot" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "İzinler ve yönetici bot"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الأذونات والبوت المدير"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berechtigungen und Manager-Bot"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permisos y bot gestor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisations et bot gestionnaire"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "अनुमतियाँ और मैनेजर बॉट"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Izin dan bot manajer"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorizzazioni e bot manager"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uprawnienia i bot zarządzający"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permissões e bot gerente"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разрешения и управляющий бот"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дозволи та бот-керівник"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quyền và bot quản lý"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "权限与管理机器人"
-          }
-        }
-      }
-    },
     "Project folder (optional)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -56074,95 +55807,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它可以读取你与其他机器人的会话，并会固定在列表顶部。"
-          }
-        }
-      }
-    },
-    "Manager bot" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "بوت مدير"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manager-Bot"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gestor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gestionnaire"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "मैनेजर बॉट"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot manajer"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot manager"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot zarządzający"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot gerente"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Управляющий бот"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yönetici bot"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бот-керівник"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot quản lý"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "管理机器人"
           }
         }
       }
@@ -57142,273 +56786,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude（小模型）"
-          }
-        }
-      }
-    },
-    "The manager bot answers the questions this bot asks you when it knows what you would say. A step's approval, a secret and a form stay yours." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yönetici bot, bu botun size sorduğu soruları sizin ne diyeceğinizi bildiğinde yanıtlar. Adım onayları, gizli bilgiler ve formlar sizde kalır."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يجيب البوت المدير عن الأسئلة التي يطرحها هذا البوت عليك عندما يعرف ما كنت ستقوله. أما موافقة الخطوة والسر والنموذج فتبقى لك."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Manager-Bot beantwortet die Fragen, die dieser Bot dir stellt, wenn er weiß, was du sagen würdest. Die Genehmigung eines Schritts, ein Geheimnis und ein Formular bleiben bei dir."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El bot gestor responde las preguntas que este bot te hace cuando sabe lo que dirías. La aprobación de un paso, un secreto y un formulario siguen siendo tuyos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le bot gestionnaire répond aux questions que ce bot vous pose quand il sait ce que vous diriez. L’approbation d’une étape, un secret et un formulaire restent de votre ressort."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "मैनेजर बॉट वे सवाल जवाब देता है जो यह बॉट आपसे पूछता है, जब उसे पता हो कि आप क्या कहते। किसी चरण की मंज़ूरी, कोई सीक्रेट और फ़ॉर्म आपके ही पास रहते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot manajer menjawab pertanyaan yang diajukan bot ini kepada Anda saat ia tahu apa yang akan Anda katakan. Persetujuan suatu langkah, rahasia, dan formulir tetap menjadi hak Anda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il bot manager risponde alle domande che questo bot ti fa quando sa cosa diresti. L’approvazione di un passaggio, un segreto e un modulo restano a te."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot zarządzający odpowiada na pytania, które ten bot Ci zadaje, gdy wie, co byś powiedział. Zatwierdzenie kroku, sekret i formularz pozostają Twoje."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O bot gerente responde às perguntas que este bot faz a você quando sabe o que você diria. A aprovação de uma etapa, um segredo e um formulário continuam com você."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Управляющий бот отвечает на вопросы, которые этот бот задаёт вам, если знает, что вы бы ответили. Подтверждение шага, секрет и форма остаются за вами."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бот-керівник відповідає на запитання, які цей бот ставить вам, якщо знає, що ви б відповіли. Підтвердження кроку, секрет і форма залишаються за вами."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bot quản lý trả lời những câu hỏi mà bot này hỏi bạn khi nó biết bạn sẽ nói gì. Việc phê duyệt một bước, thông tin bí mật và biểu mẫu vẫn do bạn quyết định."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当管理机器人知道你会怎么回答时，它会代为回答此机器人向你提出的问题。某一步的审批、机密信息和表单仍由你自己处理。"
-          }
-        }
-      }
-    },
-    "Reports to" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bağlı olduğu yönetici"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يتبع لـ"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berichtet an"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Responde ante"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rend compte à"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "किसे रिपोर्ट करता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Melapor ke"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Risponde a"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podlega"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reporta a"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подчиняется"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Підпорядковується"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Báo cáo cho"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "汇报给"
-          }
-        }
-      }
-    },
-    "No one" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hiçbiri"
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا أحد"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niemand"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nadie"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personne"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "कोई नहीं"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidak ada"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessuno"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nikomu"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ninguém"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Никому"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нікому"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không ai"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无"
           }
         }
       }
@@ -92741,6 +92118,95 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要查看的例程"
+          }
+        }
+      }
+    },
+    "Permissions, folders and the computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzinler, klasörler ve bilgisayar"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechtigungen, Ordner und der Computer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permisos, carpetas y el ordenador"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الأذونات والمجلدات والحاسوب"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अनुमतियाँ, फ़ोल्डर और कंप्यूटर"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izin, folder, dan komputer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permessi, cartelle e computer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisations, dossiers et ordinateur"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешения, папки и компьютер"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissões, pastas e o computador"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uprawnienia, foldery i komputer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "权限、文件夹和电脑"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quyền, thư mục và máy tính"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволи, теки та комп’ютер"
           }
         }
       }

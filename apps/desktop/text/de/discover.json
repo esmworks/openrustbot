@@ -99,8 +99,6 @@
   "discover_how_oauth": "Dein Browser öffnet die Anmeldeseite von {{name}}; sobald du dich dort angemeldet hast, können deine Bots seine Werkzeuge im Namen deines Kontos nutzen.",
   "discover_how_token": "Du erstellst in deinem {{name}}-Konto einen API-Schlüssel und fügst ihn hier ein. Er wird verschlüsselt gespeichert und nie wieder angezeigt.",
   "discover_manage": "Verwalten",
-  "discover_manager_note": "Er wird als Manager erstellt: Er kann die Chats deiner anderen Bots lesen und ihnen Arbeit übergeben.",
-  "discover_manages": "verwaltet seine anderen Bots",
   "discover_needs_account_name": "Gib diesem Konto zuerst einen Namen.",
   "discover_needs_client": "{{name}} braucht zuerst die Client-ID deiner App.",
   "discover_needs_secret": "{{name}} braucht auch das Client-Secret deiner App.",
