@@ -87,6 +87,9 @@ struct Watch {
     newest: Option<Vec<u8>>,
     /// Whether the viewer has drawn the last picture it was sent, and so is sent the next.
     wanted: bool,
+    /// A digest of the last picture sent. The browser sends a picture again for changes that leave it as it was (a
+    /// caret blinking off and on, a hover over nothing); the same bytes are not sent again over a slow link.
+    last_sent: Option<u64>,
     /// When the person last turned the wheel.
     wheeled: Option<Instant>,
     hold: Hold,
@@ -113,6 +116,7 @@ impl Watch {
             input: Input::default(),
             newest: None,
             wanted: true,
+            last_sent: None,
             wheeled: None,
             hold: Hold::No,
             take: 0,
@@ -365,8 +369,12 @@ impl Watch {
         if self.wanted
             && let Some(jpeg) = self.newest.take()
         {
-            send(socket, jpeg).await?;
-            self.wanted = false;
+            let digest = digest(&jpeg);
+            if self.last_sent != Some(digest) {
+                send(socket, jpeg).await?;
+                self.last_sent = Some(digest);
+                self.wanted = false;
+            }
         }
         self.view.held = self.hold == Hold::Yes;
         self.view.waiting = self.hold == Hold::Asked;
@@ -484,6 +492,14 @@ struct Peer {
 }
 
 /// The picture in a screenshot's or a screencast frame's `data`.
+/// A digest that tells two pictures apart; not one an attacker could make collide, which nothing here needs.
+fn digest(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
 fn jpeg_of(v: &Value) -> Option<Vec<u8>> {
     use base64::Engine;
     v.get("data").and_then(Value::as_str).and_then(|d| base64::engine::general_purpose::STANDARD.decode(d).ok())
