@@ -230,6 +230,8 @@
   "settings_routines_none_on": "No routine was on.",
   "settings_routines_resumed.one": "{{count}} routine on again",
   "settings_routines_resumed.other": "{{count}} routines on again",
+  "settings_routines_resume_paused": "Resume paused",
+  "settings_routines_none_paused": "No routine is held by Pause all.",
   "shell_routine_failing": "A routine of this bot failed",
   "skills_routine": "Make a routine of it",
   "skills_routine_prompt": "Do the task your {{skill}} skill teaches, as it says, and tell me what you did.",

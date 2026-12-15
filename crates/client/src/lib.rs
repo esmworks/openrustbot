@@ -535,7 +535,8 @@ impl Api {
         self.call(self.http.post(self.url("/api/routines/pause-all"))).await
     }
 
-    /// Switches on the routines named that are off; the ids of those it switched on.
+    /// Switches on the routines named that are off, or with none named those "Pause all" switched off; the ids of
+    /// those it switched on.
     pub async fn resume_routines(&self, routines: &[String]) -> anyhow::Result<Vec<String>> {
         self.call(self.http.post(self.url("/api/routines/resume")).json(routines)).await
     }

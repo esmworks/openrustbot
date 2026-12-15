@@ -1014,6 +1014,9 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     app.hub.publish(event);
     app.routines_changed.notify_one();
     crate::routine_triggers::saved(app, &routine, was_watching_mail).await;
+    if routine.enabled && !was_on {
+        crate::routine_pause::switched_on(app, &routine.id).await;
+    }
     if was_on && !routine.enabled {
         // Boxed: ending a held run can switch a failing routine off, which comes back here.
         Box::pin(end_held(app, &routine.id, "The routine was switched off.")).await;

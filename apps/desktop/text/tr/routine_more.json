@@ -230,6 +230,8 @@
   "settings_routines_none_on": "Açık rutin yoktu.",
   "settings_routines_resumed.one": "{{count}} rutin yeniden açıldı",
   "settings_routines_resumed.other": "{{count}} rutin yeniden açıldı",
+  "settings_routines_resume_paused": "Duraklatılanları aç",
+  "settings_routines_none_paused": "Tümünü duraklat ile kapanmış rutin yok.",
   "shell_routine_failing": "Bu botun bir rutini başarısız oldu",
   "skills_routine": "Rutin yap",
   "skills_routine_prompt": "{{skill}} becerinin öğrettiği işi, anlattığı gibi yap ve ne yaptığını bana söyle.",

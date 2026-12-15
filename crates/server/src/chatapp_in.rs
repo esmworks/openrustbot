@@ -48,7 +48,7 @@ pub(crate) async fn in_channel(app: &Arc<App>, link: &Link, heard: &Heard, place
         }
     };
     let text = heard.text.trim();
-    if text.eq_ignore_ascii_case("!stop") || text.eq_ignore_ascii_case("stop") {
+    if text.eq_ignore_ascii_case("!stop") || crate::stop_words::is_stop(text) {
         if let Some(chat) = &bound {
             app.runners.stop(chat).await;
         }

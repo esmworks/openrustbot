@@ -478,6 +478,18 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(got, "merhaba via blue with Bearer [secret]", "the answer reached the agent with the token masked");
     assert_eq!(f.lock().unwrap().calls.len(), 1);
 
+    // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
+    // start and where the file is.
+    let long = "ü".repeat(server::big_results::LIMIT);
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": long })).await.unwrap();
+    let said = got.as_str().unwrap();
+    assert!(said.len() < server::big_results::SHOWN + 500 && said.contains("mcp-results"), "{said}");
+    let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("mcp-results");
+    let kept: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(kept.len(), 1);
+    let whole = std::fs::read_to_string(&kept[0]).unwrap();
+    assert!(whole.starts_with(&long) && whole.ends_with("via blue with Bearer [secret]"), "the file holds the masked answer whole");
+
     // A tool turned off is not listed and not passed on.
     let off = json!({ "tools": [{ "name": "echo", "enabled": false }] }).to_string();
     assert_eq!(s.http("PATCH", &format!("/api/connections/{}", c.id), Some(&off), &[]).await.0, 200);
@@ -491,7 +503,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert!(server::connections::for_chat(&s.app, "someone-else", &row.bot.id).await.is_empty());
     let got = call_tool(&s, &other, "/mcp/c/team_tools", "search_threads", json!({})).await.unwrap();
     assert!(got.to_string().contains("no connection"), "{got}");
-    assert_eq!(f.lock().unwrap().calls.len(), 1);
+    assert_eq!(f.lock().unwrap().calls.len(), 2);
 
     // Only the server's owner reaches private addresses.
     let stranger = protocol::Person { id: "someone-else".into(), name: "Eve".into() };

@@ -42,12 +42,15 @@ fn long_text(result: &Value) -> Option<String> {
 async fn write(app: &App, caller: &Caller, slug: &str, tool: &str, text: &str) -> anyhow::Result<PathBuf> {
     use anyhow::Context;
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    let dir = crate::project_dir::attachments_home(&app.config.data_dir, &chat).0.join(FOLDER);
+    let (home, working) = crate::project_dir::attachments_home(&app.config.data_dir, &chat);
+    let dir = home.join(FOLDER);
     tokio::fs::create_dir_all(&dir).await?;
-    let path = dir.join(format!("{}-{}-{}.txt", plain(slug), plain(tool), crate::now_ms()));
-    tokio::fs::write(&path, text).await?;
+    let rel = PathBuf::from(FOLDER).join(format!("{}-{}-{}.txt", plain(slug), plain(tool), crate::now_ms()));
+    tokio::fs::write(home.join(&rel), text).await?;
     prune(&dir).await;
-    Ok(path)
+    // Said as the files handed to the agent are (`files::hand_to_agent`): from its working folder when it works there,
+    // which holds wherever that folder is for the agent, as on a computer of its own.
+    Ok(if working { rel } else { home.join(rel) })
 }
 
 /// A name's letters, digits, dashes and underscores, so a server's tool name cannot lead out of the folder.

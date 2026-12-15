@@ -1062,8 +1062,9 @@ impl Host {
     pub(crate) fn resume_routines(&self, ids: Vec<String>) {
         let api = self.api.clone();
         self.act(async move {
+            // None named: those "Pause all" switched off, which the server keeps, also days later.
             let resumed = api.resume_routines(&ids).await?;
-            Ok(Loaded::Told(plural!("settings_routines_resumed", resumed.len())))
+            Ok(Loaded::Told(if resumed.is_empty() { t!("settings_routines_none_paused").to_owned() } else { plural!("settings_routines_resumed", resumed.len()) }))
         });
     }
 

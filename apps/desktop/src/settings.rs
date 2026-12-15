@@ -675,7 +675,9 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
         .collect();
     let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
     let any_on = s.store.routines().iter().any(|r| r.enabled);
-    if troubled > 0 || any_on {
+    // With none on, the routines "Pause all" switched off can be put back, however long ago.
+    let held = !any_on && !s.store.routines().is_empty();
+    if troubled > 0 || any_on || held {
         let chip = |key: &str, words: String, on: bool, to: bool| {
             button(p, key, &words, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| s.settings.routines_needing_look = to)
         };
@@ -689,6 +691,11 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
             // Every routine off at once, before a trip or while a service is down; the note's Undo puts them back.
             bar = bar.child(spacer()).child(
                 button(p, "routines-pause-all", t!("settings_routines_pause_all"), Variant::Ghost, None, true).on_press(|s: &mut Host| s.pause_all_routines()),
+            );
+        } else if held {
+            bar = bar.child(spacer()).child(
+                button(p, "routines-resume-paused", t!("settings_routines_resume_paused"), Variant::Ghost, None, true)
+                    .on_press(|s: &mut Host| s.resume_routines(vec![])),
             );
         }
         out.push(bar);
