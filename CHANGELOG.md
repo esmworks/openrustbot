@@ -6,6 +6,31 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.51.0 — 2026-12-15
+
+### Added
+
+- Coding agents on any computer (Claude Code, Codex, Cursor) reach the person's bots as an MCP server at
+  `/api/ask-mcp`, let in by an ask key: `bots_list` lists the bots and `bot_ask` hands one a job and gives its answer.
+  The words and the answer are in the person's chat with the bot, as with the ask route. Settings › Connection shows,
+  with a new key, the command that adds the bots to Claude Code.
+- "Pause all" in the routines list switches off every routine that is on. The note's Undo, or "Resume paused" in the
+  list later on, switches the same ones on again; those that were off before, or were switched on and off by hand
+  since, stay as they are.
+- A message that is only "stop" ("dur", and the word in the apps' other languages) stops the bot's turn as the Stop
+  button does while a turn runs, in the apps' chats, the ask box and chat apps; with no turn going it is an ordinary
+  message. "stop" alone in a chat app stops the bot at any time, as before.
+
+### Changed
+
+- A routine that keeps failing is no longer switched off after ten failures in a row. After three it runs at its times
+  at most once an hour, and after six at most once every four hours, until a run goes well; a run by hand still tries
+  at once. A failure on a usage limit, a sign-in or the provider does not count. The weekly note in its chat says so.
+- A turn that runs out of steps goes on by itself in a new turn, up to five times an hour for each bot, instead of
+  waiting for "continue". Only a turn the person started does; a routine's run or another bot's message still stops.
+- A connection's tool answer longer than 50 KB is written to a file in the bot's folder (`mcp-results/`, the last 50
+  kept), and the bot gets its start and the file's path, instead of the whole answer filling its context.
+
 ## 0.50.0 — 2026-12-15
 
 ### Added
