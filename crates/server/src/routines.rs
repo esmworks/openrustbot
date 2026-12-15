@@ -629,6 +629,12 @@ async fn say_otherwise(app: &App, owner: &str, routine: &Routine) {
     }
 }
 
+/// When `routine` runs next after the run due at `slot`, as its schedule says; for a run that has just started, whose
+/// next time is set only once it has.
+pub(crate) fn next_after(routine: &Routine, slot: i64) -> Option<i64> {
+    plan(&routine.schedule, &routine.timezone, Some(slot), routine.settings.ends_on.as_deref()).ok().flatten()
+}
+
 /// The next run of a schedule after now, or why it cannot be saved.
 fn plan(s: &Schedule, timezone: &str, last: Option<i64>, ends_on: Option<&str>) -> Result<Option<i64>, Error> {
     schedule::check(s).map_err(Error::Refused)?;

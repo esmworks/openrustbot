@@ -478,6 +478,9 @@ impl Claude {
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
         // The server reads the CLI's output, so the CLI stays at the version it was tested with.
         cmd.env("DISABLE_AUTOUPDATER", "1");
+        if self.setup.short_cache {
+            cmd.env("CLAUDE_CODE_PROMPT_CACHE_TTL", "5m").env("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "5m");
+        }
         if let Some(dir) = &self.config.config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
         }
