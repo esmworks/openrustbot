@@ -16,6 +16,13 @@ start.
   once whether part of the work could be such a command, and offers it in its answer with roughly what it would
   save; it changes nothing until the person says yes.
 
+### Changed
+
+- Every bot reads the person's chats with their other bots again, read-only, when its work needs it or the person
+  asks, so a bot that looks over the others sees what was said, not only what they answer. A guest's chat on a chat
+  app and a bot another person shared still keep to their own chats, and the chats of a bot another person shared
+  are not read by the person's other bots.
+
 ## 0.54.0 — 2026-12-15
 
 ### Added

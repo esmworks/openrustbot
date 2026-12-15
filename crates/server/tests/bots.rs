@@ -1,6 +1,6 @@
 //! Bots writing to bots: asking and waiting, giving work whose answer comes back later, the limits that keep bots
-//! from keeping each other busy, that a bot reads only its own chats, and a bot setting up and changing the person's
-//! other bots once the person says yes.
+//! from keeping each other busy, a bot reading the person's chats with their other bots, and a bot setting up and
+//! changing the person's other bots once the person says yes.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -113,9 +113,10 @@ async fn bots_ask_each_other_and_answers_come_back() {
     let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "  " })).await;
     assert!(failed && said.contains("message is needed"), "{said}");
 
-    // A bot reads only its own chats: what the person told another bot stays with it.
-    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora" })).await;
-    assert!(failed && said.contains("reads only its own chats"), "{said}");
+    // Any bot reads the person's chats with another of their bots, as well as its own.
+    let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "limit": 5 })).await;
+    assert!(!failed, "{said}");
+    assert!(said.contains(&format!("Chat \"From {}\"", me.name)) && said.contains("Kaç fatura var?"), "{said}");
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "me" })).await;
     assert!(!failed && said.contains("Chat \""), "{said}");
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({})).await;
