@@ -338,11 +338,14 @@ private struct MemorySettingsSection: View {
 
 // MARK: Voice
 
-/// The speech-to-text model that turns what the person dictates into words and reads their voice notes for the bot.
+/// The speech-to-text model that turns what the person dictates into words and reads their voice notes for the bot,
+/// and the live voice their calls with bots speak with.
 private struct VoiceSettingsSection: View {
     let api: Api
     @State private var loaded = false
     @State private var transcription = ""
+    @State private var live = ""
+    @State private var liveVoice = ""
     @State private var problem: String?
     @State private var busy = false
     @State private var saved = Saved.nothing
@@ -357,6 +360,13 @@ private struct VoiceSettingsSection: View {
                     ) {
                         SettingsFieldRow(label: String(localized: "Speech-to-text model"), text: $transcription, placeholder: String(localized: "provider/model, empty is off"))
                     }
+                    PageSection(
+                        title: String(localized: "Live voice for calls"),
+                        footer: String(localized: "Call a bot from its chat and talk with it. This voice only listens and speaks: what you ask goes to the chat as your message, the bot does the work there, and the voice says its answer. Write gemini/gemini-4-live or openai/gpt-live-1.1. The call's audio goes to that provider with your key; nothing of the chat or the bot's notes does. Empty is off.")
+                    ) {
+                        SettingsFieldRow(label: String(localized: "Live voice model"), text: $live, placeholder: String(localized: "provider/model, empty is off"))
+                        SettingsFieldRow(label: String(localized: "Voice"), text: $liveVoice, placeholder: String(localized: "Kore, marin, or empty"))
+                    }
                     SaveButton(busy: busy) { Task { await save() } }
                     switch saved {
                     case .nothing: EmptyView()
@@ -370,7 +380,10 @@ private struct VoiceSettingsSection: View {
         }
         .task {
             do {
-                transcription = try await api.voiceSettings().transcription
+                let v = try await api.voiceSettings()
+                transcription = v.transcription
+                live = v.live ?? ""
+                liveVoice = v.liveVoice ?? ""
                 loaded = true
             } catch {
                 problem = error.localizedDescription
@@ -383,8 +396,14 @@ private struct VoiceSettingsSection: View {
         saved = .nothing
         defer { busy = false }
         do {
-            let v = try await api.editVoiceSettings(EditVoiceSettings(transcription: transcription.trimmingCharacters(in: .whitespaces)))
+            let v = try await api.editVoiceSettings(EditVoiceSettings(
+                transcription: transcription.trimmingCharacters(in: .whitespaces),
+                live: live.trimmingCharacters(in: .whitespaces),
+                liveVoice: liveVoice.trimmingCharacters(in: .whitespaces)
+            ))
             transcription = v.transcription
+            live = v.live ?? ""
+            liveVoice = v.liveVoice ?? ""
             saved = .done
         } catch {
             saved = .failed(error.localizedDescription)
