@@ -1119,7 +1119,7 @@ fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     crate::platform::own_group(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| crate::cannot_start(&config.bin, e))?;
+    let mut child = crate::start(&mut cmd, &config.bin)?;
     tracing::info!(pid = child.id(), "codex started");
 
     let record = Recorder::open(config.transcript.as_deref());

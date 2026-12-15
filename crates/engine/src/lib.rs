@@ -479,6 +479,24 @@ pub fn handoff_text(said: &str, text: &str) -> String {
     format!("This chat continues in a new session, which has none of it. What was said so far, oldest first:\n\n{said}\n\nThe person now writes:\n{text}")
 }
 
+/// Starts `cmd`, the CLI at `bin`, trying again for a moment while Linux refuses because the file is busy: a process
+/// forked elsewhere while the CLI was being written (an install, a test's script) holds the file open for writing until
+/// it runs its own program, which takes moments. A short pause on this thread, and only then.
+pub(crate) fn start(cmd: &mut tokio::process::Command, bin: &std::path::Path) -> anyhow::Result<tokio::process::Child> {
+    const BUSY_TRIES: u32 = 20;
+    const BUSY_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+    let mut busy = 0;
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && busy < BUSY_TRIES => {
+                busy += 1;
+                std::thread::sleep(BUSY_PAUSE);
+            }
+            started => return started.map_err(|e| cannot_start(bin, e)),
+        }
+    }
+}
+
 /// Why a CLI did not start, saying what to do when it is not there: the server installs the CLIs it was not given
 /// in the background, and a turn may come before that is done.
 pub(crate) fn cannot_start(bin: &std::path::Path, e: std::io::Error) -> anyhow::Error {

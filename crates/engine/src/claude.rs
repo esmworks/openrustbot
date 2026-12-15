@@ -493,7 +493,7 @@ impl Claude {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         crate::platform::own_group(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| crate::cannot_start(&self.config.bin, e))?;
+        let mut child = crate::start(&mut cmd, &self.config.bin)?;
         tracing::info!(pid = child.id(), resume = self.setup.resume, "claude started");
 
         let record = Recorder::open(self.config.transcript.as_deref());
