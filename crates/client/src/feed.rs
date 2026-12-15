@@ -83,11 +83,17 @@ where
             if tx.is_closed() {
                 return;
             }
-            tokio::time::sleep(wait).await;
+            tokio::time::sleep(spread(wait)).await;
             wait = (wait * 2).min(Duration::from_secs(10));
         }
     });
     rx
+}
+
+/// `wait` made a fifth longer or shorter at random: the devices that lost a server together (it restarted, its
+/// network dropped) then come back one after another instead of all in the same instant.
+fn spread(wait: Duration) -> Duration {
+    wait.mul_f64(rand::random_range(0.8..1.2))
 }
 
 /// One connection, until it drops; always ends with why. A connection that opened resets `wait`, so a server

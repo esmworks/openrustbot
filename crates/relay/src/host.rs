@@ -90,7 +90,7 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
                 tracing::warn!("the relay cannot be reached: {e:#}");
                 resume = None;
                 tokio::select! {
-                    _ = tokio::time::sleep(backoff) => {}
+                    _ = tokio::time::sleep(crate::spread(backoff)) => {}
                     _ = stop.changed() => {}
                 }
                 backoff = (backoff * 2).min(Duration::from_secs(60));

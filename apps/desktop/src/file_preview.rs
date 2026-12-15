@@ -90,12 +90,22 @@ pub async fn fetch(api: &Api, source: &Source, name: &str, save: bool) -> anyhow
             Source::Folder { bot, path } => api.library_file(bot, path).await?,
             Source::Named { chat, path } => api.chat_file(chat, path, u64::MAX).await?.unwrap_or_default(),
         };
-        if let Some(dir) = at.parent() {
-            tokio::fs::create_dir_all(dir).await?;
-        }
-        tokio::fs::write(&at, bytes).await?;
+        write_whole(&at, &bytes).await?;
     }
     Ok(at)
+}
+
+/// Writes `bytes` beside `at` and moves them in place, so an app ended mid-write leaves no half file there: a sent
+/// file's copy is used again as long as it is there.
+pub(crate) async fn write_whole(at: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = at.parent() {
+        tokio::fs::create_dir_all(dir).await?;
+    }
+    let mut part = at.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    tokio::fs::write(&part, bytes).await?;
+    tokio::fs::rename(&part, at).await
 }
 
 impl Host {

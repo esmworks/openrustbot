@@ -143,7 +143,7 @@ pub fn keep(url: String, key: SigningKey, device: String, tickets: Arc<dyn Ticke
                     tx.send_replace(State::Down(trouble));
                 }
             }
-            tokio::time::sleep(wait).await;
+            tokio::time::sleep(crate::spread(wait)).await;
             wait = (wait * 2).min(MOST_WAIT);
         }
     });

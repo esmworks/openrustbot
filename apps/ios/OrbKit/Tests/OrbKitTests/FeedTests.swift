@@ -169,6 +169,20 @@ struct FeedTests {
         #expect(sockets.made.count == 1, "a refused key is not tried again")
     }
 
+    @Test func wakingTriesAgainWithoutWaitingOut() async {
+        let store = ChatStore()
+        let sockets = Sockets((0..<6).map { _ in FakeSocket(fails: true) })
+        let feed = feed(store, sockets)
+        feed.start()
+        defer { feed.stop() }
+        // Two failed tries make the next wait about 2 s.
+        #expect(await eventually { sockets.made.count >= 3 })
+        try? await Task.sleep(for: .milliseconds(50))
+        let made = sockets.made.count
+        feed.wake()
+        #expect(await eventually(within: .milliseconds(400)) { sockets.made.count > made }, "woken, it does not wait the 2 s out")
+    }
+
     @Test func stoppingClosesTheSocket() async {
         let store = ChatStore()
         let sockets = Sockets([FakeSocket(inbox: [Self.hello], answersPings: true)])

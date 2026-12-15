@@ -21,3 +21,9 @@ pub fn install_default_crypto() {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
+
+/// `wait` made a fifth longer or shorter at random: the many hosts and devices that lost the relay together (it
+/// restarted) then come back one after another instead of all in the same instant.
+pub(crate) fn spread(wait: std::time::Duration) -> std::time::Duration {
+    wait.mul_f64(rand::random_range(0.8..1.2))
+}

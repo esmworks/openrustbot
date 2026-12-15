@@ -1212,6 +1212,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         plan_first: chat.bot.approval.as_deref() == Some("plan") && look.is_none() && chat.guest.is_none(),
         credential: account.and_then(|(_, c)| c),
         advisor_model,
+        short_cache: matches!(agent, Agent::Claude(_)) && crate::routine_cache::short(app, &chat.id, &chat.bot.id).await,
     };
     let driver = match agent {
         Agent::Codezal(provider) => Driver::Codezal(Box::new(engine::codezal::Codezal::new(app.config.codezal.clone(), setup, provider))),

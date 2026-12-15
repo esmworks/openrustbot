@@ -719,21 +719,15 @@ fn preview<'a>(messages: impl IntoIterator<Item = &'a ChatMessage>) -> Option<St
 impl Host {
     /// The bot's chats, the one with the latest word first.
     pub(crate) fn chats_of(&self, bot: &str) -> Vec<&Chat> {
-        // A meeting's chat is where the bot wrote its minutes; it lives on the meetings page, not in the bot's row. A
-        // thread's chat is shown as a line in the chat it came from.
-        let mut chats: Vec<&Chat> = self.store.chats().iter().filter(|c| c.bot == bot && c.meeting.is_none() && c.thread_of.is_none() && c.group.is_none()).collect();
-        let at = |c: &Chat| self.store.messages(&c.id).last().map_or(0, |m| m.created_at);
-        chats.sort_by_key(|c| std::cmp::Reverse(at(c)));
-        chats
+        self.bot_index.chats_of(&self.store, bot)
     }
 
     /// The bot's latest message in any of its chats.
     fn bot_last(&self, bot: &str) -> Option<&ChatMessage> {
         // What other bots write to it, and its answers to them, are theirs to read: lines in the chats say they came.
-        self.store
-            .chats()
-            .iter()
-            .filter(|c| c.bot == bot && c.meeting.is_none() && c.thread_of.is_none() && c.group.is_none() && c.from_bot.is_none())
+        self.chats_of(bot)
+            .into_iter()
+            .filter(|c| c.from_bot.is_none())
             // A routine's runs are read on the routine's page; the bot's row shows what was said with the person.
             .filter(|c| c.routine.is_none())
             .filter_map(|c| self.store.messages(&c.id).last())
@@ -764,7 +758,7 @@ impl Host {
     pub(crate) fn waiting(&self, bot: &str) -> Option<&protocol::Card> {
         self.chats_of(bot)
             .into_iter()
-            .filter_map(|c| self.store.waiting_card(&c.id))
+            .filter_map(|c| self.bot_index.waiting_card(&self.store, &c.id))
             .find(|c| matches!(c.spec, protocol::CardSpec::Question { .. } | protocol::CardSpec::Form { .. }))
     }
 

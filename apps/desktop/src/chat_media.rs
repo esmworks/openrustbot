@@ -250,6 +250,36 @@ impl Host {
 
 /// Brings a file down and reads what is shown of it: a picture shrunk, a video's first frame.
 async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> anyhow::Result<Shown> {
+    // A sent file never changes under its id: a copy brought down before (this run or an earlier one) is used again.
+    if let Source::Sent(id) = source {
+        match kind {
+            Kind::Picture => {
+                let at = crate::cards::file_place(&source.place(), SMALL_COPY, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
+                if let Ok(bytes) = tokio::fs::read(&at).await {
+                    match tokio::task::spawn_blocking(move || picture(&bytes)).await? {
+                        Ok(shown) => return Ok(shown),
+                        // A copy that does not read as a picture is brought again.
+                        Err(_) => _ = tokio::fs::remove_file(&at).await,
+                    }
+                }
+                let bytes = api.download_small(id, KEPT_PX).await?;
+                // Only a copy for the next time: one that cannot be written is brought again then.
+                let _ = crate::file_preview::write_whole(&at, &bytes).await;
+                return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
+            }
+            Kind::Video => {
+                let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
+                if tokio::fs::try_exists(&at).await.unwrap_or(false) {
+                    let again = at.clone();
+                    match tokio::task::spawn_blocking(move || first_frame(again)).await? {
+                        Ok(Shown::Ready { pixels: None, .. }) | Err(_) => _ = tokio::fs::remove_file(&at).await,
+                        // A copy with no frame (written by a version that could leave it half) is brought again.
+                        shown => return shown,
+                    }
+                }
+            }
+        }
+    }
     let bytes = match source {
         Source::Sent(id) => api.download(id).await?,
         Source::Named { chat, path } => match api.chat_file(chat, path, SHOWN_MAX).await? {
@@ -263,14 +293,14 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         Kind::Video => {
             // The frame is read from a file: the copy the preview opens later.
             let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
-            if let Some(dir) = at.parent() {
-                tokio::fs::create_dir_all(dir).await?;
-            }
-            tokio::fs::write(&at, bytes).await?;
+            crate::file_preview::write_whole(&at, &bytes).await?;
             tokio::task::spawn_blocking(move || first_frame(at)).await?
         }
     }
 }
+
+/// The name a sent picture's small copy is kept under, beside where the file itself goes when it is opened.
+const SMALL_COPY: &str = ".shown-small";
 
 /// A picture's pixels, shrunk to the size it is shown at.
 fn picture(bytes: &[u8]) -> anyhow::Result<Shown> {

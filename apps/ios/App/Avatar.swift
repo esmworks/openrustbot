@@ -49,9 +49,14 @@ struct BotAvatar: View {
         return nil
     }
 
+    /// The picture of a `data:` face, decoded once: a face is drawn on every row and header that shows the bot.
     func picture(_ avatar: String) -> UIImage? {
-        guard let comma = avatar.firstIndex(of: ","), let data = Data(base64Encoded: String(avatar[avatar.index(after: comma)...])) else { return nil }
-        return UIImage(data: data)
+        let key = avatar as NSString
+        if let kept = avatarPictures.object(forKey: key) { return kept }
+        guard let comma = avatar.firstIndex(of: ","), let data = Data(base64Encoded: String(avatar[avatar.index(after: comma)...])),
+              let image = UIImage(data: data) else { return nil }
+        avatarPictures.setObject(image, forKey: key)
+        return image
     }
 }
 
@@ -243,3 +248,10 @@ struct SVGTokens {
         return .number(CGFloat(n))
     }
 }
+
+/// The faces' pictures decoded lately, by the face as written. `NSCache` lets go of them when memory is short.
+private nonisolated(unsafe) let avatarPictures: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 200
+    return cache
+}()

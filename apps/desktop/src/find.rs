@@ -54,10 +54,14 @@ impl FindHost for Host {
 /// becomes empty rather than going, so each hit keeps its part's place; a prompt keeps the lines its bubble shows,
 /// so a hit's place in them is the place drawn.
 pub(crate) fn findable(talk: &Transcript) -> Transcript {
+    Transcript { session: talk.session.clone(), messages: findable_rows(&talk.messages) }
+}
+
+/// `findable` of some of a transcript's rows, each in its place.
+pub(crate) fn findable_rows(messages: &[opencode_kit::model::Message]) -> Vec<opencode_kit::model::Message> {
     use opencode_kit::model::{Message, Part};
     use session_view::{HOST_PART, without_host_lines};
-    let messages = talk
-        .messages
+    messages
         .iter()
         .map(|m| match m {
             Message::User { id, text } if text.contains(HOST_PART) => {
@@ -76,6 +80,5 @@ pub(crate) fn findable(talk: &Transcript) -> Transcript {
             }
             m => m.clone(),
         })
-        .collect();
-    Transcript { session: talk.session.clone(), messages }
+        .collect()
 }
