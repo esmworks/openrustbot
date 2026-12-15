@@ -1525,7 +1525,10 @@ async fn a_routine_held_back_by_its_page_looks_again_a_little_later() {
     let r: Routine = serde_json::from_str(&body).unwrap();
     assert_eq!(r.settings.check_again_minutes, Some(5), "held to five minutes at least");
 
-    let now = server::now_ms();
+    // Tomorrow at 03:00 UTC, far from the routine's own 09:00: run near nine, the next regular time came before a look
+    // again, and the test failed by the clock.
+    const DAY: i64 = 86_400_000;
+    let now = (server::now_ms() / DAY + 1) * DAY + 3 * 3_600_000;
     set_next(dir.path(), &r.id, now - 1000).await;
     server::routines::tick(&s.app, now).await.unwrap();
     let first = runs(&s, &r.id).await.into_iter().next().unwrap();
