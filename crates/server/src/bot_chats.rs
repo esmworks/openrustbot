@@ -1,4 +1,4 @@
-//! `bot_chats_read`: a bot reading its own chats with the person.
+//! `bot_chats_read`: a bot reading its own chats with the person, or the person's chats with another of their bots.
 //!
 //! Every answer stays in the reading bot's context for the rest of its session and is paid for on each later call,
 //! so one answer is kept within [`BUDGET`] characters. Nothing is lost by that: what an answer leaves out can be
@@ -25,12 +25,15 @@ pub const NAME: &str = "bot_chats_read";
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Read your own chats with the person you work for, newest last. An answer is kept short: each message shows its first 500 characters and \
-                      its message id. To read further back, call again with before set to the oldest message id \
-                      shown; chat keeps to one chat; message with offset reads one message to its end.",
+        description: "Read your own chats with the person you work for, or with bot their chats with another of their \
+                      bots, newest last. Read another bot's chats only when the work needs it or the person asks. An \
+                      answer is kept short: each message shows its first 500 characters and its message id. To read \
+                      further back, call again with before set to the oldest message id shown; chat keeps to one \
+                      chat; message with offset reads one message to its end.",
         input_schema: json!({
             "type": "object",
             "properties": {
+                "bot": { "type": "string", "description": "Another of the person's bots, by name or id from bots_list; your own chats without it." },
                 "chat": { "type": "string", "description": "Only this chat, by the id shown with its title." },
                 "before": { "type": "string", "description": "Only messages older than this message id." },
                 "message": { "type": "string", "description": "Read this one message whole, a part at a time." },

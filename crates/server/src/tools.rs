@@ -896,12 +896,22 @@ async fn bot_send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
 
 async fn bot_chats_read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    // A bot reads only its own chats with the person: what the person told another bot stays with that bot.
     let named = args["bot"].as_str().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("me"));
-    if let Some(name) = named.filter(|n| *n != me.id && n.to_lowercase() != me.name.to_lowercase()) {
-        bail!("A bot reads only its own chats; ask {name} with bot_ask instead.");
-    }
-    crate::bot_chats::read(app, &caller.person, &me, args).await
+    let bot = match named {
+        Some(name) if name != me.id && name.to_lowercase() != me.name.to_lowercase() => {
+            // Any bot reads the person's chats with their other bots: they are the person's chats, and a bot that
+            // looks over or takes up another one's work needs what was said there. Where someone other than the
+            // person writes, and for a bot another person shared, they stay out of reach, as for changing a bot.
+            crate::bot_managing::may_reach_others(app, caller).await?;
+            let other = crate::bot_managing::target(app, caller, name).await?;
+            if other.owner.as_deref().is_some_and(|o| o != caller.person) {
+                bail!("{} is another person's bot, shared with the person you work for; its chats are read in it alone.", other.name);
+            }
+            other
+        }
+        _ => me,
+    };
+    crate::bot_chats::read(app, &caller.person, &bot, args).await
 }
 
 async fn meetings_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

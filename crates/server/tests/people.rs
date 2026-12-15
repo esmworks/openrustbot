@@ -389,9 +389,9 @@ async fn a_shared_bot_is_talked_with_in_chats_and_notes_of_ones_own() {
     let (_, text) = as_(&s, b, "POST", "/api/bots", Some(json!({ "name": "Boss" }))).await;
     let boss: protocol::Created = serde_json::from_str(&text).unwrap();
     let boss_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: boss.chat.id.clone(), bot: boss.bot.id.clone(), person: bob.me.id.clone() });
-    // Another bot's chats stay with it.
+    // A bot another person shared keeps its chats, Bob's own with it too: it is its owner's.
     let (failed, text) = call(&s, &boss_key, "bot_chats_read", json!({ "bot": bot })).await;
-    assert!(failed && !text.contains("zebra") && !text.contains("hi from Bob"), "{text}");
+    assert!(failed && text.contains("another person's bot") && !text.contains("zebra") && !text.contains("hi from Bob"), "{text}");
     // Its setup is read, but not where its owner reaches it, which only Ada's page shows.
     let (failed, text) = call(&s, &boss_key, "bot_read", json!({ "bot": bot })).await;
     assert!(!failed && text.contains("another person's bot") && text.contains("Runs on:"), "{text}");

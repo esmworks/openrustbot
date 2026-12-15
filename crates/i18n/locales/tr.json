@@ -253,7 +253,7 @@
   "bot_archive_confirm": "{bot}, {target} botunu arşivlemek istiyor.",
   "bot_archive_allow": "Arşivle",
   "bot_change_deny": "Değiştirme",
-  "routine_command_confirm": "{bot}, {routine} rutinine bir komut eklemek istiyor. Komut botun bilgisayarında, yapay zekâ olmadan, aşağıda yazdığı gibi çalışır.",
+  "routine_command_confirm": "{bot}, {routine} rutinine bir komut eklemek istiyor. Komut {target} botunun bilgisayarında, yapay zekâ olmadan, aşağıda yazdığı gibi çalışır.",
   "routine_command_allow": "Komutu ekle",
   "routine_command_deny": "Ekleme",
   "bot_skill_confirm": "{bot}, {target} botuna {skill} becerisini vermek istiyor.",
