@@ -89,6 +89,28 @@ impl Reader {
     }
 }
 
+/// The `bot_chats_read` tool: the calling bot's own chats with the person, or those of the bot it names.
+pub(crate) async fn read_tool(app: &App, caller: &crate::mcp::Caller, args: &Value) -> anyhow::Result<String> {
+    let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
+    let named = args["bot"].as_str().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("me"));
+    // The name is looked up before it is taken for this bot's own, so a bot of the same name is told apart by its id.
+    let other = match named {
+        Some(name) => Some(crate::bot_managing::target(app, caller, name).await?).filter(|b| b.id != me.id),
+        None => None,
+    };
+    let Some(other) = other else {
+        return read(app, &caller.person, &me, Reader::Itself, args).await;
+    };
+    // Any bot reads the person's chats with their other bots: they are the person's chats, and a bot that looks over
+    // or takes up another one's work needs what was said there. Where someone other than the person writes, and for a
+    // bot another person shared, they stay out of reach, as for changing a bot; guests' and group chats stay out too.
+    crate::bot_managing::may_reach_others(app, caller).await?;
+    if other.owner.as_deref().is_some_and(|o| o != caller.person) {
+        bail!("{} is another person's bot, shared with the person you work for; its chats are read in it alone.", other.name);
+    }
+    read(app, &caller.person, &other, Reader::Other, args).await
+}
+
 /// Reads `bot`'s chats with `owner` as `args` asks; the caller has checked that it may.
 pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, args: &Value) -> anyhow::Result<String> {
     let text = |key: &str| args[key].as_str().map(str::trim).filter(|s| !s.is_empty());

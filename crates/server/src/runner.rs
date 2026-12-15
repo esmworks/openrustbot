@@ -2,6 +2,7 @@
 //! that arrive while a turn runs (each becomes the next turn). The agent process stays open between turns and
 //! is closed after a quiet spell.
 
+use crate::turn_info::TurnInfo;
 use crate::turn_trouble::Recovery;
 use crate::{App, EngineChoice, hub::ChatRow};
 use engine::{ChatSetup, Driver, End, Event};
@@ -143,6 +144,14 @@ pub struct FromBot {
     pub asked: bool,
 }
 
+impl FromBot {
+    /// A routine run's question from `chat`, whose answer it waits for on `tx`: the first step, with a whole budget.
+    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<protocol::ChatMessage>) -> Self {
+        let budget = std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into());
+        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), asked: false }
+    }
+}
+
 /// What is left of the messages to other bots that one person's message may lead to. Shared by every turn that
 /// follows from it, answers included, so bots giving each other work cannot multiply turns.
 pub type Budget = std::sync::Arc<std::sync::atomic::AtomicU32>;
@@ -166,41 +175,6 @@ pub enum Reply {
     Wait(oneshot::Sender<protocol::ChatMessage>),
 }
 
-/// What the tools need to know of a chat's running turn.
-#[derive(Debug, Clone)]
-pub(crate) struct TurnInfo {
-    depth: u32,
-    /// A person's message started it, so a person reads the chat now (not another bot or a routine).
-    person: bool,
-    /// Messages to other bots sent from this turn.
-    sent: u32,
-    budget: Budget,
-    /// The routine run it is, if one.
-    run: Option<String>,
-    /// A published page's words are among those that started it (`this_mac`).
-    page: bool,
-    /// Words sent with an ask key are among those that started it, or a turn they started led to it (`asked_words`).
-    asked: bool,
-}
-
-impl TurnInfo {
-    /// See [`Runners::card_answerable`].
-    fn card_answerable(&self) -> bool {
-        self.person || self.depth > 0
-    }
-
-    fn new(depth: u32, budget: Option<Budget>) -> Self {
-        let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, asked: false }
-    }
-
-    /// A turn the agent started on its own; no person asked it. `asked` when words sent with an ask key started the
-    /// turn it goes on from (`asked_words`).
-    pub(crate) fn unasked(asked: bool) -> Self {
-        TurnInfo { person: false, asked, ..TurnInfo::new(0, None) }
-    }
-}
-
 /// A chat's runner: where to send commands, and its task.
 type Handle = (mpsc::UnboundedSender<Command>, tokio::task::JoinHandle<()>);
 
@@ -220,7 +194,7 @@ pub struct Runners {
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
     /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
-    asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
+    pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// Marks a chat's turn as waiting for another chat until dropped.
@@ -271,72 +245,6 @@ impl Runners {
         }
         waits.insert(chat.to_owned(), on.to_owned());
         Some(Waiting { runners: self, chat: chat.to_owned() })
-    }
-
-    /// Whether any chat's turn is running now.
-    pub fn any_running(&self) -> bool {
-        !self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
-    }
-
-    /// Whether words sent with an ask key started the chat's running turn, or led to it (`asked_words`).
-    pub(crate) fn asked(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.asked)
-    }
-
-    /// The words about to be handed to `chat` without their messages include some sent with an ask key: the turn that
-    /// takes them is marked so.
-    pub(crate) fn hold_asked(&self, chat: &str) {
-        self.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
-    }
-
-    /// Whether a person's message started the chat's running turn.
-    pub fn started_by_person(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)
-    }
-
-    /// Stops the chat's running turn if it is the routine run `run`'s, and not a person's or another run's.
-    pub async fn stop_run(&self, chat: &str, run: &str) {
-        let its = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.run.as_deref() == Some(run));
-        if its {
-            self.stop(chat).await;
-        }
-    }
-
-    /// Whether a person's message started the chat's running turn, so a person is there to answer a card.
-    pub fn asked_by_person(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_none_or(|t| t.person)
-    }
-
-    /// Whether a published page's words are among those that started the chat's running turn.
-    pub fn woken_by_page(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.page)
-    }
-
-    /// Whether a card in the chat's running turn can be answered: a person's message started it, or another bot did,
-    /// in work that a person's message began. The card waits in the chat, among those waiting for the person, as a
-    /// bot asked to change a bot or itself needs their yes as much as one they wrote to. A routine's or a task's turn
-    /// has no one to wait for.
-    pub fn card_answerable(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_none_or(TurnInfo::card_answerable)
-    }
-
-    /// How many steps of bots writing to bots led to the chat's running turn.
-    pub fn depth(&self, chat: &str) -> u32 {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map_or(0, |t| t.depth)
-    }
-
-    /// Counts a message to another bot sent from the chat's running turn, against the turn's `max` and what is
-    /// left for everything that follows from the person's message. Gives that budget, for the turn it starts.
-    pub fn count_sent(&self, chat: &str, max: u32) -> Result<Budget, Refused> {
-        use std::sync::atomic::Ordering;
-        let mut turns = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let info = turns.entry(chat.to_owned()).or_insert_with(|| TurnInfo::new(0, None));
-        if info.sent >= max {
-            return Err(Refused::Turn);
-        }
-        info.budget.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1)).map_err(|_| Refused::Total)?;
-        info.sent += 1;
-        Ok(info.budget.clone())
     }
 
     /// Sends a command to the chat's runner, starting the runner first if needed.

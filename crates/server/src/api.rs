@@ -744,11 +744,7 @@ pub(crate) fn seen_by(me: &Person, bot: protocol::Bot) -> protocol::Bot {
 /// server stopped with the words waiting. Words that wait together are answered in one turn.
 pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since: i64) -> anyhow::Result<()> {
     app.this_mac.handing_held(&chat.id);
-    let held = app.hub.unanswered_since(&chat.id, since).await?;
-    if held.iter().any(|(_, _, nonce)| nonce.as_deref().is_some_and(crate::asked_words::sent_by_key)) {
-        app.runners.hold_asked(&chat.id);
-    }
-    for (author, parts, _) in held {
+    for (author, parts) in crate::asked_words::held_words(app, &chat.id, since).await? {
         let mut words = vec![];
         let mut files = vec![];
         for part in parts {
@@ -1146,7 +1142,8 @@ pub(crate) async fn deliver_with(
         return Err(bad(Key::CardSecret));
     }
     // Words never answer an approval for someone else: a member of a group chat writes to the chat, not to the card.
-    // Words sent with an ask key answer no card: a card asks the person, and a script is not them (`asked_words`).
+    // Words sent with an ask key are a script's, not the person's: they answer no card or waiting run, the bot is told
+    // so, and they steer no turn going, as such a question waits for the turn that answers it (`asked_words`).
     let by_key = crate::asked_words::sent_by_key(nonce);
     let waiting = waiting.filter(|c| !by_key && infos.is_empty() && (!crate::cards::is_approval(c) || chat.owner == me.id));
     // Said at once, rather than as a failed turn after the message; the runner checks again for every turn.
@@ -1195,13 +1192,8 @@ pub(crate) async fn deliver_with(
                 Some((_, words)) => replying(words, &said),
                 None => said,
             };
-            // The bot is told words sent with an ask key are a script's, not the person's own; the chat shows them as written.
-            let by_key_note = if by_key { crate::asked_words::ASIDE } else { "" };
-            let said = format!("{by_key_note}{}{said}", aside.unwrap_or_default());
-            // A question through the ask API waits for the turn that answers it (`ask_api`), so it is not steered into one
-            // already going.
-            let steer = !by_key;
-            app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer }).await;
+            let said = format!("{}{}{said}", crate::asked_words::aside(by_key), aside.unwrap_or_default());
+            app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
         }
     }
     Ok(sent)
