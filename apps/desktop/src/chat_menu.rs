@@ -535,6 +535,18 @@ impl Host {
     }
 }
 
+impl Host {
+    /// Whether the chat on screen is the empty one "New chat" made last, with `bot`: pressing it again stays there
+    /// rather than leaving one more empty chat in the list. Only the chat on screen counts, as its messages are the
+    /// ones the app holds whole and live.
+    pub(crate) fn unused_new_chat(&self, bot: &str) -> bool {
+        let Some(id) = self.new_chat.as_deref().filter(|id| self.chat.as_deref() == Some(*id)) else { return false };
+        self.store.chats().iter().any(|c| c.id == id && c.bot == bot && !c.archived && c.running_turn.is_none())
+            && self.store.messages(id).is_empty()
+            && self.store.pending(id).next().is_none()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

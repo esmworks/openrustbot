@@ -893,13 +893,7 @@ impl Host {
     /// Opens a new chat with `bot` and shows it once the server made it. The new chat made before, while it still
     /// holds nothing, is opened again instead, so pressing "New chat" twice leaves no empty chat in the list.
     fn open_chat(&mut self, bot: String) {
-        let unused = self.new_chat.clone().filter(|id| {
-            self.store.chats().iter().any(|c| &c.id == id && c.bot == bot && !c.archived && c.running_turn.is_none())
-                && self.store.messages(id).is_empty()
-                && self.store.pending(id).next().is_none()
-        });
-        if let Some(id) = unused {
-            self.select(&id);
+        if self.unused_new_chat(&bot) {
             return;
         }
         let api = self.api.clone();
