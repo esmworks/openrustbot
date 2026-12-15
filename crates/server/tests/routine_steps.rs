@@ -236,6 +236,10 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
         let (status, text) = s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await;
         assert_eq!(status, 200, "{text}");
     };
+    let question = |card: &protocol::Card| match &card.spec {
+        protocol::CardSpec::Question { questions } => questions[0].question.clone(),
+        other => panic!("not a question: {other:?}"),
+    };
     let detail = |card: &protocol::Card| match &card.spec {
         protocol::CardSpec::Question { questions } => questions[0].detail.clone().unwrap_or_default(),
         other => panic!("not a question: {other:?}"),
@@ -245,6 +249,8 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
     let asked = call("routine_create", wanted.clone());
     let shown = card(&mut feed).await;
     assert!(detail(&shown).contains("curl -s https://example.com/feed | grep -q yeni") && detail(&shown).contains("Boş sabahları atlar."), "{}", detail(&shown));
+    // The card names whose computer runs it.
+    assert!(question(&shown).contains(&format!("{}'s computer", row.bot.name)), "{}", question(&shown));
     press(&shown, "no").await;
     let (failed, said) = asked.await.unwrap();
     assert!(!failed && said.contains("was not made"), "{said}");
@@ -264,6 +270,12 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
     press(&shown, "no").await;
     let (_, said) = asked.await.unwrap();
     assert!(said.contains("was not changed"), "{said}");
+    // What saving would refuse after the yes is refused before the card: an empty check, too many steps.
+    let (failed, said) = call("routine_update", json!({ "id": id, "settings": { "checks": [{ "kind": "command", "command": "  " }] } })).await.unwrap();
+    assert!(failed && said.contains("Check 1 cannot be kept"), "{said}");
+    let many: Vec<Value> = (0..11).map(|i| json!({ "id": format!("s{i}"), "kind": "command", "command": "true" })).collect();
+    let (failed, said) = call("routine_update", json!({ "id": id, "steps": many })).await.unwrap();
+    assert!(failed && said.contains("at most 10"), "{said}");
     let long = json!([{ "id": "c", "kind": "command", "command": "x".repeat(601) }]);
     let (failed, said) = call("routine_update", json!({ "id": id, "steps": long })).await.unwrap();
     assert!(failed && said.contains("routine editor"), "{said}");
