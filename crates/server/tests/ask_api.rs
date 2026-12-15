@@ -277,6 +277,37 @@ async fn the_notes_review_learns_nothing_from_a_scripts_words() {
 }
 
 #[tokio::test]
+async fn work_a_scripts_turn_left_going_after_it_ended_changes_nothing_that_lasts() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+
+    // The turn ends with its answer; something it set going may still call a tool afterwards.
+    ask_with_key(&s, &bot, "say \"tamam\"").await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none());
+    let (failed, said) = tool(&s, &chat, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    // A bot reading the chat later sees the words as a script's, not the person's.
+    let (failed, said) = tool(&s, &chat, "bot_chats_read", json!({})).await;
+    assert!(!failed && said.contains("sent with an ask key by a script"), "{said}");
+    // The person's own message clears the mark for the turns after it.
+    s.send(&chat, "n1", "say \"peki\"").await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let bots: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND author_kind = 'bot'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+        if bots == 2 && s.app.hub.running_turn(&chat).await.is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the person's turn is answered");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let (failed, said) = tool(&s, &chat, "memory_write", json!({ "text": "The person likes tea." })).await;
+    assert!(!failed, "{said}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_scripts_words_held_while_the_bot_was_paused_stay_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

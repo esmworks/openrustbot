@@ -60,7 +60,10 @@ fn row((id, chat, title, who, text, at): Columns) -> Row {
     Row { id, chat, title, who: who.unwrap_or_else(|| "?".into()), text, at }
 }
 
-const SELECT: &str = "SELECT m.id, c.id, c.title, COALESCE(p.name, b.name), m.text, m.created_at
+/// A message sent with an ask key is shown as a script's, not as the person's own words (`asked_words`).
+const SELECT: &str = "SELECT m.id, c.id, c.title, COALESCE(p.name, b.name)
+       || CASE WHEN m.client_nonce LIKE 'ask:%' THEN ' (sent with an ask key by a script, not typed by them)' ELSE '' END,
+       m.text, m.created_at
      FROM messages m JOIN chats c ON c.id = m.chat
      LEFT JOIN people p ON m.author_kind = 'person' AND p.id = m.author_id
      LEFT JOIN bots b ON m.author_kind = 'bot' AND b.id = m.author_id

@@ -195,6 +195,8 @@ pub struct Runners {
     pub idle_open_max: std::sync::atomic::AtomicUsize,
     /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Chats whose last turn words sent with an ask key started or led to, for what runs after it (`asked_words`).
+    pub(crate) last_asked: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// Marks a chat's turn as waiting for another chat until dropped.
@@ -226,6 +228,7 @@ impl Runners {
             idle: Default::default(),
             idle_open_max: crate::runner_watch::IDLE_OPEN_MAX.into(),
             asked_held: Default::default(),
+            last_asked: Default::default(),
         }
     }
 
@@ -354,9 +357,6 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     let mut queued_ids: VecDeque<Option<String>> = VecDeque::new();
     // Who learns how the running turn ends.
     let mut answering = Origin::Person;
-    // Whether words sent with an ask key started the last turn, for a continue or an answer the agent begins on its
-    // own after it (`asked_words`).
-    let mut last_asked = false;
     let mut quiet_hold = crate::quiet_hold::QuietHold::default();
     let mut running = false;
     let mut session_saved = chat.session_started;
@@ -404,8 +404,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         }
         let draining = *app.draining.borrow();
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
-        if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver, last_asked).await {
-            answering = Origin::Wake(last_asked);
+        if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver).await {
+            answering = Origin::Wake(app.runners.was_asked(&chat.id));
             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
             running = true;
             heard = tokio::time::Instant::now();
@@ -446,7 +446,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
             // A continue goes on with the turn it continues, and keeps its mark.
             let asked = match &from {
-                Origin::Person if text == CONTINUE_PROMPT => last_asked,
+                Origin::Person if text == CONTINUE_PROMPT && taken.is_empty() => app.runners.was_asked(&chat.id),
                 Origin::Person => {
                     let held = unnamed && app.runners.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
                     held || crate::asked_words::among(&app, &taken).await
@@ -455,9 +455,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Origin::Thread(_, asked) | Origin::Wake(asked) => *asked,
                 _ => false,
             };
-            last_asked = asked;
             let info = TurnInfo { person: matches!(from, Origin::Person), run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
-            app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
+            app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             if let Origin::Bot(f) = &from {
                 crate::card_place::settle(&app, &chat, &f.chat).await;
@@ -625,8 +624,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 let event = match next {
                     crate::runner_unasked::Next::Event(event) => event,
                     crate::runner_unasked::Next::Unasked => {
-                        if crate::runner_unasked::open(&app, &chat, &mut driver, last_asked).await {
-                            answering = Origin::Wake(last_asked);
+                        if crate::runner_unasked::open(&app, &chat, &mut driver).await {
+                            answering = Origin::Wake(app.runners.was_asked(&chat.id));
                             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
                             running = true;
                             heard = tokio::time::Instant::now();

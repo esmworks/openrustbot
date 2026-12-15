@@ -2,25 +2,31 @@
 //! let in with a key, not from the person typing in the apps, and such an agent may have read a page or a file written
 //! to steer it. The bot answers them as it would answer the person, but nothing that lasts comes of them: a turn they
 //! started writes and forgets no notes, makes or changes no routine, changes no bot's settings, instructions or skills,
-//! and sets up no work for later (a follow-up, a wait, a task) whose turn would no longer carry the mark
-//! (`tools::guard`); nor does it use the person's own screen (`this_mac`). The mark goes on to the turns that follow
-//! from it: a continue, an answer the agent begins on its own, a thread it opens and the thread's report, and the
-//! other bots it writes to (`runner`). Their words answer no card and no routine run waiting for the person's reply
-//! (`api::deliver_with`), and the notes review leaves them out (`memory_review`); the bot's own answers to them stay
-//! in that review, as what a bot says is not taken as the person's.
+//! and sets up or drops no work for later (a follow-up, a wait, a task), as a later turn would no longer carry the
+//! mark (`tools::guard`); nor does it use the person's own screen (`this_mac`). The mark goes on to what follows from
+//! it: work the turn left running after it ended, until the chat's next turn; a continue; an answer the agent begins
+//! on its own; a thread it opens and the thread's report; and the other bots it writes to (`runner`, `turn_info`).
+//! Another bot reading the chat sees the words marked as a script's (`bot_chats`). The words answer no card and no
+//! routine run waiting for the person's reply (`api::deliver_with`), and the notes review leaves them out
+//! (`memory_review`); the bot's own answers to them stay in that review, as what a bot says is not taken as the
+//! person's. A message of the person's that is steered into a running marked turn is held to the mark too.
 //!
 //! The mark is the message's nonce, which the ask route gives its own prefix, so it holds for a message saved before a
 //! restart or while the bot was paused.
 
 use crate::App;
 
-/// The tools whose change outlasts the turn, or that start work later, and that a turn the ask route started may not
-/// call.
+/// The tools whose change outlasts the turn, that start work later or drop work the person set up, and that a turn the
+/// ask route started may not call. A tool that changes something lasting only on the person's yes on a card (making
+/// bots, a Gmail filter, keeping a password) is left to that card: the person decides there.
 const LASTING: &[&str] = &[
     "followup_add",
+    "followup_drop",
     "await_event",
+    "close_wait",
     "task_create",
     "task_update",
+    "task_delete",
     "memory_write",
     "memory_forget",
     "routine_create",
@@ -119,7 +125,7 @@ mod tests {
         for tool in ["memory_write", "memory_forget", "routine_create", "routine_set", "bot_update", "bot_skill", crate::self_setup::NAME] {
             assert!(lasting(tool), "{tool}");
         }
-        for tool in ["followup_add", "await_event", "task_create"] {
+        for tool in ["followup_add", "followup_drop", "await_event", "close_wait", "task_create", "task_delete"] {
             assert!(lasting(tool), "{tool}");
         }
         for tool in ["memory_search", "routines_list", "routine_read", "routine_run", "tasks_list", "bot_ask", "thread_start"] {

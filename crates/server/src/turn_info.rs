@@ -45,9 +45,30 @@ impl Runners {
         !self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
     }
 
-    /// Whether words sent with an ask key started the chat's running turn, or led to it (`asked_words`).
+    /// Records the chat's turn as running, and whether it carries the ask-key mark, which also holds for what runs
+    /// in the chat after it until the next turn (`asked_words`).
+    pub(crate) fn begin(&self, chat: &str, info: TurnInfo) {
+        let mut last = self.last_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if info.asked {
+            last.insert(chat.to_owned());
+        } else {
+            last.remove(chat);
+        }
+        drop(last);
+        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned(), info);
+    }
+
+    /// Whether words sent with an ask key started the chat's running turn or led to it, or, with no turn running, its
+    /// last one: work that turn set going may still call a tool after it ended (`asked_words`).
     pub(crate) fn asked(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.asked)
+        let running = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map(|t| t.asked);
+        running.unwrap_or_else(|| self.was_asked(chat))
+    }
+
+    /// Whether the chat's last turn carried the ask-key mark, for a continue or an answer the agent begins on its own
+    /// after it.
+    pub(crate) fn was_asked(&self, chat: &str) -> bool {
+        self.last_asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(chat)
     }
 
     /// The words about to be handed to `chat` without their messages include some sent with an ask key: the turn that

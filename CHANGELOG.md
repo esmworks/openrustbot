@@ -23,11 +23,13 @@ start.
   app and a bot another person shared still keep to their own chats, the chats of a bot another person shared are
   not read by the person's other bots, and another bot's guests' chats and group chats are left out.
 - Words sent to a bot with an ask key (`POST /api/ask/{bot}` or the ask MCP server) are taken as a script's, not as
-  the person's own. The bot answers them as before, but a turn they start, and the threads, continues and bots it
-  leads to, no longer write or forget notes, make or change routines, change a bot's settings, instructions or skills,
-  set up follow-ups, waits or tasks, or use the person's Mac screen; the bot says what it would have changed instead.
-  The words no longer answer a card or a routine run waiting for the person, and the notes review leaves them out. A
-  script that had a bot save notes or set up routines this way now gets that refusal; the person asks for it in the app.
+  the person's own. The bot answers them as before, but a turn they start, what that turn leaves running after it,
+  and the threads, continues and bots it leads to no longer write or forget notes, make or change routines, change a
+  bot's settings, instructions or skills, set up or drop follow-ups, waits or tasks, or use the person's Mac screen;
+  the bot says what it would have changed instead. What still asks the person on a card (making bots, a Gmail
+  filter, keeping a password) still does. The words no longer answer a card or a routine run waiting for the person,
+  the notes review leaves them out, and another bot reading the chat sees them marked as a script's. A script that
+  had a bot save notes or set up routines this way now gets that refusal; the person asks for it in the app.
 
 ## 0.54.0 — 2026-12-15
 
