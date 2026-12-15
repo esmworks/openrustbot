@@ -36,5 +36,10 @@
   "services_speech_sample": "Hello, this is how replies will sound.",
   "services_saved": "Saved.",
   "services_not_kept": "The server did not keep this setting; it may be older than this app. Update the server and try again.",
-  "services_try_unsaved": "Save a text-to-speech model first, then try it."
+  "services_try_unsaved": "Save a text-to-speech model first, then try it.",
+  "services_live": "Live voice for calls",
+  "services_live_hint": "Call a bot from the chat and talk with it. This voice only listens and speaks: what you ask goes to the chat as your message, the bot does the work there, and the voice says its answer. The call's audio goes to this provider with your key; nothing of the chat or the bot's notes does.",
+  "services_live_no_provider": "Add a Google Gemini or OpenAI key under Providers to call your bots.",
+  "services_live_model": "Model, e.g. gemini-4-live or gpt-live-1.1",
+  "services_live_voice_hint": "The voice it speaks in, like Kore for Gemini or marin for OpenAI. Empty is the provider's own. A change applies to the next call."
 }

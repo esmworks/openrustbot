@@ -36,5 +36,10 @@
   "services_language_hint": "रिकॉर्डिंग में आप जो भाषा बोलते हैं, दो अक्षर (tr, en); खाली हो तो ऐप की भाषा।",
   "services_language_placeholder": "जैसे hi",
   "settings_section_services": "AI सेवाएँ",
-  "settings_words_services": "एम्बेडिंग अर्थ खोज आवाज़ टेक्स्ट से आवाज़ ट्रांसक्रिप्शन बोलकर लिखना embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud चित्र तस्वीर वीडियो बनाना gemini imagen"
+  "settings_words_services": "एम्बेडिंग अर्थ खोज आवाज़ टेक्स्ट से आवाज़ ट्रांसक्रिप्शन बोलकर लिखना embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud चित्र तस्वीर वीडियो बनाना gemini imagen",
+  "services_live": "कॉल के लिए लाइव आवाज़",
+  "services_live_hint": "चैट से किसी बॉट को कॉल करें और उससे बात करें। यह आवाज़ केवल सुनती और बोलती है: आप जो माँगते हैं वह आपके संदेश के रूप में चैट में जाता है, बॉट वहीं काम करता है, और आवाज़ उसका उत्तर बोलती है। कॉल की ऑडियो आपकी कुंजी के साथ इस प्रदाता को जाती है; चैट या बॉट के नोट्स में से कुछ नहीं जाता।",
+  "services_live_no_provider": "अपने बॉट्स को कॉल करने के लिए प्रदाताओं में Google Gemini या OpenAI कुंजी जोड़ें।",
+  "services_live_model": "मॉडल, जैसे gemini-4-live या gpt-live-1.1",
+  "services_live_voice_hint": "वह आवाज़ जिसमें यह बोलता है, जैसे Gemini के लिए Kore या OpenAI के लिए marin। खाली होने पर प्रदाता की अपनी आवाज़। बदलाव अगली कॉल में लागू होता है।"
 }

@@ -9,5 +9,15 @@
   "voice_mic_denied": "OpenRustBot no puede usar el micrófono. Permítelo en Ajustes del Sistema > Privacidad y seguridad > Micrófono y vuelve a intentarlo.",
   "voice_note": "Nota de voz",
   "voice_nothing_heard": "No se oyeron palabras en la grabación.",
-  "voice_too_big": "La grabación pesa más de {{mb}} MB."
+  "voice_too_big": "La grabación pesa más de {{mb}} MB.",
+  "call_start": "Llamar al bot",
+  "call_end": "Colgar",
+  "call_connecting": "Conectando…",
+  "call_listening": "Escuchando",
+  "call_speaking": "Hablando",
+  "call_working": "El bot está trabajando",
+  "call_ended": "La llamada terminó.",
+  "call_ended_time": "La llamada llegó a sus 30 minutos y terminó.",
+  "call_ended_quiet": "La llamada terminó: no llegó nada de este ordenador al servidor durante un minuto.",
+  "call_failed": "La llamada se cortó: {{why}}"
 }

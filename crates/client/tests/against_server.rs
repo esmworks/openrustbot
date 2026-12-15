@@ -243,3 +243,17 @@ async fn a_backup_file_goes_to_the_server_as_it_is_read_and_its_import_is_follow
     let _ = stop.send(());
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_call_the_server_refuses_fails_with_its_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let (endpoint, stop, task) = start(dir.path()).await;
+    let api = Api::new(endpoint.clone());
+    let chat = api.state().await.unwrap().chats[0].id.clone();
+    let (line, feed) = client::CallLine::new();
+    let refused = api.voice_call(&chat, feed, |_| {}).await.unwrap_err();
+    assert!(refused.to_string().starts_with("Calls are off"), "{refused}");
+    drop(line);
+    let _ = stop.send(());
+    task.await.unwrap();
+}

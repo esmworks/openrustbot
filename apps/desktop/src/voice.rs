@@ -44,6 +44,8 @@ lucide_icon!(
     r#"<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>"#
 );
 
+mod call;
+
 /// What a recording is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Purpose {
@@ -61,8 +63,10 @@ pub(crate) struct Voice {
     loudest: f32,
     /// A recording is being turned into words.
     transcribing: bool,
-    /// The person's settings, once loaded; dictation needs a chosen model.
+    /// The person's settings, once loaded; dictation needs a chosen model, a call a live voice.
     pub(crate) settings: Option<protocol::VoiceSettings>,
+    /// A live voice call with a bot.
+    call: Option<call::Call>,
 }
 
 /// Whether this computer can record: Rune has a microphone backend for a Mac window only.
@@ -102,16 +106,21 @@ pub(crate) fn stamp(unix: i64) -> String {
     format!("{year:04}{month:02}{day:02}-{:02}{:02}{:02}", secs / 3600, secs % 3600 / 60, secs % 60)
 }
 
-/// The two buttons after the attach button, or none where nothing can record.
+/// The buttons after the attach button: dictation and voice notes where this computer can record, and a call when the
+/// person chose a live voice. While a call is on in this chat, its bar alone: the microphone is the call's.
 pub(crate) fn buttons(s: &Host, p: &Pal) -> Vec<El> {
-    if !supported() {
-        return vec![];
+    let calling = call::button(s, p);
+    if s.voice.call.as_ref().is_some_and(|c| c.in_chat(s.chat.as_deref())) {
+        return calling.into_iter().collect();
     }
     let mut out = vec![];
-    if s.voice.can_dictate() {
-        out.push(button_for(s, p, Purpose::Dictation));
+    if supported() {
+        if s.voice.can_dictate() {
+            out.push(button_for(s, p, Purpose::Dictation));
+        }
+        out.push(button_for(s, p, Purpose::Note));
     }
-    out.push(button_for(s, p, Purpose::Note));
+    out.extend(calling);
     out
 }
 
@@ -162,6 +171,10 @@ impl Host {
     }
 
     fn voice_start(&mut self, purpose: Purpose) {
+        // The microphone is the call's while one is on.
+        if self.voice.call.is_some() {
+            return;
+        }
         if matches!(Recorder::permission(), MicPermission::Denied | MicPermission::Restricted) {
             return self.voice_say(t!("voice_mic_denied").into());
         }
@@ -271,7 +284,8 @@ impl Host {
     /// Keeps the recording's clock moving and notices a recording that could not start or was cut off. True when
     /// the view should be drawn again.
     pub(crate) fn voice_poll(&mut self, now: f64, tx: &mut Tx) -> bool {
-        let Some((recorder, _, _)) = &self.voice.on else { return false };
+        let calling = self.call_poll(now, tx);
+        let Some((recorder, _, _)) = &self.voice.on else { return calling };
         self.voice.loudest = self.voice.loudest.max(recorder.level().peak_db());
         // A page over the chat ends the recording: words caught on, unseen, would surprise the person later.
         if self.screen != crate::panels::Screen::Chat {

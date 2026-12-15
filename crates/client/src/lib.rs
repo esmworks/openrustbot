@@ -13,10 +13,12 @@ mod process;
 mod spaces;
 pub mod rfb;
 pub mod store;
+mod voice;
 mod feed;
 
 pub use feed::{Update, connect, connect_following};
 pub use store::ChatStore;
+pub use voice::{CallEvent, CallFeed, CallLine};
 
 use futures_util::{SinkExt, StreamExt};
 use std::sync::{Arc, RwLock};
@@ -437,15 +439,6 @@ impl Api {
         self.call(self.http.delete(self.url(&format!("/api/whatsapp/drafts/{draft}")))).await
     }
 
-    /// How the person's voice is turned into words, and words into a voice.
-    pub async fn voice_settings(&self) -> anyhow::Result<protocol::VoiceSettings> {
-        self.call(self.http.get(self.url("/api/voice"))).await
-    }
-
-    pub async fn edit_voice_settings(&self, change: &protocol::EditVoiceSettings) -> anyhow::Result<protocol::VoiceSettings> {
-        self.call(self.http.patch(self.url("/api/voice")).json(change)).await
-    }
-
     /// Which provider and model make the pictures and videos the person's bots make.
     pub async fn media_settings(&self) -> anyhow::Result<protocol::MediaSettings> {
         self.call(self.http.get(self.url("/api/media"))).await
@@ -453,28 +446,6 @@ impl Api {
 
     pub async fn edit_media_settings(&self, change: &protocol::EditMediaSettings) -> anyhow::Result<protocol::MediaSettings> {
         self.call(self.http.patch(self.url("/api/media")).json(change)).await
-    }
-
-    /// Whether the person chose a speech-to-text model.
-    pub async fn transcribe_available(&self) -> anyhow::Result<bool> {
-        Ok(self.call::<protocol::TranscribeAvailable>(self.http.get(self.url("/api/transcribe"))).await?.available)
-    }
-
-    /// `text` read aloud by the person's text-to-speech model, as MP3.
-    pub async fn speak(&self, text: &str) -> anyhow::Result<Vec<u8>> {
-        let res = self.checked(self.http.post(self.url("/api/speech")).json(&protocol::Speak { text: text.to_owned() })).await?;
-        Ok(res.bytes().await?.to_vec())
-    }
-
-    /// The words of a recording (`mime` is its `audio/*` type), in `lang` (two letters) when the person's app knows it.
-    pub async fn transcribe(&self, audio: Vec<u8>, mime: &str, lang: Option<&str>) -> anyhow::Result<String> {
-        // Two letters only, so nothing needs escaping.
-        let path = match lang.filter(|l| l.len() == 2 && l.bytes().all(|b| b.is_ascii_alphabetic())) {
-            Some(lang) => format!("/api/transcribe?lang={lang}"),
-            None => "/api/transcribe".to_owned(),
-        };
-        let request = self.http.post(self.url(&path)).header("Content-Type", mime).body(audio);
-        Ok(self.call::<protocol::Transcript>(request).await?.text)
     }
 
     pub async fn new_note(&self, bot: Option<&str>, note: &protocol::NewNote) -> anyhow::Result<protocol::Note> {

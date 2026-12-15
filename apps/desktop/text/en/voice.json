@@ -9,5 +9,15 @@
   "settings_voice_title": "Voice",
   "settings_voice_model": "Speech-to-text model",
   "settings_voice_model_hint": "Turns what you dictate into text, and reads voice notes for the bot. Write a provider and a model, like openai/gpt-4o-mini-transcribe, openai/whisper-1, or custom/<model> for any OpenAI-compatible service. The recording is sent to that provider with your key. Empty is off.",
-  "settings_voice_model_placeholder": "provider/model, empty is off"
+  "settings_voice_model_placeholder": "provider/model, empty is off",
+  "call_start": "Call the bot",
+  "call_end": "Hang up",
+  "call_connecting": "Connecting…",
+  "call_listening": "Listening",
+  "call_speaking": "Speaking",
+  "call_working": "The bot is working",
+  "call_ended": "The call ended.",
+  "call_ended_time": "The call reached its 30 minutes and ended.",
+  "call_ended_quiet": "The call ended: nothing reached the server from this computer for a minute.",
+  "call_failed": "The call stopped: {{why}}"
 }
