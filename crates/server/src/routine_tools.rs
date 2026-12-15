@@ -516,10 +516,15 @@ fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::Rou
     h
 }
 
-/// Refuses steps that bring a command the person did not write: a command runs on their computer as written, so only
-/// they add or change one, in the app. Commands already there may stay as they are, moved or not.
-fn commands_kept(name: &str, before: &[protocol::RoutineStep], after: &[protocol::RoutineStep]) -> anyhow::Result<()> {
-    use protocol::StepKind;
+/// Refuses steps or checks that bring a command the person did not write: a command runs on their computer as
+/// written, so only they add or change one, in the app. Commands already there may stay as they are, moved or not.
+fn commands_kept(name: &str, before: (&protocol::RoutineSettings, &[protocol::RoutineStep]), after: (&protocol::RoutineSettings, &[protocol::RoutineStep])) -> anyhow::Result<()> {
+    use protocol::{CheckKind, StepKind};
+    let their_check = |c: &protocol::RoutineCheck| before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim());
+    if after.0.checks.iter().any(|c| c.kind == CheckKind::Command && !their_check(c)) {
+        bail!("Routine {name}: a command check is written only by the person, in the app's routine editor. Leave it out or keep their command as it is.");
+    }
+    let (before, after) = (before.1, after.1);
     let theirs = |s: &protocol::RoutineStep| before.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
     if let Some(s) = after.iter().find(|s| s.kind == StepKind::Command && !theirs(s)) {
         bail!("Routine {name}: step {} is a command step, which only the person writes, in the app's routine editor. Leave it out or keep their command as it is.", s.id);
@@ -602,7 +607,7 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         notes: None,
     };
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
-    commands_kept(&new.name, &[], &after.1)?;
+    commands_kept(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1))?;
     let holds = hold_changes(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
@@ -646,7 +651,7 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     }
     let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
-    commands_kept(&routine.name, &routine.steps, steps_after)?;
+    commands_kept(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after))?;
     let holds = hold_changes(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after));
     if let Some(why) = allowed(app, caller, &whose, &holds).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));

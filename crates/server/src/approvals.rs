@@ -746,7 +746,12 @@ pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool
 
 /// Decides one request. `own_asked` is a call of the server's own tool that `tools::guard` asks about; at the gate
 /// such a tool of a run that someone else's words started goes on, to be asked there once whatever the engine.
-async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
+async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], mut request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
+    // A connection given as three tools: its search only reads what the server keeps, and a run is the tool it runs.
+    match crate::tool_catalog::seen_through(&request.tool, &request.input) {
+        None => return Ok(Decision::Allow),
+        Some((tool, input)) => (request.tool, request.input) = (tool, input),
+    }
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.
     let raw = format!("{} {}", request.command.as_deref().unwrap_or_default(), request.input);
     if crate::canary::leaks(app, bot, &raw).await {

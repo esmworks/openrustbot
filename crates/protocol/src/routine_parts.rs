@@ -33,6 +33,10 @@ pub enum CheckKind {
     Whatsapp,
     /// A number read from a page (`url`) or a tool, compared as `number` says.
     Number,
+    /// A command the person wrote (`command`), run in the bot's computer: it holds when the command ends with code 0
+    /// and what it prints holds `contains` or passes `filter`, when given. What it prints goes to the run as the
+    /// input `output`. Only the person writes one, as with a command step.
+    Command,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -74,6 +78,9 @@ pub struct RoutineCheck {
     pub hours: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<NumberRule>,
+    /// A command check's shell command.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub command: String,
     /// A yes/no question a small model answers on what the check found, up to 500 characters.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ask: String,
