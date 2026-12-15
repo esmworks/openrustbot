@@ -142,6 +142,7 @@ pub mod routine_retry;
 pub mod routine_rhythm;
 pub mod routine_wait_events;
 pub mod routine_command;
+mod routine_scripting;
 pub mod routine_filter;
 pub mod routine_mail;
 pub mod routine_model;
