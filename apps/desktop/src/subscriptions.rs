@@ -39,8 +39,19 @@ pub fn section(s: &Host, p: &Pal) -> Vec<El> {
         return if s.manages() { vec![panels::faint(p, t!("settings_loading"))] } else { vec![] };
     };
     let rows: Vec<El> = list.iter().map(|x| subscription(s, p, x, false)).collect();
-    let rows = if rows.is_empty() { vec![empty(p, "subs-none", t!("subs_none"))] } else { rows };
-    vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(t!("subs_hint").into()), rows)]
+    let rows = if rows.is_empty() { vec![empty(p, "subs-none", if here(s) { t!("subs_none_here") } else { t!("subs_none") })] } else { rows };
+    vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(hint(s)), rows)]
+}
+
+/// Whether the window shows this computer's own server, which the texts then name as this computer: to a person with
+/// one computer, "the server" reads as a machine somewhere else.
+fn here(s: &Host) -> bool {
+    s.open == crate::servers::Open::Here
+}
+
+/// The card's hint, naming where the sign-ins are kept.
+fn hint(s: &Host) -> String {
+    if here(s) { t!("subs_hint_here") } else { t!("subs_hint") }.to_owned()
 }
 
 /// The subscriptions card for a server's setup, whose rows lead to no page behind it.
@@ -50,7 +61,7 @@ pub(crate) fn setup_section(s: &Host, p: &Pal) -> Vec<El> {
     if rows.is_empty() {
         return vec![];
     }
-    vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(t!("subs_hint").into()), rows)]
+    vec![card(p, "subs", Some(t!("settings_section_subscriptions")), Some(hint(s)), rows)]
 }
 
 /// The Claude subscription's row on its own page, where it is the server's sign-in among the accounts; none while the
@@ -74,7 +85,9 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
         .child(text(letter).font(TextStyle::new(15.0, 600.0)).color(p.text));
     let status = match (x.installed, x.signed_in) {
         (false, _) => match &x.install_error {
+            Some(why) if here(s) => t!("subs_install_failed_here", cli = x.cli, error = why),
             Some(why) => t!("subs_install_failed", cli = x.cli, error = why),
+            None if here(s) => t!("subs_not_installed_here", cli = x.cli),
             None => t!("subs_not_installed", cli = x.cli),
         },
         (true, true) => t!("subs_signed_in", cli = x.cli),
@@ -142,7 +155,7 @@ fn sign_out(p: &Pal, x: &Subscription, busy: bool) -> El {
     button(p, &format!("subs-out-{}", x.id), t!("subs_sign_out"), Variant::GhostMuted, None, !busy).on_press(move |s: &mut Host| {
         s.asking = Some(Ask::Yes {
             title: t!("subs_sign_out_title", name = name).into(),
-            words: t!("subs_sign_out_words", name = name),
+            words: if here(s) { t!("subs_sign_out_words_here", name = name) } else { t!("subs_sign_out_words", name = name) },
             yes: t!("subs_sign_out"),
             then: YesFor::SignOutSubscription(id.clone()),
         });
@@ -247,8 +260,10 @@ impl Host {
     }
 
     fn poll_subscriptions(&mut self) {
+        // A CLI the server is still downloading is read again too, so its row opens once it is there.
         let running = self.settings.subs.list.iter().flatten().any(|x| {
-            x.sign_in.as_ref().is_some_and(|i| matches!(i.state, SignInState::Waiting | SignInState::Checking))
+            (!x.installed && x.install_error.is_none())
+                || x.sign_in.as_ref().is_some_and(|i| matches!(i.state, SignInState::Waiting | SignInState::Checking))
         });
         if !running || self.settings.subs.polling || !self.on_subscriptions() {
             return;

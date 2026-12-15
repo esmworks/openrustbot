@@ -3716,11 +3716,15 @@ public struct ModelChoice: Codable, Sendable, Equatable {
     /// The efforts the model takes, from [`EFFORTS`]; empty when it takes none. Not given when unknown, and then
     /// every effort is offered.
     public var efforts: [String]?
+    /// For the default, whose `id` is empty: the model it stands for now, as the engine names it ("Opus 5.5"). Not
+    /// given when the engine does not say.
+    public var standsFor: String?
 
-    public init(id: String, name: String, efforts: [String]? = nil) {
+    public init(id: String, name: String, efforts: [String]? = nil, standsFor: String? = nil) {
         self.id = id
         self.name = name
         self.efforts = efforts
+        self.standsFor = standsFor
     }
 }
 

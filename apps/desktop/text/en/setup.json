@@ -25,5 +25,7 @@
   "setup_skip": "Skip setup",
   "setup_step_ai": "AI",
   "setup_step_bots": "Ready-made bots",
-  "setup_step_model": "Model"
+  "setup_step_model": "Model",
+  "setup_model_no_bot_here": "You have no bot of your own on this computer yet. Add a ready-made one in the next step.",
+  "setup_first_bot_name": "Assistant"
 }

@@ -305,7 +305,7 @@ pub(crate) fn empty(p: &Pal, key: &str, words: &str) -> El {
 }
 
 /// A value shown on the right of a row.
-fn value(p: &Pal, words: impl Into<String>) -> El {
+pub(crate) fn value(p: &Pal, words: impl Into<String>) -> El {
     text(words.into()).color(p.muted).truncate().max_w(320.0)
 }
 
@@ -911,114 +911,10 @@ fn access_words(action: &str) -> &'static str {
     }
 }
 
-/// The servers this app can open, with this computer's first; the open one is marked and the others open with a
-/// press. Under them, the form that adds one.
-fn server_list(s: &Host, p: &Pal) -> El {
-    use crate::servers::Open;
-    let f = &s.settings;
-    let lead = |what: &'static Icon| {
-        el().key("mark").w(36.0).h(36.0).radius(10.0).fill(p.layer3).center().child(icon(what, 18.0).color(p.text))
-    };
-    let control = |which: Open, key: String| {
-        if which == s.open {
-            tag(p, &key, t!("settings_server_open_tag"))
-        } else if s.switching {
-            value(p, "")
-        } else {
-            button(p, &key, t!("settings_server_open_button"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.open_server(which.clone()))
-        }
-    };
-    // This computer's server is always on, while the window shows another server too.
-    let away = s.open != Open::Here;
-    let here = vec![control(Open::Here, "server-open-here".into())];
-    let here_hint = if away && f.here_running == Some(false) { t!("settings_server_here_stopped_hint") } else { t!("settings_server_here_hint") };
-    let mut rows = vec![item(p, "server-here", Some(lead(&shell::MONITOR)), t!("servers_this_computer"), Some(here_hint.into()), here)];
-    if s.open == Open::Given {
-        rows.push(item(
-            p,
-            "server-given",
-            Some(lead(&shell::SERVER)),
-            crate::servers::name_of(&s.endpoint.base),
-            Some(t!("settings_server_given_hint").into()),
-            vec![tag(p, "server-open-given", t!("settings_server_open_tag"))],
-        ));
-    }
-    for r in &s.servers.remotes {
-        let which = Open::Remote(r.id.clone());
-        let mut controls = vec![control(which.clone(), format!("server-open-{}", r.id))];
-        // The open one can be removed too: the window moves to this computer's server first.
-        if which != s.open || !s.switching {
-            let (id, name) = (r.id.clone(), r.name.clone());
-            controls.push(
-                button(p, &format!("server-forget-{}", r.id), t!("settings_remove"), Variant::GhostMuted, None, true).on_press(
-                    move |s: &mut Host| {
-                        s.asking = Some(Ask::Yes {
-                            title: t!("settings_server_remove_title").into(),
-                            words: t!("settings_server_remove_words", name = name),
-                            yes: t!("settings_remove"),
-                            then: YesFor::ForgetServer(id.clone()),
-                        });
-                    },
-                ),
-            );
-        }
-        rows.push(item(p, &format!("server-{}", r.id), Some(lead(&shell::SERVER)), r.name.clone(), Some(r.shown_address()), controls));
-    }
-    if f.server_form {
-        let busy = f.server_busy;
-        rows.push(
-            col()
-                .key("server-form")
-                .w_full()
-                .px(16.0)
-                .pb(16.0)
-                .pt(8.0)
-                .gap(8.0)
-                .child(panels::field(p, "server-address", t!("settings_server_address_field"), &f.server_address, false, |s| {
-                    &mut s.settings.server_address
-                }))
-                .child(panels::field(p, "server-key", t!("settings_server_key_field"), &f.server_key, false, |s| {
-                    &mut s.settings.server_key
-                }))
-                .child(
-                    row()
-                        .key("server-actions")
-                        .w_full()
-                        .gap(8.0)
-                        .center_y()
-                        .children(busy.then(|| panels::faint(p, t!("settings_server_asking"))))
-                        .child(spacer())
-                        .child(
-                            button(p, "server-cancel", t!("settings_cancel"), Variant::Ghost, None, !busy)
-                                .on_press(|s: &mut Host| s.settings.server_form = false),
-                        )
-                        .child(
-                            button(p, "server-add", t!("settings_add"), Variant::Submit, None, !busy)
-                                .on_press(|s: &mut Host| s.add_server()),
-                        ),
-                ),
-        );
-    } else {
-        rows.push(
-            row().key("server-more").w_full().px(16.0).py(12.0).child(
-                button(p, "server-new", t!("settings_server_new"), Variant::Neutral, None, true)
-                    .on_press(|s: &mut Host| s.open_server_form()),
-            ),
-        );
-    }
-    card(
-        p,
-        "servers",
-        Some(t!("settings_servers_title")),
-        Some(t!("settings_servers_hint").into()),
-        rows,
-    )
-}
-
 /// The servers this app can open, the one open now, pairing another device and the devices signed in.
 fn connection(s: &Host, p: &Pal) -> Vec<El> {
     let f = &s.settings;
-    let servers = server_list(s, p);
+    let servers = crate::servers::list::server_list(s, p);
     let server = card(
         p,
         "server",

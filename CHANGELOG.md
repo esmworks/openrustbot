@@ -6,6 +6,29 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- The form that adds a server offers, for a Linux machine with no server yet, to have one of the person's bots set
+  it up: the app gets a one-time install code from the openrustbot.com account and writes the task in that bot's
+  chat, where the person adds the machine's SSH address and sends it. The bot installs the server with the code, so
+  it joins the account and shows in the account's list; its access key never goes through the chat.
+
+### Changed
+
+- On a computer that already has Claude Code or Codex, the desktop app's own server runs those rather than
+  downloading its own copies first, when it has none yet and they are not older than the versions it was tested with,
+  so its bots answer at once with the logins those CLIs have. A server elsewhere downloads them as before. While the
+  first setup waits for a CLI being downloaded, its row now opens as soon as the download is done, and while the
+  window shows this computer's server the setup names this computer rather than "the server".
+- The bot a new server starts with is no longer left named "Claude" and on Claude: when the first setup moves past
+  its AI step, that bot is named "Assistant" in the app's language and, when Claude is not signed in, put on the
+  subscription that is (ChatGPT, else Google). A bot the person already named, moved or gave a model is left alone.
+- A bot left on Claude's default model now shows which model that default stands for, as in "Default (Opus 5.5)",
+  in the chat header, the model menu and the first setup. Claude Code names it when it lists its models, so it shows
+  before the bot has answered and follows the plan of the Claude account the server is signed in with.
+
 ## 0.53.0 — 2026-12-15
 
 ### Added

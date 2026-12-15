@@ -6,6 +6,7 @@ pub mod acp;
 pub mod agents;
 pub mod antigravity_plan;
 pub mod claude;
+mod claude_models;
 mod claude_question;
 mod codex_tool_servers;
 mod claude_words;

@@ -24,5 +24,10 @@
   "subs_paste_label": "The code the page showed",
   "subs_send": "Send",
   "subs_manage": "Manage",
-  "subs_install_failed": "{{cli}} could not be installed: {{error}}. The server tries again when it next starts"
+  "subs_install_failed": "{{cli}} could not be installed: {{error}}. The server tries again when it next starts",
+  "subs_hint_here": "Bots on Claude, Codex and Gemini (Antigravity) run on these sign-ins to your own subscriptions. When Claude Code or Codex is installed on this computer, OpenRustBot runs it with the login it already has; otherwise it downloads the version it was tested with and signs it in once for every bot.",
+  "subs_none_here": "There are no subscriptions to sign in on this computer.",
+  "subs_not_installed_here": "{{cli}} is not on this computer yet; it is being downloaded",
+  "subs_install_failed_here": "{{cli}} could not be installed: {{error}}. OpenRustBot tries again when it next starts",
+  "subs_sign_out_words_here": "The {{name}} sign-in on this computer is removed. Bots that run on it cannot answer until someone signs in again."
 }

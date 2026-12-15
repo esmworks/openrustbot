@@ -139,6 +139,8 @@ pub enum Event {
     Here(Result<Option<String>, String>),
     /// How the open server of another computer, by its id in the app's list, stands on the account.
     OpenLink(String, Option<openrustbot_here::OpenLink>),
+    /// An install code for the bot that sets up a new server (its id), or why the account gave none.
+    BotSetup(String, Result<String, String>),
 }
 
 /// A failure of the account in words for the person.
@@ -235,6 +237,7 @@ impl Host {
         let event = match event {
             Event::Here(result) => return self.openrustbot_here_event(result),
             Event::OpenLink(remote, state) => return self.openrustbot_open_link_event(remote, state),
+            Event::BotSetup(bot, code) => return self.server_bot_setup_event(bot, code),
             other => other,
         };
         let f = &mut self.settings.openrustbot;
@@ -268,7 +271,7 @@ impl Host {
                 self.said = Some(t!("openrustbot_signed_out").into());
             }
             Event::Failed(why) => self.said = Some(why),
-            Event::Here(_) | Event::OpenLink(..) => {}
+            Event::Here(_) | Event::OpenLink(..) | Event::BotSetup(..) => {}
         }
     }
 

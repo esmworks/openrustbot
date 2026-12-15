@@ -5494,6 +5494,13 @@
           },
           "description": "The efforts the model takes, from [`EFFORTS`]; empty when it takes none. Not given when unknown, and then\nevery effort is offered.",
           "default": null
+        },
+        "standsFor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For the default, whose `id` is empty: the model it stands for now, as the engine names it (\"Opus 5.5\"). Not\ngiven when the engine does not say."
         }
       },
       "required": [

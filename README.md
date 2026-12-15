@@ -275,6 +275,14 @@ CLIs. Backups leave
 `runtimes/` out; it is downloaded again on the next start. A CLI given by path whose version is known to break with
 this server is warned about in the log.
 
+The desktop app's own server first looks for the person's own `claude` and `codex` on their shell's search path, when
+its data folder has no install of the pinned one yet: one that starts, names its version with `--version`, is not
+known to break and is not older than the pinned version is run as it is, so a computer that has Claude Code or Codex
+needs no download before its bots answer, and they sign in with the logins those CLIs already have. That install keeps
+updating itself as the person set it to; a version that breaks is noticed only at the server's next start. A data
+folder that has the pinned install keeps it, so an update of the app does not move it to a version not tested; a
+server elsewhere (a VPS, Docker) downloads the pinned CLIs as before.
+
 The other coding agents (OpenCode, Gemini CLI, Kimi Code, Cursor and GitHub Copilot, as `opencode`, `gemini`, `kimi`,
 `cursor` and `copilot`) are not pinned: the server takes each from `--agent-bin <agent>=<path>` (repeatable, or
 `OPENRUSTBOT_AGENT_BINS` separated by commas) or looks it up on the PATH, and reports one it finds in neither as not

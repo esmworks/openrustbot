@@ -9,6 +9,9 @@
 //! keys. `--servers <file>` reads and writes another one; a headless check without it reads and writes none, so a
 //! scripted run never opens or changes the person's servers.
 
+pub(crate) mod bot_setup;
+pub(crate) mod list;
+
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
