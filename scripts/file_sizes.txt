@@ -13,13 +13,13 @@ apps/browser-engine/src/prompts.rs 1144
 apps/desktop/src/main.rs 2905
 apps/desktop/src/panels.rs 1200
 apps/desktop/src/routine.rs 1716
-apps/desktop/src/settings.rs 1126
+apps/desktop/src/settings.rs 1106
 apps/desktop/src/shell.rs 2004
 crates/client/src/lib.rs 1687
 crates/engine/src/agents.rs 1051
 crates/engine/src/claude.rs 1167
 crates/engine/src/codex.rs 1315
-crates/protocol/src/lib.rs 2348
+crates/protocol/src/lib.rs 2275
 crates/server/src/api.rs 2861
 crates/server/src/browser.rs 1606
 crates/server/src/connections.rs 1104
@@ -28,4 +28,4 @@ crates/server/src/leafbot.rs 1015
 crates/server/src/routines.rs 2911
 crates/server/src/runner.rs 1640
 crates/server/src/telegram.rs 1019
-crates/server/src/tools.rs 1193
+crates/server/src/tools.rs 1179

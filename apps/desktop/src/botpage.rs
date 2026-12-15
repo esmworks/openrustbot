@@ -431,7 +431,7 @@ pub fn view(s: &Host, p: &Pal) -> El {
     // The routines are in the side panel beside the chat; the page keeps what is not there.
     if !creating {
         if let Some(n) = &f.notes {
-            sections.push(crate::note_rows::bot_section(p, &f.bot, n));
+            sections.push(crate::settings::note_rows::bot_section(p, &f.bot, n));
         }
         if let Some(list) = &f.follow_ups {
             sections.push(follow_ups(p, list));

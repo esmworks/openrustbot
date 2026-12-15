@@ -47,7 +47,6 @@ mod outbox;
 mod queued_bar;
 mod replies_bar;
 mod note_history;
-mod note_rows;
 mod doctor;
 mod person_rules;
 mod routine_days;

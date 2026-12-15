@@ -458,6 +458,23 @@ pub async fn set_source(hub: &Hub, id: &str, source: Option<&protocol::NoteSourc
     Ok(())
 }
 
+/// Keeps the person's message that started this turn as where the note was learned; a rewrite in a turn no person's
+/// message started (`rewritten`) drops the old one. A note is still saved when this fails: where it came from is a
+/// help to the person, not part of the note.
+pub async fn learned_here(app: &crate::App, chat: &str, note: &str, rewritten: bool) {
+    let kept = async {
+        match turn_source(app, chat).await? {
+            Some(source) => set_source(&app.hub, note, Some(&source)).await?,
+            None if rewritten => set_source(&app.hub, note, None).await?,
+            None => {}
+        }
+        anyhow::Ok(())
+    };
+    if let Err(e) = kept.await {
+        tracing::warn!(note, "cannot keep where a note was learned: {e:#}");
+    }
+}
+
 /// The person's message that started the turn now working in `chat`: their latest before it started. `None` when
 /// no person's message started it (a follow-up, a routine, another bot, work coming back), as a message the person
 /// wrote earlier is not what the bot learned from then.

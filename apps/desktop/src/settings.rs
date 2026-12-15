@@ -12,6 +12,8 @@ use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+pub(crate) mod note_rows;
+
 const NAV_W: f32 = 256.0;
 const PAGE_W: f32 = 768.0;
 
@@ -528,7 +530,7 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
         Some(n) => {
             hint = t!("settings_memory_budget", used = n.essential_bytes, budget = n.essential_budget);
             for note in &n.notes {
-                rows.push(crate::note_rows::row(p, None, note));
+                rows.push(note_rows::row(p, None, note));
             }
             if n.notes.is_empty() {
                 rows.push(empty(p, "notes-none", t!("settings_notes_none")));
