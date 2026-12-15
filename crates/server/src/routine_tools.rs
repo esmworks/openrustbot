@@ -534,7 +534,7 @@ fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::Rou
 
 /// Asks the person on a card of its own for the commands `lines` show (`None` is a yes): a command runs as written
 /// in the bot's computer, so only the person's yes on the card adds one, whatever the bot's mode or who started the turn.
-async fn commands_allowed(app: &App, caller: &Caller, routine: &str, lines: &[String]) -> anyhow::Result<Option<String>> {
+async fn commands_allowed(app: &App, caller: &Caller, whose: &Whose, routine: &str, lines: &[String]) -> anyhow::Result<Option<String>> {
     if lines.is_empty() {
         return Ok(None);
     }
@@ -542,7 +542,7 @@ async fn commands_allowed(app: &App, caller: &Caller, routine: &str, lines: &[St
         return Ok(Some("A command runs in the bot's computer, and this server cannot run one now.".into()));
     }
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    let question = i18n::Text::with(i18n::Key::RoutineCommandConfirm, [("bot", me.name), ("routine", routine.to_owned())]).render(app.locale_of(&caller.person));
+    let question = i18n::Text::with(i18n::Key::RoutineCommandConfirm, [("bot", me.name), ("routine", routine.to_owned()), ("target", whose.bot.name.clone())]).render(app.locale_of(&caller.person));
     let yes = crate::cards::confirm_always(app, caller, &question, &lines.join("\n\n"), i18n::Key::RoutineCommandAllow.into(), i18n::Key::RoutineCommandDeny.into()).await?;
     Ok(match yes {
         crate::cards::Confirmed::Yes => None,
@@ -628,7 +628,10 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     };
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
     let commands = crate::routine_scripting::new_commands(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1), text_of(args, "why").as_deref())?;
-    if let Some(why) = commands_allowed(app, caller, &new.name, &commands).await? {
+    if !commands.is_empty() {
+        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, Some(&new.name), Some(&new.prompt), &after.0, &after.1).await?;
+    }
+    if let Some(why) = commands_allowed(app, caller, &whose, &new.name, &commands).await? {
         return Ok(format!("The routine {} was not made. {why}", new.name));
     }
     let holds = hold_changes(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1));
@@ -675,7 +678,10 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
     let commands = crate::routine_scripting::new_commands(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after), text_of(args, "why").as_deref())?;
-    if let Some(why) = commands_allowed(app, caller, &routine.name, &commands).await? {
+    if !commands.is_empty() {
+        crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, change.name.as_deref(), change.prompt.as_deref(), settings_after, steps_after).await?;
+    }
+    if let Some(why) = commands_allowed(app, caller, &whose, &routine.name, &commands).await? {
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
     }
     let holds = hold_changes(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after));

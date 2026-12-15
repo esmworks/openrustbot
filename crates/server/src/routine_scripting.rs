@@ -13,6 +13,8 @@
 use crate::App;
 use anyhow::bail;
 use protocol::{CheckKind, Routine, RoutineCheck, RoutineSettings, RoutineStep, StepKind};
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex};
 
 /// The longest command a bot may add, so it shows whole on the card with its line around it. A file the command runs
 /// would show only its name, and the bot could change the file after the yes.
@@ -36,7 +38,10 @@ const OFFER_NOTE: &str = "This routine has now run well several times. Once you 
 /// The lines a card shows for the commands `after` adds to routine `name` or changes from `before`, with `why`, the
 /// bot's reason, after them; none when every command was there already. Refuses a command too long to show whole.
 pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), after: (&RoutineSettings, &[RoutineStep]), why: Option<&str>) -> anyhow::Result<Vec<String>> {
-    let kept_check = |c: &RoutineCheck| before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim());
+    // What wakes the bot is part of what the person said yes to, not only the command.
+    let kept_check = |c: &RoutineCheck| {
+        before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim() && b.absent == c.absent && b.contains.trim() == c.contains.trim() && b.filter.trim() == c.filter.trim())
+    };
     let kept_step = |s: &RoutineStep| before.1.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
     let fits = |command: &str| {
         if command.chars().count() > BOT_COMMAND_MAX {
@@ -55,7 +60,11 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
             return only_looks();
         }
         let wakes = if c.absent { "fails" } else { "ends well" };
-        let printed = if c.contains.trim().is_empty() { String::new() } else { format!(" and prints \"{}\"", c.contains.trim()) };
+        let printed = match (c.contains.trim(), c.filter.trim()) {
+            ("", "") => String::new(),
+            ("", filter) => format!(" and what it prints passes {}", filter.replace('\n', ", ")),
+            (contains, _) => format!(" and prints \"{contains}\""),
+        };
         lines.push(format!("Before each time, the bot is woken only when this command {wakes}{printed}:\n{command}"));
     }
     for s in after.1.iter().filter(|s| s.kind == StepKind::Command && !kept_step(s)) {
@@ -81,10 +90,15 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
     Ok(lines)
 }
 
+/// The runs whose bot was given the offer and that have not ended yet. Only a run that ends well marks its routine
+/// as asked; one lost to a restart is asked again on a later run, which costs a paragraph at most.
+static OFFERED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
 /// What the bot of `routine` is told at the end of `this_run` when it is to be asked about commands: once in the
 /// routine's life, on a run after [`OFFER_AFTER`] that went well, if it may change things, holds no command yet, keeps
-/// its answer in the person's chat and has a computer to run one in. The routine is marked as asked before the run,
-/// so a run that fails or is stopped does not ask again, nor does pruning its old runs.
+/// its answer in the person's chat and has a computer to run one in. The routine is marked as asked only when that
+/// run ends well ([`ended`]), so a run that fails before the bot read the note asks again next time; the mark is kept
+/// in the routine, since its old runs are pruned and a count of them alone would ask again.
 pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> anyhow::Result<Option<String>> {
     if !may_offer(&routine.settings, &routine.steps) {
         return Ok(None);
@@ -102,13 +116,48 @@ pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> anyhow::Resu
     if went_well < OFFER_AFTER || !app.computers.usable().await {
         return Ok(None);
     }
-    let marked = sqlx::query("UPDATE routines SET command_offered_at = ? WHERE id = ? AND command_offered_at IS NULL")
+    OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(this_run.to_owned());
+    Ok(Some(OFFER_NOTE.to_owned()))
+}
+
+/// After a run has ended: if its bot was given the offer, its routine is marked as asked when the run went well
+/// (`well`), and is asked again on a later run otherwise.
+pub async fn ended(app: &App, run: &str, well: bool) {
+    let given = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run);
+    if !given || !well {
+        return;
+    }
+    let marked = sqlx::query("UPDATE routines SET command_offered_at = ? WHERE id = (SELECT routine FROM routine_runs WHERE id = ?) AND command_offered_at IS NULL")
         .bind(crate::now_ms())
-        .bind(&routine.id)
+        .bind(run)
         .execute(&mut *app.hub.writer().await)
-        .await?
-        .rows_affected();
-    Ok((marked == 1).then(|| OFFER_NOTE.to_owned()))
+        .await;
+    if let Err(e) = marked {
+        tracing::warn!(run, "cannot mark the routine as offered a command: {e:#}");
+    }
+}
+
+/// Refuses, before the card, what saving the routine would refuse after the person's yes: its name, prompt, steps,
+/// settings and whether it can only look. `name` and `prompt` are what the call changes, if anything.
+pub async fn checked_first(
+    app: &App,
+    owner: &str,
+    bot: &protocol::Bot,
+    name: Option<&str>,
+    prompt: Option<&str>,
+    settings: &RoutineSettings,
+    steps: &[RoutineStep],
+) -> anyhow::Result<()> {
+    if let Some(name) = name {
+        crate::routines::checked_name(name)?;
+    }
+    if let Some(prompt) = prompt {
+        crate::routines::checked_prompt(prompt)?;
+    }
+    let steps = crate::routines::checked_steps(app, owner, &bot.id, steps).await?;
+    let settings = crate::routines::checked_settings(settings)?;
+    crate::routines::checked_look(bot, &settings, &steps)?;
+    Ok(())
 }
 
 /// Whether a routine is one whose bot could be asked: it may change things, holds no command, and its answer is read
@@ -151,6 +200,17 @@ mod tests {
         let steps = [step("pull", "git pull")];
         let lines = new_commands("Kept", (&settings, &steps), (&settings, &steps), Some("why")).unwrap();
         assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn a_check_that_would_wake_the_bot_on_something_else_is_new() {
+        let before = RoutineSettings { checks: vec![check("test -s /data/new")], ..Default::default() };
+        let flipped = RoutineSettings { checks: vec![RoutineCheck { absent: true, ..check("test -s /data/new") }], ..Default::default() };
+        let lines = new_commands("Dosya", (&before, &[]), (&flipped, &[]), None).unwrap();
+        assert!(lines.len() == 1 && lines[0].contains("fails"), "{lines:?}");
+        let printing = RoutineSettings { checks: vec![RoutineCheck { contains: "yeni".into(), ..check("test -s /data/new") }], ..Default::default() };
+        let lines = new_commands("Dosya", (&before, &[]), (&printing, &[]), None).unwrap();
+        assert!(lines.len() == 1 && lines[0].contains("prints \"yeni\""), "{lines:?}");
     }
 
     #[test]

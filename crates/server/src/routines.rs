@@ -180,7 +180,7 @@ fn step_problem(key: Key, n: usize) -> Error {
 
 /// The steps as they are saved, or why they cannot be. A route may go back to a step before it; a run counts the
 /// times it does and ends after [`protocol::routine_parts::BACKS_MAX`], so a loop always ends.
-async fn checked_steps(app: &App, owner: &str, own_bot: &str, steps: &[RoutineStep]) -> Result<Vec<RoutineStep>, Error> {
+pub(crate) async fn checked_steps(app: &App, owner: &str, own_bot: &str, steps: &[RoutineStep]) -> Result<Vec<RoutineStep>, Error> {
     // The other bots a step may ask: the owner's own, not archived.
     let mut others = std::collections::HashSet::new();
     for id in steps.iter().filter_map(|s| s.bot.as_deref().map(str::trim)).filter(|b| !b.is_empty() && *b != own_bot) {
@@ -526,7 +526,7 @@ pub(crate) fn checked_notes(notes: Vec<protocol::FlowNote>) -> Result<Vec<protoc
 
 /// Whether a routine that only looks can be held to it: its bot's engine asks before each step, and no step asks
 /// another bot, whose turn would not be held.
-fn checked_look(bot: &protocol::Bot, settings: &RoutineSettings, steps: &[RoutineStep]) -> Result<(), Error> {
+pub(crate) fn checked_look(bot: &protocol::Bot, settings: &RoutineSettings, steps: &[RoutineStep]) -> Result<(), Error> {
     checked_look_on(bot.engine.as_deref().unwrap_or_default(), &bot.id, settings, steps)
 }
 
@@ -1540,9 +1540,12 @@ async fn hand_over(
     if let Some(waits) = crate::waits::for_run(app, &routine.bot, &routine.id).await? {
         prompt.push_str(&format!("\n\n{waits}"));
     }
-    // Asked once, of a real run only: a rehearsal or advice is no time to offer to change the routine.
-    if let Some(offer) = crate::routine_scripting::offer(app, routine, &run.id).await? {
-        prompt.push_str(&format!("\n\n{offer}"));
+    // Asked once, of a real run only: a rehearsal or advice is no time to offer to change the routine. Only an offer,
+    // so a failure to look leaves the run as it is.
+    match crate::routine_scripting::offer(app, routine, &run.id).await {
+        Ok(Some(offer)) => prompt.push_str(&format!("\n\n{offer}")),
+        Ok(None) => {}
+        Err(e) => tracing::warn!(routine = routine.id, "cannot tell whether to offer a command: {e:#}"),
     }
     app.runners.send(chat, crate::runner::Command::Routine { prompt, run: run.id.clone() }).await;
     Ok(())
@@ -2345,6 +2348,7 @@ async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<Ru
     {
         crate::routine_retry::went_well(app, &routine).await;
     }
+    crate::routine_scripting::ended(app, run, status == RunStatus::Done && outcome != Some("failed")).await;
     // A step still marked running when its run ends failed with it.
     sqlx::query("UPDATE routine_step_runs SET status = 'failed', reason = COALESCE(reason, ?), ended_at = ? WHERE run = ? AND status IN ('running', 'waiting')")
         .bind(reason)
