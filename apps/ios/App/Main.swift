@@ -1,4 +1,5 @@
 import OrbKit
+import Network
 import SwiftUI
 import UIKit
 
@@ -10,6 +11,9 @@ struct MainView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// What the last write kept, so a write that would keep the same is skipped.
     @State private var kept: KeptMark?
+    /// The wait before asking the server again while it does not answer; coming back to the screen or to a network
+    /// ends it.
+    @State private var retry: Task<Void, Never>?
     @State private var store: ChatStore
     @State private var connection: Feed?
     @State private var api: Api
@@ -94,6 +98,13 @@ struct MainView: View {
         .botRail(store: store, current: shownBot, enabled: switchesBot) { switchBot($0) }
         .tint(Palette.foreground)
         .task { await connect() }
+        // A network back (Wi-Fi after the lift, a tunnel up) makes the waits grown while there was none needless.
+        .task {
+            for await _ in networkBack() {
+                retry?.cancel()
+                connection?.wake()
+            }
+        }
         .onChange(of: Notices.shared.token) { Task { await register() } }
         .onChange(of: Notices.shared.opened) { openTapped() }
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
@@ -102,7 +113,12 @@ struct MainView: View {
             // Only on leaving for the background: `.inactive` comes first, and also for Control Center or a notice
             // pulled down, which end nothing.
             if scenePhase == .background { keep() } else if scenePhase == .active, reached { Task { await Shares.send(server: server, api: api) } }
-            if scenePhase == .active { Notices.shared.clearVisible() }
+            if scenePhase == .active {
+                Notices.shared.clearVisible()
+                // Back on the screen, the server is asked again now rather than at the end of a wait grown while away.
+                retry?.cancel()
+                connection?.wake()
+            }
         }
         // Also once the feed has caught up and whenever a bot changes: an app ended without leaving the screen first
         // (stopped from Xcode, or by a crash) otherwise opened next time on the bots as they were long before, their
@@ -247,8 +263,12 @@ struct MainView: View {
                     return
                 }
                 store.problem = error.localizedDescription
-                try? await Task.sleep(for: .seconds(spread(wait)))
-                wait = min(wait * 2, 30)
+                let seconds = spread(wait)
+                let nap = Task { _ = try? await Task.sleep(for: .seconds(seconds)) }
+                retry = nap
+                await nap.value
+                retry = nil
+                wait = nap.isCancelled ? 2 : min(wait * 2, 30)
             }
         }
     }
@@ -392,4 +412,25 @@ struct KeptMark: Equatable {
     let drafts: [String: String]?
     let me: Person?
     let people: [PersonInfo]
+}
+
+/// Each time the phone has a network again after it had none, or moves to another one (Wi-Fi to cellular, a VPN up).
+func networkBack() -> AsyncStream<Void> {
+    AsyncStream { out in
+        let monitor = NWPathMonitor()
+        let had = LastPath()
+        monitor.pathUpdateHandler = { path in
+            let now = (satisfied: path.status == .satisfied, interfaces: path.availableInterfaces.map(\.type))
+            // The first report is how things are, not a change.
+            if let before = had.value, now.satisfied, !before.satisfied || before.interfaces != now.interfaces { out.yield() }
+            had.value = now
+        }
+        out.onTermination = { _ in monitor.cancel() }
+        monitor.start(queue: DispatchQueue(label: "network-watch", qos: .utility))
+    }
+}
+
+/// The path last reported. Only the monitor's own serial queue reads and writes it.
+private final class LastPath: @unchecked Sendable {
+    var value: (satisfied: Bool, interfaces: [NWInterface.InterfaceType])?
 }

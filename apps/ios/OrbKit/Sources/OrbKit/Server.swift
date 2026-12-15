@@ -343,6 +343,10 @@ public final class Feed {
     /// Whether the server refuses the key, asked over HTTP after a socket failed.
     let refused: @MainActor (Endpoint) async -> Bool
     var task: Task<Void, Never>?
+    /// The wait before the next try, while there is one; `wake()` ends it.
+    var nap: Task<Void, Never>?
+    /// Set by `wake()`: the next wait starts again from the shortest.
+    var woken = false
 
     /// `unauthorized` runs once, and the connection stops, when the server no longer takes the key.
     public convenience init(endpoint: Endpoint, store: ChatStore, unauthorized: @escaping @MainActor () -> Void = {}) {
@@ -380,14 +384,38 @@ public final class Feed {
         task = nil
     }
 
+    /// Tries again now instead of at the end of the wait, which grows while the server does not answer: the app came
+    /// back to the screen, or the phone has a network again. Then the reason the last try failed is likely gone.
+    public func wake() {
+        woken = true
+        nap?.cancel()
+    }
+
+    /// Waits `seconds`, spread, unless `wake()` ends the wait first.
+    func pause(_ seconds: Double) async {
+        let nap = Task { _ = try? await Task.sleep(for: .seconds(spread(seconds))) }
+        self.nap = nap
+        await nap.value
+        self.nap = nil
+    }
+
+    /// The next wait after one of `wait`: twice as long, up to 10 s, or the shortest after `wake()`.
+    func longer(_ wait: Double) -> Double {
+        if woken {
+            woken = false
+            return 0.5
+        }
+        return min(wait * 2, 10)
+    }
+
     func run() async {
         var wait = 0.5
         while !Task.isCancelled {
             // A relayed server may be at another port, with another session, after the drop.
             guard let endpoint = try? await route.resolve() else {
                 store.connected = false
-                try? await Task.sleep(for: .seconds(spread(wait)))
-                wait = min(wait * 2, 10)
+                await pause(wait)
+                wait = longer(wait)
                 continue
             }
             var components = URLComponents(url: endpoint.base.appending(path: "/api/ws"), resolvingAgainstBaseURL: false)!
@@ -446,8 +474,8 @@ public final class Feed {
                     }
                 }
             }
-            try? await Task.sleep(for: .seconds(spread(wait)))
-            wait = min(wait * 2, 10)
+            await pause(wait)
+            wait = longer(wait)
         }
     }
 
