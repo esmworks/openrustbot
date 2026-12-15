@@ -38,6 +38,9 @@ const NO_STRETCH: &str = "(()=>{const rule='html{overscroll-behavior:none!import
 if([...document.adoptedStyleSheets].some(s=>s.cssRules.length===1&&s.cssRules[0].cssText.includes('overscroll-behavior: none'))){return}\
 const s=new CSSStyleSheet();s.replaceSync(rule);document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];})()";
 const VIEW_WORLD: &str = "orb-view";
+/// How long one who glances waits for a picture it asked of a tab that sends none ([`Watch::snap`]): a tab nobody shows
+/// may put it off, and meanwhile the glance hears nothing of the browser.
+const SNAP_MAX: Duration = Duration::from_millis(1500);
 /// A wheel that comes this long after the last one starts a new gesture, which may be on a new page.
 const WHEEL_GESTURE: Duration = Duration::from_millis(300);
 
@@ -48,7 +51,7 @@ const WHEEL_GESTURE: Duration = Duration::from_millis(300);
 pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket, glance: bool) -> anyhow::Result<()> {
     // Said first, so the app knows the browser is not the person's while it starts.
     tell(&mut socket, &BrowserSays::Watching).await?;
-    let _glancing = glance.then(|| Glancing::new(&app, &bot));
+    let _glancing = glance.then(|| Glancing::new(app.browsers.seen_of(&bot)));
     let mut seen = app.browsers.watch(&bot);
     let starting = seen.borrow().at.is_none();
     if starting && !glance {
@@ -64,29 +67,32 @@ pub(crate) async fn serve(app: Arc<App>, bot: String, mut socket: WebSocket, gla
 }
 
 /// A follower of the bot's browser that only glances at it, counted while it follows: the browser closes when the bot
-/// leaves it unused as though nobody followed it, and the bot is not told the person looks at its page.
-struct Glancing {
-    app: Arc<App>,
-    bot: String,
-}
+/// leaves it unused as though nobody followed it, the bot does not slow its clicks for a pointer nobody sees, and it is
+/// not told the person looks at its page. Counted before it follows and until after, so it never shows as a watcher.
+struct Glancing(tokio::sync::watch::Sender<Seen>);
 
 impl Glancing {
-    fn new(app: &Arc<App>, bot: &str) -> Self {
-        *app.browsers.glancing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(bot.to_owned()).or_default() += 1;
-        Glancing { app: app.clone(), bot: bot.to_owned() }
+    fn new(seen: tokio::sync::watch::Sender<Seen>) -> Self {
+        seen.send_if_modified(|s| {
+            s.glancing += 1;
+            false
+        });
+        Glancing(seen)
     }
 }
 
 impl Drop for Glancing {
     fn drop(&mut self) {
-        let mut all = self.app.browsers.glancing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(n) = all.get_mut(&self.bot) {
-            *n = n.saturating_sub(1);
-            if *n == 0 {
-                all.remove(&self.bot);
-            }
-        }
+        self.0.send_if_modified(|s| {
+            s.glancing = s.glancing.saturating_sub(1);
+            false
+        });
     }
+}
+
+/// How many follow the bot's browser as watchers: those who only glance at it do not count.
+pub(crate) fn watchers(seen: &tokio::sync::watch::Sender<Seen>) -> usize {
+    seen.receiver_count().saturating_sub(seen.borrow().glancing)
 }
 
 impl crate::browser::Browsers {
@@ -413,9 +419,12 @@ impl Watch {
         let busy = self.view.doing.is_some();
         let was_busy = std::mem::replace(&mut self.was_busy, busy);
         let Some(peer) = self.peer.as_mut().filter(|_| !framed && (busy || was_busy)) else { return };
-        match peer.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": QUALITY })).await {
-            Ok(r) => self.newest = jpeg_of(&r).or(self.newest.take()),
-            Err(e) => tracing::debug!(bot = self.bot, "no picture of the glanced tab was taken: {e:#}"),
+        let asked = peer.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": QUALITY }));
+        match tokio::time::timeout(SNAP_MAX, asked).await {
+            Ok(Ok(r)) => self.newest = jpeg_of(&r).or(self.newest.take()),
+            Ok(Err(e)) => tracing::debug!(bot = self.bot, "no picture of the glanced tab was taken: {e:#}"),
+            // The answer that comes late is passed over with the others nobody waits for.
+            Err(_) => tracing::debug!(bot = self.bot, "the glanced tab gave no picture in time"),
         }
     }
 
@@ -667,6 +676,20 @@ mod tests {
         assert_eq!(address_url("rust"), "https://www.google.com/search?q=rust");
         assert_eq!(address_url("file:///etc/passwd"), "file:///etc/passwd");
         assert!(check_url(&address_url("file:///etc/passwd")).is_err());
+    }
+
+    #[test]
+    fn one_who_glances_is_no_watcher_while_they_follow_nor_after() {
+        let (seen, _) = tokio::sync::watch::channel(Seen::default());
+        let glancing = Glancing::new(seen.clone());
+        let glanced = seen.subscribe();
+        assert_eq!(watchers(&seen), 0, "a glance is no watcher");
+        let watched = seen.subscribe();
+        assert_eq!(watchers(&seen), 1);
+        drop(watched);
+        drop(glanced);
+        drop(glancing);
+        assert_eq!((watchers(&seen), seen.borrow().glancing), (0, 0));
     }
 
     #[test]

@@ -704,7 +704,7 @@ impl Session {
             }
             moved || click
         });
-        (!click && seen.receiver_count() > 0).then_some(POINTER_GLIDE)
+        (!click && crate::browser_watch::watchers(seen) > 0).then_some(POINTER_GLIDE)
     }
 
     pub(crate) fn place(&self) -> Place {
@@ -937,8 +937,6 @@ pub struct Browsers {
     pub(crate) looked_at: std::sync::Mutex<HashMap<String, (String, String)>>,
     /// When the person last used each bot's page in the app's engine, where they and the bot share the browser.
     touched: std::sync::Mutex<HashMap<String, std::time::Instant>>,
-    /// How many of each bot's followers only glance at its page (`browser_watch::Glancing`): they are no watchers.
-    pub(crate) glancing: std::sync::Mutex<HashMap<String, usize>>,
 }
 
 /// A bot's browser as its watcher follows it.
@@ -952,6 +950,8 @@ pub(crate) struct Seen {
     pub pointer: Option<[f32; 2]>,
     /// How many times the bot has clicked.
     pub clicks: u64,
+    /// How many of its followers only glance at it (`browser_watch::Glancing`): they are no watchers.
+    pub glancing: usize,
 }
 
 impl Browsers {
@@ -1005,8 +1005,7 @@ impl Browsers {
 
     /// Someone watches the bot's browser now; one who only glances at it does not count.
     pub(crate) fn watched(&self, bot: &str) -> bool {
-        let glancing = self.glancing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).copied().unwrap_or(0);
-        self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).is_some_and(|s| s.receiver_count() > glancing)
+        self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(bot).is_some_and(|s| crate::browser_watch::watchers(s) > 0)
     }
 
     /// The bot's browser shows its page at `at` now, or runs no more.

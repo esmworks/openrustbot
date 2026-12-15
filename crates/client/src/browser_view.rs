@@ -89,17 +89,15 @@ impl Api {
 
     /// Glances at the bot's browser on the server until it closes, the connection drops, or the future is dropped: `on`
     /// hears a picture of the page as [`Screen::Jpeg`] at most once every `every`, and what the server says of the
-    /// browser as [`Screen::Browser`]. Nothing goes to the page. False when the server lets this app not glance at the
-    /// bot's browser: the bot browses on its computer's desktop, its browser is off, or the server does not watch (it
-    /// would give the browser to the person, so the glance ends at once there).
-    pub async fn glance_browser(&self, bot: &str, every: std::time::Duration, mut on: impl FnMut(Screen<'_>) + Send) -> anyhow::Result<bool> {
+    /// browser as [`Screen::Browser`]. Nothing goes to the page. How it ended says whether to glance again.
+    pub async fn glance_browser(&self, bot: &str, every: std::time::Duration, mut on: impl FnMut(Screen<'_>) + Send) -> anyhow::Result<Glanced> {
         let endpoint = self.endpoint();
         let base = endpoint.base.replacen("http", "ws", 1);
         let mut req = format!("{base}{}?{BROWSER_GLANCE_QUERY}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
         req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
         let ws = match tokio_tungstenite::connect_async(req).await {
             Ok((ws, _)) => ws,
-            Err(tungstenite::Error::Http(answer)) if answer.status().is_client_error() => return Ok(false),
+            Err(tungstenite::Error::Http(answer)) if answer.status().is_client_error() => return Ok(Glanced::Refused),
             Err(e) => return Err(e.into()),
         };
         let (mut tx, mut rx) = ws.split();
@@ -125,7 +123,9 @@ impl Api {
                         }
                         Err(e) => eprintln!("the browser's screen said what is not known: {e}"),
                     },
-                    Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(true),
+                    Some(Ok(tungstenite::Message::Close(_))) | None => return Ok(Glanced::Ended),
+                    // The server lets a glance go without a closing handshake once it has said the browser closed.
+                    Some(Err(_)) if watching => return Ok(Glanced::Ended),
                     Some(Err(e)) => return Err(e.into()),
                     Some(Ok(_)) => {}
                 },
@@ -136,6 +136,18 @@ impl Api {
             }
         }
         let _ = tx.send(tungstenite::Message::Close(None)).await;
-        Ok(false)
+        Ok(Glanced::NoWatching)
     }
+}
+
+/// How a glance at the bot's browser ended ([`Api::glance_browser`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Glanced {
+    /// The browser closed, or the server let the glance go.
+    Ended,
+    /// The server refused it for now: the bot browses on its computer's desktop (which lasts while that computer is
+    /// awake), the browser is off, or the app's key is not let in.
+    Refused,
+    /// The server does not watch: it would give the browser to the person, so it is not glanced at again.
+    NoWatching,
 }

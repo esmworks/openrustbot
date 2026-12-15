@@ -21,7 +21,7 @@ crates/engine/src/claude.rs 1185
 crates/engine/src/codex.rs 1315
 crates/protocol/src/lib.rs 2373
 crates/server/src/api.rs 2861
-crates/server/src/browser.rs 1607
+crates/server/src/browser.rs 1606
 crates/server/src/connections.rs 1104
 crates/server/src/hub.rs 2445
 crates/server/src/leafbot.rs 1015

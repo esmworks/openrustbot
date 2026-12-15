@@ -841,6 +841,26 @@ async fn a_glance_at_the_bots_browser_starts_none_sees_its_page_and_keeps_none_o
     };
     let wait = std::time::Duration::from_secs(20);
 
+    // Through the app's client: with no browser running the glance ends, a bot not the person's own is refused for
+    // now, and a server that does not watch (it speaks RFB first) is not to be glanced at again.
+    let every = std::time::Duration::from_millis(100);
+    let api = client::Api::new(client::Endpoint { base: format!("http://{}", s.addr), key: KEY.into() });
+    assert_eq!(tokio::time::timeout(wait, api.glance_browser(&bot, every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::Ended);
+    assert_eq!(tokio::time::timeout(wait, api.glance_browser("no-such-bot", every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::Refused);
+    let old = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let old_base = format!("http://{}", old.local_addr().unwrap());
+    let speaks_rfb = axum::routing::get(|ws: axum::extract::ws::WebSocketUpgrade| async move {
+        ws.on_upgrade(|mut socket| async move {
+            let _ = socket.send(axum::extract::ws::Message::Binary(b"RFB 003.008\n".to_vec().into())).await;
+            let _ = socket.recv().await;
+        })
+    });
+    let old_server = axum::Router::new().route(&path, speaks_rfb);
+    tokio::spawn(async move { axum::serve(old, old_server).await });
+    let old_api = client::Api::new(client::Endpoint { base: old_base, key: KEY.into() });
+    assert_eq!(tokio::time::timeout(wait, old_api.glance_browser(&bot, every, |_| {})).await.unwrap().unwrap(), client::browser_view::Glanced::NoWatching);
+    assert!(s.app.browsers.pids().await.is_empty(), "a glance started a browser");
+
     // No browser runs: the glance is told it is closed, and none is started for it.
     let mut ws = glance().await;
     let mut said = vec![];
