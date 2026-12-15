@@ -39,16 +39,20 @@ async fn memory_low() -> bool {
         let cgroup = async {
             let max = tokio::fs::read_to_string("/sys/fs/cgroup/memory.max").await.ok()?;
             let current = tokio::fs::read_to_string("/sys/fs/cgroup/memory.current").await.ok()?;
-            Some(cgroup_low(&max, &current))
+            let stat = tokio::fs::read_to_string("/sys/fs/cgroup/memory.stat").await.unwrap_or_default();
+            Some(cgroup_low(&max, &current, &stat))
         };
         cgroup.await.unwrap_or(false) || tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
     }
 }
 
-/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`) is never low by it.
-fn cgroup_low(max: &str, current: &str) -> bool {
+/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`) is never low by it. What it uses
+/// counts the files it read lately, which the kernel lets go of when memory is wanted (`inactive_file` in its
+/// `memory.stat`): a server that reads its database fills its limit with them and is not short of memory for that.
+fn cgroup_low(max: &str, current: &str, stat: &str) -> bool {
+    let cached = stat.lines().find_map(|l| l.strip_prefix("inactive_file ")?.trim().parse::<u64>().ok()).unwrap_or(0);
     match (max.trim().parse::<u64>(), current.trim().parse::<u64>()) {
-        (Ok(max), Ok(current)) if max > 0 => max.saturating_sub(current) * 10 < max,
+        (Ok(max), Ok(current)) if max > 0 => max.saturating_sub(current.saturating_sub(cached)) * 10 < max,
         _ => false,
     }
 }
@@ -133,8 +137,10 @@ mod tests {
         assert!(linux_low("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    1000000 kB\n"));
         assert!(!linux_low("MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n"));
         assert!(!linux_low("nothing here"));
-        assert!(cgroup_low("1000000000\n", "950000000\n") && !cgroup_low("1000000000", "500000000"));
-        assert!(!cgroup_low("max\n", "950000000") && !cgroup_low("", ""));
+        assert!(cgroup_low("1000000000\n", "950000000\n", "") && !cgroup_low("1000000000", "500000000", ""));
+        assert!(!cgroup_low("max\n", "950000000", "") && !cgroup_low("", "", ""));
+        let stat = "anon 400000000\nfile 550000000\nactive_file 50000000\ninactive_file 500000000\n";
+        assert!(!cgroup_low("1000000000", "950000000", stat), "files read lately that the kernel can drop are not a shortage");
         assert_eq!((idle_for(false), idle_for(true)), (LOCAL_IDLE, LOW_MEMORY_IDLE));
         assert!(LOCAL_IDLE < crate::browser::IDLE);
     }

@@ -240,7 +240,7 @@ public final class ChatStore {
 
     /// The turn of the last message, when it ended interrupted and nothing runs now: "Continue" applies to it.
     public var resumableTurn: String? {
-        guard live == nil, let last = messages.last, last.status == .interrupted else { return nil }
+        guard !liveOpen, let last = messages.last, last.status == .interrupted else { return nil }
         return last.turn ?? last.id
     }
 

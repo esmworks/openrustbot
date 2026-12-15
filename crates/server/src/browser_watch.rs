@@ -217,6 +217,7 @@ impl Watch {
                 self.view.shown = at.1;
                 self.peer = Some(peer);
                 self.newest = first.or(self.newest.take());
+                self.last_sent = None;
             }
             Err(e) => tracing::debug!(bot = self.bot, "the bot's tab could not be watched: {e:#}"),
         }

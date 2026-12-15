@@ -188,9 +188,7 @@ struct ChatView: View {
                         }
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
-                    ForEach(store.unplacedCards(shown: Array(all.suffix(shown))), id: \.id) { card in
-                        CardView(card: card, api: api, store: store)
-                    }
+                    UnplacedCards(store: store, api: api, shown: Array(all.suffix(shown)))
                     if let error {
                         Text(error).font(.system(size: 15)).foregroundStyle(Palette.destructive)
                             .frame(maxWidth: .infinity)
@@ -781,6 +779,20 @@ struct LiveTurnView: View {
         if let live = store.live {
             PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll)
                 .onChange(of: live) { grew() }
+        }
+    }
+}
+
+/// The open chat's waiting cards that no message shown holds. A view of its own, as which cards the running turn
+/// holds changes with its words, and the rows around it are not drawn again for each.
+struct UnplacedCards: View {
+    let store: ChatStore
+    let api: Api
+    let shown: [ChatMessage]
+
+    var body: some View {
+        ForEach(store.unplacedCards(shown: shown), id: \.id) { card in
+            CardView(card: card, api: api, store: store)
         }
     }
 }

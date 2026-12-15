@@ -382,6 +382,7 @@ public final class Feed {
     public func stop() {
         task?.cancel()
         task = nil
+        nap?.cancel()
     }
 
     /// Tries again now instead of at the end of the wait, which grows while the server does not answer: the app came

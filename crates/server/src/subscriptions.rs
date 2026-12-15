@@ -139,7 +139,7 @@ async fn subscription(app: &App, (id, name, cli_name): (&'static str, &'static s
         app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
     }
     if sign_in.as_ref().is_some_and(|s| s.state == SignInState::Done) {
-        app.models.forget_signed_in(id).await;
+        app.models.sign_in_finished(id).await;
     }
     let installed = !matches!(cli, Cli::Missing);
     let install_error = if installed { None } else { app.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned() };
@@ -191,6 +191,7 @@ pub async fn start_route(
     })?;
     tracing::info!(cli = k.2, "sign-in started");
     app.sign_ins.0.lock().await.insert(k.0, sign_in);
+    app.models.sign_in_changed(k.0).await;
     Ok(Json(subscription(&app, k).await))
 }
 
@@ -249,7 +250,7 @@ pub async fn sign_out_route(
         bad(Text::Raw(format!("{e:#}")))
     })?;
     tracing::info!(cli = k.2, "signed out");
-    app.models.forget_signed_in(k.0).await;
+    app.models.sign_in_changed(k.0).await;
     Ok(Json(subscription(&app, k).await))
 }
 

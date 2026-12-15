@@ -13,9 +13,10 @@ const KEEP: Duration = Duration::from_secs(30 * 60);
 /// A list as it was read: when, its models, and its error untranslated.
 type Entry = (Instant, Vec<ModelChoice>, Option<Text>);
 
-/// Kept lists, by `claude` or `<person>/<provider>`.
+/// Kept lists, by `claude` or `<person>/<provider>`; and the subscriptions whose finished sign-in has dropped its
+/// list already, as the page asks about a finished one again and again until it is closed.
 #[derive(Default)]
-pub struct Kept(tokio::sync::Mutex<std::collections::HashMap<String, Entry>>);
+pub struct Kept(tokio::sync::Mutex<std::collections::HashMap<String, Entry>>, std::sync::Mutex<std::collections::HashSet<String>>);
 
 impl Kept {
     async fn get(&self, key: &str) -> Option<(Vec<ModelChoice>, Option<Text>)> {
@@ -34,9 +35,22 @@ impl Kept {
         self.0.lock().await.insert(key, (Instant::now(), models, error));
     }
 
-    /// Forgets the list of a subscription (`claude`, `codex`, `antigravity`) after its sign-in changed: another account
-    /// may have another plan, and so other models, which the picker would otherwise not show for half an hour.
-    pub async fn forget_signed_in(&self, subscription: &str) {
+    /// A sign-in of a subscription (`claude`, `codex`, `antigravity`) started, or it was signed out: its list is
+    /// forgotten, and forgotten again once a sign-in finishes. Another account may have another plan, and so other
+    /// models, which the picker would otherwise not show for half an hour.
+    pub async fn sign_in_changed(&self, subscription: &str) {
+        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(subscription);
+        self.forget_list(subscription).await;
+    }
+
+    /// A sign-in of `subscription` was seen finished: its list goes the first time only.
+    pub async fn sign_in_finished(&self, subscription: &str) {
+        if self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(subscription.to_owned()) {
+            self.forget_list(subscription).await;
+        }
+    }
+
+    async fn forget_list(&self, subscription: &str) {
         let key = match subscription {
             "claude" | "codex" => subscription.to_owned(),
             other => format!("agent:{other}"),
@@ -260,6 +274,28 @@ fn parse(body: &serde_json::Value, newest_first: bool) -> Option<Vec<ModelChoice
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_finished_sign_in_drops_its_list_once_and_a_new_one_again() {
+        let kept = Kept::default();
+        let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None }];
+        kept.put("codex".into(), one.clone(), None).await;
+        kept.put("agent:antigravity".into(), one.clone(), None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_none());
+        assert!(kept.get("agent:antigravity").await.is_some(), "another subscription's list stays");
+        // The page asks again while the finished sign-in is shown: the list read since stays.
+        kept.put("codex".into(), one.clone(), None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_some());
+        kept.sign_in_changed("codex").await;
+        assert!(kept.get("codex").await.is_none());
+        kept.put("codex".into(), one, None).await;
+        kept.sign_in_finished("codex").await;
+        assert!(kept.get("codex").await.is_none(), "the next sign-in's end drops it again");
+        kept.sign_in_changed("antigravity").await;
+        assert!(kept.get("agent:antigravity").await.is_none());
+    }
 
     #[tokio::test]
     async fn the_last_good_list_outlives_its_keeping_and_an_error_does_not_count() {

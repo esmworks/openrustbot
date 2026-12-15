@@ -24,6 +24,11 @@ const KEPT_BYTES: usize = 32 << 20;
 const MOST_WIDTH: u32 = 2048;
 /// A picture larger than this on a side is not opened to be made small: its copy would take too much memory to make.
 const MOST_SIDE: u32 = 12_000;
+/// The most memory one picture may take while it is made small; a phone's photo takes about 50 MB.
+const MOST_DECODED: u64 = 200 << 20;
+/// Pictures made small at once. An app opening a chat asks for all its pictures together, and each is opened whole
+/// in memory first: a server on a small machine would otherwise run out of it, its running turns with it.
+static MAKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 #[derive(serde::Deserialize)]
 pub(crate) struct DownloadQuery {
@@ -126,6 +131,11 @@ async fn small_copy(hash: &str, path: &std::path::Path, width: u32) -> Option<Sm
     if let Some(copy) = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).copies.get(&key) {
         return Some(copy.clone());
     }
+    let _turn = MAKING.acquire().await.ok()?;
+    // Made meanwhile for another app waiting on the same picture.
+    if let Some(copy) = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).copies.get(&key) {
+        return Some(copy.clone());
+    }
     let bytes = tokio::fs::read(path).await.ok()?;
     let (mime, made) = tokio::task::spawn_blocking(move || make_small(&bytes, width)).await.ok()??;
     let made: Arc<[u8]> = made.into();
@@ -149,6 +159,7 @@ fn make_small(bytes: &[u8], width: u32) -> Option<(&'static str, Vec<u8>)> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MOST_SIDE);
     limits.max_image_height = Some(MOST_SIDE);
+    limits.max_alloc = Some(MOST_DECODED);
     reader.limits(limits);
     let img = reader.decode().ok()?;
     if img.width().max(img.height()) <= width {

@@ -255,19 +255,24 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         match kind {
             Kind::Picture => {
                 let at = crate::cards::file_place(&source.place(), SMALL_COPY, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
-                let bytes = match tokio::fs::read(&at).await {
-                    Ok(bytes) => bytes,
-                    Err(_) => {
-                        let bytes = api.download_small(id, KEPT_PX).await?;
-                        if let Some(dir) = at.parent()
-                            && tokio::fs::create_dir_all(dir).await.is_ok()
-                        {
-                            // Only a copy for the next time: one that cannot be written is brought again then.
-                            let _ = tokio::fs::write(&at, &bytes).await;
-                        }
-                        bytes
+                if let Ok(bytes) = tokio::fs::read(&at).await {
+                    match tokio::task::spawn_blocking(move || picture(&bytes)).await? {
+                        Ok(shown) => return Ok(shown),
+                        // A copy that does not read as a picture is brought again.
+                        Err(_) => _ = tokio::fs::remove_file(&at).await,
                     }
-                };
+                }
+                let bytes = api.download_small(id, KEPT_PX).await?;
+                if let Some(dir) = at.parent()
+                    && tokio::fs::create_dir_all(dir).await.is_ok()
+                {
+                    // Written beside it and moved in place, so an app ended mid-write leaves no half picture to read
+                    // next time. Only a copy for the next time: one that cannot be written is brought again then.
+                    let part = at.with_extension("part");
+                    if tokio::fs::write(&part, &bytes).await.is_ok() {
+                        let _ = tokio::fs::rename(&part, &at).await;
+                    }
+                }
                 return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
             }
             Kind::Video => {

@@ -4,7 +4,8 @@
 //! A routine that runs once a day never reads it again: the hour is over long before its next run. So a process
 //! started for a run on the clock asks for five minutes, which still covers the steps of the run itself, unless a run
 //! of the same bot (the same instructions and tools) is due soon enough to read the longer one. Runs started by hand
-//! or by outside words, and processes started for the person, keep the hour: someone may well write again within it.
+//! or by outside words, processes started for the person, and runs in the person's main chat with the bot keep the
+//! hour: someone may well write again within it, to the same process.
 
 use crate::App;
 
@@ -25,8 +26,11 @@ pub(crate) async fn short(app: &App, chat: &str, bot: &str) -> bool {
 }
 
 async fn read(app: &App, chat: &str, bot: &str) -> anyhow::Result<bool> {
-    let running: Option<(String, i64)> =
-        sqlx::query_as("SELECT routine, slot FROM routine_runs WHERE chat = ? AND status = 'running' AND slot IS NOT NULL AND outside = 0 LIMIT 1")
+    // Only in the routine's own chat: a run in the main chat leaves its answer where the person writes next.
+    let running: Option<(String, i64)> = sqlx::query_as(
+        "SELECT r.routine, r.slot FROM routine_runs r JOIN routines t ON t.id = r.routine
+         WHERE r.chat = ? AND t.chat = r.chat AND r.status = 'running' AND r.slot IS NOT NULL AND r.outside = 0 LIMIT 1",
+    )
             .bind(chat)
             .fetch_optional(&app.hub.read)
             .await?;
