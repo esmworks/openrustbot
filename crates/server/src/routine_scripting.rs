@@ -13,7 +13,7 @@
 use crate::App;
 use anyhow::bail;
 use protocol::{CheckKind, Routine, RoutineCheck, RoutineSettings, RoutineStep, StepKind};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 /// The longest command a bot may add, so it shows whole on the card with its line around it. A file the command runs
@@ -90,22 +90,47 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
     Ok(lines)
 }
 
-/// The runs whose bot was given the offer and that have not ended yet. Only a run that ends well marks its routine
-/// as asked; one lost to a restart is asked again on a later run, which costs a paragraph at most.
-static OFFERED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+/// The run each routine's bot was last given the offer in, until a later run of the routine looks at how it ended. A
+/// routine is marked as asked only once that run ended well; one lost to a restart is asked again, which costs a
+/// paragraph at most.
+static OFFERED: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
 
 /// What the bot of `routine` is told at the end of `this_run` when it is to be asked about commands: once in the
 /// routine's life, on a run after [`OFFER_AFTER`] that went well, if it may change things, holds no command yet, keeps
-/// its answer in the person's chat and has a computer to run one in. The routine is marked as asked only when that
-/// run ends well ([`ended`]), so a run that fails before the bot read the note asks again next time; the mark is kept
-/// in the routine, since its old runs are pruned and a count of them alone would ask again.
-pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> anyhow::Result<Option<String>> {
+/// its answer in the person's chat and has a computer to run one in. Only an offer: a failure to look leaves the run
+/// as it is.
+pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> Option<String> {
+    offer_or_fail(app, routine, this_run).await.unwrap_or_else(|e| {
+        tracing::warn!(routine = routine.id, "cannot tell whether to offer a command: {e:#}");
+        None
+    })
+}
+
+/// [`offer`], which marks the routine as asked when the run it was last given in ended well, and asks again when that
+/// run failed before the bot could answer. The mark is kept in the routine, since its old runs are pruned and a count
+/// of them alone would ask again.
+async fn offer_or_fail(app: &App, routine: &Routine, this_run: &str) -> anyhow::Result<Option<String>> {
     if !may_offer(&routine.settings, &routine.steps) {
         return Ok(None);
     }
     let asked: Option<i64> = sqlx::query_scalar("SELECT command_offered_at FROM routines WHERE id = ?").bind(&routine.id).fetch_optional(&app.hub.read).await?.flatten();
     if asked.is_some() {
         return Ok(None);
+    }
+    let given = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&routine.id);
+    if let Some(run) = given {
+        let well: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM routine_runs WHERE id = ? AND status = 'done' AND outcome IN ('ok', 'quiet'))")
+            .bind(&run)
+            .fetch_one(&app.hub.read)
+            .await?;
+        if well {
+            sqlx::query("UPDATE routines SET command_offered_at = ? WHERE id = ? AND command_offered_at IS NULL")
+                .bind(crate::now_ms())
+                .bind(&routine.id)
+                .execute(&mut *app.hub.writer().await)
+                .await?;
+            return Ok(None);
+        }
     }
     let went_well: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_runs WHERE routine = ? AND id != ? AND status = 'done' AND outcome IN ('ok', 'quiet')")
         .bind(&routine.id)
@@ -116,25 +141,8 @@ pub async fn offer(app: &App, routine: &Routine, this_run: &str) -> anyhow::Resu
     if went_well < OFFER_AFTER || !app.computers.usable().await {
         return Ok(None);
     }
-    OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(this_run.to_owned());
+    OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(routine.id.clone(), this_run.to_owned());
     Ok(Some(OFFER_NOTE.to_owned()))
-}
-
-/// After a run has ended: if its bot was given the offer, its routine is marked as asked when the run went well
-/// (`well`), and is asked again on a later run otherwise.
-pub async fn ended(app: &App, run: &str, well: bool) {
-    let given = OFFERED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run);
-    if !given || !well {
-        return;
-    }
-    let marked = sqlx::query("UPDATE routines SET command_offered_at = ? WHERE id = (SELECT routine FROM routine_runs WHERE id = ?) AND command_offered_at IS NULL")
-        .bind(crate::now_ms())
-        .bind(run)
-        .execute(&mut *app.hub.writer().await)
-        .await;
-    if let Err(e) = marked {
-        tracing::warn!(run, "cannot mark the routine as offered a command: {e:#}");
-    }
 }
 
 /// Refuses, before the card, what saving the routine would refuse after the person's yes: its name, prompt, steps,

@@ -1536,16 +1536,9 @@ async fn hand_over(
     let event = protocol::ChatEvent::RoutineRun { routine: routine.id.clone(), run: run.id.clone(), name: routine.name.clone() };
     app.hub.add_run_prompt(&chat.id, person, &nonce(&run.id, 0), &filled, event).await?;
     let mut prompt = run_words(app, routine, &filled, &run.id, with.given.as_deref(), chat.id != routine.chat).await?;
-    // Told to a real run only: a rehearsal of the routine must not take a wait for its own.
-    if let Some(waits) = crate::waits::for_run(app, &routine.bot, &routine.id).await? {
-        prompt.push_str(&format!("\n\n{waits}"));
-    }
-    // Asked once, of a real run only: a rehearsal or advice is no time to offer to change the routine. Only an offer,
-    // so a failure to look leaves the run as it is.
-    match crate::routine_scripting::offer(app, routine, &run.id).await {
-        Ok(Some(offer)) => prompt.push_str(&format!("\n\n{offer}")),
-        Ok(None) => {}
-        Err(e) => tracing::warn!(routine = routine.id, "cannot tell whether to offer a command: {e:#}"),
+    // Told to a real run only: a rehearsal (or advice) must not take a wait for its own, nor offer to change the routine.
+    for told in [crate::waits::for_run(app, &routine.bot, &routine.id).await?, crate::routine_scripting::offer(app, routine, &run.id).await].into_iter().flatten() {
+        prompt.push_str(&format!("\n\n{told}"));
     }
     app.runners.send(chat, crate::runner::Command::Routine { prompt, run: run.id.clone() }).await;
     Ok(())
@@ -2348,7 +2341,6 @@ async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<Ru
     {
         crate::routine_retry::went_well(app, &routine).await;
     }
-    crate::routine_scripting::ended(app, run, status == RunStatus::Done && outcome != Some("failed")).await;
     // A step still marked running when its run ends failed with it.
     sqlx::query("UPDATE routine_step_runs SET status = 'failed', reason = COALESCE(reason, ?), ended_at = ? WHERE run = ? AND status IN ('running', 'waiting')")
         .bind(reason)
