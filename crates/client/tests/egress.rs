@@ -27,6 +27,7 @@ fn config(dir: &std::path::Path) -> server::Config {
         access_poll: Duration::from_secs(60),
         card_waits: Default::default(),
         reaction_wait: server::reactions::WAIT,
+        live_origin: None,
         local: false,
         relay: None,
     }

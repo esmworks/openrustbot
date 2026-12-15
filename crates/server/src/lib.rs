@@ -189,6 +189,9 @@ pub mod vault;
 pub mod vault_import;
 pub mod vault_logins;
 pub mod voice_settings;
+mod call;
+mod call_gemini;
+mod call_openai;
 pub mod web_fetch;
 pub mod prices;
 pub mod telegram;
@@ -268,6 +271,8 @@ pub struct Config {
     pub relay: Option<String>,
     /// How long the person's emoji on a bot's message stays put before the bot is told of it ([`reactions::WAIT`]).
     pub reaction_wait: std::time::Duration,
+    /// Where live voice calls connect instead of their provider's own address (`ws://127.0.0.1:…`), for tests.
+    pub live_origin: Option<String>,
 }
 
 pub struct App {
