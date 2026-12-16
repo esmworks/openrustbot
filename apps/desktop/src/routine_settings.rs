@@ -58,8 +58,7 @@ pub struct Draft {
     pub check_again_open: bool,
     /// A path in the bot's folder that must be there and not empty, and what must have arrived since the last run.
     pub check_file: TextEdit,
-    pub arrived_mail: bool,
-    pub arrived_whatsapp: bool,
+    pub arrived: Vec<String>,
     /// What starts it besides its time.
     pub triggers: crate::routine_triggers::Draft,
     /// A call is posted in its chat as it came, with no run.
@@ -99,8 +98,7 @@ impl Draft {
             check_holds: TextEdit::new(s.check_holds.as_deref().unwrap_or("")),
             check_again: s.check_again_minutes,
             check_file: TextEdit::new(s.check_file.as_deref().unwrap_or("")),
-            arrived_mail: s.check_arrived.iter().any(|a| a == "mail"),
-            arrived_whatsapp: s.check_arrived.iter().any(|a| a == "whatsapp"),
+            arrived: s.check_arrived.clone(),
             triggers: crate::routine_triggers::Draft::of(s),
             hook_post: s.hook_post,
             hold_repeats: s.hold_repeats,
@@ -153,7 +151,7 @@ impl Draft {
         if check_file.as_deref().is_some_and(|f| f.starts_with('/') || f.split(['/', '\\']).any(|part| part == "..")) {
             return Err(t!("routine_check_file_format").into());
         }
-        let check_arrived: Vec<String> = [(self.arrived_mail, "mail"), (self.arrived_whatsapp, "whatsapp")].into_iter().filter(|(on, _)| *on).map(|(_, a)| a.to_owned()).collect();
+        let check_arrived = self.arrived.clone();
         let (more, otherwise) = self.checks.written()?;
         let checks = check_url.is_some() || check_file.is_some() || !check_arrived.is_empty() || self.triggers.checks() || !more.is_empty();
         let mut settings = RoutineSettings {
@@ -357,7 +355,7 @@ pub(crate) fn boxed(p: &Pal, key: String, label: &str, placeholder: &str, value:
 }
 
 /// A card with a title, a line under it and a switch; a press anywhere on it flips the switch.
-pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, on: bool, flip: fn(&mut Draft)) -> El {
+pub(crate) fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, on: bool, flip: impl Fn(&mut Draft) + 'static) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -501,13 +499,11 @@ pub fn fields(s: &Host, p: &Pal, interval: bool, popups: &mut Vec<El>) -> El {
         labelled(p, "set-check-file", t!("routine_check_file"), Some(t!("routine_check_file_hint")))
             .child(input(p, "set-check-file", t!("routine_check_file"), "inbox/", &d.check_file, false, |s| &mut s.routine_page.set.check_file)),
     );
-    out = out.child(switch_card(p, "set-arrived-mail", t!("routine_check_arrived_mail"), t!("routine_check_arrived_mail_hint"), d.arrived_mail, |d| {
-        d.arrived_mail = !d.arrived_mail
-    }));
-    out = out.child(switch_card(p, "set-arrived-wa", t!("routine_check_arrived_whatsapp"), t!("routine_check_arrived_whatsapp_hint"), d.arrived_whatsapp, |d| {
-        d.arrived_whatsapp = !d.arrived_whatsapp
-    }));
-    let checks = !d.check.text.trim().is_empty() || !d.check_file.text.trim().is_empty() || d.arrived_mail || d.arrived_whatsapp;
+    for kind in crate::routine_arrivals::KINDS {
+        let (title, hint) = crate::routine_arrivals::words(kind);
+        out = out.child(switch_card(p, &format!("set-arrived-{kind}"), title, hint, d.arrived.iter().any(|a| a == kind), move |d| crate::routine_arrivals::flip(&mut d.arrived, kind)));
+    }
+    let checks = !d.check.text.trim().is_empty() || !d.check_file.text.trim().is_empty() || !d.arrived.is_empty();
     out = out.child(crate::routine_checks::section(s, p));
     if checks || crate::routine_triggers::checks_table(&d.triggers) || d.checks.any() {
         out = out.child(check_again(p, d, popups));

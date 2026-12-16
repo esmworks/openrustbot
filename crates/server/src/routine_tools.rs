@@ -102,7 +102,7 @@ fn settings_schema() -> Value {
         "description": "How it runs and what else starts it; only the keys given change, null clears one. Keys: \
                         inputs [{name, value}] for {{name}}; missed \"run\"|\"skip\"; carryReport; onStartup; sendTo {app: slack|discord|teams, channel}; watchUrl; watchTool {connection, \
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
-                        [\"mail\",\"whatsapp\"]; checks [...] (see routine_read; {kind: \"command\", command, contains?} \
+                        [\"mail\",\"whatsapp\",\"waiting\" (a card 12h unanswered),\"failed\" (a turn failed),\"stuck\" (a task 24h in work or blocked)]; checks [...] (see routine_read; {kind: \"command\", command, contains?} \
                         runs in your computer before each time and wakes you only when it ends well, confirmed on a card \
                         like a command step); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own} (own: mail to your own address, not the person's Gmail); \

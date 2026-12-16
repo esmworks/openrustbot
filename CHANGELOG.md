@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- A routine can wait, with no AI, for what the person's own work needs: a card unanswered for 12 hours, a turn of
+  their bots that failed, or a task a day in work or blocked (`checkArrived` waiting, failed, stuck). A "look after
+  things" routine then runs its model only when one of these crossed its mark since its last run.
 - A connected Gmail, Google Calendar, GitHub or Linear offers a ready routine on its page (mail waiting for an answer,
   today's plan, pull requests waiting, my open issues): one press switches it on for a bot that sees the connection
   and runs it at once, and the note's Undo deletes it.

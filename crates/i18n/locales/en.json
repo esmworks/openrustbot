@@ -421,7 +421,7 @@
   "routine_check_url": "The page checked before a run must be an http or https address.",
   "routine_watch_tool": "The watched connection tool must be one this bot sees, that is on and that only reads; not with a watched page.",
   "routine_check_file": "The file checked before a run is a path inside the bot's folder, such as inbox/ or report.csv.",
-  "routine_check_arrived": "What a run waits to arrive is mail or whatsapp.",
+  "routine_check_arrived": "What a run waits to arrive is mail, whatsapp, waiting, failed or stuck.",
   "routine_trigger_filter": "The trigger's filter is wrong: {why}",
   "routine_trigger_table": "The table of the trigger is not one of yours.",
   "routine_trigger_channel": "The Slack channel is its id, a C or G followed by capital letters and digits (for example C0123ABCD).",
