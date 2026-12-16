@@ -86,6 +86,30 @@ async fn each_turn_is_counted_by_bot_model_and_day_and_shown_on_the_day() {
 }
 
 #[tokio::test]
+async fn turns_waiting_behind_one_that_cannot_start_are_each_taken_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let mut feed = s.connect(None).await;
+    assert_eq!(call(&s, "PATCH", "/api/settings", Some(json!({ "monthlyLimitUsd": 0.1 })), None).await.0, 200);
+    // A turn that passes the limit, long enough in the writing that two more wait behind it.
+    s.send(&chat, "a", &format!("spend 0.2 {}", "uzun ".repeat(300))).await;
+    // Two kinds that are not read together as one turn, as a person's messages are.
+    s.app.runners.send(&row, server::runner::Command::Message("first behind".into())).await;
+    s.app.runners.send(&row, server::runner::Command::Wake { prompt: "a follow-up came due".into(), asked: false }).await;
+    let (_, m) = feed.until_bot_message().await;
+    assert_eq!(m.status, protocol::MessageStatus::Done, "{m:?}");
+    // Neither can start; each ends with why, the second without waiting for something else to be sent.
+    for _ in 0..2 {
+        let (_, m) = feed.until_bot_message().await;
+        assert_eq!(m.status, protocol::MessageStatus::Failed, "{m:?}");
+        assert!(m.error.as_deref().unwrap().contains("spending limit"), "{m:?}");
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn limits_stop_new_turns_once_spent_whoever_asks() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

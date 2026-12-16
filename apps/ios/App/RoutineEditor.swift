@@ -273,6 +273,8 @@ struct RoutineEditor: View {
             var c = EditRoutine()
             c.enabled = true
             _ = try await api.editRoutine(routine.id, c)
+            // Saved now, so it is no change of the page's.
+            openedAs?.enabled = true
             note = String(localized: "It is on again.")
         }
     }

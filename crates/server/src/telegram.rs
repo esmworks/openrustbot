@@ -958,14 +958,16 @@ async fn deliver_answer(app: &App, link: &Link, place: &places::Place, m: &ChatM
     }
     let client = place.client(app, link);
     let tg_chat = place.tg_chat;
-    let mut sent = crate::chatapp_out::pieces_sent(&m.id);
+    // By where it goes too: one answer can go to more than one place, each cut off at its own piece.
+    let cut = format!("telegram:{tg_chat}:{}", m.id);
+    let mut sent = crate::chatapp_out::pieces_sent(&cut);
     if !text.is_empty() && let Err(e) = client.say_from(tg_chat, &text, &mut sent).await {
         // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
-        crate::chatapp_out::note_pieces(&m.id, Some(sent));
+        crate::chatapp_out::note_pieces(&cut, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to Telegram: {e}");
         return false;
     }
-    crate::chatapp_out::note_pieces(&m.id, None);
+    crate::chatapp_out::note_pieces(&cut, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {
