@@ -70,6 +70,7 @@ pub mod card_place;
 pub mod cards;
 pub mod connection_catalog;
 mod connection_edit;
+mod connection_files;
 mod connection_requests;
 pub mod connections;
 pub mod contact_details;
