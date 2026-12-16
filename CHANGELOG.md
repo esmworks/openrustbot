@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- The card before a bot sends a mail or a WhatsApp message has "Edit first": it opens the parts the person may change
+  filled in (a mail's subject, words and Bcc; a message's words), and what they leave is what goes, to the same
+  recipients from the same account. The bot is told what changed.
 - A plain "yes" or "no" written in the chat while an approval card waits answers it as its buttons would, from a
   phone or a chat app too; more than that stays words for the bot and allows nothing. Approval cards also offer
   "Allow for 12 hours", which lets the same step through without asking until then.

@@ -44,7 +44,7 @@ const OPTIONS_MAX: usize = 10;
 const FIELDS_MAX: usize = 20;
 const SELECT_MAX: usize = 50;
 const TITLE_MAX: usize = 200;
-const QUESTION_MAX: usize = 500;
+pub(crate) const QUESTION_MAX: usize = 500;
 pub(crate) const DETAIL_MAX: usize = 1000;
 const LABEL_MAX: usize = 120;
 const DESCRIPTION_MAX: usize = 300;
@@ -533,7 +533,7 @@ const SERVER_WAIT_MAX: Duration = Duration::from_secs(10 * 60);
 /// Shows a card the server itself needs answered (a confirmation, a secret to keep) and waits for it in one go.
 /// Its outcome, secrets included, goes to the caller here only and is never given to the bot. Needs a turn whose
 /// card a person can answer ([`crate::runner::Runners::card_answerable`]).
-async fn ask_here(app: &App, caller: &Caller, spec: CardSpec) -> anyhow::Result<Outcome> {
+pub(crate) async fn ask_here(app: &App, caller: &Caller, spec: CardSpec) -> anyhow::Result<Outcome> {
     if !app.runners.card_answerable(&caller.chat) {
         bail!("No person reads this chat during this turn (a routine or a task started it), so nobody can answer.");
     }
@@ -575,7 +575,7 @@ pub async fn confirm(app: &App, caller: &Caller, question: &str, detail: &str, y
 }
 
 /// Whether the bot does its steps without asking.
-async fn full_access(app: &App, bot: &str) -> bool {
+pub(crate) async fn full_access(app: &App, bot: &str) -> bool {
     matches!(app.hub.bot(bot).await, Ok(Some((_, b))) if b.approval.is_none())
 }
 

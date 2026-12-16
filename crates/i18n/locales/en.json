@@ -213,6 +213,8 @@
   "connection_no_such_tool": "The connection has no such tool.",
   "connection_not_oauth": "This connection does not sign in with OAuth.",
   "connection_sign_in_failed": "The sign-in cannot start: {why}",
+  "send_edit_first": "Edit first",
+  "send_edit_words": "Message",
   "mail_to": "To",
   "mail_subject": "Subject",
   "mail_confirm": "{bot} wants to send this mail from {account}.",

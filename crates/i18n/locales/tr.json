@@ -213,6 +213,8 @@
   "connection_no_such_tool": "Bağlantının böyle bir aracı yok.",
   "connection_not_oauth": "Bu bağlantı OAuth ile giriş yapmıyor.",
   "connection_sign_in_failed": "Giriş başlatılamadı: {why}",
+  "send_edit_first": "Önce düzenle",
+  "send_edit_words": "Mesaj",
   "mail_to": "Kime",
   "mail_subject": "Konu",
   "mail_confirm": "{bot} bu e-postayı {account} hesabından göndermek istiyor.",

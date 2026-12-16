@@ -776,6 +776,45 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn the_person_may_change_the_words_on_the_card_before_they_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    let chat = s.chat().await;
+    let (key, bot) = key_of(&s, &chat).await;
+    let ali = "905551112233";
+    set_reads(&s, &link, "chosen").await;
+    set_rule(&s, &link, ali, Some("read")).await;
+    s.app.hub.update_bot(&bot, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let mut feed = s.connect(None).await;
+    let pending = async |feed: &mut Feed| loop {
+        if let protocol::ServerMsg::Card { card, .. } = feed.next().await
+            && card.state == protocol::CardState::Pending
+        {
+            return *card;
+        }
+    };
+    let answer = async {
+        let card = pending(&mut feed).await;
+        let body = json!({ "values": [{ "id": "confirm", "values": ["edit"] }] }).to_string();
+        assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await.0, 200);
+        let form = pending(&mut feed).await;
+        let protocol::CardSpec::Form { fields, .. } = &form.spec else { panic!("{:?}", form.spec) };
+        assert_eq!(fields.iter().map(|f| (f.id.as_str(), f.value.as_deref())).collect::<Vec<_>>(), [("text", Some("Fiyat 4.000 TL"))]);
+        let body = json!({ "values": [{ "id": "text", "values": ["Fiyat 4.250 TL + KDV"] }] }).to_string();
+        assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", form.id), Some(&body), &[]).await.0, 200);
+    };
+    let (said, ()) = tokio::join!(tool(&s, &key, "whatsapp_send", json!({ "chat": ali, "text": "Fiyat 4.000 TL" })), answer);
+    let said = said.unwrap();
+    assert!(said.contains("as the person changed it") && said.contains("4.250"), "{said}");
+    assert_eq!(fake.sent(), vec![(ali.to_owned(), "Fiyat 4.250 TL + KDV".to_owned())]);
+    s.shutdown().await;
+}
+
 async fn runs(s: &Server, routine: &str) -> Vec<protocol::RoutineRun> {
     let (_, body) = s.http("GET", &format!("/api/routines/{routine}/runs"), None, &[]).await;
     serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs

@@ -801,6 +801,39 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let raw = f.lock().unwrap().sent[2]["raw"].as_str().unwrap().to_owned();
     let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
     assert!(raw.contains("message/rfc822") && raw.contains("Fiyat.eml"), "{raw}");
+
+    // "Edit first" opens the subject, the words and the Bcc filled in; what the person leaves is what goes, to the
+    // same recipients, and the bot is told what they changed.
+    let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_message", mail.clone());
+    let card = asked_card(&mut feed).await;
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    assert_eq!(questions[0].options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["yes", "no", "edit"]);
+    press(&s, &card, "confirm", "edit").await;
+    let form = asked_card(&mut feed).await;
+    let protocol::CardSpec::Form { fields, .. } = &form.spec else { panic!("{:?}", form.spec) };
+    let shown: Vec<(&str, Option<&str>)> = fields.iter().map(|f| (f.id.as_str(), f.value.as_deref())).collect();
+    assert_eq!(shown, [("subject", Some("Teklif")), ("body", Some("Merhaba Ada, ekte teklif var.")), ("bcc", Some(""))]);
+    let body = json!({ "values": [
+        { "id": "subject", "values": ["Teklif (güncel)"] },
+        { "id": "body", "values": ["Merhaba Ada, yeni teklif ekte."] },
+        { "id": "bcc", "values": ["boss@example.com"] },
+    ] }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/cards/{}/answer", form.id), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let got = sent.await.unwrap();
+    assert!(got["status"] == "sent" && got["note"].as_str().unwrap().contains("subject, body, bcc"), "{got}");
+    let raw = f.lock().unwrap().sent[3]["raw"].as_str().unwrap().to_owned();
+    let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
+    assert!(raw.contains("To: Ada <ada@example.com>") && raw.contains("Bcc: boss@example.com") && raw.contains("yeni teklif ekte"), "{raw}");
+    assert!(!raw.contains("ekte teklif var"), "{raw}");
+    // Closing the form sends nothing.
+    let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_message", mail.clone());
+    let card = asked_card(&mut feed).await;
+    press(&s, &card, "confirm", "edit").await;
+    let form = asked_card(&mut feed).await;
+    let (status, text) = s.http("POST", &format!("/api/cards/{}/skip", form.id), None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(sent.await.unwrap()["status"], "not sent");
     let sent_count = f.lock().unwrap().sent.len();
 
     // A reply joins the thread; a draft is made without asking.
