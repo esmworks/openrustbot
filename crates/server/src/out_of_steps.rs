@@ -40,7 +40,14 @@ fn counted(map: &mut HashMap<String, VecDeque<Instant>>, bot: &str, now: Instant
 /// Whether the turn that ended with `why` goes on by itself: it ran out of steps, a person's message started it, the
 /// server is not closing, and its bot has not gone on too often this hour.
 pub fn goes_on(app: &App, row: &ChatRow, chat: &str, why: &str) -> bool {
-    why == engine::OUT_OF_STEPS && row.guest.is_none() && app.runners.started_by_person(chat) && app.runners.app().is_some() && may_go_on(&row.bot.id)
+    // While the server drains for a restart a person's turn does not start, so one that went on would only be lost:
+    // the turn ends as before and asks the person.
+    why == engine::OUT_OF_STEPS
+        && row.guest.is_none()
+        && !*app.draining.borrow()
+        && app.runners.started_by_person(chat)
+        && app.runners.app().is_some()
+        && may_go_on(&row.bot.id)
 }
 
 /// Starts the turn that goes on, once the one that ran out of steps has ended.

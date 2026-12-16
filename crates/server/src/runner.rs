@@ -477,7 +477,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             } else {
                 text
             };
-            let text = if std::mem::take(&mut cut) && plain != CONTINUE_PROMPT { format!("{}\n\n{text}", crate::cut_turn::CUT_NOTE) } else { text };
+            let was_cut = std::mem::take(&mut cut);
+            let text = if was_cut && plain != CONTINUE_PROMPT { format!("{}\n\n{text}", crate::cut_turn::CUT_NOTE) } else { text };
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other, which the CLI reads from the same folder.
             if let Some(want) = account_now(&app, &chat)
@@ -529,6 +530,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
                     // Without a saved message the asking bot or the run still learns the turn did not run.
                     ended(&app, &chat, std::mem::take(&mut answering), failed).await;
+                    // The note of a cut belongs to the turn that runs, and what waits behind this one is taken up
+                    // now: nothing else would wake the loop for it until another command came.
+                    cut = was_cut;
+                    continue;
                 }
             }
         }

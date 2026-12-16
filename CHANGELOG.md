@@ -79,6 +79,11 @@ start.
 - The desktop app reveals instead of opening Windows shortcuts, HTML applications, screen savers, registry files and
   other files Windows runs (`.lnk`, `.hta`, `.scr`, `.reg`, `.wsf`, `.cpl` and more) and macOS configuration profiles.
 - The server's owner stays owner when the account service's member list names them with another role.
+- A message, a routine's step or another bot's question waiting behind a turn that could not start (a spending limit, an
+  engine that cannot run) is taken up at once, instead of waiting until something else is sent to the chat; in a
+  group chat, the next bot answers when one before it is paused, archived or no longer shared.
+- A turn that runs out of steps while the server stops for a restart ends and asks the person, instead of saying it
+  goes on by itself and then being lost with the restart.
 
 ## 0.54.0 — 2026-12-15
 

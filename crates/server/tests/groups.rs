@@ -151,6 +151,24 @@ async fn named_bots_answer_and_a_message_naming_none_is_offered_to_every_bot() {
 }
 
 #[tokio::test]
+async fn a_bot_that_cannot_answer_does_not_hold_up_the_next_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let owner = owner_id(&s).await;
+    let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{ada}"), Some(&json!({ "paused": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut feed = s.connect(None).await;
+
+    // Ada is paused and says so; Kodcu, next in line, answers without the person writing again.
+    assert_eq!(say(&s, None, &chat.id, "p1", "@Ada @Kodcu say \"ben\"").await.0, 200);
+    let next = answer(&mut feed, &chat.id).await;
+    assert_eq!((bot_name(&next).as_str(), text_of(&next).as_str()), ("Kodcu", "ben"));
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn bots_hand_over_to_each_other_three_times_and_the_chat_is_told_once() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

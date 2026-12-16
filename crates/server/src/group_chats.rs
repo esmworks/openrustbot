@@ -340,7 +340,11 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
             }
             match begin(&app, &room, &mut open, &turn).await {
                 Ok(()) => running = Some(Running::of(turn)),
-                Err(why) => tracing::info!(chat = room.id, bot = turn.bot, "a bot does not answer in the group chat: {why}"),
+                Err(why) => {
+                    tracing::info!(chat = room.id, bot = turn.bot, "a bot does not answer in the group chat: {why}");
+                    // The next bot in line answers now; nothing else would wake the loop for it.
+                    continue;
+                }
             }
         }
         tokio::select! {
