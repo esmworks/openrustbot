@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- Bots are told not to give up a task at the first empty or blocked result: they try another word, source or tool
+  (the browser, another bot) before saying they cannot, name what only the person can give (a sign-in, a code, a
+  payment, a decision), and wait once they have asked the person something. Greetings still get an answer without
+  tools.
 - Once a turn read something from outside the chat (a fetched page, a web search, the bot's mail, the browser, or a
   connection's answer), a note the bot writes or forgets waits for the person's yes on a card that shows it, through
   the turns that follow until the person's next message; the notes review leaves those turns' answers out. A routine's
