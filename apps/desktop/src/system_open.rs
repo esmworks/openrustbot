@@ -73,6 +73,12 @@ pub(crate) fn runs_a_program(path: &Path) -> bool {
         "pkg", "mpkg", "dmg", "iso", "scpt", "scptd", "applescript", "workflow", "action", "terminal", "fileloc", "webloc",
         "inetloc", "url", "prefpane", "saver", "osax", "kext", "plugin", "bundle", "dylib", "so", "exe", "msi", "bat", "cmd",
         "com", "ps1", "vbs", "js", "desktop", "appimage", "deb", "rpm", "run", "bin",
+        // Windows runs these too: shortcuts, HTML applications, screen savers, registry files, script hosts' files,
+        // control panel items and Java launch files.
+        "lnk", "pif", "hta", "scr", "reg", "wsf", "wsh", "jse", "vbe", "msc", "cpl", "msp", "appx", "msix", "appref-ms",
+        "jnlp", "gadget", "inf", "settingcontent-ms", "library-ms", "ws", "psm1", "psd1",
+        // macOS: a configuration profile opens to be installed.
+        "mobileconfig",
     ];
     let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
     RUNS.contains(&ext.as_str())
@@ -96,7 +102,7 @@ mod tests {
 
     #[test]
     fn a_file_that_runs_a_program_is_told_apart_from_one_that_is_only_shown() {
-        for name in ["setup.command", "Install.PKG", "tool.sh", "a/b/run.app", "disk.dmg", "go.terminal", "x.fileloc", "s.scpt", "app.jar"] {
+        for name in ["setup.command", "Install.PKG", "tool.sh", "a/b/run.app", "disk.dmg", "go.terminal", "x.fileloc", "s.scpt", "app.jar", "invoice.lnk", "x.HTA", "a.scr", "fix.reg", "go.wsf", "p.mobileconfig"] {
             assert!(runs_a_program(Path::new(name)), "{name}");
         }
         for name in ["report.pdf", "notes.md", "photo.JPG", "table.csv", "page.html", "Makefile", "archive.zip", "command"] {

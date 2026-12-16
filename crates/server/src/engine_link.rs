@@ -163,9 +163,15 @@ impl EngineLink {
 }
 
 /// `GET ENGINE_PATH`: the app on the server's own machine lends its browser engine, as a WebSocket.
-pub async fn socket(State(app): State<AppState>, upgrade: WebSocketUpgrade) -> Response {
+pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::Extension<crate::access::Caller>, upgrade: WebSocketUpgrade) -> Response {
     if !app.config.local {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    // Only the app of the person who owns the machine lends its engine: a new link takes the place of the one before,
+    // and the tabs it opens are reached on the ports it names, so another member could otherwise cut the owner's
+    // link and point the bots' browser at a port of their choosing.
+    if caller.role != protocol::account::Role::Owner {
+        return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
         .on_upgrade(move |socket| async move {

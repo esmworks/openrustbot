@@ -203,6 +203,11 @@ pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::
     if !app.config.local {
         return StatusCode::NOT_FOUND.into_response();
     }
+    // The screen is the machine's owner's: a new link takes the place of the one before, so another member could
+    // otherwise cut the owner's.
+    if caller.role != protocol::account::Role::Owner {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     upgrade
         .on_upgrade(move |socket| async move {
             let person = caller.person.id.clone();

@@ -749,7 +749,12 @@ pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool
 async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], mut request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
     // A connection given as three tools: its search only reads what the server keeps, and a run is the tool it runs.
     match crate::tool_catalog::seen_through(&request.tool, &request.input) {
-        None => return Ok(Decision::Allow),
+        None => {
+            let caller = crate::mcp::Caller { chat: chat.to_owned(), bot: bot.to_owned(), person: owner.to_owned() };
+            if !crate::tool_catalog::connections_own(app, &caller, &request.tool).await {
+                return Ok(Decision::Allow);
+            }
+        }
         Some((tool, input)) => (request.tool, request.input) = (tool, input),
     }
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.

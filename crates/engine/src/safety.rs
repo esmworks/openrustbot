@@ -9,7 +9,9 @@ pub const REFUSED: &str = "This command wipes a disk or a home folder, or stops 
 /// Whether a shell command is one that must never run, whoever allowed it.
 pub fn catastrophic(command: &str) -> bool {
     let flat = command.replace("\\\n", " ");
-    if pieces(&flat).any(|p| wipes(p) || find_wipes(p) || retakes(p) || never(p)) {
+    // A command substitution (`$(rm …)`, `` `rm …` ``) runs a command of its own, wherever it stands in the line.
+    let split = flat.replace("$(", ";").replace('`', ";");
+    if pieces(&split).any(|p| wipes(p) || find_wipes(p) || retakes(p) || never(p)) {
         return true;
     }
     // Code handed to an interpreter starts programs from inside its own syntax: a call such as
@@ -28,19 +30,64 @@ fn pieces(line: &str) -> impl Iterator<Item = &str> {
     line.split(['&', '|', ';', '\n'])
 }
 
-/// A piece's words, with quotes taken out, as the shell would mostly see them.
+/// A piece's words, with quotes taken out, as the shell would mostly see them. The brackets of a subshell, a group
+/// or a command substitution (`(rm`, `{`, `$(rm`, `` `rm ``, `~)`) are taken off the words they touch, so the command
+/// inside reads as one of the piece's own.
 fn words(piece: &str) -> Vec<String> {
-    piece.replace(['"', '\''], " ").split_whitespace().map(str::to_owned).collect()
+    piece
+        .replace(['"', '\''], " ")
+        .split_whitespace()
+        .map(|w| {
+            let mut w = w;
+            while let Some(rest) = w.strip_prefix("$(").or_else(|| w.strip_prefix(['(', '{', '`'])) {
+                w = rest;
+            }
+            w.trim_end_matches([')', '}', '`']).to_owned()
+        })
+        .filter(|w| !w.is_empty())
+        .collect()
 }
 
-/// Words after which a program name is the command being run, not text (`git commit -m "rm …"`).
-fn command_start(previous: Option<&String>) -> bool {
-    matches!(previous.map(String::as_str), None | Some("sudo" | "doas" | "-c" | "xargs" | "exec" | "then" | "do" | "else" | "nohup" | "time"))
+/// The program a word names: `/bin/rm` and `\rm` are `rm`.
+fn program(word: &str) -> &str {
+    word.trim_start_matches('\\').rsplit('/').next().unwrap_or_default()
 }
 
-/// Each word with the word before it, if any.
-fn with_previous(words: &[String]) -> impl Iterator<Item = (usize, Option<&String>, &String)> {
-    words.iter().enumerate().map(|(i, w)| (i, i.checked_sub(1).and_then(|p| words.get(p)), w))
+/// Programs that run the command after them (`sudo rm`, `env rm`, `xargs rm`), and the words after which a command
+/// starts (`then rm`, `sh -c rm`).
+const RUNS_NEXT: &[&str] =
+    &["sudo", "doas", "-c", "xargs", "exec", "then", "do", "else", "nohup", "time", "env", "command", "builtin", "nice", "if", "while", "until", "!"];
+
+/// The flags of those programs that take the next word as their value (`sudo -u root rm`, `nice -n 5 rm`).
+const VALUE_FLAGS: &[&str] = &["-u", "-g", "-U", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-n"];
+
+/// Whether the word at `i` is the command being run, not text (`git commit -m "rm …"`): the piece starts with it,
+/// perhaps after variables set for it (`FOO=1 rm`), or one of [`RUNS_NEXT`] runs it, perhaps with its flags between.
+fn at_command(words: &[String], i: usize) -> bool {
+    let assignment = |w: &str| w.split_once('=').is_some_and(|(name, _)| name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+    let mut j = i;
+    let mut after_flags = false;
+    while let Some(p) = j.checked_sub(1) {
+        let w = words[p].as_str();
+        if assignment(w) {
+            j = p;
+            continue;
+        }
+        if w.starts_with('-') && w != "-c" {
+            after_flags = true;
+            j = p;
+            continue;
+        }
+        if let Some(flag) = p.checked_sub(1).map(|f| words[f].as_str())
+            && VALUE_FLAGS.contains(&flag)
+        {
+            after_flags = true;
+            j = p - 1;
+            continue;
+        }
+        return RUNS_NEXT.contains(&program(w));
+    }
+    !after_flags
 }
 
 /// What a recursive removal must never be pointed at: the root, a folder right under it (`/etc`, `/home`, `/data`), a
@@ -76,8 +123,8 @@ pub fn precious(path: &str) -> bool {
 /// Whether a piece runs a recursive `rm` on the root or a home folder.
 fn wipes(piece: &str) -> bool {
     let words = words(piece);
-    with_previous(&words).any(|(i, previous, w)| {
-        if w != "rm" || !command_start(previous) {
+    words.iter().enumerate().any(|(i, w)| {
+        if program(w) != "rm" || !at_command(&words, i) {
             return false;
         }
         let args = words.get(i + 1..).unwrap_or_default();
@@ -90,8 +137,8 @@ fn wipes(piece: &str) -> bool {
 /// `find ~ -exec rm -rf {} +`).
 fn find_wipes(piece: &str) -> bool {
     let words = words(piece);
-    with_previous(&words).any(|(i, previous, w)| {
-        if w != "find" || !command_start(previous) {
+    words.iter().enumerate().any(|(i, w)| {
+        if program(w) != "find" || !at_command(&words, i) {
             return false;
         }
         let rest = words.get(i + 1..).unwrap_or_default();
@@ -109,8 +156,8 @@ fn find_wipes(piece: &str) -> bool {
 /// that takes the machine, or the person's files, away from their owner.
 fn retakes(piece: &str) -> bool {
     let words = words(piece);
-    with_previous(&words).any(|(i, previous, w)| {
-        if !matches!(w.as_str(), "chmod" | "chown" | "chgrp") || !command_start(previous) {
+    words.iter().enumerate().any(|(i, w)| {
+        if !matches!(program(w), "chmod" | "chown" | "chgrp") || !at_command(&words, i) {
             return false;
         }
         let args = words.get(i + 1..).unwrap_or_default();
@@ -177,8 +224,7 @@ fn never(piece: &str) -> bool {
         }
     }
     // Stopping the machine, or every process at once.
-    let first = lower.iter().position(|w| w != "sudo").and_then(|i| lower.get(i));
-    if first.is_some_and(|w| matches!(w.as_str(), "shutdown" | "poweroff" | "halt" | "reboot")) {
+    if lower.iter().enumerate().any(|(i, w)| matches!(program(w), "shutdown" | "poweroff" | "halt" | "reboot") && at_command(&lower, i)) {
         return true;
     }
     if let Some(i) = has("kill") {
@@ -303,6 +349,25 @@ mod tests {
             "find ~ -exec rm -rf {} +",
             "find / -delete",
             "sudo chmod -R 700 /Users/me",
+            // A program named by its path, behind a variable, a runner or flags, or inside brackets.
+            "/bin/rm -rf /",
+            "/usr/bin/rm -rf ~",
+            "\\rm -rf ~",
+            "FOO=1 rm -rf ~",
+            "env rm -rf /",
+            "env -i PATH=/bin rm -rf /",
+            "command rm -rf /",
+            "sudo -u root rm -rf /",
+            "sudo -n rm -rf /",
+            "(rm -rf ~)",
+            "{ rm -rf /; }",
+            "echo $(rm -rf ~)",
+            "echo `rm -rf ~`",
+            "if rm -rf ~; then echo gone; fi",
+            "/sbin/shutdown -h now",
+            "sudo -n shutdown -h now",
+            "/usr/bin/find ~ -delete",
+            "sudo -u root /bin/chmod -R 700 /Users/me",
         ] {
             assert!(catastrophic(cmd), "{cmd}");
         }
@@ -328,6 +393,15 @@ mod tests {
             "find . -name '*.tmp' -delete",
             "cargo test 2>&1 | tail -n 20",
             "echo done > /dev/null",
+            // A word that only names such a program, as text or as an argument.
+            "git log --grep rm -- /",
+            "grep -rn shutdown /etc",
+            "echo rm -rf ~",
+            "ls -la /bin/rm",
+            "man rm",
+            "FOO=1 make -j4",
+            "(cd ~/project && rm -rf build)",
+            "sudo -u me rm -rf ./cache",
         ] {
             assert!(!catastrophic(cmd), "{cmd}");
         }

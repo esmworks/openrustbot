@@ -64,6 +64,22 @@ start.
   address is read the same way. Watched pages look once more without counting it as a change, as
   their words are read differently now. The check for a bot's private line also finds it split by such characters.
 
+### Fixed
+
+- An admin could take another member off the server by revoking an "invite" whose id climbed out of the account
+  service's address; an invite's id is now only letters, digits, `-` and `_`.
+- Only the server's owner can lend the desktop app's browser engine or the machine's screen to the bots; another member
+  could cut the owner's link and point the bots' browser at a port of their choosing.
+- The commands no access lets run are also caught when written as `/bin/rm`, `\rm`, after `FOO=1`, `env`, `command`
+  or `sudo -u …`, inside `( … )`, `{ … }`, `$( … )` or backquotes, and `shutdown` by its path.
+- A connection's own tool named `find_tool` or `describe_tool` is asked about like its other tools, not let through as
+  the server's search.
+- A codezal bot with a gate is refused a step on a folder kept as it is, or on the server's data, before the person is
+  asked, as the other agents are.
+- The desktop app reveals instead of opening Windows shortcuts, HTML applications, screen savers, registry files and
+  other files Windows runs (`.lnk`, `.hta`, `.scr`, `.reg`, `.wsf`, `.cpl` and more) and macOS configuration profiles.
+- The server's owner stays owner when the account service's member list names them with another role.
+
 ## 0.54.0 — 2026-12-15
 
 ### Added

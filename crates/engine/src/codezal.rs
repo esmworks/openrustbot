@@ -330,18 +330,20 @@ impl Codezal {
     /// A request of the agent's. Nobody is there to answer a question, so what codezal asks about is refused.
     fn answer(&mut self, method: &str, id: Value, params: &Value) {
         let reply = if method == "session/request_permission" {
-            if let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
+            let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
+            // What no one may let through is refused before the gate is asked, as for the other agents: a command no
+            // access lets run, a folder kept as it is, and in a chat that reaches the whole computer the server's own
+            // data. Codezal keeps a chat of folders inside them itself.
+            let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
+            let refused = never
+                || crate::agents::changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params)
+                || (self.setup.whole_computer && !crate::agents::reaches(&self.setup, params));
+            if !refused && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
                 acp::ask_gate(gate, link.sender(), id, params);
                 return;
             }
-            let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
-            // A chat that reaches the whole computer is let through, but for the server's own data, a folder kept as
-            // it is and a command no access lets run.
-            let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
-            let allow = self.setup.whole_computer
-                && !never
-                && crate::agents::reaches(&self.setup, params)
-                && !crate::agents::changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params);
+            // Without a gate only a chat that reaches the whole computer is let through.
+            let allow = self.setup.whole_computer && !refused;
             tracing::info!(title = %title, allow, "codezal asked for permission");
             acp::permission_answer(id, acp::pick_option(params, if allow { "allow" } else { "reject" }))
         } else {

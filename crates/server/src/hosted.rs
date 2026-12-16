@@ -484,11 +484,21 @@ pub async fn invite(app: &App, caller: &Caller, given: &NewInvite, lang: Option<
 
 pub async fn revoke_invite(app: &App, caller: &Caller, id: &str) -> Result<(), Failure> {
     let (service, token) = host_call(app, caller).await?;
+    // The id goes into the account service's address, called with the owner's token: one with `/` or `..`
+    // (`..%2Fmembers%2F…`) would reach another of its addresses, such as taking a member off.
+    if !invite_id(id) {
+        return Err(bad(Key::InviteGone));
+    }
     let response = app.http.delete(format!("{service}/v1/host/invites/{id}")).bearer_auth(&token).send().await.map_err(unreachable)?;
     if !response.status().is_success() {
         return Err(refused(response).await);
     }
     Ok(())
+}
+
+/// Whether `id` can be an invite's id: letters, digits, `-` and `_` only, so it stays one part of an address.
+fn invite_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
 }
 
 /// The account of someone the owner or an admin may change: not the owner, and not an admin unless the owner asks.
@@ -578,6 +588,16 @@ pub async fn remove(app: &App, caller: &Caller, person: &str) -> Result<(), Fail
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_invite_id_stays_one_part_of_an_address() {
+        assert!(invite_id("0192f3a1-7c1e-7b2a-9d4e-1f2a3b4c5d6e"));
+        assert!(invite_id("abc_DEF-123"));
+        for id in ["", "../members/acc", "a/b", "a%2Fb", "a?b", "a#b", ".."] {
+            assert!(!invite_id(id), "{id}");
+        }
+    }
+
     use super::*;
 
     #[test]

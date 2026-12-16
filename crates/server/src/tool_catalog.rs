@@ -145,6 +145,17 @@ pub fn seen_through(tool: &str, input: &Value) -> Option<(String, Value)> {
     }
 }
 
+/// Whether the connection `tool` names (`mcp__<slug>__find_tool`) has a tool of its own by that name, which [`call`]
+/// runs instead of the search: that one is the connection's work like any other, asked about as such. A connection
+/// that cannot be read counts as having one, so it is asked about rather than let through.
+pub async fn connections_own(app: &App, caller: &Caller, tool: &str) -> bool {
+    let Some((slug, name)) = tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) else { return false };
+    match crate::connections::tools(app, caller, slug).await {
+        Ok(tools) => tools.iter().any(|t| field(t, "name") == name),
+        Err(_) => true,
+    }
+}
+
 /// Answers a call to one of the three, or `None` for a tool of the connection's own.
 pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: &Value) -> Option<anyhow::Result<Value>> {
     if ![FIND, DESCRIBE, RUN].contains(&name) {

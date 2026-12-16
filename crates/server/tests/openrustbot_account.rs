@@ -335,6 +335,11 @@ async fn a_server_claimed_on_openrustbot_com_lets_its_people_in_and_out() {
     assert_eq!(invites.invites[0].email.as_deref(), Some("carol@example.com"));
     assert_eq!(a.state.lock().unwrap().invites[0]["lang"], "tr");
     assert_eq!(as_(&s, &bob.token, "POST", "/api/account/invites", Some(json!({ "email": "dan@example.com", "role": "member" }))).await.0, 403);
+    // An invite's id stays one part of the account's address: one that climbs out of it reaches no other route.
+    let calls = a.state.lock().unwrap().member_calls.len();
+    let (status, _) = as_(&s, &ada.token, "DELETE", &format!("/api/account/invites/..%2Fmembers%2F{BOB}"), None).await;
+    assert_eq!(status, 400);
+    assert_eq!(a.state.lock().unwrap().member_calls.len(), calls, "no member route was called");
     let (status, _) = as_(&s, &ada.token, "DELETE", &format!("/api/account/invites/{}", invites.invites[0].id), None).await;
     assert_eq!(status, 204);
     assert!(a.state.lock().unwrap().invites.is_empty());

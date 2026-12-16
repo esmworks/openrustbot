@@ -579,6 +579,8 @@ async fn apply(app: &App, access: &HostAccess) -> anyhow::Result<bool> {
         }
         let known: Option<(String, String)> = sqlx::query_as("SELECT id, role FROM people WHERE account = ?").bind(&m.account).fetch_optional(&mut *tx).await?;
         if let Some((id, was)) = known {
+            // The server's owner stays owner, whatever the list calls them; the rest of what it says is taken.
+            let role = if was == "owner" { "owner" } else { role };
             let r = sqlx::query(
                 "UPDATE people SET role = ?, member = ?, email = ?, removed_at = NULL
                  WHERE id = ? AND (role != ? OR member IS NOT ? OR email IS NOT ? OR removed_at IS NOT NULL)",
@@ -593,7 +595,7 @@ async fn apply(app: &App, access: &HostAccess) -> anyhow::Result<bool> {
             .execute(&mut *tx)
             .await?;
             changed += r.rows_affected();
-            if was == "owner" {
+            if was == "owner" && m.role != Role::Owner {
                 tracing::warn!(person = id, "the account service lists the server's owner as {role}; the owner stays owner");
             }
             continue;
