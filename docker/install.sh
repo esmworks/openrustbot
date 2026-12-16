@@ -65,6 +65,13 @@ DOMAIN=
 VERSION=
 WEB=
 COMPUTER=
+# --auto-update / --no-auto-update: whether a timer installs newer releases by itself (kept as OPENRUSTBOT_AUTO_UPDATE).
+AUTO_UPDATE=
+# Set by `upgrade`, the timer's install: a release that does not answer then goes on the list of those not tried again.
+AUTO=
+# Releases a timer's install took back because they did not answer; the timer does not try them again. A --version
+# given by hand still installs one.
+SKIPPED=$DIR/skipped-releases
 ASSUME_YES=
 LANG_GIVEN=
 # The folder an earlier, Docker-based copy of this script was told with --dir: its `update` hands that to the new
@@ -114,6 +121,9 @@ Seçenekler:
   --web          Caddy'yi açar
   --computer     Botların bilgisayarını açar (8 GB bellekten başlayarak kendiliğinden açılır)
   --no-computer  Botların bilgisayarını kapatır; botlar sunucunun tarayıcısıyla gezinir
+  --auto-update  Saatte bir yeni sürüme bakar ve varsa kendiliğinden kurar; yanıt vermeyen sürüm geri alınır ve
+                 bir daha denenmez (--version ile sabitlenmiş kurulum sabit kalır)
+  --no-auto-update  Kendiliğinden güncellemeyi kapatır
   --yes          Soru sormaz
   --lang tr|en   İletilerin dili
 
@@ -144,6 +154,9 @@ Options:
   --web          Turns Caddy on
   --computer     Turns the bots' computers on (on by themselves from 8 GB of memory)
   --no-computer  Turns the bots' computers off; bots browse with the server's browser
+  --auto-update  Looks for a newer release every hour and installs it by itself; a release that does not answer is
+                 taken back and not tried again (an installation pinned with --version stays as it is)
+  --no-auto-update  Turns the updates by themselves off
   --yes          Asks nothing
   --lang tr|en   The language of the messages
 
@@ -160,7 +173,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     if [ -z "$given" ]; then
       case $1 in
-        install | update | status | logs | restart | access-key | login | link | claude-login | uninstall)
+        install | update | upgrade | auto-update | status | logs | restart | access-key | login | link | claude-login | uninstall)
           COMMAND=$1
           given=1
           shift
@@ -175,6 +188,8 @@ parse_args() {
       --no-web) WEB=none; shift ;;
       --computer) COMPUTER=1; shift ;;
       --no-computer) COMPUTER=0; shift ;;
+      --auto-update) AUTO_UPDATE=on; shift ;;
+      --no-auto-update) AUTO_UPDATE=off; shift ;;
       --yes | -y) ASSUME_YES=1; shift ;;
       --lang) need_value "$1" $#; UI=$2; LANG_GIVEN=1; shift 2 ;;
       --dir) need_value "$1" $#; OLD_DIR=$2; shift 2 ;;
@@ -1009,6 +1024,7 @@ wait_healthy() {
   fi
   if [ -L "$DIR/previous" ]; then
     warn "Yeni sürüm yanıt vermedi; önceki sürüme dönülüyor." "The new release did not answer; going back to the previous one."
+    [ -z "$AUTO" ] || printf '%s\n' "$VERSION" >>"$SKIPPED"
     local failed
     failed=$(readlink "$DIR/current")
     RELEASE_DIR=$(readlink "$DIR/previous")
@@ -1142,6 +1158,12 @@ status() {
     printf '%-22s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
   done
   say "Sürüm: $(basename "$(readlink "$DIR/current")")" "Version: $(basename "$(readlink "$DIR/current")")"
+  if [ "$(get_env OPENRUSTBOT_AUTO_UPDATE)" = on ]; then
+    say "Kendiliğinden güncelleme: açık" "Updates by themselves: on"
+  else
+    say "Kendiliğinden güncelleme: kapalı (açmak için: sudo openrustbot update --auto-update)" \
+      "Updates by themselves: off (to turn them on: sudo openrustbot update --auto-update)"
+  fi
   if answers 1; then
     say "Sunucu yanıt veriyor." "The server answers."
   else
@@ -1166,6 +1188,92 @@ logs() {
 }
 
 # `openrustbot update`: fetches the newest script and hands over to it, so the new steps go with the new server.
+# The tag of the newest release, from where the releases' latest/ address leads; nothing when it cannot be read.
+latest_tag() {
+  curl -fsS -o /dev/null -w '%{redirect_url}' "$RELEASES/latest" 2>/dev/null | sed -n 's#.*/releases/tag/\([0-9A-Za-z.+-]*\)$#\1#p'
+}
+
+# The timer that runs `auto-update`, on when the person chose updates by themselves (--auto-update) and off otherwise.
+write_update_timer() {
+  [ -z "$AUTO_UPDATE" ] || set_env OPENRUSTBOT_AUTO_UPDATE "$AUTO_UPDATE"
+  cat >/etc/systemd/system/openrustbot-update.service <<EOF
+[Unit]
+Description=OpenRustBot: install a newer release when there is one
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# The server's stop waits for the turns running (up to its drain), then the release downloads and starts.
+TimeoutStartSec=1h
+ExecStart=/bin/bash $DIR/install.sh auto-update
+EOF
+  cat >/etc/systemd/system/openrustbot-update.timer <<EOF
+[Unit]
+Description=OpenRustBot: look for a newer release every hour
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload
+  if [ "$(get_env OPENRUSTBOT_AUTO_UPDATE)" = on ]; then
+    systemctl enable --now openrustbot-update.timer >/dev/null 2>&1 || true
+  else
+    systemctl disable --now openrustbot-update.timer >/dev/null 2>&1 || true
+  fi
+}
+
+# `openrustbot auto-update`, as the timer runs it: one look at the newest release, and nothing changed unless updates
+# by themselves are on, the version is not pinned, the release is newer than the one running and has not failed here
+# before. Then the release's own script, checked against its checksums, installs it (`upgrade`): the script that runs
+# as root comes from the release it installs, not from the site.
+auto_update() {
+  [ "$(get_env OPENRUSTBOT_AUTO_UPDATE)" = on ] || return 0
+  local pinned tag work
+  pinned=$(get_env OPENRUSTBOT_VERSION)
+  [ -z "$pinned" ] || [ "$pinned" = latest ] || return 0
+  tag=$(latest_tag)
+  [ -n "$tag" ] || return 0
+  [ "${tag#v}" != "$(basename "$(readlink "$DIR/current")")" ] || return 0
+  ! grep -qxF "$tag" "$SKIPPED" 2>/dev/null || return 0
+  work=$(mktemp -d "$DIR/.update.XXXXXX")
+  if ! curl -fsSL "$(asset_url "$tag" openrustbot-install.sh)" -o "$work/openrustbot-install.sh" ||
+    ! curl -fsSL "$(asset_url "$tag" openrustbot-server-linux.sha256)" -o "$work/sums" ||
+    ! (cd "$work" && grep ' openrustbot-install.sh$' sums | sha256sum -c --status -) ||
+    ! bash -n "$work/openrustbot-install.sh"; then
+    rm -rf "$work"
+    # A release whose script is not attached yet (it is attached after the release is published) is looked at again.
+    warn "$tag kendiliğinden kurulamadı: betiği indirilemedi ya da sağlama toplamını tutmadı." \
+      "$tag was not installed by itself: its script could not be downloaded or did not match its checksum."
+    return 0
+  fi
+  install -m 755 "$work/openrustbot-install.sh" "$DIR/install.sh"
+  rm -rf "$work"
+  exec bash "$DIR/install.sh" upgrade --version "$tag" --yes
+}
+
+# `install.sh upgrade --version TAG`, the timer's install: the release's programs in place of the running ones, the
+# database kept from before, and the release taken back (and not tried again) if it does not answer. Packages,
+# services and settings stay as the last install made them; `openrustbot update` makes them anew.
+upgrade_server() {
+  [ -n "$VERSION" ] || die "upgrade --version ister" "upgrade needs --version"
+  check_arch
+  AUTO=1
+  COMPUTERS=$(get_env OPENRUSTBOT_COMPUTER_RUNS)
+  download_programs "$VERSION"
+  switch_release
+  [ "$COMPUTERS" != 1 ] || systemctl restart openrustbot-computer || true
+  systemctl restart openrustbot
+  wait_healthy
+  prune_releases
+  say "Kuruldu: $VERSION" "Installed: $VERSION"
+}
+
 update() {
   local tmp
   tmp=$(mktemp)
@@ -1178,6 +1286,7 @@ update() {
   [ -z "$VERSION" ] || args+=(--version "$VERSION")
   case $WEB in caddy) args+=(--web) ;; none) args+=(--no-web) ;; esac
   case $COMPUTER in 1) args+=(--computer) ;; 0) args+=(--no-computer) ;; esac
+  case $AUTO_UPDATE in on) args+=(--auto-update) ;; off) args+=(--no-auto-update) ;; esac
   [ -z "$DOMAIN" ] || args+=(--domain "$DOMAIN")
   [ -z "$LANG_GIVEN" ] || args+=(--lang "$UI")
   exec bash "$DIR/install.sh" install "${args[@]}"
@@ -1199,8 +1308,9 @@ uninstall() {
     case $answer in [eEyY]*) ;; *) exit 1 ;; esac
   fi
   step "Kaldırılıyor" "Removing"
-  systemctl disable --now openrustbot openrustbot-computer >/dev/null 2>&1 || true
-  rm -f /etc/systemd/system/openrustbot.service /etc/systemd/system/openrustbot-computer.service
+  systemctl disable --now openrustbot openrustbot-computer openrustbot-update.timer >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/openrustbot.service /etc/systemd/system/openrustbot-computer.service \
+    /etc/systemd/system/openrustbot-update.service /etc/systemd/system/openrustbot-update.timer
   systemctl daemon-reload
   if own_caddy; then
     systemctl disable --now caddy >/dev/null 2>&1 || true
@@ -1284,6 +1394,7 @@ install_server() {
   prepare_computer
   switch_release
   write_services
+  write_update_timer
   write_caddy
   start_services
   open_web_ports
@@ -1310,6 +1421,8 @@ main() {
   case $COMMAND in
     install) install_server ;;
     update) require_installed; update ;;
+    upgrade) require_installed; upgrade_server ;;
+    auto-update) require_installed; auto_update ;;
     status) require_installed; status ;;
     logs) require_installed; logs ;;
     restart) require_installed; systemctl restart openrustbot ;;

@@ -31,6 +31,9 @@ start.
   by itself, once, as Continue would, and with the ask-key mark of the words that started it. This is done only for
   engines that tell of a step before they run it (Claude Code, Codex), so no step is ever half run; other turns end
   as before.
+- A server installed without Docker can update itself: with `--auto-update` a timer looks for a newer release every
+  hour and installs it with that release's own script, checked against its checksums; a release that does not answer
+  is taken back and not tried again. Releases now carry their installer for this.
   Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
   A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 
