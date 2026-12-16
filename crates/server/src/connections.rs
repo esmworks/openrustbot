@@ -623,11 +623,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
             if bots.iter().any(|b| !usable.contains(b)) {
                 return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into()));
             }
-            // A bot named twice is one bot: the second row would break the key and leave the list half written.
-            let mut bots = bots.clone();
-            bots.sort();
-            bots.dedup();
-            Some(bots)
+            Some(bots.clone())
         }
         None => None,
     };
@@ -646,26 +642,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
         Some(given) => Some(checked_ca(Some(given))?),
         None => None,
     };
-    {
-        let mut conn = app.hub.writer().await;
-        let mut w = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
-        sqlx::query("UPDATE connections SET name = ?, all_bots = ?, tools = ?, updated_at = ? WHERE id = ?")
-            .bind(&row.name)
-            .bind(row.all_bots as i64)
-            .bind(serde_json::to_string(&row.tools).map_err(anyhow::Error::from)?)
-            .bind(crate::now_ms())
-            .bind(&row.id)
-            .execute(&mut *w)
-            .await
-            .map_err(anyhow::Error::from)?;
-        if let Some(bots) = &bots {
-            sqlx::query("DELETE FROM connection_bots WHERE connection = ?").bind(&row.id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
-            for b in bots {
-                sqlx::query("INSERT INTO connection_bots (connection, bot) VALUES (?, ?)").bind(&row.id).bind(b).execute(&mut *w).await.map_err(anyhow::Error::from)?;
-            }
-        }
-        w.commit().await.map_err(anyhow::Error::from)?;
-    }
+    crate::connection_edit::save(app, &row, bots).await?;
     if new_token.is_some() || new_ca.is_some() {
         let mut secrets = row.secrets.clone();
         if let Some(token) = new_token {

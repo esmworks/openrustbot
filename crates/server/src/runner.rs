@@ -473,7 +473,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let text = if chat.handoff {
                 with_handoff(&app, &chat.id, person, &text).await
             } else if !missed.is_empty() {
-                format!("{}\n\n{text}", missed_note(&missed))
+                format!("{}\n\n{text}", crate::fallback::missed_note(&missed))
             } else {
                 text
             };
@@ -796,7 +796,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     // The chat's own agent takes the next turn; the fallback's was for this one.
                     if let Some(own) = parked.take() {
                         if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done) {
-                            note_missed(&mut missed, fallback_note(&attempt.plain, Some(m)));
+                            crate::fallback::keep_missed(&mut missed, crate::fallback::turn_note(&attempt.plain, Some(m)));
                         }
                         driver.close().await;
                         driver = own;
@@ -834,7 +834,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 driver.close().await;
                 if let Some(own) = parked.take() {
                     if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done) {
-                        note_missed(&mut missed, fallback_note(&attempt.plain, Some(m)));
+                        crate::fallback::keep_missed(&mut missed, crate::fallback::turn_note(&attempt.plain, Some(m)));
                     }
                     driver = own;
                     fallback_row = None;
@@ -892,34 +892,6 @@ async fn failed_model(app: &App, chat: &ChatRow) -> String {
 
 /// How many of the chat's last messages a new session is told.
 const HANDOFF_MESSAGES: i64 = 40;
-
-/// What a turn answered by the fallback model was asked and answered, for the chat's own session.
-fn fallback_note(asked: &str, answer: Option<&protocol::ChatMessage>) -> String {
-    let said: Vec<&str> = answer
-        .map(|m| m.parts.iter().filter_map(|p| if let protocol::Part::Text { text } = p { Some(text.as_str()) } else { None }).collect())
-        .unwrap_or_default();
-    let said = if said.is_empty() { "(no answer)".to_owned() } else { crate::hub::excerpt(&said.join("\n"), 4000) };
-    format!("Asked: {}\nAnswered: {said}", crate::hub::excerpt(asked, 2000))
-}
-
-/// How many of the fallback's turns the chat's own session is told, the latest; a long outage keeps no more.
-const MISSED_TURNS: usize = 5;
-
-fn note_missed(missed: &mut Vec<String>, note: String) {
-    missed.push(note);
-    if missed.len() > MISSED_TURNS {
-        missed.remove(0);
-    }
-}
-
-/// Tells the chat's own session what the fallback model answered while it could not.
-fn missed_note(missed: &[String]) -> String {
-    format!(
-        "While your session could not answer, another model answered in this chat; you have not seen it. What was asked and \
-         answered, oldest first:\n\n{}\n\nThe chat goes on:",
-        missed.join("\n\n")
-    )
-}
 
 /// `text` with the chat so far before it, for an agent session that started again (the chat was taken back to an
 /// earlier message, or copied from another): the new session remembers nothing of it. `person` says the newest

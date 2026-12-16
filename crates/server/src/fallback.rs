@@ -40,6 +40,34 @@ pub fn check_setting(model: &str) -> Result<(), String> {
     }
 }
 
+/// What a turn answered by the fallback model was asked and answered, for the chat's own session.
+pub(crate) fn turn_note(asked: &str, answer: Option<&protocol::ChatMessage>) -> String {
+    let said: Vec<&str> = answer
+        .map(|m| m.parts.iter().filter_map(|p| if let protocol::Part::Text { text } = p { Some(text.as_str()) } else { None }).collect())
+        .unwrap_or_default();
+    let said = if said.is_empty() { "(no answer)".to_owned() } else { crate::hub::excerpt(&said.join("\n"), 4000) };
+    format!("Asked: {}\nAnswered: {said}", crate::hub::excerpt(asked, 2000))
+}
+
+/// How many of the fallback's turns the chat's own session is told, the latest; a long outage keeps no more.
+const MISSED_TURNS: usize = 5;
+
+pub(crate) fn keep_missed(missed: &mut Vec<String>, note: String) {
+    missed.push(note);
+    if missed.len() > MISSED_TURNS {
+        missed.remove(0);
+    }
+}
+
+/// Tells the chat's own session what the fallback model answered while it could not.
+pub(crate) fn missed_note(missed: &[String]) -> String {
+    format!(
+        "While your session could not answer, another model answered in this chat; you have not seen it. What was asked and \
+         answered, oldest first:\n\n{}\n\nThe chat goes on:",
+        missed.join("\n\n")
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

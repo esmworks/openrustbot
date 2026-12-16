@@ -8,6 +8,21 @@ use protocol::{Routine, RoutineRun, RunOutcome, RunStatus};
 use crate::App;
 use crate::notes::Error;
 
+/// What a call to the routine's address that passed its checks starts: a post, for a routine that only posts, or a
+/// run, which waits in line when one goes.
+pub(crate) async fn start(app: &App, owner: &str, routine: &Routine, given: String) -> Result<axum::response::Response, crate::api::Failure> {
+    use axum::{Json, http::StatusCode, response::IntoResponse};
+    if routine.settings.hook_post {
+        return Ok((StatusCode::ACCEPTED, Json(post(app, routine, &given).await?)).into_response());
+    }
+    match crate::routines::run_from_hook(app, owner, routine, given).await {
+        Ok(Some(run)) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
+        Ok(None) => Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "queued": true }))).into_response()),
+        Err(Error::Refused(why)) => Err(crate::api::Failure(StatusCode::TOO_MANY_REQUESTS, protocol::ErrorCode::Busy, why)),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub async fn post(app: &App, routine: &Routine, given: &str) -> Result<RoutineRun, Error> {
     let owner: String = sqlx::query_scalar("SELECT owner FROM routines WHERE id = ?").bind(&routine.id).fetch_one(&app.hub.read).await.map_err(anyhow::Error::from)?;
     let chat = crate::run_place::chat_for_run(app, &owner, routine).await?;

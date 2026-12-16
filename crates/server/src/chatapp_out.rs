@@ -77,7 +77,7 @@ pub(crate) async fn say_in(app: &App, link: &Link, channel: &str, thread: Option
 
 /// [`say_in`] past the first `sent` pieces, which went before; `sent` counts each that goes.
 async fn say_in_from(app: &App, link: &Link, channel: &str, thread: Option<&str>, text: &str, sent: &mut usize) -> Result<(), CallError> {
-    for piece in crate::telegram::pieces(text, link.kind.chunk()).into_iter().skip(*sent) {
+    for piece in crate::answer_pieces::pieces(text, link.kind.chunk()).into_iter().skip(*sent) {
         match link.kind {
             Kind::Slack => patient(|| crate::slack::say(app, &link.token, channel, thread, &piece)).await?,
             Kind::Discord => patient(|| crate::discord::say(app, &link.token, channel, thread, &piece)).await?,
@@ -86,33 +86,6 @@ async fn say_in_from(app: &App, link: &Link, channel: &str, thread: Option<&str>
         *sent += 1;
     }
     Ok(())
-}
-
-/// How many pieces of a long answer went before one did not, by place and message: the answer is sent again from the next
-/// piece, not from its start, so the person does not read its beginning twice. In memory only, so a restart in
-/// between sends it whole again.
-static PIECES_SENT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, usize>>> = std::sync::LazyLock::new(Default::default);
-
-/// The pieces that went already of the answer `cut` names (its place and message).
-pub(crate) fn pieces_sent(cut: &str) -> usize {
-    PIECES_SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(cut).copied().unwrap_or(0)
-}
-
-/// Notes that `sent` pieces of the answer `cut` names went before one did not; `None` once it went whole.
-pub(crate) fn note_pieces(cut: &str, sent: Option<usize>) {
-    let mut map = PIECES_SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    match sent {
-        Some(n) if n > 0 => {
-            // Answers that never go are dropped from the chat app after a while; their counts are kept in bounds.
-            if map.len() >= 1000 {
-                map.clear();
-            }
-            map.insert(cut.to_owned(), n);
-        }
-        _ => {
-            map.remove(cut);
-        }
-    }
 }
 
 async fn say(app: &App, route: &Route, text: &str) -> Result<(), CallError> {
@@ -241,11 +214,11 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
     let link = &route.link;
     // By where it goes too: one answer can go to more than one place, each cut off at its own piece.
     let cut = format!("{}:{}:{}:{}", link.kind.label(), route.channel, route.thread.as_deref().unwrap_or(""), m.id);
-    let mut sent = pieces_sent(&cut);
+    let mut sent = crate::answer_pieces::sent(&cut);
     let said = if text.is_empty() { Ok(()) } else { say_in_from(app, link, &route.channel, route.thread.as_deref(), &text, &mut sent).await };
     if let Err(e) = said {
         // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
-        note_pieces(&cut, Some(sent));
+        crate::answer_pieces::note(&cut, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to {}: {e}", link.kind.label());
         match e {
             CallError::Gone(why) => set_error(app, &link.bot, link.kind, Some(&format!("{} refused the token: {why}", link.kind.label()))).await,
@@ -255,7 +228,7 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
         }
         return false;
     }
-    note_pieces(&cut, None);
+    crate::answer_pieces::note(&cut, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {

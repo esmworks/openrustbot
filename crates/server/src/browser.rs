@@ -784,7 +784,7 @@ pub(crate) fn folder_name(bot: &str, folder: &str) -> anyhow::Result<String> {
     Ok(if folder.is_empty() { bot.to_owned() } else { format!("{bot}-{folder}") })
 }
 
-async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
+pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     let binary = crate::browser_shell::binary(app).await.map_err(|why| anyhow::anyhow!("{}", why.text().render(Locale::En)))?;
     let profile = profile_dir(app, bot, &crate::browser_profiles::place_of(app, bot).await.folder)?;
     tokio::fs::create_dir_all(&profile).await?;
@@ -1158,22 +1158,12 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     if dead && let Some(session) = slot.session.take() {
         session.kill().await;
     }
-    let lent = slot.session.is_none() && place == Place::Here && crate::engine_install::lend(app).await;
-    if lent {
+    if slot.session.is_none() && place == Place::Here && crate::engine_install::lend(app).await {
         place = Place::Engine;
     }
     if slot.session.is_none() {
         slot.session = Some(match place {
             Place::Desktop => launch_desktop(app, bot).await?,
-            // An engine lent in place of the browser here that does not start leaves the step to the browser here,
-            // instead of failing every step while the engine stays broken.
-            Place::Engine if lent => match crate::browser_engine::launch(app, bot).await {
-                Ok(session) => session,
-                Err(e) => {
-                    tracing::warn!(bot, "the lent browser engine did not start; using the browser here: {e:#}");
-                    launch(app, bot).await?
-                }
-            },
             Place::Engine => crate::browser_engine::launch(app, bot).await?,
             Place::Here => launch(app, bot).await?,
         });

@@ -228,7 +228,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
 async fn post_in(app: &App, link: &Link, channel: &str, text: &str) -> Result<Vec<String>, crate::chatapp::CallError> {
     use crate::chatapp::patient;
     let mut ids = Vec::new();
-    for piece in crate::telegram::pieces(text, link.kind.chunk()) {
+    for piece in crate::answer_pieces::pieces(text, link.kind.chunk()) {
         let id = match link.kind {
             Kind::Slack => patient(|| crate::slack::post(app, &link.token, channel, None, &piece)).await?,
             Kind::Discord => patient(|| crate::discord::post(app, &link.token, channel, None, &piece)).await?,
