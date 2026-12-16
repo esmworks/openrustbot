@@ -89,7 +89,7 @@ async fn a_bot_calls_an_apis_operations_by_name_with_the_persons_key() {
     let (f, base) = fake().await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let mut feed = s.connect(None).await;
 

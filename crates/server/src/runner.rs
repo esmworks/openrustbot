@@ -534,7 +534,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
             let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);
             let hushed = for_bot && !matches!(&answering, Origin::Bot(from) if matches!(from.reply, Reply::None));
-            match start(&app, &chat, &mut driver, &text, for_bot, hushed).await {
+            match start(&app, &chat, &mut driver, &text, for_bot, hushed, &taken).await {
                 Ok(()) => {
                     if let Some(looked) = looked
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -626,10 +626,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push_back((prompt, Origin::Bot(from))),
                 Some(Command::Routine { prompt, run }) => queue.push_back((prompt, Origin::Routine(run))),
                 Some(Command::Task { prompt, task }) => queue.push_back((prompt, Origin::Task(task))),
-                Some(Command::Wake { prompt, asked }) => queue.push_back((prompt, Origin::Wake(asked))),
+                Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push_back((prompt, Origin::Wake(asked))) },
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
-                Some(Command::Thread { prompt, thread, asked }) => queue.push_back((prompt, Origin::Thread(thread, asked))),
+                Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push_back((prompt, Origin::Thread(thread, asked))) },
                 Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
@@ -1042,8 +1042,8 @@ async fn recap(app: &App, chat: &str, person: bool, sent: &str, limit: i64) -> O
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
 /// the turn cannot even be saved, it is only logged. A turn that another bot or the person's emoji started (`for_bot`)
 /// does not stop for a plan; one whose answer is not for the person (`hushed`) is kept from the phone before it can end.
-pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool) -> Result<(), Option<protocol::ChatMessage>> {
-    match app.hub.start_turn(chat).await {
+pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool, took: &[String]) -> Result<(), Option<protocol::ChatMessage>> {
+    match app.hub.start_turn(chat, took).await {
         Ok(turn) if hushed => app.push.hush(&turn),
         Ok(_) => {}
         Err(e) => {

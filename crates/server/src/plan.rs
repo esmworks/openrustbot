@@ -46,6 +46,11 @@ impl Plan {
         self.lock().iter().filter_map(|(id, a)| a.usage.clone().map(|u| (id.clone(), u))).collect()
     }
 
+    /// `account`'s plan as last heard.
+    pub fn of(&self, account: &str) -> Option<PlanUsage> {
+        self.lock().get(account).and_then(|a| a.usage.clone())
+    }
+
     /// Takes the windows a turn on `account` or the CLI told and sends that account's plan to the apps when it changed.
     pub fn take(&self, app: &App, account: &str, windows: Vec<engine::plan::PlanWindow>) {
         if windows.is_empty() {

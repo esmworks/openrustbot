@@ -1190,7 +1190,7 @@ pub(crate) async fn deliver_with(
                 Some((_, words)) => replying(words, &said),
                 None => said,
             };
-            let said = format!("{}{}{said}", crate::asked_words::aside(by_key), aside.unwrap_or_default());
+            let said = format!("{}{}{said}", crate::plan_gate::aside(app, chat, by_key), aside.unwrap_or_default());
             app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
         }
     }

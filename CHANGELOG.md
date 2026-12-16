@@ -10,6 +10,22 @@ start.
 
 ### Added
 
+- A person's turn that failed because the AI provider was out of reach or overloaded, before it did anything, is
+  tried again by itself after 2, 15, 30 and 60 minutes, then every hour, for up to a day, also after a restart; the
+  failed answer says when. Writing to the bot again drops it. A turn that took a step is never run again.
+- A Claude bot's work that nobody asked for just now (a goal's extra turn, a connection made, a follow-up or task
+  coming due, a thread's turn) waits while every account it runs on has used 95% of its five-hour or weekly window or
+  rests at its limit, and goes on by itself when the plan starts over, also after a restart; the person is told once,
+  and writing to the bot goes on at once. The person's own messages always run. From 90% the bot reads how full its
+  plan is with the person's words. A routine set to skip its times at the limit skips them from 95% too.
+- Bots are told not to give up a task at the first empty or blocked result: they try another word, source or tool
+  (the browser, another bot) before saying they cannot, name what only the person can give (a sign-in, a code, a
+  payment, a decision), and wait once they have asked the person something. Greetings still get an answer without
+  tools.
+- Once a turn read something from outside the chat (a fetched page, a web search, the bot's mail, the browser, or a
+  connection's answer), a note the bot writes or forgets waits for the person's yes on a card that shows it, through
+  the turns that follow until the person's next message; the notes review leaves those turns' answers out. A routine's
+  run, with nobody to answer, keeps its notes as before.
 - A routine woken by calls to its web address can hold back the same alert when it keeps coming, a setting of the
   routine the person turns on: an alert is known by its words with the numbers and ids left out (a link keeps its
   numbers), so a time or a count that changes makes no new alert. A call whose alert a run still goes on, or a call
@@ -29,6 +45,12 @@ start.
   person's notes, what earlier runs reported and the newest of the chat, its steps go on in that session, and the
   routine's model and looking-only hold apply there, so the chat's agent is not started again for a run. Its answer
   still shows in the chat, and the chat's own session is told in short what the runs reported with its next turn.
+
+### Fixed
+
+- A message written just as the bot began answering the one before it is answered after a restart that cuts that
+  answer. It was counted as taken by the cut answer, because it was saved before that answer opened, and was left
+  unanswered.
 
 ## 0.55.0 — 2026-12-16
 

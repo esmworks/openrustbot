@@ -1,0 +1,208 @@
+//! A Claude bot's work that nobody asked for just now (a wake: a goal's extra turn, a connection made, a follow-up or
+//! a task coming due; a thread's turn) waits while every account the bot runs on has used [`HOLD`] of a window of its
+//! plan or rests at its limit, and goes on by itself once the first of them starts over. The last share of the plan is
+//! kept for the person: their own messages always run. From [`TELL`] used, the bot reads a line with the person's
+//! message saying how full the plan is, so it leaves long extra work for later.
+//!
+//! Not knowing holds nothing: no plan heard (after every restart, until a turn or the apps ask), an engine that tells
+//! none, or a window whose time to start over has passed. A held item is kept (`parked_turns`) with when it may go on,
+//! and goes on by the clock, not by plan news, which comes only once a turn runs; at a start the kept ones are taken
+//! up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
+//! told once a chat when the first item waits, with when it goes on.
+//!
+//! A routine set to skip its times at the limit (`skip_at_limit`) skips them from [`HOLD`] too (`routines::at_limit`);
+//! another runs, and a run that meets the limit is taken up again once it resets (`routine_retry`). An answer the
+//! agent begins on its own is not held.
+
+use crate::App;
+use crate::hub::ChatRow;
+use crate::runner::Command;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The share of a window used from which work nobody asked for waits.
+pub const HOLD: f64 = 0.95;
+/// The share used from which the bot is told how full its plan is.
+pub const TELL: f64 = 0.90;
+/// The windows that hold every model of an account: a model's own weekly window does not hold the others.
+const WINDOWS: &[&str] = &["five_hour", "seven_day"];
+/// How far apart the items kept over a restart go on.
+const APART: i64 = 10_000;
+
+/// When the first account of the chat's bot may take work nobody asked for again, while every one of them is at
+/// [`HOLD`] or rests; `None` when one is free or nothing is known.
+pub fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
+    if chat.engine != "claude" {
+        return None;
+    }
+    let accounts: Vec<(Option<i64>, Option<protocol::plan::PlanUsage>)> =
+        crate::turn_trouble::chain(&chat.bot).iter().map(|a| (app.runners.resting.until(a, now), app.plan.of(a))).collect();
+    until_free(&accounts, now)
+}
+
+/// [`held_until`] from each account's rest and plan.
+fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now: i64) -> Option<i64> {
+    let mut first: Option<i64> = None;
+    for (rest, plan) in accounts {
+        let full = plan.iter().flat_map(|p| &p.windows).filter(|w| WINDOWS.contains(&w.kind.as_str()) && w.used.is_some_and(|u| u >= HOLD)).filter_map(|w| w.resets_at).filter(|t| *t > now).max();
+        let busy = rest.filter(|t| *t > now).max(full)?;
+        first = Some(first.map_or(busy, |f| f.min(busy)));
+    }
+    first
+}
+
+/// The most used share of the windows of the account the chat's bot starts on, while any is told.
+fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
+    if chat.engine != "claude" {
+        return None;
+    }
+    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now);
+    let plan = app.plan.of(&account)?;
+    plan.windows
+        .iter()
+        .filter(|w| WINDOWS.contains(&w.kind.as_str()))
+        .filter_map(|w| Some((w.used?, w.resets_at.filter(|t| *t > now)?)))
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// What the bot reads before the person's words: that a script sent them (`asked_words`), and how full its plan is
+/// from [`TELL`].
+pub fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
+    let mut out = crate::asked_words::aside(by_key).to_owned();
+    let now = crate::now_ms();
+    if let Some((used, resets)) = fullest(app, chat, now).filter(|(u, _)| *u >= TELL) {
+        out.push_str(&format!(
+            "[Your AI plan is {}% used; it starts over in {}. Do what is asked, and leave long extra work for later.]\n\n",
+            (used * 100.0).round(),
+            span_words((resets - now) / 60_000, i18n::Locale::En)
+        ));
+    }
+    out
+}
+
+/// A span of minutes as a person reads it.
+pub(crate) fn span_words(minutes: i64, locale: i18n::Locale) -> String {
+    let (hour, minute) = if locale == i18n::Locale::Tr { ("sa", "dk") } else { ("h", "min") };
+    match minutes.max(1) {
+        m if m < 120 => format!("{m} {minute}"),
+        m => format!("{} {hour} {} {minute}", m / 60, m % 60),
+    }
+}
+
+/// Whether a wake (`thread` none) or a thread's turn for `chat` runs now; when its bot's plan holds it, it is kept to
+/// go on later and this answers false.
+pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>, asked: bool) -> bool {
+    let now = crate::now_ms();
+    let Some(until) = held_until(app, chat, now) else { return true };
+    let first: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM parked_turns WHERE chat = ?)").bind(&chat.id).fetch_one(&app.hub.read).await.unwrap_or(true);
+    let id: anyhow::Result<i64> = async {
+        let mut w = app.hub.writer().await;
+        Ok(sqlx::query_scalar("INSERT INTO parked_turns (chat, prompt, thread, asked, parked_at, until) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+            .bind(&chat.id)
+            .bind(prompt)
+            .bind(thread)
+            .bind(asked)
+            .bind(now)
+            .bind(until)
+            .fetch_one(&mut *w)
+            .await?)
+    }
+    .await;
+    let id = match id {
+        Ok(id) => id,
+        // Not kept, it runs now rather than being lost.
+        Err(e) => {
+            tracing::warn!(chat = chat.id, "cannot keep work the plan holds: {e:#}");
+            return true;
+        }
+    };
+    if first {
+        let locale = app.locale_of(&chat.owner);
+        let line = i18n::Text::with(i18n::Key::PlanHoldsWork, [("bot", chat.bot.name.trim().to_owned()), ("when", span_words((until - now) / 60_000, locale))]);
+        if let Err(e) = app.hub.add_system_message(&chat.id, &line.render(locale)).await {
+            tracing::warn!(chat = chat.id, "cannot tell that the plan holds work: {e:#}");
+        }
+    }
+    if let Some(app) = app.runners.app() {
+        tokio::spawn(go_on(app, id, until));
+    }
+    false
+}
+
+/// Sends a kept item to its chat again at `at`; it is held once more if the plan still holds it there.
+async fn go_on(app: Arc<App>, id: i64, at: i64) {
+    let wait = u64::try_from(at - crate::now_ms()).unwrap_or(0);
+    tokio::time::sleep(Duration::from_millis(wait)).await;
+    if let Err(e) = send_again(&app, id).await {
+        tracing::warn!(id, "cannot take up work the plan held: {e:#}");
+    }
+}
+
+async fn send_again(app: &App, id: i64) -> anyhow::Result<()> {
+    let row: Option<(String, String, Option<String>, bool, i64)> = {
+        let mut w = app.hub.writer().await;
+        sqlx::query_as("DELETE FROM parked_turns WHERE id = ? RETURNING chat, prompt, thread, asked, parked_at").bind(id).fetch_optional(&mut *w).await?
+    };
+    let Some((chat, prompt, thread, asked, parked_at)) = row else { return Ok(()) };
+    let kept = crate::asked_words::not_sent_by_key_sql();
+    let wrote: bool = sqlx::query_scalar(&format!("SELECT EXISTS (SELECT 1 FROM messages WHERE chat = ? AND author_kind = 'person' AND created_at > ? AND {kept})"))
+        .bind(&chat)
+        .bind(parked_at)
+        .fetch_one(&app.hub.read)
+        .await?;
+    let Some(row) = app.hub.chat(&chat).await? else { return Ok(()) };
+    if wrote {
+        return Ok(());
+    }
+    let command = match thread {
+        Some(thread) => Command::Thread { prompt, thread, asked },
+        None => Command::Wake { prompt, asked },
+    };
+    app.runners.send(&row, command).await;
+    Ok(())
+}
+
+/// Takes up the items kept over a restart, each at its time and a few seconds apart.
+pub async fn rearm(app: Arc<App>) {
+    let rows: Vec<(i64, i64)> = match sqlx::query_as("SELECT id, until FROM parked_turns ORDER BY until, id").fetch_all(&app.hub.read).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!("cannot read the work the plan held: {e:#}");
+            return;
+        }
+    };
+    let now = crate::now_ms();
+    for (n, (id, until)) in (0_i64..).zip(rows) {
+        tokio::spawn(go_on(app.clone(), id, until.max(now + n * APART)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use protocol::plan::{PlanUsage, PlanWindow};
+
+    fn plan(kind: &str, used: f64, resets_at: i64) -> Option<PlanUsage> {
+        Some(PlanUsage { windows: vec![PlanWindow { kind: kind.into(), label: None, used: Some(used), resets_at: Some(resets_at) }], at: 0 })
+    }
+
+    #[test]
+    fn work_waits_only_while_every_account_is_full_or_rests() {
+        let now = 1_000;
+        assert_eq!(until_free(&[(None, None)], now), None, "nothing known holds nothing");
+        assert_eq!(until_free(&[(None, plan("five_hour", 0.96, 5_000))], now), Some(5_000));
+        assert_eq!(until_free(&[(None, plan("five_hour", 0.94, 5_000))], now), None, "below the share");
+        assert_eq!(until_free(&[(None, plan("five_hour", 0.99, 500))], now), None, "a window already started over");
+        assert_eq!(until_free(&[(None, plan("seven_day_opus", 0.99, 5_000))], now), None, "a model's own window");
+        assert_eq!(until_free(&[(None, plan("five_hour", 0.99, 5_000)), (None, None)], now), None, "a backup account is free");
+        assert_eq!(until_free(&[(None, plan("five_hour", 0.99, 5_000)), (Some(3_000), None)], now), Some(3_000), "the first to come back");
+        assert_eq!(until_free(&[(Some(9_000), plan("five_hour", 0.99, 5_000))], now), Some(9_000), "both must be over");
+    }
+
+    #[test]
+    fn a_span_reads_in_minutes_or_hours() {
+        assert_eq!(span_words(0, i18n::Locale::En), "1 min");
+        assert_eq!(span_words(45, i18n::Locale::Tr), "45 dk");
+        assert_eq!(span_words(185, i18n::Locale::Tr), "3 sa 5 dk");
+    }
+}

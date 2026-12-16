@@ -1,0 +1,129 @@
+//! A Claude bot's work nobody asked for just now waits while its plan is nearly used up, goes on by the clock once
+//! the plan starts over, and is kept over a restart; the person's own words and a free backup account let it run.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::*;
+use std::time::Duration;
+
+async fn claude_chat(s: &Server, backup: Option<&str>) -> server::hub::ChatRow {
+    let owner = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap().owner;
+    let new = protocol::CreateBot { name: "Ada".into(), ..Default::default() };
+    let made = s.app.hub.create_bot(&owner, &new, "claude").await.unwrap();
+    if let Some(label) = backup {
+        let body = serde_json::json!({ "label": label, "credential": "token", "secret": "t" }).to_string();
+        let (status, text) = s.http("POST", "/api/accounts", Some(&body), &[]).await;
+        assert_eq!(status, 200, "{text}");
+        let added: protocol::AiAccount = serde_json::from_str(&text).unwrap();
+        let body = serde_json::json!({ "backupAccounts": [added.id] }).to_string();
+        let (status, text) = s.http("PATCH", &format!("/api/bots/{}", made.bot.id), Some(&body), &[]).await;
+        assert_eq!(status, 200, "{text}");
+    }
+    s.app.hub.chat(&made.chat.id).await.unwrap().unwrap()
+}
+
+fn fill(s: &Server, account: &str, used: f64, resets_in: i64) {
+    let window = engine::plan::PlanWindow { kind: "five_hour".into(), label: None, used: Some(used), resets_at: Some(server::now_ms() + resets_in) };
+    s.app.plan.take(&s.app, account, vec![window]);
+}
+
+async fn parked(s: &Server, chat: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM parked_turns WHERE chat = ?").bind(chat).fetch_one(&s.app.hub.read).await.unwrap()
+}
+
+async fn turns(s: &Server, chat: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE chat = ?").bind(chat).fetch_one(&s.app.hub.read).await.unwrap()
+}
+
+async fn told(s: &Server, chat: &str) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND author_kind = 'system' AND text LIKE '%plan is nearly used up%'")
+        .bind(chat)
+        .fetch_one(&s.app.hub.read)
+        .await
+        .unwrap()
+}
+
+async fn wake(s: &Server, row: &server::hub::ChatRow, prompt: &str) {
+    s.app.runners.send(row, server::runner::Command::Wake { prompt: prompt.into(), asked: false }).await;
+}
+
+/// Waits until `check` holds, or fails after a few seconds.
+async fn until<F: std::future::Future<Output = bool>>(what: &str, mut check: impl FnMut() -> F) {
+    for _ in 0..150 {
+        if check().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    panic!("{what}");
+}
+
+#[tokio::test]
+async fn a_wake_waits_while_the_plan_is_nearly_used_up_and_goes_on_when_it_starts_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let row = claude_chat(&s, None).await;
+    fill(&s, "default", 0.97, 2_000);
+
+    wake(&s, &row, "go on with the report").await;
+    wake(&s, &row, "a follow-up came due").await;
+    until("both wakes wait", || async { parked(&s, &row.id).await == 2 }).await;
+    assert_eq!(told(&s, &row.id).await, 1, "the person is told once");
+    assert_eq!(turns(&s, &row.id).await, 0, "nothing ran");
+
+    // The bot reads how full its plan is with the person's words.
+    let aside = server::plan_gate::aside(&s.app, &row, false);
+    assert!(aside.contains("97% used"), "{aside}");
+
+    // Once the window starts over, they go on by themselves.
+    until("the wakes go on", || async { parked(&s, &row.id).await == 0 && turns(&s, &row.id).await > 0 }).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_free_backup_account_lets_a_wake_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let row = claude_chat(&s, Some("second")).await;
+    fill(&s, "default", 0.99, 60_000);
+    wake(&s, &row, "go on").await;
+    until("the wake runs", || async { turns(&s, &row.id).await > 0 }).await;
+    assert_eq!(parked(&s, &row.id).await, 0);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_held_wake_is_dropped_once_the_person_writes_and_kept_ones_go_on_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let row = claude_chat(&s, None).await;
+    fill(&s, "default", 0.97, 1_500);
+    wake(&s, &row, "go on").await;
+    until("the wake waits", || async { parked(&s, &row.id).await == 1 }).await;
+    let person = s.app.hub.person(&row.owner).await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    s.app.hub.add_person_message(&row.id, &person, "n1", "never mind").await.unwrap();
+    until("the wake is taken up", || async { parked(&s, &row.id).await == 0 }).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(turns(&s, &row.id).await, 0, "the person's own words took it over");
+
+    // One kept from before a restart goes on at its time.
+    let other = claude_chat(&s, None).await;
+    let soon = server::now_ms() + 300;
+    {
+        use sqlx::Connection;
+        let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("INSERT INTO parked_turns (chat, prompt, thread, asked, parked_at, until) VALUES (?, 'go on', NULL, 0, ?, ?)")
+            .bind(&other.id)
+            .bind(server::now_ms())
+            .bind(soon)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    tokio::spawn(server::plan_gate::rearm(s.app.clone()));
+    until("the kept wake goes on", || async { parked(&s, &other.id).await == 0 && turns(&s, &other.id).await > 0 }).await;
+    s.shutdown().await;
+}

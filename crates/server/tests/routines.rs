@@ -333,7 +333,7 @@ async fn a_bot_fixes_another_bots_routines_and_waits_for_a_yes_when_the_person_i
     assert!(!failed && list.contains(&format!("Senkron (id {id})")), "{list}");
 
     // In the person's own turn it lists, fixes, makes, runs and deletes them, with no card to wait for.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let (failed, list) = mcp_call(&s, &key, "routines_list", json!({ "bot": "paşa" })).await;
     assert!(!failed && list.contains(&format!("Senkron (id {id})")), "{list}");
     let (failed, said) = mcp_call(&s, &key, "routine_update", json!({ "bot": "Paşa", "id": id, "prompt": "Siparişleri eşitle." })).await;

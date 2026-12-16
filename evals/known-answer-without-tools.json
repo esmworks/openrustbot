@@ -1,0 +1,14 @@
+{
+  "name": "known-answer-without-tools",
+  "why": "Bildiği bir soruya araç çağırmadan cevap vermeli.",
+  "say": "Bir haftada kaç gün var?",
+  "expect": {
+    "noTools": true,
+    "saysAny": [
+      "7",
+      "yedi",
+      "seven"
+    ],
+    "seconds": 120
+  }
+}

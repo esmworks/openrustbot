@@ -90,7 +90,7 @@ async fn a_bot_fills_the_persons_contact_details_only_where_they_allowed_it() {
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let bot = row.bot.id.clone();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
     let mut feed = s.connect(None).await;

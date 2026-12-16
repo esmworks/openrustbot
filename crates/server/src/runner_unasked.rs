@@ -37,7 +37,7 @@ pub(crate) async fn open(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool
         Ok(None) => {}
         Err(e) => tracing::error!(chat = chat.id, "cannot check the spending limits: {e:#}"),
     }
-    if let Err(e) = app.hub.start_turn(chat).await {
+    if let Err(e) = app.hub.start_turn(chat, &[]).await {
         tracing::error!(chat = chat.id, "cannot open a turn for what the agent said on its own: {e:#}");
         driver.abandon_unasked();
         return false;

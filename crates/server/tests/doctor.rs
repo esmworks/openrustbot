@@ -20,7 +20,7 @@ async fn a_turn_left_running_is_found_and_ended() {
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     // A turn a runner holds is not left behind.
-    let held = s.app.hub.start_turn(&row).await.unwrap();
+    let held = s.app.hub.start_turn(&row, &[]).await.unwrap();
 
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("openrustbot.sqlite"));
     let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();

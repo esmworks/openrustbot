@@ -385,7 +385,7 @@ async fn list_tools(s: &Server, key: &str, server: &str) -> Value {
 async fn running_turn(s: &Server) -> (server::hub::ChatRow, String) {
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     (row, key)
 }
@@ -441,7 +441,7 @@ async fn a_connection_of_many_tools_is_three_to_an_engine_that_takes_every_tool(
         let created: protocol::Created = serde_json::from_str(&text).unwrap();
         let row = s.app.hub.chat(&created.chat.id).await.unwrap().unwrap();
         assert_eq!(row.bot.engine.as_deref(), Some(engine));
-        s.app.hub.start_turn(&row).await.unwrap();
+        s.app.hub.start_turn(&row, &[]).await.unwrap();
         (row.id.clone(), s.app.mcp_keys.issue(server::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() }))
     };
     // Claude finds tools on its own and keeps the whole list.
