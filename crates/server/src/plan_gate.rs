@@ -81,7 +81,7 @@ pub fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
 }
 
 /// A span of minutes as a person reads it.
-fn span_words(minutes: i64, locale: i18n::Locale) -> String {
+pub(crate) fn span_words(minutes: i64, locale: i18n::Locale) -> String {
     let (hour, minute) = if locale == i18n::Locale::Tr { ("sa", "dk") } else { ("h", "min") };
     match minutes.max(1) {
         m if m < 120 => format!("{m} {minute}"),

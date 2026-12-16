@@ -1,0 +1,80 @@
+//! A person's turn that failed as the AI provider was overloaded, before it did anything, is tried again by itself at
+//! growing spans, until the person writes again; one that took a step is not.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::*;
+use std::time::Duration;
+
+const OVERLOADED: &str = "fail-saying:API Error: 529 overloaded_error";
+
+async fn kept(s: &Server, chat: &str) -> Option<(i64, i64)> {
+    sqlx::query_as("SELECT attempt, next_at FROM outage_retries WHERE chat = ?").bind(chat).fetch_optional(&s.app.hub.read).await.unwrap()
+}
+
+/// Moves the kept try of `chat` to a moment from now and takes the kept tries up, as a start does.
+async fn due_now(s: &Server, dir: &std::path::Path, chat: &str) {
+    use sqlx::Connection;
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE outage_retries SET next_at = ? WHERE chat = ?").bind(server::now_ms() + 100).bind(chat).execute(&mut conn).await.unwrap();
+    tokio::spawn(server::outage_retry::rearm(s.app.clone()));
+}
+
+async fn until<F: std::future::Future<Output = bool>>(what: &str, mut check: impl FnMut() -> F) {
+    for _ in 0..150 {
+        if check().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    panic!("{what}");
+}
+
+#[tokio::test]
+async fn an_overloaded_turn_is_tried_again_by_itself_until_the_person_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", OVERLOADED).await;
+    feed.until_bot_message().await;
+    until("a try again is kept", || async { kept(&s, &chat).await.is_some() }).await;
+    let (attempt, at) = kept(&s, &chat).await.unwrap();
+    assert_eq!(attempt, 0);
+    let wait = at - server::now_ms();
+    assert!((100_000..=120_000).contains(&wait), "two minutes: {wait}");
+    let said: String = sqlx::query_scalar("SELECT COALESCE(error, '') FROM messages WHERE chat = ? AND author_kind = 'bot' ORDER BY created_at DESC LIMIT 1")
+        .bind(&chat)
+        .fetch_one(&s.app.hub.read)
+        .await
+        .unwrap();
+    assert!(said.contains("try again by myself in 2 min"), "{said}");
+
+    // At its time it runs again, as the person's turn with their words; failing again, the next comes later.
+    due_now(&s, dir.path(), &chat).await;
+    until("the second try is kept", || async { kept(&s, &chat).await.is_some_and(|(a, _)| a == 1) }).await;
+    let (_, at) = kept(&s, &chat).await.unwrap();
+    assert!(at - server::now_ms() > 14 * 60_000, "fifteen minutes");
+
+    // Once the person writes again, the kept try is dropped.
+    s.send(&chat, "n2", "hello").await;
+    feed.until_bot_message().await;
+    due_now(&s, dir.path(), &chat).await;
+    until("the try is dropped", || async { kept(&s, &chat).await.is_none() }).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_turn_that_took_a_step_is_not_tried_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", &format!("tool {OVERLOADED}")).await;
+    feed.until_bot_message().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(kept(&s, &chat).await.is_none());
+    s.shutdown().await;
+}
