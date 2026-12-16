@@ -548,10 +548,19 @@ async fn a_failed_step_goes_its_other_way_and_a_quiet_bot_ends_the_run_without_a
     let (status, _) = s.http("PATCH", &format!("/api/bots/{}", helper.id), Some(r#"{"paused":false}"#), &[]).await;
     assert_eq!(status, 200);
     let first_step_started = run.steps[0].started_at;
+    // A time skipped since (a backoff, say) is a line of its own after the run, not a run: the failed run is still
+    // the latest one to take up.
+    sqlx::query("INSERT INTO routine_runs (id, routine, slot, started_at, ended_at, status, reason) VALUES ('skip-1', ?, 1, ?, ?, 'skipped', 'backoff')")
+        .bind(&failed_r.id)
+        .bind(server::now_ms() + 1)
+        .bind(server::now_ms() + 1)
+        .execute(&mut <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"))).await.unwrap())
+        .await
+        .unwrap();
     let (status, body) = s.http("POST", &retry, None, &[]).await;
     assert_eq!(status, 200, "{body}");
     until_ended(&s, &failed_r.id, &run.id).await;
-    let again = runs(&s, &failed_r.id).await;
+    let again: Vec<RoutineRun> = runs(&s, &failed_r.id).await.into_iter().filter(|r| r.status != RunStatus::Skipped).collect();
     assert_eq!(again.len(), 1, "no new run: {again:?}");
     assert_eq!((again[0].status, again[0].outcome), (RunStatus::Done, Some(RunOutcome::Ok)), "{again:?}");
     assert_eq!(statuses(&again[0]), vec![(0, Done), (1, Done), (2, Done)]);
@@ -701,6 +710,18 @@ async fn inputs_fill_a_run_and_a_run_by_hand_or_by_call_brings_its_own_words() {
     let (status, body) = s.http("POST", &hook(&token), Some("imzalı"), &headers).await;
     assert!(status == 200 && body.contains("repeated"), "{status} {body}");
     assert_eq!(runs(&s, &r.id).await.len(), before, "a delivery sent again is not run twice");
+    // A delivery the server turned away (its bot paused) is not one it took: sent again, it runs.
+    let bot_path = format!("/api/bots/{}", r.bot);
+    assert_eq!(s.http("PATCH", &bot_path, Some(r#"{"paused":true}"#), &[]).await.0, 200);
+    let sig = signed("tekrar");
+    let headers = [("Authorization", ""), ("X-Hub-Signature-256", sig.as_str()), ("X-GitHub-Delivery", "d-2")];
+    let (status, body) = s.http("POST", &hook(&token), Some("tekrar"), &headers).await;
+    assert_eq!(status, 429, "{body}");
+    assert_eq!(s.http("PATCH", &bot_path, Some(r#"{"paused":false}"#), &[]).await.0, 200);
+    let (status, body) = s.http("POST", &hook(&token), Some("tekrar"), &headers).await;
+    assert_eq!(status, 202, "{body}");
+    until_ended(&s, &r.id, &serde_json::from_str::<RoutineRun>(&body).unwrap().id).await;
+    let before = runs(&s, &r.id).await.len();
     // A filter over the body's fields turns away the calls that do not match, and a wrong one is refused.
     let (status, _) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"settings":{"hookSecret":"s3cret","hookFilter":"=opened"}}"#), &[]).await;
     assert_eq!(status, 400);

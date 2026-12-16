@@ -944,7 +944,7 @@ fn step_line(step: &protocol::RoutineStep, bots: &[protocol::Bot]) -> String {
 pub async fn stop(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let whose = whose(app, caller, args, Work::Change("Stop a routine's run")).await?;
     let routine = routine_of(app, caller, &whose, args).await?;
-    let going = crate::routines::runs(app, &routine.id, 1).await?.into_iter().next().filter(|r| matches!(r.status, protocol::RunStatus::Running | protocol::RunStatus::Waiting));
+    let going = crate::routines::going(app, &routine.id).await?;
     let Some(run) = going else { bail!("{} has no run going.", routine.name) };
     if answering_run(app, caller).await?.as_deref() == Some(run.id.as_str()) {
         bail!("This answer is that run: end it, and say why if it failed (routine_failed).");

@@ -84,6 +84,13 @@ start.
   group chat, the next bot answers when one before it is paused, archived or no longer shared.
 - A turn that runs out of steps while the server stops for a restart ends and asks the person, instead of saying it
   goes on by itself and then being lost with the restart.
+- A failed routine run can be taken up again, by hand or by itself, after a time was skipped since (a backoff, a run
+  still waiting), and a bot can stop a run that has waited while later times were skipped; the skipped time's line
+  had counted as the latest run.
+- A webhook call the server turned away (its bot paused, its line full, an error) is not counted as delivered, so the
+  sender's next try of it runs; and a delivery sent again to a run that waits for a call no longer starts a new run.
+- An item a routine's pre-check let through but whose run could not start is offered again by its trigger instead of
+  being dropped.
 
 ## 0.54.0 — 2026-12-15
 

@@ -1096,11 +1096,22 @@ pub(crate) async fn run_exists(app: &App, run: &str) -> bool {
 
 /// The latest runs, newest first, each with its steps.
 pub async fn runs(app: &App, routine: &str, limit: i64) -> anyhow::Result<Vec<RoutineRun>> {
-    let rows = sqlx::query(
+    runs_where(app, routine, "1", limit).await
+}
+
+/// The run of the routine that goes or waits now, with its steps. The lines of times it skipped meanwhile are newer,
+/// so the latest line alone is not it.
+pub async fn going(app: &App, routine: &str) -> anyhow::Result<Option<RoutineRun>> {
+    Ok(runs_where(app, routine, "status IN ('running', 'waiting')", 1).await?.into_iter().next())
+}
+
+/// The latest runs that `filter` (SQL over `routine_runs`) keeps, newest first, each with its steps.
+async fn runs_where(app: &App, routine: &str, filter: &str, limit: i64) -> anyhow::Result<Vec<RoutineRun>> {
+    let rows = sqlx::query(&format!(
         "SELECT id, routine, slot, started_at, ended_at, status, reason, message, outcome, resume_at,
                 COALESCE(chat, (SELECT o.chat FROM routines o WHERE o.id = routine)) AS chat, repeats
-         FROM routine_runs WHERE routine = ? ORDER BY started_at DESC, rowid DESC LIMIT ?",
-    )
+         FROM routine_runs WHERE routine = ? AND {filter} ORDER BY started_at DESC, rowid DESC LIMIT ?",
+    ))
     .bind(routine)
     .bind(limit)
     .fetch_all(&app.hub.read)
@@ -1284,7 +1295,9 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Error::Refused(Key::BotPaused.into()));
     }
-    let latest: Option<(String, String, i64)> = sqlx::query_as("SELECT id, status, position FROM routine_runs WHERE routine = ? ORDER BY started_at DESC, rowid DESC LIMIT 1")
+    // The lines of times skipped since (a backoff, a run still waiting) are not runs: the latest run is the one before.
+    let latest: Option<(String, String, i64)> =
+        sqlx::query_as("SELECT id, status, position FROM routine_runs WHERE routine = ? AND status != 'skipped' ORDER BY started_at DESC, rowid DESC LIMIT 1")
         .bind(&routine.id)
         .fetch_optional(&app.hub.read)
         .await?;
@@ -1314,7 +1327,7 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     crate::run_place::hold_for_run(app, run).await;
     announce(app, &routine.id).await;
     go_on_again(app, run, position as u32, input.unwrap_or_default()).await;
-    let latest = runs(app, &routine.id, 1).await?;
+    let latest = runs_where(app, &routine.id, "status != 'skipped'", 1).await?;
     latest.into_iter().find(|r| r.id == run).ok_or_else(|| Error::Refused(Key::RunNotRetried.into()))
 }
 
@@ -1398,7 +1411,9 @@ pub(crate) async fn run_queued(app: &App, owner: &str, routine: &Routine, given:
 
 /// Starts a run for an item one of the routine's triggers found, with the item as the words the run is given.
 /// False when the previous run still goes; the trigger decides whether to try again.
-pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, given: String) -> anyhow::Result<bool> {
+/// `key` is the item's key the trigger claimed: given back when a run the pre-check let through could not start, so
+/// the trigger may offer the item again.
+pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, key: &str, given: String) -> anyhow::Result<bool> {
     let given = Some(given).filter(|g| !g.trim().is_empty());
     // The pre-check asks a model, which may take a while: it runs apart, so other routines' items are not held up,
     // and the item counts as taken. One it lets through waits in line when the routine is busy by then.
@@ -1406,7 +1421,7 @@ pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, 
         && let Some(item) = given.clone()
         && let Some(arc) = app.runners.app()
     {
-        let (owner, routine) = (owner.to_owned(), routine.clone());
+        let (owner, routine, key) = (owner.to_owned(), routine.clone(), key.to_owned());
         tokio::spawn(async move {
             let app = &*arc;
             let gone = async {
@@ -1420,6 +1435,7 @@ pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, 
             };
             if let Err(e) = gone.await {
                 tracing::error!(routine = routine.id, "an item a pre-check looked at did not start: {e:#}");
+                crate::routine_triggers::forget(app, &routine.id, &key).await;
             }
         });
         return Ok(true);

@@ -202,6 +202,11 @@ impl Seen {
         map.insert(key, now_ms);
         true
     }
+
+    /// Forgets the delivery `id` to `routine`: it was not taken, so the sender's next try of it is a new one.
+    pub fn forget(&self, routine: &str, id: &str) {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&(routine.to_owned(), id.to_owned()));
+    }
 }
 
 #[cfg(test)]

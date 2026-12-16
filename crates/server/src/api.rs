@@ -2050,6 +2050,19 @@ async fn routine_hook(
         return Ok((StatusCode::OK, Json(serde_json::json!({ "pong": true }))).into_response());
     }
     let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
+    // A delivery sent again (the sender did not hear the first answer) is answered as taken, and not run twice; one
+    // that was not taken is forgotten again below, so the sender's next try of it runs.
+    let delivery = crate::hook_signature::delivery(&headers, &bytes);
+    if let Some(delivery) = &delivery
+        && !HOOK_DELIVERIES.first(&routine.id, delivery, crate::now_ms())
+    {
+        return Ok((StatusCode::OK, Json(serde_json::json!({ "repeated": true }))).into_response());
+    }
+    let not_taken = || {
+        if let Some(delivery) = &delivery {
+            HOOK_DELIVERIES.forget(&routine.id, delivery);
+        }
+    };
     // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
     let event = crate::hook_signature::event_header(&headers);
     if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, event.as_deref(), &given).await {
@@ -2061,23 +2074,26 @@ async fn routine_hook(
     {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "filtered": true }))).into_response());
     }
-    // A delivery sent again (the sender did not hear the first answer) is answered as taken, and not run twice.
-    if let Some(delivery) = crate::hook_signature::delivery(&headers, &bytes)
-        && !HOOK_DELIVERIES.first(&routine.id, &delivery, crate::now_ms())
-    {
-        return Ok((StatusCode::OK, Json(serde_json::json!({ "repeated": true }))).into_response());
-    }
     if routine.settings.hook_post {
         return match crate::routine_hook_post::post(&app, &routine, &given).await {
             Ok(run) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
-            Err(e) => Err(e.into()),
+            Err(e) => {
+                not_taken();
+                Err(e.into())
+            }
         };
     }
     match crate::routines::run_from_hook(&app, &owner, &routine, given).await {
         Ok(Some(run)) => Ok((StatusCode::ACCEPTED, Json(run)).into_response()),
         Ok(None) => Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "queued": true }))).into_response()),
-        Err(crate::notes::Error::Refused(why)) => Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Busy, why)),
-        Err(e) => Err(e.into()),
+        Err(crate::notes::Error::Refused(why)) => {
+            not_taken();
+            Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Busy, why))
+        }
+        Err(e) => {
+            not_taken();
+            Err(e.into())
+        }
     }
 }
 

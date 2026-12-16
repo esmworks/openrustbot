@@ -221,7 +221,7 @@ pub async fn fire(app: &App, owner: &str, routine: &Routine, key: &str, given: S
         }
     }
     let given = crate::routines::given_cut(&given);
-    match crate::routines::run_from_trigger(app, owner, routine, given).await {
+    match crate::routines::run_from_trigger(app, owner, routine, key, given).await {
         Ok(true) => Fired::Started,
         outcome => {
             // The key goes, so the item may start a run when the routine is free.
