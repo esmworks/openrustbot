@@ -127,6 +127,7 @@ mod media_settings;
 mod files_search;
 mod slides;
 pub mod plan;
+pub mod plan_gate;
 pub mod project_dir;
 pub mod push;
 pub mod relay_host;
@@ -544,6 +545,7 @@ pub async fn serve_on(
     let router = api::router(app.clone());
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
     tokio::spawn(restart_turns::resume(app.clone()));
+    tokio::spawn(plan_gate::rearm(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
     let relay = relay_host::spawn(app.clone());
