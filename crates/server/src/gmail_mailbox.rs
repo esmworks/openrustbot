@@ -128,7 +128,7 @@ async fn changes(to: &Gmail<'_>, args: &Value) -> anyhow::Result<String> {
     let mut last = since.clone();
     let mut newest = None;
     let mut more = false;
-    for n in 0..PAGES_MAX {
+    'pages: for n in 0..PAGES_MAX {
         let mut path = format!(
             "/history?startHistoryId={since}&maxResults=500&historyTypes=messageAdded&historyTypes=messageDeleted&historyTypes=labelAdded&historyTypes=labelRemoved"
         );
@@ -147,6 +147,12 @@ async fn changes(to: &Gmail<'_>, args: &Value) -> anyhow::Result<String> {
         };
         newest = got.get("historyId").and_then(Value::as_str).map(str::to_owned).or(newest);
         for record in got.get("history").and_then(Value::as_array).into_iter().flatten() {
+            // A full list ends the answer at the change before, which the next call goes on from: what does not fit
+            // waits for it, rather than being left out while the answer's point moves past it.
+            if [added.len(), deleted.len(), labelled.len(), unlabelled.len()].iter().any(|&n| n >= LISTED_MAX) {
+                more = true;
+                break 'pages;
+            }
             if let Some(id) = record.get("id").and_then(Value::as_str) {
                 last = id.to_owned();
             }
@@ -154,13 +160,12 @@ async fn changes(to: &Gmail<'_>, args: &Value) -> anyhow::Result<String> {
             for m in messages("messagesAdded") {
                 let field = |key: &str| m.get("message").and_then(|x| x.get(key)).cloned().unwrap_or(Value::Null);
                 let id = field("id");
-                if added.len() < LISTED_MAX && !added.iter().any(|a| a.get("id") == Some(&id)) {
+                if !added.iter().any(|a| a.get("id") == Some(&id)) {
                     added.push(json!({ "id": id, "threadId": field("threadId"), "labelIds": field("labelIds") }));
                 }
             }
             for m in messages("messagesDeleted") {
                 if let Some(id) = m.pointer("/message/id").and_then(Value::as_str)
-                    && deleted.len() < LISTED_MAX
                     && !deleted.iter().any(|d| d == id)
                 {
                     deleted.push(id.to_owned());
@@ -168,9 +173,7 @@ async fn changes(to: &Gmail<'_>, args: &Value) -> anyhow::Result<String> {
             }
             for (key, list) in [("labelsAdded", &mut labelled), ("labelsRemoved", &mut unlabelled)] {
                 for m in messages(key) {
-                    if list.len() < LISTED_MAX {
-                        list.push(json!({ "id": m.pointer("/message/id"), "labelIds": m.get("labelIds") }));
-                    }
+                    list.push(json!({ "id": m.pointer("/message/id"), "labelIds": m.get("labelIds") }));
                 }
             }
         }

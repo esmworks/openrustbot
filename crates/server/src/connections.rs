@@ -623,7 +623,11 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
             if bots.iter().any(|b| !usable.contains(b)) {
                 return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into()));
             }
-            Some(bots.clone())
+            // A bot named twice is one bot: the second row would break the key and leave the list half written.
+            let mut bots = bots.clone();
+            bots.sort();
+            bots.dedup();
+            Some(bots)
         }
         None => None,
     };
@@ -637,8 +641,14 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
     if new_token.as_ref().is_some_and(|t| t.len() > SECRET_MAX) || (new_token.is_some() && row.auth != ConnectionAuth::Token) {
         return Err(refuse(Key::ConnectionNeedsToken));
     }
+    // A certificate that is not one is refused before anything changes, not after the rest is saved.
+    let new_ca = match &change.ca_certificate {
+        Some(given) => Some(checked_ca(Some(given))?),
+        None => None,
+    };
     {
-        let mut w = app.hub.writer().await;
+        let mut conn = app.hub.writer().await;
+        let mut w = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
         sqlx::query("UPDATE connections SET name = ?, all_bots = ?, tools = ?, updated_at = ? WHERE id = ?")
             .bind(&row.name)
             .bind(row.all_bots as i64)
@@ -654,11 +664,8 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
                 sqlx::query("INSERT INTO connection_bots (connection, bot) VALUES (?, ?)").bind(&row.id).bind(b).execute(&mut *w).await.map_err(anyhow::Error::from)?;
             }
         }
+        w.commit().await.map_err(anyhow::Error::from)?;
     }
-    let new_ca = match &change.ca_certificate {
-        Some(given) => Some(checked_ca(Some(given))?),
-        None => None,
-    };
     if new_token.is_some() || new_ca.is_some() {
         let mut secrets = row.secrets.clone();
         if let Some(token) = new_token {

@@ -91,6 +91,16 @@ start.
   sender's next try of it runs; and a delivery sent again to a run that waits for a call no longer starts a new run.
 - An item a routine's pre-check let through but whose run could not start is offered again by its trigger instead of
   being dropped.
+- A long answer to Telegram, Slack, Discord or Teams that was cut off part way goes on from the piece that did not go,
+  instead of being sent again from its start.
+- Gmail's list of changes no longer leaves out changes past its length: it ends at the change before and says there
+  is more, so the next call goes on from there.
+- A WhatsApp message is no longer taken for a sign-in code because a word in it has "otp" inside it ("Hotpoint").
+- An edit of a connection with a certificate that is not one changes nothing, instead of saving its other fields
+  first; a bot named twice in its list no longer leaves the list half written.
+- Two approval cards of one bot answered "always" or "never" at once both keep their rule.
+- When the browser engine lent in place of the browser on the server does not start, steps use the browser on the
+  server instead of failing.
 
 ## 0.54.0 — 2026-12-15
 

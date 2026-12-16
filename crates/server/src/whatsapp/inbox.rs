@@ -39,14 +39,19 @@ pub async fn follow(app: Arc<App>, link: String, mut messages: mpsc::UnboundedRe
 const CODE_PHRASES: &[&str] = &[
     "doğrulama kod", "dogrulama kod", "onay kod", "giriş kod", "giris kod", "güvenlik kod", "guvenlik kod", "kodunuz", "tek kullanımlık",
     "tek kullanimlik", "şifre", "sifre", "parola", "verification code", "security code", "login code", "your code", "one-time", "one time password",
-    "passcode", "otp",
+    "passcode",
 ];
+
+/// Short words codes come with, which also stand inside other words ("hotpoint", "footprint"): these count only as
+/// words of their own.
+const CODE_WORDS: &[&str] = &["otp"];
 
 /// Whether a message looks like a one-time code: a run of four to eight digits (`123 456` and `123-456` count as one)
 /// beside words codes come with.
 pub fn looks_like_code(text: &str) -> bool {
     let lower = text.to_lowercase();
-    if !CODE_PHRASES.iter().any(|w| lower.contains(w)) {
+    let word_of_its_own = |w: &str| lower.split(|c: char| !c.is_alphanumeric()).any(|part| part == w);
+    if !CODE_PHRASES.iter().any(|w| lower.contains(w)) && !CODE_WORDS.iter().any(|w| word_of_its_own(w)) {
         return false;
     }
     let chars: Vec<char> = text.chars().collect();
@@ -328,5 +333,8 @@ mod tests {
         assert!(!looks_like_code("Doğrulama kodunu gönderirim"), "the words alone are not a code");
         assert!(!looks_like_code("Ürün kodu 1234, stok kodu 5678"), "a product's code is business");
         assert!(!looks_like_code("şifre 12"), "too short to be a code");
+        assert!(looks_like_code("Your OTP: 739201"));
+        assert!(!looks_like_code("Hotpoint fırın 2024 modeli 12500 TL"), "otp inside a word is not the word");
+        assert!(!looks_like_code("Carbon footprint 2024 report"));
     }
 }

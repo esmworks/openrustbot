@@ -1158,12 +1158,22 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     if dead && let Some(session) = slot.session.take() {
         session.kill().await;
     }
-    if slot.session.is_none() && place == Place::Here && crate::engine_install::lend(app).await {
+    let lent = slot.session.is_none() && place == Place::Here && crate::engine_install::lend(app).await;
+    if lent {
         place = Place::Engine;
     }
     if slot.session.is_none() {
         slot.session = Some(match place {
             Place::Desktop => launch_desktop(app, bot).await?,
+            // An engine lent in place of the browser here that does not start leaves the step to the browser here,
+            // instead of failing every step while the engine stays broken.
+            Place::Engine if lent => match crate::browser_engine::launch(app, bot).await {
+                Ok(session) => session,
+                Err(e) => {
+                    tracing::warn!(bot, "the lent browser engine did not start; using the browser here: {e:#}");
+                    launch(app, bot).await?
+                }
+            },
             Place::Engine => crate::browser_engine::launch(app, bot).await?,
             Place::Here => launch(app, bot).await?,
         });

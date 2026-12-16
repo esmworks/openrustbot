@@ -1153,6 +1153,20 @@ async fn a_server_a_company_signed_is_reached_once_its_authority_is_given_and_on
     let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
     let list: protocol::Connections = serde_json::from_str(&text).unwrap();
     assert_ne!(list.connections.iter().find(|c| c.id == plain.id).unwrap().status, protocol::ConnectionStatus::Connected);
+    // An edit with a wrong certificate changes nothing, its other fields included.
+    let wrong = json!({ "name": "Renamed", "caCertificate": "not a certificate" }).to_string();
+    let (status, text) = s.http("PATCH", &format!("/api/connections/{}", plain.id), Some(&wrong), &[]).await;
+    assert_eq!(status, 400, "{text}");
+    let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
+    let list: protocol::Connections = serde_json::from_str(&text).unwrap();
+    assert_eq!(list.connections.iter().find(|c| c.id == plain.id).unwrap().name, "Inside", "{text}");
+    // A bot named twice is one bot, not an error that leaves the list half written.
+    let bot = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap().bot.id;
+    let twice = json!({ "allBots": false, "bots": [bot, bot] }).to_string();
+    let (status, text) = s.http("PATCH", &format!("/api/connections/{}", plain.id), Some(&twice), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let shared: protocol::Connection = serde_json::from_str(&text).unwrap();
+    assert_eq!(shared.bots, vec![bot.clone()], "{text}");
     let edit = json!({ "caCertificate": ca }).to_string();
     let (status, text) = s.http("PATCH", &format!("/api/connections/{}", plain.id), Some(&edit), &[]).await;
     assert_eq!(status, 200, "{text}");

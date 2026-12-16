@@ -212,8 +212,13 @@ impl Client {
 
     /// Words to a chat, in pieces Telegram takes.
     async fn say(&self, chat: i64, text: &str) -> Result<(), CallError> {
+        self.say_from(chat, text, &mut 0).await
+    }
+
+    /// Sends `text` in pieces, past the first `sent` of them, which went before; `sent` counts each that goes.
+    async fn say_from(&self, chat: i64, text: &str, sent: &mut usize) -> Result<(), CallError> {
         // Telegram counts a message's length in UTF-16 units, so an emoji weighs two.
-        for piece in pieces_in(text, CHUNK, char::len_utf16) {
+        for piece in pieces_in(text, CHUNK, char::len_utf16).into_iter().skip(*sent) {
             // The bot writes Markdown, which Telegram shows as HTML; words it cannot read so go as they are.
             let shown = json!({ "chat_id": chat, "text": crate::telegram_html::html(&piece), "parse_mode": "HTML" });
             match self.send("sendMessage", shown).await {
@@ -225,6 +230,7 @@ impl Client {
                     other?;
                 }
             }
+            *sent += 1;
         }
         Ok(())
     }
@@ -952,11 +958,14 @@ async fn deliver_answer(app: &App, link: &Link, place: &places::Place, m: &ChatM
     }
     let client = place.client(app, link);
     let tg_chat = place.tg_chat;
-    if !text.is_empty() && let Err(e) = client.say(tg_chat, &text).await {
-        // Not marked sent: the next answer, or the next round of retries, sends it first.
+    let mut sent = crate::chatapp_out::pieces_sent(&m.id);
+    if !text.is_empty() && let Err(e) = client.say_from(tg_chat, &text, &mut sent).await {
+        // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
+        crate::chatapp_out::note_pieces(&m.id, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to Telegram: {e}");
         return false;
     }
+    crate::chatapp_out::note_pieces(&m.id, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {

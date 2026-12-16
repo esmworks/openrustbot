@@ -28,6 +28,8 @@ struct Fake {
     revoked: bool,
     /// This many `sendMessage` calls fail before they work again.
     failing_sends: u32,
+    /// This many `sendMessage` calls work before `failing_sends` starts failing them.
+    sends_before_failing: u32,
     /// HTML in `sendMessage` is refused as Telegram refuses what it cannot read.
     refuse_html: bool,
     /// Calls with a file in them: the method and the whole multipart body.
@@ -62,7 +64,9 @@ async fn bot_api(State(fake): State<Shared>, Path((bot, method)): Path<(String, 
         if method == "sendMessage" && f.refuse_html && body["parse_mode"] == "HTML" {
             return Json(json!({ "ok": false, "error_code": 400, "description": "Bad Request: can't parse entities: unexpected end tag" }));
         }
-        if method == "sendMessage" && f.failing_sends > 0 {
+        if method == "sendMessage" && f.sends_before_failing > 0 {
+            f.sends_before_failing -= 1;
+        } else if method == "sendMessage" && f.failing_sends > 0 {
             f.failing_sends -= 1;
             return Json(json!({ "ok": false, "error_code": 500, "description": "Internal Server Error" }));
         }
@@ -278,6 +282,35 @@ async fn an_answer_telegram_did_not_take_goes_before_the_next_one() {
     until_said(&fake, MY_CHAT, "You wrote: second").await;
     let answers: Vec<String> = said(&fake, MY_CHAT).into_iter().filter(|w| w.starts_with("You wrote")).collect();
     assert_eq!(answers, vec!["You wrote: first".to_owned(), "You wrote: second".to_owned()]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_long_answer_cut_off_goes_on_from_the_piece_that_did_not_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    {
+        let mut f = fake.lock().unwrap();
+        // The answer goes in two pieces: the first is taken, the second is not.
+        f.sends_before_failing = 1;
+        f.failing_sends = 1;
+    }
+    // Telegram counts an emoji as two, so this is past one piece's length with half the letters to stream.
+    let long = format!("{}son", "🌿".repeat(2100));
+    fake.lock().unwrap().updates.push(message(2, 11, ME, MY_CHAT, &long));
+    // The test agent streams a long answer a few letters at a time, so it takes a while.
+    for _ in 0..2400 {
+        if fake.lock().unwrap().failing_sends == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    fake.lock().unwrap().updates.push(message(3, 12, ME, MY_CHAT, "second"));
+    until_said(&fake, MY_CHAT, "You wrote: second").await;
+    let said = said(&fake, MY_CHAT);
+    assert_eq!(said.iter().filter(|w| w.starts_with("You wrote: 🌿")).count(), 1, "its start went once: {said:?}");
+    assert_eq!(said.iter().filter(|w| w.ends_with("son")).count(), 1, "its end went once: {said:?}");
     s.shutdown().await;
 }
 

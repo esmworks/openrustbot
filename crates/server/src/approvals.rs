@@ -966,6 +966,10 @@ enum Kept {
 
 /// Adds `rule` to the bot's allow or block list, if it is not there, and tells the apps.
 async fn remember(app: &App, bot: &str, rule: &str, kept: Kept) -> anyhow::Result<()> {
+    // Read, add and write in one go: two cards answered at once would each write the list they read, and the rule of
+    // the first would be lost.
+    static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = ONE_AT_A_TIME.lock().await;
     let Some((_, current)) = app.hub.bot(bot).await? else { return Ok(()) };
     let mut list = match kept {
         Kept::Allow => current.allow_rules,

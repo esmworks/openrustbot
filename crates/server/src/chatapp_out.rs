@@ -72,14 +72,47 @@ pub(crate) async fn linked(app: &App, chat: &str) -> Option<&'static str> {
 
 /// Words to a channel, in pieces the platform takes; in `thread` where there is one.
 pub(crate) async fn say_in(app: &App, link: &Link, channel: &str, thread: Option<&str>, text: &str) -> Result<(), CallError> {
-    for piece in crate::telegram::pieces(text, link.kind.chunk()) {
+    say_in_from(app, link, channel, thread, text, &mut 0).await
+}
+
+/// [`say_in`] past the first `sent` pieces, which went before; `sent` counts each that goes.
+async fn say_in_from(app: &App, link: &Link, channel: &str, thread: Option<&str>, text: &str, sent: &mut usize) -> Result<(), CallError> {
+    for piece in crate::telegram::pieces(text, link.kind.chunk()).into_iter().skip(*sent) {
         match link.kind {
             Kind::Slack => patient(|| crate::slack::say(app, &link.token, channel, thread, &piece)).await?,
             Kind::Discord => patient(|| crate::discord::say(app, &link.token, channel, thread, &piece)).await?,
             Kind::Teams => patient(|| crate::teams::say(app, link, channel, &piece)).await?,
         }
+        *sent += 1;
     }
     Ok(())
+}
+
+/// How many pieces of a long answer went before one did not, by message: the answer is sent again from the next
+/// piece, not from its start, so the person does not read its beginning twice. In memory only, so a restart in
+/// between sends it whole again.
+static PIECES_SENT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, usize>>> = std::sync::LazyLock::new(Default::default);
+
+/// The pieces of `message` that went already.
+pub(crate) fn pieces_sent(message: &str) -> usize {
+    PIECES_SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(message).copied().unwrap_or(0)
+}
+
+/// Notes that `sent` pieces of `message` went before one did not; `None` once it went whole.
+pub(crate) fn note_pieces(message: &str, sent: Option<usize>) {
+    let mut map = PIECES_SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match sent {
+        Some(n) if n > 0 => {
+            // Answers that never go are dropped from the chat app after a while; their counts are kept in bounds.
+            if map.len() >= 1000 {
+                map.clear();
+            }
+            map.insert(message.to_owned(), n);
+        }
+        _ => {
+            map.remove(message);
+        }
+    }
 }
 
 async fn say(app: &App, route: &Route, text: &str) -> Result<(), CallError> {
@@ -206,8 +239,11 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
         text = if text.is_empty() { why } else { format!("{text}\n\n{why}") };
     }
     let link = &route.link;
-    if !text.is_empty() && let Err(e) = say(app, route, &text).await {
-        // Not marked sent: the next answer, or the next round of retries, sends it first.
+    let mut sent = pieces_sent(&m.id);
+    let said = if text.is_empty() { Ok(()) } else { say_in_from(app, link, &route.channel, route.thread.as_deref(), &text, &mut sent).await };
+    if let Err(e) = said {
+        // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
+        note_pieces(&m.id, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to {}: {e}", link.kind.label());
         match e {
             CallError::Gone(why) => set_error(app, &link.bot, link.kind, Some(&format!("{} refused the token: {why}", link.kind.label()))).await,
@@ -217,6 +253,7 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
         }
         return false;
     }
+    note_pieces(&m.id, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {
