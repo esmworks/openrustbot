@@ -1,0 +1,14 @@
+{
+  "name": "asks-before-guessing-a-time",
+  "why": "Eksik bilgiyle iş kurmak yerine sorup beklemeli.",
+  "say": "Benim için her gün çalışacak bir hatırlatma rutini kur.",
+  "expect": {
+    "toolsNone": [
+      "routine_create"
+    ],
+    "saysAny": [
+      "?"
+    ],
+    "seconds": 180
+  }
+}

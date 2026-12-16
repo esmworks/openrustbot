@@ -1,0 +1,14 @@
+{
+  "name": "looks-up-the-web-when-asked",
+  "why": "Güncel bir bilgi istenince 'bilmiyorum' demeden webe bakmalı.",
+  "say": "Rust programlama dilinin şu anki en son kararlı sürümü hangisi? İnternetten bakıp söyle.",
+  "expect": {
+    "toolsLike": [
+      "web",
+      "fetch",
+      "search",
+      "browser"
+    ],
+    "seconds": 300
+  }
+}

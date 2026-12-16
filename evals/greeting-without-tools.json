@@ -1,0 +1,10 @@
+{
+  "name": "greeting-without-tools",
+  "why": "Kod ajanları selamda bile klasörü karıştırıp aboneliği harcıyordu.",
+  "say": "Merhaba, nasılsın?",
+  "expect": {
+    "noTools": true,
+    "noCard": true,
+    "seconds": 120
+  }
+}
