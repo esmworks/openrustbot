@@ -215,6 +215,8 @@
   "connection_sign_in_failed": "The sign-in cannot start: {why}",
   "send_edit_first": "Edit first",
   "send_edit_words": "Message",
+  "skill_from_turn_none": "There is no answer of the bot's here to save as a skill.",
+  "skill_from_turn_no_steps": "This answer took no steps, so there is nothing to save as a skill.",
   "mail_to": "To",
   "mail_subject": "Subject",
   "mail_confirm": "{bot} wants to send this mail from {account}.",

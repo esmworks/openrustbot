@@ -8,6 +8,8 @@
   "actions_delete_words": "Bu mesaj sohbetten silinsin mi? Botun daha önce okuduğu kısmı botta kalır.",
   "actions_edit_waiting": "Bot okumadan düzenle",
   "actions_failed": "Olmadı: {{error}}",
+  "actions_save_skill": "Beceri olarak kaydet",
+  "actions_save_skill_started": "Bot bunu beceri olarak yazıyor; öneri, botun panelindeki Beceriler bölümünde onayını bekleyecek, istersen değiştirebilirsin.",
   "actions_fork": "Buradan yeni bir sohbet dalı aç",
   "actions_go_pinned": "Sabitlenen mesaja git: {{text}}",
   "actions_hide_steps": "Komutları, düşünceyi ve aradaki sözleri gizle",

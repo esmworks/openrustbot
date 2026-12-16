@@ -264,6 +264,12 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
         let m = message.clone();
         out.push(button(p, format!("fork-{id}"), t!("actions_fork"), &shell::GIT_BRANCH).on_press(move |s: &mut Host| fork(s, m.clone())));
     }
+    // An answer that took steps can be kept as a skill: the bot proposes it, and nothing is saved until accepted.
+    let took_steps = matches!(saved.author, Author::Bot { .. }) && saved.parts.iter().any(|part| matches!(part, protocol::Part::Tool { .. }));
+    if took_steps && !archived {
+        let m = message.clone();
+        out.push(button(p, format!("skill-{id}"), t!("actions_save_skill"), &shell::SPARKLES).on_press(move |s: &mut Host| save_as_skill(s, m.clone())));
+    }
     let pinned = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| c.pinned.as_ref()).is_some_and(|q| q.id == message);
     let m = message;
     out.push(button(p, format!("pin-{id}"), if pinned { t!("actions_unpin") } else { t!("actions_pin") }, &shell::PIN).on_press(move |s: &mut Host| {
@@ -567,6 +573,17 @@ fn set_pin(s: &mut Host, chat: String, message: Option<String>) {
     s.act(async move {
         api.set_pin(&chat, message.as_deref()).await?;
         Ok(Loaded::Done)
+    });
+}
+
+/// Asks the bot to propose the steps of its answer `message` as a skill, and says where the proposal will show.
+fn save_as_skill(s: &mut Host, message: String) {
+    let api = s.api.clone();
+    s.spawn(async move {
+        Some(Incoming::Panel(match api.save_as_skill(&message).await {
+            Ok(()) => Loaded::Said(t!("actions_save_skill_started").to_owned()),
+            Err(e) => Loaded::Failed(t!("actions_failed", error = format!("{e:#}"))),
+        }))
     });
 }
 

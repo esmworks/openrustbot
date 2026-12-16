@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- "Save as a skill" on a bot's answer that took steps asks the bot to propose those steps as a skill, with the
+  values from the person's message as what the skill asks for; nothing is saved until the person accepts it.
 - A routine that watches something keeps its warnings as at most six open alerts (`routine_alerts`) instead of writing
   them into the chat each run: one line per matter while its key stays, gone once a run leaves it out. They show on
   the Today page, and the person is told once of a new one due within 36 hours. The iPhone app does not show them yet.
