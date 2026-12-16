@@ -91,8 +91,11 @@ pub fn letter(i: usize) -> String {
 fn card(s: &Host, p: &Pal, card: &Card) -> El {
     let color = s.open_bot_id().and_then(|id| s.store.bots().iter().find(|b| b.id == id)).map_or(p.accent, bot_color);
     let waiting = card.state == CardState::Pending;
-    // A card that waits on the person stands out in amber until it is answered.
+    // Amber stays for the review warning only: a whole card tinted in it reads as an alarm, not a question.
     let amber = hex("#f59e0b");
+    // A card that waits on the person keeps the plain card surface and stands out by an edge in the bot's colour,
+    // the colour its option letters carry, and a soft lift, until it is answered.
+    let asks = waiting && !card.spec.shows_only();
     let mut body = col()
         .key(format!("card-{}", card.id))
         .w_full()
@@ -101,9 +104,11 @@ fn card(s: &Host, p: &Pal, card: &Card) -> El {
         .py(16.0)
         .gap(12.0)
         .radius(24.0)
-        .border(1.0, if waiting && !card.spec.shows_only() { amber.alpha(0.4) } else { p.border })
-        // Laid over the background as one colour, so a picture behind the window does not show through the card.
-        .fill(if waiting { crate::wallpaper::over(amber.alpha(0.05), p.bg_base) } else { p.layer1 });
+        .border(1.0, if asks { color.alpha(if p.dark { 0.55 } else { 0.45 }) } else { p.border })
+        .fill(p.layer1);
+    if asks {
+        body = body.shadow(2.0, 12.0, Color::BLACK.alpha(if p.dark { 0.28 } else { 0.07 }));
+    }
     match &card.spec {
         CardSpec::Question { questions } => {
             for (n, q) in questions.iter().enumerate() {
