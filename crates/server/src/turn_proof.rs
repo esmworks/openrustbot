@@ -47,7 +47,7 @@ async fn saw(app: &App, chat: &str, item: ProofItem) {
 pub fn shown(text: &str, max: usize) -> String {
     let mark = |c: char| matches!(c as u32, 0x2190..=0x2BFF | 0x1F000..=0x1FAFF | 0xFE00..=0xFE0F | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xE0000..=0xE007F);
     let mut out = String::new();
-    for c in text.chars().filter(|c| !mark(*c)) {
+    for c in engine::unseen::clean(text).chars().filter(|c| !mark(*c)) {
         let c = match c {
             '·' | '•' | '|' => '-',
             c if c.is_control() || c.is_whitespace() => ' ',

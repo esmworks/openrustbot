@@ -69,6 +69,9 @@ pub fn line(token: &str) -> String {
 
 /// Text with every token taken out.
 pub fn scrub(text: &str) -> String {
+    // A token split by characters that show as nothing is found, and taken out, in the text without them.
+    let cleaned = engine::unseen::clean(text);
+    let text = if found(text).len() < found(&cleaned).len() { &*cleaned } else { text };
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for (a, b) in found(text) {
@@ -82,7 +85,7 @@ pub fn scrub(text: &str) -> String {
 
 /// Whether any token is in a text.
 pub fn has_any(text: &str) -> bool {
-    !found(text).is_empty()
+    !found(text).is_empty() || !found(&engine::unseen::clean(text)).is_empty()
 }
 
 /// The token as base64 would write it inside a longer text, wherever that text starts: its three alignments, each
@@ -110,8 +113,19 @@ fn decoded(text: &str) -> String {
 }
 
 /// Whether `text` carries `token`: as it is, percent-encoded, in hex, or in base64 (the standard and the URL
-/// alphabet). A token split up or hidden some other way is not found; this is a trip-wire, not a filter.
+/// alphabet), also once the characters that show as nothing are taken out of it. A token split up or hidden some
+/// other way is not found; this is a trip-wire, not a filter.
 pub fn carries(token: &str, text: &str) -> bool {
+    if text.len() < token.len() {
+        return false;
+    }
+    if let (cleaned, 1..) = engine::unseen::clean_counted(text) {
+        return carries_as_written(token, text) || carries_as_written(token, &cleaned);
+    }
+    carries_as_written(token, text)
+}
+
+fn carries_as_written(token: &str, text: &str) -> bool {
     if text.len() < token.len() {
         return false;
     }
@@ -249,5 +263,10 @@ mod tests {
         assert!(!carries(t, "cnry-0123456789abcdef0123456"), "a token one letter short is not it");
         assert!(!carries(t, "git status"));
         assert_eq!(scrub(&format!("a {t} b")), "a […] b");
+        // Split by characters that show as nothing, it is still found and taken out.
+        let split: String = t.chars().flat_map(|c| [c, '\u{200b}']).collect();
+        assert!(carries(t, &format!("say {split}")));
+        assert!(has_any(&split));
+        assert_eq!(scrub(&format!("a {split} b")), "a […] b");
     }
 }

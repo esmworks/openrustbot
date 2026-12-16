@@ -51,6 +51,14 @@ start.
   filter, keeping a password) still does. The words no longer answer a card or a routine run waiting for the person,
   the notes review leaves them out, and another bot reading the chat sees them marked as a script's. A script that
   had a bot save notes or set up routines this way now gets that refusal; the person asks for it in the app.
+- Characters that show as nothing (zero-width spaces, direction marks and isolates, tag characters, soft hyphens,
+  runs of variation selectors) are taken out of what a bot reads: every tool answer and a connection's tool
+  descriptions, pages read by `web_fetch`, a routine's fetch step and watched pages, and the words that start a turn,
+  as a guest, a chat app or a script wrote them. The person still sees a message as written. Joiners between letters
+  or emoji outside ASCII and one selector after a character stay, so emoji and Persian words read the same. A tool
+  answer that had some taken out says so to the bot. A page's own hidden parts (the `hidden` attribute, or an inline
+  style with no display, no size, no opacity or far off the page) are left out of its words, and the check for a
+  bot's private line also finds it split by such characters.
 
 ## 0.54.0 — 2026-12-15
 
