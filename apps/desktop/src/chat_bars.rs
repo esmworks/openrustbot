@@ -1,0 +1,21 @@
+//! The bars between an open chat and its composer, top to bottom: each shows only when it has something to say.
+
+use crate::Host;
+use rune::El;
+use session_view::palette::Pal;
+
+pub(crate) fn under(s: &Host, p: &Pal) -> Vec<El> {
+    let mut out: Vec<El> = [crate::updates::too_old_bar(s, p), crate::shell::paused_bar(s, p)].into_iter().flatten().collect();
+    out.extend(crate::shell::threads_bar(s, p));
+    out.extend([
+        crate::outbox::bar(s, p),
+        crate::mac_denied::bar(s, p),
+        crate::queued_bar::bar(s, p),
+        crate::replies_bar::bar(s, p),
+        crate::selection_bar::bar(s, p),
+        s.chat.as_deref().and_then(|c| crate::actions::reply_bar(s, p, c)),
+    ]
+    .into_iter()
+    .flatten());
+    out
+}

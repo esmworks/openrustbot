@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- When macOS refuses a bot's command on this Mac (Apple events, assistive access, screen recording, a guarded folder),
+  the desktop app says over the composer which permission it needs and opens that pane of System Settings.
 - A routine whose work is done can switch itself off from its own run (`routine_finish`), saying why in its chat:
   "tell me when the parcel arrives, then stop" no longer runs on. Its runs stay, and switching it on runs it again.
 - "Save as a skill" on a bot's answer that took steps asks the bot to propose those steps as a skill, with the

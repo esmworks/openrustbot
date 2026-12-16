@@ -17,5 +17,14 @@
   "this_mac_permission_open": "Open System Settings",
   "this_mac_always": "Bots that don't ask",
   "this_mac_always_none": "None yet. A bot you answer “Always for this bot” on its card is listed here.",
-  "this_mac_forget": "Ask again"
+  "this_mac_forget": "Ask again",
+  "mac_denied_label": "macOS refused the bot's command",
+  "mac_denied_needs": "macOS refused the bot's command: it needs {need}. Turn OpenRustBot on there, then ask the bot to try again.",
+  "mac_denied_given": "{need} is given now; ask the bot to try again.",
+  "mac_denied_open": "Open System Settings",
+  "mac_denied_close": "Close",
+  "mac_denied_automation": "Automation (to tell other apps what to do)",
+  "mac_denied_accessibility": "Accessibility (to use other apps)",
+  "mac_denied_screen": "Screen Recording",
+  "mac_denied_files": "Full Disk Access (for folders macOS guards)"
 }
