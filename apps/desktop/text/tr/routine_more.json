@@ -119,6 +119,8 @@
   "routine_hook_local_only": "Bu adrese yalnızca bu bilgisayardan ya da yerel ağdan ulaşılır; internetteki bir uygulama onu çağıramaz. Bunun için sunucunun genel adresini ya da bir tünel kullanın.",
   "routine_hook_post": "Çağrıları geldiği gibi yaz",
   "routine_hook_post_hint": "Bir çağrı, yapay zekâ olmadan ve çalıştırılmadan botun mesajı olarak sohbete yazılır: sözü zaten mesaj olan uyarılar ve formlar için.",
+  "routine_hold_repeats": "Tekrar eden uyarıları beklet",
+  "routine_hold_repeats_hint": "Bir çalışmanın hâlâ üzerinde olduğu ya da bugün rutini üç kez uyandırmış bir uyarının çağrısı çalıştırılmaz; sayılar, saatler ve kimlikler yeni bir uyarı yapmaz. Bekletilen her çağrı geçmişte bir satır olur ve sana günde bir kez söylenir.",
   "routine_hook_setup_calendly": "Calendly webhook'ları ücretli planda API'siyle kurulur: rutinin adresi url olacak şekilde bir webhook aboneliği oluşturun.",
   "routine_hook_setup_github": "Depoda Settings → Webhooks → Add webhook'u açın, rutinin adresini Payload URL olarak yapıştırın, application/json'u seçin ve olayları işaretleyin.",
   "routine_hook_setup_gitlab": "Projede Settings → Webhooks → Add new webhook'u açın, rutinin adresini URL olarak yapıştırın ve istediğiniz olayları işaretleyin.",

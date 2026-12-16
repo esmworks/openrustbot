@@ -1,9 +1,10 @@
-//! A routine woken by calls to its web address is held back when the same alert keeps coming. A monitoring service
+//! A routine woken by calls to its web address may hold back calls that repeat the same alert. A monitoring service
 //! that sends the same failure every few minutes would otherwise wake the bot each time, spending a model call on
 //! what it already looked at and filling the person's chat.
 //!
 //! Each call has a signature: its words with the numbers taken out, and the words that mix letters and digits as an
-//! id does, so a count, a time or an event's id that changes does not make it another alert. The words are taken
+//! id does, so a count, a time or an event's id that changes does not make it another alert; a link or a path keeps
+//! its numbers, as they name the issue or page. The words are taken
 //! whole, not a first line or a first link: a form's or an order's calls often begin alike and carry the same link,
 //! and holding back a real one costs more than waking for an alert once more. A call whose alert a run still goes on,
 //! or a call waits in line with, is not run again; nor is one that already woke the routine [`MOST`] times in a day.
@@ -11,9 +12,13 @@
 //! count, so the noise reads as one line. The person is told once a day in the routine's chat, with no AI, when an
 //! alert is held for coming too often.
 //!
-//! Only calls to the address are held: a trigger's items (a mail, a row, a message) each run once by their own key,
-//! and their words begin alike by design. The wakes are kept as the routine's notes (`routine_triggers::note`), which
-//! are dropped after some weeks.
+//! No signature is right for every sender (two orders that differ only by their numbers read as one), so a routine
+//! holds repeats back only where its person turned it on (`RoutineSettings::hold_repeats`). Only calls that would run
+//! the routine are held: a trigger's items (a mail, a row, a message) each run once by their own key and begin alike
+//! by design, and a routine that posts its calls as they come (`hook_post`) spends no model call on them. A held call
+//! is answered as one taken, so its sender does not send it again. Two calls of one alert that come at the same moment
+//! may both run, as neither is on hand when the other is looked at. The wakes are kept as the routine's notes
+//! (`routine_triggers::note`), which are dropped after some weeks.
 
 use crate::App;
 use protocol::Routine;
@@ -37,7 +42,8 @@ pub fn signature(words: &str) -> Option<String> {
         if letters >= 2 && digits >= 2 && token.chars().count() >= 8 && !token.contains('/') {
             continue;
         }
-        let word: String = token.chars().filter(|c| !c.is_ascii_digit()).flat_map(char::to_lowercase).collect();
+        // A link or a path names the issue or page an alert is about, its numbers with it.
+        let word: String = token.chars().filter(|c| token.contains('/') || !c.is_ascii_digit()).flat_map(char::to_lowercase).collect();
         if !word.is_empty() {
             seen.push_str(&word);
             seen.push(' ');
@@ -50,9 +56,13 @@ pub fn signature(words: &str) -> Option<String> {
     Some(digest.iter().take(8).map(|b| format!("{b:02x}")).collect())
 }
 
-/// Whether a call to the routine's address with `words` is held back rather than run: a run still goes on its alert or a call waits with it, or it woke
-/// the routine [`MOST`] times today. A call let through counts as a wake. Not knowing lets it through.
+/// Whether a call to the routine's address with `words` is held back rather than run, where the routine holds repeats
+/// back (`RoutineSettings::hold_repeats`): a run still goes on its alert or a call waits with it, or it woke the
+/// routine [`MOST`] times today. Not knowing lets it through.
 pub(crate) async fn held(app: &App, owner: &str, routine: &Routine, words: &str) -> bool {
+    if !routine.settings.hold_repeats {
+        return false;
+    }
     let Some(signature) = signature(words) else { return false };
     match hold(app, owner, routine, &signature, words).await {
         Ok(held) => held,
@@ -93,8 +103,28 @@ async fn hold(app: &App, owner: &str, routine: &Routine, signature: &str, words:
         tell(app, owner, routine, signature, words, now).await;
         return Ok(true);
     }
-    crate::routine_triggers::note(app, &routine.id, &format!("{mine}{now}"), now).await;
     Ok(false)
+}
+
+/// A call to the routine's address with `words` started `run`: it counts as a wake of its alert. Counted only once
+/// the call is taken, so a sender's tries again after a refusal (a full line) spend no wakes. Counted whether the
+/// routine holds repeats back or not, so turning that on sees the day as it was.
+pub(crate) async fn woke<T>(app: &App, routine: &str, words: &str, run: T) -> T {
+    note_wake(app, routine, words).await;
+    run
+}
+
+/// A call to the routine's address with `words` waits in its line: it counts as a wake, as it will run.
+pub(crate) async fn waits<T>(app: &App, routine: &str, words: &str) -> Option<T> {
+    note_wake(app, routine, words).await;
+    None
+}
+
+async fn note_wake(app: &App, routine: &str, words: &str) {
+    if let Some(signature) = signature(words) {
+        let now = crate::now_ms();
+        crate::routine_triggers::note(app, routine, &format!("{WOKE}{signature}:{now}"), now).await;
+    }
 }
 
 /// Tells the person once a day for each alert held back for coming too often.
@@ -131,6 +161,9 @@ mod tests {
         // A JSON body is read by its words, its ids and times left out.
         let json = |id: &str, at: u64| format!(r#"{{"id":"evt_{id}","created":{at},"type":"invoice.payment_failed"}}"#);
         assert_eq!(signature(&json("1NqT8x2eZvKYlo2C", 1_700_000_000)), signature(&json("1NqU9y3fAwLZmp3D", 1_700_000_900)));
+        // A link keeps its numbers: another build or issue is another alert.
+        assert_ne!(signature("Build failed: https://ci.example/builds/7"), signature("Build failed: https://ci.example/builds/8"));
+        assert_eq!(signature("Build failed at 10:04: https://ci.example/builds/7"), signature("Build failed at 11:30: https://ci.example/builds/7"));
         // Calls that begin alike but differ further on are other calls.
         assert_ne!(signature("New order\nfrom Ali, 2 coffees"), signature("New order\nfrom Ayşe, 1 tea"));
         // Nothing to tell alerts apart by.

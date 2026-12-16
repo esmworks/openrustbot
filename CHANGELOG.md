@@ -10,11 +10,11 @@ start.
 
 ### Added
 
-- A routine woken by calls to its web address is held back when the same alert keeps coming: an alert is known by
-  its words with the numbers and ids left out, so a time or a count that changes makes no new alert. A call whose
-  alert a run still goes on, or a call waits in line with, is not run again, and one alert wakes the routine at most
-  three times a day. Each call held is a line in the routine's history, lines alike folding into one, and the person
-  is told once a day in its chat.
+- A routine woken by calls to its web address can hold back the same alert when it keeps coming, a setting of the
+  routine the person turns on: an alert is known by its words with the numbers and ids left out (a link keeps its
+  numbers), so a time or a count that changes makes no new alert. A call whose alert a run still goes on, or a call
+  waits in line with, is not run again, and one alert wakes the routine at most three times a day. Each call held is
+  a line in the routine's history, lines alike folding into one, and the person is told once a day in its chat.
 - A bot can turn the mechanical part of a routine into a command that runs in its computer with no AI: a command
   check that wakes it only when there is work, or a command step. The person sees the command whole on a card, with
   the bot's reason, and only their yes adds it. After a routine's first five runs that go well, its bot is asked

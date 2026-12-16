@@ -471,7 +471,7 @@ pub(crate) fn checked_settings(s: &RoutineSettings) -> Result<RoutineSettings, E
         teams: triggers.teams,
         calendar: triggers.calendar,
         whatsapp: triggers.whatsapp,
-        hook_post: s.hook_post,
+        hook_post: s.hook_post, hold_repeats: s.hold_repeats,
         checks,
         otherwise,
         gate: s.gate,
@@ -1383,14 +1383,14 @@ pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: Str
     }
     let words = Some(given.clone()).filter(|g| !g.trim().is_empty());
     match start(app, owner, routine, Start::outside(routine, words)).await? {
-        Started::Run(run) => Ok(Some(*run)),
+        Started::Run(run) => Ok(Some(crate::routine_repeats::woke(app, &routine.id, &given, *run).await)),
         Started::Busy | Started::Taken => queued(app, &routine.id, &given).await,
     }
 }
 
 async fn queued(app: &App, routine: &str, given: &str) -> Result<Option<RoutineRun>, Error> {
     if crate::routine_queue::push(app, routine, given).await? {
-        Ok(None)
+        Ok(crate::routine_repeats::waits(app, routine, given).await)
     } else {
         Err(Error::Refused(Text::with(Key::RoutineQueueFull, [("max", crate::routine_queue::QUEUE_MAX.to_string())])))
     }

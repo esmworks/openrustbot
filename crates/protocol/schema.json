@@ -2642,6 +2642,10 @@
           "type": "boolean",
           "description": "A call to its web address is posted in its chat as its bot's message, as it came, with no AI and no run of\nthe prompt: for a sender whose words are the message (an alert, a form)."
         },
+        "holdRepeats": {
+          "type": "boolean",
+          "description": "A call to its web address that repeats an alert is held back rather than run: one whose alert a run still goes\non or a call waits in line with, and one whose alert woke the routine three times in a day."
+        },
         "checks": {
           "type": "array",
           "items": {

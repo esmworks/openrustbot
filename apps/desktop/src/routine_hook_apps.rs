@@ -113,6 +113,11 @@ pub fn post_switch(p: &Pal, on: bool) -> El {
     switch_card(p, "set-hook-post", t!("routine_hook_post"), t!("routine_hook_post_hint"), on, |d| d.hook_post = !d.hook_post)
 }
 
+/// Whether a call that repeats an alert is held back rather than run.
+pub fn repeats_switch(p: &Pal, on: bool) -> El {
+    switch_card(p, "set-hold-repeats", t!("routine_hold_repeats"), t!("routine_hold_repeats_hint"), on, |d| d.hold_repeats = !d.hold_repeats)
+}
+
 /// Whether a small model first asks if a run something from outside started brings anything new.
 pub fn gate_switch(p: &Pal, on: bool) -> El {
     switch_card(p, "set-gate", t!("routine_gate"), t!("routine_gate_hint"), on, |d| d.checks.gate = !d.checks.gate)
