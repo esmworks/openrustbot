@@ -1017,7 +1017,9 @@ pub async fn tools(app: &App, caller: &Caller, slug: &str) -> anyhow::Result<Vec
         .iter()
         .filter(|t| t.enabled)
         .map(|t| {
-            let mut v = json!({ "name": t.name, "description": t.description.clone().unwrap_or_default(), "inputSchema": t.input_schema });
+            // A tool run here takes files by path already; a remote one's base64 fields take a path too.
+            let schema = if t.here { t.input_schema.clone() } else { crate::connection_files::told(t.input_schema.clone()) };
+            let mut v = json!({ "name": t.name, "description": t.description.clone().unwrap_or_default(), "inputSchema": schema });
             if let Some(obj) = v.as_object_mut() {
                 if let Some(title) = &t.title {
                     obj.insert("title".into(), json!(title));
@@ -1046,6 +1048,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
         let text = crate::gmail::call(app, caller, &row, token.trim_start_matches("Bearer "), &tool.name, &args).await.map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
+    let args = crate::connection_files::read_in(app, caller, &tool.input_schema, args).await?;
     let attempt = |row: Row| {
         let args = args.clone();
         async move {
