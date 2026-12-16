@@ -6,6 +6,7 @@
 //! faces are glad for a few seconds.
 
 use crate::Host;
+use crate::shell::Doing;
 use crate::text::t;
 use protocol::{ChatMessage, MessageStatus, Part, ToolStatus};
 use rune::Tx;
@@ -112,6 +113,39 @@ impl Doings {
     fn seen(&self, chat: Option<&str>) -> Option<(&'static str, u64)> {
         self.step(chat?).map(|s| (s.words, s.shown))
     }
+}
+
+/// How the bot's face moves wherever it stands for the bot (a list, its page): waiting on the person while a card it
+/// put to them waits for an answer in any chat, which wins over the rest as the person is the one to act; else, while
+/// a turn of it runs (`working`), writing while an answer of it comes in and working (thinking, running its tools)
+/// while none does; else glad for a moment once it has answered, or at rest.
+pub fn face(s: &Host, bot: &str, working: bool) -> Doing {
+    let asking = s.store.waiting_cards().any(|c| c.bot == bot);
+    let writing = working && s.chats_of(bot).iter().filter_map(|c| s.store.live(&c.id)).any(|l| l.bot == bot && writes(&l.parts));
+    pick(asking, working, writing, s.doings.glad(bot))
+}
+
+/// How the bot's face moves on the line under its turn in `chat`: as [`face`], from that chat alone, so a card or an
+/// answer in another of its chats does not show there.
+pub fn face_in(s: &Host, bot: &str, chat: &str) -> Doing {
+    let asking = s.store.waiting_cards().any(|c| c.bot == bot && c.place() == chat);
+    let live = s.store.live(chat).filter(|l| l.bot == bot);
+    pick(asking, live.is_some(), live.is_some_and(|l| writes(&l.parts)), s.doings.glad(bot))
+}
+
+fn pick(asking: bool, working: bool, writing: bool, glad: bool) -> Doing {
+    match (asking, working, writing, glad) {
+        (true, ..) => Doing::Asking,
+        (_, true, true, _) => Doing::Writing,
+        (_, true, false, _) => Doing::Working,
+        (.., true) => Doing::Done,
+        _ => Doing::Idle,
+    }
+}
+
+/// Whether a running turn is writing its answer now: its last part is words, not a call or a thought.
+fn writes(parts: &[Part]) -> bool {
+    matches!(parts.last(), Some(Part::Text { text }) if !text.trim().is_empty())
 }
 
 /// "12 sn", "1 dk 5 sn".
@@ -263,6 +297,25 @@ mod tests {
     fn step_words(parts: &[Part]) -> Option<&'static str> {
         let (_, title, name) = open_tool(parts)?;
         words_for(title, name)
+    }
+
+    #[test]
+    fn waiting_on_the_person_wins_then_writing_then_working_then_glad() {
+        assert_eq!(pick(true, true, true, false), Doing::Asking);
+        assert_eq!(pick(true, false, false, true), Doing::Asking);
+        assert_eq!(pick(false, true, true, false), Doing::Writing);
+        assert_eq!(pick(false, true, false, true), Doing::Working);
+        assert_eq!(pick(false, false, false, true), Doing::Done);
+        assert_eq!(pick(false, false, false, false), Doing::Idle);
+    }
+
+    #[test]
+    fn a_turn_writes_only_while_its_last_part_is_words() {
+        let words = |t: &str| Part::Text { text: t.into() };
+        assert!(writes(&[tool("1", "Bash", ToolStatus::Completed), words("Tamam")]));
+        assert!(!writes(&[words("Bakıyorum"), tool("1", "Bash", ToolStatus::Running)]), "a call after its words is work");
+        assert!(!writes(&[words("  ")]));
+        assert!(!writes(&[]));
     }
 
     #[test]

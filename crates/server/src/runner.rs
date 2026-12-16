@@ -501,7 +501,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
             let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);
             let hushed = for_bot && !matches!(&answering, Origin::Bot(from) if matches!(from.reply, Reply::None));
-            match start(&app, &chat, &mut driver, &text, for_bot, hushed).await {
+            match start(&app, &chat, &mut driver, &text, for_bot, hushed, &taken).await {
                 Ok(()) => {
                     if let Some(looked) = looked
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -1268,8 +1268,8 @@ pub(crate) async fn codezal_provider(app: &App, chat: &ChatRow, model: &str) -> 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
 /// the turn cannot even be saved, it is only logged. A turn that another bot or the person's emoji started (`for_bot`)
 /// does not stop for a plan; one whose answer is not for the person (`hushed`) is kept from the phone before it can end.
-pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool) -> Result<(), Option<protocol::ChatMessage>> {
-    match app.hub.start_turn(chat).await {
+pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool, took: &[String]) -> Result<(), Option<protocol::ChatMessage>> {
+    match app.hub.start_turn(chat, took).await {
         Ok(turn) if hushed => app.push.hush(&turn),
         Ok(_) => {}
         Err(e) => {

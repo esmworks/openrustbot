@@ -1,10 +1,15 @@
 //! A bot's face that moves, so a bot on the screen reads as someone there rather than a picture: at rest it
-//! breathes, rocks a little, blinks and looks about; at work it leans in, its eyes going over a page line by line
-//! and now and then up to one side. Where the face only names the bot (a list, a picker, a card) it stays still
-//! (`shell::avatar`).
+//! breathes, rocks a little, blinks and looks about. Thinking or running its tools, it keeps breathing as at rest
+//! while its head sways slowly, its eyes skimming a page line by line, briskly, and now and then going up to one side
+//! and then the other, as someone thinking does. Writing its answer, it is bent over the work, busy: a quick steady
+//! bob, its eyes narrowed and darting from one thing to the next, mostly down at the work, and every so often it
+//! throws itself into it, its eyes sweeping across. Waiting on the person (a question, an approval), its face gives way
+//! to an exclamation mark in its colour, which jumps and shakes every couple of seconds. Where the face only names
+//! the bot (a list, a picker, a card) it stays still (`shell::avatar`).
 //!
 //! The rhythms (a breath every 3.4 s, a rock every 5.3 s, a blink in each 4.2 s, sometimes two, eyes held about 1.9
-//! s between quick moves, a lean while working) follow open-bot-avatar's pose model, MIT License, Copyright (c)
+//! s between quick moves, the bob, lean and darting eyes of writing, the exclamation mark) follow open-bot-avatar's
+//! pose model, MIT License, Copyright (c)
 //! 2026 Dominik Scholz: see `THIRD_PARTY_NOTICES.md`. Its faces are turned in 3D; these are flat, so a turn shows
 //! as the eyes moving across the face.
 //!
@@ -12,7 +17,8 @@
 //! as the same model's happy mood does at rest.
 //!
 //! The eyes also turn to the pointer wherever it is in the window, as the person moves it, the way a face in the
-//! room would; the look reaches about three quarters a face's width away and saturates softly further out.
+//! room would; the look reaches about three quarters a face's width away and saturates softly further out. Thinking,
+//! it keeps its eyes on its page instead: a face that turned to the pointer mid-line would read as not working.
 //!
 //! All of it is Rune loops, which the render thread plays without the app drawing anything again. Each bot gets
 //! its own timings from its id, so a list of bots does not move in step; Reduce Motion holds every loop still on
@@ -30,8 +36,12 @@ use std::sync::{Mutex, OnceLock};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Doing {
     Idle,
-    /// A turn is running: it thinks, runs its tools and writes.
+    /// A turn is running and not writing its answer: it thinks and runs its tools.
     Working,
+    /// A turn is running and its answer is coming in.
+    Writing,
+    /// It has put a question or an approval to the person and waits on them.
+    Asking,
     /// Its turn has just ended with an answer: it is glad for a moment.
     Done,
 }
@@ -113,6 +123,70 @@ fn follower(place: String, eyes: (f32, f32)) -> (Live<[f32; 4]>, Live<[f32; 2]>)
     })
 }
 
+/// A bot's face doing `doing`, moving while `moving`: waiting on the person it is an exclamation mark, still or not,
+/// as it is what the person has to act on; anything else is its face ([`lively`]).
+pub fn acting(bot: &Bot, size: f32, doing: Doing, moving: bool, place: &str) -> El {
+    if doing == Doing::Asking && has_face(bot) {
+        return bang(bot, size, moving);
+    }
+    lively(bot, size, moving.then_some(doing), place)
+}
+
+/// Whether the bot is drawn as a face with eyes (one of the drawn faces, or the circle for none), not a picture.
+fn has_face(bot: &Bot) -> bool {
+    match bot.avatar.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        None => true,
+        Some(a) => a.strip_prefix("object:").is_some_and(|id| !crate::mascots::is_one(id)),
+    }
+}
+
+/// The exclamation mark a face gives way to while it waits on the person, in its colour and about the height of its
+/// face, jumping with a shake every [`ALARM`] seconds, the dot lagging the bar so the mark stretches as it jumps.
+fn bang(bot: &Bot, size: f32, moving: bool) -> El {
+    // The mark is sized from the face's smaller side, about 70 of its 100.
+    let u = 0.7 * size;
+    let (bar_w, bar_h, dot, gap) = (0.21 * u, 0.5 * u, 0.23 * u, 0.1 * u);
+    let tall = bar_h + gap + dot;
+    let color = bot_color(bot);
+    let v = seed_of(&bot.id) % VARIANTS;
+    let delay = f64::from(noise(v, 13) * ALARM);
+    let alarm = |lag: f32| moving.then(|| LoopSpec::sequence(Sequence::new(alarm_beats(u, lag)).repeating().delay(delay).fps(FPS)));
+    let mark = moves(
+        el().key("bang").pin(Some((size - bar_w.max(dot)) / 2.0), Some((size - tall) / 2.0), None, None).w(bar_w.max(dot)).h(tall).origin(0.5, 0.5),
+        alarm(0.0),
+    )
+    .child(el().key("bar").pin(Some((bar_w.max(dot) - bar_w) / 2.0), Some(0.0), None, None).w(bar_w).h(bar_h).radius(bar_w / 2.0).fill(color))
+    .child(moves(
+        el().key("dot").pin(Some((bar_w.max(dot) - dot) / 2.0), Some(bar_h + gap), None, None).w(dot).h(dot).radius(dot / 2.0).fill(color),
+        alarm(1.0),
+    ));
+    el().key("asking").w(size).h(size).child(mark)
+}
+
+/// How often the exclamation mark jumps, and for how much of that it is in the air, in seconds.
+const ALARM: f32 = 2.6;
+const ALARM_JUMP: f32 = 0.3 * ALARM;
+
+/// One jump of the exclamation mark: up and back with a shake that dies away as it lands, then still until the next.
+/// `lag` 0 is the whole mark; 1 is what its dot adds, coming down 0.55 of the lift so it trails the bar.
+fn alarm_beats(u: f32, lag: f32) -> &'static [Beat] {
+    beats(format!("alarm-{u}-{lag}"), || {
+        const STEPS: u32 = 16;
+        let mut beats: Vec<Beat> = (0..=STEPS)
+            .map(|i| {
+                let a = i as f32 / STEPS as f32;
+                let jump = (PI * a).sin().max(0.0);
+                let lift = -0.09 * u * jump;
+                let b = beat(ALARM_JUMP * a);
+                let b = if lag == 0.0 { b.translate(0.0, lift).rotate(0.2 * (2.0 * PI * 3.0 * a).sin() * (1.0 - a)) } else { b.translate(0.0, -0.55 * lift) };
+                if i == 0 { b } else { b.easing(Easing::LINEAR) }
+            })
+            .collect();
+        beats.push(beat(ALARM));
+        beats
+    })
+}
+
 /// A bot's face that moves as `doing` says, or rests in its first pose for `None`, where its loops settle rather
 /// than stop; a face that is an emoji is drawn still. `place` names where it is shown (one face of a bot in each),
 /// for its eyes to follow the pointer from there.
@@ -132,8 +206,10 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
     let seed = seed_of(&bot.id);
     let k = size / 100.0;
     let eye_color = rune::color::hex(EYES).unwrap_or(rune::Color::WHITE);
+    // Writing, its eyes narrow on the work.
+    let squint = if doing == Some(Doing::Writing) { 0.75 } else { 1.0 };
     let eye = |key: &'static str, cx: f32| {
-        let (w, h) = (eyes.w * k, eyes.h * k);
+        let (w, h) = (eyes.w * k, eyes.h * k * squint);
         let lid = w * 0.75;
         el().key(key)
             .pin(Some(cx * k - w / 2.0), Some(eyes.y * k - h / 2.0), None, None)
@@ -162,19 +238,25 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
             .child(eye("left", eyes.x - eyes.spacing / 2.0))
             .child(eye("right", eyes.x + eyes.spacing / 2.0))
     };
+    // Thinking, the head sways as it turns; writing, it throws itself into the work now and then. The eyes, on the
+    // front of the head, go further than the outline does.
+    let sways = |eyes: bool| match doing {
+        Some(Doing::Working) => Some(LoopSpec::sequence(sway(k, if eyes { SWAY_EYES } else { SWAY_BODY }))),
+        Some(Doing::Writing) => Some(LoopSpec::sequence(throw(seed, k, eyes))),
+        _ => None,
+    };
+    let follows = el().key("follows").pin(Some(0.0), Some(0.0), None, None).w(size).h(size);
+    // The eyes' own looks ride on where the pointer draws them, which eases there rather than jumping; at work they
+    // stay on the page. The node stays either way, so its loops carry on.
+    let follows = if doing == Some(Doing::Working) { follows } else { follows.live_offset(look.smooth(Spring::new(0.35, 0.0))) };
     let breathes = moves(
         el().key("breathes").w(size).h(size).origin(0.5, 1.0),
         doing.map(|d| LoopSpec::sequence(breath(seed, d, k))),
     )
-    .child(icon(body, size).color(bot_color(bot)))
-    // The eyes' own looks ride on where the pointer draws them, which eases there rather than jumping.
     .child(
-        el().key("follows")
-            .pin(Some(0.0), Some(0.0), None, None)
-            .w(size)
-            .h(size)
-            .live_offset(look.smooth(Spring::new(0.35, 0.0)))
-            .child(looks),
+        moves(el().key("sways").w(size).h(size).origin(0.5, 0.9), sways(false))
+            .child(icon(body, size).color(bot_color(bot)))
+            .child(follows.child(moves(el().key("turns").w(size).h(size), sways(true)).child(looks))),
     );
     moves(
         el().key("rocks").w(size).h(size).origin(0.5, 0.9).drawn_rect_into(&drawn),
@@ -207,12 +289,14 @@ fn noise(seed: u32, n: u32) -> f32 {
 /// How many timings bots share between them: enough that a list of them moves apart, few enough to keep.
 const VARIANTS: u32 = 12;
 
-/// Rocks from side to side on its base; while working it leans in to one side and rocks there.
+/// Rocks from side to side on its base; writing, it leans over to one side and rocks quickly there. Thinking, it rocks as at rest:
+/// its sway (`sway`) shows the work.
 fn rock(seed: u32, doing: Doing) -> Sequence {
     let v = seed % VARIANTS;
     let (period, lean, swing) = match doing {
-        Doing::Idle => (5.3 * (1.0 + 0.15 * noise(v, 2)), 0.0, 1.6),
-        Doing::Working => (4.1 * (1.0 + 0.15 * noise(v, 2)), -4.0, 1.4),
+        Doing::Idle | Doing::Working | Doing::Asking => (5.3 * (1.0 + 0.15 * noise(v, 2)), 0.0, 1.6),
+        // Bent over the work, a quick steady rock with each bob.
+        Doing::Writing => (0.7, 3.0, 0.6),
         // Glad: sways side to side once every two hops.
         Doing::Done => (2.0 * HOP, 0.0, 4.5),
     };
@@ -231,7 +315,8 @@ fn rock(seed: u32, doing: Doing) -> Sequence {
 /// How long one hop of a glad bot takes, up and down, in seconds.
 const HOP: f32 = 0.92;
 
-/// Rises a little and fills out as it breathes in, from its base; at work, a quicker, smaller bob. Glad, it hops.
+/// Rises a little and fills out as it breathes in, from its base; writing, a quick small bob that squashes it a little.
+/// Glad, it hops.
 fn breath(seed: u32, doing: Doing, k: f32) -> Sequence {
     let v = seed % VARIANTS;
     if doing == Doing::Done {
@@ -244,11 +329,9 @@ fn breath(seed: u32, doing: Doing, k: f32) -> Sequence {
         });
         return Sequence::new(beats).repeating().fps(FPS);
     }
-    let (period, lift, swell) = match doing {
-        Doing::Idle => (3.4 * (1.0 + 0.12 * noise(v, 4)), 1.2, 0.014),
-        Doing::Working | Doing::Done => (1.4, 0.8, 0.008),
-    };
-    let beats = beats(format!("breath-{doing:?}-{v}-{k}"), || {
+    let writing = doing == Doing::Writing;
+    let (period, lift, swell) = if writing { (0.7, 0.3, -0.008) } else { (3.4 * (1.0 + 0.12 * noise(v, 4)), 1.2, 0.014) };
+    let beats = beats(format!("breath-{writing}-{v}-{k}"), || {
         vec![beat(0.0), beat(period * 0.5).translate(0.0, -lift * k).scale(1.0 + swell), beat(period)]
     });
     Sequence::new(beats).repeating().delay(f64::from(noise(v, 5) * period)).fps(FPS)
@@ -258,59 +341,161 @@ fn breath(seed: u32, doing: Doing, k: f32) -> Sequence {
 fn gaze(seed: u32, doing: Doing, k: f32) -> Sequence {
     let v = seed % VARIANTS;
     let beats = beats(format!("gaze-{doing:?}-{v}-{k}"), || {
-        // (where, held for seconds), the last one where the loop starts again.
-        let spots: Vec<((f32, f32), f32)> = match doing {
-            // Mostly at the person, now and then away for a moment.
-            Doing::Idle => (0..7u32)
-                .map(|i| {
-                    let held = 1.9 * (0.7 + 0.6 * noise(v, 100 + i));
-                    if i == 6 || noise(v, 1000 + i * 3) < 0.4 {
-                        return ((0.0, 0.0), held);
-                    }
-                    let x = (noise(v, 1001 + i * 3) * 2.0 - 1.0) * 0.7;
-                    let y = (noise(v, 1002 + i * 3) * 2.0 - 1.0) * 0.45;
-                    ((x, y), held)
-                })
-                .collect(),
-            // Up to one side to think, then over the page a line at a time, a little lower each line.
-            Doing::Working | Doing::Done => {
-                const LINE: [(f32, f32); 7] =
-                    [(-0.8, 0.5), (-0.3, 0.5), (0.3, 0.5), (0.8, 0.5), (0.4, 0.65), (-0.2, 0.65), (-0.7, 0.65)];
-                let mut spots = vec![((0.75, -0.8), 1.2 + 0.4 * noise(v, 7))];
-                for (i, spot) in LINE.iter().chain(LINE.iter()).enumerate() {
-                    spots.push((*spot, 0.42 + 0.2 * noise(v, 200 + i as u32)));
-                }
-                spots.push(((0.0, 0.1), 0.6));
-                spots
-            }
-        };
-        let quick = match doing {
-            Doing::Idle => 0.16,
-            Doing::Working | Doing::Done => 0.12,
-        };
         let at = |(x, y): (f32, f32)| (x * LOOK_X * k, y * LOOK_Y * k);
-        // The list always holds the first spot; with none the look stays centred.
-        let last = spots.last().map_or((0.0, 0.0), |spot| at(spot.0));
-        let mut beats = vec![beat(0.0).translate(last.0, last.1)];
-        let mut t = 0.0;
-        for (spot, held) in spots {
-            let (x, y) = at(spot);
-            beats.push(beat(t + quick).translate(x, y).easing(Easing::EASE_OUT));
-            t += held;
-            beats.push(beat(t).translate(x, y));
+        let spots = match doing {
+            Doing::Idle => resting_looks(v),
+            Doing::Working | Doing::Done => working_looks(v),
+            Doing::Writing => darting_looks(v),
+            // Its face has given way to the exclamation mark (`bang`); this is the face it comes back to.
+            Doing::Asking => resting_looks(v),
+        };
+        // Each loop starts where its last look ends, so it closes without a jump.
+        let (mut from, mut t) = (spots.last().map_or((0.0, 0.0), |s| s.at), 0.0);
+        let start = at(from);
+        let mut beats = vec![beat(0.0).translate(start.0, start.1)];
+        for spot in spots {
+            let (x, y) = at(spot.at);
+            t += match doing {
+                Doing::Idle | Doing::Asking => 0.16,
+                Doing::Writing => 0.12,
+                Doing::Working | Doing::Done => saccade(from, spot.at),
+            };
+            beats.push(beat(t).translate(x, y).easing(Easing::EASE_OUT));
+            if spot.held > 0.0 {
+                t += spot.held;
+                beats.push(beat(t).translate(x, y));
+            }
+            from = spot.at;
         }
         beats
     });
     Sequence::new(beats).repeating().fps(FPS)
 }
 
-/// The open eye's opacity: a blink in each few seconds, at a point of its own, sometimes two close together. Fewer
-/// while it thinks.
+/// A look: where the eyes go, as (right, down) from -1 to 1, and for how long they stay once there, in seconds.
+#[derive(Clone, Copy, Debug)]
+struct Look {
+    at: (f32, f32),
+    held: f32,
+}
+
+/// At rest: mostly at the person, now and then away for a moment, ending at the person.
+fn resting_looks(v: u32) -> Vec<Look> {
+    (0..7u32)
+        .map(|i| {
+            // About 1.9 s from one move to the next, the move's 0.16 s included.
+            let held = 1.9 * (0.7 + 0.6 * noise(v, 100 + i)) - 0.16;
+            if i == 6 || noise(v, 1000 + i * 3) < 0.4 {
+                return Look { at: (0.0, 0.0), held };
+            }
+            let x = (noise(v, 1001 + i * 3) * 2.0 - 1.0) * 0.7;
+            let y = (noise(v, 1002 + i * 3) * 2.0 - 1.0) * 0.45;
+            Look { at: (x, y), held }
+        })
+        .collect()
+}
+
+/// One line of a page, from left to right and back, a little lower on the way back.
+const LINE: [(f32, f32); 7] = [(-0.8, 0.5), (-0.3, 0.5), (0.3, 0.5), (0.8, 0.5), (0.4, 0.65), (-0.2, 0.65), (-0.7, 0.65)];
+
+/// At work: up to one side to think, over the page twice, up to the other side, over the page once more. The page
+/// is skimmed, a word held for a fifth of a second or so: held longer, the eyes read as stuck rather than reading.
+/// The loop passes the middle on its way round without stopping there, so Reduce Motion holds the face looking
+/// ahead.
+fn working_looks(v: u32) -> Vec<Look> {
+    let mut n = 200;
+    let mut line = |looks: &mut Vec<Look>| {
+        for at in LINE {
+            looks.push(Look { at, held: 0.12 + 0.12 * noise(v, n) });
+            n += 1;
+        }
+    };
+    let mut looks = vec![Look { at: (0.75, -0.8), held: 0.8 + 0.7 * noise(v, 7) }];
+    line(&mut looks);
+    line(&mut looks);
+    looks.push(Look { at: (-0.75, -0.8), held: 0.7 + 0.6 * noise(v, 11) });
+    line(&mut looks);
+    looks.push(Look { at: (0.0, 0.0), held: 0.0 });
+    looks
+}
+
+/// Writing: from one thing to the next every 0.62 s, the move's 0.12 s included, mostly down at the work. The loop ends
+/// a little down and to the right, which Reduce Motion holds: on its work rather than at the person.
+fn darting_looks(v: u32) -> Vec<Look> {
+    let mut looks: Vec<Look> = (0..11u32)
+        .map(|i| Look { at: ((noise(v, 2001 + i * 3) * 2.0 - 1.0) * 0.8, 0.1 + noise(v, 2002 + i * 3) * 0.5), held: 0.5 })
+        .collect();
+    looks.push(Look { at: (0.15, 0.3), held: 0.5 });
+    looks
+}
+
+/// How long a quick move of the eyes takes, in seconds: a longer jump takes a little longer, as an eye's does.
+fn saccade(from: (f32, f32), to: (f32, f32)) -> f32 {
+    0.06 + 0.04 * (to.0 - from.0).hypot(to.1 - from.1)
+}
+
+/// How far a working face sways each way (right, down), in its 100 by 100 box: its outline, and its eyes on top of
+/// that, as a head turning shows its front more than its sides.
+const SWAY_BODY: (f32, f32) = (0.8, 0.4);
+const SWAY_EYES: (f32, f32) = (3.0, 1.5);
+
+/// How often a writing face throws itself into the work, how long that takes, and when the first comes.
+const THROW_GAP: f32 = 7.5;
+const THROW_TURN: f32 = 1.5;
+const THROW_FIRST: f32 = 1.2;
+
+/// A writing face throwing itself into the work, once in each [`THROW_GAP`]: a turn that eases in like a spring
+/// settling, the head leaning into it and rising, the eyes (`eyes`) sweeping across with it; still between turns.
+fn throw(seed: u32, k: f32, eyes: bool) -> Sequence {
+    let v = seed % VARIANTS;
+    let beats = beats(format!("throw-{k}-{eyes}"), || {
+        const STEPS: u32 = 15;
+        let mut beats = vec![beat(0.0)];
+        for i in 1..=STEPS {
+            let into = THROW_TURN * i as f32 / STEPS as f32;
+            let e = 6.2 * into;
+            let turn = 2.0 * PI * (1.0 - (1.0 + e) * (-e).exp());
+            let swell = (turn / 2.0).sin();
+            let b = beat(into).easing(Easing::LINEAR);
+            beats.push(if eyes {
+                b.translate(-0.85 * turn.sin() * LOOK_X * k, -0.3 * swell * LOOK_Y * k)
+            } else {
+                b.translate(0.0, -1.2 * swell * k).rotate(3.0 * swell * PI / 180.0)
+            });
+        }
+        // Back where it was before the next.
+        beats.push(beat(THROW_TURN + 0.1).easing(Easing::EASE_OUT));
+        beats.push(beat(THROW_GAP));
+        beats
+    });
+    Sequence::new(beats).repeating().delay(f64::from(THROW_FIRST * (1.0 + noise(v, 41)))).fps(FPS)
+}
+
+/// One slow sway of a working head, a turn from side to side with two nods in it, starting and ending in the
+/// middle. Every working face sways in step.
+fn sway(k: f32, (x, y): (f32, f32)) -> Sequence {
+    const PERIOD: f32 = 5.6;
+    const STEPS: u32 = 24;
+    let beats = beats(format!("sway-{k}-{x}-{y}"), || {
+        (0..=STEPS)
+            .map(|i| {
+                let a = 2.0 * PI * i as f32 / STEPS as f32;
+                let b = beat(PERIOD * i as f32 / STEPS as f32).translate(x * k * a.sin(), y * k * (2.0 * a).sin());
+                if i == 0 { b } else { b.easing(Easing::LINEAR) }
+            })
+            .collect()
+    });
+    Sequence::new(beats).repeating().fps(FPS)
+}
+
+/// The open eye's opacity: a blink in each few seconds, at a point of its own, sometimes two close together.
 fn blink(seed: u32, doing: Doing) -> Cycle {
     let v = seed % VARIANTS;
     let period = match doing {
         Doing::Idle => 4.2,
-        Doing::Working | Doing::Done => 6.0,
+        Doing::Working | Doing::Done => 4.0,
+        Doing::Writing => 4.2 / 1.3,
+        Doing::Asking => 3.0,
     } * (1.0 + 0.25 * noise(v, 8));
     let twice = noise(v, 9) > 0.7;
     let stops = kept_stops(format!("blink-{doing:?}-{v}"), || {
@@ -372,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_blink_shuts_the_eye_and_opens_it_again() {
-        for doing in [Doing::Idle, Doing::Working] {
+        for doing in [Doing::Idle, Doing::Working, Doing::Writing, Doing::Asking] {
             let b = blink(5, doing);
             assert!(b.stops.iter().any(|&(_, o)| o == 0.0));
             assert_eq!(b.stops.last().unwrap().1, 1.0);
@@ -407,7 +592,51 @@ mod tests {
     }
 
     #[test]
-    fn at_work_the_face_leans_in() {
-        assert!(rock(1, Doing::Working).rest().rotate < 0.0);
+    fn at_work_the_face_stands_upright_and_rests_looking_ahead() {
+        for seed in 0..VARIANTS {
+            assert_eq!(rock(seed, Doing::Working).rest().rotate, 0.0, "a sway shows the work, not a lean");
+            assert_eq!(gaze(seed, Doing::Working, 1.0).rest().translate, [0.0, 0.0], "Reduce Motion holds it facing ahead");
+        }
+        assert_eq!(sway(1.0, SWAY_EYES).rest().translate, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn writing_bends_over_the_work_and_rests_with_its_eyes_on_it() {
+        for seed in 0..VARIANTS {
+            assert!(rock(seed, Doing::Writing).rest().rotate > 0.0, "writing, it leans over");
+            assert!(gaze(seed, Doing::Writing, 1.0).rest().translate[1] > 0.0, "Reduce Motion holds its eyes down on the work");
+            let looks = darting_looks(seed);
+            assert!(looks.iter().all(|l| l.at.0.abs() <= 0.8 && (0.1..=0.6).contains(&l.at.1)), "mostly down at the work");
+            assert_eq!(throw(seed, 1.0, false).rest().translate, [0.0, 0.0], "still between turns");
+        }
+        let _ = throw(0, 1.0, true);
+        let all = super::beats(format!("throw-{}-{}", 1.0f32, true), Vec::new);
+        assert!(all.windows(2).all(|w| w[0].at < w[1].at));
+        assert!(all.iter().any(|b| b.translate[0].abs() > 2.0), "the eyes sweep across");
+    }
+
+    #[test]
+    fn the_exclamation_mark_jumps_and_lands_where_it_started() {
+        let all = alarm_beats(20.0, 0.0);
+        assert!(all.iter().any(|b| b.translate[1] < -1.5), "it jumps");
+        assert_eq!(all.first().unwrap().translate, all.last().unwrap().translate);
+        assert_eq!(Sequence::new(all).repeating().rest().translate, [0.0, 0.0], "Reduce Motion holds it still");
+        assert!(alarm_beats(20.0, 1.0).iter().all(|b| b.translate[1] >= 0.0), "the dot trails the bar");
+    }
+
+    #[test]
+    fn at_work_the_eyes_go_up_to_both_sides_and_skim_the_page() {
+        for v in 0..VARIANTS {
+            let looks = working_looks(v);
+            assert!(looks.iter().any(|l| l.at.0 > 0.5 && l.at.1 < -0.5 && l.held >= 0.8), "up to the right, held a while");
+            assert!(looks.iter().any(|l| l.at.0 < -0.5 && l.at.1 < -0.5 && l.held >= 0.7), "up to the left, held a while");
+            let reading: Vec<_> = looks.iter().filter(|l| l.at.1 > 0.0).collect();
+            assert_eq!(reading.len(), 3 * LINE.len(), "three passes over the page");
+            assert!(reading.iter().all(|l| (0.12..=0.24).contains(&l.held)), "each word held only briefly");
+            let _ = gaze(v, Doing::Working, 0.28);
+            let all = super::beats(format!("gaze-{:?}-{v}-{}", Doing::Working, 0.28f32), Vec::new);
+            assert!(all.windows(2).all(|w| w[0].at < w[1].at), "beats are in time order");
+            assert_eq!(all.first().unwrap().translate, all.last().unwrap().translate, "the loop closes");
+        }
     }
 }

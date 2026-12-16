@@ -526,6 +526,21 @@ async fn words_waiting_behind_a_turn_when_the_server_stopped_are_answered_when_i
 }
 
 #[tokio::test]
+async fn words_saved_while_a_turn_opens_that_it_did_not_take_still_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    // The runner takes the first words; the second are saved before the turn opens but reach the runner after.
+    let taken = s.app.hub.add_person_message(&chat, &s.app.owner, "1", "taken by the turn").await.unwrap();
+    s.app.hub.add_person_message(&chat, &s.app.owner, "2", "written as it opened").await.unwrap();
+    s.app.hub.start_turn(&row, &[taken.message.id]).await.unwrap();
+    let waiting: Vec<Vec<Part>> = s.app.hub.unanswered_since(&chat, 0).await.unwrap().into_iter().map(|(_, parts, _)| parts).collect();
+    assert!(matches!(&waiting[..], [only] if matches!(&only[..], [Part::Text { text }] if text == "written as it opened")), "{waiting:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_turn_whose_same_step_keeps_failing_is_stopped_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

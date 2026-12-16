@@ -265,7 +265,7 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let owner = row.owner.clone();
     let me = row.bot.clone();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     s.app.hub.update_bot(&me.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
     let caller = server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() };
     let key = s.app.mcp_keys.issue(caller.clone());
@@ -347,7 +347,7 @@ async fn a_bot_changes_itself_and_the_others_with_a_card_only_for_new_instructio
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
     let owner = row.owner.clone();
     let me = row.bot.clone();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     s.app.hub.update_bot(&me.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
     let caller = server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() };
     let key = s.app.mcp_keys.issue(caller.clone());
@@ -467,7 +467,7 @@ async fn a_bot_with_full_access_changes_another_bot_only_on_the_persons_word() {
 
     // In the person's own turn another bot's description changes at once, its new instructions wait for a yes, and
     // archiving it asks too.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "description": "Defteri tutar." })).await;
     assert!(!failed && said == "Cem updated.", "{said}");
     let mut feed = s.connect(None).await;
@@ -619,7 +619,7 @@ async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
     assert!(server::routines::list(&s.app, &owner).await.unwrap().iter().all(|r| r.bot != deniz.id));
 
     // In the person's own turn it is made at once; a routine of its own model, that only looks, runs in the main chat.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let (failed, said) = call(&s, &key, "routine_create", made).await;
     assert!(!failed && !said.contains("own chat"), "{said}");
     let routine = server::routines::list(&s.app, &owner).await.unwrap().into_iter().find(|r| r.bot == deniz.id).unwrap();

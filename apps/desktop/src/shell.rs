@@ -24,7 +24,7 @@ use std::sync::{Mutex, OnceLock};
 
 mod lively;
 mod panel;
-pub use lively::{Doing, follow_pointer, lively};
+pub use lively::{Doing, acting, follow_pointer, lively};
 pub use panel::right_panel;
 
 pub const PANEL_W: f32 = 360.0;
@@ -473,23 +473,18 @@ fn bot_working(s: &Host, bot: &str) -> bool {
 
 /// A bot's face where it stands for the bot itself: it moves while the window is in front.
 fn moving_face(s: &Host, bot: &Bot, size: f32, doing: Doing, place: &str) -> El {
-    lively(bot, size, s.window_focused.then_some(doing), place)
+    acting(bot, size, doing, s.window_focused, place)
 }
 
-/// How a bot's face moves: at work while a turn of it runs, glad for a moment once it has answered, else at rest.
+/// How a bot's face moves: as it does what its turn is at while one runs (`doing::face`), glad for a moment once it has
+/// answered, else at rest.
 fn doing(s: &Host, bot: &str, working: bool) -> Doing {
-    if working {
-        Doing::Working
-    } else if s.doings.glad(bot) {
-        Doing::Done
-    } else {
-        Doing::Idle
-    }
+    crate::doing::face(s, bot, working)
 }
 
-/// The face leading the line under a turn: small, at work while it runs, glad for a moment once it has answered.
-pub(crate) fn working_face(s: &Host, bot: &Bot, working: bool) -> El {
-    moving_face(s, bot, 20.0, doing(s, &bot.id, working), "status")
+/// The face leading the line under a turn in `chat`, large enough to watch it work, doing what that turn is at.
+pub(crate) fn working_face(s: &Host, bot: &Bot, chat: &str) -> El {
+    moving_face(s, bot, 28.0, crate::doing::face_in(s, &bot.id, chat), "status")
 }
 
 /// The drawn faces a bot can take, in the order the picker shows them.

@@ -77,7 +77,7 @@ async fn a_page_a_bot_shows_opens_sandboxed_keeps_its_data_and_joins_the_apps() 
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let k = key.as_str();
     let mut feed = s.connect(None).await;

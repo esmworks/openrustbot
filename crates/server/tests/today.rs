@@ -81,7 +81,7 @@ async fn the_day_shows_what_waits_what_bots_did_and_how_routines_ran_to_its_pers
         .unwrap();
 
     // A question a bot waits on, in a turn still running.
-    let turn = s.app.hub.start_turn(&row).await.unwrap();
+    let turn = s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
     let url = format!("http://{}/mcp", s.addr);
     let ask = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",

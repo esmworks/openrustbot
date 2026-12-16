@@ -35,6 +35,12 @@ start.
   the bot's own folders, which the server reads and encodes; a bot writing the bytes itself ran out of answer before
   the call was made.
 
+### Fixed
+
+- A message written just as the bot began answering the one before it is answered after a restart that cuts that
+  answer. It was counted as taken by the cut answer, because it was saved before that answer opened, and was left
+  unanswered.
+
 ## 0.55.0 — 2026-12-16
 
 ### Added
