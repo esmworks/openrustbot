@@ -85,19 +85,30 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if count >= MAX_OPEN {
         bail!("The person has {MAX_OPEN} services they were asked to connect and have not; ask in your reply instead.");
     }
-    let card = app.hub.add_card(&caller.chat, CardSpec::Connect { service: e.id.clone(), name: e.name.clone(), why, connected: false }).await?;
-    sqlx::query("INSERT INTO connection_requests (id, owner, bot, chat, service, note, card, asked, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(uuid::Uuid::now_v7().to_string())
+    // The request is written before its card: of two asked at once, only the one written shows a card.
+    let id = uuid::Uuid::now_v7().to_string();
+    let written = sqlx::query("INSERT INTO connection_requests (id, owner, bot, chat, service, note, card, asked, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?) ON CONFLICT DO NOTHING")
+        .bind(&id)
         .bind(&caller.person)
         .bind(&caller.bot)
         .bind(&caller.chat)
         .bind(&e.id)
         .bind(&then)
-        .bind(&card.id)
         .bind(asked)
         .bind(now)
         .execute(&mut *app.hub.writer().await)
         .await?;
+    if written.rows_affected() == 0 {
+        return Ok(format!("The card asking the person to connect {} is already in this chat; you will be woken when they do. End your turn.", e.name));
+    }
+    let card = match app.hub.add_card(&caller.chat, CardSpec::Connect { service: e.id.clone(), name: e.name.clone(), why, connected: false }).await {
+        Ok(card) => card,
+        Err(err) => {
+            let _ = sqlx::query("DELETE FROM connection_requests WHERE id = ?").bind(&id).execute(&mut *app.hub.writer().await).await;
+            return Err(err);
+        }
+    };
+    sqlx::query("UPDATE connection_requests SET card = ? WHERE id = ?").bind(&card.id).bind(&id).execute(&mut *app.hub.writer().await).await?;
     let have = match mine.first() {
         Some(c) if c.status == ConnectionStatus::Connected => format!(" The person has {} connected but not for you; the card leads them to give it to you.", e.name),
         Some(_) => format!(" The person added {} before but it is not signed in; the card leads them to sign in again.", e.name),
@@ -145,7 +156,9 @@ async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
             close(app, &id, "dropped").await?;
             continue;
         };
-        if bot.archived == Some(true) || app.hub.use_of(person, &bot_id).is_none() {
+        // A chat the person put away since: work woken there would go on out of their list, where no one looks.
+        let put_away: bool = sqlx::query_scalar("SELECT archived_at IS NOT NULL FROM chats WHERE id = ?").bind(&chat_id).fetch_one(&app.hub.read).await?;
+        if bot.archived == Some(true) || put_away || app.hub.use_of(person, &bot_id).is_none() {
             close(app, &id, "dropped").await?;
             continue;
         }

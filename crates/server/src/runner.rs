@@ -403,7 +403,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
-        if between.due() && running && crate::restart_turns::cut(&app, &chat).await {
+        if between.due() && running && crate::restart_turns::cut(&app, &chat, &mut driver).await {
             driver.close().await;
             running = false;
         }

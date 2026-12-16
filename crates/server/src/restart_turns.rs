@@ -13,7 +13,7 @@
 
 use crate::App;
 use crate::hub::ChatRow;
-use engine::{End, Event};
+use engine::{Driver, End, Event};
 use std::collections::HashSet;
 use std::sync::{Arc, PoisonError};
 
@@ -53,8 +53,9 @@ impl Boundary {
 }
 
 /// At a [`Boundary`] of the chat's running turn: cuts the turn there when the server is stopping and it may go on
-/// after the start. True when it was cut; the runner then closes its agent.
-pub async fn cut(app: &App, chat: &ChatRow) -> bool {
+/// after the start. True when it was cut; the runner then closes its agent. Not when a step began that the runner has
+/// not read yet: the agent may have gone on to it while the words before it were read.
+pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
     if !*app.draining.borrow()
         || !app.runners.started_by_person(&chat.id)
         || chat.guest.is_some()
@@ -66,6 +67,9 @@ pub async fn cut(app: &App, chat: &ChatRow) -> bool {
         return false;
     }
     let Some(turn) = app.hub.running_turn(&chat.id).await else { return false };
+    if driver.step_begun_unread().await {
+        return false;
+    }
     if let Err(e) = app.hub.save_live(&chat.id).await {
         tracing::warn!(chat = chat.id, "cannot save a turn to cut for the restart: {e:#}");
         return false;

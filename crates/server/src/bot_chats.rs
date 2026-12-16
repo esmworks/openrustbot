@@ -60,7 +60,8 @@ fn row((id, chat, title, who, text, at): Columns) -> Row {
     Row { id, chat, title, who: who.unwrap_or_else(|| "?".into()), text, at }
 }
 
-/// A message sent with an ask key is shown as a script's, not as the person's own words (`asked_words`).
+/// A message sent with an ask key is shown as a script's, not as the person's own words (`asked_words`); its prefix is
+/// `ask_api::NONCE_PREFIX`, which a test holds this to.
 const SELECT: &str = "SELECT m.id, c.id, c.title, COALESCE(p.name, b.name)
        || CASE WHEN m.client_nonce LIKE 'ask:%' THEN ' (sent with an ask key by a script, not typed by them)' ELSE '' END,
        m.text, m.created_at
@@ -250,4 +251,13 @@ async fn read_message(app: &App, owner: &str, bot: &protocol::Bot, reader: Reade
         out.push('.');
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    /// The query that marks a script's words is written out as text: it must name the prefix the ask route gives them.
+    #[test]
+    fn the_query_names_the_ask_routes_prefix() {
+        assert!(super::SELECT.contains(&format!("LIKE '{}%'", crate::ask_api::NONCE_PREFIX)));
+    }
 }

@@ -293,6 +293,21 @@ impl Codex {
         Ok(())
     }
 
+    /// Whether an item began that is not handed on yet: the lines Codex has written so far are read into what waits
+    /// to be handed on, nothing lost, and looked through. Codex tells of an item as it starts, before it runs.
+    pub async fn step_begun_unread(&mut self) -> bool {
+        let mut got = Vec::new();
+        if let Some(process) = self.process.as_mut() {
+            while let Ok(line) = process.lines.try_recv() {
+                got.push(line);
+            }
+        }
+        for line in got {
+            self.feed(&line).await;
+        }
+        self.queue.iter().any(|e| matches!(e, Event::ToolStarted { .. }))
+    }
+
     pub async fn next_event(&mut self) -> Option<Event> {
         loop {
             if let Some(event) = self.queue.pop_front() {

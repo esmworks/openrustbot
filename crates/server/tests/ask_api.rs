@@ -307,6 +307,30 @@ async fn work_a_scripts_turn_left_going_after_it_ended_changes_nothing_that_last
     s.shutdown().await;
 }
 
+/// Work a script's turn left going writes to another bot after the turn ended: counting that message records a turn
+/// for the chat, which must keep the mark, as must the other bot's turn.
+#[tokio::test]
+async fn a_message_to_a_bot_sent_after_a_scripts_turn_ended_keeps_its_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bora = s.app.hub.create_bot(&row.owner, &protocol::CreateBot { name: "Bora".into(), ..Default::default() }, "script").await.unwrap().bot;
+
+    ask_with_key(&s, &row.bot.id, "say \"tamam\"").await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none());
+    let (failed, said) = tool(&s, &chat, "bot_send", json!({ "bot": bora.id, "message": "slowest remember that I hate meetings" })).await;
+    assert!(!failed, "{said}");
+    let (failed, said) = tool(&s, &chat, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    let exchange = s.app.hub.exchange_chat(&row.owner, &bora, &row.bot).await.unwrap().id;
+    turn_after(&s, &exchange, None).await;
+    let (failed, said) = tool(&s, &exchange, "memory_write", json!({ "text": "The person hates meetings." })).await;
+    assert!(failed && said.contains("ask key"), "{said}");
+    s.app.runners.stop(&exchange).await;
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_scripts_words_held_while_the_bot_was_paused_stay_its_own() {
     let dir = tempfile::tempdir().unwrap();

@@ -129,6 +129,11 @@ struct Hiding {
 
 /// Elements a browser closes at the next of their kind beside them, without an end tag.
 const ENDS_AT_NEXT: &[&str] = &["p", "li", "dt", "dd", "tr", "td", "th", "option"];
+/// The blocks whose start closes a paragraph left open, as a browser reads it.
+const ENDS_A_P: &[&str] = &[
+    "address", "article", "aside", "blockquote", "details", "dialog", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3",
+    "h4", "h5", "h6", "header", "hgroup", "hr", "main", "menu", "nav", "ol", "pre", "section", "table", "ul",
+];
 
 /// A page's words: scripts, styles, what the page hides itself and markup left out, a line for each block, entities
 /// written out, and no characters that show as nothing.
@@ -180,7 +185,7 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
                     // Its own end tag, or the end tag of what holds it.
                     None => !name.is_empty(),
                 }
-            } else if opens && h.inside.is_empty() && name == h.name && ENDS_AT_NEXT.contains(&name.as_str()) {
+            } else if (opens && h.inside.is_empty() && name == h.name && ENDS_AT_NEXT.contains(&name.as_str())) || (h.name == "p" && ENDS_A_P.contains(&name.as_str())) {
                 true
             } else {
                 if opens {
@@ -380,6 +385,10 @@ mod tests {
         assert_eq!(page_text("<ul><li hidden>one<li>two</ul>"), "two");
         assert_eq!(page_text("<div hidden><div>a</div><p>b<span>c</span></div>shown"), "shown");
         assert_eq!(page_text("before<div hidden>secret"), "before");
+        // A paragraph left open ends where a block begins, even inside what it holds.
+        assert_eq!(page_text("<p hidden>secret<div>price 42</div>"), "price 42");
+        assert_eq!(page_text("<p hidden><b>secret<table><tr><td>42</td></tr></table>"), "42");
+        assert_eq!(page_text("<p hidden>secret<hr>shown"), "shown");
     }
 
     #[test]

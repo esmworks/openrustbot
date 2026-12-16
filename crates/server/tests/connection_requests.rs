@@ -170,3 +170,37 @@ async fn a_request_a_scripts_turn_made_wakes_a_turn_with_its_mark() {
     assert!(failed && said.contains("ask key"), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn two_requests_at_once_show_one_card_and_an_archived_chat_is_not_woken() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n1", "slowest put the notes in Notion").await;
+    a_turn(&s, &chat).await;
+
+    // Asked twice at once, as an agent may send its steps side by side: one request, one card, no failure.
+    let (a, b) = tokio::join!(tool(&s, &chat, "request_connection", ask("notion")), tool(&s, &chat, "request_connection", ask("notion")));
+    assert!(!a.0 && !b.0, "{a:?} {b:?}");
+    assert_eq!(requests(&s, "open").await, 1);
+    let cards: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cards WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(cards, 1);
+    let card: String = sqlx::query_scalar("SELECT card FROM connection_requests").fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(!card.is_empty(), "the request knows its card");
+    s.app.runners.stop(&chat).await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while s.app.hub.running_turn(&chat).await.is_some() {
+        assert!(std::time::Instant::now() < deadline, "the stopped turn ends");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    // The person put the chat away before connecting: the request is dropped, the chat stays still.
+    let (status, body) = s.http("PATCH", &format!("/api/chats/{chat}"), Some(&json!({ "archived": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let id = connection(&s, dir.path(), &chat, "notion", "connected").await;
+    edit(&s, &id, json!({ "allBots": true })).await;
+    assert_eq!(requests(&s, "dropped").await, 1);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none(), "an archived chat is not woken");
+    s.shutdown().await;
+}

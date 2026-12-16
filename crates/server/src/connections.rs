@@ -1057,7 +1057,8 @@ pub async fn tools(app: &App, caller: &Caller, slug: &str) -> anyhow::Result<Vec
 /// `tools/call` for an agent: the result as the server gave it, or an error to show the agent.
 pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Value) -> anyhow::Result<Value> {
     let row = for_caller(app, caller, slug).await?;
-    let Some(tool) = row.tools.iter().find(|t| t.name == name && t.enabled) else {
+    // The agent saw the names with what shows as nothing taken out (`mcp::without_unseen`); the service knows its own.
+    let Some(tool) = row.tools.iter().find(|t| t.enabled && (t.name == name || engine::unseen::clean(&t.name) == name)) else {
         anyhow::bail!("The connection {} has no tool {name} that is on.", row.name);
     };
     if row.status != ConnectionStatus::Connected {
@@ -1065,7 +1066,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
     }
     if tool.here {
         let token = remote(app, &row).await?.authorization.context("not signed in")?;
-        let text = crate::gmail::call(app, caller, &row, token.trim_start_matches("Bearer "), name, &args).await.map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
+        let text = crate::gmail::call(app, caller, &row, token.trim_start_matches("Bearer "), &tool.name, &args).await.map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
     let attempt = |row: Row| {
@@ -1074,7 +1075,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
             let r = remote(app, &row).await.map_err(|e| mcp_client::Failure::Other(format!("{e:#}")))?;
             with_session(app, &row, &r, |client, s| {
                 let (r, args) = (r.clone(), args.clone());
-                async move { mcp_client::call_tool(&client, &r, &s, name, args).await }
+                async move { mcp_client::call_tool(&client, &r, &s, &tool.name, args).await }
             })
             .await
         }
@@ -1088,8 +1089,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
         }
         other => other,
     };
-    // A refresh during the call made new tokens; they are masked too.
-    let now = load(app, &row.id).await?;
+    let now = load(app, &row.id).await?; // A refresh during the call made new tokens; they are masked too.
     let mask = |text: &str| now.as_ref().map_or_else(|| row.mask(text), |n| n.mask(&row.mask(text)));
     match result {
         Ok(v) => Ok(serde_json::from_str(&mask(&v.to_string())).unwrap_or(v)),

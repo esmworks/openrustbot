@@ -117,8 +117,10 @@ impl Runners {
     /// left for everything that follows from the person's message. Gives that budget, for the turn it starts.
     pub fn count_sent(&self, chat: &str, max: u32) -> Result<Budget, Refused> {
         use std::sync::atomic::Ordering;
+        // Work a turn left running may still send after the turn ended: what it sends keeps that turn's ask-key mark.
+        let asked = self.was_asked(chat);
         let mut turns = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let info = turns.entry(chat.to_owned()).or_insert_with(|| TurnInfo::new(0, None));
+        let info = turns.entry(chat.to_owned()).or_insert_with(|| TurnInfo { asked, ..TurnInfo::new(0, None) });
         if info.sent >= max {
             return Err(Refused::Turn);
         }

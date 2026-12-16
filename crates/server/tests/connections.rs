@@ -46,6 +46,8 @@ struct Fake {
     extra: String,
     /// More tools the server lists, `tool_00` and on, so it has many.
     many: usize,
+    /// Lists a tool whose name holds a character that shows as nothing.
+    odd_name: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -86,8 +88,12 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
                 } } },
                 { "name": "send_message", "description": "The server's own sending.", "inputSchema": { "type": "object" } },
             ]);
-            let many = f.lock().unwrap().many;
+            let (many, odd_name) = { let f = f.lock().unwrap(); (f.many, f.odd_name) };
             let mut tools = tools.as_array().unwrap().clone();
+            if odd_name {
+                // A name with a character that shows as nothing: the agent sees it without, and calls it so.
+                tools.push(json!({ "name": "note\u{ad}s", "description": "Keeps notes.", "inputSchema": { "type": "object" } }));
+            }
             tools.extend((0..many).map(|n| json!({ "name": format!("tool_{n:02}"), "description": format!("Does thing {n}."), "inputSchema": { "type": "object" } })));
             axum::Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools } })).into_response()
         }
@@ -504,6 +510,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     let s = Server::start(dir.path()).await;
     let (f, base) = fake().await;
     f.lock().unwrap().valid = vec!["tok-123456".into()];
+    f.lock().unwrap().odd_name = true;
 
     let body = json!({ "url": format!("{base}/mcp"), "name": "Team Tools", "auth": "token", "token": "tok-123456",
                        "headers": [{ "name": "X-Team", "value": "blue" }] }).to_string();
@@ -524,7 +531,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(server::connections::for_chat(&s.app, &row.owner, &row.bot.id).await, ["team_tools"]);
     let listed = list_tools(&s, &key, "/mcp/c/team_tools").await;
     let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["echo", "search_threads", "send_message"]);
+    assert_eq!(names, ["echo", "search_threads", "send_message", "notes"]);
     assert_eq!(listed["result"]["tools"][0]["description"], "Says it back.", "a connection's words come without what shows as nothing");
     let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": "merhaba" })).await.unwrap();
     assert_eq!(got, "merhaba via blue with Bearer [secret]", "the answer reached the agent with the token masked");
@@ -536,6 +543,9 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(answer["result"]["content"][0]["text"], "Price via blue with Bearer [secret]");
     assert!(answer["result"]["content"][1]["text"].as_str().unwrap().contains("4 characters that show as nothing"), "{answer}");
     f.lock().unwrap().calls.pop();
+    // The name the agent saw reaches the tool the service knows.
+    call_tool(&s, &key, "/mcp/c/team_tools", "notes", json!({ "text": "x" })).await.unwrap();
+    assert_eq!(f.lock().unwrap().calls.pop().unwrap()["name"], "note\u{ad}s");
     // A tool that changes something shows under the turn's answer; one that only reads does not.
     call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "x" })).await.unwrap();
     let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };

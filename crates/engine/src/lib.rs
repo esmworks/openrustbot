@@ -383,6 +383,16 @@ impl Driver {
         }
     }
 
+    /// Whether a step of the running turn began that [`Driver::next_event`] has not handed on yet, as the engine's
+    /// output stands now. Only engines that tell of a step before they run it can say; the others say false.
+    pub async fn step_begun_unread(&mut self) -> bool {
+        match self {
+            Driver::Claude(d) => d.step_begun_unread(),
+            Driver::Codex(d) => d.step_begun_unread().await,
+            _ => false,
+        }
+    }
+
     pub async fn next_event(&mut self) -> Option<Event> {
         match self {
             Driver::Claude(d) => d.next_event().await,
