@@ -2,8 +2,8 @@ import OrbKit
 import SwiftUI
 
 /// The card a bot shows when it needs a service the person has not connected: the service, what the bot needs it
-/// for, and how to connect it here. Once the person connects it the server wakes the bot to go on; the card then says
-/// the service is connected.
+/// for, and how to connect it here. Once the person connects it and the bot may use it, the server wakes the bot to go
+/// on and marks the card connected.
 struct ConnectCard: View {
     let spec: CardSpecConnect
     let api: Api
@@ -13,10 +13,8 @@ struct ConnectCard: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
-    /// The person's accounts of the service, connected first.
-    var accounts: [Connection] {
-        (list?.connections ?? []).filter { $0.catalog == spec.service }.sorted { $0.status == .connected && $1.status != .connected }
-    }
+    /// The person's accounts of the service.
+    var accounts: [Connection] { (list?.connections ?? []).filter { $0.catalog == spec.service } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -39,19 +37,18 @@ struct ConnectCard: View {
         }
     }
 
+    // A connected account the bot may not use has no button here: it is given to the bot under Keşfet › Bağlantılar.
     @ViewBuilder var action: some View {
-        if let account = accounts.first {
-            if account.status == .connected {
-                Label(String(localized: "Connected"), glyph: .circleCheck).font(.system(size: 15)).foregroundStyle(Palette.success)
-            } else if account.auth == .oauth {
-                Button(String(localized: "Sign in")) {
-                    Task {
-                        do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
-                    }
+        if spec.connected == true {
+            Label(String(localized: "Connected"), glyph: .circleCheck).font(.system(size: 15)).foregroundStyle(Palette.success)
+        } else if let account = accounts.first(where: { $0.status != .connected && $0.auth == .oauth }) {
+            Button(String(localized: "Sign in")) {
+                Task {
+                    do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
                 }
-                .buttonStyle(PrimaryButton())
             }
-        } else if let entry = list?.catalog.first(where: { $0.id == spec.service }) {
+            .buttonStyle(PrimaryButton())
+        } else if accounts.isEmpty, let entry = list?.catalog.first(where: { $0.id == spec.service }) {
             Button(String(localized: "Connect")) { connecting = entry }.buttonStyle(PrimaryButton())
         }
     }

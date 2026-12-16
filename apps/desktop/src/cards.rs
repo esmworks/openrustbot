@@ -149,7 +149,7 @@ fn card(s: &Host, p: &Pal, card: &Card) -> El {
             body = body.children(words.clone().map(|w| text(w).font(style(14.0, 400.0)).color(p.muted).wrap()));
         }
         CardSpec::Page { title, app, link } => body = crate::apps::card(s, p, body, title, app, link),
-        CardSpec::Connect { service, name, why } => body = crate::show_cards::connect(s, p, body, &card.id, service, name, why),
+        CardSpec::Connect { service, name, why, connected } => body = crate::show_cards::connect(p, body, &card.id, service, name, why, *connected),
         CardSpec::Stats { title, stats } => body = body.child(crate::show_cards::stats(p, title.as_deref(), stats)),
         CardSpec::Chart { title, chart, labels, series, unit } => {
             let inner = width(s) - 40.0;

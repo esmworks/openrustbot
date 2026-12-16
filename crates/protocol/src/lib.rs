@@ -1626,16 +1626,16 @@ pub enum CardSpec {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         actions: Vec<String>,
     },
-    /// A service the bot needs and the person has not connected, from the connection catalog: its button opens the
-    /// service's page in the app. Nothing to answer; once the person connects it, the bot is woken to go on.
+    /// A service the bot needs and the person has not connected: the catalog entry's id ([`CatalogConnection::id`])
+    /// and name, and what the bot needs it for in its words. Its button opens the service's page in the app. Nothing to
+    /// answer; once the person connects it and the bot may use it, the bot is woken to go on and `connected` is set.
     #[serde(rename = "connect")]
     Connect {
-        /// The catalog entry's id ([`CatalogConnection::id`]).
         service: String,
-        /// The service's name, as the catalog has it.
         name: String,
-        /// What the bot needs it for, in its words.
         why: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        connected: bool,
     },
     #[serde(other)]
     #[schemars(skip)]

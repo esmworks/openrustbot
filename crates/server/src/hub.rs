@@ -1945,7 +1945,7 @@ impl Hub {
         let Some(mut card) = load_card(&mut tx, id).await?.filter(|c| c.chat == chat) else {
             anyhow::bail!("No card {id} in this chat.");
         };
-        if !matches!(card.spec, protocol::CardSpec::Status { .. }) {
+        if !matches!(card.spec, protocol::CardSpec::Status { .. } | protocol::CardSpec::Connect { .. }) {
             anyhow::bail!("Card {id} is not a status card.");
         }
         sqlx::query("UPDATE cards SET spec = ? WHERE id = ?").bind(serde_json::to_string(&spec)?).bind(id).execute(&mut *tx).await?;

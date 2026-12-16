@@ -85,7 +85,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if count >= MAX_OPEN {
         bail!("The person has {MAX_OPEN} services they were asked to connect and have not; ask in your reply instead.");
     }
-    let card = app.hub.add_card(&caller.chat, CardSpec::Connect { service: e.id.clone(), name: e.name.clone(), why }).await?;
+    let card = app.hub.add_card(&caller.chat, CardSpec::Connect { service: e.id.clone(), name: e.name.clone(), why, connected: false }).await?;
     sqlx::query("INSERT INTO connection_requests (id, owner, bot, chat, service, note, card, asked, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(uuid::Uuid::now_v7().to_string())
         .bind(&caller.person)
@@ -122,7 +122,7 @@ pub async fn changed(app: &App, person: &str) {
 }
 
 async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
-    let open = sqlx::query("SELECT id, bot, chat, service, note, asked, created_at FROM connection_requests WHERE owner = ? AND status = 'open'")
+    let open = sqlx::query("SELECT id, bot, chat, service, note, asked, created_at, card FROM connection_requests WHERE owner = ? AND status = 'open'")
         .bind(person)
         .fetch_all(&app.hub.read)
         .await?;
@@ -167,8 +167,22 @@ async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
             note = note.replace('\n', " "),
         );
         app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked: asked != 0 }).await;
+        mark_connected(app, &chat_id, &r.get::<String, _>(7)).await;
     }
     Ok(())
+}
+
+/// Sets the card that asked as connected, so every app shows it so without reading the connections.
+async fn mark_connected(app: &App, chat: &str, card: &str) {
+    let spec = match app.hub.card(card).await {
+        Ok(Some(c)) => c.spec,
+        _ => return,
+    };
+    if let CardSpec::Connect { service, name, why, .. } = spec
+        && let Err(e) = app.hub.update_status_card(chat, card, CardSpec::Connect { service, name, why, connected: true }).await
+    {
+        tracing::warn!("cannot mark a connection card connected: {e:#}");
+    }
 }
 
 async fn close(app: &App, id: &str, status: &str) -> anyhow::Result<bool> {

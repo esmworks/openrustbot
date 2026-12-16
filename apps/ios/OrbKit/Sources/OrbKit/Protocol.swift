@@ -2205,17 +2205,16 @@ public struct CardSpecItems: Codable, Sendable, Equatable {
 }
 
 public struct CardSpecConnect: Codable, Sendable, Equatable {
-    /// The catalog entry's id ([`CatalogConnection::id`]).
     public var service: String
-    /// The service's name, as the catalog has it.
     public var name: String
-    /// What the bot needs it for, in its words.
     public var why: String
+    public var connected: Bool?
 
-    public init(service: String, name: String, why: String) {
+    public init(service: String, name: String, why: String, connected: Bool? = nil) {
         self.service = service
         self.name = name
         self.why = why
+        self.connected = connected
     }
 }
 
@@ -2237,8 +2236,9 @@ public enum CardSpec: Codable, Sendable, Equatable {
     /// Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a
     /// press on a choice or a button sends the person's message.
     case items(CardSpecItems)
-    /// A service the bot needs and the person has not connected, from the connection catalog: its button opens the
-    /// service's page in the app. Nothing to answer; once the person connects it, the bot is woken to go on.
+    /// A service the bot needs and the person has not connected: the catalog entry's id ([`CatalogConnection::id`])
+    /// and name, and what the bot needs it for in its words. Its button opens the service's page in the app. Nothing to
+    /// answer; once the person connects it and the bot may use it, the bot is woken to go on and `connected` is set.
     case connect(CardSpecConnect)
     /// A `kind` this app does not know yet.
     case unknown(String)

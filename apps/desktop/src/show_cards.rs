@@ -5,7 +5,7 @@
 use crate::Host;
 use crate::shell::hex;
 use crate::text::t;
-use protocol::{CardStat, ChartKind, ChartSeries, ConnectionStatus, TimelineEvent, Trend};
+use protocol::{CardStat, ChartKind, ChartSeries, TimelineEvent, Trend};
 use rune::tok::type_;
 use rune::{Color, El, Icon, Shape, TextStyle, canvas, col, el, icon, row, spacer, text};
 use session_view::dock::{Variant, button};
@@ -481,15 +481,9 @@ fn block(p: &Pal, lane: usize, i: usize, start: u32, end: u32, e: &TimelineEvent
 }
 
 /// A service the bot needs and the person has not connected: what the bot needs it for, and a button that opens the
-/// service's page under Keşfet › Bağlantılar. Once the person connects it the server wakes the bot to go on, and the
-/// card says the service is connected.
-pub fn connect(s: &Host, p: &Pal, body: El, card: &str, service: &str, name: &str, why: &str) -> El {
-    let connected = s
-        .settings
-        .connect
-        .list
-        .as_ref()
-        .is_some_and(|l| l.connections.iter().any(|c| c.catalog.as_deref() == Some(service) && c.status == ConnectionStatus::Connected));
+/// service's page under Keşfet › Bağlantılar. Once the person connects it and the bot may use it, the server wakes
+/// the bot to go on and marks the card connected.
+pub fn connect(p: &Pal, body: El, card: &str, service: &str, name: &str, why: &str, connected: bool) -> El {
     let action = if connected {
         text(t!("discover_status_connected")).font(type_::LABEL).color(p.success)
     } else {

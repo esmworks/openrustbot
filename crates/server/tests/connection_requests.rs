@@ -124,6 +124,9 @@ async fn a_bot_asks_for_a_service_and_goes_on_once_the_person_connects_it() {
     let said: String = answer(&mut feed).await.split_whitespace().collect();
     assert!(said.contains("Notion,whichyouasked") && said.contains("Writethemeetingnotesontheteampage"), "{said}");
     assert_eq!(requests(&s, "done").await, 1);
+    // The card says so in every app, from itself.
+    let spec: String = sqlx::query_scalar("SELECT spec FROM cards WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(matches!(serde_json::from_str(&spec).unwrap(), protocol::CardSpec::Connect { connected: true, .. }), "{spec}");
     // Another change wakes nothing more.
     edit(&s, &id, json!({ "allBots": true })).await;
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;

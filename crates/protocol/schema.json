@@ -3339,16 +3339,16 @@
           "type": "object",
           "properties": {
             "service": {
-              "type": "string",
-              "description": "The catalog entry's id ([`CatalogConnection::id`])."
+              "type": "string"
             },
             "name": {
-              "type": "string",
-              "description": "The service's name, as the catalog has it."
+              "type": "string"
             },
             "why": {
-              "type": "string",
-              "description": "What the bot needs it for, in its words."
+              "type": "string"
+            },
+            "connected": {
+              "type": "boolean"
             },
             "kind": {
               "type": "string",
@@ -3361,7 +3361,7 @@
             "name",
             "why"
           ],
-          "description": "A service the bot needs and the person has not connected, from the connection catalog: its button opens the\nservice's page in the app. Nothing to answer; once the person connects it, the bot is woken to go on."
+          "description": "A service the bot needs and the person has not connected: the catalog entry's id ([`CatalogConnection::id`])\nand name, and what the bot needs it for in its words. Its button opens the service's page in the app. Nothing to\nanswer; once the person connects it and the bot may use it, the bot is woken to go on and `connected` is set."
         }
       ]
     },
