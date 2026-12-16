@@ -250,6 +250,12 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().map(|f| f.trim().to_owned());
     let step = decide(a, seen.kind, &Options { chain: accounts.as_deref(), resting: &app.runners.resting, now_ms: now, fallback: fallback.as_deref(), failed_model: model, cut });
     let locale = app.locale_of(&chat.owner);
+    if step == Step::Fail && let Some(minutes) = crate::outage_retry::schedule(app, chat, a, seen.kind).await {
+        let when = crate::plan_gate::span_words(minutes, locale);
+        // A provider out of reach still says what to check, before when it is tried again.
+        let check = if seen.kind == Kind::Network { format!("{}\n\n", Text::from(Key::NetworkUnreachable).render(i18n::Locale::En)) } else { String::new() };
+        return Recovery::Failed(format!("{why}\n\n{check}{}", Text::with(Key::OutageTryAgain, [("when", when)]).render(locale)));
+    }
     match step {
         // A provider out of reach is said in plain words under what the agent said.
         Step::Fail if seen.kind == Kind::Network => Recovery::Failed(format!("{why}\n\n{}", Text::from(Key::NetworkUnreachable).render(i18n::Locale::En))),

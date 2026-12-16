@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- A person's turn that failed because the AI provider was out of reach or overloaded, before it did anything, is
+  tried again by itself after 2, 15, 30 and 60 minutes, then every hour, for up to a day, also after a restart; the
+  failed answer says when. Writing to the bot again drops it. A turn that took a step is never run again.
 - A Claude bot's work that nobody asked for just now (a goal's extra turn, a connection made, a follow-up or task
   coming due, a thread's turn) waits while every account it runs on has used 95% of its five-hour or weekly window or
   rests at its limit, and goes on by itself when the plan starts over, also after a restart; the person is told once,

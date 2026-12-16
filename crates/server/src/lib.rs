@@ -116,6 +116,7 @@ pub mod notes;
 pub mod oauth;
 pub mod out_of_steps;
 pub mod outbound;
+pub mod outage_retry;
 pub mod outside_read;
 mod pdf_read;
 mod paid_media;
@@ -546,6 +547,7 @@ pub async fn serve_on(
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));
+    tokio::spawn(outage_retry::rearm(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
     let relay = relay_host::spawn(app.clone());
