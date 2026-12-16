@@ -199,7 +199,12 @@ pub struct Codezal {
     lost: bool,
     /// The recent exchange, given by the server before a turn for a session that may be lost.
     recap: Option<String>,
+    /// The context the session holds, in tokens, as codezal last said it: a fall to well under it is a summing up.
+    context: Option<u64>,
 }
+
+/// The context below which a fall is not taken for a summing up: a small session's numbers move for other reasons.
+const SUMMED_UP_FROM: u64 = 20_000;
 
 impl Codezal {
     pub fn new(config: CodezalConfig, setup: ChatSetup, provider: Provider) -> Self {
@@ -220,6 +225,7 @@ impl Codezal {
             person: false,
             lost: false,
             recap: None,
+            context: None,
         }
     }
 
@@ -356,7 +362,10 @@ impl Codezal {
     fn update(&mut self, u: &Value) {
         match u["sessionUpdate"].as_str().unwrap_or("") {
             // The session's total, also sent when a session is opened again, so it is known before a turn starts.
-            "usage_update" => self.spend.update(u),
+            "usage_update" => {
+                self.spend.update(u);
+                self.context_was(u["used"].as_u64());
+            }
             _ => self.stream.update(u, &mut self.queue),
         }
     }
@@ -496,8 +505,19 @@ impl Codezal {
         write_private(&self.session_file(), &format!("{} {session}\n", self.setup.session_id))
     }
 
+    /// Codezal tells the context it holds after each call and after it sums the conversation up; the summing up is not
+    /// told otherwise, and the server tells the session again what the summary may have left out.
+    fn context_was(&mut self, used: Option<u64>) {
+        let Some(used) = used else { return };
+        if self.context.is_some_and(|before| before >= SUMMED_UP_FROM && used.saturating_mul(2) < before) {
+            self.queue.push_back(Event::Notice(crate::Notice::Compacted));
+        }
+        self.context = Some(used);
+    }
+
     fn forget_session(&mut self) {
         self.session = None;
+        self.context = None;
         self.spend.forget();
         let _ = std::fs::remove_file(self.session_file());
     }
@@ -737,6 +757,26 @@ mod tests {
         assert_eq!(c.usage(&tokens).unwrap().models[0].cost_usd, None);
         c.update(&total(0.3, "USD"));
         assert!((c.usage(&tokens).unwrap().models[0].cost_usd.unwrap() - 0.3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_context_that_falls_to_under_half_is_told_as_summed_up() {
+        let mut c = Codezal::new(CodezalConfig::default(), ChatSetup::default(), Provider { id: "x".into(), api_key: "k".into(), base_url: None });
+        let used = |n: u64| json!({ "sessionUpdate": "usage_update", "used": n, "size": 200_000 });
+        c.update(&used(150_000));
+        c.update(&used(160_000));
+        c.update(&used(90_000));
+        assert!(c.queue.is_empty(), "a little less is no summing up");
+        c.update(&used(30_000));
+        assert_eq!(c.queue.drain(..).collect::<Vec<_>>(), [Event::Notice(crate::Notice::Compacted)]);
+        c.update(&used(16_000));
+        c.update(&used(4_000));
+        assert!(c.queue.is_empty(), "a small context's fall is not");
+        // A session opened again starts its count anew.
+        c.update(&used(150_000));
+        c.forget_session();
+        c.update(&used(10_000));
+        assert!(c.queue.is_empty());
     }
 
     #[test]

@@ -546,24 +546,6 @@ pub async fn context(read: &SqlitePool, person: &str, bot: &str) -> anyhow::Resu
     Ok(render(&notes))
 }
 
-/// Running agents keep the notes they were started with. When a note that is always given changes, the agents
-/// that see it are started again once their turn ends.
-pub async fn restart_agents(app: &crate::App, owner: &str, bot: Option<&str>) -> anyhow::Result<()> {
-    let chats: Vec<String> = match bot {
-        Some(b) => app.hub.bot_chats(b).await?,
-        None => app.hub.chats(owner).await?.into_iter().map(|c| c.id).collect(),
-    };
-    for chat in chats {
-        // On a shared bot only the note owner's chats see the note.
-        if let Some(row) = app.hub.chat(&chat).await?
-            && row.owner == owner
-        {
-            app.runners.reload(&row).await;
-        }
-    }
-    Ok(())
-}
-
 fn render(notes: &[Note]) -> Option<String> {
     if notes.is_empty() {
         return None;

@@ -657,16 +657,12 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
         bail!("source is an http(s) address, not {s}");
     }
     if let Some(id) = args["id"].as_str().filter(|i| !i.is_empty()) {
-        let (owner, before) = visible_note(app, caller, id).await?;
-        let was = before.essential;
+        let (_, before) = visible_note(app, caller, id).await?;
         let note = notes::update(&app.hub, id, Some(text), always, "bot", until).await?;
         if note.text != before.text {
             notes::learned_here(app, &caller.chat, id).await;
         }
         app.memory_work.notes_changed();
-        if note.essential || was {
-            notes::restart_agents(app, &owner, note.bot.as_deref()).await?;
-        }
         let mut said = format!("Changed note {id}.");
         if let Some(source) = source {
             said.push_str(crate::note_sources::kept_words(crate::note_sources::keep(app, id, &caller.bot, source).await?));
@@ -689,21 +685,13 @@ async fn memory_write(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
         Some(source) => crate::note_sources::kept_words(crate::note_sources::keep(app, &note.id, &caller.bot, source).await?),
         None => "",
     };
-    // A note given at the start of every chat is in the agents' instructions, which they read when they start.
-    if always && new {
-        notes::restart_agents(app, &caller.person, note.bot.as_deref()).await?;
-    }
     Ok(if new { format!("Saved note {}.{kept}", note.id) } else { format!("That note was saved already as {}.{kept}", note.id) })
 }
 
 async fn memory_forget(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let id = args["id"].as_str().context("id is needed")?;
-    let (owner, _) = visible_note(app, caller, id).await?;
-    if let Some(note) = notes::delete(&app.hub, id, "bot").await?
-        && note.essential
-    {
-        notes::restart_agents(app, &owner, note.bot.as_deref()).await?;
-    }
+    visible_note(app, caller, id).await?;
+    notes::delete(&app.hub, id, "bot").await?;
     Ok(format!("Forgot note {id}."))
 }
 

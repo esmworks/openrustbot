@@ -479,6 +479,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             };
             let was_cut = std::mem::take(&mut cut);
             let text = if was_cut && plain != CONTINUE_PROMPT { format!("{}\n\n{text}", crate::cut_turn::CUT_NOTE) } else { text };
+            // The person's profile and notes, when the session has not seen them as they are now.
+            let context = crate::turn_context::unsent(&app, &chat).await;
+            let text = crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text);
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other, which the CLI reads from the same folder.
             if let Some(want) = account_now(&app, &chat)
@@ -513,6 +516,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     open_tools.clear();
                     (streak, between) = Default::default();
                     looped = None;
+                    if let Some(context) = &context {
+                        crate::turn_context::sent(&app, &chat.id, context).await;
+                    }
                     // What a routine's run costs is read from the turns it took.
                     if let Origin::Routine(run) = &answering
                         && let Some(turn) = app.hub.running_turn(&chat.id).await
@@ -700,7 +706,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             session_saved = false;
                             (driver, _key) = make_driver_with(&app, &chat, &Plan { account: on.clone(), ..Plan::default() }).await;
                             driver.set_person(attempt.person);
+                            let context = crate::turn_context::unsent(&app, &chat).await;
                             let text = with_handoff(&app, &chat.id, attempt.person, &attempt.plain).await;
+                            let text = crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text);
                             let key = match trouble {
                                 crate::turn_trouble::SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
                                 crate::turn_trouble::SessionTrouble::Full => i18n::Key::SessionRenewedFull,
@@ -712,6 +720,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             match driver.start_turn(&text).await {
                                 Ok(()) => {
                                     crate::turn_trouble::say(&app, &chat, &line).await;
+                                    if let Some(context) = &context {
+                                        crate::turn_context::sent(&app, &chat.id, context).await;
+                                    }
                                     if let Err(e) = app.hub.handed_off(&chat.id).await {
                                         tracing::error!(chat = chat.id, "cannot save that the new session was told the chat: {e:#}");
                                     }
@@ -1144,8 +1155,6 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     (driver, key.map(|(_, k)| k))
 }
 
-/// Who the bot is and how a chat differs from a coding task, then the bot's own instructions, then the notes
-/// always given to it for this chat's person.
 /// The instructions with the bot's private line last (`canary`).
 async fn with_private_line(app: &App, chat: &ChatRow, text: Option<String>) -> Option<String> {
     let line = match crate::canary::token(app, &chat.bot.id).await {
@@ -1161,6 +1170,9 @@ async fn with_private_line(app: &App, chat: &ChatRow, text: Option<String>) -> O
     })
 }
 
+/// Who the bot is and how a chat differs from a coding task, then the bot's own instructions, then where it finds its
+/// person's profile and notes. Only what stays while the chat goes on: a changed prompt starts the agent again and
+/// writes the whole conversation to the provider's cache again.
 async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     let own = chat.bot.instructions.clone().filter(|t| !t.trim().is_empty());
     if let Some(guest) = &chat.guest {
@@ -1173,23 +1185,9 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
         let parts: Vec<String> = [Some(preamble(&chat.bot, None)), own, Some(crate::group_chats::RULES.to_owned())].into_iter().flatten().collect();
         return Some(parts.join("\n\n"));
     }
-    let notes = match crate::notes::context(&app.hub.read, &chat.owner, &chat.bot.id).await {
-        Ok(n) => n,
-        Err(e) => {
-            tracing::error!(chat = chat.id, "cannot read the notes: {e:#}");
-            None
-        }
-    };
     let language = app.known_locale_of(&chat.owner);
-    // The profile of the person in this chat, who may not be the bot's owner on a shared bot.
-    let about = match crate::profile::for_bot(app, &chat.owner).await {
-        Ok(about) => about,
-        Err(e) => {
-            tracing::error!(chat = chat.id, "cannot read the person's profile: {e:#}");
-            None
-        }
-    };
-    let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, about, notes].into_iter().flatten().collect();
+    // The person's profile and the notes go with the turns (`turn_context`), so the prompt stays as it is when they change.
+    let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, Some(crate::turn_context::RULE.to_owned())].into_iter().flatten().collect();
     Some(parts.join("\n\n"))
 }
 
@@ -1423,7 +1421,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 ),
                 engine::Notice::Retrying { tries: None, .. } => i18n::Text::from(i18n::Key::ProviderRetryingOnce),
                 engine::Notice::ToolsFailed(names) => i18n::Text::with(i18n::Key::ToolServersFailed, [("names", names.join(", "))]),
-                engine::Notice::Compacted => i18n::Text::with(i18n::Key::ContextCompacted, [("bot", row.bot.name.trim().to_owned())]),
+                engine::Notice::Compacted => {
+                    // The summary may have left the person's notes out: the next turn tells them again.
+                    crate::turn_context::forget(app, chat).await;
+                    i18n::Text::with(i18n::Key::ContextCompacted, [("bot", row.bot.name.trim().to_owned())])
+                }
                 engine::Notice::CutShort { steps } => {
                     i18n::Text::with(if *steps { i18n::Key::AnswerCutSteps } else { i18n::Key::AnswerCutWords }, [("bot", row.bot.name.trim().to_owned())])
                 }
