@@ -119,6 +119,8 @@
   "routine_hook_local_only": "This address reaches only this computer or its network: an app on the internet cannot call it. Use the server's public address, or a tunnel, for one.",
   "routine_hook_post": "Post calls as they come",
   "routine_hook_post_hint": "A call is written in the chat as its bot's message, with no AI and no run: for alerts and forms whose words are the message.",
+  "routine_hold_repeats": "Hold back repeated alerts",
+  "routine_hold_repeats_hint": "A call whose alert a run is still on, or that already woke the routine three times today, is not run; numbers, times and ids do not make a new alert. Each one held is a line in its history, and you are told once a day.",
   "routine_hook_setup_calendly": "Calendly makes webhooks through its API on a paid plan: create a webhook subscription with the routine's address as url.",
   "routine_hook_setup_github": "In the repository open Settings → Webhooks → Add webhook, paste the routine's address as Payload URL, choose application/json and pick the events.",
   "routine_hook_setup_gitlab": "In the project open Settings → Webhooks → Add new webhook, paste the routine's address as URL and tick the events you want.",

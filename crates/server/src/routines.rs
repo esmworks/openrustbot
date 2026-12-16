@@ -471,7 +471,7 @@ pub(crate) fn checked_settings(s: &RoutineSettings) -> Result<RoutineSettings, E
         teams: triggers.teams,
         calendar: triggers.calendar,
         whatsapp: triggers.whatsapp,
-        hook_post: s.hook_post,
+        hook_post: s.hook_post, hold_repeats: s.hold_repeats,
         checks,
         otherwise,
         gate: s.gate,
@@ -1322,28 +1322,27 @@ impl Start {
     }
 }
 
-/// Starts a run from the routine's outside address with the words that came with the call. Refused while the
-/// previous run still goes.
 /// Starts a run for a call to the routine's address; none when the previous run still goes and the call waits in
-/// the routine's line, refused when the line is full.
+/// the routine's line, or when it repeats an alert (`routine_repeats`); refused when the line is full.
 pub async fn run_from_hook(app: &App, owner: &str, routine: &Routine, given: String) -> Result<Option<RoutineRun>, Error> {
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Error::Refused(Key::BotPaused.into()));
     }
+    if crate::routine_repeats::held(app, owner, routine, &given).await { return Ok(None); }
     // Calls that came before it go first.
     if crate::routine_queue::waiting(app, &routine.id).await > 0 {
         return queued(app, &routine.id, &given).await;
     }
     let words = Some(given.clone()).filter(|g| !g.trim().is_empty());
     match start(app, owner, routine, Start::outside(routine, words)).await? {
-        Started::Run(run) => Ok(Some(*run)),
+        Started::Run(run) => Ok(Some(crate::routine_repeats::woke(app, &routine.id, &given, *run).await)),
         Started::Busy | Started::Taken => queued(app, &routine.id, &given).await,
     }
 }
 
 async fn queued(app: &App, routine: &str, given: &str) -> Result<Option<RoutineRun>, Error> {
     if crate::routine_queue::push(app, routine, given).await? {
-        Ok(None)
+        Ok(crate::routine_repeats::waits(app, routine, given).await)
     } else {
         Err(Error::Refused(Text::with(Key::RoutineQueueFull, [("max", crate::routine_queue::QUEUE_MAX.to_string())])))
     }
@@ -2611,7 +2610,7 @@ async fn record_look(app: &App, routine: &str, first: i64, reason: &str) -> anyh
     Ok(())
 }
 
-async fn record_skip(app: &App, routine: &str, slot: i64, reason: &str) -> anyhow::Result<()> {
+pub(crate) async fn record_skip(app: &App, routine: &str, slot: i64, reason: &str) -> anyhow::Result<()> {
     let now = now_ms();
     // The same reason as the routine's latest line, a skip too: that line counts this time as well.
     let folded = sqlx::query(

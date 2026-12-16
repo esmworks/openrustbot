@@ -6,6 +6,19 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- A routine woken by calls to its web address can hold back the same alert when it keeps coming, a setting of the
+  routine the person turns on: an alert is known by its words with the numbers and ids left out (a link keeps its
+  numbers), so a time or a count that changes makes no new alert. A call whose alert a run still goes on, or a call
+  waits in line with, is not run again, and one alert wakes the routine at most three times a day. Each call held is
+  a line in the routine's history, lines alike folding into one, and the person is told once a day in its chat.
+- A connection's field that takes a file's bytes as base64 (a picture to post) also takes `file:<path>`, a file in
+  the bot's own folders, which the server reads and encodes; a bot writing the bytes itself ran out of answer before
+  the call was made.
+
 ## 0.55.0 — 2026-12-16
 
 ### Added
