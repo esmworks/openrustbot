@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- A routine whose work is done can switch itself off from its own run (`routine_finish`), saying why in its chat:
+  "tell me when the parcel arrives, then stop" no longer runs on. Its runs stay, and switching it on runs it again.
 - "Save as a skill" on a bot's answer that took steps asks the bot to propose those steps as a skill, with the
   values from the person's message as what the skill asks for; nothing is saved until the person accepts it.
 - A routine that watches something keeps its warnings as at most six open alerts (`routine_alerts`) instead of writing

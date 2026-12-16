@@ -217,6 +217,7 @@
   "send_edit_words": "Mesaj",
   "skill_from_turn_none": "Burada beceri olarak kaydedilecek bir bot cevabı yok.",
   "skill_from_turn_no_steps": "Bu cevap hiçbir adım atmadı; beceri olarak kaydedilecek bir şey yok.",
+  "routine_finished": "{name} rutini kendini kapattı: {reason} Koşuları geçmişinde duruyor; yeniden açarsan eskisi gibi çalışır.",
   "mail_to": "Kime",
   "mail_subject": "Konu",
   "mail_confirm": "{bot} bu e-postayı {account} hesabından göndermek istiyor.",
