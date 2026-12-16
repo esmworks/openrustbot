@@ -520,7 +520,7 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
     out
 }
 
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     let text = text.trim();
     if text.chars().count() <= max { text.to_owned() } else { format!("{}…", text.chars().take(max - 1).collect::<String>()) }
 }
@@ -841,7 +841,9 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     // A rule is the owner's to make: someone the bot is shared with answers for this chat only.
     let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
-    let detail = detail.map(|d| cut_told(&d, DETAIL_MAX, locale));
+    let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside };
+    let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care);
+    let detail = crate::approval_words::detail(&request, secrets, detail, &more).map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![
         CardOption { id: "allow".into(), label: Text::from(Key::ApprovalAllow).render(locale), description: None },
         CardOption { id: "deny".into(), label: Text::from(Key::ApprovalDeny).render(locale), description: None },
@@ -858,16 +860,6 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             description: Some(Text::with(Key::ApprovalNeverKept, [("rule", rule.clone())]).render(locale)),
         });
         options.push(crate::timed_allow::option(rule, locale));
-    }
-    let mut question = Text::with(Key::ApprovalAsk, [("bot", current.name.clone()), ("what", what.clone())]).render(locale);
-    if second.is_some() {
-        question = format!("{question} {}", Text::from(Key::ApprovalNeedsSecond).render(locale));
-    }
-    if outside {
-        question = format!("{question} {}", Text::from(Key::ApprovalFromOutside).render(locale));
-    }
-    if let Some((address, site)) = &imitates {
-        question = format!("{} {question}", Text::with(Key::ApprovalLookalike, [("address", cut(address, 120)), ("site", site.clone())]).render(locale));
     }
     let step = crate::reviewer::Step { what: what.clone(), detail: detail.clone() };
     let spec = CardSpec::Question {

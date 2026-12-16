@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- An approval card reads in the order a decision is made: one warning before what the bot wants, then the bot's own
+  reason in at most three lines, then the whole of what it would run; other warnings come before the command.
 - A connection's tool call whose link breaks after it went out is asked again once if the tool only reads; a tool
   that may send or change something is not, and the bot is told it may have been done and to check first.
 - When macOS refuses a bot's command on this Mac (Apple events, assistive access, screen recording, a guarded folder),
