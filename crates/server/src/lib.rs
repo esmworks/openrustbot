@@ -164,6 +164,7 @@ mod cut_turn;
 mod quiet_hold;
 pub mod reactions;
 mod runner_unasked;
+pub mod restart_turns;
 mod runner_watch;
 pub mod schedule;
 pub mod search;
@@ -499,7 +500,7 @@ async fn wait_for_turns(app: &App, max: std::time::Duration) {
     tokio::pin!(again);
     let mut told = false;
     loop {
-        let running: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE status = 'running'")
+        let running: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM turns WHERE status = 'running' AND {}", restart_turns::WAITED_ON))
             .fetch_one(&app.hub.read)
             .await
             .unwrap_or(0);
@@ -535,6 +536,7 @@ pub async fn serve_on(
     let _ = app.mcp_url.set(format!("http://127.0.0.1:{port}{}", mcp::PATH));
     let router = api::router(app.clone());
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
+    tokio::spawn(restart_turns::resume(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
     let relay = relay_host::spawn(app.clone());

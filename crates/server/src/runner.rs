@@ -367,6 +367,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     // When the running turn last sent anything, and its tool calls still open: a turn silent for long is hung.
     let mut heard = tokio::time::Instant::now();
     let mut open_tools: std::collections::HashSet<String> = Default::default();
+    let mut between = false; // A step just ended with no other open: where a restart may cut the turn (`restart_turns`).
     // The same step failing again and again: the turn is stopped, and ends saying why.
     let mut streak = crate::runner_watch::FailStreak::default();
     let mut looped: Option<String> = None;
@@ -401,6 +402,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 let line = i18n::Text::with(i18n::Key::AccountsAllResting, [("bot", chat.bot.name.trim().to_owned()), ("minutes", minutes.to_string())]);
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
+        }
+        if std::mem::take(&mut between) && running && crate::restart_turns::cut(&app, &chat).await {
+            driver.close().await;
+            running = false;
         }
         let draining = *app.draining.borrow();
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
@@ -638,12 +643,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 };
                 heard = tokio::time::Instant::now();
                 match &event {
-                    Some(Event::ToolStarted { id, .. }) => {
-                        open_tools.insert(id.clone());
-                    }
-                    Some(Event::ToolEnded { id, .. }) => {
-                        open_tools.remove(id);
-                    }
+                    Some(Event::ToolStarted { id, .. }) => { open_tools.insert(id.clone()); }
+                    Some(Event::ToolEnded { id, .. }) => between = open_tools.remove(id) && open_tools.is_empty(),
                     _ => {}
                 }
                 let event = match event {
@@ -772,9 +773,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
-                                Some((text, true)) => {
-                                    apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await;
-                                }
+                                Some((text, true)) => { apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await; }
                                 Some((text, false)) => {
                                     if let Err(e) = app.hub.unshown_text(&chat.id, &text).await {
                                         tracing::error!(chat = chat.id, "cannot save a turn event: {e:#}");

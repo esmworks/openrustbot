@@ -26,6 +26,11 @@ start.
   its folder, a task, a routine, mail sent, a change through a connection). The goal and its checks show on the same
   line. A bot that ends its turn saying it is done while a check is open is woken once more to finish or say what
   stops it; a new message, a stop or a met goal ends the goal, and no model judges whether the work is done.
+- A restart no longer holds people's new messages behind a person's long turn: right after one of its steps ends,
+  the turn is cut there and the server stops without waiting for it; when it starts again it goes on with that turn
+  by itself, once, as Continue would, and with the ask-key mark of the words that started it. This is done only for
+  engines that tell of a step before they run it (Claude Code, Codex), so no step is ever half run; other turns end
+  as before.
   Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
   A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 
