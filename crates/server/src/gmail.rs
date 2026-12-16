@@ -157,6 +157,7 @@ fn sending_tools() -> Vec<StoredTool> {
     ]
 }
 
+#[derive(Clone)]
 struct Mail {
     /// The address it goes from, when not the account's default.
     from: Option<Mailbox>,
@@ -323,22 +324,66 @@ async fn asked_send(
     }
     detail.push_str(&format!("\n\n{}", m.body));
     let question = Text::with(Key::MailConfirm, [("bot", bot), ("account", row.name.clone())]).render(locale);
-    let answer = match cards::confirm(app, caller, &question, &detail, Key::MailSend.into(), Key::MailDontSend.into()).await {
+    // The person may change the words, the subject and the Bcc before it goes; who it is to and what it carries stay.
+    let field = |id, label: String, value: String, lines, required| crate::send_edit::Field { id, label, value, lines, required };
+    let fields = vec![
+        field("subject", Text::from(Key::MailSubject).render(locale), m.subject.clone().unwrap_or_default(), false, false),
+        field("body", Text::from(Key::SendEditWords).render(locale), m.body.clone(), true, forwarding.is_none()),
+        field("bcc", "Bcc".into(), list(&m.bcc), false, false),
+    ];
+    let answer = match crate::send_edit::confirm(app, caller, &question, &detail, Key::MailSend.into(), Key::MailDontSend.into(), fields).await {
         Ok(a) => a,
         Err(e) => return Ok(not_sent(&format!("{e:#}"))),
     };
+    use crate::send_edit::Choice;
     match answer {
-        Confirmed::Yes => {
+        Choice::Send(changed) if changed.is_empty() => {
             let sent = send(client, api, token, raw, thread).await?;
             crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
             Ok(sent.to_string())
         }
-        Confirmed::No => Ok(not_sent("The person pressed Don't send.")),
-        Confirmed::Expired => Ok(not_sent("Nobody answered the card in time. Make a draft with create_draft so the person can send it.")),
-        Confirmed::Wrote(words) => Ok(not_sent(&format!(
+        Choice::Send(changed) => {
+            let edited = match edited(m, &changed) {
+                Ok(e) => e,
+                Err(e) => return Ok(not_sent(&format!("The person changed the mail on the card, and it could not go as changed: {e:#}"))),
+            };
+            let (raw, _) = compose(client, api, token, &edited, files).await?;
+            let mut sent = send(client, api, token, raw, thread).await?;
+            let recipients: Vec<Mailbox> = edited.to.iter().chain(&edited.cc).chain(&edited.bcc).cloned().collect();
+            crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
+            let names: Vec<&str> = changed.iter().map(|(id, _)| *id).collect();
+            if let Some(fields) = sent.as_object_mut() {
+                let note = format!("The person changed the {} on the card before it went; what was sent is what they left.", names.join(", "));
+                fields.insert("note".into(), json!(note));
+            }
+            Ok(sent.to_string())
+        }
+        Choice::No => Ok(not_sent("The person pressed Don't send.")),
+        Choice::Expired => Ok(not_sent("Nobody answered the card in time. Make a draft with create_draft so the person can send it.")),
+        Choice::Wrote(words) => Ok(not_sent(&format!(
             "The person wrote in the chat instead of pressing Send: {words:?}. Words in the chat do not send mail; if they want it sent, call {tool} again for a new card."
         ))),
     }
+}
+
+/// `m` with the parts the person changed on the card, held to the limits the bot's own mail is.
+fn edited(m: &Mail, changed: &[(&str, String)]) -> anyhow::Result<Mail> {
+    let mut out = m.clone();
+    for (id, value) in changed {
+        match *id {
+            "subject" => out.subject = Some(value.replace(['\r', '\n'], " ").trim().to_owned()).filter(|s| !s.is_empty()),
+            "body" => out.body = value.clone(),
+            "bcc" => out.bcc = addresses(&json!({ "bcc": value }), "bcc")?,
+            _ => {}
+        }
+    }
+    if out.body.len() > BODY_MAX {
+        bail!("the body is at most {BODY_MAX} bytes");
+    }
+    if out.to.len() + out.cc.len() + out.bcc.len() > RECIPIENTS_MAX {
+        bail!("at most {RECIPIENTS_MAX} addresses");
+    }
+    Ok(out)
 }
 
 /// A size as the card shows it.

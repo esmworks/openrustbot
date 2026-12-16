@@ -7,7 +7,7 @@ use super::chats;
 use super::drafts::{self, Writer};
 use super::inbox;
 use crate::App;
-use crate::cards::Confirmed;
+use crate::send_edit::Choice;
 use crate::mcp::{Caller, Tool};
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
@@ -269,7 +269,9 @@ async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
         let locale = app.locale_of(&caller.person);
         let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
         let question = Text::with(Key::WhatsappSendConfirm, [("bot", bot), ("account", account(&link)), ("chat", to.clone())]).render(locale);
-        let answer = match crate::cards::confirm(app, caller, &question, &text, Key::WhatsappSend.into(), Key::WhatsappDontSend.into()).await {
+        // The person may change the words before they go; the chat and the account stay.
+        let words = crate::send_edit::Field { id: "text", label: Text::from(Key::SendEditWords).render(locale), value: text.clone(), lines: true, required: true };
+        let answer = match crate::send_edit::confirm(app, caller, &question, &text, Key::WhatsappSend.into(), Key::WhatsappDontSend.into(), vec![words]).await {
             Ok(answer) => answer,
             // The turn ended in between: the words wait like any other.
             Err(e) => {
@@ -279,16 +281,21 @@ async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
             }
         };
         return Ok(match answer {
-            Confirmed::Yes => match drafts::send_now(app, &link.id, &chat, &text, &by, false).await? {
-                Ok(_) => format!("Sent to {to}."),
-                Err(why) => format!("It did not go: {why}."),
-            },
-            Confirmed::No => "Not sent: the person pressed Don't send.".into(),
-            Confirmed::Expired => {
+            Choice::Send(changed) => {
+                let edited = changed.into_iter().find(|(id, _)| *id == "text").map(|(_, words)| drafts::cut(&words)).filter(|w| !w.trim().is_empty());
+                let sent = edited.as_deref().unwrap_or(&text);
+                match drafts::send_now(app, &link.id, &chat, sent, &by, false).await? {
+                    Ok(_) if edited.is_some() => format!("Sent to {to}, as the person changed it on the card: {sent:?}"),
+                    Ok(_) => format!("Sent to {to}."),
+                    Err(why) => format!("It did not go: {why}."),
+                }
+            }
+            Choice::No => "Not sent: the person pressed Don't send.".into(),
+            Choice::Expired => {
                 drafts::write(app, &link.id, &chat, &text, &by).await?;
                 "Nobody answered the card in time; the message waits as a draft in Settings › WhatsApp.".into()
             }
-            Confirmed::Wrote(w) => format!(
+            Choice::Wrote(w) => format!(
                 "Not sent: the person wrote in the chat instead of pressing Send: {w:?}. Words in the chat do not send a message; call again for a new card if they want it sent."
             ),
         });
