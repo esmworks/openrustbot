@@ -815,6 +815,44 @@ async fn the_person_may_change_the_words_on_the_card_before_they_go() {
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn the_form_gets_only_the_time_the_first_card_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let library = fake.clone();
+    let waits = server::cards::Waits { in_all: Duration::from_millis(1500), ..Default::default() };
+    let s = Server::start_prepared(dir.path(), move |c| c.card_waits = waits, move |app| app.whatsapp.set_library(Arc::new(library))).await;
+    let link = connected(&s, &fake).await;
+    let chat = s.chat().await;
+    let (key, bot) = key_of(&s, &chat).await;
+    let ali = "905551112233";
+    set_reads(&s, &link, "chosen").await;
+    set_rule(&s, &link, ali, Some("read")).await;
+    s.app.hub.update_bot(&bot, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let mut feed = s.connect(None).await;
+    let answer = async {
+        let card = loop {
+            if let protocol::ServerMsg::Card { card, .. } = feed.next().await
+                && card.state == protocol::CardState::Pending
+            {
+                break *card;
+            }
+        };
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        let body = json!({ "values": [{ "id": "confirm", "values": ["edit"] }] }).to_string();
+        assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await.0, 200);
+    };
+    let started = std::time::Instant::now();
+    let (said, ()) = tokio::join!(tool(&s, &key, "whatsapp_send", json!({ "chat": ali, "text": "Fiyat" })), answer);
+    // The whole call ends within its one wait, not a wait for each card.
+    assert!(started.elapsed() < Duration::from_millis(2300), "{:?}", started.elapsed());
+    assert!(said.unwrap().contains("draft"), "the form ran out, so the words wait");
+    assert!(fake.sent().is_empty());
+    s.shutdown().await;
+}
+
 async fn runs(s: &Server, routine: &str) -> Vec<protocol::RoutineRun> {
     let (_, body) = s.http("GET", &format!("/api/routines/{routine}/runs"), None, &[]).await;
     serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs

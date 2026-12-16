@@ -440,9 +440,9 @@ pub async fn settle(app: &App, person: &str, id: &str, values: Option<&[CardValu
 }
 
 /// Words the person wrote in the chat while `card` waited answer it.
-pub async fn answer_with_text(app: &App, card: &protocol::Card, text: &str) -> anyhow::Result<bool> {
-    // A plain yes or no answers an approval as its buttons would (`word_answer`).
-    if is_approval(card) && let Some(choice) = crate::word_answer::choice(text) {
+pub async fn answer_with_text(app: &App, card: &protocol::Card, chat: &str, text: &str) -> anyhow::Result<bool> {
+    // A plain yes or no answers an approval as its buttons would, where nothing else is in doubt (`word_answer`).
+    if let Some(choice) = crate::word_answer::approval_choice(app, card, chat, text).await {
         let answer = CardAnswer { values: vec![CardValue { id: APPROVAL.into(), values: vec![choice.into()] }], text: None };
         return Ok(finish(app, card, CardState::Answered, Outcome::Answered(answer)).await?.is_ok());
     }
@@ -534,12 +534,21 @@ const SERVER_WAIT_MAX: Duration = Duration::from_secs(10 * 60);
 /// Its outcome, secrets included, goes to the caller here only and is never given to the bot. Needs a turn whose
 /// card a person can answer ([`crate::runner::Runners::card_answerable`]).
 pub(crate) async fn ask_here(app: &App, caller: &Caller, spec: CardSpec) -> anyhow::Result<Outcome> {
+    ask_here_within(app, caller, spec, server_wait(app)).await
+}
+
+/// How long the server waits on its own cards within one tool call.
+pub(crate) fn server_wait(app: &App) -> Duration {
+    app.config.card_waits.in_all.min(SERVER_WAIT_MAX)
+}
+
+/// [`ask_here`] for at most `limit`: a tool that asks twice in one call shares the call's time between them.
+pub(crate) async fn ask_here_within(app: &App, caller: &Caller, spec: CardSpec, limit: Duration) -> anyhow::Result<Outcome> {
     if !app.runners.card_answerable(&caller.chat) {
         bail!("No person reads this chat during this turn (a routine or a task started it), so nobody can answer.");
     }
     let card = app.hub.add_card(&caller.chat, spec).await?;
     let Some(mut rx) = app.hub.cards.subscribe(&card.id, &caller.chat) else { return Ok(Outcome::Expired) };
-    let limit = app.config.card_waits.in_all.min(SERVER_WAIT_MAX);
     let outcome = match wait_within(app, &mut rx, limit).await? {
         Ok(Some(outcome)) => outcome,
         Ok(None) => Outcome::Expired,
