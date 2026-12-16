@@ -1761,9 +1761,6 @@ async fn add_note(app: &App, me: &Person, scope: crate::notes::Scope<'_>, new: p
     if !created && new.essential && !note.essential {
         note = crate::notes::update(&app.hub, &note.id, None, Some(true), "person", None).await?;
     }
-    if note.essential {
-        crate::notes::restart_agents(app, &me.id, note.bot.as_deref()).await?;
-    }
     Ok(Json(note))
 }
 
@@ -1828,22 +1825,15 @@ async fn edit_note(
     b: Body<protocol::EditNote>,
 ) -> Result<Json<protocol::Note>, Failure> {
     let edit = body(b)?;
-    let before = own_note(&app, &me, &id).await?;
+    own_note(&app, &me, &id).await?;
     let note = crate::notes::update(&app.hub, &id, edit.text.as_deref(), edit.essential, "person", None).await?;
     app.memory_work.notes_changed();
-    if before.essential || note.essential {
-        crate::notes::restart_agents(&app, &me.id, note.bot.as_deref()).await?;
-    }
     Ok(Json(note))
 }
 
 async fn forget_note(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     own_note(&app, &me, &id).await?;
-    if let Some(note) = crate::notes::delete(&app.hub, &id, "person").await?
-        && note.essential
-    {
-        crate::notes::restart_agents(&app, &me.id, note.bot.as_deref()).await?;
-    }
+    crate::notes::delete(&app.hub, &id, "person").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

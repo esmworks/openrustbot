@@ -22,6 +22,10 @@ pub enum Look {
 
 /// Whether `chat`'s bot may only look, and why.
 pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>> {
+    // A run's turn in a session of its own is held as its routine is while it goes on.
+    if let Some(run) = crate::routine_session::run_now(app, chat) {
+        return look_of_run(app, &run).await;
+    }
     // A routine's own chat, its trial chat, or a chat one of its runs was given alone before runs all wrote in the main
     // chat (which names the routine).
     let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
@@ -33,10 +37,16 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
     Ok(match row {
         Some((_, _, true)) => Some(Look::Trial),
         Some((_, settings, _)) if settings.as_deref().and_then(|s| serde_json::from_str::<RoutineSettings>(s).ok()).is_some_and(|s| s.report_only) => Some(Look::Report),
-        // The main chat while a run of a routine that only looks goes on there, whichever run's turn it answers: the
-        // agent is started held, so the hold is the chat's until that run waits or ends.
-        _ => crate::run_place::running_settings(app, chat).await?.iter().any(|s| s.report_only).then_some(Look::Report),
+        // The main chat between runs' turns is the person's.
+        _ => None,
     })
+}
+
+/// Whether the agent of `run`'s session of its own may only look: its routine only looks and reports.
+pub async fn look_of_run(app: &App, run: &str) -> anyhow::Result<Option<Look>> {
+    let settings: Option<String> =
+        sqlx::query_scalar("SELECT o.settings FROM routine_runs r JOIN routines o ON o.id = r.routine WHERE r.id = ?").bind(run).fetch_optional(&app.hub.read).await?;
+    Ok(settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).is_some_and(|s| s.report_only).then_some(Look::Report))
 }
 
 /// Whether `chat` is a routine's trial chat: its answers are for the routine's page, not the person's phone.

@@ -802,9 +802,8 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
     if let Some(step) = crate::routine_model::of_chat(app, chat).await {
         return Some(step);
     }
-    // In the main chat, the model of the routine whose run goes on there now.
-    let running = crate::run_place::running_settings(app, chat).await.unwrap_or_default();
-    running.into_iter().find_map(|s| s.model.filter(|m| !m.trim().is_empty())).or(own)
+    // A run in the main chat goes on in a session of its own on its model (`routine_session`).
+    own
 }
 
 /// A routine's kept versions, newest first.
@@ -1276,7 +1275,6 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     if taken.rows_affected() == 0 {
         return Err(Error::Refused(Key::RunStillGoing.into()));
     }
-    crate::run_place::hold_for_run(app, run).await;
     announce(app, &routine.id).await;
     go_on_again(app, run, position as u32, input.unwrap_or_default()).await;
     let latest = crate::routine_run_list::runs_where(app, &routine.id, "status != 'skipped'", 1).await?;
@@ -1471,11 +1469,10 @@ async fn start(app: &App, owner: &str, routine: &Routine, with: Start) -> anyhow
         return Ok(if busy { Started::Busy } else { Started::Taken });
     }
     drop(conn);
-    if with.outside {
+    // A run in a session of its own is held as it starts each turn; the chat's own agent is held only when it runs it.
+    if with.outside && !crate::routine_session::apart(app, &run.id).await {
         crate::routine_outside::hold_agent(app, &chat_id).await;
     }
-    // A routine with a model of its own or that only looks holds the chat to that while its run goes on.
-    crate::run_place::hold_for_run(app, &run.id).await;
     step_started(app, &run.id, 0, None).await?;
     if let Err(e) = hand_over(app, routine, &run, &chat, &person, &with).await {
         // Otherwise the routine would count as busy until the server restarts.
@@ -2010,8 +2007,6 @@ async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option<String>, m
                         .execute(&mut *conn)
                         .await?;
                     drop(conn);
-                    // Once it waits, the chat's agent lets go of the routine's model or hold.
-                    crate::run_place::hold_for_run(app, &w.run).await;
                     announce(app, &w.routine).await;
                     app.routines_changed.notify_one();
                     return Ok(());
@@ -2094,7 +2089,6 @@ pub async fn ask_change(app: &App, routine: &Routine, change: &str) -> Result<()
     if taken.rows_affected() == 0 {
         return Err(nothing());
     }
-    crate::run_place::hold_for_run(app, &run).await;
     let result: anyhow::Result<()> = async {
         set_step(app, &run, at, StepStatus::Done, None, Some("The person asked for a change.")).await?;
         if let Err(why) = went_back(app, &run, redo.max(1)).await? {
@@ -2151,10 +2145,13 @@ pub(crate) async fn resume_with(app: &App, run: &str, came: String, outside: boo
         return Ok(false);
     }
     let chat: Option<String> = sqlx::query_scalar("SELECT chat FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await?.flatten();
-    if outside && let Some(chat) = chat {
+    // A run in a session of its own is held as it starts each turn; the chat's own agent is held only when it runs it.
+    if outside
+        && let Some(chat) = chat
+        && !crate::routine_session::apart(app, run).await
+    {
         crate::routine_outside::hold_agent(app, &chat).await;
     }
-    crate::run_place::hold_for_run(app, run).await;
     step_ended_or_fail(app, run, Ended::Done(came, None)).await;
     Ok(true)
 }
@@ -2309,9 +2306,8 @@ async fn end_run_now(app: &App, run: &str, status: RunStatus, outcome: Option<Ru
         .bind(run)
         .execute(&mut *app.hub.writer().await)
         .await?;
-    // A step's own model does not outlive its run, nor does the routine's hold on the chat it ran in.
+    // A step's own model does not outlive its run.
     crate::routine_model::release(app, run).await;
-    crate::run_place::hold_for_run(app, run).await;
     if outcome == Some("ok")
         && let Some(app) = app.runners.app()
     {
@@ -2391,7 +2387,6 @@ async fn go_on_from_wait(app: &App, run: &str, yes: bool, why: Option<&str>) -> 
     if taken.rows_affected() == 0 {
         return Ok(false);
     }
-    crate::run_place::hold_for_run(app, run).await;
     let held: Option<String> = sqlx::query_scalar("SELECT held FROM routine_runs WHERE id = ?").bind(run).fetch_one(&app.hub.read).await?;
     let held = held.unwrap_or_default();
     if yes {

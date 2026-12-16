@@ -121,10 +121,23 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     ))
 }
 
+/// Running agents keep the tools they were started with: each of the person's chats has its agent started again once
+/// its turn ends.
+async fn restart_agents(app: &App, person: &str) -> anyhow::Result<()> {
+    for chat in app.hub.chats(person).await? {
+        if let Some(row) = app.hub.chat(&chat.id).await?
+            && row.owner == person
+        {
+            app.runners.reload(&row).await;
+        }
+    }
+    Ok(())
+}
+
 /// After one of the person's connections changed: their agents are started again so they see the connections as
 /// they are now, and each chat whose request is met is woken.
 pub async fn changed(app: &App, person: &str) {
-    if let Err(e) = crate::notes::restart_agents(app, person, None).await {
+    if let Err(e) = restart_agents(app, person).await {
         tracing::warn!("cannot restart the agents after a connection changed: {e:#}");
     }
     if let Err(e) = settle(app, person).await {

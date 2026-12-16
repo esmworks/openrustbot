@@ -41,6 +41,17 @@ start.
   the bot's own folders, which the server reads and encodes; a bot writing the bytes itself ran out of answer before
   the call was made.
 
+### Changed
+
+- Turns on an API key cost less to cache. A chat sums up its history at 200K tokens instead of 400K, on codezal and
+  on Claude alike. The person's profile and notes no longer sit in the bot's instructions: a session is told them
+  with its first turn and again when they change, so a changed note no longer starts the agent again and the next
+  turn no longer writes the whole conversation to the cache again.
+- A routine's run in the person's main chat goes on in a session of its own, beside the chat's: it is told the
+  person's notes, what earlier runs reported and the newest of the chat, its steps go on in that session, and the
+  routine's model and looking-only hold apply there, so the chat's agent is not started again for a run. Its answer
+  still shows in the chat, and the chat's own session is told in short what the runs reported with its next turn.
+
 ### Fixed
 
 - A message written just as the bot began answering the one before it is answered after a restart that cuts that

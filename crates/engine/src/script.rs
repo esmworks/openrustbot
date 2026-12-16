@@ -82,6 +82,10 @@ impl Script {
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
         self.running = true;
+        // What a new session is told of what came before is not what it is asked: only what follows it holds the
+        // words this script reads, and `recall` gives all of it.
+        let told = text;
+        let text = text.rsplit_once(crate::TOLD_END).map_or(text, |(_, asked)| asked.trim_start());
         self.step = if text.contains("slowest") {
             Duration::from_secs(3)
         } else if text.contains("slow") {
@@ -96,7 +100,7 @@ impl Script {
             said.0.replace("(at)", "@")
         } else if asked.contains("recall") {
             // Everything the session was told, with the @ of a mention made harmless so it does not reach another bot.
-            text.replace('@', "(at)")
+            told.replace('@', "(at)")
         } else if text.contains("which account") {
             match &self.account {
                 Some((key, kind)) => format!("account: {key}, credential: {kind}"),
