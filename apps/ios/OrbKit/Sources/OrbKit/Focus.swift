@@ -9,7 +9,7 @@ public enum Focus {
     public static func kept(_ parts: [Part], running: Bool) -> [Bool] {
         parts.map { p in
             switch p {
-            case .card, .file, .text: true
+            case .card, .file, .text, .proof: true
             default: false
             }
         }

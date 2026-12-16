@@ -292,6 +292,7 @@ async fn asked_send(
     let recipients: Vec<Mailbox> = m.to.iter().chain(&m.cc).chain(&m.bcc).cloned().collect();
     if unasked(app, caller, row, &recipients).await? {
         let sent = send(client, api, token, raw, thread).await?;
+        crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
         return Ok(sent_unasked(sent));
     }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
@@ -327,7 +328,11 @@ async fn asked_send(
         Err(e) => return Ok(not_sent(&format!("{e:#}"))),
     };
     match answer {
-        Confirmed::Yes => Ok(send(client, api, token, raw, thread).await?.to_string()),
+        Confirmed::Yes => {
+            let sent = send(client, api, token, raw, thread).await?;
+            crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
+            Ok(sent.to_string())
+        }
         Confirmed::No => Ok(not_sent("The person pressed Don't send.")),
         Confirmed::Expired => Ok(not_sent("Nobody answered the card in time. Make a draft with create_draft so the person can send it.")),
         Confirmed::Wrote(words) => Ok(not_sent(&format!(
@@ -485,6 +490,7 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
         && unasked(app, caller, row, &recipients).await?
     {
         let v = gmail(client, token, reqwest::Method::POST, &format!("{api}/drafts/send"), Some(json!({ "id": id }))).await?;
+        crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
         return Ok(sent_unasked(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") })));
     }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
@@ -501,6 +507,7 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
                 return Ok(not_sent("The draft changed after the person saw it. Call send_draft again so they see it as it is now."));
             }
             let v = gmail(client, token, reqwest::Method::POST, &format!("{api}/drafts/send"), Some(json!({ "id": id }))).await?;
+            crate::turn_proof::mail_sent(app, &caller.chat, &shown.recipients().unwrap_or_default()).await;
             Ok(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }).to_string())
         }
         Confirmed::No => Ok(not_sent("The person pressed Don't send.")),

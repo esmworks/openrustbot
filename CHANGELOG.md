@@ -18,6 +18,10 @@ start.
 - A bot that needs a service the person has not connected asks for it on a card instead of saying it cannot: the
   card names the service and what the bot needs it for, and its button opens the service's page in the app. When the
   person connects it and the bot may use it, the chat is woken and the bot goes on with the work it described, once.
+- A bot's answer shows, on a quiet line under it, what its turn did as the server saw it: the files it left changed
+  in the bot's folder, the tasks and routines it made, the mail that went and the changes it made through a
+  connection. The line holds only what the server saw, never the bot's own words, so a claim of work done can be
+  checked against it.
   Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
   A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 

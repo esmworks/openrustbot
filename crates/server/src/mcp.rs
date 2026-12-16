@@ -155,7 +155,12 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
                 },
             };
             match done {
-                Ok(result) => result,
+                Ok(result) => {
+                    if let Served::Connection(slug) = &served {
+                        crate::turn_proof::connection_called(&app, &caller, slug, name, &result).await;
+                    }
+                    result
+                }
                 Err(e) => {
                     tracing::info!(tool = name, chat = caller.chat, "tool failed: {e:#}");
                     json!({ "content": [{ "type": "text", "text": format!("{e:#}") }], "isError": true })

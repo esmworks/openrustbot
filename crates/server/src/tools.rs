@@ -1160,7 +1160,7 @@ async fn quick_replies(app: &App, caller: &Caller, args: &Value) -> anyhow::Resu
     if options.is_empty() || options.len() > 6 {
         bail!("give 1 to 6 answers");
     }
-    if !app.hub.set_replies(&caller.chat, options).await? {
+    if !app.hub.put_part(&caller.chat, protocol::Part::Replies { options }).await? {
         bail!("No turn of yours is running in this chat.");
     }
     Ok("The answers show under your reply.".into())

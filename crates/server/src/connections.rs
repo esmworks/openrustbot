@@ -1000,7 +1000,7 @@ pub async fn watchable(app: &App, owner: &str, bot: &str, slug: &str, tool: &str
 
 impl StoredTool {
     /// Whether it only reads: as the service says (`readOnlyHint`), or else as its name begins.
-    fn only_reads(&self) -> bool {
+    pub(crate) fn only_reads(&self) -> bool {
         let hinted = self.annotations.as_ref().and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool);
         let named = || {
             let n = self.name.to_lowercase();
