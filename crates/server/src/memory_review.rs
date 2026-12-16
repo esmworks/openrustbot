@@ -101,12 +101,15 @@ struct Span {
 /// when there is nothing new.
 async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     let since: Option<i64> = sqlx::query_scalar("SELECT reviewed_until FROM memory_reviews WHERE chat = ?").bind(chat).fetch_optional(&app.hub.read).await?;
+    // Words sent with an ask key are not the person's own, so nothing about the person is learnt from them (`asked_words`).
+    let kept = crate::asked_words::not_sent_by_key_sql();
     let rows = match since {
         Some(since) => {
-            sqlx::query(
+            sqlx::query(&format!(
                 "SELECT id, author_kind, text, created_at FROM messages WHERE chat = ? AND created_at > ? AND text <> '' AND author_kind IN ('person', 'bot')
+                   AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at, rowid LIMIT ?",
-            )
+            ))
             .bind(chat)
             .bind(since)
             .bind(MAX_MESSAGES)
@@ -114,10 +117,11 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
             .await?
         }
         None => {
-            let mut latest = sqlx::query(
+            let mut latest = sqlx::query(&format!(
                 "SELECT id, author_kind, text, created_at FROM messages WHERE chat = ? AND text <> '' AND author_kind IN ('person', 'bot')
+                   AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at DESC, rowid DESC LIMIT ?",
-            )
+            ))
             .bind(chat)
             .bind(MAX_MESSAGES)
             .fetch_all(&app.hub.read)

@@ -503,6 +503,7 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
         app.runners.stop(&caller.chat).await;
         bail!("This step was refused, and your turn stops.");
     }
+    crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
     // A routine run that someone else's words started asks the person before a tool that changes something
     // (`routine_outside`), here as not every engine asks its gate about these tools.
     if !crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name)
@@ -524,7 +525,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "bots_list" => bots_list(app, caller).await,
         "bot_ask" => bot_ask(app, caller, &args).await,
         "bot_send" => bot_send(app, caller, &args).await,
-        "bot_chats_read" => bot_chats_read(app, caller, &args).await,
+        "bot_chats_read" => crate::bot_chats::read_tool(app, caller, &args).await,
         crate::bot_read::NAME => crate::bot_read::call(app, caller, &args).await,
         "routines_list" => crate::routine_tools::list(app, caller, &args).await,
         "routine_create" => crate::routine_tools::create(app, caller, &args).await,
@@ -794,7 +795,7 @@ async fn hand_over<'a>(
         })?),
         _ => None,
     };
-    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply }).await?;
+    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, asked: app.runners.asked(&caller.chat) }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }
@@ -892,27 +893,6 @@ async fn bot_send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     } else {
         format!("Sent to {}.", to.name)
     })
-}
-
-async fn bot_chats_read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
-    let named = args["bot"].as_str().map(str::trim).filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("me"));
-    // The name is looked up before it is taken for this bot's own, so a bot of the same name is told apart by its id.
-    let other = match named {
-        Some(name) => Some(crate::bot_managing::target(app, caller, name).await?).filter(|b| b.id != me.id),
-        None => None,
-    };
-    let Some(other) = other else {
-        return crate::bot_chats::read(app, &caller.person, &me, crate::bot_chats::Reader::Itself, args).await;
-    };
-    // Any bot reads the person's chats with their other bots: they are the person's chats, and a bot that looks over
-    // or takes up another one's work needs what was said there. Where someone other than the person writes, and for a
-    // bot another person shared, they stay out of reach, as for changing a bot; guests' and group chats stay out too.
-    crate::bot_managing::may_reach_others(app, caller).await?;
-    if other.owner.as_deref().is_some_and(|o| o != caller.person) {
-        bail!("{} is another person's bot, shared with the person you work for; its chats are read in it alone.", other.name);
-    }
-    crate::bot_chats::read(app, &caller.person, &other, crate::bot_chats::Reader::Other, args).await
 }
 
 async fn meetings_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

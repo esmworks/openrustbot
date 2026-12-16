@@ -607,13 +607,13 @@ impl Hub {
         Ok(sqlx::query_scalar("SELECT paused_at FROM bots WHERE id = ?").bind(bot).fetch_optional(&self.read).await?.flatten())
     }
 
-    /// What people wrote in `chat` since `since` that nothing has answered yet, oldest first: who wrote it, and its
-    /// parts. Words written after the last turn started are unanswered; a turn cut by a restart is closed when the
-    /// server starts again, after words that waited behind it, so its message does not count as their answer. Only a
-    /// bot's message answers: the server's own lines (a retry, an account resting, a mark) answer nothing.
-    pub async fn unanswered_since(&self, chat: &str, since: i64) -> anyhow::Result<Vec<(String, Vec<Part>)>> {
+    /// What people wrote in `chat` since `since` that nothing has answered yet, oldest first: who wrote it, its parts
+    /// and its nonce. Words written after the last turn started are unanswered; a turn cut by a restart is closed when
+    /// the server starts again, after words that waited behind it, so its message does not count as their answer. Only
+    /// a bot's message answers: the server's own lines (a retry, an account resting, a mark) answer nothing.
+    pub async fn unanswered_since(&self, chat: &str, since: i64) -> anyhow::Result<Vec<(String, Vec<Part>, Option<String>)>> {
         let rows = sqlx::query(
-            "SELECT author_id, parts FROM messages WHERE chat = ? AND author_kind = 'person' AND created_at >= ?
+            "SELECT author_id, parts, client_nonce FROM messages WHERE chat = ? AND author_kind = 'person' AND created_at >= ?
                AND created_at > COALESCE((SELECT MAX(created_at) FROM messages WHERE chat = ? AND author_kind = 'bot' AND status != 'interrupted'), 0)
                AND created_at > COALESCE((SELECT MAX(started_at) FROM turns WHERE chat = ?), 0)
              ORDER BY created_at, rowid",
@@ -624,7 +624,7 @@ impl Hub {
         .bind(chat)
         .fetch_all(&self.read)
         .await?;
-        Ok(rows.iter().map(|r| (r.get(0), serde_json::from_str(r.get::<&str, _>(1)).unwrap_or_default())).collect())
+        Ok(rows.iter().map(|r| (r.get(0), serde_json::from_str(r.get::<&str, _>(1)).unwrap_or_default(), r.get(2))).collect())
     }
 
     /// The words of the last message a person wrote in `chat`; empty when there is none.

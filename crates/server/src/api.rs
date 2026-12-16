@@ -742,7 +742,7 @@ pub(crate) fn seen_by(me: &Person, bot: protocol::Bot) -> protocol::Bot {
 /// server stopped with the words waiting. Words that wait together are answered in one turn.
 pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since: i64) -> anyhow::Result<()> {
     app.this_mac.handing_held(&chat.id);
-    for (author, parts) in app.hub.unanswered_since(&chat.id, since).await? {
+    for (author, parts) in crate::asked_words::held_words(app, &chat.id, since).await? {
         let mut words = vec![];
         let mut files = vec![];
         for part in parts {
@@ -1140,7 +1140,10 @@ pub(crate) async fn deliver_with(
         return Err(bad(Key::CardSecret));
     }
     // Words never answer an approval for someone else: a member of a group chat writes to the chat, not to the card.
-    let waiting = waiting.filter(|c| infos.is_empty() && (!crate::cards::is_approval(c) || chat.owner == me.id));
+    // Words sent with an ask key are a script's, not the person's: they answer no card or waiting run, the bot is told
+    // so, and they steer no turn going, as such a question waits for the turn that answers it (`asked_words`).
+    let by_key = crate::asked_words::sent_by_key(nonce);
+    let waiting = waiting.filter(|c| !by_key && infos.is_empty() && (!crate::cards::is_approval(c) || chat.owner == me.id));
     // Said at once, rather than as a failed turn after the message; the runner checks again for every turn.
     if waiting.is_none() && chat.bot.paused != Some(true) && let Some(why) = crate::usage::reached(app, chat).await? {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why));
@@ -1177,7 +1180,7 @@ pub(crate) async fn deliver_with(
                 false
             }),
             // A routine's run that waits here for the person's reply takes the words, without files, as theirs.
-            None if chat.owner == me.id && infos.is_empty() => crate::routine_wait_events::take_reply(app, &chat.id, text).await,
+            None if chat.owner == me.id && infos.is_empty() && !by_key => crate::routine_wait_events::take_reply(app, &chat.id, text).await,
             None => false,
         };
         // A paused bot's words wait in the chat; resuming hands them over, also after a restart.
@@ -1187,11 +1190,8 @@ pub(crate) async fn deliver_with(
                 Some((_, words)) => replying(words, &said),
                 None => said,
             };
-            let said = format!("{}{said}", aside.unwrap_or_default());
-            // A question through the ask API waits for the turn that answers it (`ask_api`), so it is not steered into one
-            // already going.
-            let steer = !nonce.starts_with(crate::ask_api::NONCE_PREFIX);
-            app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer }).await;
+            let said = format!("{}{}{said}", crate::asked_words::aside(by_key), aside.unwrap_or_default());
+            app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
         }
     }
     Ok(sent)

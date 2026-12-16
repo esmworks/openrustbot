@@ -2222,13 +2222,7 @@ async fn ask_bot(app: &App, run: &str, owner: &str, routine_bot: &str, chat: &st
 async fn ask_bot_there(app: &App, there: &crate::hub::ChatRow, me: protocol::Bot, to: &protocol::Bot, chat: &str, words: &str) -> Result<String, String> {
     let fail = |e: anyhow::Error| format!("{e:#}");
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let from = crate::runner::FromBot {
-        bot: protocol::Bot::default(),
-        chat: chat.to_owned(),
-        depth: 1,
-        budget: std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()),
-        reply: crate::runner::Reply::Wait(tx),
-    };
+    let from = crate::runner::FromBot::routine(chat, tx);
     crate::tools::post_to_bot(app, there, me, words, from).await.map_err(fail)?;
     let answer = match tokio::time::timeout(crate::tools::ASK_WAIT, rx).await {
         Ok(Ok(answer)) => answer,

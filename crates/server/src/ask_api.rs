@@ -1,7 +1,8 @@
 //! Asking a bot from a script or another program: `POST /api/ask/{bot}` with `{ "text": ... }` gives the bot's answer
 //! once its turn has ended, or, when that takes longer than the wait, where the answer will be. The words go to the
 //! person's main chat with the bot, so the person sees in the app what was asked and answered, and the bot works as it
-//! does there: its approvals, limits and pause hold.
+//! does there: its approvals, limits and pause hold. The words are a script's, not the person's own, so the bot changes
+//! no note, routine or bot setting from them and they answer no card (`asked_words`).
 //!
 //! A script is let in with an ask key the person made for it (`/api/ask-keys`), or with what the apps use. An ask key
 //! stands for its person on this route alone: it reads no chat, changes no setting and opens no socket, so a key left

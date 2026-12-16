@@ -2,6 +2,7 @@
 //! that arrive while a turn runs (each becomes the next turn). The agent process stays open between turns and
 //! is closed after a quiet spell.
 
+use crate::turn_info::TurnInfo;
 use crate::turn_trouble::Recovery;
 use crate::{App, EngineChoice, hub::ChatRow};
 use engine::{ChatSetup, Driver, End, Event};
@@ -39,13 +40,15 @@ pub enum Command {
     Task { prompt: String, task: String },
     /// A bot's own follow-up came due: the bot is woken in the chat it set it in. Nobody is waiting on the turn, so
     /// it may not ask the person anything, and nobody learns how it ended.
-    Wake { prompt: String },
+    /// Work that comes back to the bot (a follow-up, a task's or a thread's report); `asked` when words sent with an
+    /// ask key started it (`asked_words`).
+    Wake { prompt: String, asked: bool },
     /// The minutes of a meeting are written; the meeting learns how the turn ended.
     Meeting { prompt: String, meeting: String },
     /// A trial of a routine (a rehearsal or advice), in the routine's trial chat.
     Trial { prompt: String, trial: String },
     /// A thread's task, its text already saved in the thread's chat; the thread learns how the turn ended.
-    Thread { prompt: String, thread: String },
+    Thread { prompt: String, thread: String, asked: bool },
     /// The person's emoji on a bot's message, told to the bot (`reactions`); an answer of only the quiet word goes.
     Reaction { prompt: String },
     /// A person's message in a group chat, already saved: the bots it names answer it (see `group_chats`).
@@ -73,14 +76,15 @@ enum Origin {
     Routine(String),
     /// The id of the task.
     Task(String),
-    /// A follow-up waking its bot: nothing to tell.
-    Wake,
+    /// A follow-up waking its bot, or work coming back to it: nothing to tell. Whether words sent with an ask key
+    /// started what comes back (`asked_words`).
+    Wake(bool),
     /// The id of the meeting.
     Meeting(String),
     /// The id of the routine's trial.
     Trial(String),
-    /// The id of the thread.
-    Thread(String),
+    /// The id of the thread, and whether a turn that words sent with an ask key started began it (`asked_words`).
+    Thread(String, bool),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
 }
@@ -136,6 +140,16 @@ pub struct FromBot {
     /// Messages to other bots still allowed for everything that follows from one person's message.
     pub budget: Budget,
     pub reply: Reply,
+    /// The writing turn came from words sent with an ask key, and so does this one (`asked_words`).
+    pub asked: bool,
+}
+
+impl FromBot {
+    /// A routine run's question from `chat`, whose answer it waits for on `tx`: the first step, with a whole budget.
+    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<protocol::ChatMessage>) -> Self {
+        let budget = std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into());
+        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), asked: false }
+    }
 }
 
 /// What is left of the messages to other bots that one person's message may lead to. Shared by every turn that
@@ -161,38 +175,6 @@ pub enum Reply {
     Wait(oneshot::Sender<protocol::ChatMessage>),
 }
 
-/// What the tools need to know of a chat's running turn.
-#[derive(Debug, Clone)]
-pub(crate) struct TurnInfo {
-    depth: u32,
-    /// A person's message started it, so a person reads the chat now (not another bot or a routine).
-    person: bool,
-    /// Messages to other bots sent from this turn.
-    sent: u32,
-    budget: Budget,
-    /// The routine run it is, if one.
-    run: Option<String>,
-    /// A published page's words are among those that started it (`this_mac`).
-    page: bool,
-}
-
-impl TurnInfo {
-    /// See [`Runners::card_answerable`].
-    fn card_answerable(&self) -> bool {
-        self.person || self.depth > 0
-    }
-
-    fn new(depth: u32, budget: Option<Budget>) -> Self {
-        let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false }
-    }
-
-    /// A turn the agent started on its own; no person asked it.
-    pub(crate) fn unasked() -> Self {
-        TurnInfo { person: false, ..TurnInfo::new(0, None) }
-    }
-}
-
 /// A chat's runner: where to send commands, and its task.
 type Handle = (mpsc::UnboundedSender<Command>, tokio::task::JoinHandle<()>);
 
@@ -211,6 +193,10 @@ pub struct Runners {
     pub(crate) idle: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
+    /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
+    pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Chats whose last turn words sent with an ask key started or led to, for what runs after it (`asked_words`).
+    pub(crate) last_asked: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// Marks a chat's turn as waiting for another chat until dropped.
@@ -241,6 +227,8 @@ impl Runners {
             stall_secs: crate::runner_watch::STALL.as_secs().into(),
             idle: Default::default(),
             idle_open_max: crate::runner_watch::IDLE_OPEN_MAX.into(),
+            asked_held: Default::default(),
+            last_asked: Default::default(),
         }
     }
 
@@ -260,61 +248,6 @@ impl Runners {
         }
         waits.insert(chat.to_owned(), on.to_owned());
         Some(Waiting { runners: self, chat: chat.to_owned() })
-    }
-
-    /// Whether any chat's turn is running now.
-    pub fn any_running(&self) -> bool {
-        !self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
-    }
-
-    /// Whether a person's message started the chat's running turn.
-    pub fn started_by_person(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)
-    }
-
-    /// Stops the chat's running turn if it is the routine run `run`'s, and not a person's or another run's.
-    pub async fn stop_run(&self, chat: &str, run: &str) {
-        let its = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.run.as_deref() == Some(run));
-        if its {
-            self.stop(chat).await;
-        }
-    }
-
-    /// Whether a person's message started the chat's running turn, so a person is there to answer a card.
-    pub fn asked_by_person(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_none_or(|t| t.person)
-    }
-
-    /// Whether a published page's words are among those that started the chat's running turn.
-    pub fn woken_by_page(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.page)
-    }
-
-    /// Whether a card in the chat's running turn can be answered: a person's message started it, or another bot did,
-    /// in work that a person's message began. The card waits in the chat, among those waiting for the person, as a
-    /// bot asked to change a bot or itself needs their yes as much as one they wrote to. A routine's or a task's turn
-    /// has no one to wait for.
-    pub fn card_answerable(&self, chat: &str) -> bool {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_none_or(TurnInfo::card_answerable)
-    }
-
-    /// How many steps of bots writing to bots led to the chat's running turn.
-    pub fn depth(&self, chat: &str) -> u32 {
-        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map_or(0, |t| t.depth)
-    }
-
-    /// Counts a message to another bot sent from the chat's running turn, against the turn's `max` and what is
-    /// left for everything that follows from the person's message. Gives that budget, for the turn it starts.
-    pub fn count_sent(&self, chat: &str, max: u32) -> Result<Budget, Refused> {
-        use std::sync::atomic::Ordering;
-        let mut turns = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let info = turns.entry(chat.to_owned()).or_insert_with(|| TurnInfo::new(0, None));
-        if info.sent >= max {
-            return Err(Refused::Turn);
-        }
-        info.budget.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1)).map_err(|_| Refused::Total)?;
-        info.sent += 1;
-        Ok(info.budget.clone())
     }
 
     /// Sends a command to the chat's runner, starting the runner first if needed.
@@ -472,7 +405,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         let draining = *app.draining.borrow();
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
         if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver).await {
-            answering = Origin::Wake;
+            answering = Origin::Wake(app.runners.was_asked(&chat.id));
             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
             running = true;
             heard = tokio::time::Instant::now();
@@ -511,8 +444,19 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 continue;
             }
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
-            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, ..TurnInfo::new(from.depth(), from.budget()) };
-            app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.id.clone(), info);
+            // A continue goes on with the turn it continues, and keeps its mark.
+            let asked = match &from {
+                Origin::Person if text == CONTINUE_PROMPT && taken.is_empty() => app.runners.was_asked(&chat.id),
+                Origin::Person => {
+                    let held = unnamed && app.runners.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
+                    held || crate::asked_words::among(&app, &taken).await
+                }
+                Origin::Bot(f) => f.asked,
+                Origin::Thread(_, asked) | Origin::Wake(asked) => *asked,
+                _ => false,
+            };
+            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
+            app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             if let Origin::Bot(f) = &from {
                 crate::card_place::settle(&app, &chat, &f.chat).await;
@@ -625,10 +569,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push_back((prompt, Origin::Bot(from))),
                 Some(Command::Routine { prompt, run }) => queue.push_back((prompt, Origin::Routine(run))),
                 Some(Command::Task { prompt, task }) => queue.push_back((prompt, Origin::Task(task))),
-                Some(Command::Wake { prompt }) => queue.push_back((prompt, Origin::Wake)),
+                Some(Command::Wake { prompt, asked }) => queue.push_back((prompt, Origin::Wake(asked))),
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
-                Some(Command::Thread { prompt, thread }) => queue.push_back((prompt, Origin::Thread(thread))),
+                Some(Command::Thread { prompt, thread, asked }) => queue.push_back((prompt, Origin::Thread(thread, asked))),
                 Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
@@ -681,7 +625,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     crate::runner_unasked::Next::Event(event) => event,
                     crate::runner_unasked::Next::Unasked => {
                         if crate::runner_unasked::open(&app, &chat, &mut driver).await {
-                            answering = Origin::Wake;
+                            answering = Origin::Wake(app.runners.was_asked(&chat.id));
                             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
                             running = true;
                             heard = tokio::time::Instant::now();
@@ -1397,7 +1341,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             }
             crate::reactions::answer_ended(app, message.as_ref()).await;
         }
-        Origin::Wake => {}
+        Origin::Wake(_) => {}
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
@@ -1415,7 +1359,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Task(task) => crate::tasks::finished(app, &task, message.as_ref()).await,
         Origin::Meeting(meeting) => crate::meetings::finished(app, &meeting, message.as_ref()).await,
         Origin::Trial(trial) => crate::routine_trials::trial_finished(app, &trial, message.as_ref()).await,
-        Origin::Thread(thread) => crate::threads::finished(app, &thread, message.as_ref()).await,
+        Origin::Thread(thread, asked) => crate::threads::finished(app, &thread, asked, message.as_ref()).await,
     }
 }
 
@@ -1445,7 +1389,7 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 write_in(app, &back.owner)
             );
             // The answer's turn stays at the answering turn's depth, so bots writing back and forth still stop.
-            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None };
+            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, asked: from.asked };
             app.runners.send(&back, Command::FromBot { prompt, from: Box::new(from) }).await;
         }
     }
@@ -1672,7 +1616,7 @@ mod tests {
     #[test]
     fn a_server_waiting_to_stop_starts_only_a_bots_question() {
         let bot = || {
-            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None }))
+            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, asked: false }))
         };
         let mut queue: VecDeque<(String, Origin)> = VecDeque::from([("hi".into(), Origin::Person), ("ask".into(), bot()), ("run".into(), Origin::Routine("r".into()))]);
         let mut ids: VecDeque<Option<String>> = VecDeque::from([Some("m1".into()), None, None]);

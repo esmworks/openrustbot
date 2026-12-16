@@ -177,6 +177,31 @@ async fn a_long_wait_comes_back_until_the_card_is_answered_or_too_old() {
 }
 
 #[tokio::test]
+async fn words_sent_with_an_ask_key_answer_no_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (row, _, key) = running_turn(&s).await;
+    let (_, body) = s.http("POST", "/api/ask-keys", Some(&json!({ "name": "Script" }).to_string()), &[]).await;
+    let made: protocol::MadeAskKey = serde_json::from_str(&body).unwrap();
+    let mut feed = s.connect(None).await;
+    let asked = call_tool(&s, &key, "ask_user", json!({ "questions": [{ "question": "Rapor hangi gün gelsin?" }] }));
+    let card = asked_card(&mut feed).await;
+
+    // A script's words go to the chat as a message; the card asks the person, and waits for them.
+    let ask = json!({ "text": "Pazartesi olsun", "wait": 1 }).to_string();
+    let (status, body) = s.http("POST", &format!("/api/ask/{}", row.bot.id), Some(&ask), &[("Authorization", &format!("Bearer {}", made.secret))]).await;
+    assert_eq!(status, 200, "{body}");
+    let saved = s.app.hub.card(&card.id).await.unwrap().unwrap();
+    assert!(saved.answer.is_none(), "{saved:?}");
+    assert!(!asked.is_finished());
+
+    s.send(&row.id, "n1", "Cuma sabahı olsun").await;
+    let got = asked.await.unwrap();
+    assert_eq!(got["text"].as_str(), Some("Cuma sabahı olsun"), "{got}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn words_written_in_the_chat_answer_the_waiting_card() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
