@@ -74,7 +74,7 @@ async fn the_bot_sees_its_page_with_its_tables_and_is_told_what_broke() {
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let k = key.as_str();
 
@@ -145,7 +145,7 @@ async fn a_pages_words_never_answer_a_card_that_waits() {
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let folder = dir.path().join("workspaces").join(&row.bot.id);
     std::fs::create_dir_all(&folder).unwrap();
@@ -180,7 +180,7 @@ async fn a_pages_words_reach_the_bot_as_the_pages_and_only_a_few_a_minute() {
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let folder = dir.path().join("workspaces").join(&row.bot.id);
     std::fs::create_dir_all(&folder).unwrap();
@@ -326,7 +326,7 @@ async fn the_guides_crm_runs_on_hundreds_of_rows_and_its_forms_and_board_write_t
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let k = key.as_str();
 

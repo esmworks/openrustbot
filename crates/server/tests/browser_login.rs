@@ -140,7 +140,7 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let bot = row.bot.id.clone();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
     let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "browser": true }).to_string()), &[]).await;
@@ -306,7 +306,7 @@ async fn a_bot_signs_in_with_a_login_read_from_a_password_manager_which_is_never
     assert_eq!(status, 200, "{text}");
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let bot = row.bot.id.clone();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
     s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "browser": true }).to_string()), &[]).await;

@@ -212,7 +212,7 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
     // The bot's own routine tools may bring a command, but it is added only on the person's yes, shown whole.
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let call = |tool: &str, args: Value| {
         let url = format!("http://{}/mcp", s.addr);

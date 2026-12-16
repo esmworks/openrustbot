@@ -216,7 +216,7 @@ async fn a_task_is_deleted_only_when_the_person_presses_delete() {
     let mut feed = s.connect(None).await;
     // A card shows in a chat that runs a turn, as a person's message opens one; a person then reads the chat, so
     // the card can be answered.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
 
     // Opened from another chat, which is told what came of it, so this one's turn is left alone.
     let asking = s.app.hub.create_bot(&row.owner, &protocol::CreateBot { name: "Ada".into(), ..Default::default() }, "script").await.unwrap().chat.id;

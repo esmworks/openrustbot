@@ -607,26 +607,6 @@ impl Hub {
         Ok(sqlx::query_scalar("SELECT paused_at FROM bots WHERE id = ?").bind(bot).fetch_optional(&self.read).await?.flatten())
     }
 
-    /// What people wrote in `chat` since `since` that nothing has answered yet, oldest first: who wrote it, its parts
-    /// and its nonce. Words written after the last turn started are unanswered; a turn cut by a restart is closed when
-    /// the server starts again, after words that waited behind it, so its message does not count as their answer. Only
-    /// a bot's message answers: the server's own lines (a retry, an account resting, a mark) answer nothing.
-    pub async fn unanswered_since(&self, chat: &str, since: i64) -> anyhow::Result<Vec<(String, Vec<Part>, Option<String>)>> {
-        let rows = sqlx::query(
-            "SELECT author_id, parts, client_nonce FROM messages WHERE chat = ? AND author_kind = 'person' AND created_at >= ?
-               AND created_at > COALESCE((SELECT MAX(created_at) FROM messages WHERE chat = ? AND author_kind = 'bot' AND status != 'interrupted'), 0)
-               AND created_at > COALESCE((SELECT MAX(started_at) FROM turns WHERE chat = ?), 0)
-             ORDER BY created_at, rowid",
-        )
-        .bind(chat)
-        .bind(since)
-        .bind(chat)
-        .bind(chat)
-        .fetch_all(&self.read)
-        .await?;
-        Ok(rows.iter().map(|r| (r.get(0), serde_json::from_str(r.get::<&str, _>(1)).unwrap_or_default(), r.get(2))).collect())
-    }
-
     /// The words of the last message a person wrote in `chat`; empty when there is none.
     pub async fn last_person_text(&self, chat: &str) -> anyhow::Result<String> {
         let parts: Option<String> = sqlx::query_scalar(
@@ -1587,17 +1567,22 @@ impl Hub {
         Ok(rows.into_iter().rev().map(|(title, who, text, at)| (title, who.unwrap_or_else(|| "?".into()), text, at)).collect())
     }
 
-    /// Opens a turn: saved as running, so a restart finds and closes it.
-    pub async fn start_turn(&self, chat: &ChatRow) -> anyhow::Result<String> {
+    /// Opens a turn: saved as running, so a restart finds and closes it. `took` are the saved messages whose words it
+    /// takes; the newest of them marks where its words end (`unanswered_since`).
+    pub async fn start_turn(&self, chat: &ChatRow, took: &[String]) -> anyhow::Result<String> {
         let mut inner = self.inner.lock().await;
         let turn = new_id();
-        sqlx::query("INSERT INTO turns (id, chat, bot, status, started_at) VALUES (?, ?, ?, 'running', ?)")
-            .bind(&turn)
-            .bind(&chat.id)
-            .bind(&chat.bot.id)
-            .bind(now_ms())
-            .execute(&mut inner.conn)
-            .await?;
+        sqlx::query(
+            "INSERT INTO turns (id, chat, bot, status, started_at, took_through) VALUES (?, ?, ?, 'running', ?,
+               (SELECT id FROM messages WHERE id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC, rowid DESC LIMIT 1))",
+        )
+        .bind(&turn)
+        .bind(&chat.id)
+        .bind(&chat.bot.id)
+        .bind(now_ms())
+        .bind(serde_json::to_string(took)?)
+        .execute(&mut inner.conn)
+        .await?;
         inner.live.insert(
             chat.id.clone(),
             Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now() },

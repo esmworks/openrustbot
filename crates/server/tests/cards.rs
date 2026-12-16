@@ -48,7 +48,7 @@ async fn next_card(feed: &mut Feed) -> Card {
 async fn running_turn(s: &Server) -> (server::hub::ChatRow, String, String) {
     let chat = s.chat().await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    let turn = s.app.hub.start_turn(&row).await.unwrap();
+    let turn = s.app.hub.start_turn(&row, &[]).await.unwrap();
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     (row, turn, key)
 }
@@ -229,7 +229,7 @@ async fn words_written_in_the_chat_answer_the_waiting_card() {
     assert_eq!(bots, 1);
 
     // A skipped form tells the bot so.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let asked = call_tool(&s, &key, "ask_form", json!({ "title": "Adres", "fields": [{ "id": "city", "label": "Şehir", "required": true }] }));
     let card = asked_card(&mut feed).await;
     let (status, _) = s.http("POST", &format!("/api/cards/{}/skip", card.id), Some(""), &[]).await;
@@ -279,7 +279,7 @@ async fn a_card_is_only_its_chats_and_closes_with_its_turn() {
     assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&body), &[]).await.0, 409);
 
     // A card left waiting when the server stopped is closed when it starts again.
-    s.app.hub.start_turn(&row).await.unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
     let left = call_tool(&s, &key, "ask_user", json!({ "questions": [{ "question": "Kaldı mı?" }] }));
     let card = asked_card(&mut feed).await;
     left.abort();
@@ -387,7 +387,7 @@ async fn a_card_asked_between_bots_shows_where_the_person_reads_and_is_answered_
     // Müdür's routine asks Kahya, and Kahya asks the person: the card shows in Müdür's main chat, where its routine
     // runs, as Kahya's message, and the words written there answer it.
     let between = exchange(&kahya.id, &mudur.id).await;
-    s.app.hub.start_turn(&between).await.unwrap();
+    s.app.hub.start_turn(&between, &[]).await.unwrap();
     s.app.hub.set_card_place(&between.id, place(&between, &mudur_main).await);
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: between.id.clone(), bot: kahya.id.clone(), person: owner.clone() });
     let mut feed = s.connect(None).await;

@@ -180,7 +180,7 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(alerts(&seen).len(), before, "no notice for an answer at needsYou");
 
-    let turn = s.app.hub.start_turn(&row).await.unwrap();
+    let turn = s.app.hub.start_turn(&row, &[]).await.unwrap();
     let mcp_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let url = format!("http://{}/mcp", s.addr);
     let ask = tokio::spawn(async move {
