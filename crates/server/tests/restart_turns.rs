@@ -116,3 +116,59 @@ async fn words_written_after_the_cut_are_answered_instead_of_going_on() {
     assert_eq!(went_on(&bot_said(&s, &chat).await), 0);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_turn_is_cut_only_once_its_next_words_come_not_between_two_steps_back_to_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n1", "slow failing 2 say \"a long enough answer to still be writing\"").await;
+    cut_while_a_step_runs(&s, &chat).await;
+    let parts: String = sqlx::query_scalar("SELECT parts FROM turns WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(parts.contains("failing-0") && parts.contains("failing-1"), "both steps ran before the cut: {parts}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_turn_with_a_step_open_is_not_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n1", "permit Bash \"ls\" say \"waiting to be allowed\"").await;
+    for _ in 0..500 {
+        let cards: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cards WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+        if cards > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    s.app.draining.send_replace(true);
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let cut: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns_to_resume").fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(cut, 0);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_cut_turn_the_person_stops_does_not_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n1", "slow tool say \"a long enough answer to still be writing\"").await;
+    cut_while_a_step_runs(&s, &chat).await;
+    let (status, body) = s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await;
+    assert!(status < 300, "{status} {body}");
+    for _ in 0..500 {
+        if s.app.hub.running_turn(&chat).await.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(s.app.hub.running_turn(&chat).await.is_none(), "the stop ends the cut turn");
+    s.shutdown().await;
+
+    let s = Server::start(dir.path()).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(went_on(&bot_said(&s, &chat).await), 0);
+    s.shutdown().await;
+}

@@ -367,7 +367,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     // When the running turn last sent anything, and its tool calls still open: a turn silent for long is hung.
     let mut heard = tokio::time::Instant::now();
     let mut open_tools: std::collections::HashSet<String> = Default::default();
-    let mut between = false; // A step just ended with no other open: where a restart may cut the turn (`restart_turns`).
+    let mut between = crate::restart_turns::Boundary::default();
     // The same step failing again and again: the turn is stopped, and ends saying why.
     let mut streak = crate::runner_watch::FailStreak::default();
     let mut looped: Option<String> = None;
@@ -403,7 +403,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
-        if std::mem::take(&mut between) && running && crate::restart_turns::cut(&app, &chat).await {
+        if between.due() && running && crate::restart_turns::cut(&app, &chat).await {
             driver.close().await;
             running = false;
         }
@@ -599,6 +599,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     }
                 }
                 Some(Command::Stop) => {
+                    crate::restart_turns::stopped(&app, &chat.id).await;
                     attempt.stopped |= running;
                     // The agent is refused what it waits to be allowed, so it is not left waiting on a card.
                     crate::cards::skip_approvals(&app, &chat.id).await;
@@ -642,11 +643,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     }
                 };
                 heard = tokio::time::Instant::now();
-                match &event {
-                    Some(Event::ToolStarted { id, .. }) => { open_tools.insert(id.clone()); }
-                    Some(Event::ToolEnded { id, .. }) => between = open_tools.remove(id) && open_tools.is_empty(),
-                    _ => {}
-                }
+                between.see(event.as_ref(), &mut open_tools);
                 let event = match event {
                     Some(event) => watch.pass(&app, fallback_row.as_ref().unwrap_or(&chat), &mut driver, event).await,
                     None => None,

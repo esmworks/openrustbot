@@ -1,10 +1,11 @@
 //! A restart cuts a person's turn between two steps, and the next start goes on with it by itself.
 //!
 //! Once the server is told to stop it waits for the turns running to end (`wait_for_turns`), while people's new words
-//! wait behind it. A turn a person's message started need not hold that up: right after one of its steps ends, with no
-//! other open, it is cut there, written down here, and the drain no longer waits on it. No step was half run, so the
-//! next start goes on with it, once, as the person's Continue would, carrying the ask-key mark of the words that
-//! started it.
+//! wait behind it. A turn a person's message started need not hold that up: once one of its steps has ended with no
+//! other open and the agent's next words or thought have come before any step began, it is cut there, written down
+//! here, and the drain no longer waits on it. No step was half run, so the next start goes on with it, once, as the
+//! person's Continue would, carrying the ask-key mark of the words that started it. The person's Stop in between ends
+//! it for good.
 //!
 //! Only engines that tell of a step before they run it are cut this way: there the server knows no step began after
 //! the one that ended. Any other turn ends as before, by itself or cut when the wait is over, and the person
@@ -12,6 +13,8 @@
 
 use crate::App;
 use crate::hub::ChatRow;
+use engine::{End, Event};
+use std::collections::HashSet;
 use std::sync::{Arc, PoisonError};
 
 /// Engines that report a step as it begins, before it runs: Claude Code as the model starts writing the call, Codex as
@@ -20,8 +23,37 @@ const TELLS_FIRST: &[&str] = &["claude", "codex", "script"];
 /// A cut turn older than this is not gone on with: the person has moved on.
 const KEPT_MS: i64 = 3_600_000;
 
-/// Right after a step of the chat's running turn ended with no other open: cuts the turn there when the server is
-/// stopping and it may go on after the start. True when it was cut; the runner then closes its agent.
+/// Where a turn may be cut: its open steps as the engine tells them, and whether the agent went on to words or a
+/// thought after its last step ended with none other open. Cut on those words, not on the step's end: an engine may
+/// begin its next step at once, and its start may not be read yet.
+#[derive(Default)]
+pub struct Boundary {
+    ended: bool,
+    due: bool,
+}
+
+impl Boundary {
+    /// Takes an event of the running turn, keeping `open` (the steps begun and not ended) with it.
+    pub fn see(&mut self, event: Option<&Event>, open: &mut HashSet<String>) {
+        match event {
+            Some(Event::ToolStarted { id, .. }) => {
+                open.insert(id.clone());
+                self.ended = false;
+            }
+            Some(Event::ToolEnded { id, .. }) => self.ended = open.remove(id) && open.is_empty(),
+            Some(Event::Text(_) | Event::Thought(_)) if self.ended => (self.ended, self.due) = (false, true),
+            _ => {}
+        }
+    }
+
+    /// Whether the turn just reached a place it may be cut; asked once for each.
+    pub fn due(&mut self) -> bool {
+        std::mem::take(&mut self.due)
+    }
+}
+
+/// At a [`Boundary`] of the chat's running turn: cuts the turn there when the server is stopping and it may go on
+/// after the start. True when it was cut; the runner then closes its agent.
 pub async fn cut(app: &App, chat: &ChatRow) -> bool {
     if !*app.draining.borrow()
         || !app.runners.started_by_person(&chat.id)
@@ -54,6 +86,17 @@ pub async fn cut(app: &App, chat: &ChatRow) -> bool {
     }
     tracing::info!(chat = chat.id, turn, "cut a turn between two steps; it goes on after the restart");
     true
+}
+
+/// The person stopped the chat's turn: one cut for the restart ends there, stopped, and does not go on after it.
+pub async fn stopped(app: &App, chat: &str) {
+    let cut: Option<String> = sqlx::query_scalar("DELETE FROM turns_to_resume WHERE chat = ? RETURNING turn").bind(chat).fetch_optional(&mut *app.hub.writer().await).await.ok().flatten();
+    if cut.is_some()
+        && app.hub.running_turn(chat).await.is_some()
+        && let Err(e) = app.hub.end_turn(chat, &End::Stopped).await
+    {
+        tracing::warn!(chat, "cannot end a turn cut for the restart that the person stopped: {e:#}");
+    }
 }
 
 /// The SQL condition that keeps a running turn the drain waits on: not one cut to go on after the restart.
