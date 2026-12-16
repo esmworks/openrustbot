@@ -1257,21 +1257,23 @@ auto_update() {
   exec bash "$DIR/install.sh" upgrade --version "$tag" --yes
 }
 
-# `install.sh upgrade --version TAG`, the timer's install: the release's programs in place of the running ones, the
-# database kept from before, and the release taken back (and not tried again) if it does not answer. Packages,
-# services and settings stay as the last install made them; `openrustbot update` makes them anew.
-upgrade_server() {
-  [ -n "$VERSION" ] || die "upgrade --version ister" "upgrade needs --version"
-  check_arch
-  AUTO=1
-  COMPUTERS=$(get_env OPENRUSTBOT_COMPUTER_RUNS)
-  download_programs "$VERSION"
-  switch_release
-  [ "$COMPUTERS" != 1 ] || systemctl restart openrustbot-computer || true
-  systemctl restart openrustbot
-  wait_healthy
-  prune_releases
-  say "Kuruldu: $VERSION" "Installed: $VERSION"
+# `install.sh upgrade --version TAG`, the timer's install: the whole install of that release, as `update` makes it,
+# with the settings the last install kept. The version is not pinned by it, and a release that does not answer is
+# taken back and not tried again.
+
+# Only one of the commands that change the installation runs at a time: the timer's and a person's `update` would
+# otherwise switch releases under each other. The script a command hands on to (`exec`) holds the same lock.
+LOCK=/run/openrustbot-install.lock
+take_lock() {
+  [ -z "${OPENRUSTBOT_LOCKED:-}" ] || return 0
+  exec 9>"$LOCK"
+  if ! flock -n 9; then
+    # The timer looks again in an hour.
+    [ -z "$AUTO" ] || exit 0
+    die "OpenRustBot'u başka bir kurulum ya da güncelleme değiştiriyor; o bitince yeniden deneyin." \
+      "Another install or update is changing OpenRustBot; try again once it ends."
+  fi
+  export OPENRUSTBOT_LOCKED=1
 }
 
 update() {
@@ -1384,8 +1386,17 @@ install_server() {
   local tag
   tag=${VERSION:-$(get_env OPENRUSTBOT_VERSION)}
   tag=${tag:-latest}
-  set_env OPENRUSTBOT_VERSION "$tag"
+  if [ -n "$AUTO" ]; then
+    [ -n "$VERSION" ] || die "upgrade --version ister" "upgrade needs --version"
+  else
+    set_env OPENRUSTBOT_VERSION "$tag"
+  fi
   download_programs "$tag"
+  # A tag that names the release already running (its programs say the same version) changes nothing.
+  if [ -n "$AUTO" ] && [ "$(readlink -f "$RELEASE_DIR")" = "$(readlink -f "$DIR/current")" ]; then
+    say "$VERSION zaten kurulu." "$VERSION is already installed."
+    return 0
+  fi
   step "Sunucunun paketleri kuruluyor" "Installing the server's packages"
   server_packages
   ensure_chrome
@@ -1419,10 +1430,10 @@ main() {
     [ -z "$saved" ] || UI=$saved
   fi
   case $COMMAND in
-    install) install_server ;;
-    update) require_installed; update ;;
-    upgrade) require_installed; upgrade_server ;;
-    auto-update) require_installed; auto_update ;;
+    install) take_lock; install_server ;;
+    update) require_installed; take_lock; update ;;
+    upgrade) require_installed; AUTO=1; take_lock; install_server ;;
+    auto-update) require_installed; AUTO=1; take_lock; AUTO=; auto_update ;;
     status) require_installed; status ;;
     logs) require_installed; logs ;;
     restart) require_installed; systemctl restart openrustbot ;;

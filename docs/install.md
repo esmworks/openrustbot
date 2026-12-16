@@ -51,8 +51,8 @@ every hour and installs it by itself. It runs the script attached to that releas
 checksums, not the one on the site. Before the server stops it waits for the turns running, and a person's turn is
 cut between two steps and goes on after the start. A release that does not answer is taken back and not tried again
 by the timer; `--version` still installs it by hand. An installation pinned to a version with `--version` stays on it.
-The timer changes only the server's programs: packages, services and settings stay as the last install made them,
-and `openrustbot update` makes them anew. `openrustbot status` says whether updates by themselves are on.
+The timer installs a found release the way `openrustbot update` does, with the settings the last install kept, and
+waits for an install or update already running. `openrustbot status` says whether updates by themselves are on.
 
 ### The bots' computers
 
