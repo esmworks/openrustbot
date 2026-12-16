@@ -834,7 +834,7 @@ pub async fn run(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
 }
 
 /// The run whose turn the bot is answering now in its chat, if it is a run's turn.
-async fn answering_run(app: &App, caller: &Caller) -> anyhow::Result<Option<String>> {
+pub(crate) async fn answering_run(app: &App, caller: &Caller) -> anyhow::Result<Option<String>> {
     let Some(turn) = app.hub.running_turn(&caller.chat).await else { return Ok(None) };
     Ok(sqlx::query_scalar("SELECT run FROM routine_run_turns WHERE turn = ?").bind(turn).fetch_optional(&app.hub.read).await?)
 }

@@ -3660,6 +3660,27 @@ pub struct Today {
     /// Who joined the server in the last week, the newest first; only a manager has any.
     #[serde(default)]
     pub arrivals: Vec<Arrival>,
+    /// The open alerts the person's routines keep, the soonest due first.
+    #[serde(default)]
+    pub alerts: Vec<RoutineAlert>,
+}
+
+/// An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineAlert {
+    pub routine: String,
+    pub routine_name: String,
+    pub key: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// When it is due, Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<i64>,
+    /// When a run first raised it.
+    pub since: i64,
+    pub updated_at: i64,
 }
 
 /// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not

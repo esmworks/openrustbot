@@ -74,6 +74,8 @@
   "today_week_runs_failed.other": "{{count}} rutin çalışması başarısız oldu",
   "today_week_turns.one": "Botların {{count}} kez çalıştı",
   "today_week_turns.other": "Botların {{count}} kez çalıştı",
+  "today_alerts": "Rutin uyarıları",
+  "today_alert_due": "{routine} · son tarih {when}",
   "today_routine_ideas": "Rutin olabilir",
   "today_routine_idea_days": "Son dört haftanın {{days}} gününde {{bot}} botuna elle",
   "today_routine_idea_make": "Rutin yap",

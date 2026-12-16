@@ -8690,6 +8690,14 @@
           },
           "description": "Who joined the server in the last week, the newest first; only a manager has any.",
           "default": []
+        },
+        "alerts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineAlert"
+          },
+          "description": "The open alerts the person's routines keep, the soonest due first.",
+          "default": []
         }
       },
       "description": "`GET /api/today?since=…`: the person's day, from a time the app chooses (its own midnight, since the server may\nkeep another clock), and what waits for them now. Only the person's own chats and routines are counted."
@@ -8894,6 +8902,55 @@
         "at"
       ],
       "description": "Someone new to the server (`Today.arrivals`)."
+    },
+    "RoutineAlert": {
+      "type": "object",
+      "properties": {
+        "routine": {
+          "type": "string"
+        },
+        "routineName": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it is due, Unix milliseconds."
+        },
+        "since": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When a run first raised it."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "routine",
+        "routineName",
+        "key",
+        "title",
+        "since",
+        "updatedAt"
+      ],
+      "description": "An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it."
     },
     "UsageReport": {
       "type": "object",

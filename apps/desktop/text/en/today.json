@@ -74,6 +74,8 @@
   "today_week_runs_failed.other": "{{count}} routine runs failed",
   "today_week_turns.one": "Your bots ran {{count}} time",
   "today_week_turns.other": "Your bots ran {{count}} times",
+  "today_alerts": "Routine alerts",
+  "today_alert_due": "{routine} · due {when}",
   "today_routine_ideas": "Could be routines",
   "today_routine_idea_days": "To {{bot}} by hand on {{days}} days of the last four weeks",
   "today_routine_idea_make": "Make a routine",

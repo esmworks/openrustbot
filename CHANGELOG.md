@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- A routine that watches something keeps its warnings as at most six open alerts (`routine_alerts`) instead of writing
+  them into the chat each run: one line per matter while its key stays, gone once a run leaves it out. They show on
+  the Today page, and the person is told once of a new one due within 36 hours. The iPhone app does not show them yet.
 - The card before a bot sends a mail or a WhatsApp message has "Edit first": it opens the parts the person may change
   filled in (a mail's subject, words and Bcc; a message's words), and what they leave is what goes, to the same
   recipients from the same account. The bot is told what changed.
