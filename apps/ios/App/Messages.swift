@@ -322,6 +322,8 @@ struct CardView: View {
                 }
             case .items(let it):
                 ItemsCard(spec: it, card: card.id, chat: card.chat, api: api, store: store)
+            case .connect(let c):
+                ConnectCard(spec: c, api: api)
             case .unknown:
                 Text("A card this app cannot show.").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
             }

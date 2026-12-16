@@ -2204,6 +2204,20 @@ public struct CardSpecItems: Codable, Sendable, Equatable {
     }
 }
 
+public struct CardSpecConnect: Codable, Sendable, Equatable {
+    public var service: String
+    public var name: String
+    public var why: String
+    public var connected: Bool?
+
+    public init(service: String, name: String, why: String, connected: Bool? = nil) {
+        self.service = service
+        self.name = name
+        self.why = why
+        self.connected = connected
+    }
+}
+
 public enum CardSpec: Codable, Sendable, Equatable {
     /// One to three questions; each is answered by choosing among its options or, without options, in words.
     case question(CardSpecQuestion)
@@ -2222,6 +2236,10 @@ public enum CardSpec: Codable, Sendable, Equatable {
     /// Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a
     /// press on a choice or a button sends the person's message.
     case items(CardSpecItems)
+    /// A service the bot needs and the person has not connected: the catalog entry's id ([`CatalogConnection::id`])
+    /// and name, and what the bot needs it for in its words. Its button opens the service's page in the app. Nothing to
+    /// answer; once the person connects it and the bot may use it, the bot is woken to go on and `connected` is set.
+    case connect(CardSpecConnect)
     /// A `kind` this app does not know yet.
     case unknown(String)
 
@@ -2238,6 +2256,7 @@ public enum CardSpec: Codable, Sendable, Equatable {
         case "chart": self = .chart(try CardSpecChart(from: decoder))
         case "timeline": self = .timeline(try CardSpecTimeline(from: decoder))
         case "items": self = .items(try CardSpecItems(from: decoder))
+        case "connect": self = .connect(try CardSpecConnect(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -2253,6 +2272,7 @@ public enum CardSpec: Codable, Sendable, Equatable {
         case .chart(let v): try c.encode("chart", forKey: .tag); try v.encode(to: encoder)
         case .timeline(let v): try c.encode("timeline", forKey: .tag); try v.encode(to: encoder)
         case .items(let v): try c.encode("items", forKey: .tag); try v.encode(to: encoder)
+        case .connect(let v): try c.encode("connect", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }

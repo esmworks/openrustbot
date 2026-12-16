@@ -1625,7 +1625,7 @@ fn card_lines(card: &protocol::Card) -> String {
             out.extend(text.clone());
         }
         CardSpec::Page { title, .. } => out.push(format!("▦ {title}")),
-        CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. } | CardSpec::Items { .. } => {
+        CardSpec::Stats { .. } | CardSpec::Chart { .. } | CardSpec::Timeline { .. } | CardSpec::Items { .. } | CardSpec::Connect { .. } => {
             out.extend(card.spec.summary().into_iter().flat_map(|w| w.lines().map(str::to_owned).collect::<Vec<_>>()));
         }
         CardSpec::Unknown => out.push(t!("main_card_unknown").into()),

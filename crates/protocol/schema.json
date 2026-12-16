@@ -3334,6 +3334,34 @@
             "items"
           ],
           "description": "Things to choose among: products, places, payments, options side by side ([`items`]). Nothing to answer; a\npress on a choice or a button sends the person's message."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "connected": {
+              "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "const": "connect"
+            }
+          },
+          "required": [
+            "kind",
+            "service",
+            "name",
+            "why"
+          ],
+          "description": "A service the bot needs and the person has not connected: the catalog entry's id ([`CatalogConnection::id`])\nand name, and what the bot needs it for in its words. Its button opens the service's page in the app. Nothing to\nanswer; once the person connects it and the bot may use it, the bot is woken to go on and `connected` is set."
         }
       ]
     },
