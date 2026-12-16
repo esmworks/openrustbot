@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- A Claude bot's work that nobody asked for just now (a goal's extra turn, a connection made, a follow-up or task
+  coming due, a thread's turn) waits while every account it runs on has used 95% of its five-hour or weekly window or
+  rests at its limit, and goes on by itself when the plan starts over, also after a restart; the person is told once,
+  and writing to the bot goes on at once. The person's own messages always run. From 90% the bot reads how full its
+  plan is with the person's words. A routine set to skip its times at the limit skips them from 95% too.
 - Bots are told not to give up a task at the first empty or blocked result: they try another word, source or tool
   (the browser, another bot) before saying they cannot, name what only the person can give (a sign-in, a code, a
   payment, a decision), and wait once they have asked the person something. Greetings still get an answer without
@@ -26,6 +31,12 @@ start.
 - A connection's field that takes a file's bytes as base64 (a picture to post) also takes `file:<path>`, a file in
   the bot's own folders, which the server reads and encodes; a bot writing the bytes itself ran out of answer before
   the call was made.
+
+### Fixed
+
+- A message written just as the bot began answering the one before it is answered after a restart that cuts that
+  answer. It was counted as taken by the cut answer, because it was saved before that answer opened, and was left
+  unanswered.
 
 ## 0.55.0 — 2026-12-16
 
