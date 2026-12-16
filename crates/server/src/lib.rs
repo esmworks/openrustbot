@@ -7,6 +7,7 @@ pub mod ai_accounts;
 mod answer_pieces;
 pub mod api;
 pub mod api_documents;
+pub mod approval_words;
 pub mod approvals;
 pub mod background_work;
 pub mod backup;
