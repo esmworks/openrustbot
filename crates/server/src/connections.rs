@@ -242,6 +242,9 @@ async fn from_row(app: &App, r: sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> 
     if catalog.as_deref() == Some(GMAIL) && !tools.is_empty() {
         tools = with_current_gmail(tools);
     }
+    if catalog.as_deref() == Some(crate::x_repost::CATALOG) && !tools.is_empty() {
+        tools = with_current_here(tools, crate::x_repost::tools(), crate::x_repost::left_out);
+    }
     Ok(Row {
         id,
         owner,
@@ -264,10 +267,15 @@ async fn from_row(app: &App, r: sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> 
 /// person left it: those are written into the row when its tools are read, and a server updated since would otherwise
 /// offer the old ones until the person signs in again.
 fn with_current_gmail(tools: Vec<StoredTool>) -> Vec<StoredTool> {
+    with_current_here(tools, crate::gmail::tools(), crate::gmail::left_out)
+}
+
+/// A connection's tools with `current`, the ones this server runs for its service, as [`with_current_gmail`] does.
+fn with_current_here(tools: Vec<StoredTool>, current: Vec<StoredTool>, left_out: fn(&str) -> bool) -> Vec<StoredTool> {
     let (own, mut out): (Vec<StoredTool>, Vec<StoredTool>) = tools.into_iter().partition(|t| t.here);
-    // Gmail's own tools kept before one of this server's took their name.
-    out.retain(|t| !crate::gmail::left_out(&t.name));
-    for t in crate::gmail::tools() {
+    // The service's own tools kept before one of this server's took their name.
+    out.retain(|t| !left_out(&t.name));
+    for t in current {
         let enabled = own.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
         out.push(StoredTool { enabled, ..t });
     }
@@ -821,6 +829,12 @@ pub(crate) async fn token_of(app: &App, person: &str, catalog: &str) -> anyhow::
     Ok(remote.authorization.map(|a| a.trim_start_matches("Bearer ").to_owned()))
 }
 
+/// The access token of a signed-in connection, for the server's own calls to its service.
+pub(crate) async fn bearer(app: &App, row: &Row) -> anyhow::Result<String> {
+    let remote = remote(app, row).await?;
+    Ok(remote.authorization.context("not signed in")?.trim_start_matches("Bearer ").to_owned())
+}
+
 /// A new access token, once per connection at a time; `None` when the server refused (sign in again).
 async fn refresh_token(app: &App, row: &Row) -> anyhow::Result<Option<String>> {
     let lock = app.connections.refresh_lock(&row.id);
@@ -899,6 +913,9 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
                 if row.catalog.as_deref() == Some(GMAIL) && crate::gmail::left_out(name) {
                     continue;
                 }
+                if row.catalog.as_deref() == Some(crate::x_repost::CATALOG) && crate::x_repost::left_out(name) {
+                    continue;
+                }
                 let enabled = row.tools.iter().find(|o| o.name == name).is_none_or(|o| o.enabled);
                 kept.push(StoredTool {
                     name: name.to_owned(),
@@ -910,11 +927,14 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
                     here: false,
                 });
             }
-            if row.catalog.as_deref() == Some(GMAIL) {
-                for t in crate::gmail::tools() {
-                    let enabled = row.tools.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
-                    kept.push(StoredTool { enabled, ..t });
-                }
+            let here = match row.catalog.as_deref() {
+                Some(GMAIL) => crate::gmail::tools(),
+                Some(crate::x_repost::CATALOG) => crate::x_repost::tools(),
+                _ => Vec::new(),
+            };
+            for t in here {
+                let enabled = row.tools.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
+                kept.push(StoredTool { enabled, ..t });
             }
             let mut w = app.hub.writer().await;
             sqlx::query("UPDATE connections SET tools = ?, status = 'connected', error = NULL, updated_at = ? WHERE id = ?")
@@ -1045,7 +1065,12 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
     }
     if tool.here {
         let token = remote(app, &row).await?.authorization.context("not signed in")?;
-        let text = crate::gmail::call(app, caller, &row, token.trim_start_matches("Bearer "), &tool.name, &args).await.map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
+        let token = token.trim_start_matches("Bearer ");
+        let text = match row.catalog.as_deref() {
+            Some(crate::x_repost::CATALOG) => crate::x_repost::call(app, caller, &row, token, &tool.name, &args).await,
+            _ => crate::gmail::call(app, caller, &row, token, &tool.name, &args).await,
+        }
+        .map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
     let args = crate::connection_files::read_in(app, caller, &tool.input_schema, args).await?;
