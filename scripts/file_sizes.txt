@@ -15,12 +15,12 @@ apps/desktop/src/panels.rs 1200
 apps/desktop/src/routine.rs 1716
 apps/desktop/src/settings.rs 1106
 apps/desktop/src/shell.rs 2004
-crates/client/src/lib.rs 1687
+crates/client/src/lib.rs 1658
 crates/engine/src/agents.rs 1051
 crates/engine/src/claude.rs 1167
 crates/engine/src/codex.rs 1315
-crates/protocol/src/lib.rs 2275
-crates/server/src/api.rs 2861
+crates/protocol/src/lib.rs 2246
+crates/server/src/api.rs 2859
 crates/server/src/browser.rs 1606
 crates/server/src/connections.rs 1104
 crates/server/src/hub.rs 2445

@@ -36,5 +36,10 @@
   "services_language_hint": "Язык, на котором вы говорите в записях, две буквы (tr, en); пусто — язык приложения.",
   "services_language_placeholder": "напр. ru",
   "settings_section_services": "ИИ-сервисы",
-  "settings_words_services": "эмбеддинги смысл поиск речь синтез речи транскрипция диктовка голос озвучка embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud изображения картинки видео создать рисовать gemini imagen"
+  "settings_words_services": "эмбеддинги смысл поиск речь синтез речи транскрипция диктовка голос озвучка embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud изображения картинки видео создать рисовать gemini imagen",
+  "services_live": "Живой голос для звонков",
+  "services_live_hint": "Позвоните боту из чата и поговорите с ним. Этот голос только слушает и говорит: ваша просьба уходит в чат как ваше сообщение, бот выполняет работу там, а голос произносит его ответ. Звук звонка уходит этому провайдеру с вашим ключом; ничего из чата или заметок бота не уходит.",
+  "services_live_no_provider": "Добавьте ключ Google Gemini или OpenAI в разделе «Провайдеры», чтобы звонить своим ботам.",
+  "services_live_model": "Модель, напр. gemini-4-live или gpt-live-1.1",
+  "services_live_voice_hint": "Голос, которым он говорит, например Kore для Gemini или marin для OpenAI. Пусто — голос провайдера. Изменение действует со следующего звонка."
 }

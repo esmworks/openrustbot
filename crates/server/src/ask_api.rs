@@ -188,7 +188,7 @@ pub(crate) async fn ask_bot(app: &App, me: &Person, bot: &str, body: &Ask) -> Re
 
 /// The bot's answer in `chat` after the message at `rev`: the words of the first turn that started after it and has
 /// ended, with how it ended. Looks until it finds one; the caller bounds the wait.
-async fn answer_after(app: &App, chat: &str, rev: u64, before: Option<&str>) -> anyhow::Result<Option<(MessageStatus, String)>> {
+pub(crate) async fn answer_after(app: &App, chat: &str, rev: u64, before: Option<&str>) -> anyhow::Result<Option<(MessageStatus, String)>> {
     loop {
         let after = app.hub.group_messages_after(chat, rev, 200).await?;
         let mut turn = None;

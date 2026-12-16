@@ -36,5 +36,10 @@
   "services_speech_sample": "Merhaba, yanıtlar bu sesle okunacak.",
   "services_saved": "Kaydedildi.",
   "services_not_kept": "Sunucu bu ayarı saklamadı; bu uygulamadan eski olabilir. Sunucuyu güncelleyip yeniden deneyin.",
-  "services_try_unsaved": "Önce bir seslendirme modeli kaydedin, sonra deneyin."
+  "services_try_unsaved": "Önce bir seslendirme modeli kaydedin, sonra deneyin.",
+  "services_live": "Aramalar için canlı ses",
+  "services_live_hint": "Sohbetten bir botu arayıp onunla konuşun. Bu ses yalnızca dinler ve konuşur: istediğiniz şey sohbete mesajınız olarak gider, işi bot orada yapar, ses de yanıtını söyler. Görüşmenin sesi anahtarınızla bu sağlayıcıya gider; sohbetten ya da botun notlarından hiçbir şey gitmez.",
+  "services_live_no_provider": "Botlarınızı aramak için Sağlayıcılar'a bir Google Gemini ya da OpenAI anahtarı ekleyin.",
+  "services_live_model": "Model, ör. gemini-4-live ya da gpt-live-1.1",
+  "services_live_voice_hint": "Konuşacağı ses; Gemini için Kore, OpenAI için marin gibi. Boşsa sağlayıcının kendi sesi. Değişiklik bir sonraki aramada geçerli olur."
 }

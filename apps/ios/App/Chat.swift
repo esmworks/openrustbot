@@ -35,6 +35,10 @@ struct ChatView: View {
     /// The message the next one answers.
     @State private var replying: ChatMessage?
     @State private var voice = VoiceNote()
+    /// A live voice call with the bot, while one is on.
+    @State private var liveCall: LiveCall?
+    /// Whether the person chose a live voice, so the chat can call its bot.
+    @State private var canCall = false
     @State private var error: String?
     /// Whether the list is read at its end; new words then keep it there.
     @State private var atEnd = true
@@ -89,7 +93,13 @@ struct ChatView: View {
                 messageList
             }
             threadLines
-            if pair != nil { closeBar } else { composer }
+            if pair != nil {
+                closeBar
+            } else if let liveCall, !liveCall.over {
+                CallBar(call: liveCall)
+            } else {
+                composer
+            }
         }
         .background {
             ZStack(alignment: .top) {
@@ -124,6 +134,11 @@ struct ChatView: View {
                 if let pair { PairPill(from: pair.from, to: pair.to) } else { pill }
             }
             if let bot, pair == nil {
+                if canCall && store.openGroup == nil && liveCall?.over ?? true {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Call the bot", glyph: .phone) { startCall() }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("About the bot", glyph: .panelRight) { openPanel(bot.id) }
                 }
@@ -262,6 +277,8 @@ struct ChatView: View {
             // The open chat's draft goes into the store as the app leaves the screen, which then keeps it on the phone
             // (`MainView.keep`); a secret being typed for a card never does.
             .onChange(of: scenePhase) {
+                // The phone keeps no microphone for an app in the background: the call ends rather than going silent.
+                if scenePhase == .background { liveCall?.hangUp() }
                 guard let chat = store.chat else { return }
                 if scenePhase != .active {
                     store.keepDraft(draft, in: chat)
@@ -275,6 +292,16 @@ struct ChatView: View {
                 if let chat = store.chat { store.keepDraft(draft, in: chat) }
                 // A note left half recorded is thrown away, and the microphone let go.
                 voice.cancel()
+                // The call is with this chat's bot: leaving the chat hangs up.
+                liveCall?.hangUp()
+            }
+            .onChange(of: liveCall?.over ?? false) {
+                guard let liveCall, liveCall.over else { return }
+                if let why = liveCall.endedWords { error = why }
+                self.liveCall = nil
+            }
+            .task(id: store.chat) {
+                canCall = !((try? await api.voiceSettings())?.live ?? "").isEmpty
             }
             // A message that never shows up, such as one of a chat that did not open, does not wait for ever.
             .task(id: store.jumpTo) {
@@ -666,6 +693,21 @@ struct ChatView: View {
         }
         let name = "foto-\(files.count + 1).\(type.preferredFilenameExtension ?? "jpg")"
         files.append(Picked(name: name, mime: type.preferredMIMEType ?? "image/jpeg", data: data))
+    }
+
+    /// Calls the chat's bot; a voice note being recorded is dropped, as the call takes the microphone.
+    func startCall() {
+        guard liveCall?.over ?? true, let chat = store.chat else { return }
+        voice.cancel()
+        writing = false
+        let call = LiveCall(chat: chat)
+        liveCall = call
+        Task {
+            if let why = await call.start(api: api) {
+                error = why
+                if liveCall === call { liveCall = nil }
+            }
+        }
     }
 
     func send() {

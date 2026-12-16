@@ -23,7 +23,7 @@ circle circle-alert circle-check circle-minus circle-question-mark circle-x cloc
 git-branch globe history image info key-round layout-grid list-todo log-out message-circle move-right panel-right
 pause pencil pin pin-off play plug plus rotate-cw scroll-text search server settings settings-2 shield-check
 sliders-horizontal sparkles square square-pen sticky-note sun table terminal trash trending-down trending-up
-triangle-alert user-round users wifi-off x copy reply mic smile-plus
+triangle-alert user-round users wifi-off x copy reply mic smile-plus phone phone-off
 """.split()
 
 # Lucide icons the desktop does not draw yet, as lucide-react 0.542.0 ships them.
@@ -39,6 +39,12 @@ EXTRA = {
     '<path d="M12 17h.01"/>',
     "circle-x": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
     "mic": '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+    "phone": '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18'
+    ' 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392'
+    ' 6.384"/>',
+    "phone-off": '<path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2'
+    ' 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272"/><path d="M22 2 2 22"/><path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0'
+    ' 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473"/>',
     "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4'
     '.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
     "log-out": '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',

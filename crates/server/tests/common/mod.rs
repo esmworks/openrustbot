@@ -48,6 +48,7 @@ impl Server {
             access_poll: Duration::from_secs(60),
             card_waits: Default::default(),
             reaction_wait: Duration::from_secs(3600),
+            live_origin: None,
             local: false,
             relay: None,
         };

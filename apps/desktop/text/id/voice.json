@@ -9,5 +9,15 @@
   "voice_mic_denied": "OpenRustBot tidak bisa memakai mikrofon. Izinkan di Pengaturan Sistem > Privasi & Keamanan > Mikrofon, lalu coba lagi.",
   "voice_note": "Pesan suara",
   "voice_nothing_heard": "Tidak ada kata yang terdengar di rekaman.",
-  "voice_too_big": "Rekaman lebih besar dari {{mb}} MB."
+  "voice_too_big": "Rekaman lebih besar dari {{mb}} MB.",
+  "call_start": "Telepon bot",
+  "call_end": "Tutup",
+  "call_connecting": "Menghubungkan…",
+  "call_listening": "Mendengarkan",
+  "call_speaking": "Berbicara",
+  "call_working": "Bot sedang bekerja",
+  "call_ended": "Panggilan berakhir.",
+  "call_ended_time": "Panggilan mencapai 30 menit dan berakhir.",
+  "call_ended_quiet": "Panggilan berakhir: tidak ada yang sampai ke server dari komputer ini selama satu menit.",
+  "call_failed": "Panggilan terhenti: {{why}}"
 }

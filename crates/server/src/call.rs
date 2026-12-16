@@ -1,0 +1,436 @@
+//! A live voice call with a bot. The app streams the person's microphone to the server and plays what comes back; the
+//! server talks with the person's live voice model (Gemini Live or GPT-Live) with their key, which never leaves it.
+//!
+//! The voice is only the bot's ears and mouth. It answers nothing itself: each request it hears goes to the chat the
+//! call was opened in, as the person's message, and the bot works on it there as on any message, with its tools,
+//! approvals and limits. When the bot's turn ends, the voice says the answer. Hanging up stops no work: the answer is
+//! in the chat as always. The voice is given the bot's name and the person's language, and none of the chat or the
+//! bot's notes, so a provider that is not the bot's own learns only what is said in the call.
+//!
+//! Spoken words answer no card: the voice tells the person to answer one on the screen, since a word misheard must not
+//! approve anything. A call lasts [`LONGEST`] at most, and one person has one call at a time.
+
+use crate::App;
+use crate::api::{Failure, bad};
+use crate::hub::ChatRow;
+use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use futures_util::{SinkExt, StreamExt};
+use i18n::Key;
+use protocol::{CallAsk, CallEnd, CallSays, ErrorCode, MessageStatus, Person};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+
+/// The longest call.
+pub(crate) const LONGEST: Duration = Duration::from_secs(30 * 60);
+/// A call the app sends nothing to for this long has lost its app. The app sends its microphone all the time, silence
+/// included, so this is no pause of the person's.
+const QUIET: Duration = Duration::from_secs(60);
+/// How long a request's answer is waited for. A bot that works longer leaves its answer in the chat.
+const ANSWER_WAIT: Duration = Duration::from_secs(15 * 60);
+/// The most of an answer the voice is given; past it, the voice says the rest is in the chat.
+const SPOKEN_MAX: usize = 1500;
+/// The longest audio frame taken from the app, and the longest request.
+const AUDIO_MAX: usize = 64 * 1024;
+const REQUEST_MAX: usize = 4000;
+/// What a call's messages are known by in the chat (`nonce`).
+const NONCE_PREFIX: &str = "call:";
+/// What the bot reads before a request said in a call.
+const ASIDE: &str = "[Said in a voice call: the person spoke this, and a speech model wrote it down, so a word may be \
+                     misheard. Your answer is read aloud to them: keep it short and plain, without tables or code where \
+                     you can. Spoken words approve nothing.]\n";
+
+/// What a provider's live session tells the call, the same for each provider.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Heard {
+    /// The session listens: the app may send audio.
+    Ready,
+    /// Audio to play, PCM at [`protocol::CALL_RATE`].
+    Audio(Vec<u8>),
+    /// The person spoke over the voice: audio not played yet is dropped.
+    Interrupted,
+    /// A piece of what the person said, and of what the voice says.
+    Person(String),
+    Voice(String),
+    /// The voice hands a request to the bot; the answer goes back with `id`.
+    Ask { id: String, request: String },
+    /// The session ended: by itself, or with what went wrong.
+    Closed(Option<String>),
+}
+
+/// What the call tells a provider's live session.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Say {
+    /// The person's microphone, PCM at [`protocol::CALL_RATE`].
+    Audio(Vec<u8>),
+    /// The answer to the request `id`, for the voice to say.
+    Answer { id: String, text: String },
+}
+
+/// How a provider's live session is opened.
+#[derive(Clone)]
+pub(crate) struct Opening {
+    pub key: String,
+    /// The provider's WebSocket origin, `wss://host` (or `ws://` to a test server).
+    pub origin: String,
+    pub model: String,
+    /// The voice's name; empty is the provider's own.
+    pub voice: String,
+    pub instructions: String,
+}
+
+/// The people in a call now: one call each, so a call left open does not speak, and spend, beside a new one.
+static IN_CALL: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// A person's place in [`IN_CALL`], given back when the call ends.
+struct Held(String);
+
+impl Held {
+    fn take(person: &str) -> Option<Held> {
+        let mut held = IN_CALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.get_or_insert_with(HashSet::new).insert(person.to_owned()).then(|| Held(person.to_owned()))
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        if let Some(held) = IN_CALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+            held.remove(&self.0);
+        }
+    }
+}
+
+/// `GET /api/chats/{chat}/call` (WebSocket): a call with the bot of the person's chat.
+pub async fn call(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, Path(chat): Path<String>, upgrade: WebSocketUpgrade) -> Result<Response, Failure> {
+    let chat = crate::api::visible_chat(&app, &me, &chat).await?;
+    if chat.archived {
+        return Err(bad(Key::BotArchived));
+    }
+    // The voice brings the person's words to their own chat with the bot: a group chat's turns run elsewhere, a guest's
+    // chat speaks to the guest, and in a chat between two bots the other bot writes.
+    let between_bots: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM chats WHERE id = ? AND from_bot IS NOT NULL)")
+        .bind(&chat.id)
+        .fetch_one(&app.hub.read)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if chat.group || chat.guest.is_some() || between_bots {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::CallNotHere.into()));
+    }
+    let settings = crate::voice_settings::read(&app, &me.id).await?;
+    let Some((provider, model)) = crate::voice_settings::live_model(&settings.live) else {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::CallOff.into()));
+    };
+    let no_key = || Failure(StatusCode::CONFLICT, ErrorCode::Conflict, i18n::Text::with(Key::CallNoKey, [("provider", provider.to_owned())]));
+    let (sealed, base_url) = app.hub.provider_key(&me.id, provider).await?.ok_or_else(no_key)?;
+    let key = app.secrets.open(&sealed, &crate::secrets::provider_bound(&me.id, provider)).ok_or_else(no_key)?;
+    if chat.bot.paused != Some(true)
+        && let Some(why) = crate::usage::reached(&app, &chat).await?
+    {
+        return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why));
+    }
+    let held = Held::take(&me.id).ok_or_else(|| Failure(StatusCode::CONFLICT, ErrorCode::Busy, Key::CallBusy.into()))?;
+    let language = app.locale_of(&me.id).english_name();
+    let opening = Opening {
+        key,
+        origin: app.config.live_origin.clone().unwrap_or_else(|| origin(base_url.as_deref(), if provider == "openai" { OPENAI_ORIGIN } else { GEMINI_ORIGIN })),
+        model: model.to_owned(),
+        voice: settings.live_voice.trim().to_owned(),
+        instructions: instructions(&chat.bot.name, language),
+    };
+    let openai = provider == "openai";
+    Ok(upgrade
+        .on_upgrade(move |socket| async move {
+            let _held = held;
+            serve(app, me, chat, openai, opening, socket).await;
+        })
+        .into_response())
+}
+
+const GEMINI_ORIGIN: &str = "wss://generativelanguage.googleapis.com";
+const OPENAI_ORIGIN: &str = "wss://api.openai.com";
+
+/// The WebSocket origin of a provider: that of the person's own endpoint for it when they gave one, else its own.
+fn origin(base_url: Option<&str>, default: &str) -> String {
+    let Some(url) = base_url.map(str::trim).filter(|u| !u.is_empty()).and_then(|u| url::Url::parse(u).ok()) else {
+        return default.to_owned();
+    };
+    let scheme = match url.scheme() {
+        "http" | "ws" => "ws",
+        _ => "wss",
+    };
+    match (url.host_str(), url.port()) {
+        (Some(host), Some(port)) => format!("{scheme}://{host}:{port}"),
+        (Some(host), None) => format!("{scheme}://{host}"),
+        _ => default.to_owned(),
+    }
+}
+
+/// What the voice is told: whose voice it is, that it only passes requests on, and how it says answers.
+fn instructions(bot: &str, language: &str) -> String {
+    format!(
+        "You are the voice of {bot}, an assistant the person talks with in a voice call. You are only its ears and \
+         mouth: {bot} does the work and knows the answers, not you. For every request, question or instruction, call \
+         ask_bot once with the person's words as they said them, complete and unchanged, and say in a few words that \
+         you passed it on. Never answer a request yourself, never make up a fact, and never say a request is done \
+         before the answer comes. A greeting or a question whether you are there you may answer briefly yourself.\n\
+         When an answer comes back, say it to the person: a short one as it is; a long one as its main points in a \
+         few plain sentences, then say that the whole answer is in the chat. If the answer says the bot waits for \
+         them on the screen, tell them so: spoken words cannot approve or confirm anything.\n\
+         Speak {language} unless the person speaks another language. Keep your own words short."
+    )
+}
+
+/// The call on `socket`, until either side hangs up or a limit is reached.
+async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: Opening, socket: WebSocket) {
+    let (mut to_app, mut from_app) = socket.split();
+    let (say, said) = mpsc::channel::<Say>(256);
+    let (heard_tx, mut heard) = mpsc::channel::<Heard>(256);
+    let voice = if openai {
+        tokio::spawn(crate::call_openai::run(opening, said, heard_tx))
+    } else {
+        tokio::spawn(crate::call_gemini::run(opening, said, heard_tx))
+    };
+    let (note, mut notes) = mpsc::unbounded_channel::<CallSays>();
+    let mut stopping = app.stopping.subscribe();
+    let longest = tokio::time::sleep(LONGEST);
+    tokio::pin!(longest);
+    let mut looking = tokio::time::interval(Duration::from_secs(5));
+    let mut last = Instant::now();
+    let mut ready = false;
+    let send = async |to_app: &mut futures_util::stream::SplitSink<WebSocket, WsMessage>, says: &CallSays| -> bool {
+        let Ok(text) = serde_json::to_string(says) else { return false };
+        to_app.send(WsMessage::Text(text.into())).await.is_ok()
+    };
+    let (reason, detail) = loop {
+        tokio::select! {
+            () = &mut longest => break (CallEnd::TimeUp, None),
+            _ = stopping.changed() => break (CallEnd::Stopping, None),
+            _ = looking.tick() => if last.elapsed() > QUIET {
+                break (CallEnd::Quiet, None);
+            },
+            m = from_app.next() => match m {
+                Some(Ok(WsMessage::Binary(audio))) => {
+                    last = Instant::now();
+                    // Before the voice listens the microphone has nowhere to go; a frame too long, or of half a
+                    // sample, is not audio from the app.
+                    if ready && audio.len() <= AUDIO_MAX && audio.len() % 2 == 0 {
+                        // A voice that cannot keep up loses a little sound rather than falling behind the person.
+                        let _ = say.try_send(Say::Audio(audio.to_vec()));
+                    }
+                }
+                Some(Ok(WsMessage::Text(text))) => {
+                    last = Instant::now();
+                    if matches!(serde_json::from_str::<CallAsk>(text.as_str()), Ok(CallAsk::HangUp)) {
+                        break (CallEnd::HungUp, None);
+                    }
+                }
+                Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => break (CallEnd::HungUp, None),
+                Some(Ok(_)) => last = Instant::now(),
+            },
+            h = heard.recv() => {
+                let says = match h {
+                    Some(Heard::Ready) if !ready => {
+                        ready = true;
+                        CallSays::Ready
+                    }
+                    Some(Heard::Ready) => continue,
+                    Some(Heard::Audio(audio)) => {
+                        if to_app.send(WsMessage::Binary(audio.into())).await.is_err() {
+                            break (CallEnd::HungUp, None);
+                        }
+                        continue;
+                    }
+                    Some(Heard::Interrupted) => CallSays::Interrupted,
+                    Some(Heard::Person(text)) => CallSays::Heard { text },
+                    Some(Heard::Voice(text)) => CallSays::Spoken { text },
+                    Some(Heard::Ask { id, request }) => {
+                        tokio::spawn(hand_off(app.clone(), me.clone(), chat.clone(), id, request, say.clone(), note.clone()));
+                        continue;
+                    }
+                    Some(Heard::Closed(None)) | None => break (CallEnd::VoiceClosed, None),
+                    Some(Heard::Closed(Some(why))) => break (CallEnd::Failed, Some(why)),
+                };
+                if !send(&mut to_app, &says).await {
+                    break (CallEnd::HungUp, None);
+                }
+            }
+            Some(says) = notes.recv() => if !send(&mut to_app, &says).await {
+                break (CallEnd::HungUp, None);
+            },
+        }
+    };
+    // Dropping the call's side of the session closes it; the provider's socket goes with the task.
+    drop(say);
+    voice.abort();
+    if let Some(why) = &detail {
+        tracing::info!(person = me.id, chat = chat.id, "a call failed: {why}");
+    }
+    let _ = send(&mut to_app, &CallSays::Ended { reason, detail }).await;
+    let _ = to_app.close().await;
+}
+
+/// Hands the request `id` to the bot of `chat` and gives its answer to the voice. The request is the person's message
+/// in the chat, so it stays there with the answer whatever becomes of the call.
+async fn hand_off(app: Arc<App>, me: Person, chat: ChatRow, id: String, request: String, say: mpsc::Sender<Say>, note: mpsc::UnboundedSender<CallSays>) {
+    let text = match ask(&app, &me, &chat, &request, &note).await {
+        Ok(text) => text,
+        Err(e) => {
+            tracing::error!(chat = chat.id, "a call's request did not reach the bot: {e:#}");
+            "The request did not reach the bot because of an error on the server. Ask the person to try again or to write it in the chat.".to_owned()
+        }
+    };
+    let _ = say.send(Say::Answer { id, text }).await;
+}
+
+/// Sends the request to the bot and waits for its answer: what the voice is told to say.
+async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc::UnboundedSender<CallSays>) -> anyhow::Result<String> {
+    let request: String = request.trim().chars().take(REQUEST_MAX).collect();
+    if request.is_empty() {
+        return Ok("No words were heard for this request. Ask the person to say it again.".into());
+    }
+    // A card waits for the person: words would answer it, and spoken words must not.
+    if app.hub.waiting_card(&chat.id).await?.is_some() {
+        return Ok(WAITS_ON_SCREEN.into());
+    }
+    let paused = chat.bot.paused == Some(true);
+    if !paused && let Some(why) = crate::usage::reached(app, chat).await? {
+        return Ok(format!("The bot cannot take this request: {}", why.render(i18n::Locale::En)));
+    }
+    let before = app.hub.running_turn(&chat.id).await;
+    let nonce = format!("{NONCE_PREFIX}{}", crate::new_id());
+    let sent = app.hub.add_person_message_with(&chat.id, me, &nonce, &request, &[], None).await?;
+    let _ = note.send(CallSays::Asked { request: request.clone(), message: sent.message.id.clone() });
+    if paused {
+        return Ok("The bot is paused. The request is saved in the chat and waits until the person resumes the bot.".into());
+    }
+    if sent.created {
+        let said = format!("{ASIDE}{request}");
+        app.runners.send(chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
+    }
+    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, sent.rev, before.as_deref())).await;
+    let _ = note.send(CallSays::Answered { message: sent.message.id.clone() });
+    let Ok(answered) = answered else {
+        return Ok("The bot is still working on this. Its answer will be in the chat.".into());
+    };
+    let (status, words) = answered?.unwrap_or((MessageStatus::Done, String::new()));
+    let mut told = match status {
+        MessageStatus::Failed => format!("The bot could not finish this request.\n{}", spoken(&words)),
+        MessageStatus::Stopped | MessageStatus::Interrupted => format!("The bot stopped before it finished.\n{}", spoken(&words)),
+        _ if words.trim().is_empty() => "The bot finished without an answer to say.".to_owned(),
+        _ => spoken(&words),
+    };
+    if app.hub.waiting_card(&chat.id).await?.is_some() {
+        told.push_str("\n\n");
+        told.push_str(WAITS_ON_SCREEN);
+    }
+    Ok(format!("[The bot's answer]\n{}", told.trim()))
+}
+
+const WAITS_ON_SCREEN: &str = "The bot waits for the person to answer a question or an approval on the screen. Spoken \
+                               words cannot answer it: ask them to answer it in the app.";
+
+/// The words of an answer as a voice says them: no code, no marks of formatting, links by their words, and the start
+/// of a long answer with a word that the rest is in the chat.
+pub(crate) fn spoken(text: &str) -> String {
+    let mut out = String::new();
+    let mut code = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with("```") {
+            if !code {
+                out.push_str("(There is code here; it is in the chat.)\n");
+            }
+            code = !code;
+            continue;
+        }
+        if code || line.is_empty() || line.chars().all(|c| matches!(c, '-' | '|' | ':' | ' ' | '*' | '_')) {
+            continue;
+        }
+        // A table's row is said as its cells, one after another.
+        let row;
+        let line = if line.starts_with('|') {
+            row = line.trim_matches('|').split('|').map(str::trim).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(", ");
+            row.as_str()
+        } else {
+            line.trim_start_matches(['#', '>']).trim_start()
+        };
+        let line = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).unwrap_or(line);
+        out.push_str(&unmarked(line));
+        out.push('\n');
+    }
+    let out = out.trim();
+    if out.chars().count() <= SPOKEN_MAX {
+        return out.to_owned();
+    }
+    let cut: String = out.chars().take(SPOKEN_MAX).collect();
+    let end = cut.rfind(['.', '!', '?', '\n']).filter(|e| *e > SPOKEN_MAX / 2).map_or(cut.len(), |e| e + 1);
+    format!("{}\n(The answer goes on; the rest is in the chat.)", &cut[..end])
+}
+
+/// A line without Markdown's marks: `[words](link)` as its words, a bare link as "a link", no emphasis or code marks.
+fn unmarked(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        match after.find("](").and_then(|close| after[close + 2..].find(')').map(|end| (close, close + 2 + end))) {
+            Some((close, end)) => {
+                out.push_str(&rest[..open]);
+                out.push_str(&after[..close]);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[..=open]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    let words: Vec<String> = out
+        .split(' ')
+        .map(|w| if w.starts_with("http://") || w.starts_with("https://") { "a link".to_owned() } else { w.replace(['*', '`'], "").replace("__", "") })
+        .collect();
+    words.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_is_said_without_its_formatting() {
+        let answer = "## Today\n\n- **Two** meetings, see [the calendar](https://cal.example/x).\n\n```rust\nfn x() {}\n```\n| a | b |\n|---|---|\nMore at https://example.com now.";
+        let said = spoken(answer);
+        assert_eq!(said, "Today\nTwo meetings, see the calendar.\n(There is code here; it is in the chat.)\na, b\nMore at a link now.");
+    }
+
+    #[test]
+    fn a_long_answer_is_cut_at_a_sentence_and_points_to_the_chat() {
+        let answer = "This is one sentence. ".repeat(200);
+        let said = spoken(&answer);
+        assert!(said.chars().count() < SPOKEN_MAX + 60);
+        assert!(said.ends_with("(The answer goes on; the rest is in the chat.)"));
+        assert!(said.lines().next().is_some_and(|l| l.ends_with('.')));
+    }
+
+    #[test]
+    fn a_providers_origin_follows_the_persons_own_endpoint() {
+        assert_eq!(origin(None, GEMINI_ORIGIN), GEMINI_ORIGIN);
+        assert_eq!(origin(Some("https://api.openai.com/v1"), OPENAI_ORIGIN), "wss://api.openai.com");
+        assert_eq!(origin(Some("http://127.0.0.1:4100/v1"), OPENAI_ORIGIN), "ws://127.0.0.1:4100");
+        assert_eq!(origin(Some("not a url"), GEMINI_ORIGIN), GEMINI_ORIGIN);
+    }
+
+    #[test]
+    fn one_person_has_one_call_at_a_time() {
+        let first = Held::take("call-test-person");
+        assert!(first.is_some());
+        assert!(Held::take("call-test-person").is_none());
+        drop(first);
+        assert!(Held::take("call-test-person").is_some());
+    }
+}

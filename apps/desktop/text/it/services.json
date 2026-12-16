@@ -36,5 +36,10 @@
   "services_language_hint": "La lingua che parli nelle registrazioni, due lettere (tr, en); vuoto è la lingua dell’app.",
   "services_language_placeholder": "es. it",
   "settings_section_services": "Servizi IA",
-  "settings_words_services": "embeddings significato ricerca voce sintesi vocale trascrizione dettatura tts stt whisper leggi ad alta voce immagini video creare disegnare gemini imagen"
+  "settings_words_services": "embeddings significato ricerca voce sintesi vocale trascrizione dettatura tts stt whisper leggi ad alta voce immagini video creare disegnare gemini imagen",
+  "services_live": "Voce dal vivo per le chiamate",
+  "services_live_hint": "Chiama un bot dalla chat e parla con lui. Questa voce ascolta e parla soltanto: ciò che chiedi va nella chat come tuo messaggio, il bot fa il lavoro lì e la voce dice la sua risposta. L’audio della chiamata va a questo fornitore con la tua chiave; nulla della chat o delle note del bot.",
+  "services_live_no_provider": "Aggiungi una chiave Google Gemini o OpenAI in Fornitori per chiamare i tuoi bot.",
+  "services_live_model": "Modello, es. gemini-4-live o gpt-live-1.1",
+  "services_live_voice_hint": "La voce con cui parla, come Kore per Gemini o marin per OpenAI. Vuoto è quella del fornitore. Una modifica vale dalla chiamata successiva."
 }
