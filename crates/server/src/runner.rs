@@ -367,6 +367,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     // When the running turn last sent anything, and its tool calls still open: a turn silent for long is hung.
     let mut heard = tokio::time::Instant::now();
     let mut open_tools: std::collections::HashSet<String> = Default::default();
+    let mut between = crate::restart_turns::Boundary::default();
     // The same step failing again and again: the turn is stopped, and ends saying why.
     let mut streak = crate::runner_watch::FailStreak::default();
     let mut looped: Option<String> = None;
@@ -402,6 +403,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
+        if between.due() && running && crate::restart_turns::cut(&app, &chat).await {
+            driver.close().await;
+            running = false;
+        }
         let draining = *app.draining.borrow();
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
         if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver).await {
@@ -410,7 +415,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             running = true;
             heard = tokio::time::Instant::now();
             open_tools.clear();
-            streak = Default::default();
+            (streak, between) = Default::default();
             looped = None;
         }
         if !running
@@ -505,7 +510,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     running = true;
                     heard = tokio::time::Instant::now();
                     open_tools.clear();
-                    streak = Default::default();
+                    (streak, between) = Default::default();
                     looped = None;
                     // What a routine's run costs is read from the turns it took.
                     if let Origin::Routine(run) = &answering
@@ -594,6 +599,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     }
                 }
                 Some(Command::Stop) => {
+                    crate::restart_turns::stopped(&app, &chat.id).await;
                     attempt.stopped |= running;
                     // The agent is refused what it waits to be allowed, so it is not left waiting on a card.
                     crate::cards::skip_approvals(&app, &chat.id).await;
@@ -630,22 +636,14 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             running = true;
                             heard = tokio::time::Instant::now();
                             open_tools.clear();
-                            streak = Default::default();
+                            (streak, between) = Default::default();
                             looped = None;
                         }
                         continue;
                     }
                 };
                 heard = tokio::time::Instant::now();
-                match &event {
-                    Some(Event::ToolStarted { id, .. }) => {
-                        open_tools.insert(id.clone());
-                    }
-                    Some(Event::ToolEnded { id, .. }) => {
-                        open_tools.remove(id);
-                    }
-                    _ => {}
-                }
+                between.see(event.as_ref(), &mut open_tools);
                 let event = match event {
                     Some(event) => watch.pass(&app, fallback_row.as_ref().unwrap_or(&chat), &mut driver, event).await,
                     None => None,
@@ -772,9 +770,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
-                                Some((text, true)) => {
-                                    apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await;
-                                }
+                                Some((text, true)) => { apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await; }
                                 Some((text, false)) => {
                                     if let Err(e) = app.hub.unshown_text(&chat.id, &text).await {
                                         tracing::error!(chat = chat.id, "cannot save a turn event: {e:#}");

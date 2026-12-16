@@ -26,6 +26,14 @@ start.
   its folder, a task, a routine, mail sent, a change through a connection). The goal and its checks show on the same
   line. A bot that ends its turn saying it is done while a check is open is woken once more to finish or say what
   stops it; a new message, a stop or a met goal ends the goal, and no model judges whether the work is done.
+- A restart no longer holds people's new messages behind a person's long turn: once one of its steps has ended and
+  the agent goes on to words or a thought, the turn is cut there and the server stops without waiting for it; when it
+  starts again it goes on with that turn by itself, once, as Continue would, and with the ask-key mark of the words
+  that started it. Stop ends a cut turn for good. This is done only for engines that tell of a step before they run
+  it (Claude Code, Codex), so a step is not cut half run; other turns end as before.
+- A server installed without Docker can update itself: with `--auto-update` a timer looks for a newer release every
+  hour and installs it with that release's own script, checked against its checksums; a release that does not answer
+  is taken back and not tried again. Releases now carry their installer for this.
   Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
   A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 

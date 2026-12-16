@@ -102,6 +102,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The installer of the same release goes beside its programs: a server that updates itself by a timer runs the
+      # script of the release it installs, as root, so it is taken from there and checked like the programs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+          sparse-checkout: docker/install.sh
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: server-linux-*
@@ -111,9 +119,10 @@ jobs:
         # The checksums go beside the archives; the installer checks each archive against them before unpacking it.
         working-directory: dist
         run: |
-          sha256sum openrustbot-server-linux-*.tar.gz > openrustbot-server-linux.sha256
+          cp ../docker/install.sh openrustbot-install.sh
+          sha256sum openrustbot-server-linux-*.tar.gz openrustbot-install.sh > openrustbot-server-linux.sha256
           cat openrustbot-server-linux.sha256
-          gh release upload "$TAG" openrustbot-server-linux-*.tar.gz openrustbot-server-linux.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" openrustbot-server-linux-*.tar.gz openrustbot-install.sh openrustbot-server-linux.sha256 --clobber --repo "$GITHUB_REPOSITORY"
         env:
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
