@@ -1,13 +1,9 @@
-//! An agent step on the routine's own bot may run on a model of its own. A chat's agent is started on one model, so
-//! the model is changed by starting the agent again (`runners.reload`), which keeps the chat's session: the step
-//! goes on in the same conversation as the steps around it, and the bot still remembers what the run did before.
-//! (A step asked of another bot, or in a chat of its own for that model, would have to be told what happened so
-//! far, and its answer would not be part of the run's conversation.)
-//!
-//! The model is written on the run (`routine_runs.step_model`) before the agent is started again, and
-//! `of_chat` reads it only while the run is running, so a run that ends any way, or waits, never leaves its chat on
-//! it. Runs write in the person's main chat (`run_place`), so what the person writes there while the step goes on is
-//! answered on the step's model too.
+//! An agent step on the routine's own bot may run on a model of its own. The model is written on the run
+//! (`routine_runs.step_model`) before the step starts. A run in the person's main chat goes on in a session of its own
+//! for each turn (`routine_session`), which reads it as it starts, so the chat's own agent stays on the bot's model. A
+//! run in the routine's own chat is that chat's agent's turn: its agent is started again on the model
+//! (`runners.reload`), which keeps the chat's session, and `of_chat` reads it only while the run is running, so a run
+//! that ends any way, or waits, never leaves its chat on it.
 
 use crate::App;
 use crate::notes::Error;
@@ -29,8 +25,11 @@ pub fn checked(engine: &str, model: Option<&str>, step: usize) -> Result<Option<
 
 /// The model a running run holds its chat on for the step it is at.
 pub async fn of_chat(app: &App, chat: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT step_model FROM routine_runs WHERE chat = ? AND status = 'running' AND step_model IS NOT NULL LIMIT 1")
-        .bind(chat)
+    sqlx::query_scalar(
+        "SELECT r.step_model FROM routine_runs r JOIN routines o ON o.id = r.routine
+          WHERE r.chat = ?1 AND o.chat = ?1 AND r.status = 'running' AND r.step_model IS NOT NULL LIMIT 1",
+    )
+    .bind(chat)
         .fetch_optional(&app.hub.read)
         .await
         .ok()
@@ -47,7 +46,9 @@ pub async fn use_for_step(app: &App, run: &str, chat: &str, model: Option<&str>)
     }
     // Written first: the agent reads it as it starts.
     sqlx::query("UPDATE routine_runs SET step_model = ? WHERE id = ?").bind(model).bind(run).execute(&mut *app.hub.writer().await).await?;
-    reload(app, chat).await;
+    if !crate::routine_session::apart(app, run).await {
+        reload(app, chat).await;
+    }
     Ok(())
 }
 
@@ -60,7 +61,9 @@ pub async fn release(app: &App, run: &str) {
         tracing::error!(run, "cannot let a routine's chat go back to its model: {e:#}");
         return;
     }
-    if let Some(chat) = chat {
+    if let Some(chat) = chat
+        && !crate::routine_session::apart(app, run).await
+    {
         reload(app, &chat).await;
     }
 }

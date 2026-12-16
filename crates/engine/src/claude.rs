@@ -474,11 +474,8 @@ impl Claude {
         // The CLI removes login secrets from the environment of the commands it starts, unless told the place it
         // runs in cannot (see `ClaudeConfig::scrub_env`).
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
-        // The server reads the CLI's output, so the CLI stays at the version it was tested with.
-        cmd.env("DISABLE_AUTOUPDATER", "1");
-        // The context the CLI summarises its history at, as on codezal (`codezal::CONTEXT_LIMIT`), whatever the model's
-        // window: each call after a pause writes the whole context to the cache again.
-        cmd.env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::codezal::CONTEXT_LIMIT.to_string());
+        // The CLI stays at the version its output was tested with, and sums up at codezal's limit: a pause recaches it all.
+        cmd.env("DISABLE_AUTOUPDATER", "1").env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::codezal::CONTEXT_LIMIT.to_string());
         if self.setup.short_cache {
             cmd.env("CLAUDE_CODE_PROMPT_CACHE_TTL", "5m").env("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "5m");
         }

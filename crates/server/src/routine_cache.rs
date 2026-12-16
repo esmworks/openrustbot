@@ -4,8 +4,9 @@
 //! A routine that runs once a day never reads it again: the hour is over long before its next run. So a process
 //! started for a run on the clock asks for five minutes, which still covers the steps of the run itself, unless a run
 //! of the same bot (the same instructions and tools) is due soon enough to read the longer one. Runs started by hand
-//! or by outside words, processes started for the person, and runs in the person's main chat with the bot keep the
-//! hour: someone may well write again within it, to the same process. A person writing in the routine's own chat while
+//! or by outside words, and processes started for the person keep the hour: someone may well write again within it, to
+//! the same process. A run in the person's main chat goes on in a session of its own (`routine_session`), which the
+//! person does not write to, so it is asked for as a run in the routine's own chat is. A person writing in the routine's own chat while
 //! its process is still open gets a new one with the hour (`Claude::set_person`).
 
 use crate::App;
@@ -14,9 +15,10 @@ use crate::App;
 /// takes a while.
 const SHORT_CACHE_GAP_MS: i64 = 90 * 60_000;
 
-/// Whether the process starting for `chat` of `bot` is for a run on the clock whose bot runs nothing soon after.
-pub(crate) async fn short(app: &App, chat: &str, bot: &str) -> bool {
-    match read(app, chat, bot).await {
+/// Whether the process starting for `chat` of `bot`, or for `run` in a session of its own, is for a run on the clock
+/// whose bot runs nothing soon after.
+pub(crate) async fn short(app: &App, chat: &str, bot: &str, run: Option<&str>) -> bool {
+    match read(app, chat, bot, run).await {
         Ok(short) => short,
         // Not knowing keeps the hour: it costs a little more, and nothing else.
         Err(e) => {
@@ -26,15 +28,16 @@ pub(crate) async fn short(app: &App, chat: &str, bot: &str) -> bool {
     }
 }
 
-async fn read(app: &App, chat: &str, bot: &str) -> anyhow::Result<bool> {
-    // Only in the routine's own chat: a run in the main chat leaves its answer where the person writes next.
+async fn read(app: &App, chat: &str, bot: &str, run: Option<&str>) -> anyhow::Result<bool> {
+    // The chat's own process is a run's only in the routine's own chat: in the main chat the person writes next.
     let running: Option<(String, i64)> = sqlx::query_as(
         "SELECT r.routine, r.slot FROM routine_runs r JOIN routines t ON t.id = r.routine
-         WHERE r.chat = ? AND t.chat = r.chat AND r.status = 'running' AND r.slot IS NOT NULL AND r.outside = 0 LIMIT 1",
+         WHERE (r.id = ?2 OR (?2 IS NULL AND r.chat = ?1 AND t.chat = r.chat)) AND r.status = 'running' AND r.slot IS NOT NULL AND r.outside = 0 LIMIT 1",
     )
-            .bind(chat)
-            .fetch_optional(&app.hub.read)
-            .await?;
+    .bind(chat)
+    .bind(run)
+    .fetch_optional(&app.hub.read)
+    .await?;
     let Some((running, slot)) = running else { return Ok(false) };
     let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM routines WHERE bot = ? AND enabled = 1").bind(bot).fetch_all(&app.hub.read).await?;
     let mut next = Vec::new();

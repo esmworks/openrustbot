@@ -197,6 +197,38 @@ async fn a_limited_turn_that_did_nothing_runs_again_on_the_backup_and_the_restin
 }
 
 #[tokio::test]
+async fn a_routine_run_in_the_main_chat_that_meets_a_limit_runs_again_on_the_backup_in_its_own_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (chat, bot) = claude_bot(&s).await;
+    let backup = add(&s, "Backup A", "token", "tok-a").await;
+    assert_eq!(set_bot(&s, &bot, json!({ "backupAccounts": [backup.id] })).await.0, 200);
+    let body = json!({ "name": "Sabah", "prompt": "which account limit-on:default", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC" });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/run", routine.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let run: protocol::RoutineRun = serde_json::from_str(&body).unwrap();
+    let mut ended = None;
+    for _ in 0..1000 {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/runs", routine.id), None, &[]).await;
+        let runs = serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs;
+        if let Some(r) = runs.into_iter().find(|r| r.id == run.id && r.status != protocol::RunStatus::Running) {
+            ended = Some(r);
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let ended = ended.expect("the run did not end");
+    assert_eq!(ended.status, protocol::RunStatus::Done, "{ended:?}");
+    assert_eq!(ended.chat.as_deref(), Some(chat.as_str()), "it writes in the main chat");
+    let answer: String = sqlx::query_scalar("SELECT text FROM messages WHERE id = ?").bind(ended.message.unwrap()).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(answer, format!("account: {}, credential: token", backup.id));
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_limited_turn_that_acted_carries_on_on_the_next_account_and_is_never_run_again() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
