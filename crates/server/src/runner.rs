@@ -1519,7 +1519,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             }
             // The folder is looked at, and what the turn did put under its answer, before the turn is said to be over:
             // what is done after that is not the turn's.
-            crate::turn_proof::turn_ended(app, chat).await;
+            crate::turn_proof::turn_ended(app, chat, end).await;
             let message = end_turn(app, chat, end).await;
             if going_on {
                 crate::out_of_steps::go_on(app, row);

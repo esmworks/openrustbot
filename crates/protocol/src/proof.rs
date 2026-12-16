@@ -1,8 +1,9 @@
 //! What a turn did, as the server saw it: the files it left changed in the bot's folder, the tasks and routines it
 //! made, the mail that went, the changes it made through a connection. Shown as one quiet line under the answer, so
-//! the person sees what was done without taking the bot's word for it. Only what the server itself saw is in it,
-//! never words the bot or a service wrote, so a bot cannot put a claim there. With it, the goal the bot set for
-//! longer work and which of its checks were met.
+//! the person sees what was done without taking the bot's word for it. That each thing was done is what the server
+//! saw, never what the bot or a service says; a thing's name (a task's title, a file's path) may be the bot's, and
+//! comes as one short line without the marks the apps draw. With it, the goal the bot set for longer work and which
+//! of its checks were met.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ pub enum ProofKind {
     Routine,
     /// Mail sent; `text` is who it went to.
     Mail,
-    /// A change made through a connection; `text` is the service and the tool, `Linear · create_issue`.
+    /// A change made through a connection; `text` is the service and the tool, `Linear › create_issue`.
     Action,
     #[serde(other)]
     #[schemars(skip)]

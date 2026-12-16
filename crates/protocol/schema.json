@@ -1041,7 +1041,7 @@
         {
           "type": "string",
           "const": "action",
-          "description": "A change made through a connection; `text` is the service and the tool, `Linear · create_issue`."
+          "description": "A change made through a connection; `text` is the service and the tool, `Linear › create_issue`."
         }
       ],
       "description": "The kind of thing a turn did. Each app draws its own mark for it, so the line needs no words of any language."
