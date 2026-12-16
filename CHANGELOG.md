@@ -19,6 +19,14 @@ start.
   numbers), so a time or a count that changes makes no new alert. A call whose alert a run still goes on, or a call
   waits in line with, is not run again, and one alert wakes the routine at most three times a day. Each call held is
   a line in the routine's history, lines alike folding into one, and the person is told once a day in its chat.
+- A connection's field that takes a file's bytes as base64 (a picture to post) also takes `file:<path>`, a file in
+  the bot's own folders, which the server reads and encodes; a bot writing the bytes itself ran out of answer before
+  the call was made.
+
+## 0.55.0 — 2026-12-16
+
+### Added
+
 - A bot can turn the mechanical part of a routine into a command that runs in its computer with no AI: a command
   check that wakes it only when there is work, or a command step. The person sees the command whole on a card, with
   the bot's reason, and only their yes adds it. After a routine's first five runs that go well, its bot is asked
@@ -27,6 +35,8 @@ start.
 - A bot that needs a service the person has not connected asks for it on a card instead of saying it cannot: the
   card names the service and what the bot needs it for, and its button opens the service's page in the app. When the
   person connects it and the bot may use it, the chat is woken and the bot goes on with the work it described, once.
+  Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
+  A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 - A bot's answer shows, on a quiet line under it, what its turn did as the server saw it: the files it left changed
   in the bot's folder, the tasks and routines it made, the mail that went and the changes it made through a
   connection. That each thing was done is what the server saw, not what the bot says, so a claim of work done can be
@@ -43,8 +53,20 @@ start.
 - A server installed without Docker can update itself: with `--auto-update` a timer looks for a newer release every
   hour and installs it with that release's own script, checked against its checksums; a release that does not answer
   is taken back and not tried again. Releases now carry their installer for this.
-  Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
-  A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
+
+- A person can talk with a bot in a live voice call, from the desktop composer or the iPhone chat, once they chose a
+  live voice (Gemini Live or OpenAI's) in the AI services settings. The voice is only the bot's ears and mouth: each
+  request it hears becomes the person's message in that chat, the bot works on it with its own tools, approvals and
+  limits, and the voice says the answer. The voice is told the bot's name and the person's language, not the chat or
+  the notes; spoken words answer no card; a call lasts 30 minutes at most and hanging up stops no work. Calls are
+  refused in group chats, guests' chats and chats between bots.
+- A note a bot writes keeps the person's message it learned it from; the desktop memory list and the iPhone's bot
+  page say when it was learned and open that chat. A note the person rewrites is theirs and loses its source.
+- A follow-up can wait for a page (any change, words, or JSON field conditions) or a file in the bot's folder
+  instead of a time. The server looks with no AI every few minutes and wakes the bot once, with a line of its own
+  saying what was seen, never the page's or the file's words; the apps show what it waits for.
+- Proposed skills are kept short (at most eight steps, five pitfalls and one check) and are proposed only when the
+  conversation shows the bot lacked the way; one close to a skill the bot has is refused unless it updates it.
 
 ### Changed
 
@@ -120,6 +142,11 @@ start.
   changed meanwhile.
 - In the iPhone app, "Run with other values" no longer closes the app when the routine's inputs change while it is
   open.
+- A server linked to openrustbot.com sends phone notices again, through the account the phone is signed in to;
+  Live Activities do not go that way, and the phone ends them.
+- A server that updates itself by its timer installs the found release the whole way, as `openrustbot update` does,
+  only when it is newer, and never at the same time as a person's update.
+- In the desktop app, the quote, explain, copy and close buttons over a selection in the composer work again.
 
 ## 0.54.0 — 2026-12-15
 
