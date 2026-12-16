@@ -1164,7 +1164,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     if slot.session.is_none() {
         slot.session = Some(match place {
             Place::Desktop => launch_desktop(app, bot).await?,
-            Place::Engine => crate::browser_engine::launch(app, bot).await?,
+            Place::Engine => Box::pin(crate::browser_engine::launch(app, bot)).await?,
             Place::Here => launch(app, bot).await?,
         });
     }
