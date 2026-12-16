@@ -17,5 +17,14 @@
   "this_mac_permission_open": "Sistem Ayarları'nı aç",
   "this_mac_always": "Sormadan kullanan botlar",
   "this_mac_always_none": "Henüz yok. Kartında “Bu bota hep izin ver” dediğiniz bot burada listelenir.",
-  "this_mac_forget": "Yine sorsun"
+  "this_mac_forget": "Yine sorsun",
+  "mac_denied_label": "macOS botun komutunu engelledi",
+  "mac_denied_needs": "macOS botun komutunu engelledi: {need} izni gerekiyor. Orada OpenRustBot'u aç, sonra bota tekrar denemesini söyle.",
+  "mac_denied_given": "{need} izni artık verildi; bota tekrar denemesini söyle.",
+  "mac_denied_open": "Sistem Ayarları'nı aç",
+  "mac_denied_close": "Kapat",
+  "mac_denied_automation": "Otomasyon (başka uygulamalara iş yaptırmak için)",
+  "mac_denied_accessibility": "Erişilebilirlik (başka uygulamaları kullanmak için)",
+  "mac_denied_screen": "Ekran Kaydı",
+  "mac_denied_files": "Tam Disk Erişimi (macOS'un koruduğu klasörler için)"
 }

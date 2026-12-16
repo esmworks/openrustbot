@@ -45,6 +45,8 @@ mod browser_profiles;
 mod table_copy;
 mod outbox;
 mod queued_bar;
+mod chat_bars;
+mod mac_denied;
 mod replies_bar;
 mod note_history;
 mod doctor;
@@ -2649,14 +2651,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .children(actions::pinned_bar(s, p))
                 .child(body)
-                .children(updates::too_old_bar(s, p))
-                .children(shell::paused_bar(s, p))
-                .children(shell::threads_bar(s, p))
-                .children(outbox::bar(s, p))
-                .children(queued_bar::bar(s, p))
-                .children(replies_bar::bar(s, p))
-                .children(selection_bar::bar(s, p))
-                .children(s.chat.as_deref().and_then(|c| actions::reply_bar(s, p, c)))
+                .children(chat_bars::under(s, p))
                 // A chat between two bots is read, not written in.
                 .child(chat_marks::pair_bar(s, p).unwrap_or_else(|| composer_dock(s, p)));
             let stage = col()

@@ -74,7 +74,7 @@ fn answer(ask: &MacAsk) -> MacTell {
 
 impl Host {
     /// Whether the window is on the server this Mac runs, the only one a bot may use this screen from.
-    fn on_this_mac(&self) -> bool {
+    pub(crate) fn on_this_mac(&self) -> bool {
         cfg!(target_os = "macos") && self.open == Open::Here && self.me.is_some()
     }
 
