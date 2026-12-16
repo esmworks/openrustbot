@@ -675,7 +675,7 @@ impl Host {
 
     /// Sends what is in the box under the browser to the bot, in its chat open beside it, as its words alone: the
     /// files and the reply waiting in the chat's own composer stay there. A card the bot waits on is answered in the
-    /// chat, where it is seen: the words go to the composer and the chat is shown.
+    /// chat, where it is seen: the words go to the composer, after what is written there, and the chat is shown.
     fn send_from_browser(&mut self) {
         let words = self.desk.watched.note.text.trim().to_owned();
         let Some(chat) = self.chat.clone() else { return };
@@ -687,7 +687,9 @@ impl Host {
         }
         self.desk.watched.note = TextEdit::new("");
         if self.store.waiting_card(&chat).is_some() {
-            self.edit = TextEdit::new(&words);
+            // What the person had begun to write there stays, with these words after it.
+            let begun = self.edit.text.trim_end();
+            self.edit = TextEdit::new(&if begun.is_empty() { words } else { format!("{begun}\n\n{words}") });
             self.close_computer();
             return;
         }

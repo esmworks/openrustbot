@@ -101,6 +101,10 @@ start.
 - Two approval cards of one bot answered "always" or "never" at once both keep their rule.
 - When the browser engine lent in place of the browser on the server does not start, steps use the browser on the
   server instead of failing.
+- In the desktop app, a question one bot asks another is marked on the bot it asked, where it is answered, not on the
+  bot that asked.
+- In the desktop app, answering a card from the box under the browser keeps what was already written in the chat's
+  composer, with the words after it.
 
 ## 0.54.0 — 2026-12-15
 

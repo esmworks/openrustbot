@@ -35,9 +35,15 @@ impl BotIndex {
         for list in chats.values_mut() {
             list.sort_by_key(|i| std::cmp::Reverse(at(i)));
         }
-        let mut waiting = HashMap::new();
+        // As the store finds one: by the chat a card shows in, which for another bot's question is not the chat its
+        // turn runs in, and one of the chat's own first.
+        let mut waiting: HashMap<String, String> = HashMap::new();
         for card in store.waiting_cards() {
-            waiting.entry(card.chat.clone()).or_insert_with(|| card.id.clone());
+            let kept = waiting.get(card.place()).and_then(|id| store.card(id));
+            if kept.is_some_and(|kept| kept.shown_in.is_none() || card.shown_in.is_some()) {
+                continue;
+            }
+            waiting.insert(card.place().to_owned(), card.id.clone());
         }
         Self { at: Some(store.changes()), chats, waiting }
     }
@@ -111,5 +117,34 @@ mod tests {
         store.apply(ServerMsg::Delta { chat: "new".into(), turn: "t".into(), text: "x".into() });
         assert_eq!(ids(&kept, &store), ["old", "new"]);
         assert!(kept.chats_of(&store, "nobody").is_empty());
+    }
+
+    #[test]
+    fn a_card_waits_in_the_chat_it_shows_in_as_the_store_finds_it() {
+        let card = |id: &str, chat: &str, shown_in: Option<&str>| protocol::Card {
+            id: id.into(),
+            chat: chat.into(),
+            turn: "t".into(),
+            bot: "b".into(),
+            spec: protocol::CardSpec::Question { questions: vec![] },
+            state: protocol::CardState::Pending,
+            answer: None,
+            created_at: 1,
+            answered_at: None,
+            review: None,
+            shown_in: shown_in.map(Into::into),
+        };
+        let mut store = ChatStore::default();
+        store.set_catalog(vec![], vec![], vec![chat("asker", "b"), chat("asked", "c")]);
+        // Another bot's question, asked from its own chat, shows in the chat of the bot it asked.
+        store.apply(ServerMsg::Card { rev: 1, card: Box::new(card("q", "asker", Some("asked"))) });
+        let kept = Kept::default();
+        let found = |kept: &Kept, store: &ChatStore, chat: &str| kept.waiting_card(store, chat).map(|c| c.id.clone());
+        assert_eq!(found(&kept, &store, "asked"), store.waiting_card("asked").map(|c| c.id.clone()));
+        assert_eq!(found(&kept, &store, "asked").as_deref(), Some("q"));
+        assert_eq!(found(&kept, &store, "asker"), None);
+        // One of the chat's own comes first.
+        store.apply(ServerMsg::Card { rev: 2, card: Box::new(card("own", "asked", None)) });
+        assert_eq!(found(&kept, &store, "asked").as_deref(), Some("own"));
     }
 }
