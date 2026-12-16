@@ -857,6 +857,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             label: Text::from(Key::ApprovalNever).render(locale),
             description: Some(Text::with(Key::ApprovalNeverKept, [("rule", rule.clone())]).render(locale)),
         });
+        options.push(crate::timed_allow::option(rule, locale));
     }
     let mut question = Text::with(Key::ApprovalAsk, [("bot", current.name.clone()), ("what", what.clone())]).render(locale);
     if second.is_some() {
@@ -902,8 +903,8 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
                 let chose = a.values.iter().find(|v| v.id == APPROVAL).and_then(|v| v.values.first().cloned()).unwrap_or_default();
                 match (chose.as_str(), keep) {
                     ("allow", _) => Decision::Allow,
-                    ("always", Some(rule)) => {
-                        remember(app, bot, &rule, Kept::Allow).await?;
+                    ("always" | "hours", Some(rule)) => {
+                        if chose == "hours" { crate::timed_allow::keep(app, bot, &rule).await? } else { remember(app, bot, &rule, Kept::Allow).await? }
                         allow_covered(app, bot, &rule).await;
                         Decision::Allow
                     }
