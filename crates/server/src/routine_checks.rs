@@ -1,6 +1,8 @@
 //! What a routine looks at with no AI before a run at its time, besides a page and a table: a file in its bot's
-//! folder, and whether mail or WhatsApp messages came since its last run. Each is read on this server only, so a time
-//! with nothing to do is skipped without spending anything.
+//! folder, and whether something came since its last run: mail, WhatsApp messages, or what the person's own work on
+//! this server needs (a card that has waited 12 hours, a turn of their bots that failed, a task left 24 hours in work
+//! or blocked). Each is read on this server only, so a time with nothing to do is skipped without spending anything:
+//! a "look after things" routine runs its model only when there is something to look after.
 
 use std::path::{Component, Path};
 
@@ -9,7 +11,11 @@ use protocol::{Routine, RoutineSettings};
 use crate::App;
 
 /// What can have arrived since the last run.
-pub const ARRIVALS: &[&str] = &["mail", "whatsapp"];
+pub const ARRIVALS: &[&str] = &["mail", "whatsapp", "waiting", "failed", "stuck"];
+/// How long a card waits for the person before it counts as `waiting`.
+const WAITING_MS: i64 = 12 * 60 * 60 * 1000;
+/// How long a task stays in work or blocked, unchanged, before it counts as `stuck`.
+const STUCK_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The file setting as it is kept (an empty one is none), or `None` when it is not a path inside the bot's folder:
 /// relative, with no `..`.
@@ -62,6 +68,32 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, s: &RoutineSe
             .fetch_one(&app.hub.read)
             .await
             .map_err(Into::into),
+            // The next three count what crossed its mark since the last run, so one card or task wakes it once.
+            "waiting" => sqlx::query_scalar(
+                "SELECT COUNT(*) FROM cards c JOIN chats ch ON ch.id = c.chat WHERE ch.owner = ? AND c.state = 'pending' AND c.created_at <= ? AND c.created_at > ?",
+            )
+            .bind(owner)
+            .bind(crate::now_ms() - WAITING_MS)
+            .bind(since - WAITING_MS)
+            .fetch_one(&app.hub.read)
+            .await
+            .map_err(Into::into),
+            "failed" => sqlx::query_scalar(
+                "SELECT COUNT(*) FROM turns t JOIN chats ch ON ch.id = t.chat WHERE ch.owner = ? AND t.status = 'failed' AND t.ended_at > ? AND t.chat != ?",
+            )
+            .bind(owner)
+            .bind(since)
+            .bind(&routine.chat)
+            .fetch_one(&app.hub.read)
+            .await
+            .map_err(Into::into),
+            "stuck" => sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE owner = ? AND status IN ('in_progress', 'blocked') AND updated_at <= ? AND updated_at > ?")
+                .bind(owner)
+                .bind(crate::now_ms() - STUCK_MS)
+                .bind(since - STUCK_MS)
+                .fetch_one(&app.hub.read)
+                .await
+                .map_err(Into::into),
             _ => Ok(0),
         };
         match count {

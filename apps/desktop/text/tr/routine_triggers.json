@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Yalnızca mail geldiyse",
   "routine_check_arrived_mail_hint": "Saatinde yalnızca son çalışmadan beri botun adresine mail geldiyse çalışır.",
   "routine_check_arrived_whatsapp": "Yalnızca WhatsApp mesajı geldiyse",
-  "routine_check_arrived_whatsapp_hint": "Saatinde yalnızca son çalışmadan beri hesabınıza WhatsApp mesajı geldiyse çalışır."
+  "routine_check_arrived_whatsapp_hint": "Saatinde yalnızca son çalışmadan beri hesabınıza WhatsApp mesajı geldiyse çalışır.",
+  "routine_check_arrived_waiting": "Yalnızca bir kart 12 saattir bekliyorsa",
+  "routine_check_arrived_waiting_hint": "Son çalışmasından beri botlarının bir sorusu ya da onayı 12 saattir cevapsız kaldıysa vaktinde çalışır.",
+  "routine_check_arrived_failed": "Yalnızca bir botun turu başarısız olduysa",
+  "routine_check_arrived_failed_hint": "Son çalışmasından beri botlarından birinin bir turu başarısız olduysa vaktinde çalışır.",
+  "routine_check_arrived_stuck": "Yalnızca bir görev takıldıysa",
+  "routine_check_arrived_stuck_hint": "Son çalışmasından beri bir görev bir gündür değişmeden işte ya da engelli bekliyorsa vaktinde çalışır."
 }

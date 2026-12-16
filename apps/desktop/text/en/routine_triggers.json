@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Only when mail came",
   "routine_check_arrived_mail_hint": "Runs at its time only if mail came to the bot's address since its last run.",
   "routine_check_arrived_whatsapp": "Only when a WhatsApp message came",
-  "routine_check_arrived_whatsapp_hint": "Runs at its time only if a WhatsApp message came to your account since its last run."
+  "routine_check_arrived_whatsapp_hint": "Runs at its time only if a WhatsApp message came to your account since its last run.",
+  "routine_check_arrived_waiting": "Only when a card has waited 12 hours",
+  "routine_check_arrived_waiting_hint": "Runs at its time only if a question or approval of your bots has gone unanswered for 12 hours since its last run.",
+  "routine_check_arrived_failed": "Only when a bot's turn failed",
+  "routine_check_arrived_failed_hint": "Runs at its time only if a turn of one of your bots failed since its last run.",
+  "routine_check_arrived_stuck": "Only when a task is stuck",
+  "routine_check_arrived_stuck_hint": "Runs at its time only if a task has sat in work or blocked for a day, unchanged, since its last run."
 }

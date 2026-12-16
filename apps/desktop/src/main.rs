@@ -47,6 +47,7 @@ mod outbox;
 mod queued_bar;
 mod chat_bars;
 mod connect_starter;
+mod routine_arrivals;
 mod mac_denied;
 mod replies_bar;
 mod note_history;

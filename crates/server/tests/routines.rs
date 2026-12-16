@@ -1752,7 +1752,7 @@ async fn a_routine_runs_at_its_time_only_when_its_file_is_there_and_mail_came() 
     let chat = s.chat().await;
     let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
     let path = format!("/api/bots/{bot}/routines");
-    for (settings, why) in [(json!({ "checkFile": "../elsewhere" }), "inside the bot's folder"), (json!({ "checkArrived": ["sms"] }), "mail or whatsapp")] {
+    for (settings, why) in [(json!({ "checkFile": "../elsewhere" }), "inside the bot's folder"), (json!({ "checkArrived": ["sms"] }), "failed or stuck")] {
         let body = json!({ "name": "Ön", "prompt": "Gelenlere bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings });
         let (status, body) = s.http("POST", &path, Some(&body.to_string()), &[]).await;
         assert!(status == 400 && body.contains(why), "{status} {body}");
@@ -1788,6 +1788,49 @@ async fn a_routine_runs_at_its_time_only_when_its_file_is_there_and_mail_came() 
         .unwrap();
     let ran = look(2000).await;
     assert_ne!(ran.status, RunStatus::Skipped, "{ran:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_look_after_routine_wakes_only_for_what_crossed_its_mark_since_its_last_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let other = s.chat().await;
+    let body = json!({ "name": "Göz kulak", "prompt": "Bekleyenlere bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+                       "settings": { "checkArrived": ["stuck", "failed", "waiting"] } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    assert_eq!(r.settings.check_arrived, ["waiting", "failed", "stuck"]);
+    use sqlx::Connection;
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    const HOUR: i64 = 3_600_000;
+    let now = server::now_ms();
+    // Its last run, as far as it knows, was an hour ago.
+    sqlx::query("UPDATE routines SET created_at = ? WHERE id = ?").bind(now - HOUR).bind(&r.id).execute(&mut conn).await.unwrap();
+    let held = async || server::routine_checks::holds_back(&s.app, &row.owner, &r, &r.settings).await;
+    assert!(held().await.is_some_and(|w| w.contains("Nothing arrived")));
+
+    // A task that went stuck within the hour wakes it; one stuck before then woke an earlier run.
+    sqlx::query("INSERT INTO tasks (id, owner, number, title, status, created_at, updated_at) VALUES ('t1', ?, 1, 'T', 'in_progress', ?, ?)")
+        .bind(&row.owner).bind(now - 24 * HOUR - 1000).bind(now - 24 * HOUR - 1000).execute(&mut conn).await.unwrap();
+    assert_eq!(held().await, None);
+    sqlx::query("UPDATE tasks SET updated_at = ? WHERE id = 't1'").bind(now - 26 * HOUR).execute(&mut conn).await.unwrap();
+    assert!(held().await.is_some());
+    // A failed turn in another chat of the person wakes it; one in its own chat does not.
+    let failed = |id: &'static str, chat: String| sqlx::query("INSERT INTO turns (id, chat, bot, status, started_at, ended_at) VALUES (?, ?, ?, 'failed', ?, ?)")
+        .bind(id).bind(chat).bind(row.bot.id.clone()).bind(now).bind(now);
+    failed("u1", r.chat.clone()).execute(&mut conn).await.unwrap();
+    assert!(held().await.is_some(), "its own chat's failure");
+    failed("u2", other.clone()).execute(&mut conn).await.unwrap();
+    assert_eq!(held().await, None);
+    sqlx::query("DELETE FROM turns WHERE id = 'u2'").execute(&mut conn).await.unwrap();
+    // A card that has waited twelve hours.
+    sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES ('k1', ?, 'x', ?, '{}', 'pending', ?)")
+        .bind(&other).bind(&row.bot.id).bind(now - 12 * HOUR - 1000).execute(&mut conn).await.unwrap();
+    assert_eq!(held().await, None);
     s.shutdown().await;
 }
 
