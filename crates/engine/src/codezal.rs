@@ -483,6 +483,8 @@ impl Codezal {
                 self.phase = Phase::Session { id, resuming: true };
             }
             None => {
+                // A session a turn already ran in, whose codezal id is not kept here: the new one is told the recap.
+                self.lost |= self.setup.resume;
                 let id = self.request("session/new", json!({ "cwd": cwd, "mcpServers": mcp, "_meta": meta }));
                 self.phase = Phase::Session { id, resuming: false };
             }

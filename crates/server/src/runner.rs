@@ -526,6 +526,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 parked = Some(std::mem::replace(&mut driver, own));
                 _fallback_key = key;
                 fallback_row = Some(run.row.clone());
+                driver.set_recap(run.recap.clone());
             }
             driver.set_person(person);
             // The bot's folder as the person's turn finds it, so a rewind can put its files back.
@@ -550,10 +551,13 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         crate::turn_context::sent(&app, &chat.id, context).await;
                     }
                     // What a routine's run costs is read from the turns it took.
-                    if let Origin::Routine(run) = &answering
-                        && let Some(turn) = app.hub.running_turn(&chat.id).await
-                    {
-                        crate::routines::turn_taken(&app, run, &turn).await;
+                    if let Origin::Routine(run) = &answering {
+                        if let Some(turn) = app.hub.running_turn(&chat.id).await {
+                            crate::routines::turn_taken(&app, run, &turn).await;
+                        }
+                        if let Some(apart) = &run_turn {
+                            crate::routine_session::started(&app, run, apart).await;
+                        }
                     }
                     if chat.handoff && run_turn.is_none() {
                         chat.handoff = false;
@@ -749,6 +753,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     event = match driver.start_turn(&run.text).await {
                         Ok(()) => {
                             attempt.sent = run.text.clone();
+                            if let Origin::Routine(id) = &answering {
+                                crate::routine_session::started(&app, id, run).await;
+                            }
                             None
                         }
                         Err(e) => Some(Event::Ended(End::Failed(format!("{e:#}")))),

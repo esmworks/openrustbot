@@ -270,6 +270,24 @@ async fn own_endpoint_answers_uses_tools_fails_on_a_bad_key_and_stops() {
     driver.close().await;
 }
 
+/// A session a turn already ran in, whose codezal id is not kept here (another session's was kept in its place), is
+/// started again and told the recap, so it does not go on with nothing of what came before.
+#[tokio::test]
+#[ignore = "needs the codezal binary (ORB_CODEZAL_BIN)"]
+async fn a_session_whose_codezal_id_is_not_kept_starts_again_told_the_recap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, seen) = serve().await;
+    let provider = Provider { id: "custom".into(), api_key: "k".into(), base_url: Some(format!("http://127.0.0.1:{port}/v1")) };
+    let resumed = ChatSetup { resume: true, ..setup(dir.path(), "custom/mock", port) };
+    let mut driver = Driver::Codezal(Box::new(Codezal::new(config(dir.path()), resumed, provider)));
+    driver.set_recap(Some("Person: the boiler is broken".into()));
+    let (_, _, end) = turn(&mut driver, "go on", None).await;
+    assert_eq!(end, End::Done);
+    let told = seen.lock().unwrap().history.last().unwrap().clone();
+    assert!(told.contains("the boiler is broken") && told.contains("go on"), "{told}");
+    driver.close().await;
+}
+
 /// The bot's effort reaches the model, in a new session and in a resumed one; without one, none is sent.
 #[tokio::test]
 #[ignore = "needs the codezal binary (ORB_CODEZAL_BIN)"]

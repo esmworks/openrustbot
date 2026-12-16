@@ -6,9 +6,9 @@
 //! routine reported ([`HANDOFF_MAX`]), and the chat's own session is told in short what each run reported
 //! ([`DIGEST_MAX`]), with its next turn.
 //!
-//! The run keeps its session from step to step, keyed to the run, so a step knows what the steps before it did and
-//! reads what they wrote to the cache; a session that cannot go on is replaced by a new one, told as the first was
-//! (`fresh`). A run in the routine's own chat (`run_place`) is that chat's own turn, as before.
+//! The run keeps its session from step to step (`routine_runs.session`), so a step knows what the steps before it did
+//! and reads what they wrote to the cache; a session that cannot go on is replaced by a new one, told as the first was
+//! (`fresh`), and an agent that starts a new one by itself is given the same as its recap. A run in the routine's own chat (`run_place`) is that chat's own turn, as before.
 
 use crate::App;
 use crate::hub::ChatRow;
@@ -78,6 +78,8 @@ pub(crate) struct RunTurn {
     pub plan: Plan,
     pub text: String,
     pub name: String,
+    /// For a session that goes on: what a new one would be told, should the agent start one in its place.
+    pub recap: Option<String>,
     routine: String,
     sent: String,
     _mark: Mark,
@@ -108,28 +110,41 @@ pub(crate) async fn prepare(app: &App, chat: &ChatRow, run: &str, sent: &str) ->
     let place = place(app, run, &chat.id).await?;
     let model = place.step_model.or(place.settings.model).filter(|m| !m.trim().is_empty());
     let plan = Plan { model, private_sub: Some(PRIVATE_SUB), run: Some(run.to_owned()), ..Plan::default() };
-    // A run's id is a UUID, as every engine wants a session's to be.
-    let started = went_on(app, run).await;
-    let row = ChatRow { session_id: run.to_owned(), session_started: started, handoff: false, ..chat.clone() };
+    let kept = session_of(app, run).await;
+    let started = kept.is_some();
+    let row = ChatRow { session_id: kept.unwrap_or_else(|| uuid::Uuid::new_v4().to_string()), session_started: started, handoff: false, ..chat.clone() };
     app.runners.apart.lock().unwrap_or_else(PoisonError::into_inner).insert(chat.id.clone(), run.to_owned());
     let mark = Mark { app: app.runners.app().as_ref().map(std::sync::Arc::downgrade).unwrap_or_default(), chat: chat.id.clone() };
-    let mut turn = RunTurn { row, plan, text: sent.to_owned(), name: place.name, routine: place.routine, sent: sent.to_owned(), _mark: mark };
-    if !started {
+    let mut turn = RunTurn { row, plan, text: sent.to_owned(), name: place.name, recap: None, routine: place.routine, sent: sent.to_owned(), _mark: mark };
+    if started {
+        turn.recap = handoff(&earlier_reports(app, &turn.routine).await, &recent(app, &chat.id, &turn.routine).await);
+    } else {
         turn.text = first_words(app, chat, &turn).await;
     }
     Some(turn)
+}
+
+/// The run's turn started in its session: the run's next turns go on in it.
+pub(crate) async fn started(app: &App, run: &str, turn: &RunTurn) {
+    if turn.row.session_started {
+        return;
+    }
+    if let Err(e) = sqlx::query("UPDATE routine_runs SET session = ? WHERE id = ?").bind(&turn.row.session_id).bind(run).execute(&mut *app.hub.writer().await).await {
+        tracing::error!(run, "cannot keep the run's session: {e:#}");
+    }
 }
 
 /// Puts the run's turn in a new session, told what the run's first one was: its own could not go on.
 pub(crate) async fn fresh(app: &App, chat: &ChatRow, turn: &mut RunTurn) {
     turn.row.session_id = uuid::Uuid::new_v4().to_string();
     turn.row.session_started = false;
+    turn.recap = None;
     turn.text = first_words(app, chat, turn).await;
 }
 
-/// Whether an earlier turn of `run` went on in its session.
-async fn went_on(app: &App, run: &str) -> bool {
-    sqlx::query_scalar::<_, i64>("SELECT 1 FROM routine_run_turns WHERE run = ? LIMIT 1").bind(run).fetch_optional(&app.hub.read).await.ok().flatten().is_some()
+/// The session the run's earlier turns went on in, if one did.
+async fn session_of(app: &App, run: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT session FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await.ok().flatten().flatten()
 }
 
 /// What a run's new session is sent: the person's notes, what earlier runs reported and the newest of the chat, then
@@ -144,7 +159,8 @@ async fn first_words(app: &App, chat: &ChatRow, turn: &RunTurn) -> String {
     crate::turn_context::before(crate::turn_context::block(app, chat).await.as_deref(), &text)
 }
 
-/// The newest messages of the chat, oldest first, leaving out this routine's runs: what they wrote is told apart.
+/// The newest messages of the chat, oldest first, leaving out this routine's runs, whose answers are told apart, and
+/// every run's words, which are a routine's and not the person's.
 async fn recent(app: &App, chat: &str, routine: &str) -> Vec<String> {
     type Row = (String, i64, Option<String>, String);
     let rows: Vec<Row> = sqlx::query_as(
@@ -152,7 +168,7 @@ async fn recent(app: &App, chat: &str, routine: &str) -> Vec<String> {
            LEFT JOIN bots b ON m.author_kind = 'bot' AND b.id = m.author_id
           WHERE m.chat = ?1 AND m.author_kind <> 'system' AND m.text <> ''
             AND m.rowid > COALESCE((SELECT f.rowid FROM messages f WHERE f.id = c.fresh_from), 0)
-            AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.routine = ?2 AND (m.client_nonce = r.id OR m.client_nonce LIKE r.id || ':%'))
+            AND NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.id = substr(m.client_nonce, 1, 36))
             AND NOT EXISTS (SELECT 1 FROM routine_run_turns t JOIN routine_runs r ON r.id = t.run WHERE r.routine = ?2 AND t.turn = m.turn)
           ORDER BY m.created_at DESC, m.id DESC LIMIT ?3",
     )
