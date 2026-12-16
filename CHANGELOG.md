@@ -15,6 +15,11 @@ start.
   the bot's reason, and only their yes adds it. After a routine's first five runs that go well, its bot is asked
   once whether part of the work could be such a command, and offers it in its answer with roughly what it would
   save; it changes nothing until the person says yes.
+- A bot that needs a service the person has not connected asks for it on a card instead of saying it cannot: the
+  card names the service and what the bot needs it for, and its button opens the service's page in the app. When the
+  person connects it and the bot may use it, the chat is woken and the bot goes on with the work it described, once.
+  Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
+  A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 
 ### Changed
 

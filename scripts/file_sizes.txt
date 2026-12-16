@@ -19,13 +19,13 @@ crates/client/src/lib.rs 1658
 crates/engine/src/agents.rs 1051
 crates/engine/src/claude.rs 1167
 crates/engine/src/codex.rs 1315
-crates/protocol/src/lib.rs 2246
+crates/protocol/src/lib.rs 2169
 crates/server/src/api.rs 2859
 crates/server/src/browser.rs 1606
-crates/server/src/connections.rs 1104
+crates/server/src/connections.rs 1098
 crates/server/src/hub.rs 2445
 crates/server/src/leafbot.rs 1015
 crates/server/src/routines.rs 2905
 crates/server/src/runner.rs 1584
 crates/server/src/telegram.rs 1019
-crates/server/src/tools.rs 1170
+crates/server/src/tools.rs 1168

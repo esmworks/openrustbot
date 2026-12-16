@@ -1,9 +1,14 @@
-//! The cards a bot shows to be read, not answered: headline numbers, a chart over a few labels (or a ring of shares)
-//! and a day's events on an hour track. Each is drawn from its spec alone; a value or an event tells more when the pointer rests on it.
+//! The cards a bot shows to be read, not answered: headline numbers, a chart over a few labels (or a ring of shares),
+//! a day's events on an hour track, and a service the bot needs connected. Each is drawn from its spec alone; a value
+//! or an event tells more when the pointer rests on it.
 
+use crate::Host;
 use crate::shell::hex;
-use protocol::{CardStat, ChartKind, ChartSeries, TimelineEvent, Trend};
+use crate::text::t;
+use protocol::{CardStat, ChartKind, ChartSeries, ConnectionStatus, TimelineEvent, Trend};
+use rune::tok::type_;
 use rune::{Color, El, Icon, Shape, TextStyle, canvas, col, el, icon, row, spacer, text};
+use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 /// The plot's height; values sit between [`PAD`] from its top and bottom, so the first and last tick's labels
@@ -473,6 +478,46 @@ fn block(p: &Pal, lane: usize, i: usize, start: u32, end: u32, e: &TimelineEvent
         .clip_rounded(6.0)
         .fill(p.layer1)
         .child(inside)
+}
+
+/// A service the bot needs and the person has not connected: what the bot needs it for, and a button that opens the
+/// service's page under Keşfet › Bağlantılar. Once the person connects it the server wakes the bot to go on, and the
+/// card says the service is connected.
+pub fn connect(s: &Host, p: &Pal, body: El, card: &str, service: &str, name: &str, why: &str) -> El {
+    let connected = s
+        .settings
+        .connect
+        .list
+        .as_ref()
+        .is_some_and(|l| l.connections.iter().any(|c| c.catalog.as_deref() == Some(service) && c.status == ConnectionStatus::Connected));
+    let action = if connected {
+        text(t!("discover_status_connected")).font(type_::LABEL).color(p.success)
+    } else {
+        let target = service.to_owned();
+        button(p, &format!("connect-card-{card}"), t!("discover_connect"), Variant::Submit, None, true).on_press(move |s: &mut Host| {
+            s.discover.part = crate::discover::Part::Connections;
+            s.open_tool(crate::today::Tool::Discover);
+            s.open_service(&target);
+        })
+    };
+    body.child(
+        row()
+            .key("connect-head")
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(crate::discover_apps::logo(p, Some(service), name, 40.0))
+            .child(
+                col()
+                    .key("connect-words")
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(text(name.to_owned()).font(TextStyle::new(15.0, 500.0)).color(p.text).truncate())
+                    .child(text(why.to_owned()).font(type_::LABEL).color(p.muted).wrap()),
+            )
+            .child(action),
+    )
 }
 
 #[cfg(test)]

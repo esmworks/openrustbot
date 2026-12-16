@@ -52,7 +52,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     tools.extend(crate::whatsapp::tools::offered(app, caller).await);
     tools.extend(crate::chatapp_tools::offered(app, caller).await);
     if !app.hub.is_group_chat(&caller.chat) {
-        tools.extend(crate::waits::offered());
+        tools.extend(crate::waits::offered().into_iter().chain([crate::connection_requests::tool()]));
     }
     tools.extend(crate::bot_managing::tools());
     tools.extend(crate::bot_making::tools());
@@ -569,10 +569,8 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
             };
             Ok(json!({ "card": card.id }).to_string())
         }
-        crate::show_cards::NAME => {
-            let card = app.hub.add_card(&caller.chat, crate::show_cards::spec(&args)?).await?;
-            Ok(json!({ "card": card.id }).to_string())
-        }
+        crate::show_cards::NAME => Ok(json!({ "card": app.hub.add_card(&caller.chat, crate::show_cards::spec(&args)?).await?.id }).to_string()),
+        crate::connection_requests::NAME => crate::connection_requests::call(app, caller, &args).await,
         crate::web_fetch::NAME => crate::web_fetch::call(app, caller, &args).await,
         crate::reactions::NAME => crate::reactions::call(app, caller, &args).await,
         crate::self_setup::NAME => crate::self_setup::call(app, caller, &args).await,

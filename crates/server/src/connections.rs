@@ -294,7 +294,7 @@ async fn by_slug(app: &App, owner: &str, slug: &str) -> anyhow::Result<Option<Ro
     }
 }
 
-async fn of_person(app: &App, owner: &str) -> anyhow::Result<Vec<Row>> {
+pub(crate) async fn of_person(app: &App, owner: &str) -> anyhow::Result<Vec<Row>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM connections WHERE owner = ? ORDER BY created_at")).bind(owner).fetch_all(&app.hub.read).await?;
     let mut out = Vec::new();
     for r in rows {
@@ -355,7 +355,7 @@ impl Row {
         }
     }
 
-    fn sees(&self, bot: &str) -> bool {
+    pub(crate) fn sees(&self, bot: &str) -> bool {
         self.all_bots || self.bots.iter().any(|b| b == bot)
     }
 
@@ -589,6 +589,7 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     // A token or no sign-in at all is tried at once; OAuth waits for the person to sign in.
     if auth != ConnectionAuth::Oauth {
         read_tools(app, &id).await?;
+        crate::connection_requests::changed(app, &me.id).await;
     }
     Ok(load(app, &id).await?.context("the connection just made is gone")?.view())
 }
@@ -670,7 +671,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
         app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
         read_tools(app, &row.id).await?;
     }
-    restart(app, &me.id).await;
+    crate::connection_requests::changed(app, &me.id).await;
     Ok(load(app, id).await?.context("the connection is gone")?.view())
 }
 
@@ -684,7 +685,7 @@ pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure
         sqlx::query("DELETE FROM connections WHERE id = ?").bind(id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
-    restart(app, &me.id).await;
+    crate::connection_requests::changed(app, &me.id).await;
     Ok(())
 }
 
@@ -693,7 +694,7 @@ pub async fn refresh(app: &Arc<App>, me: &Person, id: &str) -> Result<Connection
     mine(app, me, id).await?;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     read_tools(app, id).await?;
-    restart(app, &me.id).await;
+    crate::connection_requests::changed(app, &me.id).await;
     Ok(load(app, id).await?.context("the connection is gone")?.view())
 }
 
@@ -709,7 +710,7 @@ pub async fn sign_out(app: &Arc<App>, me: &Person, id: &str) -> Result<Connectio
     save_secrets(app, &row, &secrets).await?;
     set_status(app, id, ConnectionStatus::SignedOut, None).await?;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
-    restart(app, &me.id).await;
+    crate::connection_requests::changed(app, &me.id).await;
     Ok(load(app, id).await?.context("the connection is gone")?.view())
 }
 
@@ -792,7 +793,7 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         Ok(None) => return Err("The connection is gone.".into()),
         Err(e) => return Err(format!("{e:#}")),
     }
-    restart(app, &row.owner).await;
+    crate::connection_requests::changed(app, &row.owner).await;
     Ok(row.name)
 }
 
@@ -806,13 +807,6 @@ async fn announce(app: &App, person: &str) {
             app.hub.publish(event);
         }
         Err(e) => tracing::warn!("cannot tell clients about a connection: {e:#}"),
-    }
-}
-
-/// Starts the person's agents again, so they see the connections as they are now.
-async fn restart(app: &App, person: &str) {
-    if let Err(e) = crate::notes::restart_agents(app, person, None).await {
-        tracing::warn!("cannot restart the agents after a connection changed: {e:#}");
     }
 }
 
