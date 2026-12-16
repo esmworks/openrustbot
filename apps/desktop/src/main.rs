@@ -1568,10 +1568,10 @@ fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i64>, open: 
                 metadata: error.as_deref().map_or_else(|| serde_json::json!({}), opencode_kit::model::tool_error_metadata),
             }),
             protocol::Part::Tool { .. } => None,
-            // Until the timeline draws files, a line naming each.
             // Drawn as cards of their own (`cards::part`); their lines are what a copy of the reply takes.
             protocol::Part::File { id, name, size, .. } => Some(Part::Text { text: cards::file_body(id, name, *size) }),
             protocol::Part::Card { id } => store.card(id).map(|c| Part::Text { text: cards::card_body(c, card_lines(c)) }),
+            protocol::Part::Proof { items, more, goal } => Some(Part::Text { text: cards::proof_body(items, *more, goal.as_ref()) }),
             // Shown over the composer while the message is the chat's last (`replies_bar`).
             protocol::Part::Replies { .. } | protocol::Part::Unknown => None,
         })

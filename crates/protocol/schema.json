@@ -948,6 +948,42 @@
             "options"
           ],
           "description": "Short answers the bot offers under its reply (`quick_replies`): while its message is the chat's last, each is\na button that sends those words as the person's next message."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ProofItem"
+              }
+            },
+            "more": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "default": 0
+            },
+            "goal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProofGoal"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "proof"
+            }
+          },
+          "required": [
+            "kind",
+            "items"
+          ],
+          "description": "What the turn did, as the server saw it ([`proof`]), shown as one quiet line under the answer; other bots and\nsearch do not read it. `more` counts what did not fit."
         }
       ],
       "description": "A part of a message or of a running turn."
@@ -959,6 +995,99 @@
         "completed",
         "failed"
       ]
+    },
+    "ProofItem": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ProofKind"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "description": "One thing a turn did."
+    },
+    "ProofKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "file",
+          "description": "A file left changed in the bot's folder; `text` is its path there."
+        },
+        {
+          "type": "string",
+          "const": "task",
+          "description": "A task opened on the board; `text` is its title."
+        },
+        {
+          "type": "string",
+          "const": "routine",
+          "description": "A routine made; `text` is its name."
+        },
+        {
+          "type": "string",
+          "const": "mail",
+          "description": "Mail sent; `text` is who it went to."
+        },
+        {
+          "type": "string",
+          "const": "action",
+          "description": "A change made through a connection; `text` is the service and the tool, `Linear › create_issue`."
+        }
+      ],
+      "description": "The kind of thing a turn did. Each app draws its own mark for it, so the line needs no words of any language."
+    },
+    "ProofGoal": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "In the bot's words."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProofCheck"
+          }
+        }
+      },
+      "required": [
+        "text",
+        "checks"
+      ],
+      "description": "The goal a bot set for work of several steps (`set_goal`), and how its checks stood when the turn ended."
+    },
+    "ProofCheck": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ProofKind"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it waits for: a file's path, or nothing when any of its kind will do."
+        },
+        "met": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "met"
+      ],
+      "description": "A check of a goal: something the server can see, as the bot named it (`a task`, `report.md`), and whether it saw it."
     },
     "MessageStatus": {
       "oneOf": [

@@ -258,6 +258,21 @@ pub async fn ended(app: &App, chat: &str, turn: &str) {
     }
 }
 
+/// The files `turn` left changed in the bot's folder and still there, as paths in it, once its end was looked at.
+/// None when nothing was looked at (not a person's turn, or no git), or when another turn of the bot ran beside it, as
+/// what each did cannot be told apart.
+pub async fn changed_by(app: &App, turn: &str) -> Option<Vec<String>> {
+    let (folder, start, end): (String, String, String) =
+        sqlx::query_as("SELECT folder, start_commit, end_commit FROM turn_files WHERE turn = ? AND end_commit IS NOT NULL").bind(turn).fetch_optional(&app.hub.read).await.ok()??;
+    if ran_beside(app, turn).await {
+        return None;
+    }
+    let folder = PathBuf::from(folder);
+    let repo = repo_of(app, &folder);
+    let paths = changed(&repo, &folder, &start, &end).await.ok()?;
+    Some(paths.into_iter().filter(|p| folder.join(p).is_file()).collect())
+}
+
 /// When each repository last let go of old looks: once a day is enough.
 static SWEPT: LazyLock<std::sync::Mutex<HashMap<PathBuf, i64>>> = LazyLock::new(Default::default);
 
@@ -322,7 +337,7 @@ async fn drop_refs(repo: &Path, folder: &Path, turn: &str) {
 }
 
 /// Whether another turn of the same bot ran while `turn` did; one that cannot be told counts as one.
-async fn ran_beside(app: &App, turn: &str) -> bool {
+pub(crate) async fn ran_beside(app: &App, turn: &str) -> bool {
     let found: Result<Option<i64>, _> = sqlx::query_scalar(
         "SELECT 1 FROM turns o JOIN turns t ON t.id = ? WHERE o.bot = t.bot AND o.id != t.id
            AND o.started_at < COALESCE(t.ended_at, 9223372036854775807) AND COALESCE(o.ended_at, 9223372036854775807) > t.started_at LIMIT 1",

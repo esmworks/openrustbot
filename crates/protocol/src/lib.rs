@@ -299,6 +299,16 @@ pub enum Part {
     /// a button that sends those words as the person's next message.
     #[serde(rename = "replies")]
     Replies { options: Vec<String> },
+    /// What the turn did, as the server saw it ([`proof`]), shown as one quiet line under the answer; other bots and
+    /// search do not read it. `more` counts what did not fit.
+    #[serde(rename = "proof")]
+    Proof {
+        items: Vec<ProofItem>,
+        #[serde(default)]
+        more: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goal: Option<ProofGoal>,
+    },
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
@@ -1539,13 +1549,6 @@ pub struct Card {
     pub shown_in: Option<String>,
 }
 
-impl Card {
-    /// The chat the person sees the card in and answers it from.
-    pub fn place(&self) -> &str {
-        self.shown_in.as_deref().unwrap_or(&self.chat)
-    }
-}
-
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "kind")]
 pub enum CardSpec {
@@ -1640,19 +1643,6 @@ pub enum CardSpec {
     #[serde(other)]
     #[schemars(skip)]
     Unknown,
-}
-
-/// A number as a person writes it in a form: `12,5`, `1.250,75`, `1,250.75` or `1250.75`. Whichever of a comma and
-/// a point comes last is the decimal mark; spaces are ignored. `None` for words.
-pub fn written_number(written: &str) -> Option<f64> {
-    let w: String = written.trim().chars().filter(|c| !c.is_whitespace()).collect();
-    let w = match (w.rfind(','), w.rfind('.')) {
-        (Some(c), Some(d)) if c > d => w.replace('.', "").replace(',', "."),
-        (Some(_), Some(_)) => w.replace(',', ""),
-        (Some(_), None) => w.replace(',', "."),
-        _ => w,
-    };
-    w.parse().ok().filter(|v: &f64| v.is_finite())
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -2156,6 +2146,9 @@ pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
+pub use card_words::written_number;
+pub mod proof;
+pub use proof::{ProofCheck, ProofGoal, ProofItem, ProofKind};
 pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_PROVIDERS, VoiceSettings, call_path};
 pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use notes::{EditNote, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};

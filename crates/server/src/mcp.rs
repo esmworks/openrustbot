@@ -144,6 +144,8 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
         (_, "tools/call") => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            // A connection given as three tools runs its own through `run_tool`, by name.
+            let ran = if name == crate::tool_catalog::RUN { args.get("name").and_then(Value::as_str).unwrap_or(name) } else { name }.to_owned();
             let done = match &served {
                 Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
                 Served::Connection(slug) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
@@ -155,7 +157,12 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
                 },
             };
             match done {
-                Ok(result) => result,
+                Ok(result) => {
+                    if let Served::Connection(slug) = &served {
+                        crate::turn_proof::connection_called(&app, &caller, slug, &ran, &result).await;
+                    }
+                    result
+                }
                 Err(e) => {
                     tracing::info!(tool = name, chat = caller.chat, "tool failed: {e:#}");
                     json!({ "content": [{ "type": "text", "text": format!("{e:#}") }], "isError": true })

@@ -52,7 +52,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     tools.extend(crate::whatsapp::tools::offered(app, caller).await);
     tools.extend(crate::chatapp_tools::offered(app, caller).await);
     if !app.hub.is_group_chat(&caller.chat) {
-        tools.extend(crate::waits::offered().into_iter().chain([crate::connection_requests::tool()]));
+        tools.extend(crate::waits::offered().into_iter().chain([crate::connection_requests::tool(), crate::turn_goal::tool()]));
     }
     tools.extend(crate::bot_managing::tools());
     tools.extend(crate::bot_making::tools());
@@ -563,14 +563,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "wait_for_card" => crate::cards::wait(app, caller, args.get("card").and_then(Value::as_str).context("card is needed")?).await,
         "show_status" => {
             let spec = crate::cards::status_spec(&args)?;
-            let card = match args.get("card").and_then(Value::as_str) {
-                Some(id) => app.hub.update_status_card(&caller.chat, id, spec).await?,
-                None => app.hub.add_card(&caller.chat, spec).await?,
-            };
+            let card = if let Some(id) = args.get("card").and_then(Value::as_str) { app.hub.update_status_card(&caller.chat, id, spec).await? } else { app.hub.add_card(&caller.chat, spec).await? };
             Ok(json!({ "card": card.id }).to_string())
         }
         crate::show_cards::NAME => Ok(json!({ "card": app.hub.add_card(&caller.chat, crate::show_cards::spec(&args)?).await?.id }).to_string()),
         crate::connection_requests::NAME => crate::connection_requests::call(app, caller, &args).await,
+        crate::turn_goal::NAME => crate::turn_goal::call(app, caller, &args).await,
         crate::web_fetch::NAME => crate::web_fetch::call(app, caller, &args).await,
         crate::reactions::NAME => crate::reactions::call(app, caller, &args).await,
         crate::self_setup::NAME => crate::self_setup::call(app, caller, &args).await,
@@ -1160,7 +1158,7 @@ async fn quick_replies(app: &App, caller: &Caller, args: &Value) -> anyhow::Resu
     if options.is_empty() || options.len() > 6 {
         bail!("give 1 to 6 answers");
     }
-    if !app.hub.set_replies(&caller.chat, options).await? {
+    if !app.hub.put_part(&caller.chat, protocol::Part::Replies { options }).await? {
         bail!("No turn of yours is running in this chat.");
     }
     Ok("The answers show under your reply.".into())

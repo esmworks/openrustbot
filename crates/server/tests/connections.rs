@@ -435,13 +435,14 @@ async fn a_connection_of_many_tools_is_three_to_an_engine_that_takes_every_tool(
         let created: protocol::Created = serde_json::from_str(&text).unwrap();
         let row = s.app.hub.chat(&created.chat.id).await.unwrap().unwrap();
         assert_eq!(row.bot.engine.as_deref(), Some(engine));
-        s.app.mcp_keys.issue(server::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() })
+        s.app.hub.start_turn(&row).await.unwrap();
+        (row.id.clone(), s.app.mcp_keys.issue(server::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() }))
     };
     // Claude finds tools on its own and keeps the whole list.
-    let claude_key = key_of("claude").await;
+    let (_, claude_key) = key_of("claude").await;
     assert_eq!(names(&list_tools(&s, &claude_key, "/mcp/c/team_tools").await).len(), 43);
 
-    let key = key_of("codex").await;
+    let (chat, key) = key_of("codex").await;
     assert_eq!(names(&list_tools(&s, &key, "/mcp/c/team_tools").await), ["find_tool", "describe_tool", "run_tool"]);
     let found = call_tool(&s, &key, "/mcp/c/team_tools", "find_tool", json!({ "query": "back" })).await.unwrap();
     assert_eq!(found, json!("- echo: Says it back."));
@@ -455,6 +456,9 @@ async fn a_connection_of_many_tools_is_three_to_an_engine_that_takes_every_tool(
     let refused = call_tool(&s, &key, "/mcp/c/team_tools", "run_tool", json!({ "name": "echo", "arguments": "[1]" })).await.unwrap();
     assert!(refused["error"].as_str().unwrap().contains("not a JSON object"), "{refused}");
     assert_eq!(f.lock().unwrap().calls.len(), 2, "the refused run reached nothing");
+    // A change made through `run_tool` shows under the turn's answer as the tool it ran.
+    let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &chat, &engine::End::Done).await else { panic!("no line") };
+    assert_eq!(items, [protocol::ProofItem { kind: protocol::ProofKind::Action, text: "Team Tools › echo".into() }]);
     s.shutdown().await;
 }
 
@@ -524,6 +528,10 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": "merhaba" })).await.unwrap();
     assert_eq!(got, "merhaba via blue with Bearer [secret]", "the answer reached the agent with the token masked");
     assert_eq!(f.lock().unwrap().calls.len(), 1);
+    // A tool that changes something shows under the turn's answer; one that only reads does not.
+    call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "x" })).await.unwrap();
+    let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
+    assert_eq!(items, [protocol::ProofItem { kind: protocol::ProofKind::Action, text: "Team Tools › echo".into() }]);
 
     // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
     // start and where the file is.
@@ -550,7 +558,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert!(server::connections::for_chat(&s.app, "someone-else", &row.bot.id).await.is_empty());
     let got = call_tool(&s, &other, "/mcp/c/team_tools", "search_threads", json!({})).await.unwrap();
     assert!(got.to_string().contains("no connection"), "{got}");
-    assert_eq!(f.lock().unwrap().calls.len(), 2);
+    assert_eq!(f.lock().unwrap().calls.len(), 3, "the read above and the long answer; nothing of the other person");
 
     // Only the server's owner reaches private addresses.
     let stranger = protocol::Person { id: "someone-else".into(), name: "Eve".into() };
@@ -733,6 +741,9 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let card = asked_card(&mut feed).await;
     press(&s, &card, "confirm", "no").await;
     assert_eq!(sent.await.unwrap()["status"], "not sent");
+    // Only the mail that went shows under the turn's answer, by its address alone.
+    let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
+    assert_eq!(items, [protocol::ProofItem { kind: protocol::ProofKind::Mail, text: "ada@example.com".into() }]);
 
     // Words in the chat are not a yes.
     let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_message", mail.clone());
@@ -981,6 +992,9 @@ async fn gmail_files_land_in_the_bots_folder_and_settings_change_only_with_a_car
     assert!(got["error"].as_str().unwrap().contains("signs in to Gmail again"), "{got}");
     let got = call_tool(&s, &key, "/mcp/c/gmail", "read_mail_settings", json!({})).await.unwrap();
     assert!(got["sendFrom"][1]["verified"] == true && got["sendFrom"][2]["verified"] == false && got["vacationReply"]["enabled"] == true, "{got}");
+    // Under the turn's answer only the mail that went: a setting the person said no to is not shown as done.
+    let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
+    assert!(items.iter().all(|i| i.kind == protocol::ProofKind::Mail), "{items:?}");
     s.shutdown().await;
 }
 

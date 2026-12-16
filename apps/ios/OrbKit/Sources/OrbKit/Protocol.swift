@@ -584,6 +584,18 @@ public struct PartReplies: Codable, Sendable, Equatable {
     }
 }
 
+public struct PartProof: Codable, Sendable, Equatable {
+    public var items: [ProofItem]
+    public var more: UInt32?
+    public var goal: ProofGoal?
+
+    public init(items: [ProofItem], more: UInt32? = nil, goal: ProofGoal? = nil) {
+        self.items = items
+        self.more = more
+        self.goal = goal
+    }
+}
+
 /// A part of a message or of a running turn.
 public enum Part: Codable, Sendable, Equatable {
     case text(PartText)
@@ -598,6 +610,9 @@ public enum Part: Codable, Sendable, Equatable {
     /// Short answers the bot offers under its reply (`quick_replies`): while its message is the chat's last, each is
     /// a button that sends those words as the person's next message.
     case replies(PartReplies)
+    /// What the turn did, as the server saw it ([`proof`]), shown as one quiet line under the answer; other bots and
+    /// search do not read it. `more` counts what did not fit.
+    case proof(PartProof)
     /// A `kind` this app does not know yet.
     case unknown(String)
 
@@ -612,6 +627,7 @@ public enum Part: Codable, Sendable, Equatable {
         case "file": self = .file(try PartFile(from: decoder))
         case "card": self = .card(try PartCard(from: decoder))
         case "replies": self = .replies(try PartReplies(from: decoder))
+        case "proof": self = .proof(try PartProof(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -625,6 +641,7 @@ public enum Part: Codable, Sendable, Equatable {
         case .file(let v): try c.encode("file", forKey: .tag); try v.encode(to: encoder)
         case .card(let v): try c.encode("card", forKey: .tag); try v.encode(to: encoder)
         case .replies(let v): try c.encode("replies", forKey: .tag); try v.encode(to: encoder)
+        case .proof(let v): try c.encode("proof", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }
@@ -655,6 +672,78 @@ public enum ToolStatus: Codable, Sendable, Equatable {
         case .failed: try c.encode("failed")
         case .unknown(let s): try c.encode(s)
         }
+    }
+}
+
+/// One thing a turn did.
+public struct ProofItem: Codable, Sendable, Equatable {
+    public var kind: ProofKind
+    public var text: String
+
+    public init(kind: ProofKind, text: String) {
+        self.kind = kind
+        self.text = text
+    }
+}
+
+/// The kind of thing a turn did. Each app draws its own mark for it, so the line needs no words of any language.
+public enum ProofKind: Codable, Sendable, Equatable {
+    case file
+    case task
+    case routine
+    case mail
+    case action
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "file": self = .file
+        case "task": self = .task
+        case "routine": self = .routine
+        case "mail": self = .mail
+        case "action": self = .action
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .file: try c.encode("file")
+        case .task: try c.encode("task")
+        case .routine: try c.encode("routine")
+        case .mail: try c.encode("mail")
+        case .action: try c.encode("action")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// The goal a bot set for work of several steps (`set_goal`), and how its checks stood when the turn ended.
+public struct ProofGoal: Codable, Sendable, Equatable {
+    /// In the bot's words.
+    public var text: String
+    public var checks: [ProofCheck]
+
+    public init(text: String, checks: [ProofCheck]) {
+        self.text = text
+        self.checks = checks
+    }
+}
+
+/// A check of a goal: something the server can see, as the bot named it (`a task`, `report.md`), and whether it saw it.
+public struct ProofCheck: Codable, Sendable, Equatable {
+    public var kind: ProofKind
+    /// What it waits for: a file's path, or nothing when any of its kind will do.
+    public var text: String?
+    public var met: Bool
+
+    public init(kind: ProofKind, text: String? = nil, met: Bool) {
+        self.kind = kind
+        self.text = text
+        self.met = met
     }
 }
 

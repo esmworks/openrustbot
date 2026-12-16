@@ -18,6 +18,14 @@ start.
 - A bot that needs a service the person has not connected asks for it on a card instead of saying it cannot: the
   card names the service and what the bot needs it for, and its button opens the service's page in the app. When the
   person connects it and the bot may use it, the chat is woken and the bot goes on with the work it described, once.
+- A bot's answer shows, on a quiet line under it, what its turn did as the server saw it: the files it left changed
+  in the bot's folder, the tasks and routines it made, the mail that went and the changes it made through a
+  connection. That each thing was done is what the server saw, not what the bot says, so a claim of work done can be
+  checked against it; names such as a task's title come as one short line that cannot pass for another thing.
+- A bot can set a goal for work of several steps, with one to three checks the server can see for itself (a file in
+  its folder, a task, a routine, mail sent, a change through a connection). The goal and its checks show on the same
+  line. A bot that ends its turn saying it is done while a check is open is woken once more to finish or say what
+  stops it; a new message, a stop or a met goal ends the goal, and no model judges whether the work is done.
   Only services of the connection catalog can be asked for, never an address; a request waits up to two weeks.
   A connection added with a token now reaches the person's bots at once, as a sign-in or a change already did.
 

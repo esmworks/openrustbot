@@ -1,7 +1,7 @@
 //! What a card says of itself: whether it waits for an answer, and the plain words a chat's text and a chat app
 //! show for one that only shows something.
 
-use crate::{CardSpec, ChartKind};
+use crate::{Card, CardSpec, ChartKind};
 
 impl CardSpec {
     /// A card that only shows something: it waits for no answer.
@@ -98,4 +98,24 @@ impl CardSpec {
             _ => None,
         }
     }
+}
+
+impl Card {
+    /// The chat the person sees the card in and answers it from.
+    pub fn place(&self) -> &str {
+        self.shown_in.as_deref().unwrap_or(&self.chat)
+    }
+}
+
+/// A number as a person writes it in a form: `12,5`, `1.250,75`, `1,250.75` or `1250.75`. Whichever of a comma and
+/// a point comes last is the decimal mark; spaces are ignored. `None` for words.
+pub fn written_number(written: &str) -> Option<f64> {
+    let w: String = written.trim().chars().filter(|c| !c.is_whitespace()).collect();
+    let w = match (w.rfind(','), w.rfind('.')) {
+        (Some(c), Some(d)) if c > d => w.replace('.', "").replace(',', "."),
+        (Some(_), Some(_)) => w.replace(',', ""),
+        (Some(_), None) => w.replace(',', "."),
+        _ => w,
+    };
+    w.parse().ok().filter(|v: &f64| v.is_finite())
 }

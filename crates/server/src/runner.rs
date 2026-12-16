@@ -1517,10 +1517,9 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             if crate::canary::leaks(app, &row.bot.id, &app.hub.live_text(chat).await).await {
                 crate::canary::trip(app, chat, &row.bot.id, crate::canary::Tripped::Reply).await;
             }
-            // The folder is looked at before the turn is said to be over: what is done after that is not the turn's.
-            if let Some(turn) = app.hub.running_turn(chat).await {
-                crate::turn_files::ended(app, chat, &turn).await;
-            }
+            // The folder is looked at, and what the turn did put under its answer, before the turn is said to be over:
+            // what is done after that is not the turn's.
+            crate::turn_proof::turn_ended(app, chat, end).await;
             let message = end_turn(app, chat, end).await;
             if going_on {
                 crate::out_of_steps::go_on(app, row);

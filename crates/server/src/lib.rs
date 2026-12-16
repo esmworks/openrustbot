@@ -16,6 +16,8 @@ pub mod bot_mail;
 pub mod google_schema;
 pub mod second_yes;
 pub mod turn_files;
+pub mod turn_goal;
+pub mod turn_proof;
 pub mod canary;
 pub mod lookalike;
 pub mod memory_tidy;
