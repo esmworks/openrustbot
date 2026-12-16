@@ -1894,7 +1894,7 @@ impl TimelineHost for Host {
             return None;
         }
         let bot = self.store.bots().iter().find(|b| b.id == id)?;
-        Some(shell::working_face(self, bot, live.is_some()))
+        Some(shell::working_face(self, bot, session))
     }
     /// For how long the step has gone on, beside its words.
     fn turn_tail_extra(&self, p: &Pal, session: &str, _lane: bool) -> Option<El> {
