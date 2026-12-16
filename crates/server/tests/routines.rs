@@ -1264,8 +1264,8 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
         (r, ended)
     };
 
-    // Asked by an older app to keep its runs apart, or with a model of its own or only looking, a routine still runs
-    // in the main chat, and its own chat stays empty; a model of its own holds the main chat only while it runs.
+    // Asked by an older app to keep its runs apart, or with a model of its own or only looking, a routine still writes
+    // in the main chat, and its own chat stays empty; its model and hold are its run's session's, not the chat's.
     for (settings, name) in [
         (json!({ "runIn": "own" }), "Ayrı"),
         (json!({ "runIn": "each" }), "Tek tek"),
@@ -1280,8 +1280,8 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     }
     assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
 
-    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart. Its model holds
-    // the main chat while it runs and lets go once it waits, so the person is answered on the bot's own.
+    // A run that waits goes on in the main chat after the routine is asked to keep its runs apart. It runs on its model
+    // in a session of its own, and the person is answered on the bot's own meanwhile.
     let body = json!({ "name": "Bekleyen", "prompt": "which model, run", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
         "settings": { "model": "haiku" },
         "steps": [{ "id": "w", "kind": "wait", "minutes": 30 }, { "id": "n", "kind": "notify", "text": "bitti" }] });
@@ -1316,7 +1316,7 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
 }
 
 #[tokio::test]
-async fn runs_going_on_together_in_the_main_chat_hold_it_while_any_of_them_only_looks() {
+async fn runs_going_on_in_the_main_chat_are_held_in_their_own_sessions_and_leave_the_chat_as_it_is() {
     use sqlx::Connection;
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -1330,27 +1330,82 @@ async fn runs_going_on_together_in_the_main_chat_hold_it_while_any_of_them_only_
         made.push(serde_json::from_str::<Routine>(&body).unwrap());
     }
     let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
-    // Whichever started first, the one that only looks holds the chat, and the oldest run's model is the chat's.
-    for (first, second) in [(&made[0], &made[1]), (&made[1], &made[0])] {
-        sqlx::query("DELETE FROM routine_runs").execute(&mut conn).await.unwrap();
-        for (n, r) in [first, second].into_iter().enumerate() {
-            sqlx::query("INSERT INTO routine_runs (id, routine, started_at, status, chat) VALUES (?, ?, ?, 'running', ?)")
-                .bind(format!("run-{n}"))
-                .bind(&r.id)
-                .bind(1_000 + n as i64)
-                .bind(&chat)
-                .execute(&mut conn)
-                .await
-                .unwrap();
-        }
-        let look = server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap();
-        assert_eq!(look, Some(server::routine_trials::Look::Report), "{} first", first.name);
-        assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, first.settings.model, "{} first", first.name);
+    for (n, r) in made.iter().enumerate() {
+        sqlx::query("INSERT INTO routine_runs (id, routine, started_at, status, chat) VALUES (?, ?, ?, 'running', ?)")
+            .bind(format!("run-{n}"))
+            .bind(&r.id)
+            .bind(1_000 + n as i64)
+            .bind(&chat)
+            .execute(&mut conn)
+            .await
+            .unwrap();
     }
-    // Once none goes on there, the chat is the person's again.
-    sqlx::query("UPDATE routine_runs SET status = 'waiting'").execute(&mut conn).await.unwrap();
+    // The run that only looks is held in its session; the chat's own agent is neither held nor moved to a model.
+    assert_eq!(server::routine_trials::look_of_run(&s.app, "run-1").await.unwrap(), Some(server::routine_trials::Look::Report));
+    assert_eq!(server::routine_trials::look_of_run(&s.app, "run-0").await.unwrap(), None);
     assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
     assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
+    assert!(server::routine_session::apart(&s.app, "run-0").await, "a run in the main chat goes on apart");
+    // A run in the routine's own chat is that chat's own turn.
+    sqlx::query("UPDATE routine_runs SET chat = ? WHERE id = 'run-0'").bind(&made[0].chat).execute(&mut conn).await.unwrap();
+    assert!(!server::routine_session::apart(&s.app, "run-0").await);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_run_in_the_main_chat_goes_on_in_a_session_of_its_own_and_the_chats_session_is_told_what_it_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    // What the bot answers ends with the words, as the script echoes them, or is the words it was asked to say.
+    let answer = async |id: &str, words: &str| -> String {
+        s.send(&chat, id, words).await;
+        let said_back = words.strip_prefix("say \"").map(|w| w.trim_end_matches('"').to_owned());
+        for _ in 0..500 {
+            let found = chat_texts(&s, &chat).await.into_iter().find(|t| {
+                (t != words && t.trim_end().ends_with(words)) || said_back.as_deref() == Some(t.as_str())
+            });
+            if let Some(found) = found {
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no answer to {words}: {:?}", chat_texts(&s, &chat).await);
+    };
+    answer("m-1", "say \"kahve makinesi bozuk\"").await;
+    let body = json!({ "name": "Sabah", "prompt": "recall", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+        "steps": [{ "id": "next", "kind": "agent", "prompt": "recall the step" }] });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+
+    // The run's session is told the newest of the conversation, and the next run what the earlier one reported.
+    let said = async |run: RoutineRun| -> String {
+        sqlx::query_scalar("SELECT text FROM messages WHERE id = ?").bind(run.message.unwrap()).fetch_one(&s.app.hub.read).await.unwrap()
+    };
+    let first_run = run_now(&s, &r.id).await;
+    assert_eq!(first_run.status, RunStatus::Done, "{first_run:?}");
+    let first = said(first_run.clone()).await;
+    assert!(first.contains("Newest messages of the conversation") && first.contains("kahve makinesi bozuk"), "{first}");
+    assert!(!first.contains("Earlier runs of this routine") && !first.contains("Person: recall"), "{first}");
+    // Its next step goes on in the same session, so it is sent its words alone.
+    let step = first_run.steps[1].output.clone().unwrap_or_default();
+    assert!(step.contains("recall the step") && !step.contains("Newest messages"), "{step}");
+    let second = said(run_now(&s, &r.id).await).await;
+    assert!(second.contains("Earlier runs of this routine") && !second.contains("Person: recall"), "{second}");
+
+    // The chat's own session saw neither run: it keeps what they reported for its next turn, which is told it once.
+    let kept = async || -> Option<Vec<String>> {
+        let kept: Option<String> = sqlx::query_scalar("SELECT run_digests FROM chats WHERE id = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+        kept.map(|k| serde_json::from_str(&k).unwrap())
+    };
+    let reports = kept().await.unwrap();
+    assert!(reports.len() == 4 && reports.iter().all(|r| r.starts_with("[Sabah] ") && r.chars().count() <= 1_510), "{reports:?}");
+    let note = server::routine_session::reports_note(&s.app, &chat).await.unwrap();
+    assert!(note.starts_with("Routine runs went on in this chat") && note.matches("[Sabah] ").count() == 4, "{note}");
+    assert_eq!(answer("m-2", "say \"tamam\"").await, "tamam");
+    assert_eq!(kept().await, None);
     s.shutdown().await;
 }
 

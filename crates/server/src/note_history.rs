@@ -135,8 +135,6 @@ pub(crate) async fn get_history(State(app): State<AppState>, axum::Extension(me)
 
 /// Takes a change to one of the person's notes back; the bots it reaches see it from their next turn.
 pub(crate) async fn post_restore(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
-    if let Some(bot) = restore(&app, &me.id, &id).await? {
-        crate::notes::restart_agents(&app, &me.id, bot.as_deref()).await?;
-    }
+    restore(&app, &me.id, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

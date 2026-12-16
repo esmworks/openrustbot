@@ -490,6 +490,9 @@ impl Driver {
 
 /// `text` with what was said so far before it, for an agent session that started again and remembers nothing of the
 /// chat. `said` is the exchange, oldest first.
+/// Ends what a new session is told of what came before, ahead of the words it is asked: what follows is the turn.
+pub const TOLD_END: &str = "--- End of what came before; the words for this turn follow ---";
+
 pub fn handoff_text(said: &str, text: &str) -> String {
     format!("This chat continues in a new session, which has none of it. What was said so far, oldest first:\n\n{said}\n\nThe person now writes:\n{text}")
 }

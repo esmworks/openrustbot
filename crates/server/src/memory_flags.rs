@@ -187,15 +187,16 @@ pub(crate) async fn post_answer(
     let answer = body(b)?;
     let (bot, note) = own_open(&app, &me.id, &id).await?;
     let text = answer.text.trim();
-    let written = match note {
-        Some(n) if notes::get(&app.hub.read, &n).await?.is_some_and(|(owner, _)| owner == me.id) => notes::update(&app.hub, &n, Some(text), None, "person", None).await?,
-        _ => notes::create(&app.hub, &me.id, Scope::Bot(&bot), text, false, "person", None).await?.0,
-    };
+    match note {
+        Some(n) if notes::get(&app.hub.read, &n).await?.is_some_and(|(owner, _)| owner == me.id) => {
+            notes::update(&app.hub, &n, Some(text), None, "person", None).await?;
+        }
+        _ => {
+            notes::create(&app.hub, &me.id, Scope::Bot(&bot), text, false, "person", None).await?;
+        }
+    }
     close(&app, &id, "answered").await?;
     app.memory_work.notes_changed();
-    if written.essential {
-        notes::restart_agents(&app, &me.id, written.bot.as_deref()).await?;
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 

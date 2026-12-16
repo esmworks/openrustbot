@@ -248,3 +248,36 @@ async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tel
     assert!(theirs.source.is_none());
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_notes_go_with_a_turn_once_and_again_when_they_change_without_starting_the_agent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    let answer = async |feed: &mut Feed, n: &str, text: &str| {
+        s.send(&chat, n, text).await;
+        text_of(&feed.until_bot_message().await.1)
+    };
+    // Without notes or a profile, nothing is told.
+    let first = answer(&mut feed, "n0", "hello").await;
+    assert!(!first.contains("<notes_you_keep>"), "{first}");
+    let (status, body) = s.http("POST", "/api/notes", Some(&json!({ "text": "Ada drinks tea without sugar.", "essential": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let note: protocol::Note = serde_json::from_str(&body).unwrap();
+    let told = answer(&mut feed, "n1", "what do I drink").await;
+    assert!(told.contains("<notes_you_keep>") && told.contains("Ada drinks tea without sugar."), "{told}");
+    let again = answer(&mut feed, "n2", "and now").await;
+    assert!(!again.contains("<notes_you_keep>"), "seen as it is: {again}");
+    let (status, _) = s.http("PATCH", &format!("/api/notes/{}", note.id), Some(&json!({ "text": "Ada drinks coffee." }).to_string()), &[]).await;
+    assert_eq!(status, 200);
+    let changed = answer(&mut feed, "n3", "and now").await;
+    assert!(changed.contains("Ada drinks coffee.") && !changed.contains("tea"), "{changed}");
+    // Forgotten, the session is told it keeps none.
+    let (status, _) = s.http("DELETE", &format!("/api/notes/{}", note.id), None, &[]).await;
+    assert_eq!(status, 204);
+    let gone = answer(&mut feed, "n4", "and now").await;
+    assert!(gone.contains("<notes_you_keep>") && gone.contains("no notes"), "{gone}");
+    let quiet = answer(&mut feed, "n5", "and now").await;
+    assert!(!quiet.contains("<notes_you_keep>"), "{quiet}");
+}
