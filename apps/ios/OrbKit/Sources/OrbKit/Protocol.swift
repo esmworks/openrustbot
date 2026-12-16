@@ -5727,8 +5727,10 @@ public struct Today: Codable, Sendable, Equatable {
     public var routineIdeas: [RoutineIdea]?
     /// Who joined the server in the last week, the newest first; only a manager has any.
     public var arrivals: [Arrival]?
+    /// The open alerts the person's routines keep, the soonest due first.
+    public var alerts: [RoutineAlert]?
 
-    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil) {
+    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil, alerts: [RoutineAlert]? = nil) {
         self.waiting = waiting
         self.bots = bots
         self.runs = runs
@@ -5740,6 +5742,7 @@ public struct Today: Codable, Sendable, Equatable {
         self.openFlags = openFlags
         self.routineIdeas = routineIdeas
         self.arrivals = arrivals
+        self.alerts = alerts
     }
 }
 
@@ -5846,6 +5849,31 @@ public struct Arrival: Codable, Sendable, Equatable {
         self.id = id
         self.name = name
         self.at = at
+    }
+}
+
+/// An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it.
+public struct RoutineAlert: Codable, Sendable, Equatable {
+    public var routine: String
+    public var routineName: String
+    public var key: String
+    public var title: String
+    public var detail: String?
+    /// When it is due, Unix milliseconds.
+    public var due: Int64?
+    /// When a run first raised it.
+    public var since: Int64
+    public var updatedAt: Int64
+
+    public init(routine: String, routineName: String, key: String, title: String, detail: String? = nil, due: Int64? = nil, since: Int64, updatedAt: Int64) {
+        self.routine = routine
+        self.routineName = routineName
+        self.key = key
+        self.title = title
+        self.detail = detail
+        self.due = due
+        self.since = since
+        self.updatedAt = updatedAt
     }
 }
 

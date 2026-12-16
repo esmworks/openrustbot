@@ -186,6 +186,10 @@ fn day(s: &Host, p: &Pal) -> Vec<El> {
         out.push(section_title(p, "today-promises-title", t!("today_promises")));
         out.push(promises(s, p, d));
     }
+    if !d.alerts.is_empty() {
+        out.push(section_title(p, "today-alerts-title", t!("today_alerts")));
+        out.push(alerts(s, p, d));
+    }
     if d.open_flags > 0 {
         // What the bots found missing waits on the person as a question does: the answers are in Memory.
         let line = panels::line("today-flags".into())
@@ -396,6 +400,30 @@ fn promises(s: &Host, p: &Pal, d: &Today) -> El {
             None => panels::line(format!("promise-{}", promise.id)),
         };
         b = b.child(line.child(words(p, promise.what.clone(), Some(when), late)).child(done));
+    }
+    b
+}
+
+/// The open alerts the person's routines keep, the soonest due first: each names its routine and when it is due, in
+/// red once that has passed, and opens the routine.
+fn alerts(s: &Host, p: &Pal, d: &Today) -> El {
+    let mut b = boxed("today-alerts", p);
+    let routines = s.store.routines();
+    for a in &d.alerts {
+        let second = match a.due {
+            Some(due) => {
+                let t = rune::LocalTime::at(due);
+                t!("today_alert_due", routine = a.routine_name, when = format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute))
+            }
+            None => a.routine_name.clone(),
+        };
+        let late = a.due.is_some_and(|due| due < s.now_ms);
+        let mut line = panels::line(format!("alert-{}-{}", a.routine, a.key)).radius(12.0).hover(p.layer2);
+        if let Some(r) = routines.iter().find(|r| r.id == a.routine) {
+            let (id, bot) = (r.id.clone(), r.bot.clone());
+            line = line.role("button").label(t!("today_open_routine")).on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot));
+        }
+        b = b.child(line.child(words(p, a.title.clone(), Some(second), late)).child(spacer()));
     }
     b
 }

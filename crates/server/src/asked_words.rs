@@ -20,6 +20,7 @@ use crate::App;
 /// ask route started may not call. A tool that changes something lasting only on the person's yes on a card (making
 /// bots, a Gmail filter, keeping a password) is left to that card: the person decides there.
 const LASTING: &[&str] = &[
+    "routine_alerts",
     "followup_add",
     "followup_drop",
     "await_event",

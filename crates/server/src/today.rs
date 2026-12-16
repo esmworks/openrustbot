@@ -73,6 +73,7 @@ pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> 
         .fetch_one(read)
         .await?;
     let routine_ideas = crate::today_ideas::routine_ideas(app, person, crate::now_ms(), timezone).await?;
+    let alerts = crate::routine_alerts::open(app, person).await?;
     Ok(Today {
         waiting,
         bots,
@@ -84,6 +85,7 @@ pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> 
         promises,
         open_flags: open_flags as u32,
         routine_ideas,
+        alerts,
         arrivals: Vec::new(),
     })
 }
