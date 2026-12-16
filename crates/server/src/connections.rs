@@ -1080,7 +1080,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
             let r = remote(app, &row).await.map_err(|e| mcp_client::Failure::Other(format!("{e:#}")))?;
             with_session(app, &row, &r, |client, s| {
                 let (r, args) = (r.clone(), args.clone());
-                async move { mcp_client::call_tool(&client, &r, &s, &tool.name, args).await }
+                async move { crate::mcp_retry::call_tool(&client, &r, &s, tool, args).await }
             })
             .await
         }

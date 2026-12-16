@@ -37,6 +37,8 @@ pub enum Failure {
     SessionGone,
     /// The server answered the request with a JSON-RPC error.
     Rpc(String),
+    /// The link broke after the request went out, before its answer came: the server may have done it or not.
+    Dropped(String),
     Other(String),
 }
 
@@ -46,7 +48,7 @@ impl std::fmt::Display for Failure {
             Failure::Unauthorized { insufficient_scope: true, .. } => f.write_str("the server wants more permissions; sign in again"),
             Failure::Unauthorized { .. } => f.write_str("the server refused the sign-in or token"),
             Failure::SessionGone => f.write_str("the server ended the session"),
-            Failure::Rpc(m) | Failure::Other(m) => f.write_str(m),
+            Failure::Rpc(m) | Failure::Other(m) | Failure::Dropped(m) => f.write_str(m),
         }
     }
 }
@@ -137,7 +139,7 @@ async fn post(
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             again.map(reqwest::RequestBuilder::send).ok_or_else(|| Failure::Other(outbound::why(e)))?.await.map_err(|e| Failure::Other(outbound::why(e)))?
         }
-        Err(e) => return Err(Failure::Other(outbound::why(e))),
+        Err(e) => return Err(broke(e)),
     };
     let status = resp.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
@@ -174,9 +176,15 @@ async fn post(
     Ok((answer.get("result").cloned(), session_id))
 }
 
+/// A request that failed once it had gone out. Waiting too long is not a broken link: a server that is slow may still
+/// be doing it, so asking again would do it twice.
+fn broke(e: reqwest::Error) -> Failure {
+    if e.is_timeout() { Failure::Other(outbound::why(e)) } else { Failure::Dropped(outbound::why(e)) }
+}
+
 async fn read_json(mut resp: reqwest::Response) -> Result<Value, Failure> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| Failure::Other(outbound::why(e)))? {
+    while let Some(chunk) = resp.chunk().await.map_err(broke)? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > ANSWER_MAX {
             return Err(Failure::Other("the server's answer is too long".into()));
@@ -190,8 +198,8 @@ async fn read_stream(mut resp: reqwest::Response, id: u64) -> Result<Value, Fail
     let mut events = Events::default();
     let mut read = 0usize;
     loop {
-        let Some(chunk) = resp.chunk().await.map_err(|e| Failure::Other(outbound::why(e)))? else {
-            return Err(Failure::Other("the server's event stream ended before its answer".into()));
+        let Some(chunk) = resp.chunk().await.map_err(broke)? else {
+            return Err(Failure::Dropped("the server's event stream ended before its answer".into()));
         };
         read += chunk.len();
         if read > ANSWER_MAX {
