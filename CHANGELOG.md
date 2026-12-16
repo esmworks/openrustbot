@@ -105,6 +105,12 @@ start.
   bot that asked.
 - In the desktop app, answering a card from the box under the browser keeps what was already written in the chat's
   composer, with the words after it.
+- In the iPhone app, "Add a check" opens the check just added, not the one after it, which lost what was typed.
+- In the iPhone app, a number with a fraction (1.5) can be typed in a number check's limits.
+- In the iPhone app, saving a routine sends only what was changed on the page, not fields another device or a run
+  changed meanwhile.
+- In the iPhone app, "Run with other values" no longer closes the app when the routine's inputs change while it is
+  open.
 
 ## 0.54.0 — 2026-12-15
 

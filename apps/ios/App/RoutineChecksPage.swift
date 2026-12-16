@@ -72,8 +72,10 @@ struct RoutineChecksPage: View {
                 Menu {
                     ForEach(Array(Self.kinds.enumerated()), id: \.offset) { _, kind in
                         Button(Self.title(of: RoutineCheck(kind: kind))) {
+                            // The new check's place, taken before the list grows by it.
+                            let at = checks.count
                             settings.checks = checks + [RoutineCheck(kind: kind)]
-                            opened = Opened(index: checks.count)
+                            opened = Opened(index: at)
                         }
                     }
                 } label: {
@@ -222,9 +224,9 @@ struct RoutineCheckEditor: View {
             RowDivider()
             TextRow(title: String(localized: "After these words (optional)"), text: rule(\.after))
             RowDivider()
-            TextRow(title: String(localized: "Holds above"), text: ruleNumber(\.above), keyboard: .decimalPad)
+            DecimalRow(title: String(localized: "Holds above"), value: ruleNumber(\.above))
             RowDivider()
-            TextRow(title: String(localized: "Holds below"), text: ruleNumber(\.below), keyboard: .decimalPad)
+            DecimalRow(title: String(localized: "Holds below"), value: ruleNumber(\.below))
         }
     }
 
@@ -244,11 +246,39 @@ struct RoutineCheckEditor: View {
         }
     }
 
-    func ruleNumber(_ path: WritableKeyPath<NumberRule, Double?>) -> Binding<String> {
-        Binding { check.wrappedValue.number?[keyPath: path].map { String($0) } ?? "" } set: { value in
+    func ruleNumber(_ path: WritableKeyPath<NumberRule, Double?>) -> Binding<Double?> {
+        Binding { check.wrappedValue.number?[keyPath: path] } set: { value in
             var r = check.wrappedValue.number ?? NumberRule()
-            r[keyPath: path] = Double(value.replacingOccurrences(of: ",", with: "."))
+            r[keyPath: path] = value
             check.wrappedValue.number = r
         }
+    }
+}
+
+/// A field for a number with a fraction. It keeps the letters as typed, so "1." or "1," on the way to 1.5 stays in
+/// the field; a field that showed the number back would turn "1." into "1.0" and a second mark would clear it.
+private struct DecimalRow: View {
+    let title: String
+    @Binding var value: Double?
+    @State private var typed = ""
+
+    var body: some View {
+        TextRow(title: title, text: Binding { typed } set: { new in
+            typed = new
+            value = Self.read(new)
+        }, keyboard: .decimalPad)
+        .onAppear { typed = value.map(Self.shown) ?? "" }
+        // A change made elsewhere (the check opened again, another field) is shown; the field's own is left as typed.
+        .onChange(of: value) { _, new in
+            if Self.read(typed) != new { typed = new.map(Self.shown) ?? "" }
+        }
+    }
+
+    static func read(_ text: String) -> Double? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+
+    static func shown(_ number: Double) -> String {
+        number == number.rounded() && abs(number) < 1e15 ? String(Int64(number)) : String(number)
     }
 }

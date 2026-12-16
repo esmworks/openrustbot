@@ -36,6 +36,9 @@ struct RoutineEditor: View {
     @State private var note: String?
     @State private var asking = false
     @State private var runningWith = false
+    /// The routine as the page opened it, which the fields started from. The routine given to the page follows the
+    /// feed while it is open (a run, a change from another device): what differs from it was not all written here.
+    @State private var openedAs: Routine?
 
     init(store: ChatStore, api: Api, bot: String, routine: Routine?, openChat: @escaping (String) -> Void,
          openRoutine: @escaping (String) -> Void = { _ in }) {
@@ -45,6 +48,7 @@ struct RoutineEditor: View {
         self.routine = routine
         self.openChat = openChat
         self.openRoutine = openRoutine
+        _openedAs = State(initialValue: routine)
         _name = State(initialValue: routine?.name ?? "")
         _prompt = State(initialValue: routine?.prompt ?? "")
         // A new routine starts on, as the desktop's does.
@@ -64,7 +68,7 @@ struct RoutineEditor: View {
     /// they were changed here; a schedule this app cannot write is never sent.
     var change: EditRoutine {
         var c = EditRoutine()
-        guard let routine else { return c }
+        guard let routine = openedAs else { return c }
         if trimmedName != routine.name { c.name = trimmedName }
         if trimmedPrompt != routine.prompt { c.prompt = trimmedPrompt }
         if enabled != routine.enabled { c.enabled = enabled }

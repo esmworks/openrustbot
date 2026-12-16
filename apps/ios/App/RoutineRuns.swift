@@ -100,7 +100,9 @@ struct RoutineRunWith: View {
     /// Whether a run was started.
     let done: (Bool) -> Void
 
-    @State private var values: [String]
+    /// What was typed, by the input's name: the routine's inputs can change while the sheet is open (from the feed),
+    /// and a list by place would then point past its end or at another input.
+    @State private var values: [String: String] = [:]
     @State private var given = ""
     @State private var busy = false
     @State private var problem: String?
@@ -109,7 +111,6 @@ struct RoutineRunWith: View {
         self.api = api
         self.routine = routine
         self.done = done
-        _values = State(initialValue: (routine.settings?.inputs ?? []).map { $0.value ?? "" })
     }
 
     var inputs: [RoutineInput] { routine.settings?.inputs ?? [] }
@@ -123,7 +124,7 @@ struct RoutineRunWith: View {
                             if i > 0 { RowDivider() }
                             HStack {
                                 Text(input.name).font(.system(size: 17)).foregroundStyle(Palette.mutedText)
-                                TextField(String(localized: "Value"), text: $values[i])
+                                TextField(String(localized: "Value"), text: value(of: input))
                                     .font(.system(size: 17)).multilineTextAlignment(.trailing)
                             }
                             .padding(.horizontal, 16).frame(minHeight: 52)
@@ -142,11 +143,16 @@ struct RoutineRunWith: View {
         }
     }
 
+    /// The value typed for `input`, its own until one is.
+    func value(of input: RoutineInput) -> Binding<String> {
+        Binding { values[input.name] ?? input.value ?? "" } set: { values[input.name] = $0 }
+    }
+
     func run() {
         busy = true
         problem = nil
         let words = given.trimmingCharacters(in: .whitespacesAndNewlines)
-        let run = RunRoutine(inputs: zip(inputs, values).map { RoutineInput(name: $0.name, value: $1) }, given: words.isEmpty ? nil : words)
+        let run = RunRoutine(inputs: inputs.map { RoutineInput(name: $0.name, value: values[$0.name] ?? $0.value ?? "") }, given: words.isEmpty ? nil : words)
         Task {
             defer { busy = false }
             do {
