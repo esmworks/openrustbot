@@ -392,6 +392,8 @@
   "approval_rule_shell": "allow a command by its first words, like Bash(git status); a whole shell cannot be allowed",
   "approval_rule_empty": "a rule is a tool name, or Bash(command words)",
   "approval_rule_compound": "a command with ; & | ` $( < > or a new line cannot be allowed by a prefix",
+  "approval_for_hours": "Allow for 12 hours",
+  "approval_for_hours_kept": "Asked again after 12 hours: {rule}",
   "approval_remembered": "Remembered as {rule}",
   "no_such_skill_suggestion": "No such skill suggestion.",
   "skill_exists": "The bot already has a skill named {name}; give this one another name.",

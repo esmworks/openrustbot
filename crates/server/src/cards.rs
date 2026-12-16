@@ -441,6 +441,11 @@ pub async fn settle(app: &App, person: &str, id: &str, values: Option<&[CardValu
 
 /// Words the person wrote in the chat while `card` waited answer it.
 pub async fn answer_with_text(app: &App, card: &protocol::Card, text: &str) -> anyhow::Result<bool> {
+    // A plain yes or no answers an approval as its buttons would (`word_answer`).
+    if is_approval(card) && let Some(choice) = crate::word_answer::choice(text) {
+        let answer = CardAnswer { values: vec![CardValue { id: APPROVAL.into(), values: vec![choice.into()] }], text: None };
+        return Ok(finish(app, card, CardState::Answered, Outcome::Answered(answer)).await?.is_ok());
+    }
     let answer = CardAnswer { values: vec![], text: Some(text.chars().take(ANSWER_MAX).collect()) };
     Ok(finish(app, card, CardState::Answered, Outcome::Answered(answer)).await?.is_ok())
 }

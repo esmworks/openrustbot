@@ -45,7 +45,9 @@ async fn write(app: &App, owner: &str, rules: &PersonRules) -> anyhow::Result<()
 pub async fn with_bot(app: &App, owner: &str, bot: &protocol::Bot) -> anyhow::Result<(Vec<String>, Vec<String>, Vec<String>)> {
     let mine = read(app, owner).await?;
     let join = |a: Vec<String>, b: &[String]| a.into_iter().chain(b.iter().cloned()).collect::<Vec<_>>();
-    Ok((join(mine.allow, &bot.allow_rules), join(mine.ask, &bot.ask_rules), join(mine.block, &bot.block_rules)))
+    // Rules allowed for some hours from a card (`timed_allow`) let the step through as the bot's own do.
+    let timed = crate::timed_allow::live(app, &bot.id).await?;
+    Ok((join(join(mine.allow, &bot.allow_rules), &timed), join(mine.ask, &bot.ask_rules), join(mine.block, &bot.block_rules)))
 }
 
 /// `GET /api/rules`: the person's rules for all their bots.

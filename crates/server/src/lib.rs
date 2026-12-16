@@ -120,6 +120,8 @@ pub mod out_of_steps;
 pub mod outbound;
 pub mod outage_retry;
 pub mod outside_read;
+pub mod timed_allow;
+pub mod word_answer;
 mod pdf_read;
 mod paid_media;
 mod chat_file;
