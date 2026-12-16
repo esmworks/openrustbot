@@ -4,20 +4,31 @@
 
 use crate::App;
 use crate::api::{Body, Failure, bad, body};
-use axum::Json;
 use axum::extract::State;
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use i18n::Key;
 use protocol::{EditVoiceSettings, Person, VoiceSettings};
 use std::sync::Arc;
 
+/// The routes of the person's voice: its settings, dictation and voice notes into words, words into a voice, and calls.
+pub(crate) fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/api/voice", get(get_settings).patch(edit))
+        .route("/api/transcribe", get(crate::transcribe::available).post(crate::transcribe::post))
+        .route("/api/speech", post(crate::speech::post))
+        .route(&protocol::call_path("{chat}"), get(crate::call::call))
+}
+
 /// The person's settings.
 pub async fn read(app: &App, person: &str) -> anyhow::Result<VoiceSettings> {
-    let row: Option<(String, String, String, String)> = sqlx::query_as("SELECT transcription, speech, speech_voice, dictation_language FROM people WHERE id = ?")
-        .bind(person)
-        .fetch_optional(&app.hub.read)
-        .await?;
-    let (transcription, speech, speech_voice, dictation_language) = row.unwrap_or_default();
-    Ok(VoiceSettings { transcription, speech, speech_voice, dictation_language })
+    let row: Option<(String, String, String, String, String, String)> =
+        sqlx::query_as("SELECT transcription, speech, speech_voice, dictation_language, live_model, live_voice FROM people WHERE id = ?")
+            .bind(person)
+            .fetch_optional(&app.hub.read)
+            .await?;
+    let (transcription, speech, speech_voice, dictation_language, live, live_voice) = row.unwrap_or_default();
+    Ok(VoiceSettings { transcription, speech, speech_voice, dictation_language, live, live_voice })
 }
 
 /// The longest voice name kept.
@@ -33,6 +44,12 @@ pub fn speech_model(model: &str) -> Option<(&str, &str)> {
     audio_model(model)
 }
 
+/// The provider and the model id of a live voice model: only the providers whose live API a call speaks.
+pub fn live_model(model: &str) -> Option<(&str, &str)> {
+    let (provider, id) = engine::codezal::split_model(model)?;
+    (protocol::LIVE_PROVIDERS.contains(&provider) && !id.contains(char::is_whitespace)).then_some((provider, id))
+}
+
 /// A `provider/model` whose provider can take audio work: Anthropic has no audio endpoint, and every other provider
 /// here speaks the OpenAI shape (or, for an own endpoint, whatever it is).
 fn audio_model(model: &str) -> Option<(&str, &str)> {
@@ -46,7 +63,7 @@ pub(crate) fn is_language(l: &str) -> bool {
     l.len() == 2 && l.chars().all(|c| c.is_ascii_lowercase())
 }
 
-pub async fn get(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<VoiceSettings>, Failure> {
+pub async fn get_settings(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<VoiceSettings>, Failure> {
     Ok(Json(read(&app, &me.id).await?))
 }
 
@@ -76,6 +93,18 @@ pub async fn edit(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
             return Err(bad(Key::VoiceDictationLanguage));
         }
         sqlx::query("UPDATE people SET dictation_language = ? WHERE id = ?").bind(&l).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    }
+    if let Some(m) = edit.live.as_deref().map(str::trim) {
+        if !m.is_empty() && live_model(m).is_none() {
+            return Err(bad(Key::VoiceLiveModel));
+        }
+        sqlx::query("UPDATE people SET live_model = ? WHERE id = ?").bind(m).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    }
+    if let Some(v) = edit.live_voice.as_deref().map(str::trim) {
+        if v.chars().count() > VOICE_MAX || v.chars().any(char::is_control) {
+            return Err(bad(Key::VoiceSpeechVoice));
+        }
+        sqlx::query("UPDATE people SET live_voice = ? WHERE id = ?").bind(v).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
     }
     Ok(Json(read(&app, &me.id).await?))
 }

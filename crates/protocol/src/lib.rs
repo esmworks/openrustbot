@@ -1185,39 +1185,6 @@ pub struct EditMemorySettings {
     pub review_every: Option<u32>,
 }
 
-/// `GET /api/voice` and `PATCH /api/voice`: how the person's voice is turned into words, for the person alone.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct VoiceSettings {
-    /// `provider/model` of the speech-to-text model; empty is off. The recording is sent to that provider, with the
-    /// person's key for it.
-    pub transcription: String,
-    /// `provider/model` of the text-to-speech model that reads replies aloud; empty leaves that to the device's own
-    /// voice. The words read are sent to that provider, with the person's key for it.
-    #[serde(default)]
-    pub speech: String,
-    /// The voice that model speaks in (`alloy`, `tr-TR-Chirp3-HD-Kore`); empty is the provider's own.
-    #[serde(default)]
-    pub speech_voice: String,
-    /// The language recordings are written out in, two letters (`tr`); empty is the language the app shows.
-    #[serde(default)]
-    pub dictation_language: String,
-}
-
-/// `PATCH /api/voice`: only what is given changes.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct EditVoiceSettings {
-    #[serde(default)]
-    pub transcription: Option<String>,
-    #[serde(default)]
-    pub speech: Option<String>,
-    #[serde(default)]
-    pub speech_voice: Option<String>,
-    #[serde(default)]
-    pub dictation_language: Option<String>,
-}
-
 /// `GET /api/media` and `PATCH /api/media`: which provider and model make the pictures and videos the person's bots
 /// make, paid with the person's key for that provider.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -2113,6 +2080,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<EditMemorySettings>();
     generator.subschema_for::<VoiceSettings>();
     generator.subschema_for::<EditVoiceSettings>();
+    generator.subschema_for::<CallSays>();
+    generator.subschema_for::<CallAsk>();
     generator.subschema_for::<MediaSettings>();
     generator.subschema_for::<EditMediaSettings>();
     generator.subschema_for::<Speak>();
@@ -2251,6 +2220,7 @@ pub mod spaces;
 pub mod subscription;
 pub mod swift;
 pub mod vault_import;
+pub mod voice;
 pub mod whatsapp;
 
 pub use ai_account::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, NewAiAccount};
@@ -2263,6 +2233,7 @@ pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
+pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_PROVIDERS, VoiceSettings, call_path};
 pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use notes::{EditNote, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};

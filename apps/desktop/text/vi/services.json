@@ -36,5 +36,10 @@
   "services_language_hint": "Ngôn ngữ bạn nói trong bản ghi, hai chữ cái (tr, en); để trống là ngôn ngữ của ứng dụng.",
   "services_language_placeholder": "vd. vi",
   "settings_section_services": "Dịch vụ AI",
-  "settings_words_services": "nhúng embeddings tìm theo ý nghĩa giọng nói văn bản thành giọng nói phiên âm đọc chính tả giọng tts stt whisper đọc to meaning search speech text to speech transcription dictation voice read aloud ảnh hình video tạo vẽ gemini imagen"
+  "settings_words_services": "nhúng embeddings tìm theo ý nghĩa giọng nói văn bản thành giọng nói phiên âm đọc chính tả giọng tts stt whisper đọc to meaning search speech text to speech transcription dictation voice read aloud ảnh hình video tạo vẽ gemini imagen",
+  "services_live": "Giọng nói trực tiếp cho cuộc gọi",
+  "services_live_hint": "Gọi một bot từ cuộc trò chuyện và nói chuyện với nó. Giọng này chỉ nghe và nói: điều bạn yêu cầu được gửi vào cuộc trò chuyện như tin nhắn của bạn, bot làm việc ở đó và giọng nói đọc câu trả lời. Âm thanh cuộc gọi được gửi đến nhà cung cấp này bằng khóa của bạn; không có gì từ cuộc trò chuyện hay ghi chú của bot được gửi.",
+  "services_live_no_provider": "Thêm khóa Google Gemini hoặc OpenAI trong Nhà cung cấp để gọi các bot của bạn.",
+  "services_live_model": "Mô hình, vd. gemini-4-live hoặc gpt-live-1.1",
+  "services_live_voice_hint": "Giọng nó dùng để nói, như Kore cho Gemini hoặc marin cho OpenAI. Để trống là giọng của nhà cung cấp. Thay đổi áp dụng từ cuộc gọi tiếp theo."
 }

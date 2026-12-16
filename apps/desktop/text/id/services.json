@@ -36,5 +36,10 @@
   "services_language_hint": "Bahasa yang Anda ucapkan dalam rekaman, dua huruf (tr, en); kosong berarti bahasa aplikasi.",
   "services_language_placeholder": "mis. id",
   "settings_section_services": "Layanan AI",
-  "settings_words_services": "embeddings makna pencarian suara teks ke suara transkripsi dikte tts stt whisper baca nyaring gambar video buat menggambar gemini imagen"
+  "settings_words_services": "embeddings makna pencarian suara teks ke suara transkripsi dikte tts stt whisper baca nyaring gambar video buat menggambar gemini imagen",
+  "services_live": "Suara langsung untuk panggilan",
+  "services_live_hint": "Telepon bot dari obrolan dan bicaralah dengannya. Suara ini hanya mendengar dan berbicara: yang Anda minta masuk ke obrolan sebagai pesan Anda, bot mengerjakannya di sana, dan suara mengucapkan jawabannya. Audio panggilan dikirim ke penyedia ini dengan kunci Anda; tidak ada isi obrolan atau catatan bot yang dikirim.",
+  "services_live_no_provider": "Tambahkan kunci Google Gemini atau OpenAI di Penyedia untuk menelepon bot Anda.",
+  "services_live_model": "Model, mis. gemini-4-live atau gpt-live-1.1",
+  "services_live_voice_hint": "Suara yang dipakainya, seperti Kore untuk Gemini atau marin untuk OpenAI. Kosong berarti suara penyedia sendiri. Perubahan berlaku pada panggilan berikutnya."
 }

@@ -36,5 +36,10 @@
   "services_language_hint": "Język, w którym mówisz w nagraniach, dwie litery (tr, en); puste to język aplikacji.",
   "services_language_placeholder": "np. pl",
   "settings_section_services": "Usługi AI",
-  "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud osadzenia wyszukiwanie według znaczenia mowa zamiana tekstu na mowę transkrypcja dyktowanie głos czytanie na głos obrazy wideo filmy tworzenie rysowanie gemini imagen"
+  "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud osadzenia wyszukiwanie według znaczenia mowa zamiana tekstu na mowę transkrypcja dyktowanie głos czytanie na głos obrazy wideo filmy tworzenie rysowanie gemini imagen",
+  "services_live": "Głos na żywo do rozmów",
+  "services_live_hint": "Zadzwoń do bota z czatu i rozmawiaj z nim. Ten głos tylko słucha i mówi: to, o co prosisz, trafia do czatu jako twoja wiadomość, bot wykonuje tam pracę, a głos mówi jego odpowiedź. Dźwięk rozmowy trafia do tego dostawcy z twoim kluczem; nic z czatu ani z notatek bota.",
+  "services_live_no_provider": "Dodaj klucz Google Gemini lub OpenAI w Dostawcach, aby dzwonić do swoich botów.",
+  "services_live_model": "Model, np. gemini-4-live lub gpt-live-1.1",
+  "services_live_voice_hint": "Głos, którym mówi, np. Kore dla Gemini lub marin dla OpenAI. Puste to głos dostawcy. Zmiana obowiązuje od następnej rozmowy."
 }

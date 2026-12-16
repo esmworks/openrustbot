@@ -9,5 +9,15 @@
   "settings_voice_title": "Ses",
   "settings_voice_model": "Konuşmayı yazıya çeviren model",
   "settings_voice_model_hint": "Dikte ettiğinizi yazıya çevirir ve sesli notları bot için okur. Bir sağlayıcı ve model yazın: openai/gpt-4o-mini-transcribe, openai/whisper-1 ya da OpenAI uyumlu herhangi bir servis için custom/<model>. Kayıt, anahtarınızla o sağlayıcıya gönderilir. Boş olması kapalı demektir.",
-  "settings_voice_model_placeholder": "sağlayıcı/model, boşsa kapalı"
+  "settings_voice_model_placeholder": "sağlayıcı/model, boşsa kapalı",
+  "call_start": "Botu ara",
+  "call_end": "Kapat",
+  "call_connecting": "Bağlanıyor…",
+  "call_listening": "Dinliyor",
+  "call_speaking": "Konuşuyor",
+  "call_working": "Bot çalışıyor",
+  "call_ended": "Görüşme bitti.",
+  "call_ended_time": "Görüşme 30 dakikayı doldurdu ve bitti.",
+  "call_ended_quiet": "Görüşme bitti: bir dakikadır bu bilgisayardan sunucuya hiçbir şey ulaşmadı.",
+  "call_failed": "Görüşme kesildi: {{why}}"
 }

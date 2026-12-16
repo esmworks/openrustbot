@@ -36,5 +36,10 @@
   "services_language_hint": "El idioma en que hablas en las grabaciones, dos letras (tr, en); vacío es el idioma de la app.",
   "services_language_placeholder": "p. ej. es",
   "settings_section_services": "Servicios de IA",
-  "settings_words_services": "embeddings búsqueda por significado voz texto a voz transcripción dictado tts stt whisper leer en voz alta imágenes vídeo crear dibujar gemini imagen"
+  "settings_words_services": "embeddings búsqueda por significado voz texto a voz transcripción dictado tts stt whisper leer en voz alta imágenes vídeo crear dibujar gemini imagen",
+  "services_live": "Voz en directo para llamadas",
+  "services_live_hint": "Llama a un bot desde el chat y habla con él. Esta voz solo escucha y habla: lo que pides va al chat como tu mensaje, el bot hace el trabajo allí y la voz dice su respuesta. El audio de la llamada va a este proveedor con tu clave; nada del chat ni de las notas del bot.",
+  "services_live_no_provider": "Añade una clave de Google Gemini u OpenAI en Proveedores para llamar a tus bots.",
+  "services_live_model": "Modelo, p. ej. gemini-4-live o gpt-live-1.1",
+  "services_live_voice_hint": "La voz con la que habla, como Kore para Gemini o marin para OpenAI. Vacío es la del proveedor. Un cambio se aplica en la próxima llamada."
 }

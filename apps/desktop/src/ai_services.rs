@@ -21,6 +21,8 @@ pub(crate) enum Kind {
     Embeddings,
     Transcription,
     Speech,
+    /// The live voice calls speak with.
+    Live,
     Image,
     Video,
 }
@@ -31,6 +33,7 @@ impl Kind {
             Kind::Embeddings => "services-embeddings",
             Kind::Transcription => "services-transcription",
             Kind::Speech => "services-speech",
+            Kind::Live => "services-live",
             Kind::Image => "services-image",
             Kind::Video => "services-video",
         }
@@ -41,6 +44,7 @@ impl Kind {
             Kind::Embeddings => "services-embeddings-provider",
             Kind::Transcription => "services-transcription-provider",
             Kind::Speech => "services-speech-provider",
+            Kind::Live => "services-live-provider",
             Kind::Image => "services-image-provider",
             Kind::Video => "services-video-provider",
         }
@@ -52,6 +56,8 @@ impl Kind {
             (Kind::Embeddings, "openai") => Some(("text-embedding-3-small", "")),
             (Kind::Transcription, "openai") => Some(("gpt-4o-mini-transcribe", "")),
             (Kind::Speech, "openai") => Some(("gpt-4o-mini-tts", "alloy")),
+            (Kind::Live, "gemini") => Some(("gemini-4-live", "")),
+            (Kind::Live, "openai") => Some(("gpt-live-1.1", "marin")),
             (Kind::Image, "openai") => Some(("gpt-image-2", "")),
             (Kind::Image, "xai") => Some(("grok-imagine-image-2.0", "")),
             (Kind::Image, "gemini") => Some(("gemini-3.1-flash-image", "")),
@@ -66,13 +72,14 @@ impl Kind {
         match self {
             Kind::Image => Some(&["openai", "xai", "gemini"]),
             Kind::Video => Some(&["xai", "gemini"]),
+            Kind::Live => Some(&protocol::LIVE_PROVIDERS),
             _ => None,
         }
     }
 
     /// Whether nothing chosen means the server picks, rather than off.
     fn automatic(self) -> bool {
-        self.only().is_some()
+        matches!(self, Kind::Image | Kind::Video)
     }
 }
 
@@ -103,6 +110,7 @@ pub struct Services {
     pub embeddings: Service,
     pub transcription: Service,
     pub speech: Service,
+    pub live: Service,
     pub image: Service,
     pub video: Service,
     /// What a save on its way should come back as: a server without the setting answers without it, and is told so
@@ -116,6 +124,7 @@ impl Services {
             Kind::Embeddings => &mut self.embeddings,
             Kind::Transcription => &mut self.transcription,
             Kind::Speech => &mut self.speech,
+            Kind::Live => &mut self.live,
             Kind::Image => &mut self.image,
             Kind::Video => &mut self.video,
         }
@@ -126,6 +135,7 @@ impl Services {
             Kind::Embeddings => &self.embeddings,
             Kind::Transcription => &self.transcription,
             Kind::Speech => &self.speech,
+            Kind::Live => &self.live,
             Kind::Image => &self.image,
             Kind::Video => &self.video,
         }
@@ -159,6 +169,7 @@ pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {
     if s.voice.settings.is_some() {
         out.push(service_card(s, p, Kind::Transcription, t!("services_transcription"), t!("services_transcription_hint")));
         out.push(service_card(s, p, Kind::Speech, t!("services_speech"), t!("services_speech_hint")));
+        out.push(service_card(s, p, Kind::Live, t!("services_live"), t!("services_live_hint")));
     }
     if s.settings.media.is_some() {
         out.push(service_card(s, p, Kind::Image, t!("services_image"), t!("services_image_hint")));
@@ -174,6 +185,7 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
         let none = match kind {
             Kind::Image => t!("services_image_no_provider"),
             Kind::Video => t!("services_video_no_provider"),
+            Kind::Live => t!("services_live_no_provider"),
             _ => t!("services_no_provider"),
         };
         return card(p, kind.key(), Some(title), Some(hint.to_owned()), vec![empty(p, "none", none)]);
@@ -187,6 +199,7 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
         Kind::Embeddings => (|s| &mut s.settings.services.embeddings.model, |s| &mut s.settings.services.embeddings.voice),
         Kind::Transcription => (|s| &mut s.settings.services.transcription.model, |s| &mut s.settings.services.transcription.voice),
         Kind::Speech => (|s| &mut s.settings.services.speech.model, |s| &mut s.settings.services.speech.voice),
+        Kind::Live => (|s| &mut s.settings.services.live.model, |s| &mut s.settings.services.live.voice),
         Kind::Image => (|s| &mut s.settings.services.image.model, |s| &mut s.settings.services.image.voice),
         Kind::Video => (|s| &mut s.settings.services.video.model, |s| &mut s.settings.services.video.voice),
     };
@@ -194,6 +207,7 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
         Kind::Embeddings => |s| s.save_service(Kind::Embeddings),
         Kind::Transcription => |s| s.save_service(Kind::Transcription),
         Kind::Speech => |s| s.save_service(Kind::Speech),
+        Kind::Live => |s| s.save_service(Kind::Live),
         Kind::Image => |s| s.save_service(Kind::Image),
         Kind::Video => |s| s.save_service(Kind::Video),
     };
@@ -201,18 +215,20 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
         Kind::Embeddings => t!("services_embeddings_model"),
         Kind::Transcription => t!("services_transcription_model"),
         Kind::Speech => t!("services_speech_model"),
+        Kind::Live => t!("services_live_model"),
         Kind::Image => t!("services_image_model"),
         Kind::Video => t!("services_video_model"),
     };
     rows.push(item(p, "model", None, t!("services_model"), None, vec![inline_field(p, &format!("{}-model", kind.key()), placeholder, &f.model, model_get, save)]));
-    if kind == Kind::Speech {
+    if matches!(kind, Kind::Speech | Kind::Live) {
+        let hint = if kind == Kind::Live { t!("services_live_voice_hint") } else { t!("services_voice_hint") };
         rows.push(item(
             p,
             "voice",
             None,
             t!("services_voice"),
-            Some(t!("services_voice_hint").into()),
-            vec![inline_field(p, "services-speech-voice", t!("services_voice_placeholder"), &f.voice, voice_get, save)],
+            Some(hint.into()),
+            vec![inline_field(p, &format!("{}-voice", kind.key()), t!("services_voice_placeholder"), &f.voice, voice_get, save)],
         ));
     }
     // Speech to text keeps the language recordings are said in where speech keeps its voice.
@@ -290,6 +306,8 @@ impl Host {
         self.settings.services.speech = Service::from_saved(&v.speech, &v.speech_voice);
         self.services_kept(Kind::Transcription, &v.transcription, &v.dictation_language);
         self.services_kept(Kind::Speech, &v.speech, &v.speech_voice);
+        self.settings.services.live = Service::from_saved(&v.live, &v.live_voice);
+        self.services_kept(Kind::Live, &v.live, &v.live_voice);
     }
 
     pub(crate) fn services_from_media(&mut self, m: &protocol::MediaSettings) {
@@ -306,7 +324,7 @@ impl Host {
             self.settings.services.sent = Some((sent_kind, sent_model, sent_voice));
             return;
         }
-        let kept = sent_model == model && (!matches!(kind, Kind::Speech | Kind::Transcription) || sent_voice.eq_ignore_ascii_case(voice));
+        let kept = sent_model == model && (!matches!(kind, Kind::Speech | Kind::Transcription | Kind::Live) || sent_voice.eq_ignore_ascii_case(voice));
         self.said = Some(if kept { t!("services_saved") } else { t!("services_not_kept") }.into());
     }
 
@@ -343,6 +361,10 @@ impl Host {
             }
             Kind::Speech => {
                 let change = EditVoiceSettings { speech: Some(model), speech_voice: Some(voice), ..Default::default() };
+                self.job(async move { Ok(Loaded::Voice(api.edit_voice_settings(&change).await?)) });
+            }
+            Kind::Live => {
+                let change = EditVoiceSettings { live: Some(model), live_voice: Some(voice), ..Default::default() };
                 self.job(async move { Ok(Loaded::Voice(api.edit_voice_settings(&change).await?)) });
             }
             Kind::Image => {

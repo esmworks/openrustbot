@@ -36,5 +36,10 @@
   "services_language_hint": "La langue parlée dans vos enregistrements, deux lettres (tr, en) ; vide, c’est celle de l’app.",
   "services_language_placeholder": "ex. fr",
   "settings_section_services": "Services d’IA",
-  "settings_words_services": "embeddings recherche sens parole synthèse vocale transcription dictée voix tts stt whisper lecture à voix haute images vidéo créer dessiner gemini imagen"
+  "settings_words_services": "embeddings recherche sens parole synthèse vocale transcription dictée voix tts stt whisper lecture à voix haute images vidéo créer dessiner gemini imagen",
+  "services_live": "Voix en direct pour les appels",
+  "services_live_hint": "Appelez un bot depuis la discussion et parlez avec lui. Cette voix ne fait qu’écouter et parler : ce que vous demandez va dans la discussion comme votre message, le bot y fait le travail, et la voix dit sa réponse. L’audio de l’appel va à ce fournisseur avec votre clé ; rien de la discussion ni des notes du bot.",
+  "services_live_no_provider": "Ajoutez une clé Google Gemini ou OpenAI dans Fournisseurs pour appeler vos bots.",
+  "services_live_model": "Modèle, p. ex. gemini-4-live ou gpt-live-1.1",
+  "services_live_voice_hint": "La voix qu’elle prend, comme Kore pour Gemini ou marin pour OpenAI. Vide, c’est celle du fournisseur. Un changement s’applique à l’appel suivant."
 }

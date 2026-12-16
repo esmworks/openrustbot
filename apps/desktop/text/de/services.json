@@ -36,5 +36,10 @@
   "services_language_hint": "Die Sprache, in der Sie aufnehmen, zwei Buchstaben (tr, en); leer ist die Sprache der App.",
   "services_language_placeholder": "z. B. de",
   "settings_section_services": "KI-Dienste",
-  "settings_words_services": "embeddings bedeutungssuche suche sprache text zu sprache transkription diktat stimme tts stt whisper vorlesen bilder video erstellen zeichnen gemini imagen"
+  "settings_words_services": "embeddings bedeutungssuche suche sprache text zu sprache transkription diktat stimme tts stt whisper vorlesen bilder video erstellen zeichnen gemini imagen",
+  "services_live": "Live-Stimme für Anrufe",
+  "services_live_hint": "Rufe einen Bot aus dem Chat an und sprich mit ihm. Diese Stimme hört nur zu und spricht: Worum du bittest, geht als deine Nachricht in den Chat, der Bot erledigt die Arbeit dort, und die Stimme sagt seine Antwort. Der Ton des Anrufs geht mit deinem Schlüssel an diesen Anbieter; nichts aus dem Chat oder den Notizen des Bots.",
+  "services_live_no_provider": "Füge unter Anbieter einen Schlüssel für Google Gemini oder OpenAI hinzu, um deine Bots anzurufen.",
+  "services_live_model": "Modell, z. B. gemini-4-live oder gpt-live-1.1",
+  "services_live_voice_hint": "Die Stimme, mit der sie spricht, etwa Kore für Gemini oder marin für OpenAI. Leer ist die des Anbieters. Eine Änderung gilt ab dem nächsten Anruf."
 }

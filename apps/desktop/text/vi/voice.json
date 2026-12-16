@@ -9,5 +9,15 @@
   "voice_mic_denied": "OpenRustBot không dùng được micrô. Hãy cho phép trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Micrô, rồi thử lại.",
   "voice_note": "Tin nhắn thoại",
   "voice_nothing_heard": "Không nghe thấy lời nào trong bản ghi âm.",
-  "voice_too_big": "Bản ghi âm lớn hơn {{mb}} MB."
+  "voice_too_big": "Bản ghi âm lớn hơn {{mb}} MB.",
+  "call_start": "Gọi bot",
+  "call_end": "Gác máy",
+  "call_connecting": "Đang kết nối…",
+  "call_listening": "Đang nghe",
+  "call_speaking": "Đang nói",
+  "call_working": "Bot đang làm việc",
+  "call_ended": "Cuộc gọi đã kết thúc.",
+  "call_ended_time": "Cuộc gọi đã đủ 30 phút và kết thúc.",
+  "call_ended_quiet": "Cuộc gọi đã kết thúc: không có gì từ máy tính này đến máy chủ trong một phút.",
+  "call_failed": "Cuộc gọi bị ngắt: {{why}}"
 }

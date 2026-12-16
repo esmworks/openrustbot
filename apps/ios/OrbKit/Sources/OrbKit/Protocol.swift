@@ -4288,12 +4288,19 @@ public struct VoiceSettings: Codable, Sendable, Equatable {
     public var speechVoice: String?
     /// The language recordings are written out in, two letters (`tr`); empty is the language the app shows.
     public var dictationLanguage: String?
+    /// `provider/model` of the live voice that calls speak with (`gemini/gemini-4-live`, `openai/gpt-live-1.1`);
+    /// empty turns calls off. A call's audio and the bot's answers go to that provider, with the person's key for it.
+    public var live: String?
+    /// The voice the live model speaks in (`Kore`, `marin`); empty is the provider's own.
+    public var liveVoice: String?
 
-    public init(transcription: String, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil) {
+    public init(transcription: String, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil, live: String? = nil, liveVoice: String? = nil) {
         self.transcription = transcription
         self.speech = speech
         self.speechVoice = speechVoice
         self.dictationLanguage = dictationLanguage
+        self.live = live
+        self.liveVoice = liveVoice
     }
 }
 
@@ -4303,12 +4310,192 @@ public struct EditVoiceSettings: Codable, Sendable, Equatable {
     public var speech: String?
     public var speechVoice: String?
     public var dictationLanguage: String?
+    public var live: String?
+    public var liveVoice: String?
 
-    public init(transcription: String? = nil, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil) {
+    public init(transcription: String? = nil, speech: String? = nil, speechVoice: String? = nil, dictationLanguage: String? = nil, live: String? = nil, liveVoice: String? = nil) {
         self.transcription = transcription
         self.speech = speech
         self.speechVoice = speechVoice
         self.dictationLanguage = dictationLanguage
+        self.live = live
+        self.liveVoice = liveVoice
+    }
+}
+
+public struct CallSaysReady: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct CallSaysHeard: Codable, Sendable, Equatable {
+    public var text: String
+
+    public init(text: String) {
+        self.text = text
+    }
+}
+
+public struct CallSaysSpoken: Codable, Sendable, Equatable {
+    public var text: String
+
+    public init(text: String) {
+        self.text = text
+    }
+}
+
+public struct CallSaysInterrupted: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct CallSaysAsked: Codable, Sendable, Equatable {
+    public var request: String
+    public var message: String
+
+    public init(request: String, message: String) {
+        self.request = request
+        self.message = message
+    }
+}
+
+public struct CallSaysAnswered: Codable, Sendable, Equatable {
+    public var message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+}
+
+public struct CallSaysEnded: Codable, Sendable, Equatable {
+    public var reason: CallEnd
+    public var detail: String?
+
+    public init(reason: CallEnd, detail: String? = nil) {
+        self.reason = reason
+        self.detail = detail
+    }
+}
+
+/// What the server tells the app in a call.
+public enum CallSays: Codable, Sendable, Equatable {
+    /// The voice listens: the app sends the microphone from now on.
+    case ready(CallSaysReady)
+    /// A piece of what the person said, as the voice heard it; the pieces follow each other.
+    case heard(CallSaysHeard)
+    /// A piece of what the voice says.
+    case spoken(CallSaysSpoken)
+    /// The person spoke over the voice, which stopped: the app drops the audio it has not played yet.
+    case interrupted(CallSaysInterrupted)
+    /// What the person asked went to the bot's chat as their message `message`.
+    case asked(CallSaysAsked)
+    /// The bot's turn answering the message `message` ended; the voice says the answer.
+    case answered(CallSaysAnswered)
+    /// The call ended. `detail` says more when it failed, in the provider's own words.
+    case ended(CallSaysEnded)
+    /// A `kind` this app does not know yet.
+    case unknown(String)
+
+    private enum TagKey: String, CodingKey { case tag = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+        let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
+        switch tag {
+        case "ready": self = .ready(try CallSaysReady(from: decoder))
+        case "heard": self = .heard(try CallSaysHeard(from: decoder))
+        case "spoken": self = .spoken(try CallSaysSpoken(from: decoder))
+        case "interrupted": self = .interrupted(try CallSaysInterrupted(from: decoder))
+        case "asked": self = .asked(try CallSaysAsked(from: decoder))
+        case "answered": self = .answered(try CallSaysAnswered(from: decoder))
+        case "ended": self = .ended(try CallSaysEnded(from: decoder))
+        default: self = .unknown(tag)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: TagKey.self)
+        switch self {
+        case .ready(let v): try c.encode("ready", forKey: .tag); try v.encode(to: encoder)
+        case .heard(let v): try c.encode("heard", forKey: .tag); try v.encode(to: encoder)
+        case .spoken(let v): try c.encode("spoken", forKey: .tag); try v.encode(to: encoder)
+        case .interrupted(let v): try c.encode("interrupted", forKey: .tag); try v.encode(to: encoder)
+        case .asked(let v): try c.encode("asked", forKey: .tag); try v.encode(to: encoder)
+        case .answered(let v): try c.encode("answered", forKey: .tag); try v.encode(to: encoder)
+        case .ended(let v): try c.encode("ended", forKey: .tag); try v.encode(to: encoder)
+        case .unknown(let t): try c.encode(t, forKey: .tag)
+        }
+    }
+}
+
+/// Why a call ended.
+public enum CallEnd: Codable, Sendable, Equatable {
+    case hungUp
+    case timeUp
+    case quiet
+    case voiceClosed
+    case failed
+    case stopping
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "hung_up": self = .hungUp
+        case "time_up": self = .timeUp
+        case "quiet": self = .quiet
+        case "voice_closed": self = .voiceClosed
+        case "failed": self = .failed
+        case "stopping": self = .stopping
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .hungUp: try c.encode("hung_up")
+        case .timeUp: try c.encode("time_up")
+        case .quiet: try c.encode("quiet")
+        case .voiceClosed: try c.encode("voice_closed")
+        case .failed: try c.encode("failed")
+        case .stopping: try c.encode("stopping")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public struct CallAskHangUp: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+/// What the app tells the server in a call.
+public enum CallAsk: Codable, Sendable, Equatable {
+    /// The person hangs up.
+    case hangUp(CallAskHangUp)
+    /// A `kind` this app does not know yet.
+    case unknown(String)
+
+    private enum TagKey: String, CodingKey { case tag = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+        let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
+        switch tag {
+        case "hang_up": self = .hangUp(try CallAskHangUp(from: decoder))
+        default: self = .unknown(tag)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: TagKey.self)
+        switch self {
+        case .hangUp(let v): try c.encode("hang_up", forKey: .tag); try v.encode(to: encoder)
+        case .unknown(let t): try c.encode(t, forKey: .tag)
+        }
     }
 }
 

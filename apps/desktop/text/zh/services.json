@@ -36,5 +36,10 @@
   "services_language_hint": "你在录音中说的语言，两个字母（tr、en）；留空则为应用的语言。",
   "services_language_placeholder": "例如 zh",
   "settings_section_services": "AI 服务",
-  "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud 嵌入 语义 搜索 语音 朗读 转写 听写 声音 图片 图像 视频 生成 绘图 gemini imagen"
+  "settings_words_services": "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud 嵌入 语义 搜索 语音 朗读 转写 听写 声音 图片 图像 视频 生成 绘图 gemini imagen",
+  "services_live": "通话用实时语音",
+  "services_live_hint": "在对话中呼叫机器人并与它交谈。这个语音只负责听和说：你的请求会作为你的消息进入对话，机器人在那里完成工作，语音再说出它的回答。通话音频会用你的密钥发送给此提供商；对话内容和机器人的笔记都不会发送。",
+  "services_live_no_provider": "在“提供商”中添加 Google Gemini 或 OpenAI 密钥即可呼叫你的机器人。",
+  "services_live_model": "模型，例如 gemini-4-live 或 gpt-live-1.1",
+  "services_live_voice_hint": "它说话用的声音，例如 Gemini 用 Kore，OpenAI 用 marin。留空则使用提供商自己的声音。更改从下一次通话起生效。"
 }
