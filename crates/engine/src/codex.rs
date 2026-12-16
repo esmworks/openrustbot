@@ -154,7 +154,7 @@ impl Totals {
 pub struct Codex {
     config: CodexConfig,
     setup: ChatSetup,
-    process: Option<Process>,
+    pub(crate) process: Option<Process>,
     phase: Phase,
     deadline: Option<(Instant, Deadline)>,
     /// Codex's id of the chat's thread, once it is open.
@@ -162,7 +162,7 @@ pub struct Codex {
     /// The model the thread runs on, as Codex names it.
     model: Option<String>,
     next_id: u64,
-    queue: VecDeque<Event>,
+    pub(crate) queue: VecDeque<Event>,
     running: bool,
     stop_requested: bool,
     /// The turn's text while the process gets ready for it.
@@ -202,10 +202,10 @@ pub struct Codex {
     recap: Option<String>,
 }
 
-struct Process {
+pub(crate) struct Process {
     child: Child,
     to_cli: mpsc::UnboundedSender<String>,
-    lines: mpsc::Receiver<String>,
+    pub(crate) lines: mpsc::Receiver<String>,
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -293,21 +293,6 @@ impl Codex {
         Ok(())
     }
 
-    /// Whether an item began that is not handed on yet: the lines Codex has written so far are read into what waits
-    /// to be handed on, nothing lost, and looked through. Codex tells of an item as it starts, before it runs.
-    pub async fn step_begun_unread(&mut self) -> bool {
-        let mut got = Vec::new();
-        if let Some(process) = self.process.as_mut() {
-            while let Ok(line) = process.lines.try_recv() {
-                got.push(line);
-            }
-        }
-        for line in got {
-            self.feed(&line).await;
-        }
-        self.queue.iter().any(|e| matches!(e, Event::ToolStarted { .. }))
-    }
-
     pub async fn next_event(&mut self) -> Option<Event> {
         loop {
             if let Some(event) = self.queue.pop_front() {
@@ -365,7 +350,7 @@ impl Codex {
 
     /// One line of output, in whatever phase the process is. Requests and notifications both carry a `method`;
     /// only a request carries an id of the server's own, which is echoed back as it came.
-    async fn feed(&mut self, line: &str) {
+    pub(crate) async fn feed(&mut self, line: &str) {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             tracing::debug!(line, "codex printed a line that is not JSON");
             return;

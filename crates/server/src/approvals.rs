@@ -327,11 +327,18 @@ fn starts_with_words(command: &str, prefix: &str) -> bool {
 
 /// Whether the rule covers the request. For an allow rule (`allow`) a command must be one simple command; an ask
 /// rule also covers a command that has the prefix anywhere a command starts in a compound one, since it must ask.
+/// Whether a rule's tool is the requested one. A rule is written in plain letters, while a connection's tool may be
+/// called by the name its service gives, with characters that show as nothing (`connections::call` takes both): the
+/// names are compared without them, or a rule refusing the tool would let it through.
+fn same_tool(rule: &str, requested: &str) -> bool {
+    rule == requested || engine::unseen::clean(rule) == engine::unseen::clean(requested)
+}
+
 fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
     match rule {
-        Rule::Tool(t) => *t == request.tool,
+        Rule::Tool(t) => same_tool(t, &request.tool),
         Rule::Limit { tool, field, op, limit } => {
-            if *tool != request.tool {
+            if !same_tool(tool, &request.tool) {
                 return false;
             }
             match (amount(&request.input, field), plain_number(limit)) {
@@ -1038,6 +1045,14 @@ mod tests {
         assert_eq!(v("git statusx"), Verdict::Ask);
         assert_eq!(v("git push"), Verdict::Ask);
         assert_eq!(verdict(&allow, &[], &tool("Edit")), Verdict::Ask);
+    }
+
+    #[test]
+    fn a_rule_on_a_tool_name_with_a_hidden_character_holds_its_call() {
+        let block = vec!["mcp__team__notes".to_owned()];
+        assert!(blocked_by(&block, &tool("mcp__team__note\u{ad}s")).is_some());
+        assert!(blocked_by(&block, &tool("mcp__team__notes")).is_some());
+        assert!(blocked_by(&block, &tool("mcp__team__echo")).is_none());
     }
 
     #[test]

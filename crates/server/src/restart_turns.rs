@@ -67,9 +67,6 @@ pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
         return false;
     }
     let Some(turn) = app.hub.running_turn(&chat.id).await else { return false };
-    if driver.step_begun_unread().await {
-        return false;
-    }
     if let Err(e) = app.hub.save_live(&chat.id).await {
         tracing::warn!(chat = chat.id, "cannot save a turn to cut for the restart: {e:#}");
         return false;
@@ -86,6 +83,11 @@ pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
     .await;
     if let Err(e) = kept {
         tracing::warn!(chat = chat.id, "cannot write down a turn to go on with after the restart: {e:#}");
+        return false;
+    }
+    // Looked at last, right before the agent is closed, as writing waits for the database while the agent goes on.
+    if driver.step_begun_unread().await {
+        let _ = sqlx::query("DELETE FROM turns_to_resume WHERE chat = ? AND turn = ?").bind(&chat.id).bind(&turn).execute(&mut *app.hub.writer().await).await;
         return false;
     }
     tracing::info!(chat = chat.id, turn, "cut a turn between two steps; it goes on after the restart");

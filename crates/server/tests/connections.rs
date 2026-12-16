@@ -549,7 +549,9 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     // A tool that changes something shows under the turn's answer; one that only reads does not.
     call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "x" })).await.unwrap();
     let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
-    assert_eq!(items, [protocol::ProofItem { kind: protocol::ProofKind::Action, text: "Team Tools › echo".into() }]);
+    // The tool called by the name the agent saw shows too.
+    let action = |text: &str| protocol::ProofItem { kind: protocol::ProofKind::Action, text: text.into() };
+    assert_eq!(items, [action("Team Tools › echo"), action("Team Tools › notes")]);
 
     // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
     // start and where the file is.

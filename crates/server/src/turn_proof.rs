@@ -90,7 +90,7 @@ pub async fn connection_called(app: &App, caller: &Caller, slug: &str, tool: &st
     }
     let Ok(rows) = crate::connections::of_person(app, &caller.person).await else { return };
     let Some(row) = rows.into_iter().find(|r| r.slug == slug) else { return };
-    if row.tools.iter().find(|t| t.name == tool).is_none_or(|t| t.here || t.only_reads()) {
+    if row.tools.iter().find(|t| t.name == tool || engine::unseen::clean(&t.name) == tool).is_none_or(|t| t.here || t.only_reads()) {
         return;
     }
     saw(app, &caller.chat, item(ProofKind::Action, &format!("{} › {}", shown(&row.name, NAME_MAX), shown(tool, NAME_MAX)))).await;

@@ -65,9 +65,9 @@ pub struct Sandbox {
 pub struct Claude {
     config: ClaudeConfig,
     setup: ChatSetup,
-    process: Option<Process>,
+    pub(crate) process: Option<Process>,
     parser: Parser,
-    queue: VecDeque<Event>,
+    pub(crate) queue: VecDeque<Event>,
     running: bool,
     /// The running turn's text, sent again if the process has to be started over for it.
     turn_text: String,
@@ -90,10 +90,10 @@ pub struct Claude {
 /// How long a turn told to stop has to end before its process is ended with it.
 const STOP_GRACE: Duration = Duration::from_secs(15);
 
-struct Process {
+pub(crate) struct Process {
     child: Child,
     to_cli: mpsc::UnboundedSender<String>,
-    lines: mpsc::Receiver<String>,
+    pub(crate) lines: mpsc::Receiver<String>,
     stderr: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -173,22 +173,6 @@ impl Claude {
         Ok(())
     }
 
-    /// Whether a step began that is not handed on yet: the lines the CLI has written so far are read into what waits
-    /// to be handed on, nothing lost, and looked through. The CLI writes a step's start before its input is whole,
-    /// and runs it only after, so a turn closed right after this says false is not closed in a step.
-    pub fn step_begun_unread(&mut self) -> bool {
-        let mut got = Vec::new();
-        if let Some(process) = self.process.as_mut() {
-            while let Ok(line) = process.lines.try_recv() {
-                got.push(line);
-            }
-        }
-        for line in got {
-            self.take_line(&line);
-        }
-        self.queue.iter().any(|e| matches!(e, Event::ToolStarted { .. }))
-    }
-
     pub async fn next_event(&mut self) -> Option<Event> {
         loop {
             if let Some(event) = self.queue.pop_front() {
@@ -255,7 +239,7 @@ impl Claude {
     }
 
     /// Reads one line of the running turn.
-    fn take_line(&mut self, line: &str) {
+    pub(crate) fn take_line(&mut self, line: &str) {
         self.note_background(line);
         let outputs = self.parser.feed(line);
         if self.parser.session_reported {
