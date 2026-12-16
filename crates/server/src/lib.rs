@@ -143,6 +143,7 @@ pub mod routine_hook_post;
 pub mod routine_gate;
 pub mod routine_health;
 pub mod routine_queue;
+pub mod routine_repeats;
 pub mod routine_backoff;
 pub mod routine_pause;
 pub mod routine_retry;
