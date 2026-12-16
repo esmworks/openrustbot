@@ -9,18 +9,22 @@
 //! - a command whose line holds a web address (a `curl`), as the step's title shows it;
 //! - the server's own tools that bring outside text in: `web_fetch`, the bot's mail (`email_inbox`, `email_read`) and
 //!   the browser's (`browser_…`);
-//! - any tool of another tool server: the person's connections (mail, documents, issues) and the servers they added.
+//! - any tool of another tool server: the person's connections (mail, documents, issues) and the servers they added,
+//!   but for the search of the server's own list of a connection's tools (`find_tool`, `describe_tool`).
 //!
 //! Left out: the bot's own folder and the files the person gave it, the chat's other messages, and other bots.
 //!
 //! The mark is read from the steps the chat's turns kept (`turns.parts`), not held in memory: it covers every turn
-//! from the person's last message of their own (not one sent with an ask key) to now, so a continue, a wake, a goal's
-//! extra turn and a turn resumed after a restart carry it, and the person's next message clears it. A message steered
-//! into a running turn does not, as the turn read what it read.
+//! from the person's last message of their own (not one sent with an ask key) to now, at most the last [`WINDOW`], so
+//! a continue, a wake, a goal's extra turn and a turn resumed after a restart carry it, and the person's next message
+//! clears it. A message steered into a running turn does not, as the turn read what it read. A turn nobody answers a
+//! card in (a wake, a thread's turn, one the agent began) writes no note once marked; a routine's run does.
 //!
-//! Limits: a routine's run or a task, with nobody to answer a card, keeps its notes as before (a run that outside words
-//! started already asks before anything else, `routine_outside`); routines, tasks and bots' settings changed from such
-//! a turn are not held here; and what was read stays in the agent's context in the person's next turn.
+//! Limits: a routine's run keeps its notes as before (a run that outside words started already asks before anything
+//! else, `routine_outside`); routines, tasks and bots' settings changed from such a turn are not held here; outside
+//! text that comes in with no step of this turn's (a thread's report, another bot's answer to `bot_ask`, a fetch by
+//! an engine's own helper agent) leaves no mark; and what was read stays in the agent's context in the person's next
+//! turn.
 
 use crate::App;
 use crate::mcp::Caller;
@@ -29,13 +33,17 @@ use serde_json::Value;
 /// The server's own tools whose answer is outside text, besides the browser's.
 const OWN_OUTSIDE: &[&str] = &[crate::web_fetch::NAME, "email_inbox", "email_read"];
 
+/// How far back the turns read for the mark go: past it, what they read has most likely left the agent's context.
+const WINDOW: i64 = 3 * 24 * 3_600_000;
+
 /// The tools that change the bot's notes, held after reading outside.
 const NOTES: &[&str] = &["memory_write", "memory_forget"];
 
 /// Whether a step by this name (as the engine reports it) and title brought text from outside the chat into the turn.
 pub(crate) fn reads_outside(name: &str, title: Option<&str>) -> bool {
     if let Some((server, tool)) = name.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
-        return server != engine::MCP_SERVER_NAME || OWN_OUTSIDE.contains(&tool) || tool.starts_with("browser_");
+        let catalog = tool == crate::tool_catalog::FIND || tool == crate::tool_catalog::DESCRIBE;
+        return (server != engine::MCP_SERVER_NAME && !catalog) || OWN_OUTSIDE.contains(&tool) || tool.starts_with("browser_");
     }
     let lower = name.to_ascii_lowercase();
     lower == "webfetch" || lower == "websearch" || !crate::lookalike::addresses(name, title, &Value::Null).is_empty()
@@ -54,11 +62,12 @@ pub(crate) fn parts_read_outside(parts: &str) -> bool {
 pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
     let kept = crate::asked_words::not_sent_by_key_sql();
     let parts = sqlx::query_scalar::<_, String>(&format!(
-        "SELECT parts FROM turns WHERE chat = ?1 AND started_at >= (
+        "SELECT parts FROM turns WHERE chat = ?1 AND started_at >= ?2 AND started_at >= (
            SELECT COALESCE(MAX(created_at), 0) FROM messages WHERE chat = ?1 AND author_kind = 'person' AND {kept}
              AND created_at <= (SELECT COALESCE(MAX(started_at), 0) FROM turns WHERE chat = ?1))",
     ))
     .bind(chat)
+    .bind(crate::now_ms() - WINDOW)
     .fetch_all(&app.hub.read)
     .await;
     match parts {
@@ -74,8 +83,11 @@ pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
 /// after reading outside, which waits for the person's yes.
 pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<()> {
     crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
-    if !NOTES.contains(&name) || !app.runners.card_answerable(&caller.chat) || !read_outside(app, &caller.chat).await {
+    if !NOTES.contains(&name) || app.runners.routine_turn(&caller.chat) || !read_outside(app, &caller.chat).await {
         return Ok(());
+    }
+    if !app.runners.card_answerable(&caller.chat) {
+        anyhow::bail!("{NOBODY}");
     }
     let what = match name {
         "memory_forget" => {
@@ -98,6 +110,10 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
     }
 }
 
+/// What the bot is told when a turn nobody answers a card in changes a note after reading outside.
+const NOBODY: &str = "This turn read something from outside the chat and nobody can answer a card in it, so no note is \
+written or forgotten from it. Say in your answer what you would have noted, so the person can ask you for it.";
+
 /// What the notes review reads in place of an answer from a turn that read outside.
 pub(crate) const LEFT_OUT: &str = "(an answer from a turn that read something from outside the chat, left out)";
 
@@ -110,6 +126,7 @@ mod tests {
         for name in ["WebFetch", "WebSearch", "webfetch", "websearch", "mcp__gmail__search_threads", "mcp__notion__fetch"] {
             assert!(reads_outside(name, None), "{name}");
         }
+        assert!(!reads_outside("mcp__notion__find_tool", None) && !reads_outside("mcp__notion__describe_tool", None));
         let own = |t: &str| format!("mcp__{}__{t}", engine::MCP_SERVER_NAME);
         for tool in ["web_fetch", "email_read", "email_inbox", "browser_open", "browser_read"] {
             assert!(reads_outside(&own(tool), None), "{tool}");

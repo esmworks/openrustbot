@@ -77,6 +77,11 @@ impl Runners {
         self.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned());
     }
 
+    /// Whether the chat's running turn is a routine's run.
+    pub(crate) fn routine_turn(&self, chat: &str) -> bool {
+        self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.run.is_some())
+    }
+
     /// Whether a person's message started the chat's running turn.
     pub fn started_by_person(&self, chat: &str) -> bool {
         self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)

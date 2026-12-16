@@ -106,7 +106,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     let rows = match since {
         Some(since) => {
             sqlx::query(&format!(
-                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND created_at > ? AND text <> '' AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND created_at > ? AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at, rowid LIMIT ?",
             ))
@@ -118,7 +118,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         }
         None => {
             let mut latest = sqlx::query(&format!(
-                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND text <> '' AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at DESC, rowid DESC LIMIT ?",
             ))
@@ -137,6 +137,10 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     for r in &rows {
         let by_bot = r.get::<String, _>("author_kind") == "bot";
         outside = by_bot && (outside || crate::outside_read::parts_read_outside(&r.get::<String, _>("parts")));
+        // A message with no words (a fetch alone) still sets the mark above, but is no line of its own.
+        if r.get::<String, _>("text").is_empty() {
+            continue;
+        }
         let text: String = if outside { crate::outside_read::LEFT_OUT.to_owned() } else { r.get::<String, _>("text").chars().take(MESSAGE_CHARS).collect() };
         let line = format!("[{}] {}: {text}\n", messages.len() + 1, r.get::<String, _>("author_kind"));
         chars += line.chars().count();
