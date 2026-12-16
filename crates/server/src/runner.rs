@@ -579,10 +579,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push_back((prompt, Origin::Bot(from))),
                 Some(Command::Routine { prompt, run }) => queue.push_back((prompt, Origin::Routine(run))),
                 Some(Command::Task { prompt, task }) => queue.push_back((prompt, Origin::Task(task))),
-                Some(Command::Wake { prompt, asked }) => queue.push_back((prompt, Origin::Wake(asked))),
+                Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push_back((prompt, Origin::Wake(asked))) },
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
-                Some(Command::Thread { prompt, thread, asked }) => queue.push_back((prompt, Origin::Thread(thread, asked))),
+                Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push_back((prompt, Origin::Thread(thread, asked))) },
                 Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.

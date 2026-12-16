@@ -554,8 +554,8 @@ async fn at_limit(app: &App, chat: &str) -> Option<String> {
     if row.engine != "claude" {
         return None;
     }
-    crate::turn_trouble::all_rest_until(&app.runners.resting, &row.bot, now_ms())
-        .map(|_| "Every AI account of its bot was at its limit, and the routine skips such times.".to_owned())
+    crate::plan_gate::held_until(app, &row, now_ms())
+        .map(|_| "Every AI account of its bot was at its limit or near it, and the routine skips such times.".to_owned())
 }
 
 /// How often in minutes a routine held back by the page it checks first may look again, and for how long after its

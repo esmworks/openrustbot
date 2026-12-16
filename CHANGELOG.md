@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- A Claude bot's work that nobody asked for just now (a goal's extra turn, a connection made, a follow-up or task
+  coming due, a thread's turn) waits while every account it runs on has used 95% of its five-hour or weekly window or
+  rests at its limit, and goes on by itself when the plan starts over, also after a restart; the person is told once,
+  and writing to the bot goes on at once. The person's own messages always run. From 90% the bot reads how full its
+  plan is with the person's words. A routine set to skip its times at the limit skips them from 95% too.
 - Bots are told not to give up a task at the first empty or blocked result: they try another word, source or tool
   (the browser, another bot) before saying they cannot, name what only the person can give (a sign-in, a code, a
   payment, a decision), and wait once they have asked the person something. Greetings still get an answer without
