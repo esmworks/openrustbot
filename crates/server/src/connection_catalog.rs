@@ -30,6 +30,16 @@ pub(crate) struct Entry {
     pub(crate) about: Words,
     /// A few things to ask a bot once it is connected.
     pub(crate) asks: Asks,
+    /// A routine to offer once it is connected: its name and what its runs ask, in both languages, and its time.
+    #[serde(default)]
+    pub(crate) starter: Option<Starter>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Starter {
+    pub(crate) name: Words,
+    pub(crate) prompt: Words,
+    pub(crate) time: String,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +98,11 @@ pub fn catalog(locale: i18n::Locale) -> Vec<CatalogConnection> {
             token_help: e.token_help.clone(),
             family: e.client.as_ref().and_then(|c| c.family.clone()),
             secret_optional: e.client.as_ref().is_some_and(|c| c.secret_optional),
+            starter: e.starter.as_ref().map(|s| protocol::CatalogStarter {
+                name: if tr { s.name.tr.clone() } else { s.name.en.clone() },
+                prompt: if tr { s.prompt.tr.clone() } else { s.prompt.en.clone() },
+                time: s.time.clone(),
+            }),
         })
         .collect()
 }
@@ -108,6 +123,11 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for e in entries() {
             assert!(seen.insert(e.id.as_str()), "{} twice", e.id);
+            if let Some(st) = &e.starter {
+                let t: Vec<&str> = st.time.split(':').collect();
+                assert!(t.len() == 2 && t[0].parse::<u8>().is_ok_and(|h| h < 24) && t[1].parse::<u8>().is_ok_and(|m| m < 60), "{}: starter time {}", e.id, st.time);
+                assert!([&st.name.tr, &st.name.en, &st.prompt.tr, &st.prompt.en].iter().all(|w| !w.trim().is_empty()), "{}: starter words", e.id);
+            }
             assert!(e.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'), "{}", e.id);
             assert!(e.url.starts_with("https://") && e.url.parse::<reqwest::Url>().is_ok(), "{}", e.id);
             assert!(!matches!(e.auth, ConnectionAuth::Unknown), "{}", e.id);

@@ -6456,8 +6456,10 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     public var secretOptional: Bool?
     /// A few things to ask a bot once it is connected, in the app's language.
     public var asks: [String]?
+    /// A routine offered once it is connected, to switch on with one press, in the app's language.
+    public var starter: CatalogStarter?
 
-    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil) {
+    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -6471,6 +6473,21 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
         self.family = family
         self.secretOptional = secretOptional
         self.asks = asks
+        self.starter = starter
+    }
+}
+
+/// A ready routine of a catalog service: what it is called, what its runs ask, and when it runs each day.
+public struct CatalogStarter: Codable, Sendable, Equatable {
+    public var name: String
+    public var prompt: String
+    /// `HH:MM`, in the person's time zone.
+    public var time: String
+
+    public init(name: String, prompt: String, time: String) {
+        self.name = name
+        self.prompt = prompt
+        self.time = time
     }
 }
 

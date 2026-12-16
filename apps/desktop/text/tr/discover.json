@@ -174,5 +174,11 @@
   "discover_ca_hint": "Yalnızca sertifikasını hiçbir genel yetkilinin imzalamadığı bir şirket içi sunucu için: şirketin yetkili sertifikasını seçin. Yalnızca bu bağlantı için güvenilir sayılır.",
   "discover_ca_pick": "Sertifika seç…",
   "discover_ca_kind": "Sertifika",
-  "discover_ca_not_pem": "Bu dosya bir PEM sertifikası değil (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "Bu dosya bir PEM sertifikası değil (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Hazır rutin",
+  "connect_starter_what": "{name}, hafta içi her gün {time}.",
+  "connect_starter_on": "{bot} ile aç ve şimdi çalıştır",
+  "connect_starter_no_bot": "Önce bu bağlantıyı botlarından birine ver; rutin o bot olarak çalışır.",
+  "connect_starter_started": "{name} açıldı ve ilk çalıştırması başladı; cevabı botun sohbetinde görünecek.",
+  "connect_starter_undone": "Rutin geri alındı."
 }

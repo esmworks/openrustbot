@@ -611,7 +611,7 @@ impl Host {
         let api = self.api.clone();
         self.act(async move {
             api.retry_routine_run(&id, &run).await?;
-            Ok(Loaded::Told(t!("routine_run_retried").into()))
+            Ok(Loaded::Told(t!("routine_run_retried").into(), None))
         });
     }
 
@@ -621,7 +621,7 @@ impl Host {
         let api = self.api.clone();
         self.act(async move {
             api.answer_routine(&id, yes).await?;
-            Ok(Loaded::Told(if yes { t!("routine_steps_answered_yes") } else { t!("routine_steps_answered_no") }.into()))
+            Ok(Loaded::Told(if yes { t!("routine_steps_answered_yes") } else { t!("routine_steps_answered_no") }.into(), None))
         });
     }
 

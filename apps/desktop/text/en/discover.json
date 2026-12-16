@@ -174,5 +174,11 @@
   "discover_ca_hint": "Only for a server inside a company whose certificate no public authority signed: choose the certificate of the company's authority. It is trusted for this connection only.",
   "discover_ca_pick": "Choose certificate…",
   "discover_ca_kind": "Certificate",
-  "discover_ca_not_pem": "That file is not a PEM certificate (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "That file is not a PEM certificate (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Ready routine",
+  "connect_starter_what": "{name}, every weekday at {time}.",
+  "connect_starter_on": "Switch on with {bot} and run now",
+  "connect_starter_no_bot": "Give this connection to one of your bots first; the routine runs as that bot.",
+  "connect_starter_started": "{name} is on and its first run started; its answer shows in the bot's chat.",
+  "connect_starter_undone": "The routine was taken back."
 }

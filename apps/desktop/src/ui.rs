@@ -187,6 +187,8 @@ pub(crate) enum Undo {
     Chat(String, protocol::EditChat),
     /// The routines "Pause all" switched off.
     Routines(Vec<String>),
+    /// A ready routine switched on from a service's page.
+    DeleteRoutine(String),
 }
 
 pub(crate) struct Note {
@@ -303,6 +305,7 @@ impl Host {
             }
             Undo::Chat(id, change) => self.place_chat(id, change, None, None),
             Undo::Routines(ids) => self.resume_routines(ids),
+            Undo::DeleteRoutine(id) => self.delete_starter(id),
         }
     }
 

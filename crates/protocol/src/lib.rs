@@ -4552,6 +4552,19 @@ pub struct CatalogConnection {
     pub secret_optional: bool,    /// A few things to ask a bot once it is connected, in the app's language.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<String>,
+    /// A routine offered once it is connected, to switch on with one press, in the app's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starter: Option<CatalogStarter>,
+}
+
+/// A ready routine of a catalog service: what it is called, what its runs ask, and when it runs each day.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogStarter {
+    pub name: String,
+    pub prompt: String,
+    /// `HH:MM`, in the person's time zone.
+    pub time: String,
 }
 
 /// A request header sent to a connection's server.
