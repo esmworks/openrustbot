@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- A connection's tool call whose link breaks after it went out is asked again once if the tool only reads; a tool
+  that may send or change something is not, and the bot is told it may have been done and to check first.
 - When macOS refuses a bot's command on this Mac (Apple events, assistive access, screen recording, a guarded folder),
   the desktop app says over the composer which permission it needs and opens that pane of System Settings.
 - A routine whose work is done can switch itself off from its own run (`routine_finish`), saying why in its chat:

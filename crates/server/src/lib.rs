@@ -113,6 +113,7 @@ pub mod password_managers;
 pub mod payment_cards;
 pub mod threads;
 pub mod mcp_client;
+pub mod mcp_retry;
 pub mod models;
 pub mod notes;
 pub mod oauth;

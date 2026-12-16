@@ -48,6 +48,8 @@ struct Fake {
     many: usize,
     /// Lists a tool whose name holds a character that shows as nothing.
     odd_name: bool,
+    /// The next tool calls whose answer stream ends before the answer, as a link that breaks does.
+    drop_next: usize,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -99,6 +101,11 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
         }
         "tools/call" => {
             f.lock().unwrap().calls.push(msg["params"].clone());
+            let dropped = { let mut f = f.lock().unwrap(); let d = f.drop_next > 0; f.drop_next = f.drop_next.saturating_sub(1); d };
+            if dropped {
+                let note = json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progress": 1 } });
+                return ([("content-type", "text/event-stream")], format!("data: {note}\n\n")).into_response();
+            }
             let extra = f.lock().unwrap().extra.clone();
             let text = format!("{} via {team} with {auth}{extra}", msg["params"]["arguments"]["text"].as_str().unwrap_or(""));
             // A progress notice first, then the answer, as a stream.
@@ -552,6 +559,23 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     // The tool called by the name the agent saw shows too.
     let action = |text: &str| protocol::ProofItem { kind: protocol::ProofKind::Action, text: text.into() };
     assert_eq!(items, [action("Team Tools › echo"), action("Team Tools › notes")]);
+
+    // A link that breaks after the call went out: a tool that only reads is asked again once; one that may change
+    // something is not, and the agent is told it may have been done.
+    let before = f.lock().unwrap().calls.len();
+    f.lock().unwrap().drop_next = 1;
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "y" })).await.unwrap();
+    assert!(got.as_str().is_some_and(|t| t.contains("via blue")), "{got}");
+    assert_eq!(f.lock().unwrap().calls.len(), before + 2);
+    f.lock().unwrap().drop_next = 1;
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "send_message", json!({ "text": "y" })).await.unwrap();
+    assert!(got["error"].as_str().is_some_and(|t| t.contains("may have been done")), "{got}");
+    assert_eq!(f.lock().unwrap().calls.len(), before + 3);
+    f.lock().unwrap().drop_next = 2;
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "z" })).await.unwrap();
+    assert!(got["error"].as_str().is_some_and(|t| t.contains("ended before its answer") && !t.contains("may have been done")), "{got}");
+    assert_eq!(f.lock().unwrap().calls.len(), before + 5, "asked again once, not more");
+    f.lock().unwrap().calls.truncate(before);
 
     // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
     // start and where the file is.
