@@ -2495,6 +2495,10 @@ pub struct RoutineSettings {
     /// the prompt: for a sender whose words are the message (an alert, a form).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hook_post: bool,
+    /// A call to its web address that repeats an alert is held back rather than run: one whose alert a run still goes
+    /// on or a call waits in line with, and one whose alert woke the routine three times in a day.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hold_repeats: bool,
     /// More checks made with no AI before a run at its time, all of which must hold (at most
     /// [`routine_parts::CHECKS_MAX`]); with the `check_*` fields, those must hold too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

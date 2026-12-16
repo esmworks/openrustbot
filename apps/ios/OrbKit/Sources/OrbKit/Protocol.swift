@@ -1701,6 +1701,9 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     /// A call to its web address is posted in its chat as its bot's message, as it came, with no AI and no run of
     /// the prompt: for a sender whose words are the message (an alert, a form).
     public var hookPost: Bool?
+    /// A call to its web address that repeats an alert is held back rather than run: one whose alert a run still goes
+    /// on or a call waits in line with, and one whose alert woke the routine three times in a day.
+    public var holdRepeats: Bool?
     /// More checks made with no AI before a run at its time, all of which must hold (at most
     /// [`routine_parts::CHECKS_MAX`]); with the `check_*` fields, those must hold too.
     public var checks: [RoutineCheck]?
@@ -1711,7 +1714,7 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     /// is asked whether it brings anything new to do; when it says no, the run is skipped with its reason.
     public var gate: Bool?
 
-    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil, hookPost: Bool? = nil, checks: [RoutineCheck]? = nil, otherwise: String? = nil, gate: Bool? = nil) {
+    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil, hookPost: Bool? = nil, holdRepeats: Bool? = nil, checks: [RoutineCheck]? = nil, otherwise: String? = nil, gate: Bool? = nil) {
         self.endsOn = endsOn
         self.inputs = inputs
         self.missed = missed
@@ -1739,6 +1742,7 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
         self.calendar = calendar
         self.whatsapp = whatsapp
         self.hookPost = hookPost
+        self.holdRepeats = holdRepeats
         self.checks = checks
         self.otherwise = otherwise
         self.gate = gate

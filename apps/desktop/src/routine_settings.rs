@@ -64,6 +64,8 @@ pub struct Draft {
     pub triggers: crate::routine_triggers::Draft,
     /// A call is posted in its chat as it came, with no run.
     pub hook_post: bool,
+    /// A call that repeats an alert is held back rather than run.
+    pub hold_repeats: bool,
     /// The app the person opened in the list of apps that call a web address.
     pub hook_app: Option<&'static str>,
     /// More checks before a run, what a held-back time says, and the gate before a run from outside.
@@ -101,6 +103,7 @@ impl Draft {
             arrived_whatsapp: s.check_arrived.iter().any(|a| a == "whatsapp"),
             triggers: crate::routine_triggers::Draft::of(s),
             hook_post: s.hook_post,
+            hold_repeats: s.hold_repeats,
             checks: crate::routine_checks::Draft::of(&s.checks, s.otherwise.as_deref(), s.gate),
             base: s.clone(),
             ..Default::default()
@@ -177,6 +180,7 @@ impl Draft {
             // Runs write in the bot's main chat.
             run_in: RunPlace::Chat,
             hook_post: self.hook_post,
+            hold_repeats: self.hold_repeats,
             otherwise: otherwise.filter(|_| checks),
             checks: more,
             gate: self.checks.gate,
@@ -696,6 +700,7 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
                     )),
                 )
                 .child(crate::routine_hook_apps::post_switch(p, s.routine_page.set.hook_post))
+                .child(crate::routine_hook_apps::repeats_switch(p, s.routine_page.set.hold_repeats))
                 .child(
                     row()
                         .key("set-hook-buttons")
@@ -861,6 +866,7 @@ mod tests {
             calendar: Some(protocol::CalendarTrigger { when: protocol::CalendarWhen::After, minutes: 0, filter: "title~=sync".into() }),
             whatsapp: Some(protocol::WhatsAppTrigger { link: "l1".into(), chat: Some("905321234567".into()), filter: "text~=teklif".into(), answer: true, wait: 0 }),
             hook_post: true,
+            hold_repeats: true,
             checks: vec![protocol::RoutineCheck { kind: protocol::CheckKind::Page, url: "https://example.com".into(), contains: "stokta".into(), ..Default::default() }],
             otherwise: Some("Bugün bir şey yok.".into()),
             gate: true,

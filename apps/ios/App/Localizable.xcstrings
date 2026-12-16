@@ -342,6 +342,28 @@
         }
       }
     },
+    "A call whose alert a run is still on, or that already woke the routine three times today, is not run. Each one held is a line in its history." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir çalışmanın hâlâ üzerinde olduğu ya da bugün rutini üç kez uyandırmış bir uyarının çağrısı çalıştırılmaz. Bekletilen her çağrı geçmişte bir satır olur."
+          }
+        }
+      }
+    },
+    "Hold back repeated alerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekrar eden uyarıları beklet"
+          }
+        }
+      }
+    },
     "last look failed: %@" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -235,6 +235,9 @@ struct RoutineSettingsPage: View {
                 RowDivider()
                 ToggleRow(label: String(localized: "Post the call in its chat as it came"), isOn: flag(\.hookPost))
                 hint(String(localized: "With no AI and no run of its instructions: for a sender whose words are the message, such as an alert or a form."))
+                RowDivider()
+                ToggleRow(label: String(localized: "Hold back repeated alerts"), isOn: flag(\.holdRepeats))
+                hint(String(localized: "A call whose alert a run is still on, or that already woke the routine three times today, is not run. Each one held is a line in its history."))
             }
         }
         .confirmationDialog(String(localized: "Renew the webhook?"), isPresented: $renewing, titleVisibility: .visible) {

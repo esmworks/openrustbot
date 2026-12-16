@@ -684,6 +684,7 @@
   "routine_change_length": "Write what to change, in {max} characters at most.",
   "routine_signin_lost": "{routine}: its bot's sign-in was refused, so the routine's times are skipped for a few hours. Sign in again in the bot's settings; a run by hand that goes well starts them again.",
   "routine_keeps_failing": "{routine} failed its last {count} runs. The last one said: {why}\nUntil a run goes well it runs at most once an hour, and after six failures once every four hours.\nIts page in Routines shows each run; I will say this again in a week if it still fails.",
+  "routine_alert_repeats": "{routine} got the same alert {count} times in a day: {what}\nI don't wake for it again until a day has passed; each call in between is a line in its history in Routines.",
   "routine_trial_step": "That step is not one of the routine's bot steps.",
   "routine_trial_replay": "That run is not one of this routine's.",
   "routine_queue_full": "The routine is busy and {max} calls already wait for it; send this one again later.",
