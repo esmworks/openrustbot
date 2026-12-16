@@ -114,7 +114,8 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             let (name, instructions) = match &served {
                 Served::Own => ("openrustbot".to_owned(), "Tools of the OpenRustBot server this bot runs on.".to_owned()),
                 Served::Connection(slug) => match crate::connections::describe(&app, &caller, slug).await {
-                    Ok(text) => (slug.clone(), text),
+                    // A connection's own words to the model, outside text like its tools' descriptions.
+                    Ok(text) => (slug.clone(), engine::unseen::clean(&text).into_owned()),
                     Err(e) => return rpc_error(id, -32002, &format!("{e:#}")),
                 },
             };

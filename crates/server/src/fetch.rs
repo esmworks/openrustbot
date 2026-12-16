@@ -20,7 +20,7 @@ const HOPS: usize = 5;
 pub async fn read(app: &App, owner: &str, url: &str) -> Result<String, String> {
     let (kind, text, _) = read_raw(app, owner, url, BODY_MAX).await?;
     let html = kind.contains("html") || (kind.is_empty() && text.trim_start().starts_with('<'));
-    let text = if html { page_text(&text) } else { text };
+    let text = if html { page_text(&text) } else { without_unseen(&text) };
     Ok(text.chars().take(TEXT_MAX).collect())
 }
 
@@ -119,40 +119,16 @@ fn hides(name: &str, tag: &str) -> bool {
     attrs.iter().any(|(n, _)| *n == "hidden") || style.contains("display:none") || style.contains("visibility:hidden") || zero("font-size:") || zero("opacity:") || far
 }
 
-/// Where the element opened by the tag that ends at `from` closes, past its closing tag: elements of the same name
-/// inside it are counted. None when it never closes.
-fn closes(lower: &str, name: &str, from: usize) -> Option<usize> {
-    // The next `pat` that is the whole name, not the start of a longer one (`<div` is not `<divider`).
-    let find = |pat: &str, mut i: usize| -> Option<usize> {
-        while let Some(n) = lower[i..].find(pat) {
-            let after = i + n + pat.len();
-            if lower[after..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric() && c != '-') {
-                return Some(i + n);
-            }
-            i = after;
-        }
-        None
-    };
-    let (open, close) = (format!("<{name}"), format!("</{name}"));
-    let mut depth = 1usize;
-    let mut i = from;
-    loop {
-        let next_close = find(&close, i)?;
-        match find(&open, i) {
-            Some(at) if at < next_close => {
-                depth += 1;
-                i = at + open.len();
-            }
-            _ => {
-                depth -= 1;
-                i = next_close + close.len();
-                if depth == 0 {
-                    return Some(lower[i..].find('>').map_or(lower.len(), |n| i + n + 1));
-                }
-            }
-        }
-    }
+/// A hidden element being read past: what was written before it, its name, and the elements opened inside it since,
+/// so its end is found as a browser finds it.
+struct Hiding {
+    kept: usize,
+    name: String,
+    inside: Vec<String>,
 }
+
+/// Elements a browser closes at the next of their kind beside them, without an end tag.
+const ENDS_AT_NEXT: &[&str] = &["p", "li", "dt", "dd", "tr", "td", "th", "option"];
 
 /// A page's words: scripts, styles, what the page hides itself and markup left out, a line for each block, entities
 /// written out, and no characters that show as nothing.
@@ -164,8 +140,7 @@ pub fn page_text(html: &str) -> String {
 pub fn page_text_counted(html: &str) -> (String, usize) {
     let lower = html.to_ascii_lowercase();
     let mut hidden = 0;
-    // The names of hidden elements found never to close, which are not looked for again: each look reads to the end.
-    let mut unclosed: Vec<String> = Vec::new();
+    let mut hiding: Option<Hiding> = None;
     let mut out = String::with_capacity(html.len() / 2);
     let mut i = 0;
     let bytes = html.as_bytes();
@@ -190,22 +165,47 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
             i = lower[i..].find('>').map_or(html.len(), |n| i + n + 1);
             continue;
         }
-        // What the page hides is not what the person reads. A hidden element that never closes hides only its tag.
-        if !lower[i..].starts_with("</")
-            && !name.is_empty()
-            && !VOID.contains(&name.as_str())
-            && !tag.trim_end().ends_with('/')
-            && !unclosed.contains(&name)
-            && hides(&name, tag)
-        {
-            match closes(&lower, &name, end) {
-                Some(past) => {
-                    hidden += 1;
-                    i = past;
-                    continue;
+        // What the page hides is not what the person reads: its words are written as they come and taken back at its
+        // end, which is found in the same pass, the way a browser finds it. The element ends at its end tag, at the end
+        // tag of what holds it, at the next of its kind for one that needs no end tag, or with the page.
+        let closing = lower[i..].starts_with("</");
+        let opens = !closing && !name.is_empty() && !VOID.contains(&name.as_str()) && !tag.trim_end().ends_with('/');
+        if let Some(h) = &mut hiding {
+            let ended = if closing {
+                match h.inside.iter().rposition(|n| *n == name) {
+                    Some(at) => {
+                        h.inside.truncate(at);
+                        false
+                    }
+                    // Its own end tag, or the end tag of what holds it.
+                    None => !name.is_empty(),
                 }
-                None => unclosed.push(name.clone()),
+            } else if opens && h.inside.is_empty() && name == h.name && ENDS_AT_NEXT.contains(&name.as_str()) {
+                true
+            } else {
+                if opens {
+                    h.inside.push(name.clone());
+                }
+                false
+            };
+            if !ended {
+                i = end;
+                continue;
             }
+            out.truncate(h.kept);
+            hidden += 1;
+            let own_end = closing && name == h.name;
+            hiding = None;
+            // Its own end tag is gone with it; what holds it, or the next of its kind, is read as any tag.
+            if own_end {
+                i = end;
+                continue;
+            }
+        }
+        if hiding.is_none() && opens && hides(&name, tag) {
+            hiding = Some(Hiding { kept: out.len(), name: name.clone(), inside: Vec::new() });
+            i = end;
+            continue;
         }
         if matches!(
             name.as_str(),
@@ -216,6 +216,10 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
             out.push(' ');
         }
         i = end;
+    }
+    if let Some(h) = hiding {
+        out.truncate(h.kept);
+        hidden += 1;
     }
     // After the entities: `&#x200b;` is a character that shows as nothing too.
     let decoded = without_unseen(&entities(&out));
@@ -360,18 +364,34 @@ mod tests {
             <span style=\"display: none\">gone</span><span style=\"font-size:0px\">tiny</span><span style=\"font-size:0.9em\">small</span>\
             <div style=\"position:absolute;left:-9999px\">off the page</div><p class=\"a hidden-xs\">kept</p>\
             <p aria-hidden=\"true\">seen too</p><br hidden>after<divider hidden>x</divider>end&#x200b;s<em style=\"opacity:0\">never closed";
-        assert_eq!(page_text(html), "Shown\nsmall\nkept\nseen too\nafterendsnever closed");
+        assert_eq!(page_text(html), "Shown\nsmall\nkept\nseen too\nafterends", "one that never closes hides the rest of the page");
         // Words that only look like the attribute stay, and so does a page a script shows once loaded.
         let html = "<body style=\"display:none\"><p class=\"flex hidden md:block\" title=\"a hidden gem\" data-style=\"display:none\">Real</p></body>";
         assert_eq!(page_text(html), "Real");
     }
 
     #[test]
-    fn hidden_tags_that_never_close_do_not_slow_reading_down() {
-        let html = format!("{}words", "<i hidden>".repeat(100_000));
-        let started = std::time::Instant::now();
-        assert_eq!(page_text(&html), "words");
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    fn a_hidden_element_ends_where_a_browser_ends_it() {
+        // An end tag in a comment or a script is not its end.
+        assert_eq!(page_text("<div hidden><!-- </div> -->secret</div>shown"), "shown");
+        assert_eq!(page_text("<div hidden><script>var s = \"</div>\";</script>secret</div>shown"), "shown");
+        // What holds it ends it, and so does the next of its kind for one that needs no end tag.
+        assert_eq!(page_text("<section><div hidden>secret</section><p>after</p>"), "after");
+        assert_eq!(page_text("<ul><li hidden>one<li>two</ul>"), "two");
+        assert_eq!(page_text("<div hidden><div>a</div><p>b<span>c</span></div>shown"), "shown");
+        assert_eq!(page_text("before<div hidden>secret"), "before");
+    }
+
+    #[test]
+    fn hidden_tags_do_not_slow_reading_down() {
+        let unclosed = format!("{}words", "<i hidden>".repeat(100_000));
+        let siblings: String = (0..100_000).map(|n| format!("<x{n} hidden>a</x{n}>")).collect::<String>() + "words";
+        let nested: String = (0..100_000).map(|n| format!("<x{n} hidden>")).collect::<String>() + "words";
+        for (html, words) in [(unclosed, ""), (siblings, "words"), (nested, "")] {
+            let started = std::time::Instant::now();
+            assert_eq!(page_text(&html), words);
+            assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        }
     }
 
     #[test]

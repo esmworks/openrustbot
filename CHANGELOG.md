@@ -60,7 +60,8 @@ start.
   selector after a character stay, so emoji and Persian words read the same. A tool answer that had characters taken
   out that hide words on purpose says so to the bot. A page's own hidden parts (the `hidden` attribute, or an inline
   style with no display, no size, no opacity or far off the page, never on the page's `html` or `body`) are left out
-  of its words, and `web_fetch` says how many. Watched pages look once more without counting it as a change, as
+  of its words, ending where a browser ends them, and `web_fetch` says how many; an HTML-only mail to a bot's own
+  address is read the same way. Watched pages look once more without counting it as a change, as
   their words are read differently now. The check for a bot's private line also finds it split by such characters.
 
 ## 0.54.0 — 2026-12-15
