@@ -51,6 +51,18 @@ start.
   filter, keeping a password) still does. The words no longer answer a card or a routine run waiting for the person,
   the notes review leaves them out, and another bot reading the chat sees them marked as a script's. A script that
   had a bot save notes or set up routines this way now gets that refusal; the person asks for it in the app.
+- Characters that show as nothing (zero-width spaces, direction marks and isolates, tag characters, soft hyphens,
+  runs of variation selectors) are taken out of what a bot reads through the server: the answers of the server's own
+  tools and of connections, and a connection's tool descriptions, pages read by `web_fetch`, a routine's fetch step
+  and watched pages, and the words that start a turn, as a guest, a chat app or a script wrote them. The person still
+  sees a message as written. What an engine reads by itself (Claude Code's own web fetch and search, files, command
+  output) does not pass the server and is not cleaned. Joiners between letters or emoji outside ASCII and one
+  selector after a character stay, so emoji and Persian words read the same. A tool answer that had characters taken
+  out that hide words on purpose says so to the bot. A page's own hidden parts (the `hidden` attribute, or an inline
+  style with no display, no size, no opacity or far off the page, never on the page's `html` or `body`) are left out
+  of its words, ending where a browser ends them, and `web_fetch` says how many; an HTML-only mail to a bot's own
+  address is read the same way. Watched pages look once more without counting it as a change, as
+  their words are read differently now. The check for a bot's private line also finds it split by such characters.
 
 ## 0.54.0 — 2026-12-15
 

@@ -968,6 +968,14 @@ async fn a_routine_that_watches_a_page_runs_at_its_time_only_when_the_page_chang
     assert!(first.status == RunStatus::Skipped && first.reason.as_deref().unwrap().contains("first time"), "{first:?}");
     let same = look(2000).await;
     assert!(same.status == RunStatus::Skipped && same.reason.as_deref().unwrap().contains("did not change"), "{same:?}");
+    // A fingerprint made before the page was read the way it is now is a first look again, not a change.
+    {
+        use sqlx::Connection;
+        let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("UPDATE routines SET watch_hash = ? WHERE id = ?").bind("0".repeat(64)).bind(&r.id).execute(&mut conn).await.unwrap();
+    }
+    let read_before = look(1800).await;
+    assert!(read_before.status == RunStatus::Skipped && read_before.reason.as_deref().unwrap().contains("first time"), "{read_before:?}");
     version.store(2, Ordering::SeqCst);
     // A change seen while a run still waits is not used up: the next time that can run is told of it.
     let held = async |status: Option<&str>| {

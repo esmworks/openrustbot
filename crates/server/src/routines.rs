@@ -2543,18 +2543,17 @@ async fn read_watched(app: &App, now: i64, due: &[(String, Routine)]) -> std::co
 /// What the watched page that was `read` says against the routine's last look, and the fingerprint to keep once a
 /// run that is given the change starts. Only the first look is kept at once: there is no run to wait for.
 async fn look_at_page(app: &App, routine: &str, read: Result<String, String>) -> anyhow::Result<(Watched, Option<(String, String)>)> {
-    use sha2::Digest;
     let text = match read {
         Ok(text) => text,
         Err(why) => return Ok((Watched::Unread(why), None)),
     };
-    let hash = format!("{:x}", sha2::Sha256::digest(text.as_bytes()));
+    let hash = crate::fetch::fingerprint(&text);
     let (before, before_text): (Option<String>, Option<String>) =
         sqlx::query_as("SELECT watch_hash, watch_text FROM routines WHERE id = ?").bind(routine).fetch_one(&app.hub.read).await?;
     if before.as_deref() == Some(hash.as_str()) {
         return Ok((Watched::Same, None));
     }
-    if before.is_none() {
+    if !before.as_deref().is_some_and(crate::fetch::read_alike) {
         keep_watch_hash(app, routine, &hash, &text).await?;
         return Ok((Watched::First, None));
     }

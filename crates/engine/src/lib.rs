@@ -28,6 +28,7 @@ pub mod skill_loads;
 mod step_error;
 pub use step_error::step_error;
 pub mod trouble;
+pub mod unseen;
 
 /// A turn that ended because the agent took as many steps as it may in one turn.
 pub const OUT_OF_STEPS: &str = "The agent took as many steps as it may in one turn. Send \"continue\" to let it go on.";
@@ -326,7 +327,10 @@ pub enum Driver {
 
 impl Driver {
     /// Starts a turn with a person's text. The process is started first if it is not running.
+    /// Starts a turn with `text`, without the characters in it that show as nothing ([`unseen`]): the words of a
+    /// guest, a chat app or a script reach the agent here, and the person sees them as written.
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
+        let text = &*unseen::clean(text);
         match self {
             Driver::Claude(d) => d.start_turn(text).await,
             Driver::Codezal(d) => d.start_turn(text).await,
