@@ -112,7 +112,6 @@ fn file_there(root: &std::path::Path, path: &str) -> Result<bool, String> {
 
 /// Whether what was read is what the bot waits for.
 fn judge(w: &FollowUpWatch, text: &str, before: Option<String>) -> Look {
-    use sha2::Digest;
     if let Some(holds) = &w.holds {
         return if crate::routine_filter::page_holds(text, holds) {
             Look::Seen("The page now holds what you waited for.".into())
@@ -120,12 +119,12 @@ fn judge(w: &FollowUpWatch, text: &str, before: Option<String>) -> Look {
             Look::NotYet(None)
         };
     }
-    let hash = format!("{:x}", sha2::Sha256::digest(text.as_bytes()));
+    let hash = crate::fetch::fingerprint(text);
     match before {
         Some(was) if was == hash => Look::NotYet(None),
-        Some(_) => Look::Seen("The page changed since it was first looked at.".into()),
-        // The first look is what later ones are compared with.
-        None => Look::NotYet(Some(hash)),
+        Some(was) if crate::fetch::read_alike(&was) => Look::Seen("The page changed since it was first looked at.".into()),
+        // The first look, or one of a page read another way, is what later ones are compared with.
+        _ => Look::NotYet(Some(hash)),
     }
 }
 
@@ -201,6 +200,10 @@ mod tests {
         assert_eq!(judge(&w, "Order 7: packing.", Some(first.clone())), Look::NotYet(None));
         let Look::Seen(found) = judge(&w, "Order 7: shipped.", Some(first)) else { panic!("a change is seen") };
         assert!(!found.contains("shipped"), "the page's words are not handed to the bot: {found}");
+        // A fingerprint of the page read the way it was before is a first look again, not a change.
+        let old = "0".repeat(64);
+        let Look::NotYet(Some(again)) = judge(&w, "Order 7: shipped.", Some(old)) else { panic!("an old fingerprint is looked at again") };
+        assert!(crate::fetch::read_alike(&again));
     }
 
     #[test]

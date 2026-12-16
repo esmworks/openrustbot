@@ -534,7 +534,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     let call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "echo", "arguments": { "text": format!("Pri\u{200b}ce{hidden}") } } });
     let answer: Value = reqwest::Client::new().post(format!("http://{}/mcp/c/team_tools", s.addr)).bearer_auth(&key).json(&call).send().await.unwrap().json().await.unwrap();
     assert_eq!(answer["result"]["content"][0]["text"], "Price via blue with Bearer [secret]");
-    assert!(answer["result"]["content"][1]["text"].as_str().unwrap().contains("5 characters that show as nothing"), "{answer}");
+    assert!(answer["result"]["content"][1]["text"].as_str().unwrap().contains("4 characters that show as nothing"), "{answer}");
     f.lock().unwrap().calls.pop();
     // A tool that changes something shows under the turn's answer; one that only reads does not.
     call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "query": "x" })).await.unwrap();

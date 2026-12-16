@@ -119,7 +119,7 @@ pub fn carries(token: &str, text: &str) -> bool {
     if text.len() < token.len() {
         return false;
     }
-    if let (cleaned, 1..) = engine::unseen::clean_counted(text) {
+    if let std::borrow::Cow::Owned(cleaned) = engine::unseen::clean(text) {
         return carries_as_written(token, text) || carries_as_written(token, &cleaned);
     }
     carries_as_written(token, text)

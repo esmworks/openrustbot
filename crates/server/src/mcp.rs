@@ -151,8 +151,7 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
                 Served::Connection(slug) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
                     Some(done) => done,
                     None => match crate::connections::call(&app, &caller, slug, name, args).await {
-                        // Cleaned first, so the file a long answer is kept in is clean too.
-                        Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, without_unseen(result)).await),
+                        Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
                         failed => failed,
                     },
                 },
@@ -166,7 +165,7 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
                 }
                 Err(e) => {
                     tracing::info!(tool = name, chat = caller.chat, "tool failed: {e:#}");
-                    json!({ "content": [{ "type": "text", "text": format!("{e:#}") }], "isError": true })
+                    json!({ "content": [{ "type": "text", "text": engine::unseen::clean(&format!("{e:#}")) }], "isError": true })
                 }
             }
         }
@@ -190,8 +189,9 @@ async fn for_model(app: &App, caller: &Caller, mut tools: Vec<Value>) -> Vec<Val
 
 /// A tool's answer, or a connection's tool, without the characters that show as nothing in any of its words (see
 /// `engine::unseen`): a page, a mail or another service's answer cannot hide words for the bot to read and the person
-/// not to. When some were taken out, an answer says so, as the bot should then trust it less.
-fn without_unseen(mut value: Value) -> Value {
+/// not to. When some that hide words on purpose were taken out, an answer says so, as the bot should then trust it
+/// less.
+pub(crate) fn without_unseen(mut value: Value) -> Value {
     fn clean(v: &mut Value) -> usize {
         match v {
             Value::String(s) => match engine::unseen::clean_counted(s) {

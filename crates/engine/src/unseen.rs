@@ -9,7 +9,9 @@
 
 use std::borrow::Cow;
 
-/// `text` without the characters that show as nothing, and how many were taken out.
+/// `text` without the characters that show as nothing, and how many of those taken out hide words on purpose: tag
+/// characters, direction overrides and isolates, a joiner beside ASCII or alone, a selector after another. The others
+/// (a byte order mark, a soft hyphen, a zero-width space) come in ordinary text too, so they are not counted.
 pub fn clean_counted(text: &str) -> (Cow<'_, str>, usize) {
     if !text.chars().any(|c| always(c) || joiner(c) || selector(c)) {
         return (Cow::Borrowed(text), 0);
@@ -33,7 +35,7 @@ pub fn clean_counted(text: &str) -> (Cow<'_, str>, usize) {
         };
         if kept {
             out.push(c);
-        } else {
+        } else if !always(c) || matches!(c as u32, 0x202A..=0x202E | 0x2066..=0x2069 | 0xE0000..=0xE007F) {
             removed += 1;
         }
     }
@@ -108,5 +110,7 @@ mod tests {
         let (text, removed) = clean_counted(&given);
         assert_eq!(text, "a\u{e0100}b\u{fe00}");
         assert_eq!(removed, 8);
+        // What ordinary text holds too is taken out without being counted.
+        assert_eq!(clean_counted("\u{feff}soft\u{ad}ly\u{200b}"), (Cow::Owned("softly".to_owned()), 0));
     }
 }

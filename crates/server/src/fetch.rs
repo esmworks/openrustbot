@@ -68,26 +68,55 @@ pub fn without_unseen(text: &str) -> String {
 /// The elements that have no closing tag, so one marked hidden hides nothing after it.
 const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
 
+/// An opening tag's attributes, in lower case: each name with its value, quoted or not, or an empty one.
+fn attributes(tag: &str) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let mut rest = tag.split_once(|c: char| c.is_whitespace()).map_or("", |(_, rest)| rest);
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
+        let name_end = rest.find(|c: char| c.is_whitespace() || matches!(c, '=' | '/' | '>')).unwrap_or(rest.len());
+        if name_end == 0 {
+            return out;
+        }
+        let name = &rest[..name_end];
+        rest = rest[name_end..].trim_start();
+        let Some(after) = rest.strip_prefix('=') else {
+            out.push((name, ""));
+            continue;
+        };
+        let after = after.trim_start();
+        let (value, next) = match after.chars().next() {
+            Some(q @ ('"' | '\'')) => {
+                let body = &after[1..];
+                body.find(q).map_or((body, ""), |end| (&body[..end], &body[end + 1..]))
+            }
+            _ => {
+                let end = after.find(char::is_whitespace).unwrap_or(after.len());
+                (&after[..end], &after[end..])
+            }
+        };
+        out.push((name, value));
+        rest = next;
+    }
+}
+
 /// Whether an opening tag, in lower case, hides what it holds by itself: the `hidden` attribute, or an inline style
 /// that shows nothing (no display, hidden, no size, no opacity, or put far off the page). A class or a stylesheet
-/// that hides is not seen here.
-fn hides(tag: &str) -> bool {
-    let attrs = tag.split_once(|c: char| c.is_whitespace()).map_or("", |(_, rest)| rest);
-    let bare = |name: &str| attrs.match_indices(name).any(|(at, _)| {
-        let before = attrs[..at].chars().next_back();
-        let after = attrs[at + name.len()..].chars().next();
-        before.is_none_or(char::is_whitespace) && after.is_none_or(|c| c.is_whitespace() || matches!(c, '=' | '/' | '>'))
+/// that hides is not seen here, nor a page's `html` or `body`, which a script often shows once it has loaded.
+fn hides(name: &str, tag: &str) -> bool {
+    if matches!(name, "html" | "body") {
+        return false;
+    }
+    let attrs = attributes(tag);
+    let style: String = attrs.iter().filter(|(n, _)| *n == "style").flat_map(|(_, v)| v.chars()).filter(|c| !c.is_whitespace()).collect();
+    let zero = |prop: &str| style.match_indices(prop).any(|(at, _)| {
+        let number: String = style[at + prop.len()..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        number.parse::<f64>().is_ok_and(|n| n == 0.0)
     });
-    let style: String = attrs.split_once("style=").map_or("", |(_, rest)| rest).chars().filter(|c| !c.is_whitespace()).collect();
-    let zero = |name: &str| style.match_indices(name).any(|(at, _)| {
-        let rest = &style[at + name.len()..];
-        let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-        !number.is_empty() && number.parse::<f64>().is_ok_and(|n| n == 0.0)
-    });
-    let far = ["left:-", "top:-", "text-indent:-", "margin-left:-"].iter().any(|name| {
-        style.match_indices(name).any(|(at, _)| style[at + name.len()..].chars().take_while(char::is_ascii_digit).count() >= 4)
-    });
-    bare("hidden") || style.contains("display:none") || style.contains("visibility:hidden") || zero("font-size:") || zero("opacity:") || far
+    let far = ["left:-", "top:-", "text-indent:-", "margin-left:-"]
+        .iter()
+        .any(|prop| style.match_indices(prop).any(|(at, _)| style[at + prop.len()..].chars().take_while(char::is_ascii_digit).count() >= 4));
+    attrs.iter().any(|(n, _)| *n == "hidden") || style.contains("display:none") || style.contains("visibility:hidden") || zero("font-size:") || zero("opacity:") || far
 }
 
 /// Where the element opened by the tag that ends at `from` closes, past its closing tag: elements of the same name
@@ -128,7 +157,15 @@ fn closes(lower: &str, name: &str, from: usize) -> Option<usize> {
 /// A page's words: scripts, styles, what the page hides itself and markup left out, a line for each block, entities
 /// written out, and no characters that show as nothing.
 pub fn page_text(html: &str) -> String {
+    page_text_counted(html).0
+}
+
+/// [`page_text`], and how many parts the page hid itself that were left out.
+pub fn page_text_counted(html: &str) -> (String, usize) {
     let lower = html.to_ascii_lowercase();
+    let mut hidden = 0;
+    // The names of hidden elements found never to close, which are not looked for again: each look reads to the end.
+    let mut unclosed: Vec<String> = Vec::new();
     let mut out = String::with_capacity(html.len() / 2);
     let mut i = 0;
     let bytes = html.as_bytes();
@@ -158,11 +195,17 @@ pub fn page_text(html: &str) -> String {
             && !name.is_empty()
             && !VOID.contains(&name.as_str())
             && !tag.trim_end().ends_with('/')
-            && hides(tag)
-            && let Some(past) = closes(&lower, &name, end)
+            && !unclosed.contains(&name)
+            && hides(&name, tag)
         {
-            i = past;
-            continue;
+            match closes(&lower, &name, end) {
+                Some(past) => {
+                    hidden += 1;
+                    i = past;
+                    continue;
+                }
+                None => unclosed.push(name.clone()),
+            }
         }
         if matches!(
             name.as_str(),
@@ -183,8 +226,23 @@ pub fn page_text(html: &str) -> String {
             lines.push(words);
         }
     }
-    lines.join("\n")
+    (lines.join("\n"), hidden)
 }
+
+/// What [`read`] text is fingerprinted with, to tell a watched page changed. Its start says how the text was read:
+/// a fingerprint from before (without it) was of text read another way, so it is a first look again, not a change.
+pub fn fingerprint(text: &str) -> String {
+    use sha2::Digest;
+    format!("{READ_AS}{:x}", sha2::Sha256::digest(text.as_bytes()))
+}
+
+/// Whether `fingerprint` was made of text read the way [`read`] reads it now.
+pub fn read_alike(fingerprint: &str) -> bool {
+    fingerprint.starts_with(READ_AS)
+}
+
+/// Changed when what [`read`] gives changes for the same page: since 2, what a page hides itself is left out.
+const READ_AS: &str = "2:";
 
 /// The entities a page commonly has, written out.
 pub(crate) fn entities(text: &str) -> String {
@@ -303,6 +361,17 @@ mod tests {
             <div style=\"position:absolute;left:-9999px\">off the page</div><p class=\"a hidden-xs\">kept</p>\
             <p aria-hidden=\"true\">seen too</p><br hidden>after<divider hidden>x</divider>end&#x200b;s<em style=\"opacity:0\">never closed";
         assert_eq!(page_text(html), "Shown\nsmall\nkept\nseen too\nafterendsnever closed");
+        // Words that only look like the attribute stay, and so does a page a script shows once loaded.
+        let html = "<body style=\"display:none\"><p class=\"flex hidden md:block\" title=\"a hidden gem\" data-style=\"display:none\">Real</p></body>";
+        assert_eq!(page_text(html), "Real");
+    }
+
+    #[test]
+    fn hidden_tags_that_never_close_do_not_slow_reading_down() {
+        let html = format!("{}words", "<i hidden>".repeat(100_000));
+        let started = std::time::Instant::now();
+        assert_eq!(page_text(&html), "words");
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
     }
 
     #[test]

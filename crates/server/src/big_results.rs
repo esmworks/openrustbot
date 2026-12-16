@@ -20,6 +20,8 @@ const KEPT: usize = 50;
 
 /// `result` as the agent gets it: as it came, or with its text in a file when it is longer than [`LIMIT`].
 pub async fn spill(app: &App, caller: &Caller, slug: &str, tool: &str, result: Value) -> Value {
+    // Cleaned first, so the file a long answer is kept in holds nothing the person cannot see either.
+    let result = crate::mcp::without_unseen(result);
     let Some(text) = long_text(&result) else { return result };
     match write(app, caller, slug, tool, &text).await {
         Ok(path) => replaced(result, &text, &path),
