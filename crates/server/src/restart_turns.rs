@@ -128,3 +128,35 @@ pub async fn resume(app: Arc<App>) {
         app.runners.send(&chat, crate::runner::Command::Continue).await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn started(id: &str) -> Event {
+        Event::ToolStarted { id: id.into(), name: "Bash".into() }
+    }
+
+    fn ended(id: &str) -> Event {
+        Event::ToolEnded { id: id.into(), failed: false }
+    }
+
+    #[test]
+    fn a_boundary_is_words_after_the_last_open_step_ended_and_before_another_began() {
+        let (mut b, mut open) = (Boundary::default(), HashSet::new());
+        let mut see = |b: &mut Boundary, e: Event| b.see(Some(&e), &mut open);
+        for e in [started("a"), started("b"), ended("a"), Event::Text("x".into())] {
+            see(&mut b, e);
+        }
+        assert!(!b.due(), "a step is still open");
+        for e in [ended("b"), started("c"), Event::Text("x".into())] {
+            see(&mut b, e);
+        }
+        assert!(!b.due(), "the next step began before the words");
+        for e in [ended("c"), Event::Thought("x".into())] {
+            see(&mut b, e);
+        }
+        assert!(b.due());
+        assert!(!b.due(), "once");
+    }
+}

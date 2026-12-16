@@ -1239,7 +1239,10 @@ auto_update() {
   [ -z "$pinned" ] || [ "$pinned" = latest ] || return 0
   tag=$(latest_tag)
   [ -n "$tag" ] || return 0
-  [ "${tag#v}" != "$(basename "$(readlink "$DIR/current")")" ] || return 0
+  local running
+  running=$(basename "$(readlink "$DIR/current")")
+  # Newer only: a latest/ that points back at an older release does not take the server down to it.
+  [ "${tag#v}" != "$running" ] && [ "$(printf '%s\n%s\n' "$running" "${tag#v}" | sort -V | tail -n 1)" = "${tag#v}" ] || return 0
   ! grep -qxF "$tag" "$SKIPPED" 2>/dev/null || return 0
   work=$(mktemp -d "$DIR/.update.XXXXXX")
   if ! curl -fsSL "$(asset_url "$tag" openrustbot-install.sh)" -o "$work/openrustbot-install.sh" ||

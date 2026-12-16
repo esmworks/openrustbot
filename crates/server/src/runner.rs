@@ -415,7 +415,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             running = true;
             heard = tokio::time::Instant::now();
             open_tools.clear();
-            streak = Default::default();
+            (streak, between) = Default::default();
             looped = None;
         }
         if !running
@@ -510,7 +510,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     running = true;
                     heard = tokio::time::Instant::now();
                     open_tools.clear();
-                    streak = Default::default();
+                    (streak, between) = Default::default();
                     looped = None;
                     // What a routine's run costs is read from the turns it took.
                     if let Origin::Routine(run) = &answering
@@ -636,7 +636,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             running = true;
                             heard = tokio::time::Instant::now();
                             open_tools.clear();
-                            streak = Default::default();
+                            (streak, between) = Default::default();
                             looped = None;
                         }
                         continue;
