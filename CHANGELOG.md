@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- Once a turn read something from outside the chat (a fetched page, a web search, the bot's mail, the browser, or a
+  connection's answer), a note the bot writes or forgets waits for the person's yes on a card that shows it, through
+  the turns that follow until the person's next message; the notes review leaves those turns' answers out. A routine's
+  run, with nobody to answer, keeps its notes as before.
 - A routine woken by calls to its web address can hold back the same alert when it keeps coming, a setting of the
   routine the person turns on: an alert is known by its words with the numbers and ids left out (a link keeps its
   numbers), so a time or a count that changes makes no new alert. A call whose alert a run still goes on, or a call

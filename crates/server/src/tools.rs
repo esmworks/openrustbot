@@ -503,7 +503,7 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
         app.runners.stop(&caller.chat).await;
         bail!("This step was refused, and your turn stops.");
     }
-    crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
+    crate::outside_read::guard(app, caller, name, args).await?;
     // A routine run that someone else's words started asks the person before a tool that changes something
     // (`routine_outside`), here as not every engine asks its gate about these tools.
     if !crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name)

@@ -106,7 +106,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     let rows = match since {
         Some(since) => {
             sqlx::query(&format!(
-                "SELECT id, author_kind, text, created_at FROM messages WHERE chat = ? AND created_at > ? AND text <> '' AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND created_at > ? AND text <> '' AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at, rowid LIMIT ?",
             ))
@@ -118,7 +118,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         }
         None => {
             let mut latest = sqlx::query(&format!(
-                "SELECT id, author_kind, text, created_at FROM messages WHERE chat = ? AND text <> '' AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND text <> '' AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at DESC, rowid DESC LIMIT ?",
             ))
@@ -131,8 +131,13 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         }
     };
     let (mut out, mut until, mut chars, mut messages) = (String::new(), 0, 0, vec![]);
+    // From a bot's answer whose turn read something from outside up to the person's next message, the bot's answers
+    // may quote that text, so they are left out (`outside_read`).
+    let mut outside = false;
     for r in &rows {
-        let text: String = r.get::<String, _>("text").chars().take(MESSAGE_CHARS).collect();
+        let by_bot = r.get::<String, _>("author_kind") == "bot";
+        outside = by_bot && (outside || crate::outside_read::parts_read_outside(&r.get::<String, _>("parts")));
+        let text: String = if outside { crate::outside_read::LEFT_OUT.to_owned() } else { r.get::<String, _>("text").chars().take(MESSAGE_CHARS).collect() };
         let line = format!("[{}] {}: {text}\n", messages.len() + 1, r.get::<String, _>("author_kind"));
         chars += line.chars().count();
         if chars > MAX_CHARS && !out.is_empty() {
