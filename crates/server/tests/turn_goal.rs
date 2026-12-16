@@ -146,3 +146,22 @@ async fn the_turn_a_scripts_goal_wakes_carries_its_mark() {
     assert!(failed && said.contains("ask key"), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_message_the_person_wrote_while_the_turn_ran_goes_first_and_ends_the_goal() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+
+    s.send(&chat, "n1", "slowest say \"tamam\"").await;
+    a_turn(&s, &chat).await;
+    let (failed, said) = tool(&s, &chat, "set_goal", a_report()).await;
+    assert!(!failed, "{said}");
+    s.send(&chat, "n2", "say \"başka bir şey\"").await;
+    answer(&mut feed).await;
+    let (said, goal) = answer(&mut feed).await;
+    assert!(said.contains("başkabirşey") && goal.is_none(), "{said}");
+    quiet(&mut feed).await;
+    s.shutdown().await;
+}

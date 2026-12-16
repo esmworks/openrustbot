@@ -88,6 +88,10 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     let checks = given.iter().map(check).collect::<anyhow::Result<Vec<_>>>()?;
     let Some(turn) = app.hub.running_turn(&caller.chat).await else { bail!("a goal is set while your turn runs") };
+    // In a group each bot's turn ends on its own; a goal is one bot's work in its own chat.
+    if app.hub.chat(&caller.chat).await?.is_none_or(|c| c.group) {
+        bail!("a goal is set in your own chat with the person, not in a group");
+    }
     let by_person = app.runners.started_by_person(&caller.chat);
     let set_at = crate::now_ms();
     goals().insert(caller.chat.clone(), Goal { text: goal, checks, set_at, set_in: turn, by_person, woke: false });
@@ -153,7 +157,7 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
         }
         (shown, wake)
     };
-    if wake && may_wake(app, chat).await {
+    if wake && may_wake(app, chat, turn).await {
         let asked = app.runners.asked(chat);
         let open: Vec<String> = shown.checks.iter().filter(|c| !c.met).map(|c| c.text.clone().unwrap_or_else(|| format!("{:?}", c.kind).to_lowercase())).collect();
         let prompt = format!(
@@ -191,9 +195,17 @@ async fn files_changed(app: &App, chat: &str, checks: &[ProofCheck], set_at: i64
 
 /// Only where a person waits on the work and may see it go on: not a guest's chat, a routine's trial or a run someone
 /// else's words started; nor while the server closes, nor past the bot's turns that go on by themselves this hour.
-async fn may_wake(app: &App, chat: &str) -> bool {
+/// Nor once the person wrote again while the turn ran: their message goes first and is other work.
+async fn may_wake(app: &App, chat: &str, turn: &str) -> bool {
     let Ok(Some(row)) = app.hub.chat(chat).await else { return false };
+    let wrote: Result<Option<i64>, _> = sqlx::query_scalar(
+        "SELECT 1 FROM messages m JOIN turns t ON t.id = ? WHERE m.chat = t.chat AND m.author_kind = 'person' AND m.created_at > t.started_at LIMIT 1",
+    )
+    .bind(turn)
+    .fetch_optional(&app.hub.read)
+    .await;
     row.guest.is_none()
+        && matches!(wrote, Ok(None))
         && app.runners.app().is_some()
         && !matches!(crate::routine_trials::look_of_chat(app, chat).await, Ok(Some(_)) | Err(_))
         && !crate::routine_outside::holds(app, chat).await

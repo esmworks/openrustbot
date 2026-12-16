@@ -82,17 +82,15 @@ pub async fn mail_sent(app: &App, chat: &str, to: &[Mailbox]) {
 }
 
 /// A connection's tool answered a call of the chat's running turn: kept when it changed something and did not fail.
-/// Gmail's own tools are kept where the mail goes.
+/// A tool the server runs itself (Gmail's) answers in words even when the person said no on its card, so it is kept
+/// only where its work is done: mail where it goes.
 pub async fn connection_called(app: &App, caller: &Caller, slug: &str, tool: &str, result: &Value) {
     if result.get("isError").and_then(Value::as_bool) == Some(true) || app.hub.running_turn(&caller.chat).await.is_none() {
         return;
     }
     let Ok(rows) = crate::connections::of_person(app, &caller.person).await else { return };
     let Some(row) = rows.into_iter().find(|r| r.slug == slug) else { return };
-    if row.catalog.as_deref() == Some(crate::connections::GMAIL) && crate::gmail::RUN_HERE.contains(&tool) {
-        return;
-    }
-    if row.tools.iter().find(|t| t.name == tool).is_none_or(crate::connections::StoredTool::only_reads) {
+    if row.tools.iter().find(|t| t.name == tool).is_none_or(|t| t.here || t.only_reads()) {
         return;
     }
     saw(app, &caller.chat, item(ProofKind::Action, &format!("{} › {}", shown(&row.name, NAME_MAX), shown(tool, NAME_MAX)))).await;
@@ -111,6 +109,9 @@ pub async fn turn_ended(app: &App, chat: &str, end: &End) -> Option<Part> {
         }
     };
     let goal = crate::turn_goal::at_end(app, chat, &turn, end, &items).await;
+    for i in &mut items {
+        i.text = shown(&i.text, NAME_MAX);
+    }
     if items.is_empty() && goal.is_none() {
         return None;
     }
@@ -155,7 +156,8 @@ async fn gathered(app: &App, chat: &str, turn: &str) -> anyhow::Result<Vec<Proof
         // A file the bot also sent in the chat shows there already.
         let parts: Vec<Part> = serde_json::from_str(&parts).unwrap_or_default();
         let sent: Vec<&str> = parts.iter().filter_map(|p| if let Part::File { name, .. } = p { Some(name.as_str()) } else { None }).collect();
-        items.extend(files.iter().filter(|f| !sent.iter().any(|s| f.rsplit('/').next() == Some(*s))).map(|f| item(ProofKind::File, f)));
+        // Whole paths, so a goal's file check matches them; the line cuts them as it shows them.
+        items.extend(files.into_iter().filter(|f| !sent.iter().any(|s| f.rsplit('/').next() == Some(*s))).map(|text| ProofItem { kind: ProofKind::File, text }));
     }
     Ok(items)
 }
