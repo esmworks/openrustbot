@@ -9989,6 +9989,17 @@
             "type": "string"
           },
           "description": "A few things to ask a bot once it is connected, in the app's language."
+        },
+        "starter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CatalogStarter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A routine offered once it is connected, to switch on with one press, in the app's language."
         }
       },
       "required": [
@@ -9997,6 +10008,27 @@
         "needsClient"
       ],
       "description": "A service a connection can be made to by name."
+    },
+    "CatalogStarter": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string",
+          "description": "`HH:MM`, in the person's time zone."
+        }
+      },
+      "required": [
+        "name",
+        "prompt",
+        "time"
+      ],
+      "description": "A ready routine of a catalog service: what it is called, what its runs ask, and when it runs each day."
     },
     "NewConnection": {
       "type": "object",

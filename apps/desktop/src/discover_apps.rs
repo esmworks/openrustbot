@@ -485,6 +485,7 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
         }
     }
     out.push(block(p, "service-how", t!("discover_how"), how_body));
+    out.extend(crate::connect_starter::block(s, p, e, &accounts));
     if !e.asks.is_empty() {
         let asks = e.asks.iter().enumerate().map(|(i, q)| text(format!("“{q}”")).key(format!("ask-{i}")).color(p.muted).wrap()).collect();
         out.push(block(p, "service-asks", t!("discover_asks"), asks));

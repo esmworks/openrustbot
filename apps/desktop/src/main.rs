@@ -46,6 +46,7 @@ mod table_copy;
 mod outbox;
 mod queued_bar;
 mod chat_bars;
+mod connect_starter;
 mod mac_denied;
 mod replies_bar;
 mod note_history;

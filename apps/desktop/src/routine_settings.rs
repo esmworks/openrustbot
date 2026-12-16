@@ -288,7 +288,7 @@ impl Host {
         let api = self.api.clone();
         self.act(async move {
             api.run_routine_with(&id, inputs, given).await?;
-            Ok(Loaded::Told(t!("panels_routine_started").into()))
+            Ok(Loaded::Told(t!("panels_routine_started").into(), None))
         });
     }
 

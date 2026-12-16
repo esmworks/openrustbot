@@ -513,7 +513,7 @@ impl Host {
         let api = self.api.clone();
         self.act(async move {
             api.start_chat_over(&chat).await?;
-            Ok(Loaded::Told(t!("chat_menu_started_over").to_owned()))
+            Ok(Loaded::Told(t!("chat_menu_started_over").to_owned(), None))
         });
     }
 

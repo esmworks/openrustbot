@@ -230,7 +230,7 @@ impl Host {
         let api = self.api.clone();
         self.act(async move {
             api.answer_routine_with(&id, &protocol::AnswerRun { yes: false, change: Some(words) }).await?;
-            Ok(Loaded::Told(t!("routine_change_sent").into()))
+            Ok(Loaded::Told(t!("routine_change_sent").into(), None))
         });
     }
 }

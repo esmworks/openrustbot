@@ -431,8 +431,8 @@ pub enum Loaded {
     Done,
     /// A message of chat `.0` taken back, and its words for the composer.
     Rewound(String, String),
-    /// What a routine button did, for the note at the bottom.
-    Told(String),
+    /// What a routine button did, for the note at the bottom, with what its Undo puts back.
+    Told(String, Option<crate::ui::Undo>),
     /// The routines "Pause all" switched off, which its note's Undo switches on again.
     RoutinesPaused(Vec<String>),
     /// The routines "Pause all" switched off that are still off.
@@ -706,7 +706,7 @@ impl Host {
                 self.said = (!said.is_empty()).then(|| said.join(" "));
                 self.rewound(&chat, words);
             }
-            Loaded::Told(words) => self.say(words, None),
+            Loaded::Told(words, undo) => self.say(words, undo),
             Loaded::RoutinesPaused(ids) if ids.is_empty() => self.say(t!("settings_routines_none_on"), None),
             Loaded::RoutinesPaused(ids) => {
                 self.settings.routines_held = ids.clone();
@@ -1051,7 +1051,7 @@ impl Host {
                     api.edit_routine(&id, &change).await.map(|_| if enabled { t!("panels_routine_off") } else { t!("panels_routine_on") })
                 }
             }?;
-            Ok(Loaded::Told(said.into()))
+            Ok(Loaded::Told(said.into(), None))
         });
     }
 
@@ -1068,7 +1068,7 @@ impl Host {
         self.act(async move {
             // None named: those "Pause all" switched off, which the server keeps, also days later.
             let resumed = api.resume_routines(&ids).await?;
-            Ok(Loaded::Told(if resumed.is_empty() { t!("settings_routines_none_paused").to_owned() } else { plural!("settings_routines_resumed", resumed.len()) }))
+            Ok(Loaded::Told(if resumed.is_empty() { t!("settings_routines_none_paused").to_owned() } else { plural!("settings_routines_resumed", resumed.len()) }, None))
         });
     }
 

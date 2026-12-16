@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- A connected Gmail, Google Calendar, GitHub or Linear offers a ready routine on its page (mail waiting for an answer,
+  today's plan, pull requests waiting, my open issues): one press switches it on for a bot that sees the connection
+  and runs it at once, and the note's Undo deletes it.
 - An approval card reads in the order a decision is made: one warning before what the bot wants, then the bot's own
   reason in at most three lines, then the whole of what it would run; other warnings come before the command.
 - A connection's tool call whose link breaks after it went out is asked again once if the tool only reads; a tool
