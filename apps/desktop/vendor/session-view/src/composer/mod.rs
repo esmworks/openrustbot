@@ -659,8 +659,31 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                             .fill(composer_fill(p).alpha(0.92))
                                             .child(text(gt.to_owned()).font(TextStyle::new(12.0, 440.0).lh(18.0)).color(ghost_color(kind)).truncate())
                                     });
-                                    col().key("editor-pad").w_full().pr(SCROLLBAR).child(
-                                        named_prompt(s, prompt_dir(
+                                    // A field is as tall as its text, not its placeholder, so a placeholder
+                                    // that wraps (a suggested next message) would be cut at its first line.
+                                    // While the box is empty, the same words in the same face and padding, unseen,
+                                    // set its height, and the field lies over them.
+                                    let room = (s.composer_edit().text.is_empty()
+                                        && !s.composer_edit().is_composing()
+                                        && !s.composer_shell_mode())
+                                    .then(|| {
+                                        text(placeholder_text.clone())
+                                            .key("placeholder-room")
+                                            .font(PROMPT)
+                                            .wrap()
+                                            .w_full()
+                                            .pl(16.0)
+                                            .pr(12.0 - SCROLLBAR)
+                                            .pt(16.0)
+                                            .pb(8.0)
+                                            .min_h(20.0 + 16.0 + 8.0)
+                                            .opacity(0.0)
+                                            .inert()
+                                            .a11y_hidden()
+                                    });
+                                    let over_room = room.is_some();
+                                    col().key("editor-pad").w_full().pr(SCROLLBAR).child(col().key("prompt-room").w_full().children(room).child({
+                                        let prompt = named_prompt(s, prompt_dir(
                                             crate::style::field(
                                                 s.composer_edit(),
                                                 if s.composer_shell_mode() { SHELL_PROMPT } else { PROMPT },
@@ -696,8 +719,9 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                                             if !tx.key_repeat() {
                                                 s.composer_send(tx);
                                             }
-                                        }),
-                                    )
+                                        });
+                                        if over_room { prompt.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)) } else { prompt }
+                                    }))
                                     .children(ghost_overlay)
                                 },
                     )),
