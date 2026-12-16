@@ -1174,7 +1174,7 @@ pub(crate) async fn deliver_with(
     }
     if sent.created {
         let answered = match &waiting {
-            Some(card) => crate::cards::answer_with_text(app, card, text).await.unwrap_or_else(|e| {
+            Some(card) => crate::cards::answer_with_text(app, card, &chat.id, text).await.unwrap_or_else(|e| {
                 // The words are saved; they go to the bot as a message instead.
                 tracing::error!(card = card.id, "cannot answer a card with the words written: {e:#}");
                 false

@@ -78,3 +78,31 @@ async fn a_turn_that_took_a_step_is_not_tried_again() {
     assert!(kept(&s, &chat).await.is_none());
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_try_that_was_sent_is_not_sent_again_after_a_restart() {
+    use sqlx::Connection;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", OVERLOADED).await;
+    feed.until_bot_message().await;
+    until("a try again is kept", || async { kept(&s, &chat).await.is_some() }).await;
+    // The provider is back: the try goes through this time.
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE outage_retries SET sent = 'hi'").execute(&mut conn).await.unwrap();
+    due_now(&s, dir.path(), &chat).await;
+    let (_, m) = feed.until_bot_message().await;
+    assert!(text_of(&m).contains("hi"), "{}", text_of(&m));
+    let answers = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM messages WHERE chat = ? AND author_kind = 'bot'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap()
+    };
+    let before = answers().await;
+    // Started again twice: the try that went is not sent again.
+    tokio::spawn(server::outage_retry::rearm(s.app.clone()));
+    tokio::spawn(server::outage_retry::rearm(s.app.clone()));
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(answers().await, before);
+    s.shutdown().await;
+}

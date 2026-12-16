@@ -104,9 +104,18 @@ async fn try_again(app: &App, chat: &str, at: i64) -> anyhow::Result<()> {
     let Some((message, sent)) = row else { return Ok(()) };
     let newest = last_person_message(app, chat).await?.map(|(id, _)| id);
     let Some(row) = app.hub.chat(chat).await? else { return Ok(()) };
-    if newest.as_deref() != Some(message.as_str()) {
-        let mut w = app.hub.writer().await;
+    let mut w = app.hub.writer().await;
+    // Once the person wrote again the try is theirs to make; a paused bot's words wait for it to go on, which hands
+    // them over by itself.
+    if newest.as_deref() != Some(message.as_str()) || row.bot.paused == Some(true) {
         sqlx::query("DELETE FROM outage_retries WHERE chat = ?").bind(chat).execute(&mut *w).await?;
+        return Ok(());
+    }
+    // Taken before it is sent, so a restart does not send it again; the row stays, with no time, so a try that fails
+    // the same way counts on from it.
+    let taken = sqlx::query("UPDATE outage_retries SET next_at = 0 WHERE chat = ? AND next_at = ?").bind(chat).bind(at).execute(&mut *w).await?;
+    drop(w);
+    if taken.rows_affected() == 0 {
         return Ok(());
     }
     app.runners.send(&row, Command::Said { text: sent, message, steer: false }).await;
@@ -115,7 +124,7 @@ async fn try_again(app: &App, chat: &str, at: i64) -> anyhow::Result<()> {
 
 /// Takes up the tries kept over a restart, each at its time.
 pub async fn rearm(app: Arc<App>) {
-    let rows: Vec<(String, i64)> = match sqlx::query_as("SELECT chat, next_at FROM outage_retries").fetch_all(&app.hub.read).await {
+    let rows: Vec<(String, i64)> = match sqlx::query_as("SELECT chat, next_at FROM outage_retries WHERE next_at > 0").fetch_all(&app.hub.read).await {
         Ok(rows) => rows,
         Err(e) => {
             tracing::warn!("cannot read the kept tries of failed turns: {e:#}");

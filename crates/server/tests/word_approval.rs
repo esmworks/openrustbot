@@ -57,6 +57,31 @@ async fn a_plain_yes_or_no_written_in_the_chat_answers_an_approval() {
     s.send(&chat, "n6", "evet ama önce yedek al").await;
     let words = said(&mut feed).await;
     assert!(words.contains("wrote instead"), "{words}");
+
+    // In a guest's chat the words arrive in the owner's name, so they never allow a step.
+    use sqlx::Connection;
+    let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, 'Guest')").bind(&chat).execute(&mut conn).await.unwrap();
+    s.send(&chat, "n7", "guest permit Bash \"git status -s\"").await;
+    pending(&mut feed).await;
+    s.send(&chat, "n8", "evet").await;
+    let words = said(&mut feed).await;
+    assert!(words.contains("wrote instead"), "{words}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn words_do_not_allow_a_step_whose_card_needs_the_button() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (chat, _) = asking(&s).await;
+    let mut feed = s.connect(None).await;
+    // A compound command can only be allowed once, on the card.
+    s.send(&chat, "c1", "run permit Bash \"git status -s && rm -rf x\"").await;
+    pending(&mut feed).await;
+    s.send(&chat, "c2", "evet").await;
+    let words = said(&mut feed).await;
+    assert!(words.contains("wrote instead"), "{words}");
     s.shutdown().await;
 }
 

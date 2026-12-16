@@ -34,6 +34,8 @@ pub(crate) async fn confirm(app: &App, caller: &Caller, question: &str, detail: 
     if cards::full_access(app, &caller.bot).await {
         return Ok(Choice::Send(vec![]));
     }
+    // Both cards wait within the one call the agent waits on, so the form gets what the first left.
+    let until = std::time::Instant::now() + cards::server_wait(app);
     let locale = app.locale_of(&caller.person);
     let send = yes.render(locale);
     // A part longer than a card's answer may be could not come back whole, so such a message is sent or not, as is.
@@ -45,7 +47,7 @@ pub(crate) async fn confirm(app: &App, caller: &Caller, question: &str, detail: 
     if editable {
         options.push(CardOption { id: "edit".into(), label: Text::from(Key::SendEditFirst).render(locale), ..Default::default() });
     }
-    let detail: String = detail.chars().take(cards::DETAIL_MAX).collect();
+    let detail: String = if detail.chars().count() > cards::DETAIL_MAX { format!("{}…", detail.chars().take(cards::DETAIL_MAX - 1).collect::<String>()) } else { detail.to_owned() };
     let spec = CardSpec::Question {
         questions: vec![CardQuestion {
             id: "confirm".into(),
@@ -89,7 +91,8 @@ pub(crate) async fn confirm(app: &App, caller: &Caller, question: &str, detail: 
         submit: Some(send),
         total: None,
     };
-    Ok(match cards::ask_here(app, caller, form).await? {
+    let left = until.saturating_duration_since(std::time::Instant::now());
+    Ok(match cards::ask_here_within(app, caller, form, left).await? {
         Outcome::Answered(a) => match a.text {
             Some(t) => Choice::Wrote(t),
             None => Choice::Send(
