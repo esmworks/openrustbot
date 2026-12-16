@@ -7,7 +7,19 @@ use crate::App;
 use crate::browser::{START, Session, Wire};
 use anyhow::Context;
 
+/// The bot's browser in the lent engine; one that does not start leaves the step to the headless browser here,
+/// instead of failing every step while the engine stays broken.
 pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
+    match in_engine(app, bot).await {
+        Ok(session) => Ok(session),
+        Err(e) => {
+            tracing::warn!(bot, "the lent browser engine did not start; using the browser here: {e:#}");
+            crate::browser::launch(app, bot).await
+        }
+    }
+}
+
+async fn in_engine(app: &App, bot: &str) -> anyhow::Result<Session> {
     let place = crate::browser_profiles::place_of(app, bot).await;
     let context = crate::browser::folder_name(bot, &place.folder)?;
     let opened = app.engine_link.open(&context, "about:blank").await?;

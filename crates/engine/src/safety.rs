@@ -67,8 +67,9 @@ fn at_command(words: &[String], i: usize) -> bool {
     let assignment = |w: &str| w.split_once('=').is_some_and(|(name, _)| name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
     let mut j = i;
     let mut after_flags = false;
-    while let Some(p) = j.checked_sub(1) {
-        let w = words[p].as_str();
+    while let Some(p) = j.checked_sub(1)
+        && let Some(w) = words.get(p).map(String::as_str)
+    {
         if assignment(w) {
             j = p;
             continue;
@@ -78,11 +79,11 @@ fn at_command(words: &[String], i: usize) -> bool {
             j = p;
             continue;
         }
-        if let Some(flag) = p.checked_sub(1).map(|f| words[f].as_str())
-            && VALUE_FLAGS.contains(&flag)
+        if let Some(f) = p.checked_sub(1)
+            && words.get(f).is_some_and(|flag| VALUE_FLAGS.contains(&flag.as_str()))
         {
             after_flags = true;
-            j = p - 1;
+            j = f;
             continue;
         }
         return RUNS_NEXT.contains(&program(w));

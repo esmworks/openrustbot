@@ -706,7 +706,7 @@ mod tests {
     fn long_text_is_cut_under_each_platforms_limit() {
         let text = "word ".repeat(2000);
         for (kind, limit) in [(Kind::Slack, 4000), (Kind::Discord, 2000), (Kind::Teams, 4000)] {
-            let pieces = crate::telegram::pieces(&text, kind.chunk());
+            let pieces = crate::answer_pieces::pieces(&text, kind.chunk());
             assert!(pieces.len() > 1 && pieces.iter().all(|p| p.chars().count() <= limit));
         }
     }

@@ -623,11 +623,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
             if bots.iter().any(|b| !usable.contains(b)) {
                 return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into()));
             }
-            // A bot named twice is one bot: the second row would break the key and leave the list half written.
-            let mut bots = bots.clone();
-            bots.sort();
-            bots.dedup();
-            Some(bots)
+            Some(bots.clone())
         }
         None => None,
     };
@@ -646,26 +642,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
         Some(given) => Some(checked_ca(Some(given))?),
         None => None,
     };
-    {
-        let mut conn = app.hub.writer().await;
-        let mut w = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
-        sqlx::query("UPDATE connections SET name = ?, all_bots = ?, tools = ?, updated_at = ? WHERE id = ?")
-            .bind(&row.name)
-            .bind(row.all_bots as i64)
-            .bind(serde_json::to_string(&row.tools).map_err(anyhow::Error::from)?)
-            .bind(crate::now_ms())
-            .bind(&row.id)
-            .execute(&mut *w)
-            .await
-            .map_err(anyhow::Error::from)?;
-        if let Some(bots) = &bots {
-            sqlx::query("DELETE FROM connection_bots WHERE connection = ?").bind(&row.id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
-            for b in bots {
-                sqlx::query("INSERT INTO connection_bots (connection, bot) VALUES (?, ?)").bind(&row.id).bind(b).execute(&mut *w).await.map_err(anyhow::Error::from)?;
-            }
-        }
-        w.commit().await.map_err(anyhow::Error::from)?;
-    }
+    crate::connection_edit::save(app, &row, bots).await?;
     if new_token.is_some() || new_ca.is_some() {
         let mut secrets = row.secrets.clone();
         if let Some(token) = new_token {
@@ -1040,7 +1017,9 @@ pub async fn tools(app: &App, caller: &Caller, slug: &str) -> anyhow::Result<Vec
         .iter()
         .filter(|t| t.enabled)
         .map(|t| {
-            let mut v = json!({ "name": t.name, "description": t.description.clone().unwrap_or_default(), "inputSchema": t.input_schema });
+            // A tool run here takes files by path already; a remote one's base64 fields take a path too.
+            let schema = if t.here { t.input_schema.clone() } else { crate::connection_files::told(t.input_schema.clone()) };
+            let mut v = json!({ "name": t.name, "description": t.description.clone().unwrap_or_default(), "inputSchema": schema });
             if let Some(obj) = v.as_object_mut() {
                 if let Some(title) = &t.title {
                     obj.insert("title".into(), json!(title));
@@ -1069,6 +1048,7 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
         let text = crate::gmail::call(app, caller, &row, token.trim_start_matches("Bearer "), &tool.name, &args).await.map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
+    let args = crate::connection_files::read_in(app, caller, &tool.input_schema, args).await?;
     let attempt = |row: Row| {
         let args = args.clone();
         async move {

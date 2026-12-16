@@ -218,7 +218,7 @@ impl Client {
     /// Sends `text` in pieces, past the first `sent` of them, which went before; `sent` counts each that goes.
     async fn say_from(&self, chat: i64, text: &str, sent: &mut usize) -> Result<(), CallError> {
         // Telegram counts a message's length in UTF-16 units, so an emoji weighs two.
-        for piece in pieces_in(text, CHUNK, char::len_utf16).into_iter().skip(*sent) {
+        for piece in crate::answer_pieces::pieces_in(text, CHUNK, char::len_utf16).into_iter().skip(*sent) {
             // The bot writes Markdown, which Telegram shows as HTML; words it cannot read so go as they are.
             let shown = json!({ "chat_id": chat, "text": crate::telegram_html::html(&piece), "parse_mode": "HTML" });
             match self.send("sendMessage", shown).await {
@@ -382,66 +382,6 @@ fn command<'a>(text: &'a str, name: &str, username: &str) -> Option<&'a str> {
         Some(c) if c.is_whitespace() => Some(rest.trim()),
         _ => None,
     }
-}
-
-/// Text cut into pieces of at most `max` characters, at a line break where one is near.
-pub(crate) fn pieces(text: &str, max: usize) -> Vec<String> {
-    pieces_in(text, max, |_| 1)
-}
-
-/// Text cut into pieces of at most `max`, each character weighing `size`, at a line break where one is near. A
-/// code block cut in two is closed at the end of one piece and opened again, with its own fence line, at the start
-/// of the next, so neither half shows as plain text with stray backticks.
-pub(crate) fn pieces_in(text: &str, max: usize, size: impl Fn(char) -> usize) -> Vec<String> {
-    // Room for the closing fence and the fence line opened again.
-    const ROOM: usize = 24;
-    let budget = if text.contains("```") { max.saturating_sub(ROOM) } else { max }.max(1);
-    let mut out = vec![];
-    let mut rest = text.trim();
-    let mut open: Option<String> = None;
-    while !rest.is_empty() {
-        let mut used = 0;
-        let mut end = rest.len();
-        for (i, c) in rest.char_indices() {
-            used += size(c);
-            if used > budget {
-                end = i;
-                break;
-            }
-        }
-        if end == 0 {
-            end = rest.chars().next().map_or(rest.len(), char::len_utf8);
-        }
-        let cut = if end == rest.len() {
-            end
-        } else {
-            rest[..end].rfind('\n').filter(|&i| i > end / 2).unwrap_or(end)
-        };
-        let body = rest[..cut].trim_end();
-        let mut fence = open.clone();
-        for line in body.lines() {
-            let line = line.trim_start();
-            if line.starts_with("```") {
-                fence = match fence {
-                    Some(_) => None,
-                    None => Some(line.chars().take(16).collect()),
-                };
-            }
-        }
-        let mut piece = open.as_ref().map(|f| format!("{f}\n")).unwrap_or_default();
-        piece.push_str(body);
-        if fence.is_some() {
-            piece.push_str("\n```");
-        }
-        if !body.is_empty() {
-            out.push(piece);
-        }
-        rest = &rest[cut..];
-        // Inside a code block the next line keeps its indent.
-        rest = if fence.is_some() { rest.strip_prefix('\n').unwrap_or(rest) } else { rest.trim_start() };
-        open = fence;
-    }
-    out
 }
 
 pub async fn get(app: &App, bot: &str) -> Result<Option<TelegramLink>, Failure> {
@@ -960,14 +900,14 @@ async fn deliver_answer(app: &App, link: &Link, place: &places::Place, m: &ChatM
     let tg_chat = place.tg_chat;
     // By where it goes too: one answer can go to more than one place, each cut off at its own piece.
     let cut = format!("telegram:{tg_chat}:{}", m.id);
-    let mut sent = crate::chatapp_out::pieces_sent(&cut);
+    let mut sent = crate::answer_pieces::sent(&cut);
     if !text.is_empty() && let Err(e) = client.say_from(tg_chat, &text, &mut sent).await {
         // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
-        crate::chatapp_out::note_pieces(&cut, Some(sent));
+        crate::answer_pieces::note(&cut, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to Telegram: {e}");
         return false;
     }
-    crate::chatapp_out::note_pieces(&cut, None);
+    crate::answer_pieces::note(&cut, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {
@@ -1069,35 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn long_text_is_cut_at_line_breaks() {
-        let text = format!("{}\n{}", "a".repeat(30), "b".repeat(30));
-        assert_eq!(pieces(&text, 40), vec!["a".repeat(30), "b".repeat(30)]);
-        assert_eq!(pieces(&"ç".repeat(25), 10).len(), 3);
-        assert!(pieces("  ", 10).is_empty());
+    fn a_word_is_matched_whole() {
         assert!(same("abc", "abc") && !same("abc", "abd") && !same("abc", "ab"));
-    }
-
-    #[test]
-    fn a_code_block_cut_in_two_is_closed_and_opened_again() {
-        let code: Vec<String> = (0..20).map(|i| format!("    line {i:02}")).collect();
-        let text = format!("Here:\n```rust\n{}\n```\nDone.", code.join("\n"));
-        let got = pieces(&text, 120);
-        assert!(got.len() > 1, "{got:?}");
-        for piece in &got {
-            assert!(piece.chars().count() <= 120, "{piece:?}");
-            assert_eq!(piece.matches("```").count() % 2, 0, "every piece closes what it opens: {piece:?}");
-        }
-        assert!(got[1].starts_with("```rust\n    line"), "the second piece opens the block again, indent kept: {:?}", got[1]);
-        let joined = got.join("\n");
-        for line in &code {
-            assert!(joined.contains(line.as_str()), "{line} is kept");
-        }
-    }
-
-    #[test]
-    fn an_emoji_weighs_two_for_telegram() {
-        let got = pieces_in(&"😀".repeat(30), 20, char::len_utf16);
-        assert_eq!(got.len(), 3);
-        assert!(got.iter().all(|p| p.encode_utf16().count() <= 20));
     }
 }

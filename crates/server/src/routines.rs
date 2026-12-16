@@ -36,7 +36,7 @@ use crate::schedule;
 use crate::{new_id, now_ms};
 use protocol::{
     EditRoutine, Missed, NewRoutine, Otherwise, Routine, RoutineHealth, RoutineInput, RoutineRun, RoutineSettings, RoutineStep, RoutineVersion,
-    RunOutcome, RunStatus, STEP_END, Schedule, ServerMsg, StepKind, StepRun, StepStatus,
+    RunOutcome, RunStatus, STEP_END, Schedule, ServerMsg, StepKind, StepStatus,
 };
 use sqlx::Row;
 use std::sync::Arc;
@@ -1094,58 +1094,10 @@ pub(crate) async fn run_exists(app: &App, run: &str) -> bool {
     sqlx::query_scalar::<_, i64>("SELECT 1 FROM routine_runs WHERE id = ?").bind(run).fetch_optional(&app.hub.read).await.map_or(true, |r| r.is_some())
 }
 
-/// The latest runs, newest first, each with its steps.
-pub async fn runs(app: &App, routine: &str, limit: i64) -> anyhow::Result<Vec<RoutineRun>> {
-    runs_where(app, routine, "1", limit).await
-}
-
-/// The run of the routine that goes or waits now, with its steps. The lines of times it skipped meanwhile are newer,
-/// so the latest line alone is not it.
-pub async fn going(app: &App, routine: &str) -> anyhow::Result<Option<RoutineRun>> {
-    Ok(runs_where(app, routine, "status IN ('running', 'waiting')", 1).await?.into_iter().next())
-}
-
-/// The latest runs that `filter` (SQL over `routine_runs`) keeps, newest first, each with its steps.
-async fn runs_where(app: &App, routine: &str, filter: &str, limit: i64) -> anyhow::Result<Vec<RoutineRun>> {
-    let rows = sqlx::query(&format!(
-        "SELECT id, routine, slot, started_at, ended_at, status, reason, message, outcome, resume_at,
-                COALESCE(chat, (SELECT o.chat FROM routines o WHERE o.id = routine)) AS chat, repeats
-         FROM routine_runs WHERE routine = ? AND {filter} ORDER BY started_at DESC, rowid DESC LIMIT ?",
-    ))
-    .bind(routine)
-    .bind(limit)
-    .fetch_all(&app.hub.read)
-    .await?;
-    let mut runs: Vec<RoutineRun> = rows.iter().map(run_of).collect();
-    let ids = serde_json::to_string(&runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())?;
-    let steps = sqlx::query(
-        "SELECT run, position, step, status, output, reason, started_at, ended_at FROM routine_step_runs
-         WHERE run IN (SELECT value FROM json_each(?)) ORDER BY run, position",
-    )
-    .bind(ids)
-    .fetch_all(&app.hub.read)
-    .await?;
-    for r in &steps {
-        let run: String = r.get(0);
-        let output: Option<String> = r.get(4);
-        let step = StepRun {
-            position: r.get::<i64, _>(1) as u32,
-            step: r.get(2),
-            status: step_status_of(r.get(3)),
-            output: output.map(|o| shown(&o)),
-            reason: r.get(5),
-            started_at: r.get(6),
-            ended_at: r.get(7),
-        };
-        if let Some(found) = runs.iter_mut().find(|x| x.id == run) {
-            found.steps.push(step);
-        }
-    }
-    Ok(runs)
-}
+pub use crate::routine_run_list::{going, runs};
 
 /// The start of a step's output, as a run's list shows it.
-fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     let text = text.trim();
     if text.chars().count() <= OUTPUT_SHOWN {
         return text.to_owned();
@@ -1203,7 +1155,7 @@ pub(crate) fn status_name(s: RunStatus) -> &'static str {
     }
 }
 
-fn step_status_of(s: &str) -> StepStatus {
+pub(crate) fn step_status_of(s: &str) -> StepStatus {
     match s {
         "running" => StepStatus::Running,
         "waiting" => StepStatus::Waiting,
@@ -1327,7 +1279,7 @@ pub async fn retry(app: &App, routine: &Routine, run: &str) -> Result<RoutineRun
     crate::run_place::hold_for_run(app, run).await;
     announce(app, &routine.id).await;
     go_on_again(app, run, position as u32, input.unwrap_or_default()).await;
-    let latest = runs_where(app, &routine.id, "status != 'skipped'", 1).await?;
+    let latest = crate::routine_run_list::runs_where(app, &routine.id, "status != 'skipped'", 1).await?;
     latest.into_iter().find(|r| r.id == run).ok_or_else(|| Error::Refused(Key::RunNotRetried.into()))
 }
 
