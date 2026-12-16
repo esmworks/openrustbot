@@ -28,9 +28,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 /// The most context a chat builds up before codezal summarises its history, however large the model's window.
-/// Every call pays for the whole context, and a routine that runs hours apart finds the provider's cache cold, so
-/// on a 1M window a long history would cost several dollars a turn before the bot does anything.
-const CONTEXT_LIMIT: u64 = 400_000;
+/// Every call pays for the whole context, and a turn after a pause finds the provider's cache cold and writes all of
+/// it again: at 400K tokens that cost several dollars a turn on the larger models before the bot did anything.
+pub const CONTEXT_LIMIT: u64 = 200_000;
 
 /// Minutes codezal keeps the provider's cache of a person's turn alive after it, so an answer within them reads the
 /// conversation from the cache rather than writing it all again. A turn nobody waits on (a routine's, a task's)
@@ -782,7 +782,7 @@ mod tests {
     #[test]
     fn a_chat_compacts_long_before_a_large_window_fills() {
         let config: Value = serde_json::from_str(&home_config()).unwrap();
-        assert_eq!(config, json!({ "compaction": { "limitTokens": 400_000 } }));
+        assert_eq!(config, json!({ "compaction": { "limitTokens": 200_000 } }));
     }
 
     #[test]
