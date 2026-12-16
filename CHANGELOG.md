@@ -10,6 +10,9 @@ start.
 
 ### Added
 
+- A plain "yes" or "no" written in the chat while an approval card waits answers it as its buttons would, from a
+  phone or a chat app too; more than that stays words for the bot and allows nothing. Approval cards also offer
+  "Allow for 12 hours", which lets the same step through without asking until then.
 - A person's turn that failed because the AI provider was out of reach or overloaded, before it did anything, is
   tried again by itself after 2, 15, 30 and 60 minutes, then every hour, for up to a day, also after a restart; the
   failed answer says when. Writing to the bot again drops it. A turn that took a step is never run again.

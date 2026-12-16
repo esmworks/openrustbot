@@ -68,7 +68,7 @@ async fn a_card_is_answered_allow_deny_or_always_and_always_is_remembered() {
     let q = question(&card);
     assert_eq!(q.id, "approval");
     assert!(q.question.contains("Bash: git status -s"), "{}", q.question);
-    assert_eq!(q.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(), [("allow", "Allow"), ("deny", "Deny"), ("always", "Always allow"), ("never", "Never allow")]);
+    assert_eq!(q.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(), [("allow", "Allow"), ("deny", "Deny"), ("always", "Always allow"), ("never", "Never allow"), ("hours", "Allow for 12 hours")]);
     assert_eq!(q.options[2].description.as_deref(), Some("Remembered as Bash(git status -s)"));
     assert_eq!(answer_with(&s, &card, "allow").await.0, 200);
     let said = text_of(&bot_message(&mut feed).await);

@@ -392,6 +392,8 @@
   "approval_rule_shell": "komut ilk sözcükleriyle, Bash(git status) gibi izin verilir; kabuğun kendisine izin verilemez",
   "approval_rule_empty": "kural bir araç adı ya da Bash(komut sözcükleri) olur",
   "approval_rule_compound": "; & | ` $( < > ya da yeni satır içeren komuta önekle izin verilemez",
+  "approval_for_hours": "12 saat izin ver",
+  "approval_for_hours_kept": "12 saat sonra yeniden sorulur: {rule}",
   "approval_remembered": "{rule} olarak hatırlanacak",
   "no_such_skill_suggestion": "Böyle bir beceri önerisi yok.",
   "skill_exists": "Botta zaten {name} adında bir beceri var; buna başka bir ad ver.",
