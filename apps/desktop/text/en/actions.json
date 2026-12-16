@@ -8,6 +8,8 @@
   "actions_delete_words": "Delete this message from the chat? The part the bot has already read stays with the bot.",
   "actions_edit_waiting": "Edit before the bot reads it",
   "actions_failed": "Failed: {{error}}",
+  "actions_save_skill": "Save as a skill",
+  "actions_save_skill_started": "The bot is writing it as a skill; the proposal waits for you under Skills in the bot's panel, to accept or change.",
   "actions_fork": "Start a new chat branch from here",
   "actions_go_pinned": "Go to the pinned message: {{text}}",
   "actions_hide_steps": "Hide the commands, thinking and in-between words",

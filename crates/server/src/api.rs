@@ -219,6 +219,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::password_managers::routes())
         .merge(crate::db_seal::routes())
         .merge(crate::ask_api::routes())
+        .merge(crate::turn_skill::routes())
         .merge(crate::routine_pause::routes())
         .route_layer(middleware::from_fn_with_state(app.clone(), authenticate));
     Router::new()

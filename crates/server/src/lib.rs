@@ -120,6 +120,7 @@ pub mod out_of_steps;
 pub mod outbound;
 pub mod outage_retry;
 pub mod outside_read;
+pub mod turn_skill;
 pub mod routine_alerts;
 pub mod send_edit;
 pub mod timed_allow;

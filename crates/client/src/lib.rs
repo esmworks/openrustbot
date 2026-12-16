@@ -6,6 +6,7 @@
 
 pub mod browser_view;
 mod library;
+mod message_actions;
 mod link;
 pub mod local;
 mod login_path;
@@ -142,10 +143,6 @@ impl Api {
     }
 
     /// Deletes a message of one of the person's chats.
-    pub async fn delete_message(&self, message: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.delete(self.url(&format!("/api/messages/{message}")))).await
-    }
-
     /// Puts one emoji on a bot's message, or with none takes it off.
     pub async fn set_reaction(&self, message: &str, emoji: Option<&str>) -> anyhow::Result<protocol::ChatMessage> {
         let body = protocol::SetReaction { emoji: emoji.map(str::to_owned) };
