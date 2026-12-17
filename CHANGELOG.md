@@ -86,6 +86,9 @@ start.
 
 ### Fixed
 
+- The call button works in the desktop app on macOS: the app plays the voice, asks for the microphone, and keeps
+  the microphone open while the voice is silent, so the voice hears the person. The app moved to a newer rune for
+  this. On OpenAI the voice passes requests to the bot instead of answering them itself.
 - The first turn of a codezal bot after its process started again costs what codezal charged for it, a summary of
   the conversation and the advisor's and reviewer's calls included. The total codezal tells while it opens the
   session again was not read, and the turn was priced from its own calls' tokens alone.
