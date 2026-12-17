@@ -6326,12 +6326,15 @@ public struct Connection: Codable, Sendable, Equatable {
     public var hasToken: Bool?
     public var headerNames: [String]?
     public var ownClient: Bool?
+    /// The client id of that own OAuth app (never its secret), so accounts that sign in through the same app are
+    /// known as such and a further account can pick one of them.
+    public var clientId: String?
     /// The connection trusts an authority certificate of its own.
     public var hasCa: Bool?
     /// Unix milliseconds.
     public var createdAt: Int64
 
-    public init(id: String, slug: String, name: String, catalog: String? = nil, url: String, auth: ConnectionAuth, status: ConnectionStatus, error: String? = nil, tools: [ConnectionTool], allBots: Bool, bots: [String]? = nil, hasToken: Bool? = nil, headerNames: [String]? = nil, ownClient: Bool? = nil, hasCa: Bool? = nil, createdAt: Int64) {
+    public init(id: String, slug: String, name: String, catalog: String? = nil, url: String, auth: ConnectionAuth, status: ConnectionStatus, error: String? = nil, tools: [ConnectionTool], allBots: Bool, bots: [String]? = nil, hasToken: Bool? = nil, headerNames: [String]? = nil, ownClient: Bool? = nil, clientId: String? = nil, hasCa: Bool? = nil, createdAt: Int64) {
         self.id = id
         self.slug = slug
         self.name = name
@@ -6346,6 +6349,7 @@ public struct Connection: Codable, Sendable, Equatable {
         self.hasToken = hasToken
         self.headerNames = headerNames
         self.ownClient = ownClient
+        self.clientId = clientId
         self.hasCa = hasCa
         self.createdAt = createdAt
     }
@@ -6516,11 +6520,14 @@ public struct NewConnection: Codable, Sendable, Equatable {
     /// An own OAuth app.
     public var clientId: String?
     public var clientSecret: String?
+    /// Without a client id: sign in through the own OAuth app of this other connection of the person's, of the same
+    /// service or of the same provider. Without either, such a service takes the first app the person gave it.
+    public var sameAppAs: String?
     /// The certificate (PEM) of the authority that signed the server's own, for a server inside a company whose
     /// certificate no public authority signed. Trusted for this connection only.
     public var caCertificate: String?
 
-    public init(catalog: String? = nil, name: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, token: String? = nil, headers: [RequestHeader]? = nil, clientId: String? = nil, clientSecret: String? = nil, caCertificate: String? = nil) {
+    public init(catalog: String? = nil, name: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, token: String? = nil, headers: [RequestHeader]? = nil, clientId: String? = nil, clientSecret: String? = nil, sameAppAs: String? = nil, caCertificate: String? = nil) {
         self.catalog = catalog
         self.name = name
         self.url = url
@@ -6529,6 +6536,7 @@ public struct NewConnection: Codable, Sendable, Equatable {
         self.headers = headers
         self.clientId = clientId
         self.clientSecret = clientSecret
+        self.sameAppAs = sameAppAs
         self.caCertificate = caCertificate
     }
 }
@@ -6555,14 +6563,21 @@ public struct EditConnection: Codable, Sendable, Equatable {
     public var token: String?
     /// A new authority certificate (PEM) for this connection; empty takes it away.
     public var caCertificate: String?
+    /// Another own OAuth app to sign in through. The connection is signed out, since a sign-in through one app does
+    /// not carry over to another.
+    public var clientId: String?
+    /// That app's secret; none keeps the one kept when the client id stays the same.
+    public var clientSecret: String?
 
-    public init(name: String? = nil, allBots: Bool? = nil, bots: [String]? = nil, tools: [ToolSwitch]? = nil, token: String? = nil, caCertificate: String? = nil) {
+    public init(name: String? = nil, allBots: Bool? = nil, bots: [String]? = nil, tools: [ToolSwitch]? = nil, token: String? = nil, caCertificate: String? = nil, clientId: String? = nil, clientSecret: String? = nil) {
         self.name = name
         self.allBots = allBots
         self.bots = bots
         self.tools = tools
         self.token = token
         self.caCertificate = caCertificate
+        self.clientId = clientId
+        self.clientSecret = clientSecret
     }
 }
 

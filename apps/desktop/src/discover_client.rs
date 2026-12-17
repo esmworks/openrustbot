@@ -121,7 +121,8 @@ pub(crate) fn manage(s: &Host, p: &Pal, list: &Connections, entry: Option<&Catal
     }
     body.extend(redirect(p, &list.redirect_url));
     body.push(panels::field(p, "app-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
-    body.push(panels::field(p, "app-client-secret", t!("discover_client_secret_optional"), &a.client_secret, false, |s| &mut s.discover.apps.client_secret));
+    let secret_label = if secret_needed(entry) { t!("discover_client_secret") } else { t!("discover_client_secret_optional") };
+    body.push(panels::field(p, "app-client-secret", secret_label, &a.client_secret, false, |s| &mut s.discover.apps.client_secret));
     body.push(text(t!("discover_app_change_hint")).font(type_::LABEL).color(p.muted).wrap());
     if let Some(help) = entry.and_then(|e| e.client_help.clone()) {
         body.push(row().key("app-help").child(button(p, "app-help-link", t!("discover_client_where"), Variant::Ghost, None, true).on_press(move |s: &mut Host| {
@@ -142,6 +143,12 @@ pub(crate) fn manage(s: &Host, p: &Pal, list: &Connections, entry: Option<&Catal
             .child(button(p, "app-change-save", t!("discover_app_save"), Variant::Submit, None, !busy).on_press(move |s: &mut Host| s.change_app(id.clone()))),
     );
     Some(block(p, "manage-app", t!("discover_app_title"), body))
+}
+
+/// Whether the service refuses a sign-in through an app given without its secret; it would say so only after the
+/// person signed in.
+fn secret_needed(entry: Option<&CatalogConnection>) -> bool {
+    entry.is_some_and(|e| e.needs_client && !e.secret_optional)
 }
 
 impl Host {
@@ -165,12 +172,27 @@ impl Host {
             return;
         }
         let secret = Some(a.client_secret.text.trim().to_owned()).filter(|s| !s.is_empty());
+        let list = self.settings.connect.list.as_ref();
+        let c = list.and_then(|l| l.connections.iter().find(|c| c.id == id));
+        let entry = c.and_then(|c| c.catalog.as_deref()).and_then(|cat| list.and_then(|l| l.catalog.iter().find(|e| e.id == cat)));
+        // The secret kept stays only with the same client id.
+        let same_app = c.and_then(|c| c.client_id.as_deref()) == Some(client_id.as_str());
+        if secret.is_none() && !same_app && secret_needed(entry) {
+            let name = entry.map(|e| e.name.clone()).unwrap_or_default();
+            self.say(t!("discover_needs_secret", name = name), None);
+            return;
+        }
         self.discover.busy = Some(id.clone());
         let api = self.api.clone();
         self.job(async move {
-            let change = protocol::EditConnection { client_id: Some(client_id), client_secret: secret, ..Default::default() };
-            if let Err(e) = api.edit_connection(&id, &change).await {
-                return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = format!("{e:#}"))));
+            let change = protocol::EditConnection { client_id: Some(client_id.clone()), client_secret: secret, ..Default::default() };
+            match api.edit_connection(&id, &change).await {
+                // A server from before apps could be changed answers as if it took it; signing in would use the old app.
+                Ok(c) if c.client_id.as_deref() != Some(client_id.as_str()) => {
+                    return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = "the server did not take the new app; it needs an update")));
+                }
+                Ok(_) => {}
+                Err(e) => return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = format!("{e:#}")))),
             }
             let words = match api.connection_sign_in(&id).await {
                 Ok(url) => match crate::connect::open_in_browser(&url.url) {
