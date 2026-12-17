@@ -86,6 +86,9 @@ start.
 
 ### Fixed
 
+- The first turn of a codezal bot after its process started again costs what codezal charged for it, a summary of
+  the conversation and the advisor's and reviewer's calls included. The total codezal tells while it opens the
+  session again was not read, and the turn was priced from its own calls' tokens alone.
 - A codezal bot's chat says once a turn that its conversation was summed up, and only when it was: clearing old
   tool output, which loses nothing the bot cannot get again, showed the notice as well, twice in one turn. Codezal
   2.11.2 also stops clearing that frees next to nothing from repeating within a turn, each time rewriting the
