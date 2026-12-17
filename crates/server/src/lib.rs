@@ -203,6 +203,7 @@ pub mod skill_shape;
 pub mod skill_suggestions;
 mod sign_in_page;
 pub mod site_connections;
+pub mod talk_style;
 pub mod skills;
 pub mod spaces;
 pub mod subscriptions;

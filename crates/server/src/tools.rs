@@ -430,7 +430,7 @@ fn always() -> Vec<Tool> {
     .chain(crate::vault::tools())
     .chain(crate::api_documents::tools())
     .chain(crate::promises::tools())
-    .chain([crate::today_read::tool(), crate::routine_alerts::tool(), crate::routine_finish::tool()])
+    .chain([crate::today_read::tool(), crate::routine_alerts::tool(), crate::routine_finish::tool(), crate::talk_style::tool()])
     .collect()
 }
 
@@ -539,6 +539,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "routine_set" => crate::routine_tools::set(app, caller, &args).await,
         crate::routine_alerts::NAME => crate::routine_alerts::call(app, caller, &args).await,
         crate::routine_finish::NAME => crate::routine_finish::call(app, caller, &args).await,
+        crate::talk_style::NAME => crate::talk_style::call(app, caller, &args).await,
         "meetings_search" => meetings_search(app, caller, &args).await,
         "followup_add" => crate::followup_tools::add(app, caller, &args).await,
         "thread_start" => thread_start(app, caller, &args).await,

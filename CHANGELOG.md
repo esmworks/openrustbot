@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- A person can tell any bot how to talk to them, in everyday words or plainly technical (`talk_style`); it holds for
+  all their bots' chats with them until they change it. Unset, bots talk as before.
 - A bot that opens the site of a service the person can connect (Gmail, GitHub, Linear, Notion, Slack and others) is
   first pointed at the connection's tools, or at asking for a Connect card; opening the same site again opens it.
 - A routine can wait, with no AI, for what the person's own work needs: a card unanswered for 12 hours, a turn of
