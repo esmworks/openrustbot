@@ -40,10 +40,11 @@ impl Library for Real {
             .with_presence_policy(PresencePolicy::Manual)
             // The phone's chat history is not wanted: only what comes after the person chose what to read is kept.
             .skip_history_sync()
-            // How the device is named in the phone's Linked devices. A Chrome platform shows as "Google Chrome (<os>)";
-            // a desktop platform shows the os text alone, so the device reads plainly "Google Chrome". The phone keeps
-            // the name it was given at pairing: a device linked earlier keeps its old name until it is linked again.
-            .with_device_props(DevicePropsOverride::new().with_os("Google Chrome").with_platform_type(PlatformType::DESKTOP))
+            // How the device is named in the phone's Linked devices: a Chrome platform shows as "Google Chrome (<os>)",
+            // and an operating system in the os makes the device read like an ordinary web session.
+            // The phone keeps the name it was given at pairing: a device linked earlier keeps its old name until it is
+            // linked again.
+            .with_device_props(DevicePropsOverride::new().with_os("Mac OS").with_platform_type(PlatformType::Chrome))
             .on_event(move |event, client| {
                 let told = told(&event);
                 let batch = match event.as_ref() {
