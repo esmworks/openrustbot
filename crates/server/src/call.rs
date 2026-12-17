@@ -139,7 +139,7 @@ pub async fn call(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
         origin: app.config.live_origin.clone().unwrap_or_else(|| origin(base_url.as_deref(), if provider == "openai" { OPENAI_ORIGIN } else { GEMINI_ORIGIN })),
         model: model.to_owned(),
         voice: settings.live_voice.trim().to_owned(),
-        instructions: instructions(&chat.bot.name, language, provider == "openai"),
+        instructions: instructions(&Voiced { bot: &chat.bot.name, about: chat.bot.description.as_deref(), person: &me.name, language }, provider == "openai"),
     };
     let openai = provider == "openai";
     Ok(upgrade
@@ -169,10 +169,25 @@ fn origin(base_url: Option<&str>, default: &str) -> String {
     }
 }
 
+/// Who the voice speaks for and to, as its instructions tell it.
+struct Voiced<'a> {
+    bot: &'a str,
+    /// The bot's own description, when it has one.
+    about: Option<&'a str>,
+    person: &'a str,
+    language: &'a str,
+}
+
+/// The longest part of a bot's description the voice is told.
+const ABOUT_MAX: usize = 400;
+
 /// What the voice is told: whose voice it is, that it only passes requests on, and how it says answers. Gemini passes
 /// a request on by calling its `ask_bot` tool; GPT-Live has no tools and delegates to its client instead, so it is
 /// told in the words of its own delegation, else it takes `ask_bot` for a tool it lacks and answers by itself.
-fn instructions(bot: &str, language: &str, openai: bool) -> String {
+fn instructions(v: &Voiced, openai: bool) -> String {
+    let Voiced { bot, person, language, .. } = *v;
+    let about: String = v.about.map(str::trim).unwrap_or_default().chars().take(ABOUT_MAX).collect();
+    let about = if about.is_empty() { String::new() } else { format!(" {bot} describes itself so: {about}") };
     let pass_on = if openai {
         format!(
             "Delegation policy:\n\
@@ -180,6 +195,8 @@ fn instructions(bot: &str, language: &str, openai: bool) -> String {
              - {bot}: answers questions, looks things up, and does every task the person asks for.\n\
              Delegate to the backend when:\n\
              - The person asks a question, asks for something to be done, or gives an instruction.\n\
+             - The person asks what {bot} knows about them, what it remembers, or what was said or done before: \
+             only {bot} knows that.\n\
              - The person corrects or adds to a request already passed on.\n\
              Do not delegate when:\n\
              - The person greets you or asks whether you are there.\n\
@@ -189,15 +206,17 @@ fn instructions(bot: &str, language: &str, openai: bool) -> String {
              comes. Do not guess the result while waiting.\n"
         )
     } else {
-        "For every request, question or instruction, call ask_bot once with the person's words as they said them, \
+        "For every request, question or instruction, including what the bot knows about the person or remembers, call \
+         ask_bot once with the person's words as they said them, \
          complete and unchanged, and say in a few words that you passed it on. Never answer a request yourself, never \
          make up a fact, and never say a request is done before the answer comes. A greeting or a question whether you \
          are there you may answer briefly yourself.\n"
             .to_owned()
     };
     format!(
-        "You are the voice of {bot}, an assistant the person talks with in a voice call. You are only its ears and \
-         mouth: {bot} does the work and knows the answers, not you.\n\
+        "You are the voice of {bot}, an assistant {person} talks with in a voice call. You are only its ears and \
+         mouth: {bot} does the work and knows the answers, not you.{about} Asked who you are, say you are {bot}; \
+         call the person {person}.\n\
          {pass_on}\
          When an answer comes back, say it to the person: a short one as it is; a long one as its main points in a \
          few plain sentences, then say that the whole answer is in the chat. If the answer says the bot waits for \
@@ -425,14 +444,16 @@ mod tests {
 
     #[test]
     fn gpt_live_is_told_to_delegate_and_gemini_to_call_its_tool() {
-        let live = instructions("Kahya", "Turkish", true);
+        let v = Voiced { bot: "Kahya", about: Some("Erhan's helper."), person: "Erhan", language: "Turkish" };
+        let live = instructions(&v, true);
         assert!(live.contains("Delegate to the backend when"));
         assert!(!live.contains("ask_bot"));
-        let gemini = instructions("Kahya", "Turkish", false);
+        let gemini = instructions(&v, false);
         assert!(gemini.contains("call ask_bot"));
         assert!(!gemini.contains("Delegat"));
         for text in [live, gemini] {
-            assert!(text.starts_with("You are the voice of Kahya"));
+            assert!(text.starts_with("You are the voice of Kahya, an assistant Erhan talks with"));
+            assert!(text.contains("Kahya describes itself so: Erhan's helper. Asked who you are, say you are Kahya"));
             assert!(text.ends_with("Speak Turkish unless the person speaks another language. Keep your own words short."));
         }
     }
