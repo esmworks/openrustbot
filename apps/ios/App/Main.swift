@@ -35,7 +35,8 @@ struct MainView: View {
         /// A search of the messages, starting from what was typed.
         case search(String)
         case vault
-        case serverSettings
+        /// One part of the settings.
+        case settingsSection(SettingsSection)
         case account
         /// A bot's editor; none makes a new bot.
         case editBot(String?)
@@ -178,7 +179,10 @@ struct MainView: View {
                          })
             }
         case .settings:
-            SettingsView(server: server, me: me, open: { path.append($0) }) {
+            SettingsView { path.append($0) }
+        case .settingsSection(let section):
+            SettingsSectionPage(section: section, server: server, store: store, api: api, me: me, people: people,
+                                open: { path.append($0) }) {
                 connection?.stop()
                 phone.signOut(server, from: api)
             }
@@ -193,8 +197,6 @@ struct MainView: View {
             }, initial: typed)
         case .vault:
             VaultView(api: api)
-        case .serverSettings:
-            ServerSettingsView(api: api)
         case .account:
             OpenRustBotAccountView()
         case .editBot(let id):

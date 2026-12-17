@@ -2,23 +2,12 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// The server's own settings (spending limits, time zone, the fallback and advisor models), and below them the
-/// person's own memory and voice settings. Anyone may read the server's; only its owner and admins may change them,
-/// and the server's refusal is shown where the change was tried while the page stays as it was.
-struct ServerSettingsView: View {
-    let api: Api
-
-    var body: some View {
-        Page(title: String(localized: "Server settings")) {
-            ServerLimitsSection(api: api)
-            MemorySettingsSection(api: api)
-            VoiceSettingsSection(api: api)
-        }
-    }
-}
+// The cards of the settings sections that read and change the server's own settings and the person's memory and
+// voice settings, and the rows they are made of. Anyone may read the server's settings; only its owner and admins may
+// change them, so those cards show only to them, as the desktop's do.
 
 /// A line under a card: what the save did, in red when the server refused or failed.
-private struct SettingsNote: View {
+struct SettingsNote: View {
     let text: String
     var failed = false
 
@@ -32,7 +21,7 @@ private struct SettingsNote: View {
 }
 
 /// A labelled field in a card: the label over the text, a hint under it.
-private struct SettingsFieldRow: View {
+struct SettingsFieldRow: View {
     let label: String
     @Binding var text: String
     var placeholder = ""
@@ -59,7 +48,7 @@ private struct SettingsFieldRow: View {
 }
 
 /// A row with a menu of choices, showing the chosen one on the right.
-private struct SettingsChoiceRow: View {
+struct SettingsChoiceRow: View {
     let label: String
     var hint: String?
     let choices: [(value: String, title: String)]
@@ -87,13 +76,13 @@ private struct SettingsChoiceRow: View {
 }
 
 /// What the save of a section did.
-private enum Saved: Equatable {
+enum Saved: Equatable {
     case nothing
     case done
     case failed(String)
 }
 
-private struct SaveButton: View {
+struct SaveButton: View {
     let busy: Bool
     let action: () -> Void
 
@@ -106,22 +95,143 @@ private struct SaveButton: View {
     }
 }
 
-// MARK: Limits, time zone, models
+// MARK: Server settings
 
-private struct ServerLimitsSection: View {
+/// The server's settings as one card shows and saves a part of them: it reads them all, and a save sends only the
+/// card's own fields, so a card on one page never writes back what another page changed meanwhile.
+struct ServerSettingsCard<Fields: View>: View {
     let api: Api
-    @State private var loaded: ServerSettings?
+    /// Fills the card's fields from what the server holds.
+    let fill: (ServerSettings) -> Void
+    /// The change the card's save sends, or the words saying why what was typed cannot be sent.
+    let change: () -> Result<EditServerSettings, SettingsInputError>
+    @ViewBuilder let fields: Fields
+    @State private var loaded = false
     @State private var problem: String?
+    @State private var busy = false
+    @State private var saved = Saved.nothing
+
+    var body: some View {
+        Group {
+            if loaded {
+                VStack(alignment: .leading, spacing: 20) {
+                    fields
+                    SaveButton(busy: busy) { Task { await save() } }
+                    switch saved {
+                    case .nothing: EmptyView()
+                    case .done: SettingsNote(text: String(localized: "Saved."))
+                    case .failed(let why): SettingsNote(text: why, failed: true)
+                    }
+                }
+            } else if let problem {
+                SettingsNote(text: problem, failed: true)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 52)
+            }
+        }
+        .task {
+            do {
+                fill(try await api.serverSettings())
+                loaded = true
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    func save() async {
+        let edit: EditServerSettings
+        switch change() {
+        case .success(let e): edit = e
+        case .failure(let why):
+            saved = .failed(why.words)
+            return
+        }
+        busy = true
+        saved = .nothing
+        defer { busy = false }
+        do {
+            fill(try await api.editServerSettings(edit))
+            saved = .done
+        } catch {
+            // A refusal (403) is the server's own words: only the owner and admins change these. What was typed stays.
+            saved = .failed(error.localizedDescription)
+        }
+    }
+}
+
+/// What was typed that cannot be sent, in words for the person.
+struct SettingsInputError: Error {
+    let words: String
+}
+
+/// The clock the server counts days, months and routines' times in.
+struct TimeZoneCard: View {
+    let api: Api
+    @State private var zone = ""
+
+    var body: some View {
+        ServerSettingsCard(api: api, fill: { zone = $0.timezone }, change: {
+            .success(EditServerSettings(timezone: zone.trimmingCharacters(in: .whitespaces)))
+        }) {
+            PageSection(
+                title: String(localized: "Clock"),
+                footer: String(localized: "The month and the day of the spending limits, and the times routines run at, follow this time zone.")
+            ) {
+                SettingsFieldRow(label: String(localized: "Time zone (e.g. Europe/Istanbul)"), text: $zone, placeholder: TimeZone.current.identifier)
+            }
+        }
+    }
+}
+
+/// How much the server may spend in a day and a month.
+struct SpendingLimitCard: View {
+    let api: Api
     @State private var daily = ""
     @State private var monthly = ""
-    @State private var zone = ""
+
+    var body: some View {
+        ServerSettingsCard(api: api, fill: { s in
+            daily = Self.written(s.dailyLimitUsd)
+            monthly = Self.written(s.monthlyLimitUsd)
+        }, change: {
+            guard let d = Self.limit(daily) else { return .failure(SettingsInputError(words: String(localized: "\"\(daily)\" is not an amount."))) }
+            guard let m = Self.limit(monthly) else { return .failure(SettingsInputError(words: String(localized: "\"\(monthly)\" is not an amount."))) }
+            return .success(EditServerSettings(dailyLimitUsd: d, monthlyLimitUsd: m))
+        }) {
+            PageSection(
+                title: String(localized: "Spending limit"),
+                footer: String(localized: "When the limit is reached, no new work starts; work in progress finishes. The month and the day begin at midnight in the server's time zone. Empty or 0 means no limit.")
+            ) {
+                SettingsFieldRow(label: String(localized: "Daily limit ($)"), text: $daily, keyboard: .decimalPad)
+                RowDivider()
+                SettingsFieldRow(label: String(localized: "Monthly limit ($)"), text: $monthly, keyboard: .decimalPad)
+            }
+        }
+    }
+
+    static func written(_ limit: Double?) -> String {
+        guard let limit, limit > 0 else { return "" }
+        return limit == limit.rounded() ? String(Int(limit)) : String(limit)
+    }
+
+    /// A limit as the server takes it: empty is 0, which removes it.
+    static func limit(_ text: String) -> Double? {
+        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if t.isEmpty { return 0 }
+        guard let v = Double(t), v.isFinite, v >= 0 else { return nil }
+        return v
+    }
+}
+
+/// The models the server falls back on and consults, and what a turn's context may cost.
+struct ModelDefaultsCard: View {
+    let api: Api
     @State private var fallback = ""
     @State private var claudeAdvisor = ""
     @State private var codezalAdvisor = ""
     @State private var cache = "5m"
     @State private var contextLimit = "0"
-    @State private var busy = false
-    @State private var saved = Saved.nothing
 
     /// The Claude models the server lets bots consult; the server holds the same list.
     static let claudeChoices: [(value: String, title: String)] = [
@@ -139,76 +249,60 @@ private struct ServerLimitsSection: View {
     ]
 
     var body: some View {
-        Group {
-            content
-        }
-        .task { await load() }
-    }
-
-    @ViewBuilder var content: some View {
-        if loaded == nil {
-            if let problem { SettingsNote(text: problem, failed: true) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 52) }
-        } else {
-            VStack(alignment: .leading, spacing: 20) {
-                PageSection(
-                    title: String(localized: "Spending limit"),
-                    footer: String(localized: "When the limit is reached, no new work starts; work in progress finishes. The month and the day begin at midnight in the server's time zone. Empty or 0 means no limit.")
-                ) {
-                    SettingsFieldRow(label: String(localized: "Daily limit ($)"), text: $daily, keyboard: .decimalPad)
-                    RowDivider()
-                    SettingsFieldRow(label: String(localized: "Monthly limit ($)"), text: $monthly, keyboard: .decimalPad)
-                    RowDivider()
-                    SettingsFieldRow(label: String(localized: "Time zone (e.g. Europe/Istanbul)"), text: $zone, placeholder: TimeZone.current.identifier)
-                }
-                PageSection(
-                    title: String(localized: "Models"),
-                    footer: String(localized: "Only the server's owner and admins can change these settings; anyone else can read them.")
-                ) {
-                    SettingsFieldRow(
-                        label: String(localized: "Fallback model"),
-                        text: $fallback,
-                        placeholder: "openai/gpt-5",
-                        hint: String(localized: "provider/model, for example openai/gpt-5. When a bot's account or model cannot answer, that one turn runs on this model with the bot owner's key for the provider. Empty for none.")
-                    )
-                    RowDivider()
-                    SettingsChoiceRow(
-                        label: String(localized: "Claude advisor model"),
-                        hint: String(localized: "A Claude bot on another model family can consult this model while it works; it is billed at its own rates."),
-                        choices: Self.claudeChoices + extraChoice(claudeAdvisor),
-                        value: $claudeAdvisor
-                    )
-                    RowDivider()
-                    SettingsFieldRow(
-                        label: String(localized: "Advisor model for codezal bots"),
-                        text: $codezalAdvisor,
-                        placeholder: "openai/gpt-5",
-                        hint: String(localized: "provider/model, for example openai/gpt-5. A bot on the codezal engine gets an advisor tool that asks this model, with the bot owner's key for the provider; it is billed at its own rates. Empty for none.")
-                    )
-                }
-                PageSection(
-                    title: String(localized: "Costs"),
-                    footer: String(localized: "Every call pays for the whole context, so a smaller limit makes each turn cheaper. An hour of cache costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way.")
-                ) {
-                    SettingsChoiceRow(
-                        label: String(localized: "Prompt cache"),
-                        hint: String(localized: "For bots on an Anthropic API key."),
-                        choices: Self.cacheChoices,
-                        value: $cache
-                    )
-                    RowDivider()
-                    SettingsChoiceRow(
-                        label: String(localized: "Context limit"),
-                        hint: String(localized: "A chat is summarised once its context reaches this size."),
-                        choices: Self.limitChoices + extraLimit(contextLimit),
-                        value: $contextLimit
-                    )
-                }
-                SaveButton(busy: busy) { Task { await save() } }
-                switch saved {
-                case .nothing: EmptyView()
-                case .done: SettingsNote(text: String(localized: "Saved."))
-                case .failed(let why): SettingsNote(text: why, failed: true)
-                }
+        ServerSettingsCard(api: api, fill: { s in
+            fallback = s.fallbackModel ?? ""
+            claudeAdvisor = s.claudeAdvisorModel ?? ""
+            codezalAdvisor = s.codezalAdvisorModel ?? ""
+            cache = s.promptCacheHour == true ? "1h" : "5m"
+            contextLimit = String(s.contextLimitTokens ?? 0)
+        }, change: {
+            .success(EditServerSettings(
+                fallbackModel: fallback.trimmingCharacters(in: .whitespaces),
+                claudeAdvisorModel: claudeAdvisor,
+                codezalAdvisorModel: codezalAdvisor.trimmingCharacters(in: .whitespaces),
+                promptCacheHour: cache == "1h",
+                contextLimitTokens: UInt64(contextLimit) ?? 0
+            ))
+        }) {
+            PageSection(title: String(localized: "Models")) {
+                SettingsFieldRow(
+                    label: String(localized: "Fallback model"),
+                    text: $fallback,
+                    placeholder: "openai/gpt-5",
+                    hint: String(localized: "provider/model, for example openai/gpt-5. When a bot's account or model cannot answer, that one turn runs on this model with the bot owner's key for the provider. Empty for none.")
+                )
+                RowDivider()
+                SettingsChoiceRow(
+                    label: String(localized: "Claude advisor model"),
+                    hint: String(localized: "A Claude bot on another model family can consult this model while it works; it is billed at its own rates."),
+                    choices: Self.claudeChoices + extraChoice(claudeAdvisor),
+                    value: $claudeAdvisor
+                )
+                RowDivider()
+                SettingsFieldRow(
+                    label: String(localized: "Advisor model for codezal bots"),
+                    text: $codezalAdvisor,
+                    placeholder: "openai/gpt-5",
+                    hint: String(localized: "provider/model, for example openai/gpt-5. A bot on the codezal engine gets an advisor tool that asks this model, with the bot owner's key for the provider; it is billed at its own rates. Empty for none.")
+                )
+            }
+            PageSection(
+                title: String(localized: "Costs"),
+                footer: String(localized: "Every call pays for the whole context, so a smaller limit makes each turn cheaper. An hour of cache costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way.")
+            ) {
+                SettingsChoiceRow(
+                    label: String(localized: "Prompt cache"),
+                    hint: String(localized: "For bots on an Anthropic API key."),
+                    choices: Self.cacheChoices,
+                    value: $cache
+                )
+                RowDivider()
+                SettingsChoiceRow(
+                    label: String(localized: "Context limit"),
+                    hint: String(localized: "A chat is summarised once its context reaches this size."),
+                    choices: Self.limitChoices + extraLimit(contextLimit),
+                    value: $contextLimit
+                )
             }
         }
     }
@@ -222,83 +316,13 @@ private struct ServerLimitsSection: View {
     func extraLimit(_ value: String) -> [(value: String, title: String)] {
         Self.limitChoices.contains { $0.value == value } ? [] : [(value, "\((UInt64(value) ?? 0) / 1000)K")]
     }
-
-    init(api: Api) {
-        self.api = api
-    }
-
-    func fill(_ s: ServerSettings) {
-        loaded = s
-        daily = Self.written(s.dailyLimitUsd)
-        monthly = Self.written(s.monthlyLimitUsd)
-        zone = s.timezone
-        fallback = s.fallbackModel ?? ""
-        claudeAdvisor = s.claudeAdvisorModel ?? ""
-        codezalAdvisor = s.codezalAdvisorModel ?? ""
-        cache = s.promptCacheHour == true ? "1h" : "5m"
-        contextLimit = String(s.contextLimitTokens ?? 0)
-    }
-
-    static func written(_ limit: Double?) -> String {
-        guard let limit, limit > 0 else { return "" }
-        return limit == limit.rounded() ? String(Int(limit)) : String(limit)
-    }
-
-    /// A limit as the server takes it: empty is 0, which removes it.
-    static func limit(_ text: String) -> Double? {
-        let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        if t.isEmpty { return 0 }
-        guard let v = Double(t), v.isFinite, v >= 0 else { return nil }
-        return v
-    }
-
-    func save() async {
-        guard let d = Self.limit(daily) else {
-            saved = .failed(String(localized: "\"\(daily)\" is not an amount."))
-            return
-        }
-        guard let m = Self.limit(monthly) else {
-            saved = .failed(String(localized: "\"\(monthly)\" is not an amount."))
-            return
-        }
-        busy = true
-        saved = .nothing
-        defer { busy = false }
-        let change = EditServerSettings(
-            timezone: zone.trimmingCharacters(in: .whitespaces),
-            dailyLimitUsd: d,
-            monthlyLimitUsd: m,
-            fallbackModel: fallback.trimmingCharacters(in: .whitespaces),
-            claudeAdvisorModel: claudeAdvisor,
-            codezalAdvisorModel: codezalAdvisor.trimmingCharacters(in: .whitespaces),
-            promptCacheHour: cache == "1h",
-            contextLimitTokens: UInt64(contextLimit) ?? 0
-        )
-        do {
-            fill(try await api.editServerSettings(change))
-            saved = .done
-        } catch {
-            // A refusal (403) is the server's own words: only the owner and admins change these. What was typed stays.
-            saved = .failed(error.localizedDescription)
-        }
-    }
-}
-
-extension ServerLimitsSection {
-    func load() async {
-        do {
-            fill(try await api.serverSettings())
-        } catch {
-            problem = error.localizedDescription
-        }
-    }
 }
 
 // MARK: Memory
 
 /// How the person's bots keep notes: the embeddings model that finds a note by what it means, and how often a bot
 /// goes over a chat to update its notes. These are the person's own; any person may change them.
-private struct MemorySettingsSection: View {
+struct MemorySettingsSection: View {
     let api: Api
     @State private var loaded: MemorySettings?
     @State private var embeddings = ""
@@ -313,7 +337,8 @@ private struct MemorySettingsSection: View {
     ]
 
     var body: some View {
-        Group {
+        // A stack rather than a group, so the load has a view to start from before anything is shown.
+        VStack(alignment: .leading, spacing: 20) {
             if let loaded {
                 VStack(alignment: .leading, spacing: 20) {
                     PageSection(
@@ -346,6 +371,8 @@ private struct MemorySettingsSection: View {
                 }
             } else if let problem {
                 SettingsNote(text: problem, failed: true)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 52)
             }
         }
         .task {
@@ -379,7 +406,7 @@ private struct MemorySettingsSection: View {
 
 /// The speech-to-text model that turns what the person dictates into words and reads their voice notes for the bot,
 /// and the live voice their calls with bots speak with.
-private struct VoiceSettingsSection: View {
+struct VoiceSettingsSection: View {
     let api: Api
     @State private var loaded = false
     @State private var transcription = ""
@@ -390,7 +417,8 @@ private struct VoiceSettingsSection: View {
     @State private var saved = Saved.nothing
 
     var body: some View {
-        Group {
+        // A stack rather than a group, so the load has a view to start from before anything is shown.
+        VStack(alignment: .leading, spacing: 20) {
             if loaded {
                 VStack(alignment: .leading, spacing: 20) {
                     PageSection(
@@ -415,6 +443,8 @@ private struct VoiceSettingsSection: View {
                 }
             } else if let problem {
                 SettingsNote(text: problem, failed: true)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 52)
             }
         }
         .task {

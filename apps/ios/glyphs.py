@@ -24,6 +24,7 @@ git-branch globe history image info key-round layout-grid list-todo log-out mess
 pause pencil pin pin-off play plug plus rotate-cw scroll-text search server settings settings-2 shield-check
 sliders-horizontal sparkles square square-pen sticky-note sun table terminal trash trending-down trending-up
 triangle-alert user-round users wifi-off x copy reply mic smile-plus phone phone-off
+cpu brain folder link-2 audio-lines chart-column
 """.split()
 
 # Lucide icons the desktop does not draw yet, as lucide-react 0.542.0 ships them.
@@ -60,7 +61,7 @@ def desktop_icons():
     found = {}
     for path in glob.glob(os.path.join(DESKTOP, "*.rs")):
         text = open(path, encoding="utf-8").read()
-        for m in re.finditer(r'lucide!\(\s*[A-Z_0-9]+,\s*"lb-([a-z0-9-]+)",\s*r#"(.*?)"#', text, re.S):
+        for m in re.finditer(r'lucide(?:_icon)?!\(\s*[A-Z_0-9]+,\s*"lb-([a-z0-9-]+)",\s*r#"(.*?)"#', text, re.S):
             found[m.group(1)] = m.group(2)
     return found
 
