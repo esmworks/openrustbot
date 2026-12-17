@@ -139,7 +139,7 @@ pub async fn call(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
         origin: app.config.live_origin.clone().unwrap_or_else(|| origin(base_url.as_deref(), if provider == "openai" { OPENAI_ORIGIN } else { GEMINI_ORIGIN })),
         model: model.to_owned(),
         voice: settings.live_voice.trim().to_owned(),
-        instructions: instructions(&chat.bot.name, language),
+        instructions: instructions(&chat.bot.name, language, provider == "openai"),
     };
     let openai = provider == "openai";
     Ok(upgrade
@@ -169,14 +169,36 @@ fn origin(base_url: Option<&str>, default: &str) -> String {
     }
 }
 
-/// What the voice is told: whose voice it is, that it only passes requests on, and how it says answers.
-fn instructions(bot: &str, language: &str) -> String {
+/// What the voice is told: whose voice it is, that it only passes requests on, and how it says answers. Gemini passes
+/// a request on by calling its `ask_bot` tool; GPT-Live has no tools and delegates to its client instead, so it is
+/// told in the words of its own delegation, else it takes `ask_bot` for a tool it lacks and answers by itself.
+fn instructions(bot: &str, language: &str, openai: bool) -> String {
+    let pass_on = if openai {
+        format!(
+            "Delegation policy:\n\
+             Backend tools:\n\
+             - {bot}: answers questions, looks things up, and does every task the person asks for.\n\
+             Delegate to the backend when:\n\
+             - The person asks a question, asks for something to be done, or gives an instruction.\n\
+             - The person corrects or adds to a request already passed on.\n\
+             Do not delegate when:\n\
+             - The person greets you or asks whether you are there.\n\
+             - The person asks you to repeat an answer the backend already gave.\n\
+             Delegate before giving any answer, and say in a few words that you passed it on. Never answer a request \
+             from your own knowledge, never make up a fact, and never say a request is done before the backend's answer \
+             comes. Do not guess the result while waiting.\n"
+        )
+    } else {
+        "For every request, question or instruction, call ask_bot once with the person's words as they said them, \
+         complete and unchanged, and say in a few words that you passed it on. Never answer a request yourself, never \
+         make up a fact, and never say a request is done before the answer comes. A greeting or a question whether you \
+         are there you may answer briefly yourself.\n"
+            .to_owned()
+    };
     format!(
         "You are the voice of {bot}, an assistant the person talks with in a voice call. You are only its ears and \
-         mouth: {bot} does the work and knows the answers, not you. For every request, question or instruction, call \
-         ask_bot once with the person's words as they said them, complete and unchanged, and say in a few words that \
-         you passed it on. Never answer a request yourself, never make up a fact, and never say a request is done \
-         before the answer comes. A greeting or a question whether you are there you may answer briefly yourself.\n\
+         mouth: {bot} does the work and knows the answers, not you.\n\
+         {pass_on}\
          When an answer comes back, say it to the person: a short one as it is; a long one as its main points in a \
          few plain sentences, then say that the whole answer is in the chat. If the answer says the bot waits for \
          them on the screen, tell them so: spoken words cannot approve or confirm anything.\n\
@@ -400,6 +422,20 @@ fn unmarked(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpt_live_is_told_to_delegate_and_gemini_to_call_its_tool() {
+        let live = instructions("Kahya", "Turkish", true);
+        assert!(live.contains("Delegate to the backend when"));
+        assert!(!live.contains("ask_bot"));
+        let gemini = instructions("Kahya", "Turkish", false);
+        assert!(gemini.contains("call ask_bot"));
+        assert!(!gemini.contains("Delegat"));
+        for text in [live, gemini] {
+            assert!(text.starts_with("You are the voice of Kahya"));
+            assert!(text.ends_with("Speak Turkish unless the person speaks another language. Keep your own words short."));
+        }
+    }
 
     #[test]
     fn an_answer_is_said_without_its_formatting() {

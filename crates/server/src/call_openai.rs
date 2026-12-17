@@ -71,6 +71,7 @@ async fn session(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc::Se
             () = async { if let Some(at) = due { tokio::time::sleep_until(at).await } else { std::future::pending().await } } => {
                 let (id, _) = state.waiting.remove(0);
                 let request = std::mem::take(&mut state.said).trim().to_owned();
+                tracing::info!(delegation = id, chars = request.chars().count(), "GPT-Live passed a request of a call on");
                 if heard.send(Heard::Ask { id, request }).await.is_err() {
                     return None;
                 }
