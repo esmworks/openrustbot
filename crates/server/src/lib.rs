@@ -31,7 +31,7 @@ pub mod link_preview;
 pub mod ask_api;
 pub mod ask_mcp;
 mod asked_words;
-mod turn_context;
+pub mod turn_context;
 mod turn_info;
 mod unanswered_words;
 pub mod next_message;

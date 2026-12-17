@@ -10,10 +10,15 @@ start.
 
 ### Added
 
+- Codezal bots run codezal 2.11.1: when a chat reaches its context limit within a turn, its summary reads the
+  conversation from the provider's cache instead of paying for all of it again.
 - The server's settings choose how long bots on Anthropic API keys keep their prompt cache, five minutes or an hour,
   and how much context a chat builds up before it is summarised (200K unless set). An hour pays when people write
   again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way. The
   hour takes effect on codezal bots, which now run codezal 2.11.0.
+- A routine run started by outside words asks the person before it keeps a note or sets an alert; a routine switched
+  off takes its alerts off the Today page; how the person asked their bots to talk reaches chats already open; and
+  "Save as skill" and a connection made run at once while the AI plan is nearly used up.
 - A person can tell any bot how to talk to them, in everyday words or plainly technical (`talk_style`); it holds for
   all their bots' chats with them until they change it. Unset, bots talk as before.
 - A bot that opens the site of a service the person can connect (Gmail, GitHub, Linear, Notion, Slack and others) is

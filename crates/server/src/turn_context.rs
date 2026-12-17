@@ -1,5 +1,5 @@
-//! What a bot is told of its person that changes between turns: the person's profile and the notes always given to
-//! the bot. Written into the system prompt, every change of a note started the chat's agent again with a new one, and
+//! What a bot is told of its person that changes between turns: the person's profile, the notes always given to
+//! the bot, and how the person asked their bots to talk (`talk_style`). Written into the system prompt, every change of a note started the chat's agent again with a new one, and
 //! the next turn wrote the whole conversation to the provider's prompt cache again, since the system prompt comes
 //! first in it. So the system prompt holds only [`RULE`], which stays, and the profile and notes go with a turn's words
 //! in a block whenever the chat's session has not seen them as they are now: its first turn, the first after they
@@ -41,7 +41,8 @@ async fn current(app: &App, chat: &ChatRow) -> Option<String> {
         tracing::error!(chat = chat.id, "cannot read the notes: {e:#}");
         None
     });
-    let parts: Vec<String> = [about, notes].into_iter().flatten().collect();
+    let style = crate::talk_style::rule(app, &chat.owner).await;
+    let parts: Vec<String> = [about, notes, style].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
@@ -50,7 +51,7 @@ fn wrap(text: &str) -> String {
 }
 
 /// The block for a session that has seen nothing yet; none when there is nothing to tell.
-pub(crate) async fn block(app: &App, chat: &ChatRow) -> Option<String> {
+pub async fn block(app: &App, chat: &ChatRow) -> Option<String> {
     current(app, chat).await.map(|t| wrap(&t))
 }
 

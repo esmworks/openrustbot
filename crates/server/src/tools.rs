@@ -506,7 +506,7 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
     crate::outside_read::guard(app, caller, name, args).await?;
     // A routine run that someone else's words started asks the person before a tool that changes something
     // (`routine_outside`), here as not every engine asks its gate about these tools.
-    if !crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name)
+    if (!crate::approvals::look_allows_own(crate::routine_trials::Look::Report, name) || crate::routine_outside::asks(name))
         && crate::routine_outside::holds(app, &caller.chat).await
         && let engine::Decision::Deny(why) = crate::approvals::ask_outside_own(app, &caller.chat, &caller.bot, &caller.person, name, args).await?
     {
