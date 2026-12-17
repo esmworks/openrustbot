@@ -44,6 +44,9 @@ pub enum Command {
     /// Work that comes back to the bot (a follow-up, a task's or a thread's report); `asked` when words sent with an
     /// ask key started it (`asked_words`).
     Wake { prompt: String, asked: bool },
+    /// A [`Command::Wake`] the person's own act started just now (a button, a connection they made): their plan's last
+    /// share is kept for them, so `plan_gate` does not hold it.
+    Pressed { prompt: String, asked: bool },
     /// The minutes of a meeting are written; the meeting learns how the turn ended.
     Meeting { prompt: String, meeting: String },
     /// A trial of a routine (a rehearsal or advice), in the routine's trial chat.
@@ -631,6 +634,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::Routine { prompt, run }) => queue.push_back((prompt, Origin::Routine(run))),
                 Some(Command::Task { prompt, task }) => queue.push_back((prompt, Origin::Task(task))),
                 Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push_back((prompt, Origin::Wake(asked))) },
+                Some(Command::Pressed { prompt, asked }) => queue.push_back((prompt, Origin::Wake(asked))),
                 Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
                 Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
                 Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push_back((prompt, Origin::Thread(thread, asked))) },

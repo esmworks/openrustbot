@@ -148,12 +148,13 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
 /// A row of `routine_alerts` with its routine's name, as `open` reads it.
 type AlertRow = (String, String, String, String, Option<String>, Option<i64>, i64, i64);
 
-/// The open alerts of the person's routines, the soonest due first, then the newest.
+/// The open alerts of the person's routines that are on, the soonest due first, then the newest: one switched off has
+/// no run left to resolve them, so they would stay on the Today page for good.
 pub async fn open(app: &App, person: &str) -> anyhow::Result<Vec<protocol::RoutineAlert>> {
     let rows: Vec<AlertRow> = sqlx::query_as(
         "SELECT a.routine, r.name, a.key, a.title, a.detail, a.due, a.first_at, a.updated_at
            FROM routine_alerts a JOIN routines r ON r.id = a.routine
-          WHERE r.owner = ? ORDER BY a.due IS NULL, a.due, a.updated_at DESC",
+          WHERE r.owner = ? AND r.enabled = 1 ORDER BY a.due IS NULL, a.due, a.updated_at DESC",
     )
     .bind(person)
     .fetch_all(&app.hub.read)
@@ -162,6 +163,12 @@ pub async fn open(app: &App, person: &str) -> anyhow::Result<Vec<protocol::Routi
         .into_iter()
         .map(|(routine, routine_name, key, title, detail, due, since, updated_at)| protocol::RoutineAlert { routine, routine_name, key, title, detail, due, since, updated_at })
         .collect())
+}
+
+/// Resolves all of a routine's alerts: it switched itself off as its work is done.
+pub(crate) async fn resolve_all(app: &App, routine: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM routine_alerts WHERE routine = ?").bind(routine).execute(&mut *app.hub.writer().await).await?;
+    Ok(())
 }
 
 #[cfg(test)]

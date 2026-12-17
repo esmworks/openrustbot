@@ -9,6 +9,16 @@
 
 use crate::App;
 
+/// The server's own tools such a run asks about although a run that only looks may use them: they reach past the run,
+/// into the notes every later turn follows or onto the person's phone, where words written to steer the bot would
+/// stay or be read as the person's own alert.
+const ASKS: &[&str] = &["memory_write", "memory_forget", "memory_flag", "routine_alerts"];
+
+/// Whether such a run asks the person before the server's own tool `own`, which a run that only looks may use.
+pub fn asks(own: &str) -> bool {
+    ASKS.contains(&own)
+}
+
 /// Has the agent of `chat` started again with a gate once no turn runs, for a run that outside words started or took
 /// further: a bot with full access has none, and the hold is decided there. One that asks first has one already.
 pub async fn hold_agent(app: &App, chat: &str) {

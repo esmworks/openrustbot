@@ -798,7 +798,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     // Someone else's words steer this run: what only reads, and what the run keeps of itself, go on; the rest waits
     // for the person, the server's own tools too.
     let outside = !plan && crate::routine_outside::holds(app, chat).await;
-    if outside && look_allows(Look::Report, &request) {
+    if outside && look_allows(Look::Report, &request) && !request.tool.rsplit("__").next().is_some_and(crate::routine_outside::asks) {
         return Ok(Decision::Allow);
     }
     if outside && !own_asked && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {

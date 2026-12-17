@@ -61,6 +61,21 @@ async fn a_runs_alerts_replace_the_list_and_show_on_today() {
     assert_eq!(alerts.len(), 1);
     assert_eq!((alerts[0].title.as_str(), alerts[0].since), ("PO-1 hâlâ gecikti", since));
 
+    // A routine switched off has no run left to resolve them, so they leave the Today page; on again, they are back.
+    let on = |on: bool| json!({ "enabled": on }).to_string();
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&on(false)), &[]).await.0, 200);
+    assert!(today().await.is_empty());
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&on(true)), &[]).await.0, 200);
+    assert_eq!(today().await.len(), 1);
+
+    // One that switches itself off as its work is done resolves them.
+    let (failed, said) = call("routine_finish", json!({ "reason": "Sipariş geldi." })).await;
+    assert!(!failed, "{said}");
+    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_alerts WHERE routine = ?").bind(&id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(kept, 0);
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&on(true)), &[]).await.0, 200);
+    assert!(today().await.is_empty());
+
     // An empty list resolves them all.
     let (failed, said) = call("routine_alerts", json!({ "alerts": [] })).await;
     assert!(!failed, "{said}");

@@ -1,8 +1,10 @@
 //! How a person wants their bots to talk, kept per person (`people.talk_style`): in everyday words, leading with what
 //! happened and what they need to do, or plainly technical. Someone who is not technical asked a bot about a failed
 //! step and got a file path, a command and an exit code. The person sets it by telling any bot ("talk more simply"),
-//! which keeps it with `talk_style`; it holds for all their bots from their next chat turn. Unset, bots talk as they
-//! always did.
+//! which keeps it with `talk_style`; it holds for all their bots from their next chat turn, as it goes with the turns
+//! beside their notes (`turn_context`), which a running agent reads without starting again. Unset, bots talk as they
+//! always did. Only the person sets it: not someone else in a group or guest chat, and not words the bot read from
+//! outside (`outside_read`), which may be written to steer it.
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
@@ -35,6 +37,16 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         Some("default") => "",
         _ => bail!("style is simple, technical or default."),
     };
+    let chat = app.hub.chat(&caller.chat).await?;
+    if chat.as_ref().is_none_or(|c| c.group || c.guest.is_some()) {
+        bail!("Only the person you work for sets how their bots talk, in a chat of their own; it is not set here.");
+    }
+    if crate::outside_read::read_outside(app, &caller.chat).await {
+        bail!(
+            "This turn read something from outside the chat, so how the person's bots talk is not changed from it. If the \
+             person asked for it, say so and they set it with their next message."
+        );
+    }
     sqlx::query("UPDATE people SET talk_style = ? WHERE id = ?").bind(style).bind(&caller.person).execute(&mut *app.hub.writer().await).await?;
     Ok("Kept. It holds for all their bots from their next message; answer this one as they asked already.".into())
 }
