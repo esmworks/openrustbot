@@ -180,5 +180,6 @@
   "connect_starter_on": "Switch on with {bot} and run now",
   "connect_starter_no_bot": "Give this connection to one of your bots first; the routine runs as that bot.",
   "connect_starter_started": "{name} is on and its first run started; its answer shows in the bot's chat.",
-  "connect_starter_undone": "The routine was taken back."
+  "connect_starter_undone": "The routine was taken back.",
+  "connect_starter_made": "It is already on with {bot}; you find it among the bot's routines."
 }

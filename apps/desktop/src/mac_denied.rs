@@ -56,6 +56,14 @@ impl Need {
     }
 }
 
+/// Where in the home folder macOS guards what an app reads: an "Operation not permitted" elsewhere is the ordinary
+/// refusal of a file's own permissions, a sandbox or the system's protection, which no switch in Settings changes.
+const GUARDED: &[&str] = &[
+    "/desktop", "/documents", "/downloads", "/pictures", "/movies", "/music", "/library/mail", "/library/messages", "/library/safari",
+    "/library/calendars", "/library/reminders", "/library/mobile documents", "/library/containers", "/library/group containers",
+    "/library/application support/addressbook", "/library/cookies",
+];
+
 /// The refusal a failed step's words show, if they show one. The narrower signs come first: an `osascript` refused
 /// assistive access also says "not allowed".
 pub(crate) fn need_in(error: &str) -> Option<Need> {
@@ -66,7 +74,7 @@ pub(crate) fn need_in(error: &str) -> Option<Need> {
         Some(Need::Accessibility)
     } else if e.contains("could not create image from display") || e.contains("screen recording") || e.contains("screencapture") && e.contains("not permitted") {
         Some(Need::ScreenRecording)
-    } else if e.contains("operation not permitted") {
+    } else if e.contains("operation not permitted") && GUARDED.iter().any(|g| e.contains(g)) {
         Some(Need::Files)
     } else {
         None
@@ -142,5 +150,6 @@ mod tests {
         assert_eq!(need_in("Exit code 1 could not create image from display"), Some(Need::ScreenRecording));
         assert_eq!(need_in("ls: /Users/me/Library/Mail: Operation not permitted"), Some(Need::Files));
         assert_eq!(need_in("ls: nope: No such file or directory"), None);
+        assert_eq!(need_in("chmod: /usr/bin/x: Operation not permitted"), None, "not a folder macOS guards");
     }
 }

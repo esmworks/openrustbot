@@ -26,5 +26,15 @@ async fn an_answers_steps_go_to_the_bot_to_propose_as_a_skill() {
     let (_, asked) = feed.until_bot_message().await;
     let words = text_of(&asked);
     assert!(words.contains("skill_propose") && words.contains("- Bash") && words.contains("tool raporu hazırla"), "{words}");
+    // The proposal the bot makes from that turn reaches the person.
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let args = serde_json::json!({ "name": "rapor-hazirla", "description": "Rapor istendiğinde.", "steps": ["Verileri topla.", "Raporu yaz."] });
+    let call = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "skill_propose", "arguments": args } });
+    let auth = format!("Bearer {key}");
+    let (_, said) = s.http("POST", "/mcp", Some(&call.to_string()), &[("Authorization", &auth)]).await;
+    assert!(!said.contains("\"isError\":true"), "{said}");
+    let (_, list) = s.http("GET", "/api/skill-suggestions", None, &[]).await;
+    assert!(list.contains("rapor-hazirla"), "{list}");
     s.shutdown().await;
 }

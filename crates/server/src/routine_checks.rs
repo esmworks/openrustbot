@@ -70,11 +70,12 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, s: &RoutineSe
             .map_err(Into::into),
             // The next three count what crossed its mark since the last run, so one card or task wakes it once.
             "waiting" => sqlx::query_scalar(
-                "SELECT COUNT(*) FROM cards c JOIN chats ch ON ch.id = c.chat WHERE ch.owner = ? AND c.state = 'pending' AND c.created_at <= ? AND c.created_at > ?",
+                "SELECT COUNT(*) FROM cards c JOIN chats ch ON ch.id = c.chat WHERE ch.owner = ? AND c.state = 'pending' AND c.created_at <= ? AND c.created_at > ? AND c.chat != ?",
             )
             .bind(owner)
             .bind(crate::now_ms() - WAITING_MS)
             .bind(since - WAITING_MS)
+            .bind(&routine.chat)
             .fetch_one(&app.hub.read)
             .await
             .map_err(Into::into),
