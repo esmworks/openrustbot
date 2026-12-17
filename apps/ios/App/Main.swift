@@ -238,18 +238,28 @@ struct MainView: View {
             store.problem = String(localized: "The address could not be read.")
             return
         }
+        // A phone that kept the list opens the feed at once: the feed goes on from the kept rev and needs nothing the
+        // state brings, so the list is live a round trip sooner. With nothing kept, the feed waits for the state,
+        // which the changes it brings again from before are measured against.
+        if store.caughtUp, connection == nil { restart() }
         // Grows while the server does not answer, so a phone left open on a server that is away asks less and less
         // often; spread, so the phones of one server do not all ask in the same instant.
         var wait = 2.0
         while !Task.isCancelled {
             do {
+                let before = store.lastRev
                 let state = try await api.state()
                 store.setCatalog(bots: state.bots, groups: state.groups ?? [], chats: state.chats, routines: state.routines ?? [], places: state.places ?? [])
                 me = state.me
                 people = state.people ?? []
                 reached = true
                 store.problem = nil
-                restart()
+                if connection == nil {
+                    restart()
+                } else if store.lastRev != before {
+                    // The feed brought a change while the state was on its way, which the state may be older than.
+                    await refreshCatalog()
+                }
                 Task { await refreshSuggestions() }
                 Task {
                     await Notices.shared.ask()
