@@ -264,73 +264,14 @@ extension View {
     }
 }
 
-/// A bot's colour behind the bar at the top of its chat, so whose chat it is shows at a glance. Among messages it fades
-/// out by the bar's lower edge: carried below it, it showed in the narrow margins beside the bubbles as thin coloured
-/// lines framing them. An empty chat, with no bubbles, shows it fuller. The dark page takes less of it, where a strong
-/// colour glares.
-struct BotGlow: View {
-    let hex: String
-    let full: Bool
-    /// How far down the bar reaches from the top of the screen, where the colour has faded out among messages.
-    let barBottom: CGFloat
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let color = Color(hex: hex)
-        let strength = (scheme == .dark ? 0.28 : 0.42) * (full ? 1.35 : 1)
-        GeometryReader { g in
-            LinearGradient(
-                stops: full
-                    ? [.init(color: color.opacity(strength), location: 0),
-                       .init(color: color.opacity(strength * 0.45), location: 0.45),
-                       .init(color: color.opacity(0), location: 1)]
-                    : [.init(color: color.opacity(strength), location: 0),
-                       .init(color: color.opacity(strength * 0.6), location: 0.6),
-                       .init(color: color.opacity(0), location: 1)],
-                startPoint: .top, endPoint: .bottom
-            )
-            // Before the bar has been measured, about where it ends on a phone with a Dynamic Island.
-            .frame(height: full ? g.size.height * 0.6 : (barBottom > 0 ? barBottom : 116))
-        }
-        .allowsHitTesting(false)
-        .animation(motion(.easeInOut(duration: 0.4)), value: full)
-    }
-}
-
 extension View {
     /// Messages scrolling under the bar fade into it instead of stopping at a sharp line.
-    /// With `drawn`, the page draws its own (`BarBlur`) and the system's stays off.
-    @ViewBuilder func softTopEdge(drawn: Bool = false) -> some View {
+    @ViewBuilder func softTopEdge() -> some View {
         if #available(iOS 26, *) {
-            if drawn { scrollEdgeEffectHidden(true, for: .top) } else { scrollEdgeEffectStyle(.soft, for: .top) }
+            scrollEdgeEffectStyle(.soft, for: .top)
         } else {
             self
         }
-    }
-}
-
-/// Messages blurred under the bar, fading out by its lower edge. The system's own soft edge comes on only once a
-/// pushed page has finished sliding in, so a bot's chat, whose colour shows from the first frame, drew its blur a
-/// moment after the colour.
-struct BarBlur: View {
-    /// How far down the bar reaches from the top of the screen.
-    let barBottom: CGFloat
-
-    var body: some View {
-        // Before the bar has been measured, about where it ends on a phone with a Dynamic Island.
-        let bar = barBottom > 0 ? barBottom : 116
-        // Full beside the bar's buttons, where faded early it left the line behind them readable, and gone well below
-        // the bar: over a bot's colour the material lightens it, and a short fade drew that as a band with an edge.
-        let height = bar + 48
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0),
-                                         .init(color: .black, location: (bar - 12) / height),
-                                         .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
-            .frame(height: height)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
     }
 }
 

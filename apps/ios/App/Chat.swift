@@ -59,8 +59,6 @@ struct ChatView: View {
     @State private var lit: String?
     /// The message field has the keyboard; the last message is brought up above it.
     @FocusState private var writing: Bool
-    /// How far down the screen the bar ends.
-    @State private var barBottom: CGFloat = 0
 
     /// The largest file the server takes.
     static let maxFile = 25 << 20
@@ -101,34 +99,9 @@ struct ChatView: View {
                 composer
             }
         }
-        .background {
-            ZStack(alignment: .top) {
-                Palette.background
-                // The colour runs well down the chat whether or not anything has been said, so a chat looks the same
-                // before and after its first message. Bubbles are opaque and lie over it.
-                if let tintHex { BotGlow(hex: tintHex, full: true, barBottom: barBottom) }
-            }
-            .ignoresSafeArea()
-        }
-        // Among messages the colour lies over them under the bar. Behind them, a long answer under the bar hid it
-        // while the chat slid in, and it showed only once the system's soft edge came on at the end of the slide.
-        // It is drawn at half strength: where nothing lies under the bar it adds to the colour behind, and at full
-        // strength the band under the bar stood out darker than the rest of the colour.
-        .overlay(alignment: .top) {
-            if let tintHex, !isEmpty {
-                ZStack(alignment: .top) {
-                    BarBlur(barBottom: barBottom)
-                    BotGlow(hex: tintHex, full: false, barBottom: barBottom).opacity(0.5)
-                }
-                .ignoresSafeArea()
-            }
-        }
-        // The chat's content starts where the bar ends, which is where the bot's colour fades out.
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { barBottom = $0 }
+        // A plain ground; the bot is named by its picture in the bar.
+        .background { Palette.background.ignoresSafeArea() }
         .pageBar("")
-        // The bot's colour runs on behind the bar instead of stopping under it; the system still softens the messages
-        // that scroll beneath it.
-        .toolbarBackgroundVisibility(tintHex == nil ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if let pair { PairPill(from: pair.from, to: pair.to) } else { pill }
@@ -149,9 +122,6 @@ struct ChatView: View {
     /// The saved messages are still coming after the app started. A feed that never says it has caught up, or one that
     /// cannot connect, does not keep the chat hidden.
     var loading: Bool { !store.caughtUp && store.problem == nil && !waitedEnough }
-
-    /// Nothing has been said in the chat yet, so the bot's colour can fill more of it without being read through.
-    var isEmpty: Bool { !loading && store.messages.isEmpty && store.pending.isEmpty && !store.liveOpen }
 
     var messageList: some View {
         ScrollViewReader { proxy in
@@ -226,7 +196,7 @@ struct ChatView: View {
             }
             // Opened at the end; earlier messages shown above keep the person's place.
             .defaultScrollAnchor(.bottom)
-            .softTopEdge(drawn: tintHex != nil)
+            .softTopEdge()
             .scrollDismissesKeyboard(.interactively)
             // The chat always shows its last message when it opens and when the person starts to write.
             .onAppear {
