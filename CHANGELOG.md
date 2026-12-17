@@ -86,6 +86,10 @@ start.
 
 ### Fixed
 
+- A codezal bot's chat says once a turn that its conversation was summed up, and only when it was: clearing old
+  tool output, which loses nothing the bot cannot get again, showed the notice as well, twice in one turn. Codezal
+  2.11.2 also stops clearing that frees next to nothing from repeating within a turn, each time rewriting the
+  provider's cache.
 - A message written just as the bot began answering the one before it is answered after a restart that cuts that
   answer. It was counted as taken by the cut answer, because it was saved before that answer opened, and was left
   unanswered.
