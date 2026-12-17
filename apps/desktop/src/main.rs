@@ -116,6 +116,7 @@ mod side_chat;
 mod discover;
 mod discover_apps;
 mod discover_accounts;
+mod discover_client;
 mod discover_bots;
 mod discover_skills;
 mod logos;

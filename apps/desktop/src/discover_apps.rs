@@ -11,7 +11,6 @@ use session_view::palette::Pal;
 use crate::discover::{back, found, grid, heading, reading, search, section};
 use crate::panels::{self, Loaded};
 use crate::text::{plural, t};
-use crate::ui::{Ask, YesFor};
 use crate::{Host, shell};
 
 /// The catalog's tabs: a few broad groups, each holding several kinds of work, so the row of tabs fits.
@@ -62,6 +61,10 @@ pub struct Apps {
     pub client_secret: TextEdit,
     /// Whether the fields for the person's own OAuth app are open; few servers need them, so they start folded.
     pub own_app: bool,
+    /// The app a further account of a service signs in through.
+    pub app: crate::discover_client::AppChoice,
+    /// The account whose fields for another OAuth app are open.
+    pub app_change: Option<String>,
     pub header_name: TextEdit,
     pub header_value: TextEdit,
     /// The request headers written so far for a server added by its address.
@@ -354,14 +357,6 @@ fn category(p: &Pal, list: &Connections, cat: &str) -> Option<El> {
 
 /// Whether a new connection to `e` would sign in through an app the person already gave: for another account of
 /// the service, or for another service of its provider.
-fn app_lent(list: &Connections, e: &CatalogConnection) -> bool {
-    list.connections.iter().any(|c| {
-        c.own_client
-            && (c.catalog.as_deref() == Some(e.id.as_str())
-                || e.family.is_some() && c.catalog.as_deref().and_then(|id| list.catalog.iter().find(|x| x.id == id)).and_then(|x| x.family.as_deref()) == e.family.as_deref())
-    })
-}
-
 pub(crate) fn block(p: &Pal, key: &str, title: &str, body: Vec<El>) -> El {
     col()
         .key(key.to_owned())
@@ -388,8 +383,7 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
     let a = &s.discover.apps;
     let busy = s.discover.busy.as_deref() == Some(e.id.as_str());
     let accounts: Vec<&Connection> = list.connections.iter().filter(|c| c.catalog.as_deref() == Some(e.id.as_str())).collect();
-    let lent = app_lent(list, e);
-    let asks_client = e.needs_client && !lent;
+    let asks_client = crate::discover_client::asks_client(s, list, e);
     let label = if busy {
         t!("discover_connecting")
     } else if !accounts.is_empty() {
@@ -427,6 +421,7 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
         let mut rows = Vec::new();
         for c in &accounts {
             let cid = c.id.clone();
+            let (gone, name) = (c.id.clone(), c.name.clone());
             rows.push(
                 row()
                     .key(format!("account-{}", c.id))
@@ -438,6 +433,9 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
                         status_name(c).to_owned(),
                         c.status == ConnectionStatus::Connected,
                     )))
+                    .child(button(p, &format!("account-remove-{}", c.id), t!("discover_remove"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| {
+                        s.ask_remove_connection(gone.clone(), &name);
+                    }))
                     .child(button(p, &format!("account-manage-{}", c.id), t!("discover_manage"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
                         s.discover.apps.view = View::Manage(cid.clone());
                     })),
@@ -463,14 +461,9 @@ fn service(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<
             how_body.push(row().key("token-help").child(link(p, "service-token-help", &t!("discover_token_help", name = e.name), help)));
         }
     }
-    if e.needs_client && lent {
-        how_body.push(text(t!("discover_app_lent")).font(type_::LABEL).color(p.muted).wrap());
-    }
+    how_body.extend(crate::discover_client::pick(s, p, list, e));
     if asks_client {
-        how_body.push(text(t!("discover_redirect")).font(type_::LABEL).color(p.muted));
-        how_body.push(
-            el().key("redirect").w_full().px(10.0).py(8.0).radius(6.0).fill(p.layer2).border(1.0, p.border_muted).child(text(list.redirect_url.clone()).color(p.text).selectable(true).wrap()),
-        );
+        how_body.extend(crate::discover_client::redirect(p, &list.redirect_url));
         how_body.push(panels::field(p, "service-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
         how_body.push(panels::field(
             p,
@@ -619,14 +612,7 @@ fn manage(s: &Host, p: &Pal, list: &Connections, c: &Connection) -> Vec<El> {
     let id = c.id.clone();
     actions = actions.child(button(p, "manage-refresh", t!("discover_refresh"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.refresh_connection(id.clone())));
     let (id, name) = (c.id.clone(), c.name.clone());
-    actions = actions.child(button(p, "manage-remove", t!("discover_remove"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| {
-        s.asking = Some(Ask::Yes {
-            title: t!("discover_remove_title").into(),
-            words: t!("discover_remove_words", name = name),
-            yes: t!("discover_remove"),
-            then: YesFor::DeleteConnection(id.clone()),
-        });
-    }));
+    actions = actions.child(button(p, "manage-remove", t!("discover_remove"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| s.ask_remove_connection(id.clone(), &name)));
     let mut out = vec![
         back(p, "apps-back", t!("discover_back_to_apps"), Host::browse_apps),
         row()
@@ -652,6 +638,7 @@ fn manage(s: &Host, p: &Pal, list: &Connections, c: &Connection) -> Vec<El> {
     if let Some(accounts) = entry.and_then(|e| crate::discover_accounts::block(p, list, e, c)) {
         out.push(accounts);
     }
+    out.extend(crate::discover_client::manage(s, p, list, entry, c));
     out.push(bots_block(s, p, c));
     out.push(tools_block(p, c));
     out
@@ -771,6 +758,8 @@ impl Host {
         a.headers.clear();
         a.ca = None;
         a.own_app = false;
+        a.app = Default::default();
+        a.app_change = None;
     }
 
     /// Opens a catalog service's page, from the list or from a ready-made bot that works best with it.
@@ -801,7 +790,8 @@ impl Host {
         let Some(list) = &self.settings.connect.list else { return };
         let Some(e) = list.catalog.iter().find(|e| e.id == id) else { return };
         let a = &self.discover.apps;
-        let asks_client = e.needs_client && !app_lent(list, e);
+        let asks_client = crate::discover_client::asks_client(self, list, e);
+        let same_app_as = crate::discover_client::same_app_as(self, list, e).filter(|_| !asks_client);
         let further = list.connections.iter().any(|c| c.catalog.as_deref() == Some(e.id.as_str()));
         let new = protocol::NewConnection {
             catalog: Some(e.id.clone()),
@@ -809,6 +799,7 @@ impl Host {
             token: opt(&a.token).filter(|_| e.auth == ConnectionAuth::Token),
             client_id: opt(&a.client_id).filter(|_| asks_client),
             client_secret: opt(&a.client_secret).filter(|_| asks_client),
+            same_app_as,
             ..Default::default()
         };
         if further && new.name.is_none() {

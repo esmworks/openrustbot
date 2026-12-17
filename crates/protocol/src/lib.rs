@@ -4513,6 +4513,10 @@ pub struct Connection {
     pub header_names: Vec<String>,
     #[serde(default)]
     pub own_client: bool,
+    /// The client id of that own OAuth app (never its secret), so accounts that sign in through the same app are
+    /// known as such and a further account can pick one of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
     /// The connection trusts an authority certificate of its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_ca: bool,
@@ -4610,6 +4614,10 @@ pub struct NewConnection {
     pub client_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
+    /// Without a client id: sign in through the own OAuth app of this other connection of the person's, of the same
+    /// service or of the same provider. Without either, such a service takes the first app the person gave it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_app_as: Option<String>,
     /// The certificate (PEM) of the authority that signed the server's own, for a server inside a company whose
     /// certificate no public authority signed. Trusted for this connection only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4635,6 +4643,13 @@ pub struct EditConnection {
     /// A new authority certificate (PEM) for this connection; empty takes it away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ca_certificate: Option<String>,
+    /// Another own OAuth app to sign in through. The connection is signed out, since a sign-in through one app does
+    /// not carry over to another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// That app's secret; none keeps the one kept when the client id stays the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
