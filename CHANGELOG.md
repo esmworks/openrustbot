@@ -6,6 +6,33 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.57.0 — 2026-12-18
+
+### Added
+
+- A further Google account can sign in through an app of its own: adding it picks the app of any earlier account of
+  the provider or takes a new one, and an account's page shows which app it signs in through and can change it (which
+  signs it out, since a sign-in through one app does not carry over). Changing to a new client id asks for its secret,
+  as adding one does.
+
+### Changed
+
+- Keşfet › Bağlantılar: a connected service always opens its own page, which lists its accounts, each with sign-in,
+  open and remove, and one button under them to add another. Adding an account is a page of its own with its button
+  at the end. An account's page goes back to its service and holds its rename, sign-in and remove; reading the tools
+  again sits with the tools.
+- An account's tools are folded into two groups, reading and writing, each showing how many of its tools are on;
+  pressing a group lists its tools.
+- The iPhone app opens a chat at its last message, and its latest-message button reaches it; a running turn shows as
+  the bot's face and what it is doing; the bot list leaves the connection's state to the bar at the bottom.
+- A linked WhatsApp device shows as "Google Chrome (Mac OS)", like an ordinary web session.
+
+### Fixed
+
+- Every account of a service can be removed from its row; removing the open one no longer ends on a page saying the
+  connection is gone.
+- A service's ready routine showed "{name}" and "{bot}" in place of its name and the bot's.
+
 ## 0.56.0 — 2026-12-17
 
 ### Added
