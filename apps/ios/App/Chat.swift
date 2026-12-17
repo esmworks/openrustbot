@@ -42,6 +42,11 @@ struct ChatView: View {
     @State private var error: String?
     /// Whether the list is read at its end; new words then keep it there.
     @State private var atEnd = true
+    /// The list is held at its end until the person scrolls: set when the chat opens and when they ask for the latest
+    /// message. The chat's messages often come a moment after it opens, so one scroll to the end left it at the top.
+    @State private var following = true
+    /// Where the list is; moved to its bottom edge rather than to a row.
+    @State private var position = ScrollPosition(edge: .bottom)
     @State private var files: [Picked] = []
     @State private var importing = false
     @State private var choosingPhotos = false
@@ -135,7 +140,7 @@ struct ChatView: View {
                         empty
                     }
                     if all.count > shown {
-                        Button("Earlier messages", glyph: .arrowUp) { shown += Self.page }
+                        Button("Earlier messages", glyph: .arrowUp) { following = false; shown += Self.page }
                             .buttonStyle(SoftButton())
                             .frame(maxWidth: .infinity)
                     }
@@ -169,7 +174,7 @@ struct ChatView: View {
                     // drawn again for each word that streams in.
                     if store.liveOpen {
                         LiveTurnView(store: store, api: api, opened: $opened, showAll: showAll) {
-                            if lit == nil, atEnd { proxy.scrollTo("end", anchor: .bottom) }
+                            if lit == nil, atEnd { position.scrollTo(edge: .bottom) }
                         }
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
@@ -190,20 +195,34 @@ struct ChatView: View {
                         Text("Connection lost: \(problem)").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
                             .frame(maxWidth: .infinity)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: 1)
                 }
                 .padding(12)
             }
             // Opened at the end; earlier messages shown above keep the person's place.
+            .scrollPosition($position)
             .defaultScrollAnchor(.bottom)
             .softTopEdge()
             .scrollDismissesKeyboard(.interactively)
             // The chat always shows its last message when it opens and when the person starts to write.
             .onAppear {
-                if store.jumpTo == nil { proxy.scrollTo("end", anchor: .bottom) } else { jump(proxy) }
+                following = store.jumpTo == nil
+                if store.jumpTo == nil { position.scrollTo(edge: .bottom) } else { jump(proxy) }
+            }
+            // The messages often come a moment after the chat opens, all at once: a scroll asked for in the same pass
+            // as the list grows from nothing is lost, so it is asked for once that pass is over.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                guard following, lit == nil else { return }
+                DispatchQueue.main.async {
+                    if following, lit == nil { position.scrollTo(edge: .bottom) }
+                }
+            }
+            // A drag of the person's own lets the list go; scrolls the app makes do not.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { following = false }
             }
             .onChange(of: writing) {
-                if writing { withMotion { proxy.scrollTo("end", anchor: .bottom) } }
+                if writing { withMotion { position.scrollTo(edge: .bottom) } }
             }
             // Read further up, the person keeps their place as words come; one of their own takes them to the end.
             .onScrollGeometryChange(for: Bool.self) { g in
@@ -215,13 +234,14 @@ struct ChatView: View {
                 if store.jumpTo != nil {
                     jump(proxy)
                 } else if lit == nil, atEnd || (new > old && store.pending.count > 0) {
-                    proxy.scrollTo("end", anchor: .bottom)
+                    position.scrollTo(edge: .bottom)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if !atEnd {
                     Button {
-                        withMotion { proxy.scrollTo("end", anchor: .bottom) }
+                        following = true
+                        withMotion { position.scrollTo(edge: .bottom) }
                     } label: {
                         Glyph.chevronDown.image()
                             .frame(width: 40, height: 40)
@@ -289,6 +309,7 @@ struct ChatView: View {
         let all = store.messages + store.pending
         guard let at = all.firstIndex(where: { $0.id == target }) else { return }
         store.jumpTo = nil
+        following = false
         shown = max(shown, all.count - at)
         lit = target
         Task {
