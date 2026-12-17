@@ -118,12 +118,24 @@ private struct ServerLimitsSection: View {
     @State private var fallback = ""
     @State private var claudeAdvisor = ""
     @State private var codezalAdvisor = ""
+    @State private var cache = "5m"
+    @State private var contextLimit = "0"
     @State private var busy = false
     @State private var saved = Saved.nothing
 
     /// The Claude models the server lets bots consult; the server holds the same list.
     static let claudeChoices: [(value: String, title: String)] = [
         ("", String(localized: "None")), ("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"),
+    ]
+
+    /// How long bots keep their prompt cache.
+    static let cacheChoices: [(value: String, title: String)] = [
+        ("5m", String(localized: "5 minutes")), ("1h", String(localized: "1 hour")),
+    ]
+
+    /// The context limits offered, in tokens; "0" is the server's default, 200K.
+    static let limitChoices: [(value: String, title: String)] = [
+        ("0", "200K"), ("100000", "100K"), ("400000", "400K"), ("1000000", "1M"),
     ]
 
     var body: some View {
@@ -173,6 +185,24 @@ private struct ServerLimitsSection: View {
                         hint: String(localized: "provider/model, for example openai/gpt-5. A bot on the codezal engine gets an advisor tool that asks this model, with the bot owner's key for the provider; it is billed at its own rates. Empty for none.")
                     )
                 }
+                PageSection(
+                    title: String(localized: "Costs"),
+                    footer: String(localized: "Every call pays for the whole context, so a smaller limit makes each turn cheaper. An hour of cache costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way.")
+                ) {
+                    SettingsChoiceRow(
+                        label: String(localized: "Prompt cache"),
+                        hint: String(localized: "For bots on an Anthropic API key."),
+                        choices: Self.cacheChoices,
+                        value: $cache
+                    )
+                    RowDivider()
+                    SettingsChoiceRow(
+                        label: String(localized: "Context limit"),
+                        hint: String(localized: "A chat is summarised once its context reaches this size."),
+                        choices: Self.limitChoices + extraLimit(contextLimit),
+                        value: $contextLimit
+                    )
+                }
                 SaveButton(busy: busy) { Task { await save() } }
                 switch saved {
                 case .nothing: EmptyView()
@@ -188,6 +218,11 @@ private struct ServerLimitsSection: View {
         Self.claudeChoices.contains { $0.value == value } ? [] : [(value, value)]
     }
 
+    /// A limit the server holds that is not in the list, so the menu still shows it.
+    func extraLimit(_ value: String) -> [(value: String, title: String)] {
+        Self.limitChoices.contains { $0.value == value } ? [] : [(value, "\((UInt64(value) ?? 0) / 1000)K")]
+    }
+
     init(api: Api) {
         self.api = api
     }
@@ -200,6 +235,8 @@ private struct ServerLimitsSection: View {
         fallback = s.fallbackModel ?? ""
         claudeAdvisor = s.claudeAdvisorModel ?? ""
         codezalAdvisor = s.codezalAdvisorModel ?? ""
+        cache = s.promptCacheHour == true ? "1h" : "5m"
+        contextLimit = String(s.contextLimitTokens ?? 0)
     }
 
     static func written(_ limit: Double?) -> String {
@@ -233,7 +270,9 @@ private struct ServerLimitsSection: View {
             monthlyLimitUsd: m,
             fallbackModel: fallback.trimmingCharacters(in: .whitespaces),
             claudeAdvisorModel: claudeAdvisor,
-            codezalAdvisorModel: codezalAdvisor.trimmingCharacters(in: .whitespaces)
+            codezalAdvisorModel: codezalAdvisor.trimmingCharacters(in: .whitespaces),
+            promptCacheHour: cache == "1h",
+            contextLimitTokens: UInt64(contextLimit) ?? 0
         )
         do {
             fill(try await api.editServerSettings(change))

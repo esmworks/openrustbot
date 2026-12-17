@@ -162,6 +162,7 @@
   "limit_bot_day": "{bot}'s spending limit for today is reached ({spent} of {limit}). It works again tomorrow, or raise the limit on its page.",
   "limit_bot_month": "{bot}'s spending limit for this month is reached ({spent} of {limit}). It works again next month, or raise the limit on its page.",
   "limit_person_month": "Your spending limit for this month is reached ({spent} of {limit}). The owner or an admin can raise it.",
+  "context_limit_range": "A context limit is between 20,000 and 1,000,000 tokens; 0 is the server's default.",
   "limit_range": "A limit is between 0 and 1,000,000 US dollars; 0 is no limit.",
   "owner_has_no_limit": "The server's owner has no spending limit.",
   "settings_managers_only": "Only the owner and the admins change the server's settings and people's limits.",

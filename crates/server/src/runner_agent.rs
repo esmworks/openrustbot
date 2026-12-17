@@ -175,6 +175,10 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         Some(effort) => Some(effort),
         None => default_effort(app, matches!(agent, Agent::Claude(_)), model.as_deref()).await,
     };
+    // The hour-long cache, when the server asks for it, is for processes something reads again within the hour: not a
+    // run on the clock whose bot runs nothing soon after (`routine_cache`).
+    let (hour, context_limit) = crate::usage::agent_cache(app).await;
+    let short = (matches!(agent, Agent::Claude(_)) || hour) && crate::routine_cache::short(app, &chat.id, &chat.bot.id, plan.run.as_deref()).await;
     let setup = ChatSetup {
         permissions: gate(key.iter().map(|(_, k)| k.1.clone()).collect()),
         workdir: place.workdir,
@@ -205,7 +209,9 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         plan_first: chat.bot.approval.as_deref() == Some("plan") && look.is_none() && chat.guest.is_none(),
         credential: account.and_then(|(_, c)| c),
         advisor_model,
-        short_cache: matches!(agent, Agent::Claude(_)) && crate::routine_cache::short(app, &chat.id, &chat.bot.id, plan.run.as_deref()).await,
+        short_cache: matches!(agent, Agent::Claude(_)) && short,
+        cache_hour: hour && !short,
+        context_limit,
     };
     let driver = match agent {
         Agent::Codezal(provider) => Driver::Codezal(Box::new(engine::codezal::Codezal::new(app.config.codezal.clone(), setup, provider))),

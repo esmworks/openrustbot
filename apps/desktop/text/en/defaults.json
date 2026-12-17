@@ -12,5 +12,11 @@
   "defaults_claude_advisor_hint": "A Claude bot on another model family can consult this model while it works. It is billed at its own rates.",
   "defaults_advisor": "Advisor model (other providers)",
   "defaults_advisor_hint": "Bots on other providers get a tool that asks this model when they are stuck, at most three times a turn, with the bot owner's key. Its tokens are billed at its own rates.",
-  "defaults_not_kept": "The server did not keep this choice; it may be older than this app. Update the server and try again."
+  "defaults_not_kept": "The server did not keep this choice; it may be older than this app. Update the server and try again.",
+  "defaults_cache": "Prompt cache",
+  "defaults_cache_hint": "How long a bot on an Anthropic API key keeps its conversation cached after a turn. An hour costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way.",
+  "defaults_cache_minutes": "5 minutes",
+  "defaults_cache_hour": "1 hour",
+  "defaults_limit": "Context limit",
+  "defaults_limit_hint": "A chat is summarised once its context reaches this size. Every call pays for the whole context, so a smaller limit makes each turn cheaper, and a larger one lets a bot keep more of the conversation word for word."
 }

@@ -231,6 +231,39 @@ pub struct ChatSetup {
     /// Nothing is likely to read this process's prompt cache an hour on (a scheduled run whose next one is far off):
     /// Claude keeps it five minutes, which costs less to write than the hour a signed-in account gets otherwise.
     pub short_cache: bool,
+    /// The server asks for the hour-long prompt cache on API keys too (`ServerSettings::prompt_cache_hour`), and
+    /// this process is not one nothing reads an hour on.
+    pub cache_hour: bool,
+    /// The most context the chat builds up before it is summarised, in tokens ([`context_limit`]).
+    pub context_limit: u64,
+}
+
+impl ChatSetup {
+    /// The environment that sets how long the Claude CLI keeps its prompt cache: five minutes for a process nothing
+    /// reads an hour on, the hour when the server asks for it (an API key gets five minutes unless asked; a signed-in
+    /// account has the hour already), and the CLI's own choice otherwise.
+    pub fn claude_cache_env(&self) -> &'static [(&'static str, &'static str)] {
+        if self.short_cache {
+            &[("CLAUDE_CODE_PROMPT_CACHE_TTL", "5m"), ("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "5m")]
+        } else if self.cache_hour {
+            &[("ENABLE_PROMPT_CACHING_1H", "1")]
+        } else {
+            &[]
+        }
+    }
+}
+
+/// The context limit a chat has when the server sets none: every call pays for the whole context, and a turn after a
+/// pause finds the provider's cache cold and writes all of it again, so a large window filled to the brim costs
+/// several dollars a turn on the larger models before the bot does anything.
+pub const DEFAULT_CONTEXT_LIMIT: u64 = 200_000;
+/// The smallest context limit the server takes: below it a chat would be summarised every few turns.
+pub const MIN_CONTEXT_LIMIT: u64 = 20_000;
+pub const MAX_CONTEXT_LIMIT: u64 = 1_000_000;
+
+/// The context limit for a setting of `tokens`: 0, or one out of range, is the default.
+pub fn context_limit(tokens: u64) -> u64 {
+    if (MIN_CONTEXT_LIMIT..=MAX_CONTEXT_LIMIT).contains(&tokens) { tokens } else { DEFAULT_CONTEXT_LIMIT }
 }
 
 /// A credential an agent CLI is started with, in its environment and nowhere else.

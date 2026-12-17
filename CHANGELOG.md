@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- The server's settings choose how long bots on Anthropic API keys keep their prompt cache, five minutes or an hour,
+  and how much context a chat builds up before it is summarised (200K unless set). An hour pays when people write
+  again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way. The
+  hour takes effect on codezal bots, which now run codezal 2.11.0.
 - A person can tell any bot how to talk to them, in everyday words or plainly technical (`talk_style`); it holds for
   all their bots' chats with them until they change it. Unset, bots talk as before.
 - A bot that opens the site of a service the person can connect (Gmail, GitHub, Linear, Notion, Slack and others) is

@@ -12,5 +12,11 @@
   "defaults_claude_advisor_hint": "Başka bir model ailesindeki Claude botu çalışırken bu modele danışabilir. Kendi ücretiyle faturalanır.",
   "defaults_advisor": "Danışman model (diğer sağlayıcılar)",
   "defaults_advisor_hint": "Diğer sağlayıcılardaki botlar takıldıklarında bu modele danışabilecekleri bir araç alır; bir turda en fazla üç kez, botun sahibinin anahtarıyla. Tokenleri kendi modelinin fiyatından ücretlendirilir.",
-  "defaults_not_kept": "Sunucu bu seçimi saklamadı; bu uygulamadan eski olabilir. Sunucuyu güncelleyip yeniden deneyin."
+  "defaults_not_kept": "Sunucu bu seçimi saklamadı; bu uygulamadan eski olabilir. Sunucuyu güncelleyip yeniden deneyin.",
+  "defaults_cache": "Önbellek süresi",
+  "defaults_cache_hint": "Anthropic API anahtarıyla çalışan bir botun konuşmayı bir turdan sonra ne kadar önbellekte tuttuğu. Bir saatlik önbelleği yazmak girdi fiyatının iki katı tutar, beş dakikalık ise dörtte bir fazlası; bir saat, insanlar beş dakika ile bir saat arası bir aradan sonra yazınca kârlıdır. Yakında başka çalışması olmayan rutinler her durumda beş dakika kullanır.",
+  "defaults_cache_minutes": "5 dakika",
+  "defaults_cache_hour": "1 saat",
+  "defaults_limit": "Bağlam sınırı",
+  "defaults_limit_hint": "Sohbet bu boyuta gelince özetlenir. Her çağrı bütün bağlamın ücretini öder; küçük sınır her turu ucuzlatır, büyük sınır botun konuşmanın daha çoğunu olduğu gibi tutmasını sağlar."
 }

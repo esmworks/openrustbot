@@ -5,7 +5,7 @@
 //! environment or in a file. Each chat's process gets a home of its own (`CODEZAL_HOME`) inside the chat's private
 //! folder, so the person's own codezal settings, saved keys and servers do not apply to bots; an empty `AGENTS.md`
 //! there keeps the person's own global instructions out of the bots' prompts, and its `config.json` holds the
-//! history to [`CONTEXT_LIMIT`]. Codezal runs its tools without
+//! history to the chat's context limit ([`crate::context_limit`]). Codezal runs its tools without
 //! asking; what it still asks about (a removal outside the bot's folder, its key file) is refused, since nobody
 //! is there to answer, unless the chat reaches the whole computer ([`crate::reach`]): then it is let through but for
 //! the server's own data, a folder kept as it is and a command no access lets run.
@@ -27,29 +27,24 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// The most context a chat builds up before codezal summarises its history, however large the model's window.
-/// Every call pays for the whole context, and a turn after a pause finds the provider's cache cold and writes all of
-/// it again: at 400K tokens that cost several dollars a turn on the larger models before the bot did anything.
-pub const CONTEXT_LIMIT: u64 = 200_000;
-
 /// Minutes codezal keeps the provider's cache of a person's turn alive after it, so an answer within them reads the
 /// conversation from the cache rather than writing it all again. A turn nobody waits on (a routine's, a task's)
 /// keeps none: nobody answers it soon.
 pub const KEEP_WARM_MINUTES: u64 = 30;
 
-/// A `session/prompt` for `text`, asking codezal to keep the cache alive `keep` minutes after it; a codezal from
-/// before that ignores the ask.
-fn prompt_params(session: &str, text: &str, keep: u64) -> Value {
+/// A `session/prompt` for `text`, asking codezal to keep the cache alive `keep` minutes after it, or with `hour` to
+/// write it for an hour; a codezal from before either ignores the ask.
+fn prompt_params(session: &str, text: &str, keep: u64, hour: bool) -> Value {
     json!({
         "sessionId": session,
         "prompt": [{ "type": "text", "text": text }],
-        "_meta": { "codezal": { "keepCacheWarm": keep } },
+        "_meta": { "codezal": { "keepCacheWarm": keep, "cacheTtl": if hour { "1h" } else { "5m" } } },
     })
 }
 
 /// Codezal's settings for a chat's home: the file is codezal's own `config.json`, which nothing else writes there.
-fn home_config() -> String {
-    json!({ "compaction": { "limitTokens": CONTEXT_LIMIT } }).to_string()
+fn home_config(limit: u64) -> String {
+    json!({ "compaction": { "limitTokens": crate::context_limit(limit) } }).to_string()
 }
 
 /// How the server starts `codezal`. Shared by every chat.
@@ -242,7 +237,13 @@ impl Codezal {
     /// How long the process may stay open with no turn: past the time its cache is kept alive after a person's
     /// turn, which it does, and `idle` otherwise.
     pub fn idle_close(&self, idle: Duration) -> Duration {
-        if self.person { idle.max(Duration::from_secs((KEEP_WARM_MINUTES + 1) * 60)) } else { idle }
+        if self.person && !self.cache_hour() { idle.max(Duration::from_secs((KEEP_WARM_MINUTES + 1) * 60)) } else { idle }
+    }
+
+    /// Whether the prompt is cached for an hour: asked by the server, and on Anthropic's own API, as an endpoint that
+    /// relays its API may refuse the lifetime. Such a cache needs no keeping alive after a turn.
+    fn cache_hour(&self) -> bool {
+        self.setup.cache_hour && self.provider.id == "anthropic" && self.provider.base_url.is_none()
     }
 
     pub fn is_open(&self) -> bool {
@@ -618,13 +619,14 @@ impl Codezal {
             return;
         };
         self.spend.prompt();
-        let keep = if self.person { KEEP_WARM_MINUTES } else { 0 };
+        let hour = self.cache_hour();
+        let keep = if self.person && !hour { KEEP_WARM_MINUTES } else { 0 };
         // A session started in place of a lost one has none of the chat: it is told it first.
         let said = match (std::mem::take(&mut self.lost), self.recap.take()) {
             (true, Some(recap)) => crate::handoff_text(&recap, text),
             _ => text.to_owned(),
         };
-        let id = self.request("session/prompt", prompt_params(&session, &said, keep));
+        let id = self.request("session/prompt", prompt_params(&session, &said, keep, hour));
         self.phase = Phase::Ready { prompt: Some(id) };
     }
 
@@ -644,7 +646,7 @@ impl Codezal {
         // Found before the person's own `~/.claude/CLAUDE.md`, and empty, so no global instructions apply.
         write_private(&home.join("AGENTS.md"), "")?;
         // Written at every start, so chats begun before a change of it get it too.
-        write_private(&home.join("config.json"), &home_config())?;
+        write_private(&home.join("config.json"), &home_config(self.setup.context_limit))?;
         std::fs::create_dir_all(&self.setup.workdir)?;
         let mut env = vec![("CODEZAL_HOME", home.clone().into_os_string())];
         let walls = self.walls(&home)?;
@@ -817,14 +819,33 @@ mod tests {
         assert_eq!(c.idle_close(idle), idle);
         c.set_person(true);
         assert_eq!(c.idle_close(idle), Duration::from_secs(31 * 60));
-        assert_eq!(prompt_params("s", "hi", 30)["_meta"]["codezal"]["keepCacheWarm"], 30);
-        assert_eq!(prompt_params("s", "hi", 0)["prompt"][0]["text"], "hi");
+        assert_eq!(prompt_params("s", "hi", 30, false)["_meta"]["codezal"]["keepCacheWarm"], 30);
+        assert_eq!(prompt_params("s", "hi", 0, false)["prompt"][0]["text"], "hi");
+    }
+
+    #[test]
+    fn an_hours_cache_is_asked_only_of_anthropics_own_api_and_needs_no_keeping() {
+        let setup = ChatSetup { cache_hour: true, ..Default::default() };
+        let own = Provider { id: "anthropic".into(), api_key: "k".into(), base_url: None };
+        let mut c = Codezal::new(CodezalConfig::default(), setup.clone(), own.clone());
+        assert!(c.cache_hour());
+        c.set_person(true);
+        let idle = Duration::from_secs(600);
+        assert_eq!(c.idle_close(idle), idle, "nothing to keep alive");
+        let relayed = Provider { base_url: Some("https://gw.example.com".into()), ..own.clone() };
+        assert!(!Codezal::new(CodezalConfig::default(), setup.clone(), relayed).cache_hour());
+        let other = Provider { id: "openai".into(), ..own };
+        assert!(!Codezal::new(CodezalConfig::default(), setup, other).cache_hour());
+        assert_eq!(prompt_params("s", "hi", 0, true)["_meta"]["codezal"]["cacheTtl"], "1h");
+        assert_eq!(prompt_params("s", "hi", 30, false)["_meta"]["codezal"]["cacheTtl"], "5m");
     }
 
     #[test]
     fn a_chat_compacts_long_before_a_large_window_fills() {
-        let config: Value = serde_json::from_str(&home_config()).unwrap();
+        let config: Value = serde_json::from_str(&home_config(0)).unwrap();
         assert_eq!(config, json!({ "compaction": { "limitTokens": 200_000 } }));
+        let set: Value = serde_json::from_str(&home_config(100_000)).unwrap();
+        assert_eq!(set["compaction"]["limitTokens"], 100_000);
     }
 
     #[test]

@@ -376,3 +376,26 @@ async fn a_turn_that_told_no_tokens_is_counted_apart_from_one_without_a_price() 
     assert_eq!((r.total.turns, r.total.unpriced, r.total.no_tokens), (2, 2, 1), "{r:?}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_prompt_cache_and_the_context_limit_are_kept_and_reach_the_agents_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let set: ServerSettings = get(&s, "/api/settings", None).await;
+    assert_eq!((set.prompt_cache_hour, set.context_limit_tokens), (false, 0), "five minutes and the default limit");
+    assert_eq!(server::usage::agent_cache(&s.app).await, (false, engine::DEFAULT_CONTEXT_LIMIT));
+
+    let (status, body) = call(&s, "PATCH", "/api/settings", Some(json!({ "promptCacheHour": true, "contextLimitTokens": 100_000 })), None).await;
+    assert_eq!(status, 200, "{body}");
+    let set: ServerSettings = serde_json::from_str(&body).unwrap();
+    assert_eq!((set.prompt_cache_hour, set.context_limit_tokens), (true, 100_000));
+    assert_eq!(server::usage::agent_cache(&s.app).await, (true, 100_000));
+
+    // Out of range, nothing changes; 0 goes back to the default.
+    assert_eq!(call(&s, "PATCH", "/api/settings", Some(json!({ "contextLimitTokens": 5_000 })), None).await.0, 400);
+    assert_eq!(call(&s, "PATCH", "/api/settings", Some(json!({ "contextLimitTokens": 2_000_000, "promptCacheHour": false })), None).await.0, 400);
+    assert_eq!(server::usage::agent_cache(&s.app).await, (true, 100_000));
+    assert_eq!(call(&s, "PATCH", "/api/settings", Some(json!({ "contextLimitTokens": 0, "promptCacheHour": false })), None).await.0, 200);
+    assert_eq!(server::usage::agent_cache(&s.app).await, (false, engine::DEFAULT_CONTEXT_LIMIT));
+    s.shutdown().await;
+}
