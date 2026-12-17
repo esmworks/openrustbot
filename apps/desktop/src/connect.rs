@@ -318,13 +318,6 @@ impl Host {
         });
     }
 
-    pub(crate) fn delete_connection(&self, id: String) {
-        let api = self.api.clone();
-        self.job(async move {
-            api.delete_connection(&id).await?;
-            Ok(Loaded::Connections(api.connections().await?))
-        });
-    }
 }
 
 /// Opens an http(s) address in the person's browser.

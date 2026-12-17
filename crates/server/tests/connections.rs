@@ -427,6 +427,59 @@ async fn sign_in(s: &Server, id: &str) -> String {
     page.text().await.unwrap()
 }
 
+async fn made(s: &Server, body: Value) -> protocol::Connection {
+    let (status, text) = s.http("POST", "/api/connections", Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The client id the browser is sent to the service with, when the connection's sign-in starts.
+async fn signs_in_with(s: &Server, id: &str) -> String {
+    let (status, text) = s.http("POST", &format!("/api/connections/{id}/signin"), None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let url: reqwest::Url = serde_json::from_str::<Value>(&text).unwrap()["url"].as_str().unwrap().parse().unwrap();
+    url.query_pairs().find(|(k, _)| k == "client_id").map(|(_, v)| v.into_owned()).unwrap_or_default()
+}
+
+/// Accounts of different organisations may need different apps: a further Google account can bring an app of its
+/// own or take that of a chosen account, and an account's app can be changed later, which signs it out.
+#[tokio::test]
+async fn a_further_google_account_signs_in_through_the_app_chosen_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_f, base) = fake().await;
+    s.app.connections.set_gmail(server::connections::GmailAddresses {
+        mcp: format!("{base}/gmail-mcp"),
+        authorize: format!("{base}/authorize"),
+        token: format!("{base}/token"),
+        revoke: format!("{base}/revoke"),
+        api: format!("{base}/gmail"),
+    });
+    let work = made(&s, json!({ "catalog": "gmail", "clientId": "work-app", "clientSecret": "work-secret-value" })).await;
+    let home = made(&s, json!({ "catalog": "gmail", "name": "Home", "clientId": "home-app", "clientSecret": "home-secret-value" })).await;
+    assert_eq!((work.client_id.as_deref(), home.client_id.as_deref()), (Some("work-app"), Some("home-app")));
+    let drive = made(&s, json!({ "catalog": "google-drive", "sameAppAs": home.id })).await;
+    assert_eq!(drive.client_id.as_deref(), Some("home-app"), "another service of the provider takes the chosen account's app");
+    let third = made(&s, json!({ "catalog": "gmail", "name": "Third" })).await;
+    assert_eq!(third.client_id.as_deref(), Some("work-app"), "without a choice the first app given serves");
+    let (status, _) = s.http("POST", "/api/connections", Some(&json!({ "catalog": "gmail", "name": "X", "sameAppAs": "nope" }).to_string()), &[]).await;
+    assert_eq!(status, 404);
+    assert_eq!(signs_in_with(&s, &home.id).await, "home-app");
+
+    let page = sign_in(&s, &home.id).await;
+    assert!(page.contains("is connected"), "{page}");
+    let change = json!({ "clientId": "other-app", "clientSecret": "other-secret-value" }).to_string();
+    let (status, text) = s.http("PATCH", &format!("/api/connections/{}", home.id), Some(&change), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let changed: protocol::Connection = serde_json::from_str(&text).unwrap();
+    assert_eq!(changed.client_id.as_deref(), Some("other-app"));
+    assert_eq!(changed.status, protocol::ConnectionStatus::SignedOut, "a sign-in through one app does not carry over");
+    assert_eq!(signs_in_with(&s, &home.id).await, "other-app");
+    let (status, _) = s.http("PATCH", &format!("/api/connections/{}", home.id), Some(&json!({ "clientId": " " }).to_string()), &[]).await;
+    assert_eq!(status, 400, "an empty client id is refused");
+    s.shutdown().await;
+}
+
 /// A bot on a Gemini model is listed the connection's tools in a shape Google takes, since one schema outside it
 /// refuses every request of the chat; another bot gets them as the connection gave them.
 #[tokio::test]

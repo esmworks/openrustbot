@@ -9822,6 +9822,13 @@
           "type": "boolean",
           "default": false
         },
+        "clientId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The client id of that own OAuth app (never its secret), so accounts that sign in through the same app are\nknown as such and a further account can pick one of them."
+        },
         "hasCa": {
           "type": "boolean",
           "description": "The connection trusts an authority certificate of its own."
@@ -10110,6 +10117,13 @@
             "null"
           ]
         },
+        "sameAppAs": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Without a client id: sign in through the own OAuth app of this other connection of the person's, of the same\nservice or of the same provider. Without either, such a service takes the first app the person gave it."
+        },
         "caCertificate": {
           "type": [
             "string",
@@ -10180,6 +10194,20 @@
             "null"
           ],
           "description": "A new authority certificate (PEM) for this connection; empty takes it away."
+        },
+        "clientId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Another own OAuth app to sign in through. The connection is signed out, since a sign-in through one app does\nnot carry over to another."
+        },
+        "clientSecret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "That app's secret; none keeps the one kept when the client id stays the same."
         }
       },
       "description": "`PATCH /api/connections/{id}`: only what is given changes."

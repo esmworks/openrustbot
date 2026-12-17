@@ -84,6 +84,11 @@ struct Pending {
 }
 
 impl Connections {
+    /// Closes the open session of a connection, so the next call opens one with what is kept now.
+    pub(crate) fn forget_session(&self, id: &str) {
+        self.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
+    }
+
     pub fn new() -> anyhow::Result<Self> {
         Ok(Connections {
             outbound: Outbound::new()?,
@@ -148,19 +153,19 @@ fn known(app: &App, catalog: Option<&str>) -> oauth::Known {
 
 /// What is sealed for a connection.
 #[derive(Serialize, Deserialize, Default, Clone)]
-struct Secrets {
+pub(crate) struct Secrets {
     #[serde(default)]
     token: Option<String>,
     #[serde(default)]
     headers: Vec<(String, String)>,
     /// The person's own OAuth app.
     #[serde(default)]
-    own_client: Option<(String, Option<String>)>,
+    pub(crate) own_client: Option<(String, Option<String>)>,
     #[serde(default)]
-    oauth: Option<oauth::State>,
+    pub(crate) oauth: Option<oauth::State>,
     /// The redirect address the OAuth client was registered with; a new one needs a new registration.
     #[serde(default)]
-    redirect: Option<String>,
+    pub(crate) redirect: Option<String>,
     /// The authority certificate (PEM) the connection's server is trusted by, besides the public ones.
     #[serde(default)]
     ca: Option<String>,
@@ -193,7 +198,7 @@ pub struct Row {
     pub catalog: Option<String>,
     pub url: String,
     pub auth: ConnectionAuth,
-    secrets: Secrets,
+    pub(crate) secrets: Secrets,
     pub status: ConnectionStatus,
     pub error: Option<String>,
     pub tools: Vec<StoredTool>,
@@ -286,14 +291,14 @@ pub(crate) async fn of_person(app: &App, owner: &str) -> anyhow::Result<Vec<Row>
     Ok(out)
 }
 
-async fn save_secrets(app: &App, row: &Row, secrets: &Secrets) -> anyhow::Result<()> {
+pub(crate) async fn save_secrets(app: &App, row: &Row, secrets: &Secrets) -> anyhow::Result<()> {
     let sealed = app.secrets.seal(&serde_json::to_string(secrets)?, &bound(&row.id, &row.owner));
     let mut w = app.hub.writer().await;
     sqlx::query("UPDATE connections SET secrets = ?, updated_at = ? WHERE id = ?").bind(sealed).bind(crate::now_ms()).bind(&row.id).execute(&mut *w).await?;
     Ok(())
 }
 
-async fn set_status(app: &App, id: &str, status: ConnectionStatus, error: Option<&str>) -> anyhow::Result<()> {
+pub(crate) async fn set_status(app: &App, id: &str, status: ConnectionStatus, error: Option<&str>) -> anyhow::Result<()> {
     let mut w = app.hub.writer().await;
     sqlx::query("UPDATE connections SET status = ?, error = ?, updated_at = ? WHERE id = ?")
         .bind(status_str(status))
@@ -333,6 +338,7 @@ impl Row {
             has_token: self.secrets.token.is_some(),
             header_names: self.secrets.headers.iter().map(|(k, _)| k.clone()).collect(),
             own_client: self.secrets.own_client.is_some(),
+            client_id: self.secrets.own_client.as_ref().map(|(id, _)| id.clone()),
             has_ca: self.secrets.ca.is_some(),
             created_at: self.created_at,
         }
@@ -371,7 +377,7 @@ pub fn private_allowed(app: &App, person: &str) -> bool {
 }
 
 /// The client for the connection's requests: the usual one, or one that also trusts the connection's own authority.
-fn client_of(app: &App, row: &Row) -> reqwest::Client {
+pub(crate) fn client_of(app: &App, row: &Row) -> reqwest::Client {
     let private = private_allowed(app, &row.owner);
     let Some(pem) = &row.secrets.ca else { return app.connections.outbound.client(private).clone() };
     use sha2::Digest;
@@ -412,7 +418,7 @@ pub fn redirect_url(app: &App) -> String {
 
 // ---- The API --------------------------------------------------------------------------------------------------
 
-fn refuse(key: Key) -> Failure {
+pub(crate) fn refuse(key: Key) -> Failure {
     crate::api::bad(key)
 }
 
@@ -420,7 +426,7 @@ fn refuse_why(key: Key, why: &str) -> Failure {
     crate::api::bad(Text::with(key, [("why", why.to_owned())]))
 }
 
-fn not_found() -> Failure {
+pub(crate) fn not_found() -> Failure {
     Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::ConnectionNotFound.into())
 }
 
@@ -429,7 +435,7 @@ pub async fn list(app: &App, me: &Person, locale: i18n::Locale) -> Result<protoc
     Ok(protocol::Connections { connections: rows.iter().map(Row::view).collect(), redirect_url: redirect_url(app), catalog: catalog(locale) })
 }
 
-async fn mine(app: &App, me: &Person, id: &str) -> Result<Row, Failure> {
+pub(crate) async fn mine(app: &App, me: &Person, id: &str) -> Result<Row, Failure> {
     match load(app, id).await? {
         Some(r) if r.owner == me.id => Ok(r),
         _ => Err(not_found()),
@@ -526,13 +532,8 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     if auth == ConnectionAuth::Token && token.as_ref().is_none_or(|t| t.len() > SECRET_MAX) {
         return Err(refuse(Key::ConnectionNeedsToken));
     }
-    let given = new.client_id.clone().map(|c| c.trim().to_owned()).filter(|c| !c.is_empty());
-    let mut own_client = given.map(|id| (id, new.client_secret.clone().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())));
+    let own_client = crate::connection_client::for_new(app, me, catalog.as_deref(), &new).await?;
     let needs_client = catalog.as_deref().and_then(entry).is_some_and(|e| e.client.is_some());
-    if needs_client && own_client.is_none() {
-        // Another account of the service, or another service of its provider, lends the app it signs in through.
-        own_client = lent_client(app, &me.id, catalog.as_deref()).await?;
-    }
     if needs_client && own_client.is_none() {
         return Err(refuse(Key::ConnectionNeedsClient));
     }
@@ -577,17 +578,6 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     Ok(load(app, &id).await?.context("the connection just made is gone")?.view())
 }
 
-/// The own app a person already gave for the same catalog service, or for a service of the same provider.
-async fn lent_client(app: &App, owner: &str, catalog: Option<&str>) -> Result<Option<(String, Option<String>)>, Failure> {
-    let Some(catalog) = catalog else { return Ok(None) };
-    let fam = family(Some(catalog));
-    let rows = of_person(app, owner).await?;
-    Ok(rows
-        .into_iter()
-        .filter(|r| r.catalog.as_deref() == Some(catalog) || (fam.is_some() && family(r.catalog.as_deref()) == fam))
-        .find_map(|r| r.secrets.own_client))
-}
-
 pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection) -> Result<Connection, Failure> {
     let mut row = mine(app, me, id).await?;
     if let Some(name) = &change.name {
@@ -625,6 +615,11 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
         Some(given) => Some(checked_ca(Some(given))?),
         None => None,
     };
+    // Checked and written first, so a refused app changes nothing else; the rest then keeps the new app.
+    if let Some(client_id) = &change.client_id {
+        crate::connection_client::change(app, &row, client_id, change.client_secret.as_ref()).await?;
+        row.secrets = load(app, id).await?.context("the connection is gone")?.secrets;
+    }
     crate::connection_edit::save(app, &row, bots).await?;
     if new_token.is_some() || new_ca.is_some() {
         let mut secrets = row.secrets.clone();
