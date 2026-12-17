@@ -194,12 +194,14 @@ pub struct Codezal {
     lost: bool,
     /// The recent exchange, given by the server before a turn for a session that may be lost.
     recap: Option<String>,
-    /// The context the session holds, in tokens, as codezal last said it: a fall to well under it is a summing up.
-    context: Option<u64>,
+    /// Whether the running turn has told the session its conversation was summed up: codezal may sum it up more than
+    /// once in a turn, and once is what the person needs to know.
+    summed_up: bool,
 }
 
-/// The context below which a fall is not taken for a summing up: a small session's numbers move for other reasons.
-const SUMMED_UP_FROM: u64 = 20_000;
+/// How codezal tells, as a thought, that it summed the conversation up. Its other notes about the context (output of
+/// older tool calls cleared) lose nothing the model cannot get again, and are not told.
+const SUMMED_UP: &str = "[Earlier conversation summarised to free context";
 
 impl Codezal {
     pub fn new(config: CodezalConfig, setup: ChatSetup, provider: Provider) -> Self {
@@ -220,7 +222,7 @@ impl Codezal {
             person: false,
             lost: false,
             recap: None,
-            context: None,
+            summed_up: false,
         }
     }
 
@@ -363,9 +365,11 @@ impl Codezal {
     fn update(&mut self, u: &Value) {
         match u["sessionUpdate"].as_str().unwrap_or("") {
             // The session's total, also sent when a session is opened again, so it is known before a turn starts.
-            "usage_update" => {
-                self.spend.update(u);
-                self.context_was(u["used"].as_u64());
+            "usage_update" => self.spend.update(u),
+            "agent_thought_chunk" if u.pointer("/content/text").and_then(Value::as_str).is_some_and(|t| t.starts_with(SUMMED_UP)) => {
+                if !std::mem::replace(&mut self.summed_up, true) {
+                    self.queue.push_back(Event::Notice(crate::Notice::Compacted));
+                }
             }
             _ => self.stream.update(u, &mut self.queue),
         }
@@ -508,19 +512,8 @@ impl Codezal {
         write_private(&self.session_file(), &format!("{} {session}\n", self.setup.session_id))
     }
 
-    /// Codezal tells the context it holds after each call and after it sums the conversation up; the summing up is not
-    /// told otherwise, and the server tells the session again what the summary may have left out.
-    fn context_was(&mut self, used: Option<u64>) {
-        let Some(used) = used else { return };
-        if self.context.is_some_and(|before| before >= SUMMED_UP_FROM && used.saturating_mul(2) < before) {
-            self.queue.push_back(Event::Notice(crate::Notice::Compacted));
-        }
-        self.context = Some(used);
-    }
-
     fn forget_session(&mut self) {
         self.session = None;
-        self.context = None;
         self.spend.forget();
         let _ = std::fs::remove_file(self.session_file());
     }
@@ -619,6 +612,7 @@ impl Codezal {
             return;
         };
         self.spend.prompt();
+        self.summed_up = false;
         let hour = self.cache_hour();
         let keep = if self.person && !hour { KEEP_WARM_MINUTES } else { 0 };
         // A session started in place of a lost one has none of the chat: it is told it first.
@@ -764,23 +758,23 @@ mod tests {
     }
 
     #[test]
-    fn a_context_that_falls_to_under_half_is_told_as_summed_up() {
+    fn a_summing_up_is_told_once_a_turn_and_nothing_else_about_the_context_is() {
         let mut c = Codezal::new(CodezalConfig::default(), ChatSetup::default(), Provider { id: "x".into(), api_key: "k".into(), base_url: None });
         let used = |n: u64| json!({ "sessionUpdate": "usage_update", "used": n, "size": 200_000 });
-        c.update(&used(150_000));
-        c.update(&used(160_000));
-        c.update(&used(90_000));
-        assert!(c.queue.is_empty(), "a little less is no summing up");
-        c.update(&used(30_000));
+        let thought = |t: &str| json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": t } });
+        // Clearing old tool output reports a context far under the last one: no summing up.
+        c.update(&used(380_000));
+        c.update(&thought("[Output of earlier tool calls cleared to free context: about 190000 → 170000 tokens]"));
+        c.update(&used(170_000));
+        assert!(c.queue.iter().all(|e| *e != Event::Notice(crate::Notice::Compacted)), "{:?}", c.queue);
+        c.queue.clear();
+        // Two in one turn are one notice; the next turn's is told again.
+        c.update(&thought("[Earlier conversation summarised to free context: about 190000 → 40000 tokens]"));
+        c.update(&thought("[Earlier conversation summarised to free context: about 60000 → 30000 tokens]"));
         assert_eq!(c.queue.drain(..).collect::<Vec<_>>(), [Event::Notice(crate::Notice::Compacted)]);
-        c.update(&used(16_000));
-        c.update(&used(4_000));
-        assert!(c.queue.is_empty(), "a small context's fall is not");
-        // A session opened again starts its count anew.
-        c.update(&used(150_000));
-        c.forget_session();
-        c.update(&used(10_000));
-        assert!(c.queue.is_empty());
+        c.summed_up = false;
+        c.update(&thought("[Earlier conversation summarised to free context: about 190000 → 40000 tokens]"));
+        assert_eq!(c.queue.drain(..).collect::<Vec<_>>(), [Event::Notice(crate::Notice::Compacted)]);
     }
 
     #[test]
