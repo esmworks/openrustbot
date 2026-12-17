@@ -847,7 +847,7 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
             s.routine_page.view = if i == 0 { View::List } else { View::Flow };
             s.routine_page.menu = None;
         })
-        .build(ui::kit(p));
+        .build(&ui::kit(p));
     let header = row()
         .key("routine-page-header")
         .w_full()
@@ -1325,7 +1325,7 @@ fn choice(
             set(&mut e.draft, value);
             e.open = None;
         });
-    let trigger = select.build(ui::kit(p), popups);
+    let trigger = select.build(&ui::kit(p), popups);
     labelled(p, &format!("step-{key}-field"), label, None).child(trigger)
 }
 
@@ -1498,7 +1498,7 @@ fn when(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
             s.routine_page.kind = kinds().iter().position(|k| *k == chosen);
             s.routine_page.kind_open = false;
         });
-    let trigger = select.build(ui::kit(p), popups);
+    let trigger = select.build(&ui::kit(p), popups);
     let mut out = labelled(p, "routine-when", t!("routine_when"), None).child(trigger);
     let time = || {
         labelled(p, "routine-time", t!("routine_time"), None).w(140.0).child(input(

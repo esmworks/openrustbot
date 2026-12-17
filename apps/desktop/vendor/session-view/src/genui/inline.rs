@@ -62,7 +62,7 @@ pub fn pieces<'a>(body: &'a str, src_at: usize, nodes: &[Node]) -> Vec<(usize, &
 
 /// Matches of `query` in one part's words, as they draw.
 pub(super) fn find(words: &str, query: &str) -> Vec<Vec<Range<usize>>> {
-    markdown::find(words, query, super::folded())
+    markdown::find_with(words, query, super::folded(), crate::style::REPLY_DIALECT)
 }
 
 /// Words that need Markdown to draw as written; the rest draw as plain text, which is cheaper.
@@ -106,7 +106,8 @@ impl<S: TimelineHost> PartsResolver for Resolver<'_, S> {
             return col().w_full().child(markdown_styled::<S, _>(p, src, self.fade, false, markdown_style(p, color, self.width).body_font(font), marks, Vec::new(), None, &[], None, None));
         }
         let hl = marks.into_iter().filter_map(|(i, m, on)| Some(text_mark(p, m.first()?.clone(), i, on)));
-        readable(p, text(src.to_owned()).font(font).color(color).wrap().reveal(self.fade).text_highlights(hl))
+        let t = text(src.to_owned()).font(font).color(color).wrap().text_highlights(hl);
+        readable(p, if self.fade > 0.0 { t.reveal(self.fade) } else { t })
     }
 }
 

@@ -141,14 +141,14 @@ fn button_for(s: &Host, p: &Pal, purpose: Purpose) -> El {
             .fill(p.layer3)
             .child(icon(&ic::STOP, 16.0).color(p.icon))
             .child(text(clock(seconds)).color(p.icon))
-            .on_press_tx(move |s: &mut Host, tx: &mut Tx| s.voice_press(purpose, tx)),
+            .on_press(move |s: &mut Host, tx: &mut Tx| s.voice_press(purpose, tx)),
         None => base
             .w(32.0)
             .center()
             .hover(p.hover)
             .press(p.pressed)
             .child(icon(glyph, 16.0).color(if waiting { p.icon_faint } else { p.icon_muted }))
-            .on_press_tx(move |s: &mut Host, tx: &mut Tx| s.voice_press(purpose, tx)),
+            .on_press(move |s: &mut Host, tx: &mut Tx| s.voice_press(purpose, tx)),
     }
 }
 

@@ -105,7 +105,7 @@ pub(crate) fn button(s: &Host, p: &Pal) -> Option<El> {
             .hover(p.hover)
             .press(p.pressed)
             .child(icon(&PHONE, 16.0).color(p.icon_muted))
-            .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .on_press(|s: &mut Host, tx: &mut Tx| {
                 s.call_start();
                 tx.instant();
             }),
@@ -153,7 +153,7 @@ fn bar(s: &Host, p: &Pal, call: &Call) -> El {
                 .hover(p.hover)
                 .press(p.pressed)
                 .child(icon(&PHONE_OFF, 16.0).color(p.icon))
-                .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+                .on_press(|s: &mut Host, tx: &mut Tx| {
                     s.call_end(None);
                     tx.instant();
                 }),
@@ -190,7 +190,7 @@ impl Host {
         }
         let (Some(rt), Some(waker), Some(chat)) = (&self.runtime, self.waker.clone(), self.chat.clone()) else { return };
         match rune::Recorder::permission() {
-            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.note_here(t!("voice_mic_denied").into()),
+            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.voice_say(t!("voice_mic_denied").into()),
             // The first call asks for the microphone; `call_poll` starts it once the person answered.
             rune::MicPermission::Undetermined => {
                 self.voice.call_asked = Some(chat);
@@ -201,11 +201,11 @@ impl Host {
         }
         let output = match AudioOutput::open(AudioOutputSpec::new(SampleFormat::I16, protocol::CALL_RATE, 1).app_name("OpenRustBot").stream_name("Call")) {
             Ok(o) => o,
-            Err(e) => return self.note_here(t!("call_failed", why = e)),
+            Err(e) => return self.voice_say(t!("call_failed", why = e)),
         };
         let mic = match AudioInputStream::open(AudioInputConfig::new(protocol::CALL_RATE, 1)) {
             Ok(m) => m,
-            Err(e) => return self.note_here(t!("call_failed", why = e)),
+            Err(e) => return self.voice_say(t!("call_failed", why = e)),
         };
         output.play();
         let (line, feed) = CallLine::new();

@@ -104,7 +104,7 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
         .gap(8.0)
         .child(
             button(p, "new-bot-page", t!("new_bot_all_settings"), Variant::Ghost, None, !f.busy)
-                .on_press_tx(|s: &mut Host, tx: &mut Tx| s.new_bot_page(tx)),
+                .on_press(|s: &mut Host, tx: &mut Tx| s.new_bot_page(tx)),
         )
         .child(spacer())
         .child(button(p, "new-bot-cancel", t!("ui_cancel"), Variant::Ghost, None, true).on_press(|s: &mut Host| s.close_new_bot_box()))

@@ -138,7 +138,7 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
             let _ = crate::system_open::open(pane);
         }));
     }
-    Some(line.child(button(p, "mac-denied-close".into(), t!("mac_denied_close"), &shell::X).on_press_tx(move |_: &mut Host, tx: &mut Tx| {
+    Some(line.child(button(p, "mac-denied-close".into(), t!("mac_denied_close"), &shell::X).on_press(move |_: &mut Host, tx: &mut Tx| {
         CLOSED.with(|c| c.borrow_mut().insert(answer.clone()));
         tx.instant();
     })))

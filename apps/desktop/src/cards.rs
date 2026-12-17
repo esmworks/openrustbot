@@ -566,7 +566,7 @@ fn form_input(s: &Host, p: &Pal, card: &Card, f: &FormField) -> El {
     if f.kind == FieldKind::Select {
         // The list itself opens on the window's top layer (`form_menu`): this row is drawn apart from the frame.
         let mut away = Vec::new();
-        return form_select(s, &card.id, f).build(crate::ui::kit(p), &mut away);
+        return form_select(s, &card.id, f).build(&crate::ui::kit(p), &mut away);
     }
     let lines = f.kind == FieldKind::Textarea;
     let placeholder = f

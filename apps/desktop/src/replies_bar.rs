@@ -31,7 +31,7 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
     let mut out = row().key("replies").mx(16.0).mb(8.0).gap(6.0).wrap().label(t!("replies_label").to_owned());
     for (i, option) in options.into_iter().enumerate() {
         let (chat, words) = (chat.clone(), option.clone());
-        out = out.child(button(p, &format!("reply-{i}"), &option, Variant::Neutral, None, true).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+        out = out.child(button(p, &format!("reply-{i}"), &option, Variant::Neutral, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
             s.send_in(chat.clone(), words.clone());
             tx.instant();
             s.to_latest(&chat, tx);

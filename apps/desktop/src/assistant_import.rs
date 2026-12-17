@@ -201,7 +201,7 @@ pub(crate) fn card_of(s: &Host, p: &Pal) -> El {
         let mut controls = Vec::new();
         if !bots.is_empty() {
             let (menu_key, names, skill) = (format!("{key}-add"), bots.clone(), skill.clone());
-            controls.push(button(p, &menu_key, t!("assistant_import_skill_add"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| {
+            controls.push(button(p, &menu_key, t!("assistant_import_skill_add"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| {
                 let mut menu = rune::PopupMenu::new();
                 for (id, name) in &names {
                     menu = menu.item(rune::PopupItem::new(id.clone(), name.clone()));

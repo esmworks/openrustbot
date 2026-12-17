@@ -216,7 +216,7 @@ pub(crate) fn section(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
                 .hover(p.layer2)
                 .children(none.then(|| icon(&shell::PLUS, 16.0).color(p.text)))
                 .child(text(action).font(TextStyle::new(14.0, 500.0)).color(p.text))
-                .on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.skills_open = true;
                     if none {
                         s.skill_form = Some(SkillForm::default());
@@ -329,7 +329,7 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
                         .center()
                         .hover(shell::soft(p))
                         .child(icon(&shell::COPY, 16.0).color(p.muted))
-                        .on_press_tx(move |_: &mut Host, tx: &mut Tx| {
+                        .on_press(move |_: &mut Host, tx: &mut Tx| {
                             let mut menu = rune::PopupMenu::new();
                             for (id, name) in &others {
                                 menu = menu.item(rune::PopupItem::new(id.clone(), name.clone()));
@@ -427,7 +427,7 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
     body = match &s.skill_form {
         Some(f) => body.child(form(p, f)),
         None => body.child(row().key("skill-new-row").w_full().gap(8.0).child(spacer()).children(delete_all).child(
-            button(p, "skill-new", t!("skills_new"), Variant::Neutral, None, true).on_press_tx(
+            button(p, "skill-new", t!("skills_new"), Variant::Neutral, None, true).on_press(
                 |s: &mut Host, tx: &mut Tx| {
                     s.skill_form = Some(SkillForm::default());
                     tx.focus("skill-name-input", false);
@@ -493,7 +493,7 @@ fn suggestion(s: &Host, p: &Pal, found: &SkillSuggestion) -> El {
                         )
                         .child(
                             button(p, &key("edit"), t!("skills_edit"), Variant::Neutral, None, true)
-                                .on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                                .on_press(move |s: &mut Host, tx: &mut Tx| {
                                     s.change_suggestion(&change);
                                     tx.focus("proposal-name-input", false);
                                 }),

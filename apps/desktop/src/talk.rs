@@ -184,15 +184,16 @@ fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, mark
                 };
                 let id = m.turn.clone().unwrap_or_else(|| m.id.clone());
                 label(&mut messages, row, many_bots, &id, bot, name, after);
-                messages.push(Message::Assistant(Assistant {
+                let mut turn = Assistant {
                     id: id.clone(),
                     created: m.created_at,
-                    completed,
-                    error,
-                    agent: Some(name.clone()),
-                    parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))),
+                    completed: completed.into(),
+                    agent: Some(name.as_str().into()),
+                    parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))).into(),
                     ..Default::default()
-                }));
+                };
+                turn.set_error(error);
+                messages.push(Message::Assistant(turn));
                 if has_words(&m.parts) && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
                     let words = format!("{}{chat}:{id}", session_view::HOST_FOOTER);
                     messages.push(Message::Notice(Notice { id: format!("reply-{}", m.id), kind: NoticeKind::Text(words) }));
@@ -210,14 +211,14 @@ fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, mark
                     Author::Person { id, name } if me.is_some_and(|me| me != id) => format!("{name}:\n{}", bubble_text(&m.parts)),
                     _ => bubble_text(&m.parts),
                 };
-                messages.push(Message::User { id: m.id.clone(), text });
+                messages.push(Message::User { id: m.id.clone(), text: text.into() });
                 after = None;
             }
         }
     }
     let tail = Tail { live_at: messages.len(), after, many_bots };
     messages.extend(live_rows(store, chat, &tail, notes, open));
-    (Transcript { session: chat.to_owned(), messages }, tail)
+    (Transcript::new(chat.to_owned(), messages), tail)
 }
 
 /// The rows after the saved messages: the running turn, under the line naming its bot where it needs one, then the
@@ -231,8 +232,8 @@ fn live_rows(store: &ChatStore, chat: &str, tail: &Tail, notes: &[String], open:
         rows.push(Message::Assistant(Assistant {
             id: live.turn.clone(),
             created: now_ms(),
-            agent: Some(live.bot.clone()),
-            parts: parts(&live.parts, store, None, open(&live.turn)),
+            agent: Some(live.bot.as_str().into()),
+            parts: parts(&live.parts, store, None, open(&live.turn)).into(),
             ..Default::default()
         }));
     }
@@ -299,14 +300,17 @@ mod tests {
         }
     }
 
-    /// The rows as drawn, but for the running turn's start, which is the time it is built at.
+    /// The rows as drawn, but for the running turn's start, which is the time it is built at, and its parts' build
+    /// stamps, which count every build.
     fn shown(mut rows: Vec<Message>) -> String {
+        let mut parts = Vec::new();
         for row in &mut rows {
             if let Message::Assistant(a) = row {
                 a.created = 0;
+                parts.push(format!("{:?}", std::mem::take(&mut a.parts).iter().collect::<Vec<_>>()));
             }
         }
-        format!("{rows:?}")
+        format!("{rows:?} {parts:?}")
     }
 
     fn delta(text: &str) -> ServerMsg {

@@ -37,8 +37,8 @@ pub(crate) fn relay_card(s: &Host, p: &Pal) -> Option<El> {
     if let Some(made) = &s.settings.mail_secret {
         let address = s.api.address_of(&made.path);
         let (secret, url) = (made.secret.clone(), address.clone());
-        let copy_secret = button(p, "mail-relay-copy-secret", t!("mail_relay_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(secret.clone()));
-        let copy_url = button(p, "mail-relay-copy-url", t!("mail_relay_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone()));
+        let copy_secret = button(p, "mail-relay-copy-secret", t!("mail_relay_copy"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(secret.clone()));
+        let copy_url = button(p, "mail-relay-copy-url", t!("mail_relay_copy"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone()));
         rows.push(item(p, "mail-relay-made", None, made.secret.clone(), Some(t!("mail_relay_secret_once").into()), vec![copy_secret]));
         rows.push(item(p, "mail-relay-url", None, address, Some(t!("mail_relay_url_hint").into()), vec![copy_url]));
     }

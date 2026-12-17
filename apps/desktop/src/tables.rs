@@ -415,7 +415,7 @@ fn grid(p: &Pal, t: &BotTable, open: &TableOpen) -> El {
                         .label(label)
                         .radius(6.0)
                         .hover(shell::soft(p))
-                        .on_press_tx(move |s: &mut Host, tx: &mut Tx| s.press_cell(&row_id, i, tx))
+                        .on_press(move |s: &mut Host, tx: &mut Tx| s.press_cell(&row_id, i, tx))
                 }
             });
         }

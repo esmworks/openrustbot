@@ -477,7 +477,7 @@ fn form(s: &Host, p: &Pal, mut c: El) -> El {
             .w_full()
             .gap(8.0)
             .center_y()
-            .child(button(p, "meeting-file-pick", t!("meetings_from_file"), Variant::Neutral, None, !m.busy).on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_transcript(tx)))
+            .child(button(p, "meeting-file-pick", t!("meetings_from_file"), Variant::Neutral, None, !m.busy).on_press(|s: &mut Host, tx: &mut Tx| s.pick_transcript(tx)))
             .child(spacer())
             .child(button(p, "meeting-make", if m.busy { t!("meetings_sending") } else { t!("meetings_write") }, Variant::Submit, None, !m.busy).on_press(|s: &mut Host| s.create_meeting())),
     )

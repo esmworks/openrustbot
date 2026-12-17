@@ -37,14 +37,14 @@ pub(crate) fn card_of(s: &Host, p: &Pal) -> El {
             made.secret
         );
         let (secret, example) = (made.secret.clone(), command.clone());
-        let copy_secret = button(p, "ask-key-copy", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(secret.clone()));
-        let copy_command = button(p, "ask-key-copy-command", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(example.clone()));
+        let copy_secret = button(p, "ask-key-copy", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(secret.clone()));
+        let copy_command = button(p, "ask-key-copy-command", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(example.clone()));
         rows.push(item(p, "ask-key-made", None, made.secret.clone(), Some(t!("ask_keys_once", name = made.key.name.as_str())), vec![copy_secret]));
         rows.push(item(p, "ask-key-command", None, command, Some(t!("ask_keys_command_hint").into()), vec![copy_command]));
         // The same key opens the bots to coding agents as an MCP server (the server's `ask_mcp`).
         let mcp = format!("claude mcp add --transport http openrustbot {} --header \"Authorization: Bearer {}\"", s.api.address_of("/api/ask-mcp"), made.secret);
         let copied = mcp.clone();
-        let copy_mcp = button(p, "ask-key-copy-mcp", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(copied.clone()));
+        let copy_mcp = button(p, "ask-key-copy-mcp", t!("ask_keys_copy"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(copied.clone()));
         rows.push(item(p, "ask-key-mcp", None, mcp, Some(t!("ask_keys_mcp_hint").into()), vec![copy_mcp]));
     }
     let now = crate::now_ms();

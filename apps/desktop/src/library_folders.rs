@@ -149,7 +149,7 @@ pub(crate) fn bar(s: &Host, p: &Pal, bot: &str) -> Vec<El> {
     let mut actions = row().key("library-folder-actions").w_full().flex_wrap().gaps(6.0, 6.0);
     if open.len() < LIBRARY_FOLDER_LEVELS {
         let (bot, parent) = (bot.to_owned(), shelf.open.clone());
-        actions = actions.child(button(p, "library-folder-new", t!("library_folder_new"), Variant::Neutral, None, true).on_press_tx(
+        actions = actions.child(button(p, "library-folder-new", t!("library_folder_new"), Variant::Neutral, None, true).on_press(
             move |s: &mut Host, tx: &mut Tx| {
                 s.ask_name(t!("library_folder_new"), "", NameFor::NewLibraryFolder { bot: bot.clone(), parent: parent.clone() }, tx);
             },
@@ -157,7 +157,7 @@ pub(crate) fn bar(s: &Host, p: &Pal, bot: &str) -> Vec<El> {
     }
     if let Some(f) = open.last() {
         let (b, id, name) = (bot.to_owned(), f.id.clone(), f.name.clone());
-        actions = actions.child(button(p, "library-folder-rename", t!("library_folder_rename"), Variant::Neutral, None, true).on_press_tx(
+        actions = actions.child(button(p, "library-folder-rename", t!("library_folder_rename"), Variant::Neutral, None, true).on_press(
             move |s: &mut Host, tx: &mut Tx| {
                 s.ask_name(t!("library_folder_rename"), &name, NameFor::RenameLibraryFolder { bot: b.clone(), folder: id.clone() }, tx);
             },

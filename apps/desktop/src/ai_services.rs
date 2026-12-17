@@ -247,7 +247,7 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
     if kind == Kind::Speech {
         let reading = s.actions.speaking(SAMPLE);
         let words = if reading { t!("actions_stop_reading") } else { t!("services_try") };
-        actions = actions.child(button(p, "services-speech-try", words, Variant::Neutral, None, true).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+        actions = actions.child(button(p, "services-speech-try", words, Variant::Neutral, None, true).on_press(|s: &mut Host, tx: &mut Tx| {
             // Only a saved model is tried: the computer's own voice reading instead would pass for the service.
             if crate::read_aloud::through_server(s) || s.actions.speaking(SAMPLE) {
                 s.read_aloud(SAMPLE, t!("services_speech_sample"), None);

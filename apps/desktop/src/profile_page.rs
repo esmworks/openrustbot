@@ -118,7 +118,7 @@ pub fn view(s: &Host, p: &Pal, role: &str, bots: String) -> Vec<El> {
     let mut photo_controls = vec![picture(p, f, &me.name)];
     if f.mine.is_some() {
         let pick = if f.photo.is_some() { t!("settings_profile_photo_change") } else { t!("settings_profile_photo_choose") };
-        photo_controls.push(button(p, "profile-photo-pick", pick, Variant::Neutral, None, !f.busy).on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_profile_photo(tx)));
+        photo_controls.push(button(p, "profile-photo-pick", pick, Variant::Neutral, None, !f.busy).on_press(|s: &mut Host, tx: &mut Tx| s.pick_profile_photo(tx)));
         if f.photo.is_some() {
             photo_controls.push(button(p, "profile-photo-remove", t!("settings_profile_photo_remove"), Variant::Ghost, None, !f.busy).on_press(|s: &mut Host| s.save_profile_photo(None)));
         }

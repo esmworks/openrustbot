@@ -42,7 +42,7 @@ fn line(p: &Pal, key: String, words: String, muted: bool) -> El {
 
 pub fn view(s: &Host, p: &Pal) -> Option<El> {
     let f = s.settings.connect.logins.import.as_ref()?;
-    let choose = button(p, "import-choose", t!("logins_import_choose"), Variant::Neutral, None, !f.working).on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_vault_import(tx));
+    let choose = button(p, "import-choose", t!("logins_import_choose"), Variant::Neutral, None, !f.working).on_press(|s: &mut Host, tx: &mut Tx| s.pick_vault_import(tx));
     let mut body = col()
         .key("import")
         .w_full()

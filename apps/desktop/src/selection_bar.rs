@@ -76,24 +76,24 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
             .center_y()
             .label(t!("selection_label").to_owned())
             .child(text(t!("selection_shown", text = shown)).font(TextStyle::new(13.0, 400.0)).color(p.muted).grow(1.0).min_w(0.0).truncate())
-            .child(button(p, "selection-quote".into(), t!("selection_quote"), &shell::REPLY).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "selection-quote".into(), t!("selection_quote"), &shell::REPLY).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.quote_selected();
                 tx.clear_text_selection();
                 tx.instant();
             }))
-            .child(button(p, "selection-explain".into(), t!("selection_explain"), &shell::SPARKLES).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "selection-explain".into(), t!("selection_explain"), &shell::SPARKLES).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.explain_selected();
                 tx.clear_text_selection();
                 tx.instant();
             }))
-            .child(button(p, "selection-copy".into(), t!("selection_copy"), &shell::COPY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "selection-copy".into(), t!("selection_copy"), &shell::COPY).on_press(move |s: &mut Host, tx: &mut Tx| {
                 tx.copy(copied.clone());
                 tx.clear_text_selection();
                 s.selected = None;
                 s.rebuild();
                 tx.instant();
             }))
-            .child(button(p, "selection-close".into(), t!("selection_close"), &shell::X).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "selection-close".into(), t!("selection_close"), &shell::X).on_press(|s: &mut Host, tx: &mut Tx| {
                 tx.clear_text_selection();
                 s.selected = None;
                 s.rebuild();

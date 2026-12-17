@@ -20,12 +20,12 @@ faults = ["engine"]
 
 [dependencies]
 base64 = "0.22"
-browser-extensions = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-browser-policy = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
+browser-extensions = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+browser-policy = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
 # The operating system's certificate check, as every request of the app (the engine download).
-net-trust = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a", optional = true }
-opencode-i18n = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "4f4f904c15652a0467d18596cfed140c7d3291d3", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11"] }
+net-trust = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8", optional = true }
+opencode-i18n = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11"] }
 rusqlite = { version = "0.41", default-features = false, features = ["bundled", "limits"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -55,7 +55,7 @@ memchr = { version = "2", optional = true }
 # its peak memory; whether commit memory was short when the engine ended;
 # DPAPI `CryptUnprotectData` for Windows Chromium cookie import.
 [target.'cfg(windows)'.dependencies]
-authenticode = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a", optional = true }
+authenticode = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8", optional = true }
 uds_windows = { version = "1.1", optional = true }
 windows = { version = "0.62", optional = true, features = [
     "Networking_Connectivity",

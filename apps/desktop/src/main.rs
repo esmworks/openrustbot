@@ -602,11 +602,11 @@ impl Host {
             notes,
             chat_notes: Default::default(),
             disconnected: None,
-            talk: Transcript { session: String::new(), messages: Vec::new() },
+            talk: Transcript::default(),
             talk_kept: None,
             side_kept: None,
             bot_index: Default::default(),
-            findable: Transcript { session: String::new(), messages: Vec::new() },
+            findable: Transcript::default(),
             first_new: None,
             entered: None,
             new_chat: None,
@@ -1543,39 +1543,39 @@ fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i64>, open: 
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match p {
-            protocol::Part::Text { text } if open || keep.get(i).copied().unwrap_or(false) => Some(Part::Text { text: text.clone() }),
+            protocol::Part::Text { text } if open || keep.get(i).copied().unwrap_or(false) => Some(Part::Text { text: text.as_str().into() }),
             protocol::Part::Text { .. } => None,
             // The running turn's last thought says it is still thinking, as a status that goes once the next part
             // arrives, with its words when the whole turn is open.
             protocol::Part::Thought { started_at, ended_at: None, text } if ended.is_none() && i == last => {
-                let text = if open { text.clone() } else { String::new() };
-                Some(Part::Reasoning { text, started: *started_at, completed: None })
+                let text = if open { text.as_str() } else { "" };
+                Some(Part::Reasoning { text: text.into(), started: *started_at, completed: None.into() })
             }
             protocol::Part::Thought { text, started_at, ended_at } if open && !text.trim().is_empty() => {
-                Some(Part::Reasoning { text: text.clone(), started: *started_at, completed: Some(ended_at.unwrap_or(*started_at)) })
+                Some(Part::Reasoning { text: text.as_str().into(), started: *started_at, completed: Some(ended_at.unwrap_or(*started_at)).into() })
             }
             protocol::Part::Thought { .. } => None,
             // The commands and tools a bot runs are how it works: folded away, and drawn as the timeline draws a
             // tool call once the person opens the turn. A running turn says it is working on the line under it.
-            protocol::Part::Tool { id, name, status, title, error } if open => Some(Part::Tool {
-                id: id.clone(),
-                name: tool_rows::shown(name)?,
-                status: match status {
+            protocol::Part::Tool { id, name, status, title, error } if open => {
+                let name = tool_rows::shown(name)?;
+                let status = match status {
                     protocol::ToolStatus::Running => opencode_kit::model::ToolStatus::Running,
                     protocol::ToolStatus::Failed => opencode_kit::model::ToolStatus::Error,
                     _ => opencode_kit::model::ToolStatus::Completed,
-                },
-                title: title.clone().unwrap_or_default(),
-                input: serde_json::json!({}),
-                files: Vec::new(),
+                };
+                // The row reads what the step was doing from its input's description.
+                let input = title.as_deref().map_or_else(|| serde_json::json!({}), |t| serde_json::json!({ "description": t }));
                 // A failed step's card says why in the tool's words.
-                metadata: error.as_deref().map_or_else(|| serde_json::json!({}), opencode_kit::model::tool_error_metadata),
-            }),
+                let metadata = error.as_deref().map_or_else(|| serde_json::json!({}), opencode_kit::model::tool_error_metadata);
+                let payload = opencode_kit::model::ToolPayload::new(&name, input, metadata);
+                Some(Part::tool(id.as_str(), &name, status, Vec::new(), payload))
+            }
             protocol::Part::Tool { .. } => None,
             // Drawn as cards of their own (`cards::part`); their lines are what a copy of the reply takes.
-            protocol::Part::File { id, name, size, .. } => Some(Part::Text { text: cards::file_body(id, name, *size) }),
-            protocol::Part::Card { id } => store.card(id).map(|c| Part::Text { text: cards::card_body(c, card_lines(c)) }),
-            protocol::Part::Proof { items, more, goal } => Some(Part::Text { text: cards::proof_body(items, *more, goal.as_ref()) }),
+            protocol::Part::File { id, name, size, .. } => Some(Part::Text { text: cards::file_body(id, name, *size).into() }),
+            protocol::Part::Card { id } => store.card(id).map(|c| Part::Text { text: cards::card_body(c, card_lines(c)).into() }),
+            protocol::Part::Proof { items, more, goal } => Some(Part::Text { text: cards::proof_body(items, *more, goal.as_ref()).into() }),
             // Shown over the composer while the message is the chat's last (`replies_bar`).
             protocol::Part::Replies { .. } | protocol::Part::Unknown => None,
         })
@@ -1797,7 +1797,7 @@ impl TimelineHost for Host {
         chat_media::rewrite_markdown(src)
     }
     /// A path in a reply's code opens the file it names.
-    fn code_links(&self, body: &str, live: bool) -> Option<std::rc::Rc<std::collections::HashSet<String>>> {
+    fn code_links(&self, _session: &str, body: &str, live: bool) -> Option<std::rc::Rc<std::collections::HashMap<String, Option<String>>>> {
         chat_media::code_links(body, live)
     }
     fn reply_actions(&self, p: &Pal, session: &str, message: &str) -> Vec<El> {
@@ -1910,14 +1910,14 @@ impl TimelineHost for Host {
     fn error_actions(&self, p: &Pal, turn: &Assistant) -> Vec<El> {
         use session_view::dock::{Variant, button};
         let Some(label) = self.carry_on(&turn.id) else { return Vec::new() };
-        let details = turn.error.clone().unwrap_or_default();
+        let details = turn.error().unwrap_or_default().to_owned();
         vec![
-            button(p, "resume", label, Variant::Neutral, None, true).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            button(p, "resume", label, Variant::Neutral, None, true).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.command("continue");
                 tx.instant();
             }),
             button(p, "copy-error", t!("main_copy_error"), Variant::GhostMuted, None, true)
-                .on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(details.clone())),
+                .on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(details.clone())),
         ]
     }
     /// How many bot replies came since the person scrolled up from the end, beside the jump button's arrow.
@@ -2571,7 +2571,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     s.desk.device_scale.set(cx.env().scale);
     shell::register_theme();
     session_view::themes::set_active(&s.prefs.accent.theme());
-    let p: &Pal = pal(if s.follow_system { cx.system_dark() } else { s.dark });
+    let p: &Pal = &pal(if s.follow_system { cx.system_dark() } else { s.dark });
     if arriving::shown(s) {
         // Nothing of a server is shown until the one the window stays on has answered.
         let width = cx.window_size().0 / s.prefs.zoom.max(0.5);
@@ -2597,7 +2597,7 @@ fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     // A panel too narrow to show keeps no screen open for its hidden card.
     s.desk.unseen();
     // Always dark, like a screen: the computer's own colours read best on black, and its buttons with them.
-    if let Some(full) = computer::full_screen(s, pal(true), (cx.window_size().0 / s.prefs.zoom.max(0.5), cx.window_size().1 / s.prefs.zoom.max(0.5))) {
+    if let Some(full) = computer::full_screen(s, &pal(true), (cx.window_size().0 / s.prefs.zoom.max(0.5), cx.window_size().1 / s.prefs.zoom.max(0.5))) {
         // The bot's computer over the whole window, until Collapse or Escape puts it back in its card.
         return el().key("root").w_full().h_full().on_paste(computer::paste).child(full).children(session_view::overlays(s, p, cx)).children(ui::top(s, p));
     }
@@ -2809,7 +2809,9 @@ fn main() {
     // Started at sign-in, the app waits in the menu bar without its window, as it does after the window is closed.
     if !headless {
         if login_item::started_at_login() {
-            app = app.window_options(rune::WindowOptions { visible: false, ..Default::default() });
+            let mut hidden = rune::WindowOptions::default();
+            hidden.visible = false;
+            app = app.window_options(hidden);
         }
         login_item::refresh();
     }
@@ -2941,7 +2943,7 @@ mod tests {
 
         // Running, still thinking: a thought with no words, so the chat says it is thinking and nothing more.
         let thinking = parts(&[thought(None)], &store, None, false);
-        assert!(matches!(thinking.as_slice(), [Part::Reasoning { completed: None, .. }]) && !words(&thinking));
+        assert!(matches!(thinking.as_slice(), [Part::Reasoning { completed, .. }] if completed.is_none()) && !words(&thinking));
 
         // Running, the thought over or followed by the answer: nothing of it is left.
         assert!(parts(&[thought(Some(2))], &store, None, false).is_empty());
@@ -2984,8 +2986,8 @@ mod tests {
         let store = ChatStore::default();
         let failed = protocol::Part::Tool { id: "t".into(), name: "bash".into(), status: protocol::ToolStatus::Failed, title: Some("ls".into()), error: Some("ls: nope".into()) };
         let open = parts(&[failed], &store, Some(3), true);
-        let [Part::Tool { metadata, .. }] = open.as_slice() else { panic!("{} parts", open.len()) };
-        assert_eq!(opencode_kit::model::tool_error(metadata), Some("ls: nope"));
+        let [Part::Tool(tool)] = open.as_slice() else { panic!("{} parts", open.len()) };
+        assert_eq!(tool.payload.summary().error(), Some("ls: nope"));
     }
 
     #[test]
@@ -3000,7 +3002,7 @@ mod tests {
         };
         let all = [tool("mcp__openrustbot__bots_list"), tool("mcp__openrustbot__ask_user"), tool("mcp__github__search_issues")];
         let open = parts(&all, &store, Some(3), true);
-        assert!(matches!(open.as_slice(), [Part::Tool { name, .. }] if name == "github.search_issues"));
+        assert!(matches!(open.as_slice(), [Part::Tool(tool)] if tool.name == "github.search_issues"));
     }
 
     fn said(id: &str, author: Author, status: MessageStatus) -> protocol::ChatMessage {
@@ -3049,7 +3051,7 @@ mod tests {
             .iter()
             .map(|m| match m {
                 Message::User { text, .. } => format!("user {text}"),
-                Message::Assistant(a) => format!("bot {}{}", a.id, if a.error.is_some() { " !" } else { "" }),
+                Message::Assistant(a) => format!("bot {}{}", a.id, if a.error().is_some() { " !" } else { "" }),
                 Message::Notice(Notice { kind: NoticeKind::Text(t), .. }) => format!("line {t}"),
                 _ => "other".into(),
             })

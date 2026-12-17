@@ -455,7 +455,7 @@ pub fn fields(s: &Host, p: &Pal, interval: bool, popups: &mut Vec<El>) -> El {
                 set.missed = if chosen == t!("routine_settings_missed_skip") { Missed::Skip } else { Missed::Run };
                 set.missed_open = false;
             });
-        out = out.child(labelled(p, "set-missed-field", t!("routine_settings_missed"), None).child(select.build(ui::kit(p), popups)));
+        out = out.child(labelled(p, "set-missed-field", t!("routine_settings_missed"), None).child(select.build(&ui::kit(p), popups)));
     }
 
     out = out.child(send_to(p, d, popups));
@@ -544,7 +544,7 @@ fn check_again(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
             set.check_again = choices.iter().copied().find(|c| check_again_label(*c) == chosen).flatten();
             set.check_again_open = false;
         });
-    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_until"))).child(select.build(ui::kit(p), popups))
+    labelled(p, "set-check-again-field", t!("routine_check_again"), Some(t!("routine_check_again_until"))).child(select.build(&ui::kit(p), popups))
 }
 
 /// "Girdiler": a name and a value on each line, and a run with these values.
@@ -614,7 +614,7 @@ fn send_to(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
             set.send_app = APPS.iter().find(|(_, l)| *l == chosen).map(|(k, _)| (*k).to_owned()).unwrap_or_default();
             set.send_app_open = false;
         });
-    let mut out = labelled(p, "set-send", t!("routine_settings_send"), Some(t!("routine_settings_send_hint"))).child(select.build(ui::kit(p), popups));
+    let mut out = labelled(p, "set-send", t!("routine_settings_send"), Some(t!("routine_settings_send_hint"))).child(select.build(&ui::kit(p), popups));
     if !d.send_app.is_empty() {
         out = out.child(input(p, "set-send-channel", t!("routine_settings_send_channel"), "C0123ABCD", &d.send_channel, false, |s| &mut s.routine_page.set.send_channel));
     }
@@ -702,8 +702,8 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
                         .key("set-hook-buttons")
                         .w_full()
                         .gap(8.0)
-                        .child(small_button(p, "set-hook-copy", t!("routine_settings_copy"), &shell::COPY, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone())))
-                        .child(small_button(p, "set-hook-example", t!("routine_settings_copy_example"), &shell::TERMINAL, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(example.clone())))
+                        .child(small_button(p, "set-hook-copy", t!("routine_settings_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone())))
+                        .child(small_button(p, "set-hook-example", t!("routine_settings_copy_example"), &shell::TERMINAL, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(example.clone())))
                         .child(spacer())
                         .child(small_button(p, "set-hook-renew", t!("routine_settings_hook_renew"), &shell::HISTORY, true).on_press(|s: &mut Host| s.ask_webhook(true)))
                         .child(small_button(p, "set-hook-drop", t!("routine_settings_hook_drop"), &shell::TRASH, true).on_press(|s: &mut Host| s.ask_webhook(false))),
@@ -716,7 +716,7 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
         row()
             .key("set-command-buttons")
             .w_full()
-            .child(small_button(p, "set-command-copy", t!("routine_settings_command_copy"), &shell::COPY, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(command.clone())))
+            .child(small_button(p, "set-command-copy", t!("routine_settings_command_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(command.clone())))
             .child(spacer()),
     );
     Some(col().key("routine-outside").w_full().gap(12.0).child(hook).child(run))

@@ -56,7 +56,7 @@ pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
         .as_tabs()
         .fit()
         .on_pick(|s: &mut Host, i, _: &mut Tx| s.show_library(i == 1))
-        .build(ui::kit(p));
+        .build(&ui::kit(p));
     let tabs = row().key("panel-tabs").w_full().pt(20.0).center().child(tabs);
     let sections = if library {
         col().key("panel-sections").w_full().px(16.0).pt(16.0).pb(24.0).child(crate::library::view(s, p, &bot.id))

@@ -564,17 +564,17 @@ fn style(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight)
 }
 
-fn pal() -> &'static session_view::palette::Pal {
+fn pal() -> std::sync::Arc<session_view::palette::Pal> {
     session_view::palette::pal(true)
 }
 
 fn round_button(key: &str, glyph: &'static rune::Icon, label: String) -> El {
-    let p = pal();
+    let p = &pal();
     el().key(key.to_owned()).role("button").label(label).w(28.0).h(28.0).radius(14.0).center().hover(p.hover).child(icon(glyph, 15.0).color(p.icon))
 }
 
 fn head(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let who: El = match st.the_bot() {
         Some(bot) => row()
             .gap(8.0)
@@ -609,7 +609,7 @@ fn head(st: &Ask) -> El {
 }
 
 fn bots(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let mut list = col().key("screen-ask-bots").w_full().gap(2.0).max_h(240.0).scroll(rune::ScrollSpec::default());
     for bot in &st.bots {
         let id = bot.id.clone();
@@ -639,7 +639,7 @@ fn bots(st: &Ask) -> El {
 
 /// What goes with the first question: the app it is in, and whether a picture and words were read.
 fn picked_chip(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let what = match st.from.as_deref().filter(|a| !a.is_empty()) {
         Some(app) => t!("screen_ask_from_app", app = app),
         None => t!("screen_ask_from").to_owned(),
@@ -672,18 +672,18 @@ fn picked_chip(st: &Ask) -> El {
 }
 
 fn line(at: usize, l: &Line) -> El {
-    let p = pal();
+    let p = &pal();
     if l.mine {
         return row().key(format!("screen-ask-line-{at}")).w_full().child(spacer()).child(
             el().max_w(W * 0.8).px(12.0).py(8.0).radius(14.0).fill(p.layer3).child(text(l.words.clone()).font(style(14.0, 400.0)).color(p.text).wrap()),
         );
     }
-    let kit = session_view::palette::kit(p);
+    let kit = &session_view::palette::kit(p);
     el().key(format!("screen-ask-line-{at}")).w_full().child(rune_kit::markdown::Markdown::new(l.words.clone()).selectable(true).build(kit))
 }
 
 fn talk(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let mut list = col().key("screen-ask-talk").w_full().gap(10.0).max_h(H - 150.0).scroll(rune::ScrollSpec::stick_bottom());
     for (at, l) in st.talk.iter().enumerate() {
         list = list.child(line(at, l));
@@ -695,7 +695,7 @@ fn talk(st: &Ask) -> El {
 }
 
 fn composer(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let placeholder = match st.the_bot() {
         Some(bot) => t!("screen_ask_placeholder", bot = bot.name),
         None => t!("screen_ask_placeholder_any").to_owned(),
@@ -722,7 +722,7 @@ fn composer(st: &Ask) -> El {
         .center()
         .fill(if ready { p.contrast } else { p.layer3 })
         .child(icon(&ARROW_UP, 15.0).color(if ready { p.bg_base } else { p.icon_faint }))
-        .on_press_tx(|st: &mut Ask, tx: &mut Tx| {
+        .on_press(|st: &mut Ask, tx: &mut Tx| {
             if st.send() {
                 tx.instant();
             }
@@ -744,7 +744,7 @@ fn composer(st: &Ask) -> El {
 
 /// The small panel: the bot's face, with a dot when it said something since; a press brings the panel back.
 fn bubble(st: &Ask) -> El {
-    let p = pal();
+    let p = &pal();
     let face = match st.the_bot() {
         Some(bot) => shell::avatar(bot, 34.0),
         None => icon(&ARROW_UP, 18.0).color(p.icon),
@@ -772,7 +772,7 @@ fn bubble(st: &Ask) -> El {
 }
 
 fn view(st: &Ask, _: &mut Cx<Ask>) -> El {
-    let p = pal();
+    let p = &pal();
     if st.open && st.small {
         return bubble(st);
     }

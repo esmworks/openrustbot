@@ -979,7 +979,7 @@ pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
                 .border(1.0, p.border)
                 .center()
                 .child(text(t!("shell_no_bots")).color(p.muted))
-                .child(button(p, "first-bot", t!("shell_first_bot"), Variant::Neutral, None, true).on_press_tx(
+                .child(button(p, "first-bot", t!("shell_first_bot"), Variant::Neutral, None, true).on_press(
                     |s: &mut Host, tx: &mut Tx| s.open_new_bot_box(tx),
                 )),
         );
@@ -1058,7 +1058,7 @@ fn sidebar_edge() -> El {
                 rune::Phase::Up => s.save_prefs(),
             }
         })
-        .on_double_press_tx(|s: &mut Host, tx: &mut Tx| {
+        .on_double_press(|s: &mut Host, tx: &mut Tx| {
             tx.instant();
             s.prefs.sidebar = SIDEBAR;
             s.save_prefs();
@@ -1116,7 +1116,7 @@ fn strip(s: &Host, p: &Pal, leading: f32) -> El {
         .child(spacer());
     let (unread_on, unread_label) =
         if s.only_unread { (true, t!("shell_unread_all")) } else { (false, t!("shell_unread_only")) };
-    top.child(icon_button(p, "bot-search-open", &SEARCH, t!("shell_search"), false).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+    top.child(icon_button(p, "bot-search-open", &SEARCH, t!("shell_search"), false).on_press(|s: &mut Host, tx: &mut Tx| {
         s.bot_search = Some(TextEdit::new(""));
         tx.focus("bot-search-input", false);
     }))
@@ -1859,7 +1859,7 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 .hover(p.layer2)
                 .child(text(model).font(style(14.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0))
                 .child(icon(&CHEVRON_DOWN, 16.0).color(p.muted))
-                .on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .on_press(move |s: &mut Host, tx: &mut Tx| {
                     if s.model_menu.take().is_none() {
                         s.open_model_menu(&picked);
                         tx.focus("model-search", false);
@@ -1870,7 +1870,7 @@ pub fn header(s: &Host, p: &Pal) -> El {
     if !finding {
         right = right.child(
             icon_button(p, "find-toggle", &SEARCH, t!("shell_find_in_chat"), false)
-                .on_press_tx(|s: &mut Host, tx: &mut Tx| opencode_feature_find::open(s, tx)),
+                .on_press(|s: &mut Host, tx: &mut Tx| opencode_feature_find::open(s, tx)),
         );
     }
     right = right.child(

@@ -88,7 +88,7 @@ pub fn bot_picker(p: &Pal, f: &BotPanel) -> Option<El> {
             row()
                 .key("browser-profile-actions")
                 .gap(8.0)
-                .child(button(p, "browser-profile-rename", t!("browser_profile_rename"), Variant::Ghost, None, true).on_press_tx(
+                .child(button(p, "browser-profile-rename", t!("browser_profile_rename"), Variant::Ghost, None, true).on_press(
                     move |s: &mut Host, tx: &mut Tx| s.ask_name(t!("browser_profile_rename_title"), &rename.name, NameFor::RenameBrowserProfile(rename.id.clone()), tx),
                 ))
                 .child(button(p, "browser-profile-delete", t!("browser_profile_delete"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| {

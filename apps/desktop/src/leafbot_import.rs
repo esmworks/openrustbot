@@ -46,7 +46,7 @@ pub fn view(s: &Host, p: &Pal) -> Vec<El> {
             None,
             file.unwrap_or_else(|| t!("import_no_file").into()),
             None,
-            vec![button(p, "import-pick", t!("import_pick"), Variant::Neutral, None, !f.working).on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_leafbot_backup(tx))],
+            vec![button(p, "import-pick", t!("import_pick"), Variant::Neutral, None, !f.working).on_press(|s: &mut Host, tx: &mut Tx| s.pick_leafbot_backup(tx))],
         ),
         col()
             .key("import-form")

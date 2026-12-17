@@ -822,7 +822,7 @@ fn toolbar(s: &Host, p: &Pal, bottom: f32) -> El {
                 .child(b("zoom-fit", t!("routine_flow_fit"), &shell::SCAN, true).on_press(|s: &mut Host| s.fit_flow()))
                 .child(b("flow-arrange", t!("routine_flow_arrange"), &shell::NETWORK, true).on_press(|s: &mut Host| s.arrange_flow()))
                 .child(
-                    b("flow-note", t!("routine_flow_add_note"), &shell::STICKY_NOTE, f.notes.len() < crate::routine_canvas::NOTES_MAX).on_press_tx(
+                    b("flow-note", t!("routine_flow_add_note"), &shell::STICKY_NOTE, f.notes.len() < crate::routine_canvas::NOTES_MAX).on_press(
                         move |s: &mut Host, tx: &mut rune::Tx| {
                             if let Some(id) = s.add_flow_note(bottom) {
                                 tx.focus(format!("note-{id}-input"), false);

@@ -111,7 +111,7 @@ pub(crate) fn field(d: &Draft, p: &Pal, popups: &mut Vec<El>) -> El {
         });
     let hint = if d.choices.as_ref().is_some_and(Vec::is_empty) { t!("routine_watch_tool_empty") } else { t!("routine_watch_tool_hint") };
     let mut out = col().key("watch-tool").w_full().gap(12.0);
-    out = out.child(labelled(p, "set-watch-tool", t!("routine_watch_tool"), Some(hint)).child(select.build(ui::kit(p), popups)));
+    out = out.child(labelled(p, "set-watch-tool", t!("routine_watch_tool"), Some(hint)).child(select.build(&ui::kit(p), popups)));
     if d.picked.is_some() {
         out = out.child(
             labelled(p, "set-watch-tool-args", t!("routine_watch_tool_args"), Some(t!("routine_watch_tool_args_hint")))

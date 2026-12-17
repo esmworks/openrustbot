@@ -193,7 +193,7 @@ fn sign_in_form(s: &Host, p: &Pal, x: &Subscription, sign_in: &protocol::subscri
                     s.said = Some(t!("subs_cannot_open", error = e));
                 }
             }))
-            .child(button(p, "subs-copy", t!("subs_copy_link"), Variant::Ghost, None, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| {
+            .child(button(p, "subs-copy", t!("subs_copy_link"), Variant::Ghost, None, true).on_press(move |_: &mut Host, tx: &mut Tx| {
                 tx.copy(copy.clone());
             })),
     );

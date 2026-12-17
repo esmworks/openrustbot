@@ -249,7 +249,7 @@ pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
             s.bot_panel.voice_open = false;
             s.bot_panel.voice = Some(chosen.to_owned()).filter(|c| c != default);
         });
-    let listen = button(p, "bot-voice-listen", t!("bot_form_voice_listen"), Variant::Neutral, None, true).on_press_tx(
+    let listen = button(p, "bot-voice-listen", t!("bot_form_voice_listen"), Variant::Neutral, None, true).on_press(
         |s: &mut Host, tx: &mut Tx| {
             let voice = s.bot_panel.voice.clone();
             let sample = crate::actions::voices()
@@ -461,7 +461,7 @@ fn project_dir(p: &Pal, f: &BotPanel) -> El {
         |s| &mut s.bot_panel.project_dir,
     ));
     let pick = button(p, "project-dir-pick", t!("bot_form_project_dir_pick"), Variant::Neutral, None, !f.busy)
-        .on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_project_dir(tx));
+        .on_press(|s: &mut Host, tx: &mut Tx| s.pick_project_dir(tx));
     labelled(p, "project-dir", t!("bot_form_project_dir"), Some(t!("bot_form_project_dir_hint")))
         .child(row().key("project-dir-row").w_full().gap(8.0).center_y().child(field).child(pick))
 }
