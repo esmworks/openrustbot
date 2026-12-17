@@ -326,8 +326,14 @@ impl Codezal {
             Some(Msg::Request { method, id, params }) => self.answer(&method, id, &params),
             Some(Msg::Notification { method, params }) if method == "session/update" => {
                 let ours = params.get("sessionId").and_then(Value::as_str) == self.session.as_deref();
+                let update = params.get("update").unwrap_or(&Value::Null);
                 if ours && matches!(self.phase, Phase::Ready { prompt: Some(_) }) {
-                    self.update(params.get("update").unwrap_or(&Value::Null));
+                    self.update(update);
+                } else if ours && update["sessionUpdate"] == "usage_update" {
+                    // The total a session opened again tells before its response: without it the first turn of a
+                    // new process has nothing to compare with, and the price list counts only the turn's own calls,
+                    // leaving out a summary of the conversation and the advisor's and reviewer's calls.
+                    self.spend.update(update);
                 }
             }
             Some(Msg::Response { id, value }) => self.response(id, &value).await,
@@ -755,6 +761,26 @@ mod tests {
         assert_eq!(c.usage(&tokens).unwrap().models[0].cost_usd, None);
         c.update(&total(0.3, "USD"));
         assert!((c.usage(&tokens).unwrap().models[0].cost_usd.unwrap() - 0.3).abs() < 1e-9);
+    }
+
+    #[tokio::test]
+    async fn a_resumed_sessions_total_told_while_it_opens_prices_its_first_turn() {
+        let mut c = Codezal::new(CodezalConfig::default(), ChatSetup::default(), Provider { id: "x".into(), api_key: "k".into(), base_url: None });
+        let total = |session: &str, amount: f64| {
+            json!({ "jsonrpc": "2.0", "method": "session/update", "params": { "sessionId": session, "update":
+                { "sessionUpdate": "usage_update", "used": 1, "size": 2, "cost": { "amount": amount, "currency": "USD" } } } })
+            .to_string()
+        };
+        c.session = Some("s".into());
+        c.spend.opened(false);
+        c.phase = Phase::Session { id: 2, resuming: true };
+        c.feed(&total("other", 50.0)).await;
+        c.feed(&total("s", 120.0)).await;
+        c.send_prompt("hi");
+        // A summary within the turn is in the session's total, not in the tokens the turn reports.
+        c.feed(&total("s", 125.58)).await;
+        let tokens = json!({ "inputTokens": 1000, "outputTokens": 50 });
+        assert!((c.usage(&tokens).unwrap().models[0].cost_usd.unwrap() - 5.58).abs() < 1e-9);
     }
 
     #[test]
