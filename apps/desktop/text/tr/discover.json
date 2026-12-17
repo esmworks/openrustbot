@@ -180,5 +180,6 @@
   "connect_starter_on": "{bot} ile aç ve şimdi çalıştır",
   "connect_starter_no_bot": "Önce bu bağlantıyı botlarından birine ver; rutin o bot olarak çalışır.",
   "connect_starter_started": "{name} açıldı ve ilk çalıştırması başladı; cevabı botun sohbetinde görünecek.",
-  "connect_starter_undone": "Rutin geri alındı."
+  "connect_starter_undone": "Rutin geri alındı.",
+  "connect_starter_made": "{bot} ile zaten açık; botun rutinleri arasında bulursun."
 }

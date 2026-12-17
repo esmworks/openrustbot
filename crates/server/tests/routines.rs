@@ -1827,9 +1827,12 @@ async fn a_look_after_routine_wakes_only_for_what_crossed_its_mark_since_its_las
     failed("u2", other.clone()).execute(&mut conn).await.unwrap();
     assert_eq!(held().await, None);
     sqlx::query("DELETE FROM turns WHERE id = 'u2'").execute(&mut conn).await.unwrap();
-    // A card that has waited twelve hours.
-    sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES ('k1', ?, 'x', ?, '{}', 'pending', ?)")
-        .bind(&other).bind(&row.bot.id).bind(now - 12 * HOUR - 1000).execute(&mut conn).await.unwrap();
+    // A card that has waited twelve hours, in another chat; one in its own chat is its own to see to.
+    let card = |id: &'static str, chat: String| sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES (?, ?, 'x', ?, '{}', 'pending', ?)")
+        .bind(id).bind(chat).bind(row.bot.id.clone()).bind(now - 12 * HOUR - 1000);
+    card("k0", r.chat.clone()).execute(&mut conn).await.unwrap();
+    assert!(held().await.is_some(), "its own chat's card");
+    card("k1", other.clone()).execute(&mut conn).await.unwrap();
     assert_eq!(held().await, None);
     s.shutdown().await;
 }

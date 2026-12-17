@@ -26,7 +26,10 @@ pub(crate) fn block(s: &Host, p: &Pal, e: &CatalogConnection, accounts: &[&Conne
         return None;
     }
     let mut body = vec![text(t!("connect_starter_what", name = starter.name, time = starter.time)).color(p.text).wrap()];
+    // A second press would make a second routine that says the same each morning.
+    let made = |bot: &str| s.store.routines().iter().any(|r| r.bot == bot && r.name == starter.name);
     match bot_for(s, accounts) {
+        Some((bot, bot_name)) if made(&bot) => body.push(text(t!("connect_starter_made", bot = bot_name)).color(p.muted).wrap()),
         Some((bot, bot_name)) => body.push(
             button(p, "service-starter-on", &t!("connect_starter_on", bot = bot_name), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.start_starter(bot.clone(), starter.clone())),
         ),
@@ -52,7 +55,11 @@ impl Host {
         };
         self.act(async move {
             let routine = api.new_routine(&bot, &new).await?;
-            api.run_routine(&routine.id).await?;
+            // One whose first run cannot start is taken back, so nothing is left on that the note gave no Undo for.
+            if let Err(e) = api.run_routine(&routine.id).await {
+                let _ = api.delete_routine(&routine.id).await;
+                return Err(e);
+            }
             Ok(Loaded::Told(t!("connect_starter_started", name = routine.name), Some(Undo::DeleteRoutine(routine.id))))
         });
     }

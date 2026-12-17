@@ -664,7 +664,7 @@ const READING_OWN: &[&str] = &[
 
 /// What a routine that only reports may also do: its bot's own notes and reminders, and what it keeps of its run,
 /// which change nothing of the person's. A rehearsal only writes these down.
-const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait", "routine_set", "routine_failed"];
+const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_flag", "promise_track", "promise_done", "followup_add", "followup_drop", "await_event", "close_wait", "routine_set", "routine_failed", "routine_alerts"];
 
 /// Whether the server's own tool `name` runs in a chat held by `look`.
 pub fn look_allows_own(look: Look, name: &str) -> bool {
@@ -843,7 +843,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside };
     let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care);
-    let detail = crate::approval_words::detail(&request, secrets, detail, &more).map(|d| cut_told(&d, DETAIL_MAX, locale));
+    let detail = if plan { detail } else { crate::approval_words::detail(locale, &request, secrets, detail, &more) }.map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![
         CardOption { id: "allow".into(), label: Text::from(Key::ApprovalAllow).render(locale), description: None },
         CardOption { id: "deny".into(), label: Text::from(Key::ApprovalDeny).render(locale), description: None },
