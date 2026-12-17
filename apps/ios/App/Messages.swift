@@ -606,6 +606,9 @@ struct OptionButton: ButtonStyle {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(configuration.isPressed ? Palette.accent : on ? Palette.muted : .clear, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Palette.foreground.opacity(0.4) : Palette.border, lineWidth: 1))
+            // The whole framed row takes the press: on its clear ground only the words and the circle did, so a press
+            // beside them, where the row looks just as pressable, did nothing.
+            .contentShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
