@@ -3,11 +3,12 @@
 use crate::signal::{IceCandidate, IceServer};
 use anyhow::Context as _;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use webrtc::data_channel::DataChannel;
 use webrtc::peer_connection::{
     PeerConnection, PeerConnectionBuilder, PeerConnectionEventHandler, RTCConfigurationBuilder, RTCIceCandidateInit, RTCIceGatheringState,
-    RTCIceServer, RTCPeerConnectionIceEvent, RTCPeerConnectionState, RTCSessionDescription,
+    RTCIceServer, RTCPeerConnectionIceEvent, RTCPeerConnectionState, RTCSessionDescription, SettingEngineBuilder,
 };
 
 /// What one channel may hold unsent before `send` waits: a slow other end slows the sender down instead of the
@@ -18,11 +19,14 @@ const SEND_BUFFER: usize = 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Options {
     pub udp: Vec<String>,
+    /// How long the connection may hear nothing before it counts as disconnected, then how much longer before it
+    /// counts as failed and ends. `None` keeps the library's own, 5 s and 25 s more.
+    pub gives_up: Option<(Duration, Duration)>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { udp: vec!["0.0.0.0:0".into()] }
+        Options { udp: vec!["0.0.0.0:0".into()], gives_up: None }
     }
 }
 
@@ -82,7 +86,11 @@ impl Peer {
         let (candidates_tx, candidates) = mpsc::unbounded_channel();
         let (channels_tx, channels) = mpsc::unbounded_channel();
         let (state_tx, state) = watch::channel(RTCPeerConnectionState::New);
-        let pc = PeerConnectionBuilder::new()
+        let mut builder = PeerConnectionBuilder::new();
+        if let Some((disconnected, failed)) = options.gives_up {
+            builder = builder.with_setting_engine(SettingEngineBuilder::new().with_ice_timeouts(Some(disconnected), Some(failed), None).build());
+        }
+        let pc = builder
             .with_configuration(RTCConfigurationBuilder::new().with_ice_servers(servers).build())
             .with_handler(Arc::new(Events { candidates: candidates_tx, channels: channels_tx, state: state_tx }))
             .with_udp_addrs(options.udp.clone())

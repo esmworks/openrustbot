@@ -136,7 +136,7 @@ impl Tickets for TestTickets {
 }
 
 fn loopback() -> Options {
-    Options { udp: vec!["127.0.0.1:0".into()] }
+    Options { udp: vec!["127.0.0.1:0".into()], ..Default::default() }
 }
 
 async fn server(url: &str) -> (Arc<TestGate>, watch::Sender<bool>) {
@@ -259,4 +259,31 @@ async fn a_kept_tunnel_comes_back_after_the_server_restarts() {
     let mut got = [0u8; 5];
     tokio::time::timeout(Duration::from_secs(10), tcp.read_exact(&mut got)).await.unwrap().unwrap();
     assert_eq!(&got, b"back\n");
+}
+
+/// Refuses the first ticket, then holds every later ask: the second try stays under way.
+struct OnceRefused {
+    asked: AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl Tickets for OnceRefused {
+    async fn ticket(&self) -> anyhow::Result<Issued> {
+        if self.asked.fetch_add(1, Ordering::SeqCst) == 0 {
+            anyhow::bail!("not now");
+        }
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_kept_tunnel_says_it_is_connecting_again_while_it_tries_again() {
+    use relay::keeper::{self, State};
+    let tickets = Arc::new(OnceRefused { asked: AtomicUsize::new(0) });
+    let kept = keeper::keep("ws://127.0.0.1:9".into(), SigningKey::from_bytes(&[9; 32]), "test".into(), tickets.clone(), loopback());
+    assert!(matches!(kept.first().await, Err(keeper::Trouble::Failed(_))));
+    let mut states = kept.watch();
+    // The next try comes after a second or so; while it is under way, an app asking waits for it.
+    tokio::time::timeout(Duration::from_secs(5), states.wait_for(|s| *s == State::Connecting)).await.unwrap().unwrap();
+    assert_eq!(tickets.asked.load(Ordering::SeqCst), 2);
 }

@@ -145,6 +145,8 @@ pub fn keep(url: String, key: SigningKey, device: String, tickets: Arc<dyn Ticke
             }
             tokio::time::sleep(crate::spread(wait)).await;
             wait = (wait * 2).min(MOST_WAIT);
+            // A caller asking now waits for this try, rather than reading the last one's failure and waiting on its own.
+            tx.send_replace(State::Connecting);
         }
     });
     Kept { state, task }

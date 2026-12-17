@@ -19,6 +19,10 @@ use webrtc::peer_connection::PeerConnection;
 const HOST_WAIT: Duration = Duration::from_secs(20);
 /// How long the connection may take to come up.
 const CONNECT_WAIT: Duration = Duration::from_secs(30);
+/// How soon a tunnel that hears nothing from the server ends, unless the caller says otherwise: disconnected after
+/// 4 s, failed 6 s later. A connection that died under a phone put away, or on a network that changed, would otherwise
+/// look up for half a minute while every request into it hangs; ending it lets the keeper make a new one.
+const GIVES_UP: (Duration, Duration) = (Duration::from_secs(4), Duration::from_secs(6));
 
 /// A ticket from the account for the server, and the server's key as the account registered it.
 #[derive(Debug, Clone)]
@@ -119,7 +123,8 @@ pub async fn connect(url: &str, key: SigningKey, device: &str, tickets: Arc<dyn 
             bail!(Refused::Offline);
         }
     }
-    let mut peer = Peer::new(&socket.welcome.ice_servers, options).await?;
+    let options = Options { gives_up: options.gives_up.or(Some(GIVES_UP)), ..options.clone() };
+    let mut peer = Peer::new(&socket.welcome.ice_servers, &options).await?;
     let ctl = peer.pc.create_data_channel(CTL, None).await?;
     let sdp = peer.offer().await?;
     socket.send(Inbound::Offer { connection_id: None, sdp }).await;
