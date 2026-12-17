@@ -70,7 +70,20 @@ pub async fn settings(app: &App) -> anyhow::Result<ServerSettings> {
         codezal_advisor_model: setting(app, "codezal_advisor_model").await?.unwrap_or_default(),
         new_bot_engine: setting(app, "new_bot_engine").await?.unwrap_or_default(),
         new_bot_model: setting(app, "new_bot_model").await?.unwrap_or_default(),
+        prompt_cache_hour: setting(app, "prompt_cache_hour").await?.as_deref() == Some("1"),
+        context_limit_tokens: setting(app, "context_limit_tokens").await?.and_then(|v| v.parse().ok()).unwrap_or(0),
     })
+}
+
+/// The prompt cache and context limit bots start with, as the server's settings say ([`ServerSettings`]).
+pub async fn agent_cache(app: &App) -> (bool, u64) {
+    match settings(app).await {
+        Ok(s) => (s.prompt_cache_hour, engine::context_limit(s.context_limit_tokens)),
+        Err(e) => {
+            tracing::warn!("cannot read the prompt cache settings: {e:#}");
+            (false, engine::context_limit(0))
+        }
+    }
 }
 
 /// The engine and model a bot made without its own starts on, when the server's settings name one.
@@ -157,6 +170,26 @@ pub async fn edit_settings(app: &App, e: EditServerSettings) -> Result<ServerSet
         check_new_bot(engine, model).map_err(crate::api::bad)?;
         set_setting(app, "new_bot_engine", Some(engine.to_owned()).filter(|v| !v.is_empty())).await?;
         set_setting(app, "new_bot_model", Some(model.to_owned()).filter(|v| !v.is_empty())).await?;
+    }
+    if let Some(limit) = e.context_limit_tokens
+        && limit != 0
+        && !(engine::MIN_CONTEXT_LIMIT..=engine::MAX_CONTEXT_LIMIT).contains(&limit)
+    {
+        return Err(crate::api::bad(Key::ContextLimitRange));
+    }
+    let before = settings(app).await?;
+    if let Some(hour) = e.prompt_cache_hour {
+        set_setting(app, "prompt_cache_hour", hour.then(|| "1".to_owned())).await?;
+    }
+    if let Some(limit) = e.context_limit_tokens {
+        set_setting(app, "context_limit_tokens", (limit != 0).then(|| limit.to_string())).await?;
+    }
+    let after = settings(app).await?;
+    if (before.prompt_cache_hour, before.context_limit_tokens) != (after.prompt_cache_hour, after.context_limit_tokens) {
+        // Agents read them when they start; they start again at their next idle point.
+        for engine in ["codezal", "claude"] {
+            crate::advisor::reload_chats(app, engine).await?;
+        }
     }
     if e.daily_limit_usd.is_some() {
         set_setting(app, "daily_limit_usd", daily.map(|v| v.to_string())).await?;

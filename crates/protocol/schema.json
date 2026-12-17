@@ -9438,6 +9438,18 @@
           "type": "string",
           "description": "The model such a bot starts with, written as a bot's model is for that engine; empty is the engine's default.",
           "default": ""
+        },
+        "promptCacheHour": {
+          "type": "boolean",
+          "description": "Bots on Anthropic API keys keep their prompt cache an hour rather than five minutes: writing it costs twice\nthe input price rather than a quarter more, and pays when a person writes again after a pause of five\nminutes to an hour. A routine's run with no run of its bot due within the hour keeps five minutes.",
+          "default": false
+        },
+        "contextLimitTokens": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).",
+          "default": 0
         }
       },
       "required": [
@@ -9508,6 +9520,23 @@
             "string",
             "null"
           ],
+          "default": null
+        },
+        "promptCacheHour": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "contextLimitTokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "0 goes back to the server's default; otherwise between 20K and 1M tokens.",
           "default": null
         }
       },

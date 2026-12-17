@@ -4286,6 +4286,14 @@ pub struct ServerSettings {
     /// The model such a bot starts with, written as a bot's model is for that engine; empty is the engine's default.
     #[serde(default)]
     pub new_bot_model: String,
+    /// Bots on Anthropic API keys keep their prompt cache an hour rather than five minutes: writing it costs twice
+    /// the input price rather than a quarter more, and pays when a person writes again after a pause of five
+    /// minutes to an hour. A routine's run with no run of its bot due within the hour keeps five minutes.
+    #[serde(default)]
+    pub prompt_cache_hour: bool,
+    /// The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).
+    #[serde(default)]
+    pub context_limit_tokens: u64,
 }
 
 /// `PATCH /api/settings`: only what is given changes. A limit of 0 removes it; an empty time zone goes back to the
@@ -4313,6 +4321,11 @@ pub struct EditServerSettings {
     pub new_bot_engine: Option<String>,
     #[serde(default)]
     pub new_bot_model: Option<String>,
+    #[serde(default)]
+    pub prompt_cache_hour: Option<bool>,
+    /// 0 goes back to the server's default; otherwise between 20K and 1M tokens.
+    #[serde(default)]
+    pub context_limit_tokens: Option<u64>,
 }
 
 /// `GET /api/bots/{bot}/limits` and `GET /api/people/{person}/limits`: the limits and what was spent against

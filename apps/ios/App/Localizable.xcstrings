@@ -94457,6 +94457,94 @@
           }
         }
       }
+    },
+    "5 minutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 dakika"
+          }
+        }
+      }
+    },
+    "1 hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 saat"
+          }
+        }
+      }
+    },
+    "Costs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maliyet"
+          }
+        }
+      }
+    },
+    "Every call pays for the whole context, so a smaller limit makes each turn cheaper. An hour of cache costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her çağrı bütün bağlamın ücretini öder; küçük sınır her turu ucuzlatır. Bir saatlik önbelleği yazmak girdi fiyatının iki katı tutar, beş dakikalık ise dörtte bir fazlası; bir saat, insanlar beş dakika ile bir saat arası bir aradan sonra yazınca kârlıdır. Yakında başka çalışması olmayan rutinler her durumda beş dakika kullanır."
+          }
+        }
+      }
+    },
+    "Prompt cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önbellek süresi"
+          }
+        }
+      }
+    },
+    "For bots on an Anthropic API key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anthropic API anahtarıyla çalışan botlar için."
+          }
+        }
+      }
+    },
+    "Context limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlam sınırı"
+          }
+        }
+      }
+    },
+    "A chat is summarised once its context reaches this size." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sohbet bu boyuta gelince özetlenir."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

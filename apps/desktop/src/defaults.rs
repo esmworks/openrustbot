@@ -1,7 +1,8 @@
 //! The top of Settings › Providers for the owner and the admins: the server-wide model choices. What new bots start
 //! on, the fallback model that answers when a bot's own account or model cannot, and the advisor models bots may
 //! consult. Each is a connection picked from a list and then one of its models, saved as soon as it is whole, so
-//! nothing has to be written as `provider/model` by hand.
+//! nothing has to be written as `provider/model` by hand. Then how long bots keep their prompt cache and how much
+//! context they build up before it is summarised, which together decide most of what a turn costs.
 
 use crate::models::{CLAUDE, CODEX};
 use crate::panels::Loaded;
@@ -18,6 +19,8 @@ use std::collections::HashMap;
 /// The models the Claude advisor may be, as the server checks them.
 const CLAUDE_ADVISORS: [(&str, &str); 3] = [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet")];
 const PICK_W: f32 = 240.0;
+/// The context limits offered, in tokens; the first is the server's default.
+const LIMITS: [u64; 4] = [200_000, 100_000, 400_000, 1_000_000];
 
 /// The rows, by the key their choices are kept under.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -127,6 +130,8 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
         pair_row(s, p, settings, Choice::Fallback, t!("defaults_fallback"), t!("defaults_fallback_hint")),
         claude_advisor_row(s, p, settings),
         pair_row(s, p, settings, Choice::Advisor, t!("defaults_advisor"), t!("defaults_advisor_hint")),
+        cache_row(s, p, settings),
+        limit_row(s, p, settings),
     ];
     vec![card(p, "defaults", Some(t!("defaults_title")), None, rows)]
 }
@@ -188,6 +193,37 @@ fn claude_advisor_row(s: &Host, p: &Pal, settings: &ServerSettings) -> El {
         s.save_server_settings(EditServerSettings { claude_advisor_model: Some(id.to_owned()), ..Default::default() });
     });
     row_of(p, "defaults-claude-advisor-row", t!("defaults_claude_advisor"), t!("defaults_claude_advisor_hint"), vec![pick])
+}
+
+fn cache_row(s: &Host, p: &Pal, settings: &ServerSettings) -> El {
+    let names = [t!("defaults_cache_minutes"), t!("defaults_cache_hour")];
+    let now = if settings.prompt_cache_hour { names[1] } else { names[0] };
+    let pick = list(s, p, "defaults-cache", t!("defaults_cache"), &names, Some(now), None, |s, chosen| {
+        let hour = chosen == t!("defaults_cache_hour");
+        s.save_server_settings(EditServerSettings { prompt_cache_hour: Some(hour), ..Default::default() });
+    });
+    row_of(p, "defaults-cache-row", t!("defaults_cache"), t!("defaults_cache_hint"), vec![pick])
+}
+
+/// A number of tokens as the row shows it: `200K`, `1M`.
+fn tokens(n: u64) -> String {
+    if n >= 1_000_000 && n.is_multiple_of(1_000_000) { format!("{}M", n / 1_000_000) } else { format!("{}K", n / 1_000) }
+}
+
+fn limit_row(s: &Host, p: &Pal, settings: &ServerSettings) -> El {
+    let saved = if settings.context_limit_tokens == 0 { LIMITS[0] } else { settings.context_limit_tokens };
+    let mut limits = LIMITS.to_vec();
+    // One the server keeps that is not offered here stays a choice.
+    if !limits.contains(&saved) {
+        limits.push(saved);
+    }
+    let names: Vec<String> = limits.iter().map(|n| tokens(*n)).collect();
+    let pick = list(s, p, "defaults-limit", t!("defaults_limit"), &names, Some(&tokens(saved)), None, move |s, chosen| {
+        let Some(n) = limits.iter().copied().find(|n| tokens(*n) == chosen) else { return };
+        let limit = if n == LIMITS[0] { 0 } else { n };
+        s.save_server_settings(EditServerSettings { context_limit_tokens: Some(limit), ..Default::default() });
+    });
+    row_of(p, "defaults-limit-row", t!("defaults_limit"), t!("defaults_limit_hint"), vec![pick])
 }
 
 /// A list open while `key` is the open one; picking closes it and runs `pick` with the name picked.
@@ -302,5 +338,12 @@ mod tests {
         assert_eq!(edit_for(Choice::Advisor, "", "").codezal_advisor_model.as_deref(), Some(""));
         // Only the row's own setting is sent.
         assert!(edit_for(Choice::Fallback, "openai", "gpt-5").new_bot_engine.is_none());
+    }
+
+    #[test]
+    fn a_limit_reads_in_thousands_or_millions_of_tokens() {
+        assert_eq!(tokens(200_000), "200K");
+        assert_eq!(tokens(1_000_000), "1M");
+        assert_eq!(tokens(LIMITS[0]), "200K", "the default comes first");
     }
 }

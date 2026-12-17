@@ -6132,8 +6132,14 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var newBotEngine: String?
     /// The model such a bot starts with, written as a bot's model is for that engine; empty is the engine's default.
     public var newBotModel: String?
+    /// Bots on Anthropic API keys keep their prompt cache an hour rather than five minutes: writing it costs twice
+    /// the input price rather than a quarter more, and pays when a person writes again after a pause of five
+    /// minutes to an hour. A routine's run with no run of its bot due within the hour keeps five minutes.
+    public var promptCacheHour: Bool?
+    /// The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).
+    public var contextLimitTokens: UInt64?
 
-    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil) {
+    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6142,6 +6148,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         self.codezalAdvisorModel = codezalAdvisorModel
         self.newBotEngine = newBotEngine
         self.newBotModel = newBotModel
+        self.promptCacheHour = promptCacheHour
+        self.contextLimitTokens = contextLimitTokens
     }
 }
 
@@ -6160,8 +6168,11 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
     /// Empty goes back to the server's own default engine, and its model to that engine's default.
     public var newBotEngine: String?
     public var newBotModel: String?
+    public var promptCacheHour: Bool?
+    /// 0 goes back to the server's default; otherwise between 20K and 1M tokens.
+    public var contextLimitTokens: UInt64?
 
-    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil) {
+    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6170,6 +6181,8 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
         self.codezalAdvisorModel = codezalAdvisorModel
         self.newBotEngine = newBotEngine
         self.newBotModel = newBotModel
+        self.promptCacheHour = promptCacheHour
+        self.contextLimitTokens = contextLimitTokens
     }
 }
 
