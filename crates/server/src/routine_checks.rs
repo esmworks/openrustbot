@@ -68,9 +68,12 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, s: &RoutineSe
             .fetch_one(&app.hub.read)
             .await
             .map_err(Into::into),
-            // The next three count what crossed its mark since the last run, so one card or task wakes it once.
+            // The next three count what crossed its mark since the last run, so one card or task wakes it once. A card
+            // of a turn that is over waits for nobody; a failed turn the chat got past (tried again by itself after an
+            // outage, or the person went on) needs no looking after.
             "waiting" => sqlx::query_scalar(
-                "SELECT COUNT(*) FROM cards c JOIN chats ch ON ch.id = c.chat WHERE ch.owner = ? AND c.state = 'pending' AND c.created_at <= ? AND c.created_at > ? AND c.chat != ?",
+                "SELECT COUNT(*) FROM cards c JOIN chats ch ON ch.id = c.chat JOIN turns t ON t.id = c.turn AND t.status = 'running'
+                  WHERE ch.owner = ? AND c.state = 'pending' AND c.created_at <= ? AND c.created_at > ? AND c.chat != ?",
             )
             .bind(owner)
             .bind(crate::now_ms() - WAITING_MS)
@@ -80,7 +83,8 @@ pub async fn holds_back(app: &App, owner: &str, routine: &Routine, s: &RoutineSe
             .await
             .map_err(Into::into),
             "failed" => sqlx::query_scalar(
-                "SELECT COUNT(*) FROM turns t JOIN chats ch ON ch.id = t.chat WHERE ch.owner = ? AND t.status = 'failed' AND t.ended_at > ? AND t.chat != ?",
+                "SELECT COUNT(*) FROM turns t JOIN chats ch ON ch.id = t.chat WHERE ch.owner = ? AND t.status = 'failed' AND t.ended_at > ? AND t.chat != ?
+                   AND NOT EXISTS (SELECT 1 FROM turns u WHERE u.chat = t.chat AND u.status = 'done' AND u.started_at >= t.ended_at)",
             )
             .bind(owner)
             .bind(since)

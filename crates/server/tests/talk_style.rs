@@ -24,8 +24,15 @@ async fn a_style_the_person_asked_for_is_kept_and_taken_back() {
     assert_eq!(server::talk_style::rule(&s.app, &row.owner).await, None, "unset, bots talk as they did");
     assert!(!call("simple").await);
     assert!(server::talk_style::rule(&s.app, &row.owner).await.unwrap().contains("everyday words"));
+    // It goes with the turns, which a running agent reads, not in the prompt it started with.
+    assert!(server::turn_context::block(&s.app, &row).await.unwrap().contains("everyday words"));
     assert!(call("loud").await, "an unknown style is refused");
     assert!(!call("default").await);
+    assert_eq!(server::talk_style::rule(&s.app, &row.owner).await, None);
+    // Words read from outside in this turn do not set it.
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    s.app.hub.tool(&chat, "t1", Some("WebFetch"), protocol::ToolStatus::Completed).await.unwrap();
+    assert!(call("technical").await);
     assert_eq!(server::talk_style::rule(&s.app, &row.owner).await, None);
     s.shutdown().await;
 }

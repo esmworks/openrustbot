@@ -1826,13 +1826,24 @@ async fn a_look_after_routine_wakes_only_for_what_crossed_its_mark_since_its_las
     assert!(held().await.is_some(), "its own chat's failure");
     failed("u2", other.clone()).execute(&mut conn).await.unwrap();
     assert_eq!(held().await, None);
-    sqlx::query("DELETE FROM turns WHERE id = 'u2'").execute(&mut conn).await.unwrap();
-    // A card that has waited twelve hours, in another chat; one in its own chat is its own to see to.
-    let card = |id: &'static str, chat: String| sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES (?, ?, 'x', ?, '{}', 'pending', ?)")
-        .bind(id).bind(chat).bind(row.bot.id.clone()).bind(now - 12 * HOUR - 1000);
-    card("k0", r.chat.clone()).execute(&mut conn).await.unwrap();
+    // One the chat got past (tried again by itself after an outage) needs no looking after.
+    let turn = |id: &'static str, chat: String, status: &'static str| sqlx::query("INSERT INTO turns (id, chat, bot, status, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id).bind(chat).bind(row.bot.id.clone()).bind(status).bind(now + 1).bind(now + 1);
+    turn("u3", other.clone(), "done").execute(&mut conn).await.unwrap();
+    assert!(held().await.is_some(), "a failure got past");
+    sqlx::query("DELETE FROM turns WHERE id IN ('u2', 'u3')").execute(&mut conn).await.unwrap();
+    // A card that has waited twelve hours, in another chat; one in its own chat is its own to see to, and one whose
+    // turn is over waits for nobody.
+    turn("x0", r.chat.clone(), "running").execute(&mut conn).await.unwrap();
+    turn("x1", other.clone(), "running").execute(&mut conn).await.unwrap();
+    turn("x2", other.clone(), "done").execute(&mut conn).await.unwrap();
+    let card = |id: &'static str, chat: String, turn: &'static str| sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES (?, ?, ?, ?, '{}', 'pending', ?)")
+        .bind(id).bind(chat).bind(turn).bind(row.bot.id.clone()).bind(now - 12 * HOUR - 1000);
+    card("k0", r.chat.clone(), "x0").execute(&mut conn).await.unwrap();
     assert!(held().await.is_some(), "its own chat's card");
-    card("k1", other.clone()).execute(&mut conn).await.unwrap();
+    card("k2", other.clone(), "x2").execute(&mut conn).await.unwrap();
+    assert!(held().await.is_some(), "a card of a turn that is over");
+    card("k1", other.clone(), "x1").execute(&mut conn).await.unwrap();
     assert_eq!(held().await, None);
     s.shutdown().await;
 }

@@ -137,7 +137,8 @@ async fn post(
         Ok(resp) => resp,
         Err(e) if e.is_connect() && !e.is_timeout() && again.is_some() => {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            again.map(reqwest::RequestBuilder::send).ok_or_else(|| Failure::Other(outbound::why(e)))?.await.map_err(|e| Failure::Other(outbound::why(e)))?
+            // This one may break after it went out, which `broke` tells from a refusal before it.
+            again.map(reqwest::RequestBuilder::send).ok_or_else(|| Failure::Other(outbound::why(e)))?.await.map_err(broke)?
         }
         Err(e) => return Err(broke(e)),
     };
@@ -177,9 +178,9 @@ async fn post(
 }
 
 /// A request that failed once it had gone out. Waiting too long is not a broken link: a server that is slow may still
-/// be doing it, so asking again would do it twice.
+/// be doing it, so asking again would do it twice. A connection that never opened sent nothing.
 fn broke(e: reqwest::Error) -> Failure {
-    if e.is_timeout() { Failure::Other(outbound::why(e)) } else { Failure::Dropped(outbound::why(e)) }
+    if e.is_timeout() || e.is_connect() { Failure::Other(outbound::why(e)) } else { Failure::Dropped(outbound::why(e)) }
 }
 
 async fn read_json(mut resp: reqwest::Response) -> Result<Value, Failure> {

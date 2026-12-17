@@ -1,7 +1,8 @@
-//! A Claude bot's work that nobody asked for just now (a wake: a goal's extra turn, a connection made, a follow-up or
-//! a task coming due; a thread's turn) waits while every account the bot runs on has used [`HOLD`] of a window of its
+//! A Claude bot's work that nobody asked for just now (a wake: a goal's extra turn, a follow-up or a task coming due;
+//! a thread's turn) waits while every account the bot runs on has used [`HOLD`] of a window of its
 //! plan or rests at its limit, and goes on by itself once the first of them starts over. The last share of the plan is
-//! kept for the person: their own messages always run. From [`TELL`] used, the bot reads a line with the person's
+//! kept for the person: their own messages always run, and so does what their own act starts (a connection they made,
+//! "Save as skill"), sent as `Command::Pressed`. From [`TELL`] used, the bot reads a line with the person's
 //! message saying how full the plan is, so it leaves long extra work for later.
 //!
 //! Not knowing holds nothing: no plan heard (after every restart, until a turn or the apps ask), an engine that tells

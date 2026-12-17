@@ -56,6 +56,6 @@ async fn save_as_skill(State(app): State<Arc<App>>, axum::Extension(me): axum::E
          from the request, not fixed words. Do not run the steps again. Say in one line what you proposed.",
         steps.join("\n")
     );
-    app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked: false }).await;
+    app.runners.send(&chat, crate::runner::Command::Pressed { prompt, asked: false }).await;
     Ok(Json(serde_json::json!({ "started": true })))
 }

@@ -45,6 +45,8 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let change = protocol::EditRoutine { enabled: Some(false), ..Default::default() };
     let changed = crate::routines::edit(app, &owner, routine, &change).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
     crate::access_log::routine(app, None, &changed, Some(&before), false).await;
+    // What it warned of is over with its work; switched on again, its next run sets its alerts anew.
+    crate::routine_alerts::resolve_all(app, &changed.id).await?;
     let said = Text::with(Key::RoutineFinished, [("name", changed.name.clone()), ("reason", reason)]).render(app.locale_of(&owner));
     app.hub.add_system_message(&changed.chat, &said).await?;
     // A routine that ends itself stops watching: the person hears of it even with the chat closed.

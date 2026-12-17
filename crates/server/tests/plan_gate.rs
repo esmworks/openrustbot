@@ -83,6 +83,18 @@ async fn a_wake_waits_while_the_plan_is_nearly_used_up_and_goes_on_when_it_start
 }
 
 #[tokio::test]
+async fn what_the_persons_own_act_starts_runs_though_the_plan_is_nearly_used_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let row = claude_chat(&s, None).await;
+    fill(&s, "default", 0.97, 600_000);
+    s.app.runners.send(&row, server::runner::Command::Pressed { prompt: "save that answer as a skill".into(), asked: false }).await;
+    until("it runs at once", || async { turns(&s, &row.id).await > 0 }).await;
+    assert_eq!((parked(&s, &row.id).await, told(&s, &row.id).await), (0, 0));
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_free_backup_account_lets_a_wake_run() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

@@ -46,8 +46,13 @@ impl Need {
         }
     }
 
-    /// Whether it is given now, for the two macOS lets an app ask about; none for the others.
+    /// Whether it is given now, for the two macOS lets an app ask about; none for the others. What macOS says of this
+    /// window holds for the bot's commands only when a desktop app started the server they run under: one started by
+    /// hand, or joined from elsewhere, has the permissions of whatever started it.
     fn given(self) -> Option<bool> {
+        if crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() {
+            return None;
+        }
         match self {
             Need::ScreenRecording => Some(crate::screen_native::may_capture()),
             Need::Accessibility => Some(crate::screen_native::may_read(false)),

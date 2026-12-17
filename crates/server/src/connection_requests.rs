@@ -192,7 +192,7 @@ async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
             slug = met.slug,
             note = note.replace('\n', " "),
         );
-        app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked: asked != 0 }).await;
+        app.runners.send(&chat, crate::runner::Command::Pressed { prompt, asked: asked != 0 }).await;
         mark_connected(app, &chat_id, &r.get::<String, _>(7)).await;
     }
     Ok(())
