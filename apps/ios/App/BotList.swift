@@ -192,15 +192,6 @@ struct BotList: View {
                 if let problem {
                     Text(problem).font(.system(size: 15)).foregroundStyle(Palette.destructive).padding(12)
                 }
-                if !store.connected, let trouble = store.problem {
-                    // The list kept on the phone shows while the server cannot be reached.
-                    Label(String(localized: "Offline: \(trouble)"), glyph: .wifiOff, size: 16)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.mutedText)
-                        .lineLimit(2)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                }
                 let typed = query.trimmingCharacters(in: .whitespaces)
                 if !typed.isEmpty {
                     Button { show(.search(typed)) } label: {
