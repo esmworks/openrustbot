@@ -99,6 +99,7 @@ pub mod gmail;
 mod gmail_files;
 mod gmail_mailbox;
 mod gmail_settings;
+mod here_tools;
 pub mod mail_recipients;
 pub mod hosted;
 pub mod group_chats;

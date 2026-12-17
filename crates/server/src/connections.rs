@@ -238,13 +238,7 @@ async fn from_row(app: &App, r: sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> 
     let bots: Vec<String> = sqlx::query_scalar("SELECT bot FROM connection_bots WHERE connection = ? ORDER BY bot").bind(&id).fetch_all(&app.hub.read).await?;
     let tools: String = r.get("tools");
     let catalog: Option<String> = r.get("catalog");
-    let mut tools: Vec<StoredTool> = serde_json::from_str(&tools).unwrap_or_default();
-    if catalog.as_deref() == Some(GMAIL) && !tools.is_empty() {
-        tools = with_current_gmail(tools);
-    }
-    if catalog.as_deref() == Some(crate::x_repost::CATALOG) && !tools.is_empty() {
-        tools = with_current_here(tools, crate::x_repost::tools(), crate::x_repost::left_out);
-    }
+    let tools = crate::here_tools::with_current(catalog.as_deref(), serde_json::from_str(&tools).unwrap_or_default());
     Ok(Row {
         id,
         owner,
@@ -261,25 +255,6 @@ async fn from_row(app: &App, r: sqlx::sqlite::SqliteRow) -> anyhow::Result<Row> 
         bots,
         created_at: r.get("created_at"),
     })
-}
-
-/// A Gmail connection's tools with the ones this server runs as this version has them, each kept on or off as the
-/// person left it: those are written into the row when its tools are read, and a server updated since would otherwise
-/// offer the old ones until the person signs in again.
-fn with_current_gmail(tools: Vec<StoredTool>) -> Vec<StoredTool> {
-    with_current_here(tools, crate::gmail::tools(), crate::gmail::left_out)
-}
-
-/// A connection's tools with `current`, the ones this server runs for its service, as [`with_current_gmail`] does.
-fn with_current_here(tools: Vec<StoredTool>, current: Vec<StoredTool>, left_out: fn(&str) -> bool) -> Vec<StoredTool> {
-    let (own, mut out): (Vec<StoredTool>, Vec<StoredTool>) = tools.into_iter().partition(|t| t.here);
-    // The service's own tools kept before one of this server's took their name.
-    out.retain(|t| !left_out(&t.name));
-    for t in current {
-        let enabled = own.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
-        out.push(StoredTool { enabled, ..t });
-    }
-    out
 }
 
 pub async fn load(app: &App, id: &str) -> anyhow::Result<Option<Row>> {
@@ -910,10 +885,7 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
             let mut kept: Vec<StoredTool> = Vec::new();
             for t in tools {
                 let Some(name) = t.get("name").and_then(Value::as_str) else { continue };
-                if row.catalog.as_deref() == Some(GMAIL) && crate::gmail::left_out(name) {
-                    continue;
-                }
-                if row.catalog.as_deref() == Some(crate::x_repost::CATALOG) && crate::x_repost::left_out(name) {
+                if crate::here_tools::left_out(row.catalog.as_deref(), name) {
                     continue;
                 }
                 let enabled = row.tools.iter().find(|o| o.name == name).is_none_or(|o| o.enabled);
@@ -927,12 +899,7 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
                     here: false,
                 });
             }
-            let here = match row.catalog.as_deref() {
-                Some(GMAIL) => crate::gmail::tools(),
-                Some(crate::x_repost::CATALOG) => crate::x_repost::tools(),
-                _ => Vec::new(),
-            };
-            for t in here {
+            for t in crate::here_tools::current(row.catalog.as_deref()) {
                 let enabled = row.tools.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
                 kept.push(StoredTool { enabled, ..t });
             }
@@ -1065,12 +1032,9 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
     }
     if tool.here {
         let token = remote(app, &row).await?.authorization.context("not signed in")?;
-        let token = token.trim_start_matches("Bearer ");
-        let text = match row.catalog.as_deref() {
-            Some(crate::x_repost::CATALOG) => crate::x_repost::call(app, caller, &row, token, &tool.name, &args).await,
-            _ => crate::gmail::call(app, caller, &row, token, &tool.name, &args).await,
-        }
-        .map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
+        let text = crate::here_tools::call(app, caller, &row, token.trim_start_matches("Bearer "), &tool.name, &args)
+            .await
+            .map_err(|e| anyhow::anyhow!(row.mask(&format!("{e:#}"))))?;
         return Ok(json!({ "content": [{ "type": "text", "text": text }] }));
     }
     let args = crate::connection_files::read_in(app, caller, &tool.input_schema, args).await?;
@@ -1124,7 +1088,7 @@ mod tests {
             here,
         };
         let old = vec![tool("search_threads", true, false), tool("create_filter", true, false), tool("send_message", false, true), tool("create_draft", true, true)];
-        let now = super::with_current_gmail(old);
+        let now = crate::here_tools::with_current(Some(super::GMAIL), old);
         let names: Vec<(&str, bool)> = now.iter().map(|t| (t.name.as_str(), t.enabled)).collect();
         assert_eq!(names[..5], [("search_threads", true), ("send_message", false), ("forward_message", true), ("create_draft", true), ("send_draft", true)]);
         assert!(names[5..].iter().any(|(n, _)| *n == "save_attachments") && names[5..].iter().all(|(_, on)| *on), "tools new to the row start on: {names:?}");

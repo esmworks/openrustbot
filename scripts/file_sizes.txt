@@ -22,7 +22,7 @@ crates/engine/src/codex.rs 1315
 crates/protocol/src/lib.rs 2162
 crates/server/src/api.rs 2854
 crates/server/src/browser.rs 1606
-crates/server/src/connections.rs 1082
+crates/server/src/connections.rs 1074
 crates/server/src/hub.rs 2445
 crates/server/src/leafbot.rs 1015
 crates/server/src/routines.rs 2872
