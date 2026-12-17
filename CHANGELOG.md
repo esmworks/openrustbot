@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- Codezal bots run codezal 2.11.1: when a chat reaches its context limit within a turn, its summary reads the
+  conversation from the provider's cache instead of paying for all of it again.
 - The server's settings choose how long bots on Anthropic API keys keep their prompt cache, five minutes or an hour,
   and how much context a chat builds up before it is summarised (200K unless set). An hour pays when people write
   again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way. The
