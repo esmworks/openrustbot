@@ -329,6 +329,9 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
     match name {
         "browser_open" => {
             let url = check_url(args["url"].as_str().context("url is needed")?)?;
+            if let Some(instead) = crate::site_connections::instead(app, caller, &url).await {
+                return Ok(instead);
+            }
             let site = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_owned()));
             let read = with_page(app, bot, async |s| open_page(s, &url).await)
             .await?;

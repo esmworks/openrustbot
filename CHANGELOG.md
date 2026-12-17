@@ -10,6 +10,8 @@ start.
 
 ### Added
 
+- A bot that opens the site of a service the person can connect (Gmail, GitHub, Linear, Notion, Slack and others) is
+  first pointed at the connection's tools, or at asking for a Connect card; opening the same site again opens it.
 - A routine can wait, with no AI, for what the person's own work needs: a card unanswered for 12 hours, a turn of
   their bots that failed, or a task a day in work or blocked (`checkArrived` waiting, failed, stuck). A "look after
   things" routine then runs its model only when one of these crossed its mark since its last run.
