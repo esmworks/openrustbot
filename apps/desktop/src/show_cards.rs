@@ -303,7 +303,10 @@ fn slice_points(from: f32, to: f32, outer: f32, inner: f32, centre: f32) -> Vec<
 /// Shares of one series as a ring, with the total in its middle and each slice's label, value and share beside it.
 fn donut(p: &Pal, title: &str, labels: &[String], s: &ChartSeries, unit: Option<&str>) -> El {
     let unit_words = unit.map(|u| format!(" {u}")).unwrap_or_default();
-    let ink = |i: usize| chart_color(p, s.colors.get(i).map_or(SLICE_ORDER[i % SLICE_ORDER.len()], String::as_str));
+    let ink = |i: usize| {
+        let name = s.colors.get(i).map(String::as_str).or_else(|| SLICE_ORDER.get(i % SLICE_ORDER.len()).copied());
+        chart_color(p, name.unwrap_or("blue"))
+    };
     let parts = slices(&s.values);
     let total: f64 = s.values.iter().flatten().filter(|v| **v > 0.0).sum();
     let (outer, centre) = (50.0, 50.0);
