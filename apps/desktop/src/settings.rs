@@ -698,7 +698,7 @@ fn routine_feed(s: &Host, p: &Pal) -> El {
         Some(path) => {
             let url = format!("{}{path}", s.api.endpoint().base);
             buttons = buttons
-                .child(small(p, "routine-feed-copy", t!("settings_routine_feed_copy"), &shell::COPY, true).on_press_tx(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone())))
+                .child(small(p, "routine-feed-copy", t!("settings_routine_feed_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(url.clone())))
                 .child(spacer())
                 .child(small(p, "routine-feed-renew", t!("settings_routine_feed_renew"), &shell::HISTORY, true).on_press(|s: &mut Host| s.routine_feed(true)))
                 .child(small(p, "routine-feed-drop", t!("settings_routine_feed_drop"), &shell::TRASH, true).on_press(|s: &mut Host| s.routine_feed(false)));

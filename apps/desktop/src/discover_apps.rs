@@ -585,7 +585,7 @@ fn custom(s: &Host, p: &Pal) -> Vec<El> {
             .center_y()
             .child(text(name.clone()).color(p.text).grow(1.0).min_w(0.0).truncate())
             .child(button(p, "ca-remove", t!("discover_remove"), Variant::GhostMuted, None, true).on_press(|s: &mut Host| s.discover.apps.ca = None)),
-        None => row().key("ca-pick-row").child(button(p, "ca-pick", t!("discover_ca_pick"), Variant::Neutral, None, true).on_press_tx(|s: &mut Host, tx: &mut Tx| s.pick_authority(tx))),
+        None => row().key("ca-pick-row").child(button(p, "ca-pick", t!("discover_ca_pick"), Variant::Neutral, None, true).on_press(|s: &mut Host, tx: &mut Tx| s.pick_authority(tx))),
     });
     let busy = s.discover.busy.is_some();
     vec![

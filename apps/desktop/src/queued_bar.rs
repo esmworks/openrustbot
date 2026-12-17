@@ -73,12 +73,12 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
                 .center_y()
                 .child(icon(&shell::CLOCK, 14.0).color(p.muted))
                 .child(text(t!("queued_waiting", words = shown)).font(TextStyle::new(13.0, 500.0)).color(p.text).grow(1.0).min_w(0.0).truncate())
-                .child(button(p, "queued-edit".into(), t!("actions_edit_waiting"), &shell::PENCIL).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .child(button(p, "queued-edit".into(), t!("actions_edit_waiting"), &shell::PENCIL).on_press(move |s: &mut Host, tx: &mut Tx| {
                     let (chat, message, words) = edit.clone();
                     s.edit_waiting(chat, message, words);
                     tx.instant();
                 }))
-                .child(button(p, "queued-delete".into(), t!("actions_delete"), &shell::TRASH).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .child(button(p, "queued-delete".into(), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host, tx: &mut Tx| {
                     crate::actions::ask_delete(s, gone.clone());
                     tx.instant();
                 })),

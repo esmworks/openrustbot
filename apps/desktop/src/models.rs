@@ -340,7 +340,7 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
                 .hover(p.layer3)
                 .child(text(name).font(style(14.0, if on { 600.0 } else { 400.0 })).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
                 .children((id == current).then(|| el().w(6.0).h(6.0).radius(3.0).fill(p.text)))
-                .on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.view_connection(pick.clone());
                     tx.focus("model-search", false);
                 }),

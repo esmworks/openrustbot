@@ -393,7 +393,7 @@ fn whatsapp_choice(d: &Draft, p: &Pal, popups: &mut Vec<El>) -> El {
             }
             d.wa_open = false;
         });
-    labelled(p, "trg-wa-field", t!("routine_triggers_whatsapp_label"), None).child(select.build(ui::kit(p), popups))
+    labelled(p, "trg-wa-field", t!("routine_triggers_whatsapp_label"), None).child(select.build(&ui::kit(p), popups))
 }
 
 /// The table to watch, from the bot's tables; one that is no longer among them is shown by its id.
@@ -434,7 +434,7 @@ fn table_select(d: &Draft, p: &Pal, popups: &mut Vec<El>, key: &str, id: &str, o
             }
             *flag(d) = false;
         });
-    labelled(p, &format!("{key}-field"), t!("routine_triggers_table_label"), None).child(select.build(ui::kit(p), popups))
+    labelled(p, &format!("{key}-field"), t!("routine_triggers_table_label"), None).child(select.build(&ui::kit(p), popups))
 }
 
 /// The table a run at its time is checked against first, with no AI: a switch, the table and the filter its rows
@@ -485,7 +485,7 @@ fn calendar_timing(d: &Draft, p: &Pal, popups: &mut Vec<El>) -> El {
         .key("trg-calendar-timing")
         .w_full()
         .gap(12.0)
-        .child(labelled(p, "trg-when-field", t!("routine_triggers_calendar_when"), None).child(select.build(ui::kit(p), popups)))
+        .child(labelled(p, "trg-when-field", t!("routine_triggers_calendar_when"), None).child(select.build(&ui::kit(p), popups)))
         .child(
             labelled(p, "trg-minutes", t!("routine_triggers_calendar_minutes"), Some(t!("routine_triggers_calendar_minutes_hint")))
                 .w(220.0)

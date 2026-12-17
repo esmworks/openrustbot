@@ -4,7 +4,7 @@
 //! way to a second, since the catalog stops offering a service once it is connected.
 
 use protocol::{CatalogConnection, Connection, ConnectionAuth, ConnectionStatus, Connections};
-use rune::{El, TextStyle, col, row, text};
+use rune::{El, TextStyle, Tx, col, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
@@ -38,7 +38,7 @@ pub(crate) fn block(p: &Pal, list: &Connections, e: &CatalogConnection, c: &Conn
                 .child(text(a.name.clone()).font(TextStyle::new(14.0, if current { 600.0 } else { 400.0 })).color(p.text).truncate())
                 .child(status_line(p, status_name(a).to_owned(), a.status == ConnectionStatus::Connected)),
         );
-        line = line.child(button(p, &format!("account-rename-{}", a.id), t!("ui_rename"), Variant::GhostMuted, None, true).on_press_tx(move |s: &mut Host, tx| {
+        line = line.child(button(p, &format!("account-rename-{}", a.id), t!("ui_rename"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
             s.ask_name(t!("ui_rename"), &name, NameFor::RenameConnection(id.clone()), tx);
         }));
         if !current {

@@ -106,13 +106,13 @@ pub fn with_named(chat: &str, parts: Vec<Part>) -> Vec<Part> {
     let mut out = Vec::with_capacity(parts.len());
     for part in parts {
         let named: Vec<String> = match &part {
-            Part::Text { text } if !text.starts_with(HOST_PART) => {
-                named_paths(text).into_iter().filter(|p| file_name(p).and_then(kind).is_some() && seen.insert(p.clone())).collect()
+            Part::Text { text } if !text.with_str(|t| t.starts_with(HOST_PART)) => {
+                text.with_str(named_paths).into_iter().filter(|p| file_name(p).and_then(kind).is_some() && seen.insert(p.clone())).collect()
             }
             _ => Vec::new(),
         };
         out.push(part);
-        out.extend(named.into_iter().map(|p| Part::Text { text: named_body(chat, &p) }));
+        out.extend(named.into_iter().map(|p| Part::Text { text: named_body(chat, &p).into() }));
     }
     out
 }
@@ -203,11 +203,11 @@ pub fn rewrite_markdown(src: &str) -> Option<String> {
 }
 
 /// The inline code of a reply that names a file, drawn as a link to it; none while the reply is still coming.
-pub fn code_links(body: &str, live: bool) -> Option<Rc<HashSet<String>>> {
+pub fn code_links(body: &str, live: bool) -> Option<Rc<HashMap<String, Option<String>>>> {
     if live || body.starts_with(HOST_PART) || !body.contains('`') {
         return None;
     }
-    let found: HashSet<String> = named_paths(body).into_iter().collect();
+    let found: HashMap<String, Option<String>> = named_paths(body).into_iter().map(|p| (p, None)).collect();
     (!found.is_empty()).then(|| Rc::new(found))
 }
 
@@ -453,7 +453,7 @@ mod tests {
     fn a_finished_reply_shows_each_picture_and_video_it_names_once_after_its_words() {
         let words = Part::Text { text: "`a.mp4` ve `b.png`, yine `a.mp4`, ve `c.pdf`".into() };
         let parts = with_named("c1", vec![words.clone()]);
-        let bodies: Vec<String> = parts.iter().map(|p| if let Part::Text { text } = p { text.clone() } else { String::new() }).collect();
+        let bodies: Vec<String> = parts.iter().map(|p| if let Part::Text { text } = p { text.as_cow().into_owned() } else { String::new() }).collect();
         assert_eq!(bodies[1..], [named_body("c1", "a.mp4"), named_body("c1", "b.png")]);
     }
 

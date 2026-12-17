@@ -23,13 +23,13 @@ thread_local! {
 /// How long a note with an undo stays.
 const TOAST_MS: i64 = 10_000;
 
-pub(crate) fn kit(p: &Pal) -> &'static Kit {
+pub(crate) fn kit(p: &Pal) -> std::sync::Arc<Kit> {
     session_view::palette::kit(p)
 }
 
 /// Builds onto the window's top layer.
 pub(crate) fn mount(p: &Pal, f: impl FnOnce(&Kit, &mut Vec<El>)) {
-    LAYER.with(|l| f(kit(p), &mut l.borrow_mut()));
+    LAYER.with(|l| f(&kit(p), &mut l.borrow_mut()));
 }
 
 /// The open menu, box and note, after whatever the screens put on the top layer: the window's last children.
@@ -771,7 +771,7 @@ fn asking(s: &Host, p: &Pal) {
 
 fn toast(s: &Host, p: &Pal) -> Option<El> {
     let note = s.toast.as_ref().filter(|n| n.until > s.now_ms)?;
-    let k = kit(p);
+    let k = &kit(p);
     let mut t = Toast::new("toast", note.words.clone()).on_close(|s: &mut Host| s.toast = None);
     if let Some(detail) = &note.detail {
         t = t.description(detail.clone());

@@ -333,7 +333,7 @@ fn opens(key: String, chat: String, p: &Pal) -> El {
         .label(t!("today_open_chat"))
         .radius(12.0)
         .hover(p.layer2)
-        .on_press_tx(move |s: &mut Host, _: &mut Tx| s.select(&chat))
+        .on_press(move |s: &mut Host, _: &mut Tx| s.select(&chat))
 }
 
 fn words(p: &Pal, first: String, second: Option<String>, alarm: bool) -> El {

@@ -363,7 +363,7 @@ pub(crate) fn view(s: &Host, p: &Pal, height: f32) -> Option<El> {
                 .hover(shell::soft(p))
                 .child(lead(s, p, &f.hit))
                 .child(words)
-                .on_press_tx(move |s: &mut Host, tx: &mut Tx| s.pick(hit.clone(), tx)),
+                .on_press(move |s: &mut Host, tx: &mut Tx| s.pick(hit.clone(), tx)),
         );
     }
     if s.message_hits_failed && s.message_hits.0 == s.finder.text.trim() {

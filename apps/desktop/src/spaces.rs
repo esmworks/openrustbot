@@ -382,7 +382,7 @@ pub(crate) fn settings_card(s: &Host, p: &Pal) -> El {
         rows.push(
             row().key("space-new").w_full().px(16.0).py(12.0).gap(8.0).center_y().child(text(t!("spaces_new_hint")).font(type_::LABEL).color(p.muted).grow(1.0).wrap()).child(
                 button(p, "space-add", t!("spaces_add"), Variant::Neutral, None, true)
-                    .on_press_tx(|s: &mut Host, tx: &mut Tx| s.ask_name(t!("spaces_new"), "", NameFor::NewSpace, tx)),
+                    .on_press(|s: &mut Host, tx: &mut Tx| s.ask_name(t!("spaces_new"), "", NameFor::NewSpace, tx)),
             ),
         );
     }

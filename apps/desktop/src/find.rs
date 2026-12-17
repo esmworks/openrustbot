@@ -54,7 +54,7 @@ impl FindHost for Host {
 /// becomes empty rather than going, so each hit keeps its part's place; a prompt keeps the lines its bubble shows,
 /// so a hit's place in them is the place drawn.
 pub(crate) fn findable(talk: &Transcript) -> Transcript {
-    Transcript { session: talk.session.clone(), messages: findable_rows(&talk.messages) }
+    Transcript::new(talk.session.clone(), findable_rows(&talk.messages))
 }
 
 /// `findable` of some of a transcript's rows, each in its place.
@@ -64,18 +64,18 @@ pub(crate) fn findable_rows(messages: &[opencode_kit::model::Message]) -> Vec<op
     messages
         .iter()
         .map(|m| match m {
-            Message::User { id, text } if text.contains(HOST_PART) => {
-                Message::User { id: id.clone(), text: without_host_lines(text) }
+            Message::User { id, text } if text.with_str(|t| t.contains(HOST_PART)) => {
+                Message::User { id: id.clone(), text: text.with_str(without_host_lines).into() }
             }
-            Message::Assistant(a) if a.parts.iter().any(|p| matches!(p, Part::Text { text } if text.starts_with(HOST_PART))) => {
+            Message::Assistant(a) if a.parts.iter().any(|p| matches!(p, Part::Text { text } if text.with_str(|t| t.starts_with(HOST_PART)))) => {
                 let mut a = a.clone();
-                for p in &mut a.parts {
-                    if let Part::Text { text } = p
-                        && text.starts_with(HOST_PART)
-                    {
-                        text.clear();
+                a.parts.update_each(|_, p| match p {
+                    Part::Text { text } if text.with_str(|t| t.starts_with(HOST_PART)) => {
+                        *text = "".into();
+                        true
                     }
-                }
+                    _ => false,
+                });
                 Message::Assistant(a)
             }
             m => m.clone(),

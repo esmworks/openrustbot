@@ -127,7 +127,7 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
         .center()
         .fill(if ready { p.accent } else { p.layer2 })
         .child(icon(&ARROW_UP, 16.0).color(if ready { p.bg_base } else { p.muted }))
-        .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+        .on_press(|s: &mut Host, tx: &mut Tx| {
             s.side_send();
             tx.focus(PROMPT, false);
         });
@@ -173,7 +173,7 @@ impl Host {
         if let Some(old) = self.side.take() {
             self.let_go(old.chat);
         }
-        self.side = Some(Side { chat, edit: TextEdit::new(""), talk: Transcript { session: String::new(), messages: Vec::new() } });
+        self.side = Some(Side { chat, edit: TextEdit::new(""), talk: Transcript::default() });
         self.focus_soon = Some(PROMPT.into());
         self.rebuild();
     }

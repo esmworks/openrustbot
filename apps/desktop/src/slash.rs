@@ -587,7 +587,7 @@ pub(crate) fn menu(s: &Host, p: &Pal) -> Option<El> {
                 .hover(p.layer3)
                 .child(lead)
                 .child(label)
-                .on_press_tx(move |s: &mut Host, tx: &mut Tx| s.run_choice(c.clone(), tx)),
+                .on_press(move |s: &mut Host, tx: &mut Tx| s.run_choice(c.clone(), tx)),
         );
     }
     Some(list.anchored("composer", rune::Side::Top, rune::Align::Start, 4.0))

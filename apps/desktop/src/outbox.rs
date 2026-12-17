@@ -189,15 +189,15 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
                         .child(text(t!("outbox_not_sent", words = said(u))).font(TextStyle::new(13.0, 500.0)).color(p.text).truncate())
                         .child(text(why).font(TextStyle::new(12.0, 400.0)).color(p.muted).truncate()),
                 )
-                .child(button(p, "unsent-retry".into(), t!("outbox_retry"), &shell::ROTATE_CW).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .child(button(p, "unsent-retry".into(), t!("outbox_retry"), &shell::ROTATE_CW).on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.retry(&again);
                     tx.instant();
                 }))
-                .child(button(p, "unsent-edit".into(), t!("outbox_edit"), &shell::PENCIL).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .child(button(p, "unsent-edit".into(), t!("outbox_edit"), &shell::PENCIL).on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.take_back(&back);
                     tx.instant();
                 }))
-                .child(button(p, "unsent-remove".into(), t!("outbox_remove"), &shell::X).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                .child(button(p, "unsent-remove".into(), t!("outbox_remove"), &shell::X).on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.drop_unsent(&gone);
                     tx.instant();
                 })),

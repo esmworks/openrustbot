@@ -618,7 +618,7 @@ fn face_card(p: &Pal, f: &BotPanel) -> El {
     .as_tabs()
     .fit()
     .on_pick(|s: &mut Host, i, _: &mut Tx| s.bot_panel.avatar_tab = i)
-    .build(ui::kit(p));
+    .build(&ui::kit(p));
     let body = match f.avatar_tab {
         0 => faces(p, f, color, page_fields),
         1 => shapes(p, f, color, page_fields),
@@ -669,7 +669,7 @@ pub(crate) fn face_picker(p: &Pal, f: &BotPanel, get: fn(&mut Host) -> &mut BotP
         .as_tabs()
         .fit()
         .on_pick(move |s: &mut Host, i, _: &mut Tx| get(s).avatar_tab = i)
-        .build(ui::kit(p));
+        .build(&ui::kit(p));
     let body = if f.avatar_tab == 0 { faces(p, f, color, get) } else { shapes(p, f, color, get) };
     col().key("face-pick").w_full().gap(12.0).items_center().child(tabs).child(body)
 }

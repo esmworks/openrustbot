@@ -207,7 +207,7 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
                     .hover(p.hover)
                     .press(p.pressed)
                     .child(text(label).font(TextStyle::new(12.0, 400.0)).color(p.icon_muted))
-                    .on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                    .on_press(move |s: &mut Host, tx: &mut Tx| {
                         s.actions.toggle_whole(&key);
                         s.rebuild();
                         tx.instant();
@@ -226,7 +226,7 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
             let (key, words) = (id.to_owned(), words.clone());
             let voice = reply_bot(s, session, id).and_then(|b| s.store.bots().iter().find(|x| x.id == b)).and_then(|b| b.voice.clone());
             out.push(
-                button(p, format!("speak-{id}"), if speaking { t!("actions_stop_reading") } else { t!("actions_read_aloud") }, if speaking { &shell::SQUARE } else { &shell::VOLUME }).on_press_tx(
+                button(p, format!("speak-{id}"), if speaking { t!("actions_stop_reading") } else { t!("actions_read_aloud") }, if speaking { &shell::SQUARE } else { &shell::VOLUME }).on_press(
                     move |s: &mut Host, tx: &mut Tx| {
                         s.read_aloud(&key, &words, voice.as_deref());
                         tx.instant();
@@ -243,12 +243,12 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
     out.push(button(p, format!("delete-{id}"), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host| ask_delete(s, m.clone())));
     if let Some(words) = words {
         let key = id.to_owned();
-        out.push(button(p, format!("react-{id}"), t!("actions_react"), &shell::SMILE_PLUS).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+        out.push(button(p, format!("react-{id}"), t!("actions_react"), &shell::SMILE_PLUS).on_press(move |s: &mut Host, tx: &mut Tx| {
             s.actions.toggle_picker(&key);
             tx.instant();
         }));
         let (m, chat) = (message.clone(), chat.clone());
-        out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+        out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press(move |s: &mut Host, tx: &mut Tx| {
             s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
             s.actions.version += 1;
             if s.side_chat() == Some(chat.as_str()) {
@@ -293,14 +293,14 @@ pub fn reply_badges(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
                 let glyph = text(emoji).font(TextStyle::new(13.0, 400.0));
                 let b = button_with(p, format!("emoji-{id}-{emoji}"), &label, glyph);
                 let b = if chosen { b.fill(p.layer3) } else { b };
-                b.on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                b.on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.actions.close_picker();
                     react(s, m.clone(), (!chosen).then(|| emoji.to_owned()));
                     tx.instant();
                 })
             })
             .collect();
-        out.push(button(p, format!("emoji-close-{id}"), t!("actions_close"), &shell::X).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+        out.push(button(p, format!("emoji-close-{id}"), t!("actions_close"), &shell::X).on_press(move |s: &mut Host, tx: &mut Tx| {
             s.actions.close_picker();
             tx.instant();
         }));
@@ -386,7 +386,7 @@ pub fn own_buttons(s: &Host, p: &Pal, session: &str, id: &str, body: &str) -> Ve
         let key = format!("copy-u-{id}");
         let words = session_view::without_host_lines(body);
         let glyph = session_view::copied::glyph(s, &key, 14.0, p.icon_muted);
-        out.push(button_with(p, format!("copy-{id}"), t!("actions_copy"), glyph).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+        out.push(button_with(p, format!("copy-{id}"), t!("actions_copy"), glyph).on_press(move |s: &mut Host, tx: &mut Tx| {
             tx.copy(words.clone());
             session_view::copied::mark_copied(s, key.clone(), tx);
         }));
@@ -492,7 +492,7 @@ pub fn pinned_bar(s: &Host, p: &Pal) -> Option<El> {
                     .h_full()
                     .center_y()
                     .child(text(plain(&pin.text)).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate())
-                    .on_press_tx(move |s: &mut Host, tx: &mut Tx| show_message(s, &chat_id, &message, tx)),
+                    .on_press(move |s: &mut Host, tx: &mut Tx| show_message(s, &chat_id, &message, tx)),
             )
             .child(button(p, "pinned-unpin".into(), t!("actions_unpin"), &shell::X).on_press(move |s: &mut Host| set_pin(s, unpin.clone(), None))),
     )
@@ -516,7 +516,7 @@ pub fn reply_bar(s: &Host, p: &Pal, chat: &str) -> Option<El> {
             .center_y()
             .child(icon(&shell::REPLY, 14.0).color(p.muted))
             .child(text(t!("actions_replied", text = plain(&replying.text))).font(TextStyle::new(13.0, 400.0)).color(p.muted).grow(1.0).min_w(0.0).truncate())
-            .child(button(p, "reply-cancel".into(), t!("actions_cancel_reply"), &shell::X).on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "reply-cancel".into(), t!("actions_cancel_reply"), &shell::X).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.actions.replying = None;
                 tx.instant();
             })),
@@ -651,11 +651,11 @@ fn reply_words(s: &Host, chat: &str, id: &str) -> Option<String> {
         Message::Assistant(a) if a.id == id => Some(a),
         _ => None,
     })?;
-    let words: Vec<&str> = reply
+    let words: Vec<std::borrow::Cow<'_, str>> = reply
         .parts
         .iter()
         .filter_map(|part| match part {
-            Part::Text { text } if !text.starts_with(session_view::HOST_PART) => Some(text.as_str()),
+            Part::Text { text } if !text.with_str(|t| t.starts_with(session_view::HOST_PART)) => Some(text.as_cow()),
             _ => None,
         })
         .collect();

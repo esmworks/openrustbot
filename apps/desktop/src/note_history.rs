@@ -49,7 +49,7 @@ pub(crate) fn card(s: &Host, p: &Pal) -> Option<El> {
             let (words, hint) = line(s, c);
             let id = c.id.clone();
             let controls = if c.restorable {
-                vec![button(p, &format!("note-undo-{}", c.id), t!("note_history_undo"), Variant::Ghost, None, true).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+                vec![button(p, &format!("note-undo-{}", c.id), t!("note_history_undo"), Variant::Ghost, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.restore_note_change(id.clone());
                     tx.instant();
                 })]

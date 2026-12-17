@@ -623,7 +623,7 @@ fn compact(st: &Island, at_work: bool) -> El {
         }
     };
     let content = row().key("island-small").w_full().h(h).px(12.0).center_y().child(left).child(spacer()).child(right);
-    shape("island-shape", width, Some(h), small_radius(f)).child(content).on_press_tx(move |st: &mut Island, tx: &mut Tx| {
+    shape("island-shape", width, Some(h), small_radius(f)).child(content).on_press(move |st: &mut Island, tx: &mut Tx| {
         if !st.feed.cards.is_empty() {
             let first = st.feed.cards.first().map(|c| c.card.clone());
             st.press_open(first);
@@ -665,7 +665,7 @@ fn peek(f: &Feed, card: &Waiting) -> El {
         .child(who)
         .child(text(first_line(&card.question)).font(style(13.0, 400.0)).color(white(0.85)).truncate());
     let id = card.card.clone();
-    shape("island-shape", width, Some(h), 22.0).child(content).on_press_tx(move |st: &mut Island, tx: &mut Tx| {
+    shape("island-shape", width, Some(h), 22.0).child(content).on_press(move |st: &mut Island, tx: &mut Tx| {
         st.press_open(Some(id.clone()));
         tx.instant();
     })
@@ -778,7 +778,7 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
             for (id, label) in &q.options {
                 let on = st.picked(&q.id).contains(id);
                 let (question, option, many) = (q.id.clone(), id.clone(), q.multiple);
-                one = one.child(pill(format!("option-{}-{id}", q.id), label.clone(), on).on_press_tx(move |st: &mut Island, tx: &mut Tx| {
+                one = one.child(pill(format!("option-{}-{id}", q.id), label.clone(), on).on_press(move |st: &mut Island, tx: &mut Tx| {
                     if at_a_press && st.written(0).is_empty() {
                         st.answer(vec![CardValue { id: question.clone(), values: vec![option.clone()] }], false);
                     } else {
@@ -809,7 +809,7 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
                 .radius(10.0)
                 .fill(if ready { Color::WHITE } else { white(0.12) })
                 .child(text(t!("island_send")).font(style(13.0, 600.0)).color(if ready { INK } else { white(0.45) }))
-                .on_press_tx(|st: &mut Island, tx: &mut Tx| {
+                .on_press(|st: &mut Island, tx: &mut Tx| {
                     if st.send() {
                         tx.instant();
                     }

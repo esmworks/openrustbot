@@ -41,6 +41,7 @@ pub(crate) struct Call {
     /// When it began, in the window's seconds.
     began: f64,
     output: AudioOutput,
+    voice: Playback,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -105,7 +106,7 @@ pub(crate) fn button(s: &Host, p: &Pal) -> Option<El> {
             .hover(p.hover)
             .press(p.pressed)
             .child(icon(&PHONE, 16.0).color(p.icon_muted))
-            .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+            .on_press(|s: &mut Host, tx: &mut Tx| {
                 s.call_start();
                 tx.instant();
             }),
@@ -115,7 +116,7 @@ pub(crate) fn button(s: &Host, p: &Pal) -> Option<El> {
 /// The call's bar: how long it runs, what it does now, and the button that hangs up.
 fn bar(s: &Host, p: &Pal, call: &Call) -> El {
     let shared = call.lock();
-    let speaking = playing(&call.output);
+    let speaking = call.voice.playing();
     let doing = if !shared.ready {
         t!("call_connecting").to_owned()
     } else if shared.asked > shared.answered {
@@ -153,16 +154,88 @@ fn bar(s: &Host, p: &Pal, call: &Call) -> El {
                 .hover(p.hover)
                 .press(p.pressed)
                 .child(icon(&PHONE_OFF, 16.0).color(p.icon))
-                .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+                .on_press(|s: &mut Host, tx: &mut Tx| {
                     s.call_end(None);
                     tx.instant();
                 }),
         )
 }
 
-/// Whether the voice's audio is still queued to play.
-fn playing(output: &AudioOutput) -> bool {
-    output.free_frames() < output.capacity_frames()
+/// The voice's audio on its way to the speakers. What arrives waits here until the output has room for it (the voice
+/// can send faster than it speaks, and the output holds a few seconds), and it is timed as it arrives: each piece
+/// plays after the one before it for as long as its samples last. The voice is speaking until its last piece with
+/// sound in it has played. A live voice sends all through the call, silence while it listens, so the audio coming
+/// does not say it speaks; and the output's own queue is not asked, as it can keep reporting frames once the voice
+/// has finished. Either way the microphone would stay silent for the rest of the call.
+#[derive(Clone)]
+struct Playback(Arc<Mutex<Queued>>);
+
+/// Below this the voice's samples are silence: speech peaks far above it.
+const SOUND: u16 = 500;
+
+struct Queued {
+    /// 16-bit mono audio not yet in the output.
+    waiting: std::collections::VecDeque<u8>,
+    /// When all the audio that arrived has played.
+    ends: Instant,
+    /// When the last piece with sound in it has played.
+    spoken: Instant,
+}
+
+impl Playback {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self(Arc::new(Mutex::new(Queued { waiting: Default::default(), ends: now, spoken: now })))
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Queued> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The voice sent `audio`.
+    fn arrived(&self, output: &AudioOutput, audio: &[u8]) {
+        self.heard(audio);
+        self.feed(output);
+    }
+
+    /// Queues `audio` and times it.
+    fn heard(&self, audio: &[u8]) {
+        let sound = audio.as_chunks::<2>().0.iter().any(|s| i16::from_le_bytes(*s).unsigned_abs() > SOUND);
+        let lasts = Duration::from_secs_f64(audio.len() as f64 / 2.0 / f64::from(protocol::CALL_RATE));
+        {
+            let mut q = self.lock();
+            q.waiting.extend(audio);
+            q.ends = q.ends.max(Instant::now()) + lasts;
+            if sound {
+                q.spoken = q.ends;
+            }
+        }
+    }
+
+    /// Moves what waits into the output, as much as it has room for.
+    fn feed(&self, output: &AudioOutput) {
+        let mut q = self.lock();
+        while !q.waiting.is_empty() {
+            let accepted = output.push_bytes(q.waiting.make_contiguous()).unwrap_or(0);
+            if accepted == 0 {
+                break;
+            }
+            q.waiting.drain(..accepted);
+        }
+    }
+
+    /// The person spoke over the voice: what it was saying goes.
+    fn stop(&self, output: &AudioOutput) {
+        let mut q = self.lock();
+        output.flush();
+        q.waiting.clear();
+        q.ends = Instant::now();
+        q.spoken = q.ends;
+    }
+
+    fn playing(&self) -> bool {
+        Instant::now() < self.lock().spoken
+    }
 }
 
 /// The microphone's samples as the call sends them: 16-bit little-endian PCM.
@@ -190,7 +263,7 @@ impl Host {
         }
         let (Some(rt), Some(waker), Some(chat)) = (&self.runtime, self.waker.clone(), self.chat.clone()) else { return };
         match rune::Recorder::permission() {
-            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.note_here(t!("voice_mic_denied").into()),
+            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.voice_say(t!("voice_mic_denied").into()),
             // The first call asks for the microphone; `call_poll` starts it once the person answered.
             rune::MicPermission::Undetermined => {
                 self.voice.call_asked = Some(chat);
@@ -201,36 +274,38 @@ impl Host {
         }
         let output = match AudioOutput::open(AudioOutputSpec::new(SampleFormat::I16, protocol::CALL_RATE, 1).app_name("OpenRustBot").stream_name("Call")) {
             Ok(o) => o,
-            Err(e) => return self.note_here(t!("call_failed", why = e)),
+            Err(e) => return self.voice_say(t!("call_failed", why = e)),
         };
         let mic = match AudioInputStream::open(AudioInputConfig::new(protocol::CALL_RATE, 1)) {
             Ok(m) => m,
-            Err(e) => return self.note_here(t!("call_failed", why = e)),
+            Err(e) => return self.voice_say(t!("call_failed", why = e)),
         };
         output.play();
         let (line, feed) = CallLine::new();
         let shared = Arc::new(Mutex::new(Shared::default()));
         // The microphone, read every few milliseconds and sent; silence while the voice speaks, so it does not hear
         // itself.
-        let (sending, output_now) = (line.clone(), output.clone());
+        let voice = Playback::new();
+        let (sending, voice_now, output_now) = (line.clone(), voice.clone(), output.clone());
         let pump = rt.spawn(async move {
             let mut every = tokio::time::interval(EVERY);
             let mut samples = vec![0.0f32; protocol::CALL_RATE as usize / 10];
             let mut spoke = Instant::now() - ECHO_TAIL;
             loop {
                 every.tick().await;
+                voice_now.feed(&output_now);
                 let n = mic.try_read_samples(&mut samples);
                 if n == 0 {
                     continue;
                 }
-                if playing(&output_now) {
+                if voice_now.playing() {
                     spoke = Instant::now();
                 }
                 let heard = samples.get(..n).unwrap_or_default();
                 sending.send_audio(if spoke.elapsed() < ECHO_TAIL { vec![0; n * 2] } else { pcm(heard) });
             }
         });
-        let (api, told, played, wake) = (self.api.clone(), shared.clone(), output.clone(), waker.clone());
+        let (api, told, played, wake, heard) = (self.api.clone(), shared.clone(), output.clone(), waker.clone(), voice.clone());
         let on_chat = chat.clone();
         let task = rt.spawn(async move {
             let tell = |change: &dyn Fn(&mut Shared)| {
@@ -241,11 +316,11 @@ impl Host {
                 .voice_call(&on_chat, feed, |event| match event {
                     CallEvent::Audio(audio) => {
                         if audio.len() % 2 == 0 {
-                            let _ = played.push_bytes(audio);
+                            heard.arrived(&played, audio);
                         }
                     }
                     CallEvent::Said(CallSays::Ready) => tell(&|s| s.ready = true),
-                    CallEvent::Said(CallSays::Interrupted) => played.flush(),
+                    CallEvent::Said(CallSays::Interrupted) => heard.stop(&played),
                     CallEvent::Said(CallSays::Asked { .. }) => tell(&|s| s.asked += 1),
                     CallEvent::Said(CallSays::Answered { .. }) => tell(&|s| s.answered += 1),
                     CallEvent::Said(CallSays::Ended { reason, detail }) => tell(&|s| s.ended = Some(Ok((reason, detail.clone())))),
@@ -261,7 +336,7 @@ impl Host {
                 }
             });
         });
-        self.voice.call = Some(Call { chat, line, shared, began: self.now_ms as f64 / 1000.0, output, tasks: vec![pump, task] });
+        self.voice.call = Some(Call { chat, line, shared, began: self.now_ms as f64 / 1000.0, output, voice, tasks: vec![pump, task] });
         self.rebuild();
     }
 
@@ -304,6 +379,17 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_live_voices_silence_leaves_the_microphone_open_and_its_words_close_it() {
+        let voice = Playback::new();
+        let tenth = protocol::CALL_RATE as usize / 10;
+        voice.heard(&vec![0u8; tenth * 2]);
+        assert!(!voice.playing());
+        let words: Vec<u8> = (0..tenth).flat_map(|i| (if i % 2 == 0 { 4000i16 } else { -4000 }).to_le_bytes()).collect();
+        voice.heard(&words);
+        assert!(voice.playing());
+    }
 
     #[test]
     fn the_microphone_is_sent_as_sixteen_bit_little_endian_samples() {

@@ -144,7 +144,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
                     .center()
                     .hover(shell::soft(p))
                     .child(icon(&shell::PLUS, 14.0).color(p.muted))
-                    .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+                    .on_press(|s: &mut Host, tx: &mut Tx| {
                         s.open_group_form(None);
                         tx.focus("group-title-input", false);
                     }),
@@ -184,7 +184,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
                 .hover(p.layer2)
                 .child(icon(&shell::USERS, 16.0).color(p.muted))
                 .child(text(t!("group_section_hint")).font(style(14.0, 400.0)).color(p.muted).wrap().grow(1.0).min_w(0.0))
-                .on_press_tx(|s: &mut Host, tx: &mut Tx| {
+                .on_press(|s: &mut Host, tx: &mut Tx| {
                     s.open_group_form(None);
                     tx.focus("group-title-input", false);
                 }),
@@ -346,7 +346,7 @@ pub(crate) fn panel(s: &Host, p: &Pal) -> Option<El> {
                     then: crate::ui::YesFor::StartChatOver(fresh.clone()),
                 });
             }))
-            .child(button(p, "group-edit", t!("group_edit_members"), Variant::Neutral, None, true).on_press_tx(move |s: &mut Host, tx: &mut Tx| {
+            .child(button(p, "group-edit", t!("group_edit_members"), Variant::Neutral, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
                 s.open_group_form(Some(edit.clone()));
                 tx.focus("group-title-input", false);
             }))

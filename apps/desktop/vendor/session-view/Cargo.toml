@@ -1,4 +1,4 @@
-# A copy of opencode-rune's session-view at rev f2f10e8 (MIT, see LICENSE), kept here so the transcript and the
+# A copy of opencode-rune's session-view at rev 015fd91 (MIT, see LICENSE), kept here so the transcript and the
 # composer can take the shapes this app draws: the crate has no setting for its reply card, bubble or composer box.
 [package]
 name = "session-view"
@@ -9,27 +9,28 @@ license = "MIT"
 publish = false
 
 [dependencies]
-browser-policy = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-harness-log = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
+browser-policy = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+harness-log = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
 pulldown-cmark = { version = "0.13", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
-opencode-i18n = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-opencode-kit = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-opencode-runtime = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-opencode-search = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-opencode-ui = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "4f4f904c15652a0467d18596cfed140c7d3291d3", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "4f4f904c15652a0467d18596cfed140c7d3291d3", features = ["markdown", "mermaid", "math"] }
-rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "4f4f904c15652a0467d18596cfed140c7d3291d3" }
-rune-parts = { git = "https://github.com/anomalyco/opencode-rune", rev = "f2f10e875705ced4ec9e62e9d5cbd1707217e29a", features = ["view"] }
-rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "4f4f904c15652a0467d18596cfed140c7d3291d3" }
-serde_json = { version = "1", features = ["preserve_order"] }
+opencode-i18n = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+opencode-kit = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+opencode-runtime = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+opencode-search = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+opencode-ui = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232", default-features = false, features = ["accessibility", "dbus", "metal-backend", "svg", "x11", "hunspell", "media"] }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232", features = ["markdown", "mermaid", "math"] }
+rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232" }
+rune-parts = { git = "https://github.com/anomalyco/opencode-rune", rev = "015fd9139798e77a7f8a1de9cf5e7d4be256acb8", features = ["view"] }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232" }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 serde = { version = "1", features = ["derive"] }
 rustc-hash = "2"
 sha2 = "0.10"
 unicode-segmentation = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "d1bc8097ac0fc9231a1e20c6ba032f9107046232", default-features = false, features = ["bmp", "gif", "icc", "ico", "jpeg", "png", "svg", "webp"] }
 tempfile = "3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

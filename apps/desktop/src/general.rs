@@ -144,7 +144,7 @@ fn look(s: &Host, p: &Pal) -> El {
 fn background(s: &Host, p: &Pal) -> El {
     let w = &s.wallpaper;
     let pick = button(p, "wallpaper-choose", if w.on { t!("general_wallpaper_change") } else { t!("general_wallpaper_choose") }, Variant::Neutral, None, !w.busy)
-        .on_press_tx(|s: &mut Host, tx: &mut Tx| s.choose_wallpaper(tx));
+        .on_press(|s: &mut Host, tx: &mut Tx| s.choose_wallpaper(tx));
     let mut controls = vec![pick];
     if w.on {
         controls.push(
