@@ -66,7 +66,8 @@ struct MainView: View {
         let device = UIDevice.current.name
         // Nothing listens there; it stands in until the tunnel names the port.
         let first = Endpoint(base: URL(string: "http://127.0.0.1:9")!, key: "")
-        return ServerRoute(first: first) { try await Tunnels.shared.endpoint(server: id, device: device) }
+        return ServerRoute(first: first, refresh: { try await Tunnels.shared.endpoint(server: id, device: device) },
+                           lost: { Tunnels.shared.dropped($0) })
     }
 
     /// The list can be shown: the server answered, or the phone kept what it showed before.
@@ -103,7 +104,7 @@ struct MainView: View {
         .task {
             for await _ in networkBack() {
                 retry?.cancel()
-                connection?.wake()
+                freshen()
             }
         }
         .onChange(of: Notices.shared.token) { Task { await register() } }
@@ -118,7 +119,7 @@ struct MainView: View {
                 Notices.shared.clearVisible()
                 // Back on the screen, the server is asked again now rather than at the end of a wait grown while away.
                 retry?.cancel()
-                connection?.wake()
+                freshen()
             }
         }
         // Also once the feed has caught up and whenever a bot changes: an app ended without leaving the screen first
@@ -401,6 +402,13 @@ struct MainView: View {
     /// The store keeps every chat's messages from the one feed, so opening a chat shows them at once.
     func open(chat: String) {
         store.select(chat: chat)
+    }
+
+    /// The connection may have died while the app was away or the network changed: a tunnel lost and waiting to try
+    /// again is made anew now, and the feed checks its socket is alive rather than waiting a minute to notice.
+    func freshen() {
+        if server.relayed != nil { Tunnels.shared.freshen() }
+        connection?.check()
     }
 
     func restart() {

@@ -183,6 +183,47 @@ struct FeedTests {
         #expect(await eventually(within: .milliseconds(400)) { sockets.made.count > made }, "woken, it does not wait the 2 s out")
     }
 
+    /// Long enough that only `check()` can find the socket dead within a test.
+    static let patient = FeedLimits(ping: .seconds(30), silence: .seconds(30), opening: .seconds(30), probe: .milliseconds(150))
+
+    @Test func aSocketThatDiedWhileAwayIsDroppedOnTheCheckAndItsWayLetGo() async {
+        let store = ChatStore()
+        // Spoke once, then went quiet and answers no ping: the connection died under it.
+        let sockets = Sockets([FakeSocket(inbox: [Self.hello]), FakeSocket(inbox: [Self.hello], answersPings: true)])
+        let endpoint = Endpoint(base: URL(string: "http://127.0.0.1:5")!, key: "k")
+        let dropped = Dropped()
+        let feed = Feed(
+            route: ServerRoute(first: endpoint, refresh: { endpoint }, lost: { e in Task { @MainActor in dropped.bases.append(e.base) } }),
+            store: store,
+            limits: Self.patient,
+            open: { _ in sockets.open() },
+            refused: { _ in false }
+        )
+        feed.start()
+        defer { feed.stop() }
+        #expect(await eventually { store.connected })
+        feed.check()
+        #expect(await eventually { sockets.made.count >= 2 && sockets.made[1].firstSent != nil }, "a new socket comes without waiting out the silence")
+        #expect(sockets.made[0].isCancelled)
+        #expect(sockets.made[0].pingCount == 1)
+        #expect(await eventually { dropped.bases == [endpoint.base] }, "the tunnel it went through is let go")
+    }
+
+    @Test func aLiveSocketIsKeptOnTheCheck() async throws {
+        let store = ChatStore()
+        let sockets = Sockets([FakeSocket(inbox: [Self.hello], answersPings: true)])
+        let feed = feed(store, sockets, limits: Self.patient)
+        feed.start()
+        defer { feed.stop() }
+        #expect(await eventually { store.connected })
+        feed.check()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(sockets.made.count == 1)
+        #expect(!sockets.made[0].isCancelled)
+        #expect(sockets.made[0].pingCount == 1)
+        #expect(store.connected)
+    }
+
     @Test func stoppingClosesTheSocket() async {
         let store = ChatStore()
         let sockets = Sockets([FakeSocket(inbox: [Self.hello], answersPings: true)])
@@ -194,4 +235,10 @@ struct FeedTests {
         try? await Task.sleep(for: .milliseconds(300))
         #expect(sockets.made.count == 1, "a stopped feed opens nothing more")
     }
+}
+
+/// The ways a feed let go of, in order.
+@MainActor
+final class Dropped {
+    var bases: [URL] = []
 }

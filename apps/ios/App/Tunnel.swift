@@ -28,6 +28,32 @@ final class Tunnels: @unchecked Sendable {
         }
     }
 
+    /// A connection to `endpoint` went dead: the tunnel it went through is ended, so the next request makes a new one
+    /// at once instead of waiting until the dead one is noticed. A tunnel made since, at another port, is kept.
+    func dropped(_ endpoint: Endpoint) {
+        guard let handle = lock.withLock({ kept?.handle }) else { return }
+        if case .up(let now) = Self.state(handle, wait: .zero), now.base != endpoint.base { return }
+        close(handle)
+    }
+
+    /// Back on the screen, or on a network again: a tunnel that was lost waits before it tries again, longer after
+    /// each failed try, up to a minute. It is ended, so the next request makes a new one now.
+    func freshen() {
+        guard let handle = lock.withLock({ kept?.handle }) else { return }
+        // One given up is ended by the next request, which says why.
+        if case .down = Self.state(handle, wait: .zero) { close(handle) }
+    }
+
+    /// Ends the tunnel `handle`, if it is still the one kept.
+    private func close(_ handle: UInt64) {
+        let gone = lock.withLock { () -> Bool in
+            guard kept?.handle == handle else { return false }
+            kept = nil
+            return true
+        }
+        if gone { lb_tunnel_close(handle) }
+    }
+
     /// Ends the tunnel, when the phone opens another server.
     func close() {
         let gone = lock.withLock { () -> UInt64? in

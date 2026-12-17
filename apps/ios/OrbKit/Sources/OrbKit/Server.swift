@@ -33,16 +33,26 @@ public final class ServerRoute: @unchecked Sendable {
     private let lock = NSLock()
     private var last: Endpoint
     private let refresh: (@Sendable () async throws -> Endpoint)?
+    private let lost: (@Sendable (Endpoint) -> Void)?
 
     public init(_ endpoint: Endpoint) {
         last = endpoint
         refresh = nil
+        lost = nil
     }
 
-    /// `refresh` answers where the server is now, making the way to it again when it is gone.
-    public init(first: Endpoint, refresh: @escaping @Sendable () async throws -> Endpoint) {
+    /// `refresh` answers where the server is now, making the way to it again when it is gone. `lost` lets go of the
+    /// way when a connection over it went dead, so the next `refresh` makes a new one.
+    public init(first: Endpoint, refresh: @escaping @Sendable () async throws -> Endpoint, lost: (@Sendable (Endpoint) -> Void)? = nil) {
         last = first
         self.refresh = refresh
+        self.lost = lost
+    }
+
+    /// A connection to `endpoint` went dead. A tunnel can die while the phone sleeps and still look up for half a
+    /// minute; every request over it would hang that long, so it is made again instead.
+    public func dropped(_ endpoint: Endpoint) {
+        lost?(endpoint)
     }
 
     /// The endpoint last known, for what cannot wait, such as a link drawn in a message.
@@ -295,6 +305,8 @@ struct FeedLimits: Sendable {
     var silence: Duration = .seconds(60)
     /// How long opening may take until the server's first word. Opening can hang the same way.
     var opening: Duration = .seconds(30)
+    /// How long `check()` waits for its pong. A live connection answers well within it, even across the relay.
+    var probe: Duration = .seconds(4)
 }
 
 /// The WebSocket the feed reads, so that a test can stand in for the network.
@@ -347,6 +359,11 @@ public final class Feed {
     var nap: Task<Void, Never>?
     /// Set by `wake()`: the next wait starts again from the shortest.
     var woken = false
+    /// The socket open now, and what it was heard to say, for `check()`.
+    var socket: (any FeedSocket)?
+    var heard: Heard?
+    /// The pong `check()` waits for.
+    var probe: Task<Void, Never>?
 
     /// `unauthorized` runs once, and the connection stops, when the server no longer takes the key.
     public convenience init(endpoint: Endpoint, store: ChatStore, unauthorized: @escaping @MainActor () -> Void = {}) {
@@ -383,6 +400,30 @@ public final class Feed {
         task?.cancel()
         task = nil
         nap?.cancel()
+        probe?.cancel()
+    }
+
+    /// Back on the screen, or on a network again: the socket may have died while the app was away, and would be taken
+    /// for dead only after `limits.silence`. The server is asked for a pong now, and the socket closed when none comes
+    /// within `limits.probe`; a feed waiting to try again tries now.
+    public func check() {
+        wake()
+        guard let ws = socket, let heard, heard.last != nil else { return }
+        let asked = ContinuousClock.now
+        let wait = limits.probe
+        probe?.cancel()
+        probe = Task { @MainActor in
+            ws.ping { error in
+                Task { @MainActor in
+                    if error == nil { heard.last = .now }
+                }
+            }
+            try? await Task.sleep(for: wait)
+            if Task.isCancelled { return }
+            if let last = heard.last, last >= asked { return }
+            heard.gaveUp = true
+            ws.cancel()
+        }
     }
 
     /// Tries again now instead of at the end of the wait, which grows while the server does not answer: the app came
@@ -425,9 +466,16 @@ public final class Feed {
             req.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
             let ws = open(req)
             let heard = Heard()
+            socket = ws
+            self.heard = heard
             // Watched from before the subscribe goes out: that send waits on an opening that may never finish.
             let watchdog = watch(ws, heard)
-            defer { watchdog.cancel() }
+            defer {
+                watchdog.cancel()
+                probe?.cancel()
+                socket = nil
+                self.heard = nil
+            }
             ws.resume()
             do {
                 // `receive()` does not end when the task is cancelled; closing the socket ends it.
@@ -461,9 +509,13 @@ public final class Feed {
                 if Task.isCancelled { return }
                 store.connected = false
                 ws.cancel()
+                // Nothing to check while the next try waits.
+                socket = nil
+                self.heard = nil
                 if heard.gaveUp {
                     // Silence is not a refused key, and asking over a dead route would only hold the reconnect up.
                     store.problem = URLError(.timedOut).localizedDescription
+                    route.dropped(endpoint)
                 } else {
                     store.problem = error.localizedDescription
                     // A refused upgrade looks like any dropped socket; ask over HTTP whether the key still works.
