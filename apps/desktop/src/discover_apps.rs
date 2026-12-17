@@ -67,6 +67,9 @@ pub struct Apps {
     pub app: crate::discover_client::AppChoice,
     /// The account whose fields for another OAuth app are open.
     pub app_change: Option<String>,
+    /// The groups of tools shown open, by the connection and whether the group is the one that only reads. A
+    /// service can offer dozens of tools; folded, the page shows their kinds and how many are on.
+    pub tools_open: Vec<(String, bool)>,
     pub header_name: TextEdit,
     pub header_value: TextEdit,
     /// The request headers written so far for a server added by its address.
@@ -533,7 +536,7 @@ fn manage(s: &Host, p: &Pal, list: &Connections, c: &Connection) -> Vec<El> {
     }
     out.extend(crate::discover_client::manage(s, p, list, entry, c));
     out.push(bots_block(s, p, c));
-    out.push(tools_block(p, c));
+    out.push(tools_block(s, p, c));
     out
 }
 
@@ -594,39 +597,83 @@ fn bots_block(s: &Host, p: &Pal, c: &Connection) -> El {
     block(p, "manage-bots", t!("discover_bots_using"), body)
 }
 
-fn tools_block(p: &Pal, c: &Connection) -> El {
+fn tool_row(p: &Pal, c: &Connection, tool: &protocol::ConnectionTool) -> El {
+    let (cid, name, on) = (c.id.clone(), tool.name.clone(), tool.enabled);
+    let mut words = tool.description.clone().unwrap_or_default();
+    if tool.here {
+        words = t!("connect_tool_here", description = words);
+    }
+    row()
+        .key(format!("tool-{}", tool.name))
+        .w_full()
+        .gap(12.0)
+        .py(4.0)
+        .pl(26.0)
+        .center_y()
+        .child(
+            col()
+                .key("tool-words")
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(text(tool.title.clone().unwrap_or_else(|| tool.name.clone())).color(if on { p.text } else { p.muted }).truncate())
+                .children((!words.is_empty()).then(|| text(words).font(type_::LABEL).color(p.faint).max_lines(2).wrap())),
+        )
+        .child(
+            button(p, &format!("tool-switch-{}", tool.name), if on { t!("discover_on") } else { t!("discover_off") }, if on { Variant::Neutral } else { Variant::GhostMuted }, None, true)
+                .on_press(move |s: &mut Host| s.switch_tool(cid.clone(), name.clone(), !on)),
+        )
+}
+
+/// One kind of tool, folded to a line with how many there are and how many are on; pressed, it lists them.
+fn tool_group(s: &Host, p: &Pal, c: &Connection, reads: bool) -> Vec<El> {
+    let tools: Vec<&protocol::ConnectionTool> = c.tools.iter().filter(|t| t.reads == reads).collect();
+    if tools.is_empty() {
+        return Vec::new();
+    }
+    let key = (c.id.clone(), reads);
+    let open = s.discover.apps.tools_open.contains(&key);
+    let on = tools.iter().filter(|t| t.enabled).count();
+    let label = if reads { t!("discover_tools_reads") } else { t!("discover_tools_writes") };
+    let head = row()
+        .key(if reads { "tools-reads" } else { "tools-writes" })
+        .role("button")
+        .label(label.to_owned())
+        .w_full()
+        .py(10.0)
+        .px(12.0)
+        .gap(10.0)
+        .radius(10.0)
+        .center_y()
+        .border(1.0, p.border_muted)
+        .hover(shell::soft(p))
+        .child(icon(&shell::CHEVRON_DOWN, 14.0).color(p.muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }))
+        .child(text(label.to_owned()).font(TextStyle::new(14.0, 500.0)).color(p.text))
+        .child(spacer())
+        .child(text(t!("discover_tools_group_on", on = on, all = tools.len())).font(type_::LABEL).color(p.muted))
+        .on_press(move |s: &mut Host| {
+            let list = &mut s.discover.apps.tools_open;
+            match list.iter().position(|k| *k == key) {
+                Some(i) => {
+                    list.remove(i);
+                }
+                None => list.push(key.clone()),
+            }
+        });
+    let mut out = vec![head];
+    if open {
+        out.extend(tools.into_iter().map(|t| tool_row(p, c, t)));
+    }
+    out
+}
+
+fn tools_block(s: &Host, p: &Pal, c: &Connection) -> El {
     let mut body = Vec::new();
     if c.tools.is_empty() {
         body.push(panels::faint(p, if c.status == ConnectionStatus::Connected { t!("discover_no_tools") } else { t!("discover_tools_after_sign_in") }));
     }
-    for tool in &c.tools {
-        let (cid, name, on) = (c.id.clone(), tool.name.clone(), tool.enabled);
-        let mut words = tool.description.clone().unwrap_or_default();
-        if tool.here {
-            words = t!("connect_tool_here", description = words);
-        }
-        body.push(
-            row()
-                .key(format!("tool-{}", tool.name))
-                .w_full()
-                .gap(12.0)
-                .py(4.0)
-                .center_y()
-                .child(
-                    col()
-                        .key("tool-words")
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text(tool.title.clone().unwrap_or_else(|| tool.name.clone())).color(if on { p.text } else { p.muted }).truncate())
-                        .children((!words.is_empty()).then(|| text(words).font(type_::LABEL).color(p.faint).max_lines(2).wrap())),
-                )
-                .child(
-                    button(p, &format!("tool-switch-{}", tool.name), if on { t!("discover_on") } else { t!("discover_off") }, if on { Variant::Neutral } else { Variant::GhostMuted }, None, true)
-                        .on_press(move |s: &mut Host| s.switch_tool(cid.clone(), name.clone(), !on)),
-                ),
-        );
-    }
+    body.extend(tool_group(s, p, c, true));
+    body.extend(tool_group(s, p, c, false));
     // The list as the server gave it last; a change on the server's side is read again on asking.
     let id = c.id.clone();
     body.push(row().key("tools-refresh-row").child(button(p, "manage-refresh", t!("discover_refresh"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.refresh_connection(id.clone()))));
