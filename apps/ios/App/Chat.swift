@@ -204,6 +204,8 @@ struct ChatView: View {
             .defaultScrollAnchor(.bottom)
             .softTopEdge()
             .scrollDismissesKeyboard(.interactively)
+            // A tap on the messages puts the keyboard away; the buttons among them still take theirs.
+            .simultaneousGesture(TapGesture().onEnded { writing = false })
             // The chat always shows its last message when it opens and when the person starts to write.
             .onAppear {
                 following = store.jumpTo == nil
@@ -810,7 +812,8 @@ struct LiveTurnView: View {
 
     var body: some View {
         if let live = store.live {
-            PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll)
+            PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll,
+                      bot: store.bots.first { $0.id == live.bot })
                 .onChange(of: live) { grew() }
         }
     }

@@ -174,13 +174,16 @@ struct PartsView: View {
     let api: Api
     @Binding var opened: Set<String>
     let showAll: Bool
+    /// The bot whose turn runs, whose face stands beside what it is doing.
+    var bot: Bot? = nil
 
     var open: Bool { showAll || opened.contains(turn) }
 
     var body: some View {
         let keep = Focus.kept(parts, running: writing)
         VStack(alignment: .leading, spacing: 8) {
-            if !showAll, Focus.hides(parts, running: writing) {
+            // A running turn shows only what it is doing; its steps open once it has answered.
+            if !showAll, !writing, Focus.hides(parts, running: writing) {
                 let title: LocalizedStringKey = open ? "Answer only" : "Whole conversation"
                 Button {
                     if open { opened.remove(turn) } else { opened.insert(turn) }
@@ -239,16 +242,7 @@ struct PartsView: View {
                 }
             }
             if writing {
-                // The step is all a folded running turn shows of its work.
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text(!open ? Focus.step(parts).map { String(localized: "Working: \($0)") } ?? String(localized: "Working") : String(localized: "Working"))
-                        .font(.system(size: 16))
-                        .foregroundStyle(Palette.mutedText)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                WorkingLine(bot: bot, doing: Doing.of(parts))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -700,5 +694,79 @@ struct Quote: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 4)
+    }
+}
+
+/// What a running turn is doing, in a few plain words rather than a tool's name.
+enum Doing {
+    static func of(_ parts: [Part]) -> LocalizedStringKey {
+        if let tool = Focus.step(parts) == nil ? nil : runningTool(parts) { return words(for: tool) }
+        if case .text(let t)? = parts.last, !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Writing" }
+        return "Thinking"
+    }
+
+    static func runningTool(_ parts: [Part]) -> String? {
+        for part in parts.reversed() { if case .tool(let t) = part { return t.status == .running ? t.name : nil } }
+        return nil
+    }
+
+    /// Claude Code's, Codex's and the other agents' tool names, by what they do.
+    static func words(for name: String) -> LocalizedStringKey {
+        let n = name.lowercased()
+        if n.hasPrefix("mcp__") { return "Using its tools" }
+        switch n {
+        case "read", "glob", "grep", "ls", "notebookread", "read_file", "list_dir", "list_directory", "view", "find", "search_files":
+            return "Reading files"
+        case "edit", "multiedit", "write", "notebookedit", "apply_patch", "write_file", "edit_file", "create_file":
+            return "Editing files"
+        case "bash", "bashoutput", "killshell", "shell", "exec_command", "local_shell", "run_command", "terminal":
+            return "Running a command"
+        case "websearch", "webfetch", "web_search", "web_fetch", "fetch":
+            return "Searching the web"
+        case "todowrite", "update_plan", "exitplanmode":
+            return "Planning"
+        default:
+            return "Working"
+        }
+    }
+}
+
+/// A running turn's line: the bot's face and what it is doing, breathing while it works.
+struct WorkingLine: View {
+    let bot: Bot?
+    let doing: LocalizedStringKey
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let bot {
+                BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 28)
+            } else {
+                ProgressView().controlSize(.small).frame(width: 28, height: 28)
+            }
+            Text(doing)
+                .font(.system(size: 17))
+                .foregroundStyle(Palette.mutedText)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+                .animation(motion(.easeInOut(duration: 0.25)), value: "\(doing)")
+                .modifier(Breathing())
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Fades the words in and out slowly, so a line that waits still shows the bot at work; still under Reduce Motion.
+struct Breathing: ViewModifier {
+    @State private var dim = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(dim ? 0.45 : 1)
+            .onAppear {
+                guard !UIAccessibility.isReduceMotionEnabled else { return }
+                withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { dim = true }
+            }
     }
 }
