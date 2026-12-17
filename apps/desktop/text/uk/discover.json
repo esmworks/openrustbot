@@ -8,6 +8,8 @@
   "discover_accounts": "Облікові записи",
   "discover_add": "Додати",
   "discover_add_account": "Додати ще один обліковий запис",
+  "discover_add_account_title": "Додати обліковий запис {{name}}",
+  "discover_add_account_sub": "Кожен обліковий запис входить окремо; боти розрізняють їх за назвами.",
   "discover_add_to": "Додати боту {{bot}}",
   "discover_adding": "Додавання…",
   "discover_all_bots": "Кожен бот",

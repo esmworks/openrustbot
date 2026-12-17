@@ -6,6 +6,8 @@
   "discover_accounts": "अकाउंट",
   "discover_add": "जोड़ें",
   "discover_add_account": "एक और अकाउंट जोड़ें",
+  "discover_add_account_title": "{{name}} खाता जोड़ें",
+  "discover_add_account_sub": "हर खाता अलग से साइन इन करता है; बॉट खातों को उनके नाम से पहचानते हैं।",
   "discover_add_to": "{{bot}} में जोड़ें",
   "discover_adding": "जोड़ा जा रहा है…",
   "discover_all_bots": "हर बॉट",

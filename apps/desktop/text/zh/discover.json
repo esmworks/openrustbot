@@ -6,6 +6,8 @@
   "discover_accounts": "账号",
   "discover_add": "添加",
   "discover_add_account": "添加另一个账号",
+  "discover_add_account_title": "添加 {{name}} 账号",
+  "discover_add_account_sub": "每个账号单独登录；机器人按名称区分它们。",
   "discover_add_to": "添加到 {{bot}}",
   "discover_adding": "正在添加…",
   "discover_all_bots": "所有机器人",

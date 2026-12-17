@@ -6,6 +6,8 @@
   "discover_accounts": "Akun",
   "discover_add": "Tambah",
   "discover_add_account": "Tambah akun lain",
+  "discover_add_account_title": "Tambahkan akun {{name}}",
+  "discover_add_account_sub": "Setiap akun masuk sendiri-sendiri; bot membedakannya dari namanya.",
   "discover_add_to": "Tambahkan ke {{bot}}",
   "discover_adding": "Menambahkan…",
   "discover_all_bots": "Semua bot",

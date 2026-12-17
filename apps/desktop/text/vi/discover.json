@@ -6,6 +6,8 @@
   "discover_accounts": "Tài khoản",
   "discover_add": "Thêm",
   "discover_add_account": "Thêm tài khoản khác",
+  "discover_add_account_title": "Thêm tài khoản {{name}}",
+  "discover_add_account_sub": "Mỗi tài khoản đăng nhập riêng; bot phân biệt chúng theo tên.",
   "discover_add_to": "Thêm vào {{bot}}",
   "discover_adding": "Đang thêm…",
   "discover_all_bots": "Mọi bot",

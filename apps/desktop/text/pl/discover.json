@@ -8,6 +8,8 @@
   "discover_accounts": "Konta",
   "discover_add": "Dodaj",
   "discover_add_account": "Dodaj kolejne konto",
+  "discover_add_account_title": "Dodaj konto {{name}}",
+  "discover_add_account_sub": "Każde konto loguje się osobno; boty rozróżniają je po nazwach.",
   "discover_add_to": "Dodaj do: {{bot}}",
   "discover_adding": "Dodawanie…",
   "discover_all_bots": "Każdy bot",

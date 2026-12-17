@@ -203,7 +203,7 @@ pub(crate) fn grid(key: &str, columns: usize, gap: f32, cells: Vec<El>) -> El {
 }
 
 /// A row that goes back to where the page came from.
-pub(crate) fn back(p: &Pal, key: &str, words: &str, then: fn(&mut Host)) -> El {
+pub(crate) fn back(p: &Pal, key: &str, words: &str, then: impl Fn(&mut Host) + 'static) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -273,7 +273,7 @@ pub(crate) fn reading(p: &Pal) -> El {
     panels::faint(p, t!("discover_reading"))
 }
 
-/// For a headless check: `connections`, `bots` or `skills` opens that part; after it `:service:<id>`, `:custom`,
+/// For a headless check: `connections`, `bots` or `skills` opens that part; after it `:service:<id>`, `:add:<id>`, `:custom`,
 /// `:manage:<connection id>`, `:bot:<id>`, `:skill:<name>` or `:skill-new` opens that page of it.
 pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
     let mut words = what.splitn(3, ':');
@@ -286,6 +286,7 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
     s.open_tool(crate::today::Tool::Discover);
     match (words.next(), words.next()) {
         (Some("service"), Some(id)) => s.open_service(id),
+        (Some("add"), Some(id)) => s.open_add_account(id),
         (Some("custom"), _) => s.open_custom(),
         (Some("manage"), Some(id)) => s.discover.apps.view = crate::discover_apps::View::Manage(id.to_owned()),
         (Some("bot"), Some(id)) => s.discover.bots.open = Some(id.to_owned()),

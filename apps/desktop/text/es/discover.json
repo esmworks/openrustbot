@@ -6,6 +6,8 @@
   "discover_accounts": "Cuentas",
   "discover_add": "Añadir",
   "discover_add_account": "Añadir otra cuenta",
+  "discover_add_account_title": "Añadir una cuenta de {{name}}",
+  "discover_add_account_sub": "Cada cuenta inicia sesión por separado; los bots las distinguen por su nombre.",
   "discover_add_to": "Añadir a {{bot}}",
   "discover_adding": "Añadiendo…",
   "discover_all_bots": "Todos los bots",

@@ -8,6 +8,8 @@
   "discover_accounts": "Аккаунты",
   "discover_add": "Добавить",
   "discover_add_account": "Добавить ещё аккаунт",
+  "discover_add_account_title": "Добавить аккаунт {{name}}",
+  "discover_add_account_sub": "Каждый аккаунт входит отдельно; боты различают их по названиям.",
   "discover_add_to": "Добавить боту {{bot}}",
   "discover_adding": "Добавление…",
   "discover_all_bots": "Все боты",

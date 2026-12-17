@@ -10,6 +10,8 @@
   "discover_accounts": "الحسابات",
   "discover_add": "إضافة",
   "discover_add_account": "إضافة حساب آخر",
+  "discover_add_account_title": "إضافة حساب {{name}}",
+  "discover_add_account_sub": "يسجّل كل حساب الدخول بمفرده؛ وتميّز البوتات الحسابات بأسمائها.",
   "discover_add_to": "إضافة إلى {{bot}}",
   "discover_adding": "جارٍ الإضافة…",
   "discover_all_bots": "كل بوت",
