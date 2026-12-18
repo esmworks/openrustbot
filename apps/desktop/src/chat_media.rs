@@ -81,7 +81,8 @@ pub struct ChatMedia {
 impl ChatMedia {
     /// Whether a picture or a video is still on its way: a check of the window waits for it.
     pub fn fetching(&self) -> bool {
-        self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching))
+        // A bot's picture on its way is waited for the same way.
+        self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching)) || crate::botpage::picture::fetching()
     }
 
     /// Forgets the files that could not be fetched, so the next drawing asks again: a connection that dropped while

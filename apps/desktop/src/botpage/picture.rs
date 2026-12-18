@@ -119,6 +119,11 @@ pub fn pixels(avatar: &str) -> Option<Pixels> {
     })
 }
 
+/// Whether a picture is still on its way.
+pub fn fetching() -> bool {
+    KEPT.with(|k| k.borrow().values().any(|kept| matches!(kept, Kept::Fetching)))
+}
+
 /// Keeps a picture under its avatar: one this app just gave a bot, which needs no fetching.
 fn keep(avatar: &str, px: Pixels) {
     KEPT.with(|k| k.borrow_mut().insert(avatar.to_owned(), Kept::Ready(px)));
