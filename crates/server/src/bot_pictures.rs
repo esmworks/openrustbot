@@ -142,12 +142,12 @@ pub async fn draw(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
     if description.is_empty() || description.chars().count() > DESCRIPTION_MAX {
         return Err(bad(Key::BotPictureDescribe));
     }
-    let Some((key, model)) = crate::paid_media::chosen_for(&app, &me.id, Media::Image).await? else {
+    let failed = |e: anyhow::Error| Failure(StatusCode::BAD_GATEWAY, ErrorCode::BadRequest, Text::with(Key::BotPictureDrawFailed, [("why", format!("{e:#}"))]));
+    // A provider chosen whose key is gone says so, rather than failing as the server's own error.
+    let Some((key, model)) = crate::paid_media::chosen_for(&app, &me.id, Media::Image).await.map_err(failed)? else {
         return Err(bad(Key::BotPictureNoKey));
     };
-    let drawn = crate::image_create::draw(&app, &key, &model, &prompt(&description), "square")
-        .await
-        .map_err(|e| Failure(StatusCode::BAD_GATEWAY, ErrorCode::BadRequest, Text::with(Key::BotPictureDrawFailed, [("why", format!("{e:#}"))])))?;
+    let drawn = crate::image_create::draw(&app, &key, &model, &prompt(&description), "square").await.map_err(failed)?;
     let png = tokio::task::spawn_blocking(move || kept(&drawn)).await.map_err(anyhow::Error::from)?.map_err(bad)?;
     Ok(Json(BotPicture { picture: Some(data_url(&png)) }))
 }

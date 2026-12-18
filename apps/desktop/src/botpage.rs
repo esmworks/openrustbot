@@ -989,7 +989,7 @@ impl Host {
 
 #[cfg(test)]
 mod tests {
-    use super::{BotPanel, avatar_value, check, create_for, update_for};
+    use super::{BotPanel, avatar_value, check, create_for, picture, picture_waits, update_for};
     use protocol::{Bot, UpdateBot};
     use rune::TextEdit;
 
@@ -1109,6 +1109,40 @@ mod tests {
         let mut f = page_of(&b);
         f.browser = true;
         assert_eq!(update_for(&f, &b, true), UpdateBot { browser: Some(true), ..Default::default() });
+    }
+
+    fn drawn() -> picture::PagePicture {
+        picture::PagePicture { avatar: String::new(), new: Some(("data:image/png;base64,AAAA".into(), rune::Pixels::from_rgba(1, 1, vec![0, 0, 0, 255]))) }
+    }
+
+    #[test]
+    fn a_picture_picked_waits_for_save_and_goes_on_its_own_after_the_rest() {
+        let b = bot();
+        let mut f = page_of(&b);
+        f.picture.shown = Some(drawn());
+        assert!(picture_waits(&f).is_some(), "the page has something to save");
+        assert_eq!(update_for(&f, &b, true), UpdateBot::default(), "the face is not cleared before the picture names it");
+        assert!(create_for(&f).avatar.is_none(), "a new bot is made first and given the picture after");
+        assert!(check(&f).is_ok());
+
+        f.emoji = TextEdit::new("🦊");
+        assert_eq!(picture_waits(&f), None, "an emoji written wins over the picture");
+        assert_eq!(update_for(&f, &b, true).avatar.as_deref(), Some("🦊"));
+    }
+
+    #[test]
+    fn a_bot_with_a_picture_keeps_it_unsent_and_opens_on_the_pictures() {
+        let b = Bot { avatar: Some("picture:0123456789abcdef".into()), ..bot() };
+        let opened = picture::opened(b.avatar.as_deref());
+        assert_eq!((opened.tab, opened.face.as_deref(), opened.emoji.as_str()), (3, None, ""));
+        let mut f = page_of(&b);
+        (f.face, f.picture) = (None, opened.picture);
+        assert_eq!(avatar_value(&f), "picture:0123456789abcdef");
+        assert_eq!(update_for(&f, &b, true), UpdateBot::default());
+        assert!(check(&f).is_ok(), "a picture's name is longer than an emoji and still fits");
+        f.picture.shown = None;
+        f.face = Some("mascot-mint".into());
+        assert_eq!(update_for(&f, &b, true).avatar.as_deref(), Some("object:mascot-mint"), "a figure picked replaces it");
     }
 
     #[test]

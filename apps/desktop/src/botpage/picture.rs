@@ -212,7 +212,7 @@ pub(crate) fn why(e: &anyhow::Error) -> String {
 
 impl Host {
     fn pick_bot_picture(&mut self, tx: &mut Tx) {
-        let options = rune::FileDialogOptions::new().filter(t!("botpage_picture_kind"), &["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+        let options = rune::FileDialogOptions::new().filter(t!("botpage_picture_kind"), &["png", "jpg", "jpeg", "webp", "bmp"]);
         tx.open_file(options, |s: &mut Host, picked: rune::FileDialogResult, tx: &mut Tx| {
             match picked {
                 Ok(Some(path)) => {
