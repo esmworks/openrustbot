@@ -24,6 +24,12 @@ pub use opencode_ui::style::*;
 pub use self::wrap::CodeWrap;
 pub(crate) use self::wrap::{may_have_mermaid_diagram, strip_fence_container as wrap_strip_fence_container};
 
+/// The column's Markdown, with code no highlighter colours (a fence with no language, such as a command to run) in
+/// the text's own ink: in its muted grey a command a bot gives to be copied reads as a note set aside.
+pub fn markdown_style(p: &Pal, color: rune::Color, width: f32) -> MarkdownStyle {
+    opencode_ui::style::markdown_style(p, color, width).plain_code_text(color)
+}
+
 /// Parse dialect for assistant replies, reasoning thoughts, GenUI Markdown, and tinted Markdown
 /// views: enables clickable HTTP(S) URLs inside inline code spans.
 pub const REPLY_DIALECT: rune_kit::markdown::Dialect =

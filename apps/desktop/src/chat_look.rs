@@ -14,6 +14,21 @@ pub(crate) fn bubble_fill(s: &Host) -> Option<Color> {
     Some(shell::bot_color(bot).mix(Color::BLACK, 0.18))
 }
 
+/// Code in a reply breaks its long lines: a command a bot gives is read and copied whole, and a line running past the
+/// card's edge hides its end with nothing to show it goes on. Each block's button still unwraps it.
+pub(crate) const WRAP_CODE: bool = true;
+
+/// Code blocks the person wrapped or unwrapped by hand, by `"{row_key}:{block_index}"`.
+pub(crate) type CodeWraps = std::collections::HashMap<String, bool>;
+
+/// Notes a block wrapped or unwrapped by hand; none follows `WRAP_CODE` again.
+pub(crate) fn set_wrap(wraps: &mut CodeWraps, key: String, wrapped: Option<bool>) {
+    match wrapped {
+        Some(w) => wraps.insert(key, w),
+        None => wraps.remove(&key),
+    };
+}
+
 /// The fill of a reply's card, and of a card that shows what bots wrote beside it.
 pub(crate) fn reply_fill(p: &Pal) -> Color {
     if p.dark { p.layer1 } else { p.layer3 }
