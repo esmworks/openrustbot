@@ -166,6 +166,13 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
     if let Some(local) = joined(data_dir).await {
         return Ok(local);
     }
+    // Said plainly rather than as the system's "No such file or directory" after the path.
+    if server_bin.is_absolute() && !server_bin.exists() {
+        bail!(
+            "the server program is missing: {} (a development build needs `cargo build --bin openrustbot-server` in its checkout, or OPENRUSTBOT_SERVER_BIN)",
+            server_bin.display()
+        );
+    }
     std::fs::create_dir_all(data_dir).with_context(|| format!("cannot make {}", data_dir.display()))?;
     let log_path = data_dir.join("server.log");
     let log = std::fs::OpenOptions::new().create(true).append(true).open(&log_path)?;
@@ -241,11 +248,54 @@ pub fn default_data_dir() -> PathBuf {
     }
 }
 
-/// The server executable: `OPENRUSTBOT_SERVER_BIN`, else `openrustbot-server` next to this program.
+/// The server executable: `OPENRUSTBOT_SERVER_BIN`, else `openrustbot-server` next to this program, as the bundled
+/// app has it. A development build of the desktop app, which builds in `apps/desktop/target` because the desktop
+/// app is a Cargo workspace of its own, also finds the server built in its checkout's `target` (`dev_server_bin`).
 pub fn server_bin() -> PathBuf {
     if let Some(bin) = std::env::var_os("OPENRUSTBOT_SERVER_BIN") {
         return bin.into();
     }
     let me = std::env::current_exe().unwrap_or_default();
-    me.with_file_name(format!("openrustbot-server{}", std::env::consts::EXE_SUFFIX))
+    let beside = me.with_file_name(server_file_name());
+    if cfg!(debug_assertions) && !beside.exists() {
+        return dev_server_bin(&me).filter(|bin| bin.exists()).unwrap_or(beside);
+    }
+    beside
+}
+
+fn server_file_name() -> String {
+    format!("openrustbot-server{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// For `<checkout>/apps/desktop/target/<profile>/<app>`, the server of the same checkout and build profile:
+/// `<checkout>/target/<profile>/openrustbot-server`. Only that one, so a development run never starts a server
+/// built from other code than its own.
+fn dev_server_bin(me: &Path) -> Option<PathBuf> {
+    let profile_dir = me.parent()?;
+    let target = profile_dir.parent()?;
+    let desktop = target.parent()?;
+    let apps = desktop.parent()?;
+    let names = [target.file_name()?, desktop.file_name()?, apps.file_name()?];
+    if names != ["target", "desktop", "apps"] {
+        return None;
+    }
+    Some(apps.parent()?.join("target").join(profile_dir.file_name()?).join(server_file_name()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_development_desktop_finds_its_checkouts_server() {
+        let me = Path::new("/src/openrustbot/apps/desktop/target/debug/openrustbot-desktop");
+        let want = Path::new("/src/openrustbot/target/debug").join(server_file_name());
+        assert_eq!(dev_server_bin(me), Some(want));
+    }
+
+    #[test]
+    fn an_installed_app_has_no_development_server() {
+        assert_eq!(dev_server_bin(Path::new("/Applications/OpenRustBot.app/Contents/MacOS/openrustbot-desktop")), None);
+        assert_eq!(dev_server_bin(Path::new("/src/other/target/debug/openrustbot-desktop")), None);
+    }
 }
