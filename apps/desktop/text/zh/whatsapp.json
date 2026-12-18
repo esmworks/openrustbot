@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "读取",
   "whatsapp_chat_stop": "停止读取",
   "whatsapp_chat_unread": "未读取",
+  "whatsapp_chat_group_unchosen": "选择后读取",
   "whatsapp_chats_hint": "例程可以从这里读取的会话启动，机器人也可以用它们的 WhatsApp 工具读取它。群组名称在账号连接时来自 WhatsApp，所以“刷新”不会改变它们。",
   "whatsapp_chats_none": "还没有会话。有人发消息时会话才会出现；账号连接后会出现它的群组。",
   "whatsapp_chats_title": "会话",

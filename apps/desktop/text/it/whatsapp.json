@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "Leggi",
   "whatsapp_chat_stop": "Smetti di leggere",
   "whatsapp_chat_unread": "Non letta",
+  "whatsapp_chat_group_unchosen": "Letta se scelta",
   "whatsapp_chats_hint": "Le routine possono partire da una conversazione letta qui, e i bot possono leggerla con i loro strumenti WhatsApp. I nomi dei gruppi arrivano da WhatsApp quando l’account si connette, quindi Aggiorna non li cambia.",
   "whatsapp_chats_none": "Ancora nessuna conversazione. Le conversazioni compaiono man mano che le persone scrivono; i gruppi dell’account compaiono quando si connette.",
   "whatsapp_chats_title": "Conversazioni",

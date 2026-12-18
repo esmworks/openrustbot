@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "Ler",
   "whatsapp_chat_stop": "Parar de ler",
   "whatsapp_chat_unread": "Não lida",
+  "whatsapp_chat_group_unchosen": "Lida se escolhida",
   "whatsapp_chats_hint": "Rotinas podem começar a partir de uma conversa lida aqui, e os bots podem lê-la com as ferramentas de WhatsApp deles. Os nomes dos grupos vêm do WhatsApp quando a conta conecta, então Atualizar não os muda.",
   "whatsapp_chats_none": "Nenhuma conversa ainda. As conversas aparecem conforme as pessoas escrevem; os grupos da conta aparecem quando ela conecta.",
   "whatsapp_chats_title": "Conversas",

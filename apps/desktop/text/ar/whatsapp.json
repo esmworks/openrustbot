@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "قراءة",
   "whatsapp_chat_stop": "إيقاف القراءة",
   "whatsapp_chat_unread": "غير مقروءة",
+  "whatsapp_chat_group_unchosen": "تُقرأ إذا اخترتها",
   "whatsapp_chats_hint": "يمكن أن تبدأ الروتينات من محادثة تُقرأ هنا، ويمكن للبوتات قراءتها بأدوات WhatsApp الخاصة بها. تأتي أسماء المجموعات من WhatsApp عندما يتصل الحساب، فلا يغيّرها «تحديث».",
   "whatsapp_chats_none": "لا محادثات بعد. تظهر المحادثات عندما يكتب الناس؛ وتظهر مجموعات الحساب عندما يتصل.",
   "whatsapp_chats_title": "المحادثات",

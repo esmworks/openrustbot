@@ -46,6 +46,7 @@
   "whatsapp_group": "Group",
   "whatsapp_chat_read": "Read",
   "whatsapp_chat_unread": "Not read",
+  "whatsapp_chat_group_unchosen": "Read once chosen",
   "whatsapp_chat_skipped": "Set aside",
   "whatsapp_chat_stop": "Stop reading",
   "whatsapp_chat_back": "Undo",

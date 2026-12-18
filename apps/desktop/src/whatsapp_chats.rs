@@ -120,6 +120,9 @@ fn chat(p: &Pal, c: &WhatsAppChat, reads: WhatsAppReads, live: bool) -> El {
         t!("whatsapp_chat_read")
     } else if c.rule == Some(WhatsAppRule::Skip) {
         t!("whatsapp_chat_skipped")
+    } else if c.group && reads == WhatsAppReads::All {
+        // Every direct chat is read here but a group only once chosen; "not read" beside it read as a fault.
+        t!("whatsapp_chat_group_unchosen")
     } else {
         t!("whatsapp_chat_unread")
     };

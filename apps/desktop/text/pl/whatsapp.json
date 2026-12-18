@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "Czytaj",
   "whatsapp_chat_stop": "Przestań czytać",
   "whatsapp_chat_unread": "Nieczytany",
+  "whatsapp_chat_group_unchosen": "Czytany po wybraniu",
   "whatsapp_chats_hint": "Rutyny mogą startować z czatu czytanego tutaj, a boty mogą go czytać swoimi narzędziami WhatsApp. Nazwy grup pochodzą z WhatsApp w chwili połączenia konta, więc Odśwież ich nie zmienia.",
   "whatsapp_chats_none": "Na razie brak czatów. Czaty pojawiają się, gdy ludzie piszą; grupy konta pojawiają się po jego połączeniu.",
   "whatsapp_chats_title": "Czaty",

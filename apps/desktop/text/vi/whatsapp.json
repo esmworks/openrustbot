@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "Đọc",
   "whatsapp_chat_stop": "Ngừng đọc",
   "whatsapp_chat_unread": "Không đọc",
+  "whatsapp_chat_group_unchosen": "Đọc khi được chọn",
   "whatsapp_chats_hint": "Quy trình có thể bắt đầu từ một cuộc trò chuyện được đọc ở đây, và bot có thể đọc nó bằng công cụ WhatsApp của chúng. Tên nhóm lấy từ WhatsApp khi tài khoản kết nối, nên Làm mới không đổi chúng.",
   "whatsapp_chats_none": "Chưa có cuộc trò chuyện nào. Các cuộc trò chuyện xuất hiện khi mọi người viết; các nhóm của tài khoản xuất hiện khi nó kết nối.",
   "whatsapp_chats_title": "Cuộc trò chuyện",

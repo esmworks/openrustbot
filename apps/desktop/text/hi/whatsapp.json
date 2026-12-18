@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "पढ़ें",
   "whatsapp_chat_stop": "पढ़ना बंद करें",
   "whatsapp_chat_unread": "पढ़ा नहीं जाता",
+  "whatsapp_chat_group_unchosen": "चुनने पर पढ़ा जाता है",
   "whatsapp_chats_hint": "यहाँ पढ़ी जाने वाली चैट से रूटीन शुरू हो सकते हैं, और बॉट उसे अपने WhatsApp टूल से पढ़ सकते हैं। ग्रुप के नाम अकाउंट के जुड़ने पर WhatsApp से आते हैं, इसलिए रीफ़्रेश उन्हें नहीं बदलता।",
   "whatsapp_chats_none": "अभी कोई चैट नहीं। लोगों के लिखने पर चैट दिखती हैं; अकाउंट के ग्रुप उसके जुड़ने पर दिखते हैं।",
   "whatsapp_chats_title": "चैट",

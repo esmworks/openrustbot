@@ -7,6 +7,7 @@
   "whatsapp_chat_start": "Baca",
   "whatsapp_chat_stop": "Berhenti membaca",
   "whatsapp_chat_unread": "Tidak dibaca",
+  "whatsapp_chat_group_unchosen": "Dibaca jika dipilih",
   "whatsapp_chats_hint": "Rutin bisa dimulai dari obrolan yang dibaca di sini, dan bot bisa membacanya dengan alat WhatsApp mereka. Nama grup berasal dari WhatsApp saat akun terhubung, jadi Segarkan tidak mengubahnya.",
   "whatsapp_chats_none": "Belum ada obrolan. Obrolan muncul saat orang menulis; grup akun muncul setelah akun terhubung.",
   "whatsapp_chats_title": "Obrolan",
