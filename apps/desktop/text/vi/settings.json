@@ -297,5 +297,5 @@
   "settings_note_learned": "đã học vào {{day}}",
   "settings_note_source": "Mở cuộc trò chuyện nơi đã học điều này",
   "settings_memory_loose_ends": "Nhận ra việc cần theo dõi",
-  "settings_memory_loose_ends_hint": "Một phút sau khi cuộc trò chuyện lặng đi, một mô hình nhỏ đọc các tin nhắn gần nhất và ghi vào Hôm nay các hạn chót, câu trả lời bạn còn nợ, bước tiếp theo và ý tưởng. Hạn chót được nhắc trong cuộc trò chuyện đó trước khi đến. Tối đa 12 lần mỗi ngày trên máy chủ này; mật khẩu và khóa được che."
+  "settings_memory_loose_ends_hint": "Một phút sau khi cuộc trò chuyện lặng đi, một mô hình nhỏ đọc các tin nhắn gần nhất và ghi vào Hôm nay các hạn chót, câu trả lời bạn còn nợ, bước tiếp theo và ý tưởng. Hạn chót được nhắc trong cuộc trò chuyện đó trước khi đến. Tối đa 12 lần mỗi ngày trên máy chủ này; những gì trông giống khóa hoặc token được che."
 }

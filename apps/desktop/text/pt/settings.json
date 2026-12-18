@@ -300,5 +300,5 @@
   "settings_note_learned": "aprendido em {{day}}",
   "settings_note_source": "Abrir a conversa onde aprendeu",
   "settings_memory_loose_ends": "Notar o que fica pendente",
-  "settings_memory_loose_ends_hint": "Um minuto depois de uma conversa ficar em silêncio, um modelo pequeno lê as últimas mensagens e coloca em Hoje prazos, respostas pendentes, próximos passos e ideias. Um prazo é lembrado nessa conversa antes de vencer. No máximo 12 leituras por dia neste servidor; senhas e chaves são ocultadas."
+  "settings_memory_loose_ends_hint": "Um minuto depois de uma conversa ficar em silêncio, um modelo pequeno lê as últimas mensagens e coloca em Hoje prazos, respostas pendentes, próximos passos e ideias. Um prazo é lembrado nessa conversa antes de vencer. No máximo 12 leituras por dia neste servidor; o que parece uma chave ou um token é ocultado."
 }

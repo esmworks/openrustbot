@@ -366,7 +366,7 @@ struct MemorySettingsSection: View {
                     }
                     PageSection(
                         title: String(localized: "To follow up"),
-                        footer: String(localized: "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; passwords and keys are masked.")
+                        footer: String(localized: "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; what looks like a key or token is masked.")
                     ) {
                         ToggleRow(
                             label: String(localized: "Notice what to follow up"),

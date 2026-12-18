@@ -95,8 +95,13 @@ async fn a_quiet_chat_is_looked_over_for_loose_ends() {
     server::tools::call(&s.app, &caller, "loose_end_done", json!({ "id": day.loose_ends[1].id })).await.unwrap();
     assert!(server::tools::call(&s.app, &caller, "loose_end_done", json!({ "id": day.loose_ends[1].id })).await.is_err(), "closed already");
 
+    // Only the person's own words close one: a close that names the bot's line is not made.
+    let by_bot = op(json!({ "op": "close", "id": bill.id, "from": 2 }));
+    assert_eq!(say_and_look(&s, &mut feed, &chat, "n6a", &format!("what about the bill {by_bot}")).await, 0);
+    assert_eq!(today(&s).await.loose_ends.len(), 1);
+
     // A later look closes the bill once the person says it is paid, and its reminder goes with it.
-    let paid = op(json!({ "op": "close", "id": bill.id }));
+    let paid = op(json!({ "op": "close", "id": bill.id, "from": 1 }));
     assert_eq!(say_and_look(&s, &mut feed, &chat, "n6", &format!("I paid the bill {paid}")).await, 1);
     assert!(today(&s).await.loose_ends.is_empty());
     assert!(server::followups::list(&s.app, &row.owner, &row.bot.id).await.unwrap().is_empty());
