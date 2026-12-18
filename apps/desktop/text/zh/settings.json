@@ -274,6 +274,7 @@
   "settings_unpin": "取消固定",
   "settings_version": "版本 {{version}}",
   "settings_width_full": "整个窗口",
+  "settings_width_narrow": "窄栏阅读",
   "settings_width_reading": "阅读宽度",
   "settings_width_wide": "宽",
   "settings_words_about": "版本 许可证 version license",

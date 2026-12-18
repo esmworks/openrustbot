@@ -99,7 +99,7 @@ impl TableKnobs {
 #[derive(Clone)]
 pub(super) struct TimelineRowCtx {
     pub(super) look: LookStamp,
-    pub(super) geom: [u32; 2],
+    pub(super) geom: [u32; 3],
     pub(super) detail: crate::detail::Detail,
     pub(super) script_diffs: bool,
     pub(super) flatten_cm: bool,
@@ -147,7 +147,7 @@ impl TimelineRowCtx {
             [crate::style::hover_none(), settled_software, software_decorative_reduced, smooth_timeline, reduced_motion], s.transcript_source_id(),
             [rune_kit::syntax::web_ready_generation(), rune_kit::mermaid::web_ready_generation()],
         );
-        let geom = [crate::style::content_w().to_bits(), crate::scroller::device_scale().to_bits()];
+        let geom = [crate::style::content_w().to_bits(), crate::scroller::device_scale().to_bits(), super::parts::reply_cap().map_or(0, f32::to_bits)];
         let detail = s.timeline_detail();
         let (script_diffs, flatten_cm, wrap_code) = (s.full_codemode(session), s.flatten_code_mode(), s.wrap_code_blocks());
         let fold_sp = crate::disclosure::fold(k);

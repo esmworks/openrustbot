@@ -757,6 +757,14 @@ pub trait TimelineHost: Sized + 'static {
     fn bubble_fill(&self, _p: &palette::Pal) -> Option<Color> {
         None
     }
+    /// The fill of a reply's card; the raised layer unless the host draws its replies on another.
+    fn reply_fill(&self, p: &palette::Pal) -> Color {
+        p.layer1
+    }
+    /// The widest a reply's card grows, when the host keeps replies narrower than the column for reading.
+    fn reply_cap(&self) -> Option<f32> {
+        None
+    }
     /// Words beside the jump-to-latest button's arrow, such as how many replies came while the person read further
     /// up; None: the arrow alone.
     fn jump_label(&self, _session: &str) -> Option<String> {
@@ -781,6 +789,7 @@ pub trait TimelineHost: Sized + 'static {
 /// hoisted as a stationary top-pinned overlay above `jump::over` so `scroll-{id}` stays sticky-free.
 pub fn timeline_area<S: TimelineHost>(s: &S, p: &palette::Pal, id: &str, t: Option<&Transcript>, pills: Vec<El>, header: Option<El>) -> El {
     style::set_content_w(s.content_width());
+    timeline::parts::set_reply_cap(s.reply_cap());
     let lane = jump::lane(!pills.is_empty());
     let top = if header.is_some() { style::HEADER_H } else { 0.0 };
     let body = jump::over(s, p, id, timeline::timeline_with_top(s, p, id, t, lane, top), pills, top);
@@ -794,6 +803,7 @@ pub fn timeline_area<S: TimelineHost>(s: &S, p: &palette::Pal, id: &str, t: Opti
 /// main timeline, whose width is then the one left for what is built after both.
 pub fn side_timeline_area<S: TimelineHost>(s: &S, p: &palette::Pal, id: &str, t: Option<&Transcript>, width: f32) -> El {
     style::set_content_w(width);
+    timeline::parts::set_reply_cap(None);
     jump::over(s, p, id, timeline::timeline(s, p, id, t, jump::lane(false), None), Vec::new(), 0.0)
 }
 

@@ -277,6 +277,7 @@
   "settings_unpin": "Désépingler",
   "settings_version": "Version {{version}}",
   "settings_width_full": "Fenêtre entière",
+  "settings_width_narrow": "Lecture étroite",
   "settings_width_reading": "Largeur de lecture",
   "settings_width_wide": "Large",
   "settings_words_about": "version licence",

@@ -277,6 +277,7 @@
   "settings_unpin": "Unpin",
   "settings_version": "Version {{version}}",
   "settings_width_full": "Whole window",
+  "settings_width_narrow": "Narrow reading",
   "settings_width_reading": "Reading width",
   "settings_width_wide": "Wide",
   "settings_words_about": "version license",

@@ -176,6 +176,17 @@ fn script_tag(id: &str) -> u32 {
 
 /// A 28 pt trigger around a 16 pt line.
 pub(super) const LINE_INSET: f32 = 6.0;
+
+/// A line the host draws between messages (a routine's run, a message between two bots, a day) is one short line
+/// that says what happened beside them; at a block's full room it floated apart from the messages it belongs to, so
+/// it counts this much of its room as its own and stands closer to them. Over it, more: the message above it
+/// mostly ends in its actions' row, which keeps its height while it shows nothing.
+const HOST_LINE_OVER: f32 = 30.0;
+const HOST_LINE_UNDER: f32 = 16.0;
+
+fn is_host_line(n: &opencode_kit::model::Notice) -> bool {
+    matches!(&n.kind, opencode_kit::model::NoticeKind::Text(t) if t.starts_with(crate::HOST_PART))
+}
 /// Half-leading over and under `md` in points, as Desktop trims it (`timeline-next.css:449-452`,
 /// `text-box: trim-both text`): Inter's ascent (1984/2048 em) and descent (494/2048) rounded to
 /// device pixels, the leading floored above them and the rest below, as Blink splits it and Rune
@@ -315,6 +326,7 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
         RowContent::User { .. } | RowContent::Pending { .. } | RowContent::UserImages { .. } => edges(Who::User, Item::Line, 0.0),
         RowContent::Notice { message, .. } => match &t.messages[*message as usize] {
             Message::Notice(n) if crate::is_host_footer(n) => edges(Who::Agent, Item::Prose, 0.0),
+            Message::Notice(n) if is_host_line(n) => edges(Who::Event, Item::Line, HOST_LINE_UNDER).with_top(HOST_LINE_OVER),
             Message::Notice(n) if tiles && !crate::turn_errors::is_divider(n) => TILE_EDGES,
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(ref f) if f.subagent) => part,
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(_)) => part.with_flag(FLAG_REPORTS),

@@ -125,7 +125,7 @@ impl RowSpec {
             .px(parts::REPLY_PX)
             .py(parts::REPLY_PY)
             .radius(parts::BUBBLE_R)
-            .fill(p.layer1)
+            .fill(s.reply_fill(p))
             .child(md_el);
         let row = self.wrap_text(s, max_w, pl, streaming, landing, col().w_full().pt(if shown_body.trim().is_empty() { 0.0 } else { pt }).child(card));
         // Keep md-tail and its reveal while the last ink lands, but tell the

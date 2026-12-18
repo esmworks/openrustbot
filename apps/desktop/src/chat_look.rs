@@ -1,0 +1,20 @@
+//! How the chat's messages look against the page. The person's words take the colour of the bot they write to. On
+//! the light page a reply sits on a grey of its own rather than on a white card barely apart from the near-white page,
+//! so where a reply starts and ends reads at a glance; the dark page keeps its raised layer, which already stands
+//! apart. Only the chat draws with these; the settings keep the theme.
+
+use rune::Color;
+use session_view::palette::Pal;
+
+use crate::{Host, shell};
+
+/// The person's bubble takes the colour of the bot they write to, a little darker so white words read on it.
+pub(crate) fn bubble_fill(s: &Host) -> Option<Color> {
+    let bot = s.open_bot_id().and_then(|id| s.store.bots().iter().find(|b| b.id == id))?;
+    Some(shell::bot_color(bot).mix(Color::BLACK, 0.18))
+}
+
+/// The fill of a reply's card, and of a card that shows what bots wrote beside it.
+pub(crate) fn reply_fill(p: &Pal) -> Color {
+    if p.dark { p.layer1 } else { p.layer3 }
+}

@@ -110,6 +110,7 @@ mod show_cards;
 mod show_items;
 mod file_preview;
 mod chat_marks;
+mod chat_look;
 mod chat_menu;
 mod chat_notes;
 mod side_chat;
@@ -1940,11 +1941,9 @@ impl TimelineHost for Host {
         // measured at the width they show at; the first frame takes the wide width until then.
         self.prefs.column().unwrap_or_else(|| rune::memo::layout_with("chat", |r| r[2]).filter(|w| *w > 0.0).unwrap_or(1180.0))
     }
-    /// The person's bubble takes the colour of the bot they write to, a little darker so white words read on it.
-    fn bubble_fill(&self, _p: &Pal) -> Option<rune::Color> {
-        let bot = self.open_bot_id().and_then(|id| self.store.bots().iter().find(|b| b.id == id))?;
-        Some(shell::bot_color(bot).mix(rune::Color::BLACK, 0.18))
-    }
+    fn bubble_fill(&self, _p: &Pal) -> Option<rune::Color> { chat_look::bubble_fill(self) }
+    fn reply_fill(&self, p: &Pal) -> rune::Color { chat_look::reply_fill(p) }
+    fn reply_cap(&self) -> Option<f32> { self.prefs.reply_cap() }
 
     fn timeline_detail(&self) -> session_view::detail::Detail {
         use session_view::detail::{Activity, Category, PRESETS, Placement};

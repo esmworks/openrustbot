@@ -104,7 +104,23 @@ pub const REPLY_MAX: f32 = 730.0;
 /// The widest a reply card grows in a lane `lane` wide: the same share of the column as `REPLY_MAX` is
 /// of the reading width, and at most 92% of a lane wider than the reading width, so a wider column gives long tables and code room.
 pub fn reply_max(lane: f32) -> f32 {
-    (crate::style::content_w() * (REPLY_MAX / 860.0)).max(REPLY_MAX).min((lane * 0.92).max(REPLY_MAX))
+    let max = (crate::style::content_w() * (REPLY_MAX / 860.0)).max(REPLY_MAX).min((lane * 0.92).max(REPLY_MAX));
+    REPLY_CAP.get().map_or(max, |cap| max.min(cap))
+}
+
+thread_local! {
+    /// The host's narrower reply for this frame's main timeline ([`crate::TimelineHost::reply_cap`]).
+    static REPLY_CAP: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sets the widest a reply grows in the timelines built after it, or none for the column's own share.
+pub fn set_reply_cap(cap: Option<f32>) {
+    REPLY_CAP.set(cap);
+}
+
+/// The host's narrower reply this frame, which the rows' stamps carry so a change lays them out again.
+pub fn reply_cap() -> Option<f32> {
+    REPLY_CAP.get()
 }
 pub const REPLY_PX: f32 = 20.0;
 pub const REPLY_PY: f32 = 16.0;

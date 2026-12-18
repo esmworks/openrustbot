@@ -7,6 +7,9 @@ use std::path::PathBuf;
 /// How wide the conversation column is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChatWidth {
+    /// The column of the reading width with each reply in a narrower card, its lines short enough to take in at a
+    /// glance, for a person who reads more than they look at tables.
+    Narrow,
     /// A line short enough to read without losing the place.
     #[default]
     Normal,
@@ -143,10 +146,15 @@ impl Prefs {
     /// The widest the chat column may be; `None` for the whole window, which only the window bounds.
     pub fn column(&self) -> Option<f32> {
         match self.width {
-            ChatWidth::Normal => Some(860.0),
+            ChatWidth::Narrow | ChatWidth::Normal => Some(860.0),
             ChatWidth::Wide => Some(1180.0),
             ChatWidth::Full => None,
         }
+    }
+
+    /// The widest a reply's card grows; `None` for its share of the column.
+    pub fn reply_cap(&self) -> Option<f32> {
+        (self.width == ChatWidth::Narrow).then_some(560.0)
     }
 
     /// The choices as `name=value` lines; an unknown or broken line keeps its default.
@@ -155,6 +163,7 @@ impl Prefs {
         for line in saved.lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             match (name.trim(), value.trim()) {
+                ("width", "narrow") => prefs.width = ChatWidth::Narrow,
                 ("width", "wide") => prefs.width = ChatWidth::Wide,
                 ("width", "full") => prefs.width = ChatWidth::Full,
                 ("send", "mod") => prefs.send = SendKey::Mod,
@@ -196,6 +205,7 @@ impl Prefs {
 
     pub fn render(&self) -> String {
         let width = match self.width {
+            ChatWidth::Narrow => "narrow",
             ChatWidth::Normal => "normal",
             ChatWidth::Wide => "wide",
             ChatWidth::Full => "full",
@@ -279,6 +289,9 @@ mod tests {
         let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
         assert_eq!(Prefs::parse(&prefs.render()), prefs);
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
+        let narrow = Prefs { width: ChatWidth::Narrow, ..Prefs::default() };
+        assert_eq!(Prefs::parse(&narrow.render()), narrow);
+        assert!(narrow.reply_cap().is_some() && Prefs::default().reply_cap().is_none());
     }
 
     #[test]

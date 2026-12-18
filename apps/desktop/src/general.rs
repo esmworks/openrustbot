@@ -278,9 +278,12 @@ fn advanced(s: &Host, p: &Pal) -> El {
 
 fn advanced_rows(s: &Host, p: &Pal) -> Vec<El> {
     let prefs = &s.prefs;
-    let widths = [t!("settings_width_reading"), t!("settings_width_wide"), t!("settings_width_full")];
+    // In the order of `ChatWidth`, which picks the one shown.
+    let widths = [t!("settings_width_narrow"), t!("settings_width_reading"), t!("settings_width_wide"), t!("settings_width_full")];
     let width = choose(s, p, "chat-width", t!("settings_chat_width"), &widths, label_at(&widths, prefs.width as usize), |s, chosen| {
-        s.prefs.width = if chosen == t!("settings_width_wide") {
+        s.prefs.width = if chosen == t!("settings_width_narrow") {
+            ChatWidth::Narrow
+        } else if chosen == t!("settings_width_wide") {
             ChatWidth::Wide
         } else if chosen == t!("settings_width_full") {
             ChatWidth::Full

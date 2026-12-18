@@ -301,6 +301,14 @@ pub fn view<S: TimelineHost>(
     }
 
     let style = user_markdown_style(p, ink, width.max(1.0));
+    // On a bubble filled with a colour its words are white; the quote, the list markers and the links go with them,
+    // a little quieter, as the page's muted grey and accent would sink into the fill. Bar width and padding stay, so
+    // the height estimate still agrees.
+    let style = if ink != p.text && ink != p.muted {
+        style.quote(ink.alpha(0.75), 0.5, 8.0, ink.alpha(0.8)).muted(ink.alpha(0.8)).link(ink).link_hover(ink.alpha(0.85))
+    } else {
+        style
+    };
     let has_fence = md_src.contains("```") || md_src.contains("~~~");
     let has_code = has_fence || has_indented_code_line(md_src);
     let code_wrap = if has_code { CodeWrap::of(s, &row_key) } else { CodeWrap::default() };

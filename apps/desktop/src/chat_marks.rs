@@ -224,7 +224,7 @@ fn exchange_card(s: &Host, p: &Pal, chat: &str, between: &str, said: &[&ChatMess
         .gap(12.0)
         .radius(20.0)
         .border(1.0, p.border)
-        .fill(p.layer1);
+        .fill(crate::chat_look::reply_fill(p));
     for x in said {
         let Author::Bot { id, name } = &x.author else { continue };
         let bot = s.store.bots().iter().find(|b| &b.id == id);
