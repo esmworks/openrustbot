@@ -258,6 +258,7 @@ struct MainView: View {
                 me = state.me
                 people = state.people ?? []
                 reached = true
+                pictures.retry()
                 store.problem = nil
                 if connection == nil {
                     restart()
@@ -311,6 +312,7 @@ struct MainView: View {
     /// The bots, groups, chats and tasks read again from the server; on a failure the next connection reads them.
     func refreshCatalog() async {
         guard let state = try? await api.state() else { return }
+        pictures.retry()
         store.setCatalog(bots: state.bots, groups: state.groups ?? [], chats: state.chats, routines: state.routines ?? [], places: state.places ?? [])
         me = state.me
         people = state.people ?? []

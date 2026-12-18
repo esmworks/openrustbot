@@ -53,6 +53,10 @@ public final class BotPictures {
     }
 
     private var kept: [String: Kept] = [:]
+    /// Grows each time the server is reached again after a picture could not be fetched, so the faces on screen ask
+    /// for theirs again rather than waiting to be shown anew.
+    public private(set) var round = 0
+    @ObservationIgnored private var failed = false
     @ObservationIgnored private let fetch: @Sendable (String) async throws -> Data?
 
     /// `fetch` gives a picture's bytes by its name, or nil when the server keeps none by it.
@@ -77,11 +81,23 @@ public final class BotPictures {
         let key = key(avatar)
         guard kept[key] == nil else { return }
         kept[key] = .fetching
+        // Fetched apart from the face that asked: that face leaving the screen cancels its own work, and every other
+        // face naming the picture waits on this fetch.
+        let fetch = fetch
+        let fetching = Task { try await fetch(hash) }
         do {
-            kept[key] = try await fetch(hash).map(Kept.ready) ?? .missing
+            kept[key] = try await fetching.value.map(Kept.ready) ?? .missing
         } catch {
             kept[key] = nil
+            failed = true
         }
+    }
+
+    /// The server answers again: the pictures that could not be fetched are asked for again by the faces showing them.
+    public func retry() {
+        guard failed else { return }
+        failed = false
+        round += 1
     }
 
     /// A picture this phone has just given a bot, kept under the avatar the server named it by, so it shows without

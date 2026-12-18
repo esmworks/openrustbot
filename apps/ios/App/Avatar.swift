@@ -43,7 +43,10 @@ struct BotAvatar: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         // Fetched the first time any face shows it; every other face naming it then draws it from what is kept.
-        .task(id: own) { if pictureHash(own) != nil { await pictures?.load(own) } }
+        // Asked again in a new round, once the server answers after a picture could not be fetched.
+        .task(id: pictureHash(own) == nil ? "" : "\(own) \(pictures?.round ?? 0)") {
+            if pictureHash(own) != nil { await pictures?.load(own) }
+        }
     }
 
     func initialFace(_ hex: String) -> some View {

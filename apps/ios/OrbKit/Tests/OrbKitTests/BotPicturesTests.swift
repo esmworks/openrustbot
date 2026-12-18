@@ -67,6 +67,45 @@ struct BotPicturesTests {
         #expect(server.asked.withLock { $0.count } == 2)
     }
 
+    @Test func aFaceLeavingDoesNotStopItsPicture() async {
+        let png = Data([4, 5, 6])
+        let asked = Mutex(0)
+        let pictures = BotPictures { _ in
+            asked.withLock { $0 += 1 }
+            // A request still on its way when the face that asked for it is gone.
+            try await Task.sleep(for: .milliseconds(50))
+            return png
+        }
+        let avatar = "picture:dddddddddddddddd"
+        let face = Task { await pictures.load(avatar) }
+        await Task.yield()
+        face.cancel()
+        await face.value
+        #expect(pictures.picture(avatar) == png)
+        await pictures.load(avatar)
+        #expect(asked.withLock { $0 } == 1)
+    }
+
+    @Test func theFacesAskAgainOnlyAfterAFailure() async {
+        let reachable = Mutex(false)
+        let server = Server { _ in
+            guard reachable.withLock({ $0 }) else { throw Unreachable() }
+            return Data([8])
+        }
+        let pictures = BotPictures(fetch: server.fetch)
+        pictures.retry()
+        #expect(pictures.round == 0)
+        let avatar = "picture:eeeeeeeeeeeeeeee"
+        await pictures.load(avatar)
+        reachable.withLock { $0 = true }
+        pictures.retry()
+        #expect(pictures.round == 1)
+        await pictures.load(avatar)
+        #expect(pictures.picture(avatar) == Data([8]))
+        pictures.retry()
+        #expect(pictures.round == 1)
+    }
+
     @Test func otherFacesAreNeverFetched() async {
         let server = Server { _ in Data([9]) }
         let pictures = BotPictures(fetch: server.fetch)
