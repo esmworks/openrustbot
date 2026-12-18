@@ -7,7 +7,8 @@
 //! Server: with `OPENRUSTBOT_URL`, that server, its key from `OPENRUSTBOT_ACCESS_KEY` or the `access-key` file in
 //! `OPENRUSTBOT_DATA_DIR`. Without it, the server last opened from the list of servers (`servers`), or local mode:
 //! the server running on the data folder (`OPENRUSTBOT_DATA_DIR`, else the platform's app data folder) is joined,
-//! or `openrustbot-server` next to this program (`OPENRUSTBOT_SERVER_BIN`) is started there as a process of its
+//! or `openrustbot-server` next to this program (`OPENRUSTBOT_SERVER_BIN`; a development build also takes the one in
+//! its checkout's `target`, see `client::local::server_bin`) is started there as a process of its
 //! own; quitting the app stops a server the desktop app started (also before it was reopened), never one started
 //! by hand. Moving to another server from the list makes the window anew on it.
 //!

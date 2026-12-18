@@ -368,7 +368,7 @@ fn note(p: &Pal, key: &str, words: String, done: bool) -> El {
         .center_y()
         .fill(if done { p.accent.alpha(0.12) } else { p.layer1 })
         .children(done.then(|| text("✓".to_owned()).font(TextStyle::new(14.0, 700.0)).color(p.accent)))
-        .child(text(words).font(TextStyle::new(14.0, 400.0)).color(p.text).wrap().grow(1.0).min_w(0.0))
+        .child(text(words).font(TextStyle::new(14.0, 400.0)).color(p.text).wrap_anywhere().grow(1.0).min_w(0.0))
 }
 
 fn ai_step(s: &Host, p: &Pal, server: &str) -> Vec<El> {

@@ -510,7 +510,7 @@ pub(crate) fn note(p: &Pal, key: &str, words: &str) -> El {
         .py(12.0)
         .radius(16.0)
         .fill(shell::soft(p))
-        .child(text(words.to_owned()).color(p.text).wrap())
+        .child(text(words.to_owned()).color(p.text).wrap_anywhere().w_full())
 }
 
 pub(crate) fn section_title(p: &Pal, key: &str, words: &str) -> El {

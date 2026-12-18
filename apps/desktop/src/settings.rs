@@ -218,7 +218,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
                 .py(8.0)
                 .radius(10.0)
                 .fill(p.layer2)
-                .child(text(said.clone()).color(p.muted).wrap()),
+                .child(text(said.clone()).color(p.muted).wrap_anywhere().w_full()),
         );
     }
     let sections = match f.tab {

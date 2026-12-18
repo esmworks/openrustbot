@@ -96,7 +96,7 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
         .child(face_picker(p, f, fields))
         .child(text(t!("new_bot_hint")).font(rune::tok::type_::LABEL).color(p.muted).wrap().w_full());
     if let Some(why) = &s.said {
-        body = body.child(text(why.clone()).font(rune::tok::type_::LABEL).color(p.danger).wrap().w_full());
+        body = body.child(text(why.clone()).font(rune::tok::type_::LABEL).color(p.danger).wrap_anywhere().w_full());
     }
     let footer = row()
         .key("new-bot-actions")

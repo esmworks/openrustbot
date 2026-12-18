@@ -7,7 +7,9 @@ the releases carry the three.
 
 Started without `OPENRUSTBOT_URL`, the desktop app runs the server on this computer. It joins the server already
 running on its data folder, or starts `openrustbot-server` from next to itself (or `OPENRUSTBOT_SERVER_BIN`) as a
-process of its own, writing to `server.log` in that folder.
+process of its own, writing to `server.log` in that folder. A development build, which builds in
+`apps/desktop/target`, also takes the server built in its checkout's `target` for the same profile
+(`cargo build --bin openrustbot-server`).
 
 | System | Data folder |
 | --- | --- |
