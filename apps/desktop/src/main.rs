@@ -39,6 +39,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod chat_media;
+mod type_look;
+mod sub_agents;
 mod bot_mail;
 mod second_yes;
 mod conversation_reviews;
@@ -293,6 +295,7 @@ struct Host {
     /// The open server the person removed: the window first moves to this computer's server, then it is forgotten.
     forget_on_leave: Option<String>,
     knobs: Knobs,
+    code_wrap: chat_look::CodeWraps,
     clock: f64,
     /// Whether this window is the one in front. Bots' faces move only then: behind another app they rest, and the
     /// window draws nothing while nothing else changes.
@@ -585,6 +588,7 @@ impl Host {
             caught_up: false,
             forget_on_leave: None,
             knobs: Knobs::default(),
+            code_wrap: chat_look::CodeWraps::new(),
             clock: 0.0,
             window_focused: true,
             doings: doing::Doings::default(),
@@ -1943,6 +1947,9 @@ impl TimelineHost for Host {
     fn bubble_fill(&self, _p: &Pal) -> Option<rune::Color> { chat_look::bubble_fill(self) }
     fn reply_fill(&self, p: &Pal) -> rune::Color { chat_look::reply_fill(p) }
     fn reply_cap(&self) -> Option<f32> { self.prefs.reply_cap() }
+    fn wrap_code_blocks(&self) -> bool { chat_look::WRAP_CODE }
+    fn code_wrap_overrides(&self) -> Option<&chat_look::CodeWraps> { Some(&self.code_wrap) }
+    fn set_code_wrap_override(&mut self, key: String, wrapped: Option<bool>) { chat_look::set_wrap(&mut self.code_wrap, key, wrapped) }
 
     fn timeline_detail(&self) -> session_view::detail::Detail {
         use session_view::detail::{Activity, Category, PRESETS, Placement};
@@ -2726,13 +2733,6 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// How the windows rasterise text. Rune's macOS default grows every glyph the way CoreText's font smoothing does, which
-/// on the light theme turns dark body text heavy and soft-edged; without that growth the text keeps its design weight
-/// and reads crisp, as a web page with `-webkit-font-smoothing: antialiased` does. Other systems keep Rune's default.
-fn text_rendering() -> rune::FontSmoothing {
-    if cfg!(target_os = "macos") { rune::FontSmoothing::Off } else { rune::FontSmoothing::default() }
-}
-
 /// The menu-bar icon: the logo's face as a whole circle, black on clear, which macOS tints for light and dark menu
 /// bars. The image is drawn at the bar's height (22 pt), so the 44 px one lands pixel for pixel on a Retina screen; a
 /// smaller one would be scaled up and blur.
@@ -2776,7 +2776,7 @@ fn main() {
     let headless = rune::is_headless();
     let spec = AppSpec {
         fonts: rune_theme_opencode::FONTS,
-        families: ("Inter", "OpenMono"),
+        families: type_look::FAMILIES,
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
@@ -2787,7 +2787,7 @@ fn main() {
     let mut app = App::new(spec)
         .titlebar(rune::Titlebar::new(shell::TOP_ROW))
         .gpu_backend(rune::GpuBackend::Metal)
-        .font_smoothing(text_rendering())
+        .font_smoothing(type_look::text_rendering())
         .settle_ready(Duration::from_secs(60), Host::ready)
         .on_open_url(Host::link_opened)
         .on_focus(|s: &mut Host, focused, _| {

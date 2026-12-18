@@ -1,0 +1,10 @@
+{
+  "sub_agents_back": "Voltar à conversa principal",
+  "sub_agents_done": "concluído",
+  "sub_agents_failed": "falhou",
+  "sub_agents_finished": "Subagentes concluídos",
+  "sub_agents_here": "Subagente: {{title}} — {{state}}",
+  "sub_agents_running": "rodando",
+  "sub_agents_stop_label": "Parar o subagente",
+  "sub_agents_stopped": "parado"
+}
