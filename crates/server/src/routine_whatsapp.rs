@@ -140,7 +140,7 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
         "SELECT c.chat, c.name, c.group_chat, c.last_at FROM whatsapp_chats c JOIN whatsapp_links l ON l.id = c.link
          WHERE c.link = ?1 AND c.last_at > ?2 AND c.last_at <= ?3
          AND (?4 IS NULL AND c.group_chat = 0 OR c.chat = ?4)
-         AND l.reads != 'none' AND (COALESCE(c.rule, '') = 'read' OR c.rule IS NULL AND l.reads = 'all' AND c.group_chat = 0)
+         AND l.reads != 'none' AND (COALESCE(c.rule, '') = 'read' OR c.rule IS NULL AND l.reads = 'all')
          AND c.last_at > COALESCE((SELECT e.at FROM routine_events e WHERE e.routine = ?6 AND e.key = 'cursor:wa:' || ?1 || ':' || c.chat), 0)
          ORDER BY c.last_at LIMIT ?5",
     )

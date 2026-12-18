@@ -1,6 +1,5 @@
-//! Which chats a link reads. The person chooses per link: nothing (where every link starts), every direct chat but
-//! those set aside, or only the chats picked. A group is read only once picked, whatever the link's choice, and a chat
-//! set aside is never read. A chat is known by the other side's number, so a rule written for a number holds before
+//! Which chats a link reads. The person chooses per link: nothing (where every link starts), every chat and group but
+//! those set aside, or only the chats picked. A chat set aside is never read. A chat is known by the other side's number, so a rule written for a number holds before
 //! its first message and whichever way WhatsApp names the person (`device.rs` turns hidden ids into numbers).
 
 use super::owned;
@@ -53,12 +52,13 @@ fn rule_word(rule: Option<WhatsAppRule>) -> Option<&'static str> {
     })
 }
 
-/// Whether a chat is read, from the link's choice and the chat's own rule.
-pub fn decide(reads: WhatsAppReads, rule: Option<WhatsAppRule>, group: bool) -> bool {
+/// Whether a chat is read, from the link's choice and the chat's own rule. Reading everything takes in the groups as
+/// well: a mode called "all" that left them out read as a fault, and a busy group is set aside like any chat.
+pub fn decide(reads: WhatsAppReads, rule: Option<WhatsAppRule>) -> bool {
     match (reads, rule) {
         (WhatsAppReads::None, _) | (_, Some(WhatsAppRule::Skip)) => false,
         (_, Some(WhatsAppRule::Read)) => true,
-        (WhatsAppReads::All, None) => !group,
+        (WhatsAppReads::All, None) => true,
         (WhatsAppReads::Chosen, None) => false,
     }
 }
@@ -71,7 +71,7 @@ pub async fn reads(app: &App, link: &str, chat: &str) -> anyhow::Result<bool> {
             .bind(link)
             .fetch_optional(&app.hub.read)
             .await?;
-    Ok(found.is_some_and(|(reads, rule)| decide(super::reads_of(&reads), rule_of(rule.as_deref()), is_group(chat))))
+    Ok(found.is_some_and(|(reads, rule)| decide(super::reads_of(&reads), rule_of(rule.as_deref()))))
 }
 
 /// Keeps the groups the account is in, by name, so the person can pick the ones to read. Their messages are not read.
@@ -157,7 +157,7 @@ pub async fn list(app: &App, link: &str, reads: WhatsAppReads, q: Option<&str>) 
         .map(|(chat, group, name, rule, last_at)| {
             let rule = rule_of(rule.as_deref());
             let name = name.filter(|n| !n.trim().is_empty());
-            WhatsAppChat { read: decide(reads, rule, group != 0), chat, group: group != 0, name, rule, last_at }
+            WhatsAppChat { read: decide(reads, rule), chat, group: group != 0, name, rule, last_at }
         })
         .collect())
 }
@@ -196,7 +196,7 @@ pub async fn read_after_send(app: &App, link: &str, chat: &str) -> anyhow::Resul
 
 /// The chats of link `?1` it does not read now, as SQL; [`decide`] says the same.
 const UNREAD: &str = "SELECT c.chat FROM whatsapp_chats c JOIN whatsapp_links l ON l.id = c.link WHERE c.link = ?1
-    AND NOT (l.reads != 'none' AND (COALESCE(c.rule, '') = 'read' OR c.rule IS NULL AND c.group_chat = 0 AND l.reads = 'all'))";
+    AND NOT (l.reads != 'none' AND (COALESCE(c.rule, '') = 'read' OR c.rule IS NULL AND l.reads = 'all'))";
 
 /// Drops what was kept of the chats a link no longer reads, with their files: the person was told only the chats
 /// they let bots read are kept.
@@ -262,12 +262,11 @@ mod tests {
     fn nothing_is_read_until_chosen_and_a_chat_set_aside_never_is() {
         use WhatsAppReads::*;
         use WhatsAppRule::*;
-        assert!(!decide(None, Some(Read), false), "a link that reads nothing reads nothing");
-        assert!(decide(All, Option::None, false));
-        assert!(!decide(All, Some(Skip), false));
-        assert!(!decide(All, Option::None, true), "a group is read only once picked");
-        assert!(decide(All, Some(Read), true));
-        assert!(!decide(Chosen, Option::None, false));
-        assert!(decide(Chosen, Some(Read), false));
+        assert!(!decide(None, Some(Read)), "a link that reads nothing reads nothing");
+        assert!(!decide(All, Some(Skip)));
+        assert!(decide(All, Option::None), "reading everything takes in the groups too");
+        assert!(decide(All, Some(Read)));
+        assert!(!decide(Chosen, Option::None));
+        assert!(decide(Chosen, Some(Read)));
     }
 }

@@ -639,18 +639,22 @@ async fn only_the_chats_the_person_chose_are_kept() {
     assert!(kept(&s, &link, ali).await.is_empty());
     assert!(chats(&s, &link).await.chats.iter().all(|c| c.chat != ali));
 
-    // Every direct chat, once chosen; a group only when picked by itself.
+    // Every chat and group, once all are chosen.
     set_reads(&s, &link, "all").await;
     take(&s, &link, incoming(ali, "A2", "Ali", "10 adet kompresör", now + 1)).await;
     take(&s, &link, incoming(GROUP, "G1", "Ali", "Tahsilat yapıldı", now + 2)).await;
     assert_eq!(kept(&s, &link, ali).await, vec![("A2".into(), "10 adet kompresör".into(), false)]);
-    assert!(kept(&s, &link, GROUP).await.is_empty());
-    // The account's groups are listed by their subject, to pick.
+    assert_eq!(kept(&s, &link, GROUP).await.len(), 1);
+    // The account's groups are listed by their subject; one set aside forgets what was kept and keeps nothing more.
     let listed = chats(&s, &link).await.chats;
     let group = listed.iter().find(|c| c.chat == GROUP).expect("the group is listed");
-    assert!(group.group && !group.read && group.name.as_deref() == Some("Tahsilat"), "{group:?}");
-    assert_eq!(set_rule(&s, &link, GROUP, Some("read")).await.0, 200);
+    assert!(group.group && group.read && group.name.as_deref() == Some("Tahsilat"), "{group:?}");
+    assert_eq!(set_rule(&s, &link, GROUP, Some("skip")).await.0, 200);
+    assert!(kept(&s, &link, GROUP).await.is_empty());
     take(&s, &link, incoming(GROUP, "G2", "Ali", "Ödeme geldi", now + 3)).await;
+    assert!(kept(&s, &link, GROUP).await.is_empty());
+    assert_eq!(set_rule(&s, &link, GROUP, Some("read")).await.0, 200);
+    take(&s, &link, incoming(GROUP, "G3", "Ali", "Ödeme geldi", now + 3)).await;
     assert_eq!(kept(&s, &link, GROUP).await.len(), 1);
 
     // The same message twice is kept once; a code is kept without its words.

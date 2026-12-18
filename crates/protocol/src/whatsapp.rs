@@ -23,14 +23,14 @@ pub enum WhatsAppState {
     Error,
 }
 
-/// Which chats a link reads and keeps. Groups are read only once picked, whatever this says.
+/// Which chats a link reads and keeps, groups among them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum WhatsAppReads {
     /// Nothing is read or kept.
     #[default]
     None,
-    /// Every direct chat but those the person set aside.
+    /// Every chat and group but those the person set aside.
     All,
     /// Only the chats the person picked.
     Chosen,

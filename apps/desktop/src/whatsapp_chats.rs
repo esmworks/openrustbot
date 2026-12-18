@@ -120,17 +120,14 @@ fn chat(p: &Pal, c: &WhatsAppChat, reads: WhatsAppReads, live: bool) -> El {
         t!("whatsapp_chat_read")
     } else if c.rule == Some(WhatsAppRule::Skip) {
         t!("whatsapp_chat_skipped")
-    } else if c.group && reads == WhatsAppReads::All {
-        // Every direct chat is read here but a group only once chosen; "not read" beside it read as a fault.
-        t!("whatsapp_chat_group_unchosen")
     } else {
         t!("whatsapp_chat_unread")
     };
     controls.push(tag(p, "state", state));
-    // What a press makes of it: a read chat stops being read (set aside when the account reads every direct chat), a
-    // chat set aside comes back, any other is read.
+    // What a press makes of it: a read chat stops being read (set aside when the account reads every chat), a chat set
+    // aside comes back, any other is read.
     let (label, rule) = if c.read {
-        (t!("whatsapp_chat_stop"), if reads == WhatsAppReads::All && !c.group { Some(WhatsAppRule::Skip) } else { None })
+        (t!("whatsapp_chat_stop"), if reads == WhatsAppReads::All { Some(WhatsAppRule::Skip) } else { None })
     } else if c.rule == Some(WhatsAppRule::Skip) {
         (t!("whatsapp_chat_back"), None)
     } else {

@@ -8093,7 +8093,7 @@ public enum WhatsAppState: Codable, Sendable, Equatable {
     }
 }
 
-/// Which chats a link reads and keeps. Groups are read only once picked, whatever this says.
+/// Which chats a link reads and keeps, groups among them.
 public enum WhatsAppReads: Codable, Sendable, Equatable {
     case none
     case all

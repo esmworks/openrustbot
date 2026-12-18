@@ -12646,7 +12646,7 @@
         {
           "type": "string",
           "const": "all",
-          "description": "Every direct chat but those the person set aside."
+          "description": "Every chat and group but those the person set aside."
         },
         {
           "type": "string",
@@ -12654,7 +12654,7 @@
           "description": "Only the chats the person picked."
         }
       ],
-      "description": "Which chats a link reads and keeps. Groups are read only once picked, whatever this says."
+      "description": "Which chats a link reads and keeps, groups among them."
     },
     "LinkWhatsApp": {
       "type": "object",
