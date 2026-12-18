@@ -102,5 +102,17 @@
   "botpage_watch_every": "looked at every {{minutes}} min, until {{until}}",
   "botpage_watch_trouble": "last look failed: {{why}}",
   "botpage_notes": "Notes",
-  "botpage_notes_hint": "What the bot remembers. A note it learned in a chat says when, and opens that chat."
+  "botpage_notes_hint": "What the bot remembers. A note it learned in a chat says when, and opens that chat.",
+  "botpage_picture_choose": "Choose a picture…",
+  "botpage_picture_reading": "Reading…",
+  "botpage_picture_kind": "Pictures",
+  "botpage_picture_unreadable": "This file could not be read as a picture.",
+  "botpage_picture_failed": "The picture could not be opened: {{error}}",
+  "botpage_picture_ready": "Saving makes this picture the bot's face.",
+  "botpage_describe_hint": "Drawn with your own key saved under AI services (OpenAI, xAI or Google Gemini); each drawing is paid for.",
+  "botpage_describe_placeholder": "E.g. an orange fox with round glasses, flat colours",
+  "botpage_draw": "Draw",
+  "botpage_drawing": "Drawing…",
+  "botpage_draw_again": "Draw again",
+  "botpage_picture_not_kept": "The bot was made, but its picture was not kept: {{error}}"
 }

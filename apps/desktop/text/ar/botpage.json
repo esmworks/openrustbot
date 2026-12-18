@@ -100,5 +100,17 @@
   "botpage_watch_every": "يُفحص كل {{minutes}} دقيقة، حتى {{until}}",
   "botpage_watch_trouble": "فشل الفحص الأخير: {{why}}",
   "botpage_notes": "الملاحظات",
-  "botpage_notes_hint": "ما يتذكره البوت. الملاحظة التي تعلّمها في محادثة تذكر متى وتفتح تلك المحادثة."
+  "botpage_notes_hint": "ما يتذكره البوت. الملاحظة التي تعلّمها في محادثة تذكر متى وتفتح تلك المحادثة.",
+  "botpage_picture_choose": "اختر صورة…",
+  "botpage_picture_reading": "جارٍ القراءة…",
+  "botpage_picture_kind": "الصور",
+  "botpage_picture_unreadable": "تعذّرت قراءة هذا الملف كصورة.",
+  "botpage_picture_failed": "تعذّر فتح الصورة: {{error}}",
+  "botpage_picture_ready": "عند الحفظ تصبح هذه الصورة وجه البوت.",
+  "botpage_describe_hint": "تُرسم بمفتاحك المحفوظ في خدمات الذكاء الاصطناعي (OpenAI أو xAI أو Google Gemini)؛ كل رسم مدفوع.",
+  "botpage_describe_placeholder": "مثلًا: ثعلب برتقالي بنظارات مستديرة، ألوان مسطحة",
+  "botpage_draw": "ارسم",
+  "botpage_drawing": "جارٍ الرسم…",
+  "botpage_draw_again": "ارسم من جديد",
+  "botpage_picture_not_kept": "أُنشئ البوت لكن لم تُحفظ صورته: {{error}}"
 }

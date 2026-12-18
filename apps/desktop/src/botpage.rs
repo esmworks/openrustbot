@@ -2,6 +2,8 @@
 //! settings, then for a bot that exists its routines and notes. The same page with nothing written makes a bot.
 //! A change waits for Save (or Create), so a half-written instruction never reaches the bot.
 
+pub(crate) mod picture;
+
 use crate::panels::{self, BotPanel, Loaded, Screen};
 use crate::ui::{self, Ask, YesFor};
 use crate::text::t;
@@ -21,11 +23,15 @@ const FACE_MAX: usize = 32;
 const GROUP_MAX: usize = 60;
 const DESCRIPTION_MAX: usize = 500;
 
-/// What the avatar becomes: the emoji written, else the face picked, else nothing.
+/// What the avatar becomes: the emoji written, else the bot's picture, else the face picked, else nothing. A picture
+/// picked or drawn here is nothing until the server keeps it, which names it then.
 pub(crate) fn avatar_value(f: &BotPanel) -> String {
     let emoji = f.emoji.text.trim();
     if !emoji.is_empty() {
         return emoji.to_owned();
+    }
+    if let Some(picture) = &f.picture.shown {
+        return picture.avatar.clone();
     }
     f.face.as_ref().map(|id| format!("object:{id}")).unwrap_or_default()
 }
@@ -40,7 +46,7 @@ pub(crate) fn check(f: &BotPanel) -> Result<(), String> {
         return Err(t!("botpage_name_required").into());
     }
     let avatar = avatar_value(f);
-    let max = if avatar.starts_with("object:") { FACE_MAX } else { AVATAR_MAX };
+    let max = if avatar.starts_with("object:") || avatar.starts_with(picture::PREFIX) { FACE_MAX } else { AVATAR_MAX };
     if avatar.chars().count() > max {
         return Err(t!("botpage_avatar_too_long", max = max));
     }
@@ -68,6 +74,14 @@ pub(crate) fn create_for(f: &BotPanel) -> protocol::CreateBot {
     }
 }
 
+/// The picture picked or drawn on the page, which the save gives the bot after the rest.
+fn picture_waits(f: &BotPanel) -> Option<String> {
+    if !f.emoji.text.trim().is_empty() {
+        return None;
+    }
+    picture::waiting(f).map(str::to_owned)
+}
+
 /// What the page changed of `bot`. Only that is sent, so a field another device changed meanwhile is not written
 /// back. The place and the settings of what the bot may reach are the owner's alone: the server refuses them from
 /// anyone else.
@@ -75,7 +89,8 @@ fn update_for(f: &BotPanel, bot: &Bot, mine: bool) -> protocol::UpdateBot {
     let changed = |now: &str, before: Option<&str>| Some(now.trim().to_owned()).filter(|v| v != before.unwrap_or(""));
     protocol::UpdateBot {
         name: changed(&f.name.text, Some(&bot.name)),
-        avatar: changed(&avatar_value(f), bot.avatar.as_deref()),
+        // A picture waiting to be given names itself when it is: it goes on its own after this change.
+        avatar: changed(&avatar_value(f), bot.avatar.as_deref()).filter(|_| picture_waits(f).is_none()),
         color: changed(f.color.as_deref().unwrap_or(""), bot.color.as_deref()),
         description: changed(&f.description.text, bot.description.as_deref()),
         model: changed(&f.model.text, bot.model.as_deref()),
@@ -115,7 +130,7 @@ impl Host {
     /// Something written on the page has not been saved yet.
     fn page_dirty(&self) -> bool {
         let f = &self.bot_panel;
-        if !f.new_group.text.trim().is_empty() {
+        if !f.new_group.text.trim().is_empty() || picture_waits(f).is_some() {
             return true;
         }
         if self.screen == Screen::NewBot {
@@ -173,6 +188,7 @@ impl Host {
         }
         let (new_group, api) = (filled(&f.new_group.text), self.api.clone());
 
+        let new_picture = picture_waits(f);
         if self.screen == Screen::NewBot {
             let (mut new, settings) = (create_for(f), crate::bot_form::after_making(f));
             self.bot_panel.busy = true;
@@ -210,6 +226,12 @@ impl Host {
                         }
                     }
                 }
+                if let Some(url) = new_picture {
+                    match api.set_bot_picture(&made.bot.id, url).await {
+                        Ok(bot) => made.bot = bot,
+                        Err(e) => _ = warning.get_or_insert(t!("botpage_picture_not_kept", error = picture::why(&e))),
+                    }
+                }
                 Some(Incoming::Made(made, warning))
             });
             return;
@@ -224,7 +246,7 @@ impl Host {
             change.group = None;
         }
         let new_group = new_group.filter(|_| mine);
-        if change == protocol::UpdateBot::default() && new_group.is_none() {
+        if change == protocol::UpdateBot::default() && new_group.is_none() && new_picture.is_none() {
             self.said = Some(t!("botpage_nothing_changed").into());
             return;
         }
@@ -239,9 +261,22 @@ impl Host {
                 }
                 change.group = folder.clone();
             }
-            Some(Incoming::Panel(match api.update_bot(&id, &change).await {
-                Ok(bot) => Loaded::Saved(bot),
-                Err(e) => Loaded::Refused(t!("botpage_not_saved", error = format!("{e:#}")), folder),
+            let mut saved = None;
+            if change != protocol::UpdateBot::default() {
+                match api.update_bot(&id, &change).await {
+                    Ok(bot) => saved = Some(bot),
+                    Err(e) => return Some(Incoming::Panel(Loaded::Refused(t!("botpage_not_saved", error = format!("{e:#}")), folder))),
+                }
+            }
+            if let Some(url) = new_picture {
+                match api.set_bot_picture(&id, url).await {
+                    Ok(bot) => saved = Some(bot),
+                    Err(e) => return Some(Incoming::Panel(Loaded::Refused(t!("botpage_not_saved", error = picture::why(&e)), folder))),
+                }
+            }
+            Some(Incoming::Panel(match saved {
+                Some(bot) => Loaded::Saved(bot),
+                None => Loaded::Refused(t!("botpage_nothing_changed").into(), folder),
             }))
         });
     }
@@ -279,6 +314,7 @@ impl Host {
             self.bot_panel.effort = bot.effort.clone();
             self.bot_panel.accounts = crate::accounts::BotAccounts::of(&bot);
             self.bot_panel.browser_profile = bot.browser_profile.clone();
+            self.bot_picture_saved(&bot);
         }
         self.store.apply(protocol::ServerMsg::Bot { rev: 0, bot });
         self.said = Some(t!("botpage_saved").into());
@@ -623,19 +659,10 @@ fn face_card(p: &Pal, f: &BotPanel) -> El {
         0 => faces(p, f, color, page_fields),
         1 => shapes(p, f, color, page_fields),
         2 => crate::emoji_pick::picker(p, f),
-        // Pictures and drawn-from-words faces need the server to keep an image, which it does not yet.
-        3 => col()
-            .key("upload")
-            .w_full()
-            .gap(8.0)
-            .child(text(t!("botpage_image_resized")).font(type_::LABEL).color(p.muted).wrap())
-            .child(panels::faint(p, t!("botpage_no_images"))),
-        _ => col()
-            .key("describe")
-            .w_full()
-            .gap(8.0)
-            .child(panels::faint(p, t!("botpage_no_images"))),
+        3 => picture::upload_tab(p, f),
+        _ => picture::describe_tab(p, f),
     };
+    let face = picture::preview(f, 96.0).unwrap_or_else(|| shell::lively(&preview, 96.0, Some(shell::Doing::Idle), "face-preview"));
     row()
         .key("face-card")
         .w_full()
@@ -648,7 +675,7 @@ fn face_card(p: &Pal, f: &BotPanel) -> El {
                 .w(144.0)
                 .min_h(128.0)
                 .center()
-                .child(shell::lively(&preview, 96.0, Some(shell::Doing::Idle), "face-preview")),
+                .child(face),
         )
         .child(col().key("face-pick").grow(1.0).min_w(0.0).gap(12.0).child(tabs).child(body))
 }
@@ -731,6 +758,7 @@ fn face_grid(p: &Pal, f: &BotPanel, color: Color, key: &str, ids: &[&'static str
                     .on_press(move |s: &mut Host| {
                         let f = get(s);
                         f.face = Some(id.to_owned());
+                        f.picture.shown = None;
                         // Saved with the bot, for an app that draws its colour without knowing the figure. A drawn
                         // shape keeps the colour the bot has, which the row under the shapes changes.
                         if let Some(own) = crate::mascots::color(id) {

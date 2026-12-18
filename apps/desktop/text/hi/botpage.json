@@ -100,5 +100,17 @@
   "botpage_watch_every": "हर {{minutes}} मिनट जाँच, {{until}} तक",
   "botpage_watch_trouble": "पिछली जाँच विफल: {{why}}",
   "botpage_notes": "नोट्स",
-  "botpage_notes_hint": "बॉट को क्या याद है। चैट में सीखा गया नोट बताता है कब, और वह चैट खोलता है।"
+  "botpage_notes_hint": "बॉट को क्या याद है। चैट में सीखा गया नोट बताता है कब, और वह चैट खोलता है।",
+  "botpage_picture_choose": "तस्वीर चुनें…",
+  "botpage_picture_reading": "पढ़ा जा रहा है…",
+  "botpage_picture_kind": "तस्वीरें",
+  "botpage_picture_unreadable": "यह फ़ाइल तस्वीर के रूप में नहीं पढ़ी जा सकी।",
+  "botpage_picture_failed": "तस्वीर नहीं खुल सकी: {{error}}",
+  "botpage_picture_ready": "सहेजने पर यह तस्वीर बॉट का चेहरा बन जाएगी।",
+  "botpage_describe_hint": "AI सेवाओं में सहेजी आपकी अपनी कुंजी (OpenAI, xAI या Google Gemini) से बनाई जाती है; हर चित्र का शुल्क लगता है।",
+  "botpage_describe_placeholder": "जैसे: गोल चश्मे वाली नारंगी लोमड़ी, सपाट रंग",
+  "botpage_draw": "बनाएँ",
+  "botpage_drawing": "बनाई जा रही है…",
+  "botpage_draw_again": "फिर से बनाएँ",
+  "botpage_picture_not_kept": "बॉट बन गया, पर उसकी तस्वीर सहेजी नहीं गई: {{error}}"
 }

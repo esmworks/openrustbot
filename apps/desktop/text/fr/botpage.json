@@ -100,5 +100,17 @@
   "botpage_watch_every": "vérifié toutes les {{minutes}} min, jusqu'au {{until}}",
   "botpage_watch_trouble": "dernière vérification échouée : {{why}}",
   "botpage_notes": "Notes",
-  "botpage_notes_hint": "Ce dont le bot se souvient. Une note apprise dans une discussion indique quand et ouvre cette discussion."
+  "botpage_notes_hint": "Ce dont le bot se souvient. Une note apprise dans une discussion indique quand et ouvre cette discussion.",
+  "botpage_picture_choose": "Choisir une image…",
+  "botpage_picture_reading": "Lecture…",
+  "botpage_picture_kind": "Images",
+  "botpage_picture_unreadable": "Ce fichier n’a pas pu être lu comme une image.",
+  "botpage_picture_failed": "L’image n’a pas pu être ouverte : {{error}}",
+  "botpage_picture_ready": "À l’enregistrement, cette image devient le visage du bot.",
+  "botpage_describe_hint": "Dessinée avec votre propre clé enregistrée dans Services d’IA (OpenAI, xAI ou Google Gemini) ; chaque dessin est payant.",
+  "botpage_describe_placeholder": "Ex. un renard orange avec des lunettes rondes, couleurs en aplat",
+  "botpage_draw": "Dessiner",
+  "botpage_drawing": "Dessin en cours…",
+  "botpage_draw_again": "Redessiner",
+  "botpage_picture_not_kept": "Le bot a été créé, mais son image n’a pas été gardée : {{error}}"
 }

@@ -12,6 +12,8 @@ pub mod local;
 mod login_path;
 mod process;
 mod spaces;
+mod pictures;
+pub use pictures::NoBotPictures;
 pub mod rfb;
 pub mod store;
 mod voice;
@@ -352,16 +354,6 @@ impl Api {
 
     pub async fn edit_profile(&self, edit: &protocol::EditProfile) -> anyhow::Result<protocol::MyProfile> {
         self.call(self.http.put(self.url("/api/profile")).json(edit)).await
-    }
-
-    /// The person's picture as a data URL.
-    pub async fn profile_photo(&self) -> anyhow::Result<Option<String>> {
-        Ok(self.call::<protocol::ProfilePhoto>(self.http.get(self.url("/api/profile/photo"))).await?.photo)
-    }
-
-    /// Sets the person's picture to a data URL, or takes it away.
-    pub async fn set_profile_photo(&self, photo: Option<String>) -> anyhow::Result<protocol::MyProfile> {
-        self.call(self.http.put(self.url("/api/profile/photo")).json(&protocol::ProfilePhoto { photo })).await
     }
 
     /// Makes someone an admin of the server or a member again; only the owner makes admins.

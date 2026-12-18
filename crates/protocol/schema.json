@@ -6527,6 +6527,31 @@
       },
       "description": "`GET /api/profile/photo` and `PUT /api/profile/photo`: the person's picture as a `data:image/...;base64,` URL;\nnone when they have none, or to take it away."
     },
+    "BotPicture": {
+      "type": "object",
+      "properties": {
+        "picture": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "description": "A bot's own picture as a `data:image/png;base64,` URL. `PUT /api/bots/{bot}/picture` gives the bot one, which the\nserver keeps as a 256-pixel square and names in the bot's avatar as `picture:<hash>`; `GET\n/api/bot-pictures/{hash}` reads it back; `POST /api/bot-pictures/draw` answers with one drawn from a description,\nnot yet given to any bot."
+    },
+    "DrawBotPicture": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "description": "`POST /api/bot-pictures/draw`: what the picture shows, in the person's words. It is drawn with their own key for a\nprovider that makes pictures."
+    },
     "EditMemorySettings": {
       "type": "object",
       "properties": {

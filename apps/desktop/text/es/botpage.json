@@ -100,5 +100,17 @@
   "botpage_watch_every": "se revisa cada {{minutes}} min, hasta {{until}}",
   "botpage_watch_trouble": "la última revisión falló: {{why}}",
   "botpage_notes": "Notas",
-  "botpage_notes_hint": "Lo que el bot recuerda. Una nota que aprendió en un chat dice cuándo y abre ese chat."
+  "botpage_notes_hint": "Lo que el bot recuerda. Una nota que aprendió en un chat dice cuándo y abre ese chat.",
+  "botpage_picture_choose": "Elegir una imagen…",
+  "botpage_picture_reading": "Leyendo…",
+  "botpage_picture_kind": "Imágenes",
+  "botpage_picture_unreadable": "Este archivo no se pudo leer como imagen.",
+  "botpage_picture_failed": "No se pudo abrir la imagen: {{error}}",
+  "botpage_picture_ready": "Al guardar, esta imagen será la cara del bot.",
+  "botpage_describe_hint": "Se dibuja con tu propia clave guardada en Servicios de IA (OpenAI, xAI o Google Gemini); cada dibujo se paga.",
+  "botpage_describe_placeholder": "P. ej., un zorro naranja con gafas redondas, colores planos",
+  "botpage_draw": "Dibujar",
+  "botpage_drawing": "Dibujando…",
+  "botpage_draw_again": "Dibujar de nuevo",
+  "botpage_picture_not_kept": "El bot se creó, pero su imagen no se guardó: {{error}}"
 }

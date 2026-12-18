@@ -605,7 +605,7 @@ pub fn avatar(bot: &Bot, size: f32) -> El {
             .fill(color.alpha(0.22))
             .center()
             .child(text(a.to_owned()).font(style(size * 0.5, 400.0))),
-        _ => icon(face_icon("circle"), size).color(color),
+        _ => crate::botpage::picture::face(bot.avatar.as_deref().map(str::trim), size, color),
     }
 }
 

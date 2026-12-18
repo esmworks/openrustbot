@@ -100,5 +100,17 @@
   "botpage_watch_every": "alle {{minutes}} Min. geprüft, bis {{until}}",
   "botpage_watch_trouble": "letzte Prüfung fehlgeschlagen: {{why}}",
   "botpage_notes": "Notizen",
-  "botpage_notes_hint": "Was der Bot sich merkt. Eine Notiz, die er in einem Chat gelernt hat, sagt wann und öffnet diesen Chat."
+  "botpage_notes_hint": "Was der Bot sich merkt. Eine Notiz, die er in einem Chat gelernt hat, sagt wann und öffnet diesen Chat.",
+  "botpage_picture_choose": "Bild auswählen…",
+  "botpage_picture_reading": "Wird gelesen…",
+  "botpage_picture_kind": "Bilder",
+  "botpage_picture_unreadable": "Diese Datei konnte nicht als Bild gelesen werden.",
+  "botpage_picture_failed": "Das Bild konnte nicht geöffnet werden: {{error}}",
+  "botpage_picture_ready": "Beim Speichern wird dieses Bild das Gesicht des Bots.",
+  "botpage_describe_hint": "Gezeichnet mit deinem eigenen Schlüssel unter KI-Dienste (OpenAI, xAI oder Google Gemini); jede Zeichnung kostet.",
+  "botpage_describe_placeholder": "Z. B. ein orangefarbener Fuchs mit runder Brille, flache Farben",
+  "botpage_draw": "Zeichnen",
+  "botpage_drawing": "Wird gezeichnet…",
+  "botpage_draw_again": "Neu zeichnen",
+  "botpage_picture_not_kept": "Der Bot wurde erstellt, sein Bild aber nicht gespeichert: {{error}}"
 }

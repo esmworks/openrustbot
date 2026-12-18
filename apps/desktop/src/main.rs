@@ -2780,7 +2780,7 @@ fn main() {
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("OpenRustBot", (1440.0, 900.0), Host::from_args, view)
+        ..AppSpec::new("OpenRustBot", (1440.0, 900.0), Host::from_args, botpage::picture::drawn)
     };
     // The window's controls sit in a band as tall as the list's top row, so the traffic lights line up with its
     // buttons.

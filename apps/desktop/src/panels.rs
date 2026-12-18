@@ -107,8 +107,10 @@ pub struct BotPanel {
     pub model_open: bool,
     pub effort_open: bool,
     pub approval_open: bool,
-    /// Which way of giving the bot a face is shown: 0 the figures, 1 the drawn shapes, 2 a picture, 3 a description.
+    /// Which way of giving the bot a face is shown: 0 the figures, 1 the shapes, 2 an emoji, 3 a file, 4 a description.
     pub avatar_tab: usize,
+    /// The bot's own picture, and the picking or drawing of one.
+    pub picture: crate::botpage::picture::Picture,
     /// The place list is open.
     pub place_open: bool,
     /// The share list open, by the row's key (`all` or a person's id).
@@ -315,6 +317,8 @@ pub enum Loaded {
     ProfileSaved(protocol::MyProfile),
     /// The person's picture as a data URL.
     ProfilePhoto(Option<String>),
+    /// A bot's picture fetched for its faces, or picked or drawn for its page.
+    Picture(crate::botpage::picture::Came),
     /// Why a change to the profile failed.
     ProfileFailed(String),
     /// The invite for this person went out.
@@ -579,6 +583,7 @@ impl Host {
             Loaded::ProfileElsewhere(mine) => self.profile_elsewhere(mine),
             Loaded::ProfileSaved(mine) => self.profile_saved(mine),
             Loaded::ProfilePhoto(url) => self.profile_photo_loaded(url),
+            Loaded::Picture(came) => self.picture_came(came),
             Loaded::ProfileFailed(why) => self.profile_failed(why),
             Loaded::PersonInvited(person) => self.person_invited(person),
             Loaded::PersonInviteFailed(why) => self.person_invite_failed(why),
@@ -844,21 +849,16 @@ impl Host {
     pub(crate) fn open_bot(&mut self, id: &str) {
         self.mark_seen();
         let Some(bot) = self.store.bots().iter().find(|b| b.id == id) else { return };
-        let avatar = bot.avatar.as_deref().unwrap_or("").trim();
-        let face = avatar.strip_prefix("object:").map(str::to_owned);
-        // A bot with a drawn shape opens on the shapes, and one with an emoji on the emoji, where its pick is shown.
-        let avatar_tab = match &face {
-            Some(id) => usize::from(!crate::mascots::is_one(id)),
-            None if !avatar.is_empty() => 2,
-            None => 0,
-        };
+        // The page opens on the tab where the bot's face is picked.
+        let opened = crate::botpage::picture::opened(bot.avatar.as_deref());
         self.bot_panel = BotPanel {
             bot: bot.id.clone(),
             name: edit(&bot.name),
-            emoji: edit(if face.is_some() { "" } else { avatar }),
+            emoji: edit(&opened.emoji),
+            picture: opened.picture,
             color: bot.color.clone(),
             description: edit(bot.description.as_deref().unwrap_or("")),
-            face,
+            face: opened.face,
             group: bot.group.clone().filter(|g| self.store.groups().iter().any(|x| x.id == *g)),
             engine: bot.engine.clone(),
             browser: bot.browser == Some(true),
@@ -873,7 +873,7 @@ impl Host {
             browser_profile: bot.browser_profile.clone(),
             instructions: edit(bot.instructions.as_deref().unwrap_or("")),
             shares: bot.shares.clone(),
-            avatar_tab,
+            avatar_tab: opened.tab,
             ..Default::default()
         };
         self.screen = Screen::Bot(id.to_owned());

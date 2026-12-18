@@ -100,5 +100,17 @@
   "botpage_watch_every": "перевірка кожні {{minutes}} хв, до {{until}}",
   "botpage_watch_trouble": "остання перевірка не вдалася: {{why}}",
   "botpage_notes": "Нотатки",
-  "botpage_notes_hint": "Що пам'ятає бот. Нотатка, засвоєна в чаті, показує коли й відкриває цей чат."
+  "botpage_notes_hint": "Що пам'ятає бот. Нотатка, засвоєна в чаті, показує коли й відкриває цей чат.",
+  "botpage_picture_choose": "Вибрати зображення…",
+  "botpage_picture_reading": "Читання…",
+  "botpage_picture_kind": "Зображення",
+  "botpage_picture_unreadable": "Цей файл не вдалося прочитати як зображення.",
+  "botpage_picture_failed": "Не вдалося відкрити зображення: {{error}}",
+  "botpage_picture_ready": "Після збереження це зображення стане обличчям бота.",
+  "botpage_describe_hint": "Малюється вашим власним ключем із розділу «AI-сервіси» (OpenAI, xAI або Google Gemini); кожен малюнок платний.",
+  "botpage_describe_placeholder": "Напр.: помаранчевий лис у круглих окулярах, пласкі кольори",
+  "botpage_draw": "Намалювати",
+  "botpage_drawing": "Малюється…",
+  "botpage_draw_again": "Намалювати знову",
+  "botpage_picture_not_kept": "Бота створено, але його зображення не збережено: {{error}}"
 }

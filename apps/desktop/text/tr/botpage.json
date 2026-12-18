@@ -102,5 +102,17 @@
   "botpage_watch_every": "{{minutes}} dakikada bir bakılır, en geç {{until}}",
   "botpage_watch_trouble": "son bakış okuyamadı: {{why}}",
   "botpage_notes": "Notlar",
-  "botpage_notes_hint": "Botun hatırladıkları. Bir sohbette öğrendiği not ne zaman öğrenildiğini söyler ve o sohbeti açar."
+  "botpage_notes_hint": "Botun hatırladıkları. Bir sohbette öğrendiği not ne zaman öğrenildiğini söyler ve o sohbeti açar.",
+  "botpage_picture_choose": "Görsel seç…",
+  "botpage_picture_reading": "Okunuyor…",
+  "botpage_picture_kind": "Görseller",
+  "botpage_picture_unreadable": "Bu dosya görsel olarak okunamadı.",
+  "botpage_picture_failed": "Görsel açılamadı: {{error}}",
+  "botpage_picture_ready": "Kaydedince bu görsel botun yüzü olur.",
+  "botpage_describe_hint": "Yapay zekâ servislerinde kayıtlı kendi anahtarınızla (OpenAI, xAI ya da Google Gemini) çizilir; her çizim ücretlidir.",
+  "botpage_describe_placeholder": "Örn. yuvarlak gözlüklü turuncu bir tilki, düz renkler",
+  "botpage_draw": "Çiz",
+  "botpage_drawing": "Çiziliyor…",
+  "botpage_draw_again": "Yeniden çiz",
+  "botpage_picture_not_kept": "Bot oluşturuldu ama görseli kaydedilemedi: {{error}}"
 }

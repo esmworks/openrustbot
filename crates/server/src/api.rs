@@ -68,6 +68,9 @@ pub fn router(app: AppState) -> Router {
         .route("/api/mail", get(crate::mail_recipients::get).put(crate::mail_recipients::put))
         .route("/api/profile", get(crate::profile::get).put(crate::profile::put))
         .route("/api/profile/photo", get(crate::profile::get_photo).put(crate::profile::put_photo))
+        .route("/api/bots/{bot}/picture", axum::routing::put(crate::bot_pictures::put))
+        .route("/api/bot-pictures/draw", post(crate::bot_pictures::draw))
+        .route("/api/bot-pictures/{hash}", get(crate::bot_pictures::get))
         .route("/api/media", get(crate::media_settings::get).patch(crate::media_settings::edit))
         .merge(crate::voice_settings::routes())
         .route("/api/routines", get(list_routines))
@@ -342,8 +345,9 @@ pub(crate) fn check_bot_fields(
     model: &Option<String>,
 ) -> Result<(), Failure> {
     let long = |v: &Option<String>, max: usize| v.as_ref().is_some_and(|s| s.chars().count() > max);
-    // An emoji stays short; a drawn face is named (`object:watering-can`), which can run a little longer.
-    let face = avatar.as_deref().is_some_and(|a| a.starts_with("object:"));
+    // An emoji stays short; a drawn face is named (`object:watering-can`), and a kept picture by its hash
+    // (`picture:<16 hex>`), which run a little longer.
+    let face = avatar.as_deref().is_some_and(|a| a.starts_with("object:") || a.starts_with(crate::bot_pictures::PREFIX));
     if long(avatar, if face { 32 } else { 16 }) {
         return Err(bad(Key::AvatarLength));
     }
@@ -440,6 +444,7 @@ async fn create_bot(
 pub(crate) async fn make_bot(app: &App, me: &Person, mut new: CreateBot) -> Result<protocol::Created, Failure> {
     new.name = name(&new.name, Key::BotNameLength, 80)?;
     check_bot_fields(&new.avatar, &new.color, &new.description, &new.instructions, &new.model)?;
+    crate::bot_pictures::check(app, new.avatar.as_deref()).await?;
     own_group(app, me, &new.group)?;
     let none_if_empty = |v: &mut Option<String>| {
         if v.as_deref().is_some_and(|s| s.trim().is_empty()) {
@@ -615,6 +620,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         change.locked_dirs = Some(crate::project_dir::locked(&list).map_err(bad)?);
     }
     check_bot_fields(&change.avatar, &change.color, &change.description, &change.instructions, &change.model)?;
+    crate::bot_pictures::check(app, change.avatar.as_deref()).await?;
     if change.voice.as_deref().is_some_and(|v| v.chars().count() > 100 || v.chars().any(char::is_control)) {
         return Err(bad(Key::VoiceName));
     }
@@ -661,6 +667,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     }
     let paused_at = app.hub.paused_at(&bot).await?;
     let mut updated = app.hub.update_bot(&bot, &change).await?;
+    crate::bot_pictures::face_changed(app, current.avatar.as_deref(), change.avatar.as_deref()).await;
     // Switched to full access, what the bot waits on would not be asked now.
     if change.approval.as_deref() == Some("full") && matches!(current.approval.as_deref(), Some("ask" | "plan")) {
         crate::approvals::allow_on_full_access(app, &bot).await;

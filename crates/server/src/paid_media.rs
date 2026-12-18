@@ -81,7 +81,11 @@ fn payer(chat: &ChatRow) -> &str {
 /// The key and the model for `kind`: the provider the bot's owner chose, or with none chosen the first that makes it
 /// they saved a key for. `None` when none of them has a key.
 pub async fn chosen(app: &App, chat: &ChatRow, kind: Media) -> anyhow::Result<Option<(Key, String)>> {
-    let owner = payer(chat);
+    chosen_for(app, payer(chat), kind).await
+}
+
+/// The key and the model for `kind` that `owner`'s keys pay for, as [`chosen`] picks them.
+pub async fn chosen_for(app: &App, owner: &str, kind: Media) -> anyhow::Result<Option<(Key, String)>> {
     let saved = media_settings::saved(app, owner, kind).await?;
     for (provider, model) in media_settings::candidates(kind, &saved) {
         let Some((sealed, base_url)) = app.hub.provider_key(owner, provider).await? else {

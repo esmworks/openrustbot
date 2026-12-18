@@ -40,7 +40,10 @@ pub(crate) fn picker(p: &Pal, f: &BotPanel) -> El {
                     .border(if on { 2.0 } else { 0.0 }, p.border)
                     .hover(shell::soft(p))
                     .child(text(e).font(TextStyle::new(30.0, 400.0)))
-                    .on_press(move |s: &mut Host| s.bot_panel.emoji = TextEdit::new(e)),
+                    .on_press(move |s: &mut Host| {
+                        s.bot_panel.emoji = TextEdit::new(e);
+                        s.bot_panel.picture.shown = None;
+                    }),
             );
         }
         grid = grid.child(line);

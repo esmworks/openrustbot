@@ -100,5 +100,17 @@
   "botpage_watch_every": "dicek tiap {{minutes}} menit, sampai {{until}}",
   "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}",
   "botpage_notes": "Catatan",
-  "botpage_notes_hint": "Yang diingat bot. Catatan yang dipelajari di obrolan menyebut kapan, dan membuka obrolan itu."
+  "botpage_notes_hint": "Yang diingat bot. Catatan yang dipelajari di obrolan menyebut kapan, dan membuka obrolan itu.",
+  "botpage_picture_choose": "Pilih gambar…",
+  "botpage_picture_reading": "Membaca…",
+  "botpage_picture_kind": "Gambar",
+  "botpage_picture_unreadable": "File ini tidak dapat dibaca sebagai gambar.",
+  "botpage_picture_failed": "Gambar tidak dapat dibuka: {{error}}",
+  "botpage_picture_ready": "Saat disimpan, gambar ini menjadi wajah bot.",
+  "botpage_describe_hint": "Digambar dengan kunci Anda sendiri di Layanan AI (OpenAI, xAI, atau Google Gemini); setiap gambar berbayar.",
+  "botpage_describe_placeholder": "Mis. rubah oranye berkacamata bulat, warna datar",
+  "botpage_draw": "Gambar",
+  "botpage_drawing": "Menggambar…",
+  "botpage_draw_again": "Gambar ulang",
+  "botpage_picture_not_kept": "Bot sudah dibuat, tetapi gambarnya tidak tersimpan: {{error}}"
 }

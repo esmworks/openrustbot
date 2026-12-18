@@ -4378,6 +4378,28 @@ public struct ProfilePhoto: Codable, Sendable, Equatable {
     }
 }
 
+/// A bot's own picture as a `data:image/png;base64,` URL. `PUT /api/bots/{bot}/picture` gives the bot one, which the
+/// server keeps as a 256-pixel square and names in the bot's avatar as `picture:<hash>`; `GET
+/// /api/bot-pictures/{hash}` reads it back; `POST /api/bot-pictures/draw` answers with one drawn from a description,
+/// not yet given to any bot.
+public struct BotPicture: Codable, Sendable, Equatable {
+    public var picture: String?
+
+    public init(picture: String? = nil) {
+        self.picture = picture
+    }
+}
+
+/// `POST /api/bot-pictures/draw`: what the picture shows, in the person's words. It is drawn with their own key for a
+/// provider that makes pictures.
+public struct DrawBotPicture: Codable, Sendable, Equatable {
+    public var description: String
+
+    public init(description: String) {
+        self.description = description
+    }
+}
+
 /// `PATCH /api/memory`: only what is given changes.
 public struct EditMemorySettings: Codable, Sendable, Equatable {
     public var embeddings: String?

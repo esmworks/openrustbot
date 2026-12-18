@@ -100,5 +100,17 @@
   "botpage_watch_every": "проверка каждые {{minutes}} мин, до {{until}}",
   "botpage_watch_trouble": "последняя проверка не удалась: {{why}}",
   "botpage_notes": "Заметки",
-  "botpage_notes_hint": "Что помнит бот. Заметка, усвоенная в чате, показывает когда и открывает этот чат."
+  "botpage_notes_hint": "Что помнит бот. Заметка, усвоенная в чате, показывает когда и открывает этот чат.",
+  "botpage_picture_choose": "Выбрать изображение…",
+  "botpage_picture_reading": "Чтение…",
+  "botpage_picture_kind": "Изображения",
+  "botpage_picture_unreadable": "Этот файл не удалось прочитать как изображение.",
+  "botpage_picture_failed": "Не удалось открыть изображение: {{error}}",
+  "botpage_picture_ready": "После сохранения это изображение станет лицом бота.",
+  "botpage_describe_hint": "Рисуется вашим собственным ключом из раздела «AI-сервисы» (OpenAI, xAI или Google Gemini); каждый рисунок платный.",
+  "botpage_describe_placeholder": "Напр.: оранжевый лис в круглых очках, плоские цвета",
+  "botpage_draw": "Нарисовать",
+  "botpage_drawing": "Рисуется…",
+  "botpage_draw_again": "Нарисовать заново",
+  "botpage_picture_not_kept": "Бот создан, но его изображение не сохранилось: {{error}}"
 }

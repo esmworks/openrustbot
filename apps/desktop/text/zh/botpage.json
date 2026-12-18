@@ -100,5 +100,17 @@
   "botpage_watch_every": "每 {{minutes}} 分钟检查一次,截至 {{until}}",
   "botpage_watch_trouble": "上次检查失败:{{why}}",
   "botpage_notes": "笔记",
-  "botpage_notes_hint": "机器人记住的内容。在聊天中学到的笔记会显示时间，并可打开那段聊天。"
+  "botpage_notes_hint": "机器人记住的内容。在聊天中学到的笔记会显示时间，并可打开那段聊天。",
+  "botpage_picture_choose": "选择图片…",
+  "botpage_picture_reading": "正在读取…",
+  "botpage_picture_kind": "图片",
+  "botpage_picture_unreadable": "无法将此文件读取为图片。",
+  "botpage_picture_failed": "无法打开图片：{{error}}",
+  "botpage_picture_ready": "保存后，这张图片会成为机器人的头像。",
+  "botpage_describe_hint": "使用你在 AI 服务中保存的密钥（OpenAI、xAI 或 Google Gemini）绘制；每次绘制都会产生费用。",
+  "botpage_describe_placeholder": "例如：戴圆眼镜的橙色狐狸，扁平配色",
+  "botpage_draw": "绘制",
+  "botpage_drawing": "正在绘制…",
+  "botpage_draw_again": "重新绘制",
+  "botpage_picture_not_kept": "机器人已创建，但其图片未能保存：{{error}}"
 }

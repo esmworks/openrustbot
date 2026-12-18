@@ -1167,15 +1167,6 @@ pub struct EditProfile {
     pub profile: Profile,
 }
 
-/// `GET /api/profile/photo` and `PUT /api/profile/photo`: the person's picture as a `data:image/...;base64,` URL;
-/// none when they have none, or to take it away.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct ProfilePhoto {
-    #[serde(default)]
-    pub photo: Option<String>,
-}
-
 /// `GET /api/mail` and `PUT /api/mail`: the addresses, or `@domain`s, the person's bots mail from the person's own
 /// Gmail without a card. A mail with anyone else on it still asks. `PUT` gives the whole list.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -1989,6 +1980,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<MyProfile>();
     generator.subschema_for::<EditProfile>();
     generator.subschema_for::<ProfilePhoto>();
+    generator.subschema_for::<BotPicture>();
+    generator.subschema_for::<DrawBotPicture>();
     generator.subschema_for::<EditMemorySettings>();
     generator.subschema_for::<VoiceSettings>();
     generator.subschema_for::<EditVoiceSettings>();
@@ -2148,6 +2141,8 @@ pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, Rou
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
 pub use card_words::written_number;
 pub mod proof;
+pub mod pictures;
+pub use pictures::{BotPicture, DrawBotPicture, ProfilePhoto};
 pub use proof::{ProofCheck, ProofGoal, ProofItem, ProofKind};
 pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_PROVIDERS, VoiceSettings, call_path};
 pub use models::{EFFORTS, ModelChoice, ModelList};

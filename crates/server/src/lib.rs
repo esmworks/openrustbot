@@ -135,6 +135,7 @@ mod paid_media;
 mod chat_file;
 mod made_files;
 mod image_create;
+mod bot_pictures;
 mod video_create;
 mod media_settings;
 mod files_search;

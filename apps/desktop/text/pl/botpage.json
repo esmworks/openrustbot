@@ -100,5 +100,17 @@
   "botpage_watch_every": "sprawdzane co {{minutes}} min, do {{until}}",
   "botpage_watch_trouble": "ostatnie sprawdzenie nie powiodło się: {{why}}",
   "botpage_notes": "Notatki",
-  "botpage_notes_hint": "Co bot pamięta. Notatka, której nauczył się na czacie, mówi kiedy i otwiera ten czat."
+  "botpage_notes_hint": "Co bot pamięta. Notatka, której nauczył się na czacie, mówi kiedy i otwiera ten czat.",
+  "botpage_picture_choose": "Wybierz obraz…",
+  "botpage_picture_reading": "Wczytywanie…",
+  "botpage_picture_kind": "Obrazy",
+  "botpage_picture_unreadable": "Tego pliku nie udało się odczytać jako obrazu.",
+  "botpage_picture_failed": "Nie udało się otworzyć obrazu: {{error}}",
+  "botpage_picture_ready": "Po zapisaniu ten obraz stanie się twarzą bota.",
+  "botpage_describe_hint": "Rysowany Twoim własnym kluczem zapisanym w Usługach AI (OpenAI, xAI lub Google Gemini); każdy rysunek jest płatny.",
+  "botpage_describe_placeholder": "Np. pomarańczowy lis w okrągłych okularach, płaskie kolory",
+  "botpage_draw": "Rysuj",
+  "botpage_drawing": "Rysowanie…",
+  "botpage_draw_again": "Narysuj ponownie",
+  "botpage_picture_not_kept": "Bot został utworzony, ale jego obraz nie został zapisany: {{error}}"
 }

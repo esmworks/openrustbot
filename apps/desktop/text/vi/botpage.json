@@ -100,5 +100,17 @@
   "botpage_watch_every": "kiểm tra mỗi {{minutes}} phút, đến {{until}}",
   "botpage_watch_trouble": "lần kiểm tra cuối thất bại: {{why}}",
   "botpage_notes": "Ghi chú",
-  "botpage_notes_hint": "Những gì bot ghi nhớ. Ghi chú bot học được trong một cuộc trò chuyện cho biết khi nào và mở cuộc trò chuyện đó."
+  "botpage_notes_hint": "Những gì bot ghi nhớ. Ghi chú bot học được trong một cuộc trò chuyện cho biết khi nào và mở cuộc trò chuyện đó.",
+  "botpage_picture_choose": "Chọn ảnh…",
+  "botpage_picture_reading": "Đang đọc…",
+  "botpage_picture_kind": "Ảnh",
+  "botpage_picture_unreadable": "Không đọc được tệp này dưới dạng ảnh.",
+  "botpage_picture_failed": "Không mở được ảnh: {{error}}",
+  "botpage_picture_ready": "Khi lưu, ảnh này sẽ thành gương mặt của bot.",
+  "botpage_describe_hint": "Được vẽ bằng khóa của bạn lưu trong Dịch vụ AI (OpenAI, xAI hoặc Google Gemini); mỗi lần vẽ đều tính phí.",
+  "botpage_describe_placeholder": "VD: một con cáo cam đeo kính tròn, màu phẳng",
+  "botpage_draw": "Vẽ",
+  "botpage_drawing": "Đang vẽ…",
+  "botpage_draw_again": "Vẽ lại",
+  "botpage_picture_not_kept": "Đã tạo bot nhưng chưa lưu được ảnh của nó: {{error}}"
 }

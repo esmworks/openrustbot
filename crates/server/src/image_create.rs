@@ -87,6 +87,15 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         .await?
         .context("No key for a provider that makes pictures (OpenAI, xAI or Google Gemini) is saved, so no picture can be made; the person adds one under Settings.")?;
     paid_media::count(app, caller, NAME, PER_TURN).await?;
+    let data = draw(app, &key, &model, prompt, shape).await?;
+    let (ext, mime) = picture_type(&data).context("What the provider sent is not a picture.")?;
+    let (shown, path) = made_files::hand_over(app, caller, &format!("picture-{}.{ext}", made_files::stamp()), mime, data.into()).await?;
+    Ok(made_files::handed(&format!("the picture with {}/{model}", key.provider), shown, &path))
+}
+
+/// A picture of `prompt` in `shape`, drawn by the provider of `key` with `model`: its bytes, checked to be a PNG,
+/// JPEG or WebP picture. The bot page draws a bot's face with it too.
+pub async fn draw(app: &App, key: &paid_media::Key, model: &str, prompt: &str, shape: &str) -> anyhow::Result<Vec<u8>> {
     let url = if key.provider == "gemini" {
         // Google documents pictures from `generateContent` on its stable `v1`; videos stay on `v1beta`.
         let stable = key.base.strip_suffix("/v1beta").map_or_else(|| key.base.clone(), |b| format!("{b}/v1"));
@@ -97,7 +106,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let response = key
         .request(&app.http, reqwest::Method::POST, &url)
         .timeout(TIMEOUT)
-        .json(&body(key.provider, &model, prompt, shape))
+        .json(&body(key.provider, model, prompt, shape))
         .send()
         .await
         .map_err(|e| anyhow::anyhow!("{} could not be reached: {}", key.provider, key.hide(&e.without_url().to_string())))?;
@@ -106,13 +115,12 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if !status.is_success() {
         bail!("{} refused the picture: {}", key.provider, key.hide(&paid_media::provider_error(&v, status)));
     }
-    let data = if key.provider == "gemini" { gemini_picture(&v).map_err(|e| anyhow::anyhow!("{}", key.hide(&e.to_string())))? } else { openai_picture(app, &key, &v).await? };
+    let data = if key.provider == "gemini" { gemini_picture(&v).map_err(|e| anyhow::anyhow!("{}", key.hide(&e.to_string())))? } else { openai_picture(app, key, &v).await? };
     if data.len() > MAX_BYTES {
         bail!("The picture {} sent is too large.", key.provider);
     }
-    let (ext, mime) = picture_type(&data).context("What the provider sent is not a picture.")?;
-    let (shown, path) = made_files::hand_over(app, caller, &format!("picture-{}.{ext}", made_files::stamp()), mime, data.into()).await?;
-    Ok(made_files::handed(&format!("the picture with {}/{model}", key.provider), shown, &path))
+    picture_type(&data).context("What the provider sent is not a picture.")?;
+    Ok(data)
 }
 
 /// The picture in an OpenAI-shaped answer: in the answer itself, or behind a temporary address.

@@ -88,6 +88,8 @@ impl ChatMedia {
     /// they were fetched does not leave them unshown.
     pub fn forget_missing(&self) {
         self.shown.borrow_mut().retain(|_, s| !matches!(s, Shown::Missing));
+        // So are the bots' pictures.
+        crate::botpage::picture::forget_missing();
     }
 
     fn get(&self, key: &str) -> Option<Shown> {
