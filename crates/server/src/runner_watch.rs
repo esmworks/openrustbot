@@ -125,12 +125,18 @@ pub(crate) async fn waits_on_someone(app: &App, chat: &str) -> bool {
 pub(crate) const FAILURE_STOP: u32 = 5;
 
 /// The same tool call failing back to back, counted across a turn. A step that works, or another step, starts the
-/// count again.
+/// count again. Only a call started after the last counted failure had ended counts again: calls the agent sent
+/// together, before it could read any of their answers, are one try, not a retry of each other.
 #[derive(Default)]
 pub(crate) struct FailStreak {
-    open: HashMap<String, String>,
+    /// Each running call's step and how many calls had failed when it started.
+    open: HashMap<String, (String, u64)>,
     last: Option<String>,
     count: u32,
+    /// Calls that have failed so far in the turn.
+    failed: u64,
+    /// `failed` when the last counted failure ended; a call started before then was sent alongside it.
+    counted_at: u64,
 }
 
 impl FailStreak {
@@ -139,21 +145,27 @@ impl FailStreak {
         use engine::Event;
         match event {
             Event::ToolStarted { id, name } => {
-                self.open.insert(id.clone(), name.clone());
+                self.open.insert(id.clone(), (name.clone(), self.failed));
             }
             Event::ToolTitled { id, title } => {
-                if let Some(name) = self.open.get_mut(id) {
+                if let Some((name, _)) = self.open.get_mut(id) {
                     *name = format!("{} {title}", name.split_once(' ').map_or(name.as_str(), |(n, _)| n));
                 }
             }
             Event::ToolEnded { id, failed } => {
-                let step = self.open.remove(id)?;
+                let (step, started_at) = self.open.remove(id)?;
                 if !failed {
                     (self.last, self.count) = (None, 0);
                     return None;
                 }
-                self.count = if self.last.as_deref() == Some(step.as_str()) { self.count + 1 } else { 1 };
+                self.failed += 1;
+                let same = self.last.as_deref() == Some(step.as_str());
+                if same && started_at < self.counted_at {
+                    return None;
+                }
+                self.count = if same { self.count + 1 } else { 1 };
                 self.last = Some(step.clone());
+                self.counted_at = self.failed;
                 if self.count == FAILURE_STOP {
                     return Some(step);
                 }
@@ -188,6 +200,28 @@ mod tests {
         assert_eq!(run("c4", "make test", true).as_deref(), Some("Bash make test"));
         assert_eq!(run("c5", "make test", true), None);
         assert_eq!(run("d", "make test", false), None);
+    }
+
+    #[test]
+    fn calls_sent_together_fail_as_one_try() {
+        use engine::Event;
+        let mut streak = FailStreak::default();
+        let start = |streak: &mut FailStreak, id: &str| streak.see(&Event::ToolStarted { id: id.into(), name: "query".into() });
+        let end = |streak: &mut FailStreak, id: &str| streak.see(&Event::ToolEnded { id: id.into(), failed: true });
+        // Six calls sent at once, each with the same wrong filter: the agent has read none of the answers yet.
+        for i in 0..6 {
+            start(&mut streak, &format!("a{i}"));
+        }
+        for i in 0..6 {
+            assert_eq!(end(&mut streak, &format!("a{i}")), None);
+        }
+        // Tries made after reading the failures count, one each.
+        for i in 0..3 {
+            start(&mut streak, &format!("b{i}"));
+            assert_eq!(end(&mut streak, &format!("b{i}")), None);
+        }
+        start(&mut streak, "b3");
+        assert_eq!(end(&mut streak, "b3").as_deref(), Some("query"));
     }
 
     #[tokio::test]
