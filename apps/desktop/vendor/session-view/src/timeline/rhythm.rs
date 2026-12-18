@@ -33,6 +33,8 @@ pub const M: f32 = 20.0;
 /// The large gap: around each thing the user did, and wherever a block starts
 /// (`--timeline-gap-l`).
 pub const L: f32 = 32.0;
+/// The gap between a prompt and its reply, and a reply and the next prompt, when their buttons stand beside them.
+const BESIDE_TURN: f32 = 20.0;
 /// A notice's room over it where nothing here spaces it (under a divider or a footer).
 pub const NOTICE_PT: f32 = 12.0;
 
@@ -376,7 +378,10 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
 /// blocks stand `M` apart while a script stands `S` from its own file changes.
 fn gap(above: Edges, below: Edges) -> f32 {
     if below.reports() || above.who() != below.who() || below.who() == Who::User {
-        L
+        // With the buttons beside the messages (narrow reading) no row of them stands between a prompt and its reply,
+        // or a reply and the next prompt, so the two sit closer, as one exchange.
+        let exchange = matches!((above.who(), below.who()), (Who::User, Who::Agent) | (Who::Agent, Who::User));
+        if exchange && !below.reports() && super::tail::beside::room() { BESIDE_TURN } else { L }
     } else if above.item() == below.item() {
         if above.tile() && below.tile() {
             return TILE_STACK;
