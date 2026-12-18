@@ -460,8 +460,9 @@ fn fade_scrim<S: TimelineHost>(
 
 /// A prompt's words and whether they have a toggle (past [`OVER`] lines).
 /// `quotes`: the bubble holds quote cards. `surface`: the bubble's composited opaque background.
+/// `corners`: the rounding of the band's bottom end and start corners, so its backing stays inside the bubble's own.
 #[allow(clippy::too_many_arguments)]
-pub fn view<S: TimelineHost>(s: &S, p: &Pal, id: &str, shown: &str, words: El, fold: Fold, quotes: bool, surface: Color, bottom_pad: f32) -> (El, bool) {
+pub fn view<S: TimelineHost>(s: &S, p: &Pal, id: &str, shown: &str, words: El, fold: Fold, quotes: bool, surface: Color, bottom_pad: f32, corners: [f32; 2]) -> (El, bool) {
     if !s.fold_user_messages() {
         return (words, false);
     }
@@ -501,7 +502,7 @@ pub fn view<S: TimelineHost>(s: &S, p: &Pal, id: &str, shown: &str, words: El, f
         .pb(bottom_pad)
         .wheel_passes_below()
         .ride_bottom(0.0)
-        .child(backing(surface).key("fold-backing").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+        .child(backing(surface).key("fold-backing").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).corners([0.0, 0.0, corners[0], corners[1]]))
         .child(toggle::<S>(p, id, open, fold.past));
     if open || shutting {
         let inset = pin_inset(s);

@@ -288,7 +288,13 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     };
     let quotes_below = quotes.is_some() && has_body;
     let words = if has_body { match_pending(words) } else { words };
-    let (words, folded) = crate::fold::view(s, p, id, fold_src, words, fold, quotes_below, surface, if quotes_below { 0.0 } else { 8.0 });
+    // On a bubble filled with a colour the toggle goes with its white words; the page's greys would sink into the fill.
+    let fold_p = if tint.is_some() { Pal { text: ink, muted: ink.alpha(0.8), icon_muted: ink.alpha(0.8), ..*p } } else { *p };
+    // The band's backing sits inside the bubble's side padding; its bottom corners follow the bubble's own curve there,
+    // or they would show square past it.
+    let inner = |r: f32| (r - 16.0).max(0.0);
+    let band_corners = if quotes_below { [0.0; 2] } else { [inner(end), inner(BUBBLE_R)] };
+    let (words, folded) = crate::fold::view(s, &fold_p, id, fold_src, words, fold, quotes_below, surface, if quotes_below { 0.0 } else { 8.0 }, band_corners);
     // The fold lays out at eight lines immediately on close. Keep the rounded surface
     // behind the still-visible lines and both gutters until the growth clip catches up.
     if folded && matches!(s.expanded().get_prefixed(crate::fold::KEY_PREFIX, id), Some(crate::disclosure::Disclosure::Shutting { .. })) {
