@@ -75,12 +75,19 @@
   "today_week_turns.one": "Your bots ran {{count}} time",
   "today_week_turns.other": "Your bots ran {{count}} times",
   "today_alerts": "Routine alerts",
-  "today_alert_due": "{routine} · due {when}",
+  "today_alert_due": "{{routine}} · due {{when}}",
   "today_routine_ideas": "Could be routines",
   "today_routine_idea_days": "To {{bot}} by hand on {{days}} days of the last four weeks",
   "today_routine_idea_make": "Make a routine",
   "today_routine_idea_later": "Not now",
   "today_arrivals": "New on the server",
   "today_arrival_when": "Joined {{day}}",
-  "today_routine_idea_never": "Don't suggest"
+  "today_routine_idea_never": "Don't suggest",
+  "today_loose_ends": "To follow up",
+  "today_loose_end_deadline": "Deadline",
+  "today_loose_end_reply": "Reply you owe",
+  "today_loose_end_next": "Next step",
+  "today_loose_end_idea": "Idea",
+  "today_loose_end_done": "Close",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

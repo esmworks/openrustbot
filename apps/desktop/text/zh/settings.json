@@ -295,5 +295,7 @@
   "settings_you_tag": "你",
   "settings_zoom_percent": "{{value}}%",
   "settings_note_learned": "于 {{day}} 学到",
-  "settings_note_source": "打开学到它的对话"
+  "settings_note_source": "打开学到它的对话",
+  "settings_memory_loose_ends": "留意待跟进的事",
+  "settings_memory_loose_ends_hint": "聊天安静一分钟后，一个小模型会读取最近的消息，把截止日期、你欠的回复、下一步和想法记到「今天」页面。截止前会在该聊天里提醒。此服务器每天最多 12 次；看起来像密钥或令牌的内容会被遮住。"
 }

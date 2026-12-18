@@ -79,5 +79,12 @@
   "today_routine_idea_make": "रूटीन बनाएँ",
   "today_routine_idea_later": "अभी नहीं",
   "today_arrivals": "सर्वर पर नए",
-  "today_arrival_when": "{{day}} को जुड़े"
+  "today_arrival_when": "{{day}} को जुड़े",
+  "today_loose_ends": "फ़ॉलो-अप के लिए",
+  "today_loose_end_deadline": "समय-सीमा",
+  "today_loose_end_reply": "जवाब देना है",
+  "today_loose_end_next": "अगला कदम",
+  "today_loose_end_idea": "विचार",
+  "today_loose_end_done": "बंद करें",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

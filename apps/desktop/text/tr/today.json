@@ -75,12 +75,19 @@
   "today_week_turns.one": "Botların {{count}} kez çalıştı",
   "today_week_turns.other": "Botların {{count}} kez çalıştı",
   "today_alerts": "Rutin uyarıları",
-  "today_alert_due": "{routine} · son tarih {when}",
+  "today_alert_due": "{{routine}} · son tarih {{when}}",
   "today_routine_ideas": "Rutin olabilir",
   "today_routine_idea_days": "Son dört haftanın {{days}} gününde {{bot}} botuna elle",
   "today_routine_idea_make": "Rutin yap",
   "today_routine_idea_later": "Şimdi değil",
   "today_arrivals": "Sunucuya yeni gelenler",
   "today_arrival_when": "Katıldı: {{day}}",
-  "today_routine_idea_never": "Önerme"
+  "today_routine_idea_never": "Önerme",
+  "today_loose_ends": "Takip edilecekler",
+  "today_loose_end_deadline": "Son tarih",
+  "today_loose_end_reply": "Vermen gereken yanıt",
+  "today_loose_end_next": "Sonraki adım",
+  "today_loose_end_idea": "Fikir",
+  "today_loose_end_done": "Kapat",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

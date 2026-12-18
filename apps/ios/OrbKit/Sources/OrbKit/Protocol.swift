@@ -4281,10 +4281,14 @@ public struct MemorySettings: Codable, Sendable, Equatable {
     public var embeddings: String
     /// A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40.
     public var reviewEvery: UInt32
+    /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
+    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
+    public var looseEnds: Bool?
 
-    public init(embeddings: String, reviewEvery: UInt32) {
+    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
+        self.looseEnds = looseEnds
     }
 }
 
@@ -4404,10 +4408,12 @@ public struct DrawBotPicture: Codable, Sendable, Equatable {
 public struct EditMemorySettings: Codable, Sendable, Equatable {
     public var embeddings: String?
     public var reviewEvery: UInt32?
+    public var looseEnds: Bool?
 
-    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil) {
+    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
+        self.looseEnds = looseEnds
     }
 }
 
@@ -5751,8 +5757,10 @@ public struct Today: Codable, Sendable, Equatable {
     public var arrivals: [Arrival]?
     /// The open alerts the person's routines keep, the soonest due first.
     public var alerts: [RoutineAlert]?
+    /// What the person still has to see to, noticed in their chats: those with a time first, the soonest first.
+    public var looseEnds: [LooseEnd]?
 
-    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil, alerts: [RoutineAlert]? = nil) {
+    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil, alerts: [RoutineAlert]? = nil, looseEnds: [LooseEnd]? = nil) {
         self.waiting = waiting
         self.bots = bots
         self.runs = runs
@@ -5765,6 +5773,7 @@ public struct Today: Codable, Sendable, Equatable {
         self.routineIdeas = routineIdeas
         self.arrivals = arrivals
         self.alerts = alerts
+        self.looseEnds = looseEnds
     }
 }
 
@@ -5896,6 +5905,67 @@ public struct RoutineAlert: Codable, Sendable, Equatable {
         self.due = due
         self.since = since
         self.updatedAt = updatedAt
+    }
+}
+
+/// Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a
+/// chat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`).
+public struct LooseEnd: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    /// The chat it was noticed in.
+    public var chat: String?
+    public var kind: LooseEndKind
+    public var title: String
+    public var detail: String?
+    /// When it is due, Unix milliseconds.
+    public var due: Int64?
+    /// The due names a day alone, not a time of it.
+    public var allDay: Bool?
+    public var createdAt: Int64
+
+    public init(id: String, bot: String, chat: String? = nil, kind: LooseEndKind, title: String, detail: String? = nil, due: Int64? = nil, allDay: Bool? = nil, createdAt: Int64) {
+        self.id = id
+        self.bot = bot
+        self.chat = chat
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+        self.due = due
+        self.allDay = allDay
+        self.createdAt = createdAt
+    }
+}
+
+/// What a loose end is.
+public enum LooseEndKind: Codable, Sendable, Equatable {
+    case deadline
+    case reply
+    case next
+    case idea
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "deadline": self = .deadline
+        case "reply": self = .reply
+        case "next": self = .next
+        case "idea": self = .idea
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .deadline: try c.encode("deadline")
+        case .reply: try c.encode("reply")
+        case .next: try c.encode("next")
+        case .idea: try c.encode("idea")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 

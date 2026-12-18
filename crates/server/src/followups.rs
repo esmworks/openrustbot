@@ -321,8 +321,10 @@ pub fn parse_when(text: &str, now: i64, tz: &TimeZone) -> Result<i64, String> {
     if let Ok(at) = t.parse::<Timestamp>() {
         return Ok(at.as_millisecond());
     }
-    // A day alone is a morning, which a date-time parse would make midnight, so it is tried first.
-    let civil: Option<DateTime> = t.parse::<Date>().ok().map(|d| d.at(MORNING, 0, 0, 0)).or_else(|| t.parse::<DateTime>().ok());
+    // A day alone is a morning, which a date-time parse would make midnight. A date parse also takes a date and time,
+    // dropping the time, so only text with no clock in it is read as a day alone.
+    let day = (!t.contains(':')).then(|| t.parse::<Date>().ok()).flatten();
+    let civil: Option<DateTime> = day.map(|d| d.at(MORNING, 0, 0, 0)).or_else(|| t.parse::<DateTime>().ok());
     match civil {
         Some(dt) => at_local(dt, tz).map_err(|e| format!("{t} does not exist in that time zone: {e}")),
         None => Err(format!(
@@ -411,6 +413,8 @@ mod tests {
         assert_eq!(at % 86_400_000, 6 * 3_600_000);
         assert_eq!(parse_when("2026-12-10T09:00", NOW, &tz), Ok(at));
         assert_eq!(parse_when("2026-12-10", NOW, &tz), Ok(at));
+        assert_eq!(parse_when("2026-12-10 14:30", NOW, &tz), Ok(at + 5 * 3_600_000 + 30 * 60_000), "the time of a date and time is kept");
+        assert_eq!(parse_when("2026-12-10T14:30", NOW, &tz), Ok(at + 5 * 3_600_000 + 30 * 60_000));
         assert!(parse_when("next tuesday-ish", NOW, &tz).is_err());
         assert!(parse_when("", NOW, &tz).is_err());
     }

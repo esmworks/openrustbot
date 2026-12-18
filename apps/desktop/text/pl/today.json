@@ -105,5 +105,12 @@
   "today_routine_idea_make": "Utwórz rutynę",
   "today_routine_idea_later": "Nie teraz",
   "today_arrivals": "Nowi na serwerze",
-  "today_arrival_when": "Dołączył(a) {{day}}"
+  "today_arrival_when": "Dołączył(a) {{day}}",
+  "today_loose_ends": "Do załatwienia",
+  "today_loose_end_deadline": "Termin",
+  "today_loose_end_reply": "Odpowiedź do wysłania",
+  "today_loose_end_next": "Następny krok",
+  "today_loose_end_idea": "Pomysł",
+  "today_loose_end_done": "Zamknij",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

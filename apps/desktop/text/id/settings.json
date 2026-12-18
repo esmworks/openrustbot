@@ -295,5 +295,7 @@
   "settings_you_tag": "Anda",
   "settings_zoom_percent": "{{value}}%",
   "settings_note_learned": "dipelajari {{day}}",
-  "settings_note_source": "Buka obrolan tempat ini dipelajari"
+  "settings_note_source": "Buka obrolan tempat ini dipelajari",
+  "settings_memory_loose_ends": "Catat hal yang perlu ditindaklanjuti",
+  "settings_memory_loose_ends_hint": "Semenit setelah obrolan sepi, model kecil membaca pesan terakhir dan mencatat di Hari Ini tenggat, balasan yang perlu Anda kirim, langkah berikutnya, dan ide. Tenggat diingatkan di obrolan itu sebelum jatuh tempo. Paling banyak 12 kali sehari di server ini; apa pun yang tampak seperti kunci atau token disamarkan."
 }

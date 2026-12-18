@@ -320,8 +320,9 @@ struct ModelDefaultsCard: View {
 
 // MARK: Memory
 
-/// How the person's bots keep notes: the embeddings model that finds a note by what it means, and how often a bot
-/// goes over a chat to update its notes. These are the person's own; any person may change them.
+/// How the person's bots keep notes: the embeddings model that finds a note by what it means, how often a bot goes
+/// over a chat to update its notes, and whether quiet chats are looked over for what the person still has to see to.
+/// These are the person's own; any person may change them.
 struct MemorySettingsSection: View {
     let api: Api
     @State private var loaded: MemorySettings?
@@ -360,6 +361,18 @@ struct MemorySettingsSection: View {
                                 set: { chosen in
                                     if let n = UInt32(chosen), n != loaded.reviewEvery { Task { await save(EditMemorySettings(reviewEvery: n)) } }
                                 }
+                            )
+                        )
+                    }
+                    PageSection(
+                        title: String(localized: "To follow up"),
+                        footer: String(localized: "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; what looks like a key or token is masked.")
+                    ) {
+                        ToggleRow(
+                            label: String(localized: "Notice what to follow up"),
+                            isOn: Binding(
+                                get: { loaded.looseEnds ?? true },
+                                set: { on in Task { await save(EditMemorySettings(looseEnds: on)) } }
                             )
                         )
                     }

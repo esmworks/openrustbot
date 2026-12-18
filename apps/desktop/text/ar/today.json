@@ -131,5 +131,12 @@
   "today_routine_idea_make": "أنشئ مهمة دورية",
   "today_routine_idea_later": "ليس الآن",
   "today_arrivals": "جدد على الخادم",
-  "today_arrival_when": "انضم في {{day}}"
+  "today_arrival_when": "انضم في {{day}}",
+  "today_loose_ends": "للمتابعة",
+  "today_loose_end_deadline": "موعد نهائي",
+  "today_loose_end_reply": "رد عليك",
+  "today_loose_end_next": "الخطوة التالية",
+  "today_loose_end_idea": "فكرة",
+  "today_loose_end_done": "إغلاق",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

@@ -298,5 +298,7 @@
   "settings_you_tag": "you",
   "settings_zoom_percent": "{{value}}%",
   "settings_note_learned": "learned on {{day}}",
-  "settings_note_source": "Open the chat it was learned in"
+  "settings_note_source": "Open the chat it was learned in",
+  "settings_memory_loose_ends": "Notice what to follow up",
+  "settings_memory_loose_ends_hint": "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; what looks like a key or token is masked."
 }

@@ -37,6 +37,7 @@ mod unanswered_words;
 pub mod next_message;
 pub mod posted;
 pub mod note_sources;
+pub mod loose_ends;
 pub mod promises;
 pub mod routine_upcoming;
 pub mod today_read;
@@ -580,6 +581,7 @@ pub async fn serve_on(
     let upkeep = workspace_upkeep::spawn(app.clone());
     let memory = memory_work::spawn(app.clone());
     let reviews = conversation_reviews::spawn(app.clone());
+    let loose_ends = loose_ends::spawn(app.clone());
     let flag = app.clone();
     let stop = async move {
         stop.await;
@@ -609,6 +611,7 @@ pub async fn serve_on(
     let _ = upkeep.await;
     let _ = memory.await;
     let _ = reviews.await;
+    let _ = loose_ends.await;
     app.runners.close_all().await;
     app.browsers.close_all().await;
     app.computers.stop_all(&app).await;

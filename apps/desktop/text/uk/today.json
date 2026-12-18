@@ -105,5 +105,12 @@
   "today_routine_idea_make": "Зробити рутину",
   "today_routine_idea_later": "Не зараз",
   "today_arrivals": "Нові на сервері",
-  "today_arrival_when": "Приєднався {{day}}"
+  "today_arrival_when": "Приєднався {{day}}",
+  "today_loose_ends": "Не забути",
+  "today_loose_end_deadline": "Термін",
+  "today_loose_end_reply": "Треба відповісти",
+  "today_loose_end_next": "Наступний крок",
+  "today_loose_end_idea": "Ідея",
+  "today_loose_end_done": "Закрити",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

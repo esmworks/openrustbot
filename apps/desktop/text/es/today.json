@@ -79,5 +79,12 @@
   "today_routine_idea_make": "Crear una rutina",
   "today_routine_idea_later": "Ahora no",
   "today_arrivals": "Nuevos en el servidor",
-  "today_arrival_when": "Se unió el {{day}}"
+  "today_arrival_when": "Se unió el {{day}}",
+  "today_loose_ends": "Para seguir",
+  "today_loose_end_deadline": "Fecha límite",
+  "today_loose_end_reply": "Respuesta pendiente",
+  "today_loose_end_next": "Siguiente paso",
+  "today_loose_end_idea": "Idea",
+  "today_loose_end_done": "Cerrar",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

@@ -298,5 +298,7 @@
   "settings_you_tag": "tu",
   "settings_zoom_percent": "{{value}}%",
   "settings_note_learned": "appreso il {{day}}",
-  "settings_note_source": "Apri la chat in cui l'ha appreso"
+  "settings_note_source": "Apri la chat in cui l'ha appreso",
+  "settings_memory_loose_ends": "Nota ciò che resta da fare",
+  "settings_memory_loose_ends_hint": "Un minuto dopo che una chat tace, un piccolo modello legge gli ultimi messaggi e annota in Oggi scadenze, risposte da dare, prossimi passi e idee. Una scadenza viene ricordata in quella chat prima del termine. Al massimo 12 letture al giorno su questo server; ciò che sembra una chiave o un token viene nascosto."
 }

@@ -298,5 +298,7 @@
   "settings_you_tag": "vous",
   "settings_zoom_percent": "{{value}} %",
   "settings_note_learned": "appris le {{day}}",
-  "settings_note_source": "Ouvrir la discussion où il l'a appris"
+  "settings_note_source": "Ouvrir la discussion où il l'a appris",
+  "settings_memory_loose_ends": "Repérer ce qui reste à faire",
+  "settings_memory_loose_ends_hint": "Une minute après qu'une discussion se calme, un petit modèle lit les derniers messages et note dans Aujourd'hui les échéances, les réponses à donner, les prochaines étapes et les idées. Une échéance est rappelée dans cette discussion avant son terme. Au plus 12 lectures par jour sur ce serveur ; ce qui ressemble à une clé ou un jeton est masqué."
 }

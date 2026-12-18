@@ -91,3 +91,34 @@ pub struct NoteChange {
 pub struct NoteHistory {
     pub changes: Vec<NoteChange>,
 }
+
+/// `GET /api/memory` and `PATCH /api/memory`: how the person's bots keep notes, for the person alone.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct MemorySettings {
+    /// `provider/model` of the embeddings model that lets search find notes by meaning; empty is off. The text of the
+    /// notes is sent to that provider, with the person's key for it.
+    pub embeddings: String,
+    /// A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40.
+    pub review_every: u32,
+    /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
+    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
+    #[serde(default = "yes")]
+    pub loose_ends: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// `PATCH /api/memory`: only what is given changes.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EditMemorySettings {
+    #[serde(default)]
+    pub embeddings: Option<String>,
+    #[serde(default)]
+    pub review_every: Option<u32>,
+    #[serde(default)]
+    pub loose_ends: Option<bool>,
+}

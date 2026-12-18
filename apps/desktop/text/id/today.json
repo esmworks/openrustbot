@@ -66,5 +66,12 @@
   "today_routine_idea_make": "Buat rutinitas",
   "today_routine_idea_later": "Nanti saja",
   "today_arrivals": "Baru di server",
-  "today_arrival_when": "Bergabung {{day}}"
+  "today_arrival_when": "Bergabung {{day}}",
+  "today_loose_ends": "Untuk ditindaklanjuti",
+  "today_loose_end_deadline": "Tenggat",
+  "today_loose_end_reply": "Balasan yang perlu dikirim",
+  "today_loose_end_next": "Langkah berikutnya",
+  "today_loose_end_idea": "Ide",
+  "today_loose_end_done": "Tutup",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

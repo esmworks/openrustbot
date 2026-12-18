@@ -104,6 +104,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/memory-flags", get(crate::memory_flags::get_flags))
         .route("/api/promises", get(crate::promises::get_open))
         .route("/api/promises/{id}/done", post(crate::promises::post_done))
+        .route("/api/loose-ends/{id}/done", post(crate::loose_ends::post_done))
         .route("/api/memory-flags/{id}/answer", post(crate::memory_flags::post_answer))
         .route("/api/memory-flags/{id}/dismiss", post(crate::memory_flags::post_dismiss))
         .route("/api/doctor", get(crate::doctor::get_report))

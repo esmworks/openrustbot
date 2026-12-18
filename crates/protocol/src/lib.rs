@@ -1101,17 +1101,6 @@ pub struct Asked {
     pub answer: Option<String>,
 }
 
-/// `GET /api/memory` and `PATCH /api/memory`: how the person's bots keep notes, for the person alone.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct MemorySettings {
-    /// `provider/model` of the embeddings model that lets search find notes by meaning; empty is off. The text of the
-    /// notes is sent to that provider, with the person's key for it.
-    pub embeddings: String,
-    /// A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40.
-    pub review_every: u32,
-}
-
 /// What a person tells their bots about themselves. The bots read it in the person's own chats with them, never in a
 /// group chat, where the others would read it through the bot.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -1174,16 +1163,6 @@ pub struct EditProfile {
 pub struct MailSettings {
     #[serde(default)]
     pub recipients: Vec<String>,
-}
-
-/// `PATCH /api/memory`: only what is given changes.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct EditMemorySettings {
-    #[serde(default)]
-    pub embeddings: Option<String>,
-    #[serde(default)]
-    pub review_every: Option<u32>,
 }
 
 /// `GET /api/media` and `PATCH /api/media`: which provider and model make the pictures and videos the person's bots
@@ -2117,6 +2096,7 @@ pub mod database;
 pub mod items;
 mod card_words;
 pub mod library;
+pub mod today;
 pub mod models;
 pub mod notes;
 pub mod plan;
@@ -2129,6 +2109,7 @@ pub mod vault_import;
 pub mod voice;
 pub mod whatsapp;
 
+pub use today::{Arrival, DeclineRoutineIdea, LooseEnd, LooseEndKind, RoutineAlert, RoutineIdea, Today};
 pub use ai_account::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, NewAiAccount};
 pub use contacts::{ContactDetails, ContactList, ContactParts, NewContactDetails};
 pub use database::{DATABASE_CONVERTING_FILE, DatabaseEncryption, SetDatabaseEncryption};
@@ -2146,7 +2127,7 @@ pub use pictures::{BotPicture, DrawBotPicture, ProfilePhoto};
 pub use proof::{ProofCheck, ProofGoal, ProofItem, ProofKind};
 pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_PROVIDERS, VoiceSettings, call_path};
 pub use models::{EFFORTS, ModelChoice, ModelList};
-pub use notes::{EditNote, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
+pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
@@ -3615,107 +3596,6 @@ pub struct PageApp {
 #[serde(rename_all = "camelCase")]
 pub struct PageApps {
     pub apps: Vec<PageApp>,
-}
-
-/// `GET /api/today?since=…`: the person's day, from a time the app chooses (its own midnight, since the server may
-/// keep another clock), and what waits for them now. Only the person's own chats and routines are counted.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Today {
-    /// The questions and forms bots wait on in the person's chats, oldest first.
-    #[serde(default)]
-    pub waiting: Vec<Card>,
-    /// The bots that worked since then, the busiest first.
-    #[serde(default)]
-    pub bots: Vec<BotDay>,
-    /// The runs of the person's routines that started since then, newest first.
-    #[serde(default)]
-    pub runs: Vec<RoutineRun>,
-    /// The person's routines, switched on, whose last run failed, whenever it was.
-    #[serde(default)]
-    pub failing: Vec<String>,
-    /// What the person's turns cost since then, in US dollars, as far as it is known.
-    #[serde(default)]
-    pub cost_usd: f64,
-    /// The seven days up to the time asked for and after it.
-    #[serde(default)]
-    pub week: Week,
-    /// The steps of others' bots waiting for the person's second yes, oldest first; only a manager has any.
-    #[serde(default)]
-    pub second: Vec<SecondYes>,
-    /// The person's open promises to others, the soonest due first.
-    #[serde(default)]
-    pub promises: Vec<Promise>,
-    /// How many gaps in their knowledge the person's bots flagged and nobody answered yet.
-    #[serde(default)]
-    pub open_flags: u32,
-    /// Words the person kept sending a bot by hand, which a routine could send for them.
-    #[serde(default)]
-    pub routine_ideas: Vec<RoutineIdea>,
-    /// Who joined the server in the last week, the newest first; only a manager has any.
-    #[serde(default)]
-    pub arrivals: Vec<Arrival>,
-    /// The open alerts the person's routines keep, the soonest due first.
-    #[serde(default)]
-    pub alerts: Vec<RoutineAlert>,
-}
-
-/// An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RoutineAlert {
-    pub routine: String,
-    pub routine_name: String,
-    pub key: String,
-    pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub detail: Option<String>,
-    /// When it is due, Unix milliseconds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due: Option<i64>,
-    /// When a run first raised it.
-    pub since: i64,
-    pub updated_at: i64,
-}
-
-/// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not
-/// offer them for that bot again.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct DeclineRoutineIdea {
-    pub bot: String,
-    pub text: String,
-}
-
-/// The same words sent to one bot by hand on several days (`Today.routine_ideas`).
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct RoutineIdea {
-    pub bot: String,
-    /// The chat they were last sent in.
-    pub chat: String,
-    /// The words as they were last written.
-    pub text: String,
-    /// On how many days of the last four weeks.
-    pub days: u32,
-    /// Unix milliseconds.
-    pub last_at: i64,
-    /// The schedule they kept sending them on, when they kept one: the usual hour and one weekday, working days or
-    /// every day, in `timezone`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schedule: Option<Schedule>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
-}
-
-/// Someone new to the server (`Today.arrivals`).
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Arrival {
-    pub id: String,
-    pub name: String,
-    /// When they joined, Unix milliseconds.
-    pub at: i64,
 }
 
 /// A step of a bot that its owner allowed and that waits for another manager's yes (`GET /api/second-yes`).

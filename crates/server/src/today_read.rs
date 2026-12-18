@@ -1,6 +1,7 @@
 //! `today_read`: the person's day as a bot reads it, for a morning brief or a "what is on my plate": what bots wait
-//! on them for, the promises they made to others (with the ids `promise_done` closes), the routines whose last run
-//! failed, and the gaps in knowledge nobody answered yet. It only reads, and only the person's own.
+//! on them for, the promises they made to others (with the ids `promise_done` closes), the loose ends noticed in their
+//! chats (with the ids `loose_end_done` closes), the routines whose last run failed, and the gaps in knowledge nobody
+//! answered yet. It only reads, and only the person's own.
 
 use serde_json::Value;
 use sqlx::Row;
@@ -14,7 +15,8 @@ pub fn tool() -> Tool {
     Tool {
         name: NAME,
         description: "Read the person's day as Today shows it: the questions bots wait on them for, their open promises to \
-                      others (with ids for promise_done, the late ones marked), routines whose last run failed and how many \
+                      others (with ids for promise_done, the late ones marked), the loose ends noticed in their chats (deadlines, \
+                      replies they owe, next steps, ideas; ids for loose_end_done), routines whose last run failed and how many \
                       gaps in the bots' knowledge wait for an answer. For a daily brief or when they ask what is on their plate.",
         input_schema: serde_json::json!({ "type": "object", "properties": {} }),
     }
@@ -48,6 +50,18 @@ pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<S
                 None => String::new(),
             };
             out.push(format!("- [{}] {} (to {}){due}", p.id, p.what, p.to));
+        }
+    }
+    if !day.loose_ends.is_empty() {
+        let (_, tz) = crate::usage::zone(app).await?;
+        out.push(format!("Loose ends noticed in their chats ({}), with ids for loose_end_done:", day.loose_ends.len()));
+        for l in &day.loose_ends {
+            let due = l.due.map(|at| {
+                let t = jiff::Timestamp::from_millisecond(at).unwrap_or(jiff::Timestamp::UNIX_EPOCH).to_zoned_datetime(tz.clone());
+                let late = if at < crate::now_ms() { " (late)" } else { "" };
+                if l.all_day { format!(", due {}{late}", t.strftime("%Y-%m-%d")) } else { format!(", due {}{late}", t.strftime("%Y-%m-%d %H:%M")) }
+            });
+            out.push(format!("- [{}] {:?}: {}{}", l.id, l.kind, l.title, due.unwrap_or_default()));
         }
     }
     if !day.failing.is_empty() {

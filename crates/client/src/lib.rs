@@ -279,6 +279,11 @@ impl Api {
         self.call_empty(self.http.post(self.url(&format!("/api/promises/{promise}/done")))).await
     }
 
+    /// Closes one of the person's loose ends: seen to, or no longer standing.
+    pub async fn loose_end_done(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/loose-ends/{id}/done")))).await
+    }
+
     pub async fn memory_flags(&self) -> anyhow::Result<protocol::MemoryFlags> {
         self.call(self.http.get(self.url("/api/memory-flags"))).await
     }

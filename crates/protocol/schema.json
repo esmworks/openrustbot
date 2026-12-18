@@ -6399,6 +6399,11 @@
           "format": "uint32",
           "minimum": 0,
           "description": "A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40."
+        },
+        "looseEnds": {
+          "type": "boolean",
+          "description": "A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a\ndeadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.",
+          "default": true
         }
       },
       "required": [
@@ -6569,6 +6574,13 @@
           ],
           "format": "uint32",
           "minimum": 0,
+          "default": null
+        },
+        "looseEnds": {
+          "type": [
+            "boolean",
+            "null"
+          ],
           "default": null
         }
       },
@@ -8723,6 +8735,14 @@
           },
           "description": "The open alerts the person's routines keep, the soonest due first.",
           "default": []
+        },
+        "looseEnds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LooseEnd"
+          },
+          "description": "What the person still has to see to, noticed in their chats: those with a time first, the soonest first.",
+          "default": []
         }
       },
       "description": "`GET /api/today?since=…`: the person's day, from a time the app chooses (its own midnight, since the server may\nkeep another clock), and what waits for them now. Only the person's own chats and routines are counted."
@@ -8976,6 +8996,90 @@
         "updatedAt"
       ],
       "description": "An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it."
+    },
+    "LooseEnd": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat it was noticed in."
+        },
+        "kind": {
+          "$ref": "#/$defs/LooseEndKind"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it is due, Unix milliseconds."
+        },
+        "allDay": {
+          "type": "boolean",
+          "description": "The due names a day alone, not a time of it.",
+          "default": false
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "kind",
+        "title",
+        "createdAt"
+      ],
+      "description": "Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a\nchat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`)."
+    },
+    "LooseEndKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "deadline",
+          "description": "Something due at a time or on a day."
+        },
+        {
+          "type": "string",
+          "const": "reply",
+          "description": "An answer the person owes someone else."
+        },
+        {
+          "type": "string",
+          "const": "next",
+          "description": "A next step the person said they will take."
+        },
+        {
+          "type": "string",
+          "const": "idea",
+          "description": "An idea the person wants to come back to."
+        }
+      ],
+      "description": "What a loose end is."
     },
     "UsageReport": {
       "type": "object",

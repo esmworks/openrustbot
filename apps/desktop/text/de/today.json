@@ -79,5 +79,12 @@
   "today_routine_idea_make": "Routine anlegen",
   "today_routine_idea_later": "Nicht jetzt",
   "today_arrivals": "Neu auf dem Server",
-  "today_arrival_when": "Beigetreten am {{day}}"
+  "today_arrival_when": "Beigetreten am {{day}}",
+  "today_loose_ends": "Nachverfolgen",
+  "today_loose_end_deadline": "Frist",
+  "today_loose_end_reply": "Ausstehende Antwort",
+  "today_loose_end_next": "Nächster Schritt",
+  "today_loose_end_idea": "Idee",
+  "today_loose_end_done": "Schließen",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }
