@@ -30,10 +30,14 @@ struct BotEditor: View {
     let done: (Bot) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    /// Where a photo given here is kept at once, so its face shows everywhere without being fetched back.
+    @Environment(BotPictures.self) private var pictures: BotPictures?
     @State private var name: String
     @State private var about: String
     @State private var instructions: String
     @State private var avatar: String
+    /// A photo picked as the face and not given to the bot yet, as its `data:` URL.
+    @State private var photo: String?
     @State private var shapesShown: Bool
     @State private var color: String
     @State private var group: String
@@ -126,7 +130,7 @@ struct BotEditor: View {
                     .font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
             }
             Group {
-                FaceCard(bot: current?.id ?? "", name: trimmedName, avatar: $avatar, color: $color, shapesShown: $shapesShown)
+                FaceCard(bot: current?.id ?? "", name: trimmedName, avatar: $avatar, color: $color, shapesShown: $shapesShown, photo: $photo)
                 PageSection {
                     TextRow(title: String(localized: "Name"), text: $name)
                     if mine {
@@ -379,7 +383,8 @@ struct BotEditor: View {
         // Instructions a document gives change only by taking its text.
         if !linked, url.isEmpty, instructions != (was.instructions ?? "") { c.instructions = instructions }
         if url != (was.instructionsDoc?.url ?? "") { c.instructionsUrl = url }
-        if avatar != (was.avatar ?? ""), !avatar.isEmpty { c.avatar = avatar }
+        // A photo picked is given apart and wins over any face picked before it.
+        if photo == nil, avatar != (was.avatar ?? ""), !avatar.isEmpty { c.avatar = avatar }
         if color.lowercased() != (was.color ?? "").lowercased(), !color.isEmpty { c.color = color }
         let engineChanged = engine != (was.engine ?? "claude")
         if engineChanged { c.engine = engine.isEmpty ? "claude" : engine }
@@ -400,11 +405,11 @@ struct BotEditor: View {
     }
 
     var changed: Bool {
-        if !newFolder.isEmpty { return true }
+        if !newFolder.isEmpty || photo != nil { return true }
         return current == nil ? !(trimmedName.isEmpty && about.isEmpty && instructions.isEmpty) : change != UpdateBot()
     }
 
-    var ready: Bool { !trimmedName.isEmpty && (current == nil || change != UpdateBot() || !newFolder.isEmpty) }
+    var ready: Bool { !trimmedName.isEmpty && (current == nil || change != UpdateBot() || !newFolder.isEmpty || photo != nil) }
 
     func save() {
         busy = true
@@ -415,7 +420,11 @@ struct BotEditor: View {
             do {
                 try await makeFolder()
                 if let existing = current {
-                    finish(try await api.updateBot(existing.id, change))
+                    let edit = change
+                    var saved = edit == UpdateBot() ? existing : try await api.updateBot(existing.id, edit)
+                    made = saved
+                    if photo != nil { saved = try await givePhoto(saved.id) }
+                    finish(saved)
                 } else {
                     try await create()
                 }
@@ -456,6 +465,13 @@ struct BotEditor: View {
         // The server's default engine now has its name, so a later Save does not read it as a change.
         engine = created.bot.engine ?? "claude"
         var warning: String?
+        if photo != nil {
+            do {
+                made = try await givePhoto(created.bot.id)
+            } catch {
+                warning = String(localized: "The bot was made, but its photo could not be given: \(error.localizedDescription)")
+            }
+        }
         for after in afterMaking {
             do {
                 made = try await api.updateBot(created.bot.id, after)
@@ -485,6 +501,16 @@ struct BotEditor: View {
             reviewer: reviewer.isEmpty ? nil : reviewer
         )
         return [asking, rest].filter { $0 != UpdateBot() }
+    }
+
+    /// Gives the bot the photo picked; once given it no longer waits, so trying again does not send it twice.
+    func givePhoto(_ bot: String) async throws -> Bot {
+        guard let photo else { throw ServerError(message: String(localized: "The photo could not be read.")) }
+        let saved = try await api.setBotPicture(bot, dataURL: photo)
+        if let avatar = saved.avatar, let png = dataURLBytes(photo) { pictures?.keep(avatar, png) }
+        self.photo = nil
+        avatar = saved.avatar ?? avatar
+        return saved
     }
 
     func finish(_ saved: Bot) {

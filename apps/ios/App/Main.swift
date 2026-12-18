@@ -17,6 +17,8 @@ struct MainView: View {
     @State private var store: ChatStore
     @State private var connection: Feed?
     @State private var api: Api
+    /// The pictures this server's bots have as faces, fetched once each for every face on its pages.
+    @State private var pictures: BotPictures
     @State private var me: Person?
     @State private var people: [PersonInfo]
     /// The server answered once since this view began, so what is on screen is its own and not only what was kept.
@@ -56,7 +58,9 @@ struct MainView: View {
         _store = State(initialValue: store)
         _me = State(initialValue: kept?.me)
         _people = State(initialValue: kept?.people ?? [])
-        _api = State(initialValue: Api(route: Self.route(for: server)))
+        let api = Api(route: Self.route(for: server))
+        _api = State(initialValue: api)
+        _pictures = State(initialValue: BotPictures(api: api))
     }
 
     /// Where the server is: its address, or the relay tunnel, asked again before each request.
@@ -98,6 +102,7 @@ struct MainView: View {
         // Over the whole stack rather than in a chat's destination: a destination is not drawn again when the path
         // changes, and the strip stays in place while one chat is swapped for another under it.
         .botRail(store: store, current: shownBot, enabled: switchesBot) { switchBot($0) }
+        .environment(pictures)
         .tint(Palette.foreground)
         .task { await connect() }
         // A network back (Wi-Fi after the lift, a tunnel up) makes the waits grown while there was none needless.

@@ -1,14 +1,19 @@
+import OrbKit
 import SwiftUI
 import UIKit
 
-/// A bot's face: a figure of its own (`object:<id>`), else a drawn object in its colour with eyes, a picture, a short
-/// emoji on a tint of its colour, else its initial on its colour.
+/// A bot's face: a figure of its own (`object:<id>`), else a drawn object in its colour with eyes, a picture (one the
+/// server keeps, `picture:<hash>`, or one written out as a `data:` URL), a short emoji on a tint of its colour, else
+/// its initial on its colour. A kept picture shows the initial until it has come, and stays the initial when the
+/// server has none by that name.
 struct BotAvatar: View {
     let id: String
     let name: String
     let avatar: String?
     let color: String?
     let size: CGFloat
+    /// The server's pictures, given once over the server's pages; without them a kept picture shows the initial.
+    @Environment(BotPictures.self) private var pictures: BotPictures?
 
     var body: some View {
         let hex = botHex(id: id, color: color, avatar: avatar)
@@ -18,23 +23,35 @@ struct BotAvatar: View {
                 Image(uiImage: figure).resizable().scaledToFit()
             } else if let face = face(own) {
                 FaceView(face: face, color: Color(hex: hex))
-            } else if own.hasPrefix("data:image/"), let image = picture(own) {
+            } else if own.hasPrefix("data:image/"), let image = picture(own, dataURLBytes(own)) {
                 Image(uiImage: image).resizable().scaledToFill().clipShape(Circle())
+            } else if pictureHash(own) != nil {
+                if let image = picture(own, pictures?.picture(own)) {
+                    Image(uiImage: image).resizable().scaledToFill().clipShape(Circle())
+                } else {
+                    initialFace(hex)
+                }
             } else if !own.isEmpty, own.count <= 4 {
                 Text(own)
                     .font(.system(size: size * 0.5))
                     .frame(width: size, height: size)
                     .background(Color(hex: hex).opacity(0.22), in: Circle())
             } else {
-                Text(initial)
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: size, height: size)
-                    .background(Color(hex: hex), in: Circle())
+                initialFace(hex)
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+        // Fetched the first time any face shows it; every other face naming it then draws it from what is kept.
+        .task(id: own) { if pictureHash(own) != nil { await pictures?.load(own) } }
+    }
+
+    func initialFace(_ hex: String) -> some View {
+        Text(initial)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(hex: hex), in: Circle())
     }
 
     var initial: String {
@@ -49,12 +66,12 @@ struct BotAvatar: View {
         return nil
     }
 
-    /// The picture of a `data:` face, decoded once: a face is drawn on every row and header that shows the bot.
-    func picture(_ avatar: String) -> UIImage? {
+    /// The picture of a face, decoded once by the face as written: a face is drawn on every row and header that shows
+    /// the bot. `data` is read only when it is not decoded yet.
+    func picture(_ avatar: String, _ data: @autoclosure () -> Data?) -> UIImage? {
         let key = avatar as NSString
         if let kept = avatarPictures.object(forKey: key) { return kept }
-        guard let comma = avatar.firstIndex(of: ","), let data = Data(base64Encoded: String(avatar[avatar.index(after: comma)...])),
-              let image = UIImage(data: data) else { return nil }
+        guard let data = data(), let image = UIImage(data: data) else { return nil }
         avatarPictures.setObject(image, forKey: key)
         return image
     }
