@@ -126,8 +126,7 @@ pub const REPLY_PX: f32 = 20.0;
 pub const REPLY_PY: f32 = 16.0;
 
 /// A prompt's bubble, as Desktop's `user-message` (`message-part.css:10-567`): 14/21 text on
-/// `layer-02`, 8 by 12 inside, 10 pt corners, at most `min(82%, 64ch)` wide. A run of prompts
-/// sits 4 apart with the trailing corners tightened where they meet (`above`, `below`).
+/// `layer-02`, 8 by 12 inside, [`BUBBLE_R`] at every corner, at most `min(82%, 64ch)` wide.
 ///
 /// Its actions open from a chevron in its top trailing corner, shown while the bubble is
 /// hovered (or its menu is open) over a 16 pt fade of the bubble's colour.
@@ -151,11 +150,12 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
         let bubble = user_bubble(s, p, session, id, &rest, place, glow, pending, quotes);
         return col().key("own-and-bubble").w_full().items_end().gap(8.0).child(own).child(bubble);
     }
-    let Place { above, below, top: over, fold } = place;
+    let Place { top: over, fold, .. } = place;
     let menu = s.user_menu(p, session, id, body, pending);
     let open = s.user_menu_open_on(id);
-    // A round bubble of its own; the corner a stacked prompt shares with the one above or below tightens.
-    let (top, end) = (if above { 8.0 } else { BUBBLE_R }, if below { 8.0 } else { BUBBLE_R });
+    // A round bubble of its own, the same at every corner. Prompts one after another keep their actions' row between
+    // them, so they never sit close enough for a tightened shared corner to read as one run; it read as a fault.
+    let (top, end) = (BUBBLE_R, BUBBLE_R);
     let tint = if pending { None } else { s.bubble_fill(p) };
     let fill = tint.unwrap_or(if pending { p.layer1 } else { p.layer2 });
     let mut bubble = col()
