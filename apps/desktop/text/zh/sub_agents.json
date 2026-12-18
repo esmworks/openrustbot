@@ -2,7 +2,6 @@
   "sub_agents_back": "返回主会话",
   "sub_agents_done": "已完成",
   "sub_agents_failed": "失败",
-  "sub_agents_finished": "已完成的子代理",
   "sub_agents_here": "子代理：{{title}} — {{state}}",
   "sub_agents_running": "运行中",
   "sub_agents_stop_label": "停止子代理",

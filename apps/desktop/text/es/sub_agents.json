@@ -2,7 +2,6 @@
   "sub_agents_back": "Volver al chat principal",
   "sub_agents_done": "hecho",
   "sub_agents_failed": "con error",
-  "sub_agents_finished": "Subagentes terminados",
   "sub_agents_here": "Subagente: {{title}} — {{state}}",
   "sub_agents_running": "en ejecución",
   "sub_agents_stop_label": "Detener el subagente",

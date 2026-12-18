@@ -2,7 +2,6 @@
   "sub_agents_back": "Ana sohbete dön",
   "sub_agents_done": "bitti",
   "sub_agents_failed": "başarısız",
-  "sub_agents_finished": "Biten alt ajanlar",
   "sub_agents_here": "Alt ajan: {{title}} — {{state}}",
   "sub_agents_running": "çalışıyor",
   "sub_agents_stop_label": "Alt ajanı durdur",

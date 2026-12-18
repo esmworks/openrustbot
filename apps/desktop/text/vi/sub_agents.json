@@ -2,7 +2,6 @@
   "sub_agents_back": "Quay lại cuộc trò chuyện chính",
   "sub_agents_done": "xong",
   "sub_agents_failed": "thất bại",
-  "sub_agents_finished": "Tác tử phụ đã xong",
   "sub_agents_here": "Tác tử phụ: {{title}} — {{state}}",
   "sub_agents_running": "đang chạy",
   "sub_agents_stop_label": "Dừng tác tử phụ",

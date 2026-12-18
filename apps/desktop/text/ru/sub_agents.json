@@ -2,7 +2,6 @@
   "sub_agents_back": "Назад в основной чат",
   "sub_agents_done": "готово",
   "sub_agents_failed": "не удалось",
-  "sub_agents_finished": "Завершённые субагенты",
   "sub_agents_here": "Субагент: {{title}} — {{state}}",
   "sub_agents_running": "работает",
   "sub_agents_stop_label": "Остановить субагента",

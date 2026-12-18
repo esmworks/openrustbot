@@ -2,7 +2,6 @@
   "sub_agents_back": "Wróć do głównej rozmowy",
   "sub_agents_done": "gotowe",
   "sub_agents_failed": "nie udało się",
-  "sub_agents_finished": "Zakończone podagenty",
   "sub_agents_here": "Podagent: {{title}} — {{state}}",
   "sub_agents_running": "działa",
   "sub_agents_stop_label": "Zatrzymaj podagenta",

@@ -2,7 +2,6 @@
   "sub_agents_back": "मुख्य बातचीत पर वापस",
   "sub_agents_done": "पूर्ण",
   "sub_agents_failed": "विफल",
-  "sub_agents_finished": "पूरे हुए उप-एजेंट",
   "sub_agents_here": "उप-एजेंट: {{title}} — {{state}}",
   "sub_agents_running": "चल रहा है",
   "sub_agents_stop_label": "उप-एजेंट रोकें",
