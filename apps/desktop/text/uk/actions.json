@@ -19,6 +19,7 @@
   "actions_remove_reaction": "Прибрати реакцію",
   "actions_replied": "Відповідь на: {{text}}",
   "actions_reply": "Відповісти",
+  "actions_more": "Ще",
   "actions_rewind": "Повернутися сюди",
   "actions_rewind_files": "Файли, які бот відтоді змінив у своїй теці, теж повернуться, якщо відтоді вони не змінювалися знову.",
   "actions_rewind_kept": "Залишено, бо вони знову змінилися: {{files}}",

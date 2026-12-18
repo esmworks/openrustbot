@@ -22,6 +22,7 @@
   "actions_remove_reaction": "Tepkiyi kaldır",
   "actions_replied": "Yanıtlanan: {{text}}",
   "actions_reply": "Yanıtla",
+  "actions_more": "Diğer",
   "actions_rewind": "Buraya geri sar",
   "actions_rewind_files": "Botun o zamandan beri klasöründe değiştirdiği dosyalar da geri döner; sonradan yeniden değişenler hariç.",
   "actions_rewind_kept": "Sonradan yeniden değiştiği için korunanlar: {{files}}",

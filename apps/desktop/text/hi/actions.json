@@ -19,6 +19,7 @@
   "actions_remove_reaction": "प्रतिक्रिया हटाएँ",
   "actions_replied": "इसका जवाब: {{text}}",
   "actions_reply": "जवाब दें",
+  "actions_more": "और",
   "actions_rewind": "यहाँ तक वापस जाएँ",
   "actions_rewind_files": "तब से बॉट ने अपने फ़ोल्डर में जो फ़ाइलें बदलीं, वे भी लौट जाती हैं, जब तक कि वे फिर से न बदली हों।",
   "actions_rewind_kept": "फिर से बदलने के कारण रखी गईं: {{files}}",

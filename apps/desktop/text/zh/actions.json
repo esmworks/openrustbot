@@ -19,6 +19,7 @@
   "actions_remove_reaction": "移除回应",
   "actions_replied": "回复：{{text}}",
   "actions_reply": "回复",
+  "actions_more": "更多",
   "actions_rewind": "回退到这里",
   "actions_rewind_files": "机器人此后在其文件夹中更改的文件也会恢复，除非它们之后又被更改。",
   "actions_rewind_kept": "因之后又被更改而保留：{{files}}",

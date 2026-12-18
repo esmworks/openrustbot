@@ -19,6 +19,7 @@
   "actions_remove_reaction": "Hapus reaksi",
   "actions_replied": "Membalas: {{text}}",
   "actions_reply": "Balas",
+  "actions_more": "Lainnya",
   "actions_rewind": "Putar balik sampai sini",
   "actions_rewind_files": "File yang diubah bot di foldernya sejak itu juga dikembalikan, kecuali sudah berubah lagi sesudahnya.",
   "actions_rewind_kept": "Dibiarkan karena berubah lagi: {{files}}",

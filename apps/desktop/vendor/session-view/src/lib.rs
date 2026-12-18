@@ -618,6 +618,11 @@ pub trait TimelineHost: Sized + 'static {
     fn reply_actions(&self, _p: &palette::Pal, _session: &str, _message: &str) -> Vec<El> {
         Vec::new()
     }
+    /// The buttons after Copy when a reply's buttons stand beside its card (narrow reading), where there is room for a
+    /// few: the host may keep the ones used most and put the rest in a menu. As [`Self::reply_actions`] unless told.
+    fn reply_actions_beside(&self, p: &palette::Pal, session: &str, message: &str) -> Vec<El> {
+        self.reply_actions(p, session, message)
+    }
     /// What stays in view on a finished reply's footer, before its Copy, hovered or not: what the person put on it.
     fn reply_badges(&self, _p: &palette::Pal, _session: &str, _message: &str) -> Vec<El> {
         Vec::new()

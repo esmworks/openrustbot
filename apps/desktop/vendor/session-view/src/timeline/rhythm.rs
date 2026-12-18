@@ -326,7 +326,11 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
         RowContent::User { .. } | RowContent::Pending { .. } | RowContent::UserImages { .. } => edges(Who::User, Item::Line, 0.0),
         RowContent::Notice { message, .. } => match &t.messages[*message as usize] {
             Message::Notice(n) if crate::is_host_footer(n) => edges(Who::Agent, Item::Prose, 0.0),
-            Message::Notice(n) if is_host_line(n) => edges(Who::Event, Item::Line, HOST_LINE_UNDER).with_top(HOST_LINE_OVER),
+            Message::Notice(n) if is_host_line(n) => {
+            // With the buttons beside the reply there is no hidden row above to make up for.
+            let over = if super::tail::beside::room() { HOST_LINE_UNDER } else { HOST_LINE_OVER };
+            edges(Who::Event, Item::Line, HOST_LINE_UNDER).with_top(over)
+        }
             Message::Notice(n) if tiles && !crate::turn_errors::is_divider(n) => TILE_EDGES,
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(ref f) if f.subagent) => part,
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(_)) => part.with_flag(FLAG_REPORTS),

@@ -57,14 +57,14 @@ impl Actions {
         self.whole.contains(id)
     }
 
-    fn toggle_whole(&mut self, id: &str) {
+    pub(crate) fn toggle_whole(&mut self, id: &str) {
         if !self.whole.remove(id) {
             self.whole.insert(id.to_owned());
         }
         self.version += 1;
     }
 
-    fn toggle_raw(&mut self, id: &str) {
+    pub(crate) fn toggle_raw(&mut self, id: &str) {
         if !self.raw.remove(id) {
             self.raw.insert(id.to_owned());
         }
@@ -242,40 +242,63 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
     let m = message.clone();
     out.push(button(p, format!("delete-{id}"), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host| ask_delete(s, m.clone())));
     if let Some(words) = words {
-        let key = id.to_owned();
-        out.push(button(p, format!("react-{id}"), t!("actions_react"), &shell::SMILE_PLUS).on_press(move |s: &mut Host, tx: &mut Tx| {
-            s.actions.toggle_picker(&key);
-            tx.instant();
-        }));
-        let (m, chat) = (message.clone(), chat.clone());
-        out.push(button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press(move |s: &mut Host, tx: &mut Tx| {
-            s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: excerpt(&words, 160) });
-            s.actions.version += 1;
-            if s.side_chat() == Some(chat.as_str()) {
-                s.focus_side_box();
-            } else {
-                s.edit.focused = true;
-            }
-            tx.instant();
-        }));
+        out.push(react_button(p, id));
+        out.push(reply_button(p, id, &chat, &message, &words));
     }
-    let archived = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).is_some_and(|b| b.archived == Some(true));
+    let archived = bot_archived(s, &chat);
     if !archived {
         let m = message.clone();
         out.push(button(p, format!("fork-{id}"), t!("actions_fork"), &shell::GIT_BRANCH).on_press(move |s: &mut Host| fork(s, m.clone())));
     }
-    // An answer that took steps can be kept as a skill: the bot proposes it, and nothing is saved until accepted.
-    let took_steps = matches!(saved.author, Author::Bot { .. }) && saved.parts.iter().any(|part| matches!(part, protocol::Part::Tool { .. }));
-    if took_steps && !archived {
+    if took_steps(saved) && !archived {
         let m = message.clone();
         out.push(button(p, format!("skill-{id}"), t!("actions_save_skill"), &shell::SPARKLES).on_press(move |s: &mut Host| save_as_skill(s, m.clone())));
     }
-    let pinned = s.store.chats().iter().find(|c| c.id == chat).and_then(|c| c.pinned.as_ref()).is_some_and(|q| q.id == message);
+    let pinned = pinned_in(s, &chat, &message);
     let m = message;
     out.push(button(p, format!("pin-{id}"), if pinned { t!("actions_unpin") } else { t!("actions_pin") }, &shell::PIN).on_press(move |s: &mut Host| {
         set_pin(s, chat.clone(), (!pinned).then(|| m.clone()));
     }));
     out
+}
+
+/// Opens the emoji to put on reply `id`.
+pub(crate) fn react_button(p: &Pal, id: &str) -> El {
+    let key = id.to_owned();
+    button(p, format!("react-{id}"), t!("actions_react"), &shell::SMILE_PLUS).on_press(move |s: &mut Host, tx: &mut Tx| {
+        s.actions.toggle_picker(&key);
+        tx.instant();
+    })
+}
+
+/// Makes reply `id`, saved as `message` in `chat`, the one the next prompt answers.
+pub(crate) fn reply_button(p: &Pal, id: &str, chat: &str, message: &str, words: &str) -> El {
+    let (m, chat, text) = (message.to_owned(), chat.to_owned(), excerpt(words, 160));
+    button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press(move |s: &mut Host, tx: &mut Tx| {
+        s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: text.clone() });
+        s.actions.version += 1;
+        if s.side_chat() == Some(chat.as_str()) {
+            s.focus_side_box();
+        } else {
+            s.edit.focused = true;
+        }
+        tx.instant();
+    })
+}
+
+/// Whether the bot of `chat` was archived: its replies can no longer be forked or kept as skills.
+pub(crate) fn bot_archived(s: &Host, chat: &str) -> bool {
+    s.store.chats().iter().find(|c| c.id == chat).and_then(|c| s.store.bots().iter().find(|b| b.id == c.bot)).is_some_and(|b| b.archived == Some(true))
+}
+
+/// An answer that took steps can be kept as a skill: the bot proposes it, and nothing is saved until accepted.
+pub(crate) fn took_steps(saved: &ChatMessage) -> bool {
+    matches!(saved.author, Author::Bot { .. }) && saved.parts.iter().any(|part| matches!(part, protocol::Part::Tool { .. }))
+}
+
+/// Whether `message` is the one pinned over `chat`.
+pub(crate) fn pinned_in(s: &Host, chat: &str, message: &str) -> bool {
+    s.store.chats().iter().find(|c| c.id == chat).and_then(|c| c.pinned.as_ref()).is_some_and(|q| q.id == message)
 }
 
 /// What stays in view before a reply's Copy: the emoji the person put on it, or while choosing, the emoji offered.
@@ -530,7 +553,7 @@ pub(crate) fn take_reply(s: &mut Host, chat: &str) -> Option<Replying> {
 }
 
 /// Whether the turn `id` of `chat`, saved or running, has anything folded away.
-fn turn_hides(s: &Host, chat: &str, id: &str) -> bool {
+pub(crate) fn turn_hides(s: &Host, chat: &str, id: &str) -> bool {
     match stored(s, chat, id) {
         Some(m) => crate::focus::hides(&m.parts, false),
         None => s.store.live(chat).filter(|l| l.turn == id).is_some_and(|l| crate::focus::hides(&l.parts, true)),
@@ -539,7 +562,7 @@ fn turn_hides(s: &Host, chat: &str, id: &str) -> bool {
 
 /// The bot whose reply `id` of `chat` is: the saved message's author, else (a reply still being written) the chat's
 /// bot.
-fn reply_bot(s: &Host, chat: &str, id: &str) -> Option<String> {
+pub(crate) fn reply_bot(s: &Host, chat: &str, id: &str) -> Option<String> {
     match stored(s, chat, id).map(|m| &m.author) {
         Some(Author::Bot { id, .. }) => Some(id.clone()),
         _ => s.store.chats().iter().find(|c| c.id == chat).map(|c| c.bot.clone()).or_else(|| s.open_bot_id().map(str::to_owned)),
@@ -547,7 +570,7 @@ fn reply_bot(s: &Host, chat: &str, id: &str) -> Option<String> {
 }
 
 /// The saved bot message the timeline shows as reply `id` of `chat`.
-fn stored<'a>(s: &'a Host, chat: &str, id: &str) -> Option<&'a ChatMessage> {
+pub(crate) fn stored<'a>(s: &'a Host, chat: &str, id: &str) -> Option<&'a ChatMessage> {
     s.store.messages(chat).iter().find(|m| matches!(m.author, Author::Bot { .. }) && m.turn.as_deref().unwrap_or(&m.id) == id)
 }
 
@@ -568,7 +591,7 @@ fn react(s: &mut Host, message: String, emoji: Option<String>) {
     });
 }
 
-fn set_pin(s: &mut Host, chat: String, message: Option<String>) {
+pub(crate) fn set_pin(s: &mut Host, chat: String, message: Option<String>) {
     let api = s.api.clone();
     s.act(async move {
         api.set_pin(&chat, message.as_deref()).await?;
@@ -577,7 +600,7 @@ fn set_pin(s: &mut Host, chat: String, message: Option<String>) {
 }
 
 /// Asks the bot to propose the steps of its answer `message` as a skill, and says where the proposal will show.
-fn save_as_skill(s: &mut Host, message: String) {
+pub(crate) fn save_as_skill(s: &mut Host, message: String) {
     let api = s.api.clone();
     s.spawn(async move {
         Some(Incoming::Panel(match api.save_as_skill(&message).await {
@@ -588,7 +611,7 @@ fn save_as_skill(s: &mut Host, message: String) {
 }
 
 /// A new chat holding the chat up to `message`, opened once the server made it.
-fn fork(s: &mut Host, message: String) {
+pub(crate) fn fork(s: &mut Host, message: String) {
     let api = s.api.clone();
     s.spawn(async move {
         Some(match api.fork(&message).await {
@@ -645,7 +668,7 @@ fn excerpt(words: &str, max: usize) -> String {
 }
 
 /// The words of reply `id` of `chat`, joined as they read; `None` for a reply without words.
-fn reply_words(s: &Host, chat: &str, id: &str) -> Option<String> {
+pub(crate) fn reply_words(s: &Host, chat: &str, id: &str) -> Option<String> {
     let talk = session_view::TimelineHost::transcript(s, chat)?;
     let reply = talk.messages.iter().find_map(|m| match m {
         Message::Assistant(a) if a.id == id => Some(a),

@@ -22,6 +22,7 @@
   "actions_remove_reaction": "Remove the reaction",
   "actions_replied": "Replying to: {{text}}",
   "actions_reply": "Reply",
+  "actions_more": "More",
   "actions_rewind": "Rewind to here",
   "actions_rewind_files": "Files the bot changed in its folder since then go back too, unless they changed again since.",
   "actions_rewind_kept": "Kept as they changed again since: {{files}}",

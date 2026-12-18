@@ -19,6 +19,7 @@
   "actions_remove_reaction": "Usuń reakcję",
   "actions_replied": "Odpowiedź na: {{text}}",
   "actions_reply": "Odpowiedz",
+  "actions_more": "Więcej",
   "actions_rewind": "Przewiń do tego miejsca",
   "actions_rewind_files": "Pliki, które bot od tamtej pory zmienił w swoim folderze, też wracają, chyba że od tego czasu znów się zmieniły.",
   "actions_rewind_kept": "Zachowane, bo od tego czasu znów się zmieniły: {{files}}",

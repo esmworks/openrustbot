@@ -20,6 +20,7 @@
   "actions_remove_reaction": "Reaktion entfernen",
   "actions_replied": "Antwort auf: {{text}}",
   "actions_reply": "Antworten",
+  "actions_more": "Mehr",
   "actions_rewind": "Bis hierher zurückspulen",
   "actions_rewind_files": "Dateien, die der Bot seitdem in seinem Ordner geändert hat, werden ebenfalls zurückgesetzt, sofern sie sich seitdem nicht erneut geändert haben.",
   "actions_rewind_kept": "Behalten, da seitdem erneut geändert: {{files}}",

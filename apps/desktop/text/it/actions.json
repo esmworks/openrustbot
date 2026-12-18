@@ -19,6 +19,7 @@
   "actions_remove_reaction": "Rimuovi la reazione",
   "actions_replied": "In risposta a: {{text}}",
   "actions_reply": "Rispondi",
+  "actions_more": "Altro",
   "actions_rewind": "Riavvolgi fino a qui",
   "actions_rewind_files": "Anche i file che il bot ha modificato nella sua cartella da allora tornano indietro, a meno che non siano cambiati di nuovo.",
   "actions_rewind_kept": "Mantenuti perché cambiati di nuovo: {{files}}",

@@ -19,6 +19,7 @@
   "actions_remove_reaction": "Gỡ biểu cảm",
   "actions_replied": "Đang trả lời: {{text}}",
   "actions_reply": "Trả lời",
+  "actions_more": "Thêm",
   "actions_rewind": "Quay lại đến đây",
   "actions_rewind_files": "Các tệp bot đã đổi trong thư mục của nó từ lúc đó cũng được trả lại, trừ khi chúng đã đổi lại sau đó.",
   "actions_rewind_kept": "Giữ nguyên vì đã đổi lại sau đó: {{files}}",

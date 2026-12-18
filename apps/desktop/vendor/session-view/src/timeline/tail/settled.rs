@@ -23,13 +23,17 @@ pub(super) fn footer<S: TimelineHost>(
     let label = interrupted || mask.is_some_and(|m| m[1]);
     let mut meta = reply.filter(|_| shown || leaving || label).map_or_else(Vec::new, |i| reply_meta(s, t, i));
     let mut items = row().key("reply-footer-items").h(COPY).gap(4.0).center_y().frame_motion(INSTANT);
+    let beside = super::beside::on(reply.is_some(), sources.is_some(), interrupted);
     if let Some(i) = reply {
         let chip = sources.filter(|_| shown || leaving).map(|c| crate::sources_chip::chip(s, p, c));
         let button = copy_button(s, p, &t.session, t.messages[i].id(), shown);
+        let actions = if beside { reply_actions_beside(s, p, &t.session, t.messages[i].id(), shown) } else { reply_actions(s, p, &t.session, t.messages[i].id(), shown) };
         let mut content = row().key("actions").h(COPY).gap(4.0).center_y()
-            .child(button.ml(if chip.is_some() { 4.0 } else { COPY_AT.0 }))
-            .children(reply_actions(s, p, &t.session, t.messages[i].id(), shown));
-        if !label && !meta.is_empty() {
+            .child(button.ml(if chip.is_some() { 4.0 } else if beside { 0.0 } else { COPY_AT.0 }))
+            .children(actions);
+        // Beside the card there is room for the buttons only; how long the turn took stays under a reply that keeps
+        // its row.
+        if !label && !meta.is_empty() && !beside {
             content = content.child(meta_row(p, std::mem::take(&mut meta)));
         }
         let badges = reply_badges(s, p, &t.session, t.messages[i].id(), shown);
@@ -48,7 +52,8 @@ pub(super) fn footer<S: TimelineHost>(
     if !shown { items = items.inert().a11y_hidden(); }
     if !interrupted { tail = tail.inert().a11y_hidden(); }
     row().key("reply-footer").h(COPY).gap(if reply.is_some() { 4.0 } else { 0.0 }).center_y()
-        .frame_motion(INSTANT).child(items).child(tail).pin(Some(0.0), Some(y), Some(0.0), None)
+        .frame_motion(INSTANT).child(items).child(tail)
+        .pin(Some(if beside { super::beside::left() } else { 0.0 }), Some(y), (!beside).then_some(0.0), None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -71,7 +76,7 @@ pub(in crate::timeline) fn sealed_row<S: TimelineHost>(
     let shown = reply.is_some() && sealing.is_none_or(|(_, _, landed)| landed)
         && !s.line_hold().is_draining(&t.session, hover_id);
     let (y, height) = super::geometry(t, reply, sources.is_some(), interrupted, extra);
-    let h = if reply.is_none() { height } else { y + COPY };
+    let h = if reply.is_none() { height } else { (y + COPY).max(0.0) };
     let mut lane = rune::el().w_full().h(h).frame_motion(INSTANT).opacity_motion(INSTANT)
         .hover_group_shared(settled_hover(hover_id)).hover_group_focus().hover_motion(INSTANT, INSTANT);
     if let Some((f, key, _)) = sealing && f.working.is_visible_for(key) {
@@ -97,6 +102,12 @@ fn reply_badges<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, enable
 /// hovered; none while the footer is hidden (`enabled`) or the host has none.
 fn reply_actions<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, enabled: bool) -> Option<El> {
     let buttons = if enabled { s.reply_actions(p, session, id) } else { Vec::new() };
+    (!buttons.is_empty()).then(|| crate::style::hover_reveal(row().key("reply-actions").h(COPY).gap(2.0).center_y().children(buttons)))
+}
+
+/// The host's buttons for a reply whose buttons stand beside its card, fewer than under it.
+fn reply_actions_beside<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, enabled: bool) -> Option<El> {
+    let buttons = if enabled { s.reply_actions_beside(p, session, id) } else { Vec::new() };
     (!buttons.is_empty()).then(|| crate::style::hover_reveal(row().key("reply-actions").h(COPY).gap(2.0).center_y().children(buttons)))
 }
 

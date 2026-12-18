@@ -19,6 +19,7 @@
   "actions_remove_reaction": "إزالة التفاعل",
   "actions_replied": "رد على: {{text}}",
   "actions_reply": "رد",
+  "actions_more": "المزيد",
   "actions_rewind": "الرجوع إلى هنا",
   "actions_rewind_files": "تعود أيضًا الملفات التي غيّرها البوت في مجلده منذ ذلك الحين، إلا إذا تغيّرت مرة أخرى بعدها.",
   "actions_rewind_kept": "أُبقيت لأنها تغيّرت مرة أخرى: {{files}}",

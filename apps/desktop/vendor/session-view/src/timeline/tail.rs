@@ -7,6 +7,7 @@
 //! across a prompt, a notice or a steer. All of it goes by the session's one
 //! [`crate::run_state::SessionRunState`].
 
+pub(in crate::timeline) mod beside;
 mod settled;
 
 pub use settled::settled_tail;
@@ -310,6 +311,8 @@ pub(super) fn geometry(t: &Transcript, reply: Option<usize>, sources: bool, inte
     use crate::working::{H, LANE, ROW_TOP};
     let y = if reply.is_none() {
         extra + ROW_TOP + (H - COPY) / 2.0
+    } else if beside::on(true, sources, interrupted) {
+        beside::TOP
     } else { footer_top(t, reply, sources) };
     (y, (extra + LANE).max(lane_footer(y, reply.is_some(), interrupted)))
 }
@@ -318,7 +321,8 @@ pub(super) fn geometry(t: &Transcript, reply: Option<usize>, sources: bool, inte
 /// under the reply's last words, or the Sources chip's row (`sources`). Changed files under the
 /// lane (`span`) read the same.
 pub(super) fn lane_footer(copy_y: f32, has_text: bool, interrupted: bool) -> f32 {
-    if !(has_text || interrupted) { 0.0 } else { copy_y + COPY }
+    // Buttons beside the card stand over the lane's top and take none of it.
+    if !(has_text || interrupted) { 0.0 } else { (copy_y + COPY).max(0.0) }
 }
 
 /// A retry's countdown beside the status line (`session-retry.tsx`): "Attempt 2 · retrying in

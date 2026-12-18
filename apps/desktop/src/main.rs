@@ -145,6 +145,7 @@ mod profile_page;
 mod ai_services;
 mod defaults;
 mod read_aloud;
+mod reply_more;
 mod voice;
 mod tables;
 mod palette;
@@ -1803,12 +1804,9 @@ impl TimelineHost for Host {
     fn code_links(&self, _session: &str, body: &str, live: bool) -> Option<std::rc::Rc<std::collections::HashMap<String, Option<String>>>> {
         chat_media::code_links(body, live)
     }
-    fn reply_actions(&self, p: &Pal, session: &str, message: &str) -> Vec<El> {
-        actions::reply_buttons(self, p, session, message)
-    }
-    fn reply_actions_version(&self) -> u64 {
-        self.actions.version
-    }
+    fn reply_actions(&self, p: &Pal, session: &str, message: &str) -> Vec<El> { actions::reply_buttons(self, p, session, message) }
+    fn reply_actions_beside(&self, p: &Pal, session: &str, message: &str) -> Vec<El> { reply_more::beside(self, p, session, message) }
+    fn reply_actions_version(&self) -> u64 { self.actions.version }
     fn reply_raw(&self, message: &str) -> bool {
         self.actions.raw(message)
     }
