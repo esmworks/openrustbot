@@ -25,9 +25,11 @@ pub use self::wrap::CodeWrap;
 pub(crate) use self::wrap::{may_have_mermaid_diagram, strip_fence_container as wrap_strip_fence_container};
 
 /// Parse dialect for assistant replies, reasoning thoughts, GenUI Markdown, and tinted Markdown
-/// views: enables clickable HTTP(S) URLs inside inline code spans.
+/// views: enables clickable HTTP(S) URLs inside inline code spans, and keeps a line the bot broke
+/// on a line of its own, as a chat message reads (rows meant as a table but written without its
+/// rule line otherwise ran together as one paragraph).
 pub const REPLY_DIALECT: rune_kit::markdown::Dialect =
-    rune_kit::markdown::Dialect::new().autolink_code(true);
+    rune_kit::markdown::Dialect::new().autolink_code(true).hard_breaks(true);
 
 /// Whether streaming Markdown motion (diagram piece transitions and token word-reveal) is active.
 #[inline]
@@ -430,6 +432,7 @@ fn configure_markdown_offset<S: TimelineHost, H: rune_kit::markdown::HighlightIt
     let MarkdownLinkOpts { check_can_open_session, instant_external, session: msg_session, message } = link_opts;
     let mut md = md
         .autolink_code(true)
+        .hard_breaks(true)
         .style(style)
         .highlights(highlights)
         .selectable(true)
