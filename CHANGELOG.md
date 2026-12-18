@@ -6,6 +6,38 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.58.0 — 2026-12-19
+
+### Added
+
+- A bot's face can be a picture: uploaded, or drawn from a description with the person's own key for a provider that
+  makes pictures. The server keeps it once as a 256-pixel square under the hash the bot's avatar names, and every app
+  fetches it once. The iPhone app shows it too, and its bot editor can pick a photo for it.
+- A bot's threads show as sub-agents in one card over the composer, each with its title and a way to stop it, while
+  they work; the card goes away when none is left. A sub-agent's own chat leads back to the chat it came from.
+- A codezal bot can ask before each step that changes something when its chat has a gate, so a routine run started by
+  a watched page or outside words works on it; codezal's reads go by the names every engine's steps go by.
+
+### Changed
+
+- A WhatsApp account that reads every chat reads its groups too, and a group is set aside like any chat.
+- Narrow reading: a message's buttons stand beside it, a prompt and its reply sit closer, and a reply's card is capped
+  at 560 pt.
+- Code in replies is drawn in the mono font and the reply's own ink, and long lines wrap; each block's button still
+  unwraps them.
+- A bot's line breaks are kept in its reply, so rows meant as a table no longer run together.
+- On a bubble filled with the bot's colour, quotes, list markers, links and the Read more toggle take the bubble's
+  ink; on the light page a reply sits on a grey of its own; the lines between messages sit closer to them.
+
+### Fixed
+
+- With older desktops, "Stop reading" on a WhatsApp group did nothing once the server read groups in the every-chat
+  mode; this desktop sets the group aside.
+- Calls a bot sends together count as one try, so a turn is no longer stopped before the bot reads the first error.
+- A development build finds its own server, and a long note breaks inside a word instead of running off the window.
+- A bot's picture kept loading when the face that asked for it scrolled away, and is asked for again once the server
+  answers.
+
 ## 0.57.0 — 2026-12-18
 
 ### Added
