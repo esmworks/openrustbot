@@ -1,5 +1,5 @@
 //! How a person's bots keep notes, for that person alone: the embeddings model that lets search find notes by
-//! meaning, and how often a bot goes over a chat to update its notes. Kept on the person, not on the server or a
+//! meaning, how often a bot goes over a chat to update its notes, and whether quiet chats are looked over for loose ends. Kept on the person, not on the server or a
 //! bot, because the notes are the person's and the text of them goes to a provider only when the person chose one.
 
 use crate::App;
@@ -15,9 +15,10 @@ pub const REVIEW_CHOICES: [u32; 4] = [0, 10, 20, 40];
 
 /// The person's settings.
 pub async fn read(app: &App, person: &str) -> anyhow::Result<MemorySettings> {
-    let row: Option<(String, i64)> = sqlx::query_as("SELECT memory_embeddings, memory_review_every FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
-    let (embeddings, every) = row.unwrap_or_else(|| (String::new(), 20));
-    Ok(MemorySettings { embeddings, review_every: u32::try_from(every).unwrap_or(20) })
+    let row: Option<(String, i64, bool)> =
+        sqlx::query_as("SELECT memory_embeddings, memory_review_every, loose_ends FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
+    let (embeddings, every, loose_ends) = row.unwrap_or_else(|| (String::new(), 20, true));
+    Ok(MemorySettings { embeddings, review_every: u32::try_from(every).unwrap_or(20), loose_ends })
 }
 
 /// The provider and the model id of an embeddings model, or why it is not one.
@@ -48,7 +49,7 @@ pub async fn edit(
     if edit.review_every.is_some_and(|n| !REVIEW_CHOICES.contains(&n)) {
         return Err(bad(Key::MemoryReviewEvery));
     }
-    save(&app, &me.id, embeddings, edit.review_every).await?;
+    save(&app, &me.id, embeddings, edit.review_every, edit.loose_ends).await?;
     // A new model means every note needs a new vector.
     if embeddings.is_some() {
         app.memory_work.notes_changed();
@@ -56,13 +57,16 @@ pub async fn edit(
     Ok(Json(read(&app, &me.id).await?))
 }
 
-async fn save(app: &App, person: &str, embeddings: Option<&str>, review_every: Option<u32>) -> anyhow::Result<()> {
+async fn save(app: &App, person: &str, embeddings: Option<&str>, review_every: Option<u32>, loose_ends: Option<bool>) -> anyhow::Result<()> {
     let mut w = app.hub.writer().await;
     if let Some(m) = embeddings {
         sqlx::query("UPDATE people SET memory_embeddings = ? WHERE id = ?").bind(m).bind(person).execute(&mut *w).await?;
     }
     if let Some(n) = review_every {
         sqlx::query("UPDATE people SET memory_review_every = ? WHERE id = ?").bind(n).bind(person).execute(&mut *w).await?;
+    }
+    if let Some(on) = loose_ends {
+        sqlx::query("UPDATE people SET loose_ends = ? WHERE id = ?").bind(on).bind(person).execute(&mut *w).await?;
     }
     Ok(())
 }

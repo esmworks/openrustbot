@@ -11,8 +11,8 @@ use crate::App;
 
 /// The server's own tools such a run asks about although a run that only looks may use them: they reach past the run,
 /// into the notes every later turn follows or onto the person's phone, where words written to steer the bot would
-/// stay or be read as the person's own alert.
-const ASKS: &[&str] = &["memory_write", "memory_forget", "memory_flag", "routine_alerts"];
+/// stay or be read as the person's own alert, or close a loose end the person would then not be reminded of.
+const ASKS: &[&str] = &["memory_write", "memory_forget", "memory_flag", "routine_alerts", "loose_end_done"];
 
 /// Whether such a run asks the person before the server's own tool `own`, which a run that only looks may use.
 pub fn asks(own: &str) -> bool {

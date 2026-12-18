@@ -298,5 +298,7 @@
   "settings_you_tag": "du",
   "settings_zoom_percent": "{{value}} %",
   "settings_note_learned": "gelernt am {{day}}",
-  "settings_note_source": "Chat öffnen, in dem es gelernt wurde"
+  "settings_note_source": "Chat öffnen, in dem es gelernt wurde",
+  "settings_memory_loose_ends": "Offene Punkte erkennen",
+  "settings_memory_loose_ends_hint": "Eine Minute nachdem ein Chat ruhig wird, liest ein kleines Modell die letzten Nachrichten und trägt Fristen, ausstehende Antworten, nächste Schritte und Ideen in Heute ein. An eine Frist wird in diesem Chat vorher erinnert. Höchstens 12 Durchsichten am Tag auf diesem Server; Passwörter und Schlüssel werden verdeckt."
 }

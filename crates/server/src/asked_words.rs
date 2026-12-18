@@ -25,6 +25,7 @@ const LASTING: &[&str] = &[
     "routine_alerts",
     "followup_add",
     "followup_drop",
+    "loose_end_done",
     "await_event",
     "close_wait",
     "task_create",

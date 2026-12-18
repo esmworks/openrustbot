@@ -1096,6 +1096,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             // A turn that failed told the bot nothing worth keeping.
             if message.as_ref().is_some_and(|m| m.status != protocol::MessageStatus::Failed) {
                 crate::memory_review::turn_ended(app, chat).await;
+                crate::loose_ends::turn_ended(app, chat).await;
             }
             crate::reactions::answer_ended(app, message.as_ref()).await;
         }

@@ -298,5 +298,7 @@
   "settings_you_tag": "tú",
   "settings_zoom_percent": "{{value}} %",
   "settings_note_learned": "aprendido el {{day}}",
-  "settings_note_source": "Abrir el chat donde lo aprendió"
+  "settings_note_source": "Abrir el chat donde lo aprendió",
+  "settings_memory_loose_ends": "Detectar lo pendiente",
+  "settings_memory_loose_ends_hint": "Un minuto después de que un chat queda en silencio, un modelo pequeño lee los últimos mensajes y anota en Hoy fechas límite, respuestas pendientes, siguientes pasos e ideas. Una fecha límite se recuerda en ese chat antes de que venza. Como máximo 12 revisiones al día en este servidor; las contraseñas y claves se ocultan."
 }

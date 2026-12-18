@@ -10,6 +10,11 @@ extension Api {
         return try await get("/api/today", query: query)
     }
 
+    /// Closes one of the person's loose ends: seen to, or no longer standing.
+    public func looseEndDone(_ id: String) async throws {
+        _ = try await raw("POST", "/api/loose-ends/\(id)/done", body: nil)
+    }
+
     /// The person's messages and the bots' answers that hold `text`, the best first.
     public func search(_ text: String, limit: Int = 30) async throws -> [MessageHit] {
         let hits: MessageHits = try await get("/api/search", query: [URLQueryItem(name: "q", value: text), URLQueryItem(name: "limit", value: String(limit))])

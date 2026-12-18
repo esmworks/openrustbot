@@ -298,5 +298,7 @@
   "settings_you_tag": "siz",
   "settings_zoom_percent": "%{{value}}",
   "settings_note_learned": "öğrenildi: {{day}}",
-  "settings_note_source": "Öğrendiği sohbeti aç"
+  "settings_note_source": "Öğrendiği sohbeti aç",
+  "settings_memory_loose_ends": "Takip edilecekleri fark et",
+  "settings_memory_loose_ends_hint": "Bir sohbet bir dakika sessiz kalınca küçük bir model son mesajlara bakar; son tarihleri, vermen gereken yanıtları, sonraki adımları ve fikirleri Bugün sayfasına yazar. Son tarihi olan iş, zamanı gelmeden o sohbette hatırlatılır. Bu sunucuda günde en fazla 12 bakış; parolalar ve anahtarlar gizlenir."
 }

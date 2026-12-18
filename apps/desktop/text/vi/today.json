@@ -66,5 +66,12 @@
   "today_routine_idea_make": "Tạo thói quen",
   "today_routine_idea_later": "Để sau",
   "today_arrivals": "Mới trên máy chủ",
-  "today_arrival_when": "Tham gia {{day}}"
+  "today_arrival_when": "Tham gia {{day}}",
+  "today_loose_ends": "Cần theo dõi",
+  "today_loose_end_deadline": "Hạn chót",
+  "today_loose_end_reply": "Cần trả lời",
+  "today_loose_end_next": "Bước tiếp theo",
+  "today_loose_end_idea": "Ý tưởng",
+  "today_loose_end_done": "Đóng",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

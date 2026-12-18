@@ -91,6 +91,18 @@ impl Host {
         self.rebuild();
     }
 
+    fn loose_end_done(&mut self, id: &str) {
+        if let Some(day) = &mut self.today {
+            day.loose_ends.retain(|x| x.id != id);
+        }
+        let (api, id) = (self.api.clone(), id.to_owned());
+        let since = midnight(self.now_ms);
+        self.job(async move {
+            api.loose_end_done(&id).await?;
+            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
+        });
+    }
+
     fn promise_done(&mut self, id: &str) {
         if let Some(day) = &mut self.today {
             day.promises.retain(|x| x.id != id);
@@ -185,6 +197,10 @@ fn day(s: &Host, p: &Pal) -> Vec<El> {
     if !d.promises.is_empty() {
         out.push(section_title(p, "today-promises-title", t!("today_promises")));
         out.push(promises(s, p, d));
+    }
+    if !d.loose_ends.is_empty() {
+        out.push(section_title(p, "today-loose-ends-title", t!("today_loose_ends")));
+        out.push(loose_ends(s, p, d));
     }
     if !d.alerts.is_empty() {
         out.push(section_title(p, "today-alerts-title", t!("today_alerts")));
@@ -400,6 +416,42 @@ fn promises(s: &Host, p: &Pal, d: &Today) -> El {
             None => panels::line(format!("promise-{}", promise.id)),
         };
         b = b.child(line.child(words(p, promise.what.clone(), Some(when), late)).child(done));
+    }
+    b
+}
+
+/// What the person still has to see to, noticed in their chats: each says what it is and when it is due, in red once
+/// that has passed, opens the chat it was noticed in, and closes once seen to.
+fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
+    let mut b = boxed("today-loose-ends", p);
+    for l in &d.loose_ends {
+        let kind = match l.kind {
+            protocol::LooseEndKind::Deadline => t!("today_loose_end_deadline"),
+            protocol::LooseEndKind::Reply => t!("today_loose_end_reply"),
+            protocol::LooseEndKind::Next | protocol::LooseEndKind::Unknown => t!("today_loose_end_next"),
+            protocol::LooseEndKind::Idea => t!("today_loose_end_idea"),
+        };
+        let second = match l.due {
+            Some(due) => {
+                let t = rune::LocalTime::at(due);
+                let when = if l.all_day {
+                    format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
+                } else {
+                    format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute)
+                };
+                t!("today_loose_end_due", kind = kind, when = when)
+            }
+            None => kind.to_owned(),
+        };
+        let late = l.due.is_some_and(|due| due < s.now_ms && !(l.all_day && midnight(due) == midnight(s.now_ms)));
+        let id = l.id.clone();
+        let done = session_view::dock::button(p, &format!("loose-end-done-{}", l.id), t!("today_loose_end_done"), session_view::dock::Variant::Ghost, None, true)
+            .on_press(move |s: &mut Host| s.loose_end_done(&id));
+        let line = match &l.chat {
+            Some(chat) => opens(format!("loose-end-{}", l.id), chat.clone(), p),
+            None => panels::line(format!("loose-end-{}", l.id)),
+        };
+        b = b.child(line.child(words(p, l.title.clone(), Some(second), late)).child(done));
     }
     b
 }

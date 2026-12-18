@@ -66,5 +66,12 @@
   "today_routine_idea_make": "设为例行任务",
   "today_routine_idea_later": "以后再说",
   "today_arrivals": "服务器新成员",
-  "today_arrival_when": "{{day}} 加入"
+  "today_arrival_when": "{{day}} 加入",
+  "today_loose_ends": "待跟进",
+  "today_loose_end_deadline": "截止",
+  "today_loose_end_reply": "待回复",
+  "today_loose_end_next": "下一步",
+  "today_loose_end_idea": "想法",
+  "today_loose_end_done": "关闭",
+  "today_loose_end_due": "{{kind}} · {{when}}"
 }

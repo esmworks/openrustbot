@@ -430,7 +430,7 @@ fn always() -> Vec<Tool> {
     .chain(crate::vault::tools())
     .chain(crate::api_documents::tools())
     .chain(crate::promises::tools())
-    .chain([crate::today_read::tool(), crate::routine_alerts::tool(), crate::routine_finish::tool(), crate::talk_style::tool()])
+    .chain([crate::today_read::tool(), crate::loose_ends::tool(), crate::routine_alerts::tool(), crate::routine_finish::tool(), crate::talk_style::tool()])
     .collect()
 }
 
@@ -591,6 +591,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         other if crate::api_documents::is_tool(other) => crate::api_documents::call(app, caller, other, &args).await,
         other if crate::promises::is_tool(other) => crate::promises::call(app, caller, other, &args).await,
         crate::today_read::NAME => crate::today_read::call(app, caller, &args).await,
+        crate::loose_ends::DONE => crate::loose_ends::call(app, caller, &args).await,
         other => match crate::vault::call(app, caller, other, &args).await {
             Some(result) => result,
             None => bail!("unknown tool {other}"),

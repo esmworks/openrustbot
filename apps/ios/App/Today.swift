@@ -12,12 +12,15 @@ struct TodayView: View {
     @State private var attention: [RoutineAttention] = []
     @State private var problem: String?
     @State private var loadedOnce = false
+    /// Loose ends closed here, hidden before the day is read again.
+    @State private var closed: Set<String> = []
 
     var body: some View {
         Page(title: String(localized: "Today")) {
             if let today {
                 summary(today)
                 waitingSection(today)
+                looseEndsSection(today)
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -127,6 +130,60 @@ struct TodayView: View {
                 PageRow(label: String(localized: "\(routine.name) failed on its last run"), detail: botName(routine.bot), symbol: .triangleAlert, destructive: true) {
                     openRoutine(routine.id)
                 }
+            }
+        }
+    }
+
+    // MARK: To follow up
+
+    /// What the person still has to see to, noticed in their chats: each opens the chat it was noticed in and closes
+    /// once seen to.
+    @ViewBuilder
+    func looseEndsSection(_ d: Today) -> some View {
+        let ends = (d.looseEnds ?? []).filter { !closed.contains($0.id) }
+        if !ends.isEmpty {
+            PageSection(title: String(localized: "To follow up")) {
+                ForEach(Array(ends.enumerated()), id: \.element.id) { i, end in
+                    if i > 0 { RowDivider() }
+                    HStack(spacing: 0) {
+                        PageRow(label: end.title, detail: looseEndDetail(end), destructive: looseEndLate(end), action: end.chat.map { chat in { openChat(chat) } })
+                        Button(String(localized: "Close")) { close(end.id) }
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Palette.mutedText)
+                            .padding(.trailing, 16)
+                    }
+                }
+            }
+        }
+    }
+
+    func looseEndDetail(_ end: LooseEnd) -> String {
+        let kind = switch end.kind {
+        case .deadline: String(localized: "Deadline")
+        case .reply: String(localized: "Reply you owe")
+        case .idea: String(localized: "Idea")
+        case .next, .unknown: String(localized: "Next step")
+        }
+        guard let due = end.due else { return kind }
+        let date = Date(timeIntervalSince1970: TimeInterval(due) / 1000)
+        let when = end.allDay == true ? date.formatted(date: .abbreviated, time: .omitted) : date.formatted(date: .abbreviated, time: .shortened)
+        return "\(kind) · \(when)"
+    }
+
+    /// Past its time; a day alone only once that day is over.
+    func looseEndLate(_ end: LooseEnd) -> Bool {
+        guard let due = end.due else { return false }
+        let date = Date(timeIntervalSince1970: TimeInterval(due) / 1000)
+        return end.allDay == true ? date < Calendar.current.startOfDay(for: Date()) : date < Date()
+    }
+
+    func close(_ id: String) {
+        closed.insert(id)
+        Task {
+            do {
+                try await api.looseEndDone(id)
+            } catch {
+                closed.remove(id)
             }
         }
     }

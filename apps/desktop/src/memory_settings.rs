@@ -1,11 +1,12 @@
-//! The Memory page's setting that belongs to the person: how often a bot goes over a chat to update its notes. The
-//! embeddings model that lets a bot find a note by what it means is set with the other AI services.
+//! The Memory page's settings that belong to the person: how often a bot goes over a chat to update its notes, and
+//! whether quiet chats are looked over for what the person still has to see to. The embeddings model that lets a bot
+//! find a note by what it means is set with the other AI services.
 
 use crate::panels::Loaded;
 use crate::settings::{card, choose, item, label_at};
 use crate::text::t;
 use crate::Host;
-use rune::El;
+use rune::{El, row};
 use session_view::palette::Pal;
 
 /// How a bot's review of a chat may be spaced, in the person's turns; 0 is never. The server holds the same list.
@@ -30,11 +31,27 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
             if let Some(at) = picked.iter().position(|l| l == chosen)
                 && let Some(n) = REVIEW_CHOICES.get(at)
             {
-                s.save_memory(None, Some(*n));
+                s.save_memory(None, Some(*n), None);
             }
         })],
     );
-    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, vec![review])]
+    let on = memory.loose_ends;
+    let loose_ends = item(
+        p,
+        "memory-loose-ends",
+        None,
+        t!("settings_memory_loose_ends"),
+        Some(t!("settings_memory_loose_ends_hint").into()),
+        vec![
+            row()
+                .key("memory-loose-ends-toggle")
+                .role("switch")
+                .label(t!("settings_memory_loose_ends").to_owned())
+                .child(crate::shell::switch(p, "memory-loose-ends-switch", on))
+                .on_press(move |s: &mut Host| s.save_memory(None, None, Some(!on))),
+        ],
+    );
+    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, vec![review, loose_ends])]
 }
 
 impl Host {
@@ -46,8 +63,8 @@ impl Host {
     }
 
     /// Saves what changed; the server's words answer a model it cannot use.
-    pub(crate) fn save_memory(&self, embeddings: Option<String>, review_every: Option<u32>) {
+    pub(crate) fn save_memory(&self, embeddings: Option<String>, review_every: Option<u32>, loose_ends: Option<bool>) {
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&protocol::EditMemorySettings { embeddings, review_every }).await?)) });
+        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&protocol::EditMemorySettings { embeddings, review_every, loose_ends }).await?)) });
     }
 }
