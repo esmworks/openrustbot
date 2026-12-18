@@ -10,7 +10,10 @@
 //! is there to answer, unless the chat reaches the whole computer ([`crate::reach`]): then it is let through but for
 //! the server's own data, a folder kept as it is and a command no access lets run. With a gate (a bot that asks
 //! first, a routine that only looks, a run that outside words started) its sessions start in codezal's asking mode,
-//! which asks about every step that is not a read, and the gate decides each.
+//! and a session that did not is not used. That mode asks about each command, file change, web fetch and search,
+//! MCP tool and step outside the folder, and the gate decides each; what it does not ask about reads, keeps the
+//! session's own state (a wakeup, a background command's output) or hands work to a subagent, whose own steps ask
+//! in the same mode.
 //!
 //! **Walls.** Codezal runs its tools in its own process, as the server's user, so the whole process is put behind
 //! [`crate::walls`] when the server names folders to hide (its data): the bot's own folders, the chat's codezal home
@@ -42,6 +45,12 @@ fn prompt_params(session: &str, text: &str, keep: u64, hour: bool) -> Value {
         "prompt": [{ "type": "text", "text": text }],
         "_meta": { "codezal": { "keepCacheWarm": keep, "cacheTtl": if hour { "1h" } else { "5m" } } },
     })
+}
+
+/// Whether the session a `session/new` or `session/load` response opened asks before each step that is not a read:
+/// codezal's asking mode, or its plan mode, which asks about the rest as well.
+fn asks_in(response: &Value) -> bool {
+    matches!(response.pointer("/result/modes/currentModeId").and_then(Value::as_str), Some("ask" | "plan"))
 }
 
 /// Where codezal keeps the rules an "always allow" answer leaves, in its home.
@@ -419,6 +428,11 @@ impl Codezal {
                     }
                     Some(e) => return self.fail_setup(&format!("Codezal could not open the chat's session: {}", acp::error_text(e))).await,
                     None => {}
+                }
+                // A codezal that did not start in the mode its home names would run every step unasked behind a
+                // gate nobody is asked through.
+                if self.setup.permissions.is_some() && !asks_in(v) {
+                    return self.fail_setup("Codezal did not start in its asking mode, so it cannot be held to asking before a step.").await;
                 }
                 if !resuming {
                     let Some(session) = v.pointer("/result/sessionId").and_then(Value::as_str) else {
@@ -890,6 +904,9 @@ mod tests {
         assert_eq!(gated["defaultMode"], "ask");
         let free: Value = serde_json::from_str(&home_config(0, false)).unwrap();
         assert!(free.get("defaultMode").is_none(), "full access is codezal's own default");
+        let opened = |mode: &str| json!({ "result": { "sessionId": "s", "modes": { "currentModeId": mode } } });
+        assert!(asks_in(&opened("ask")) && asks_in(&opened("plan")));
+        assert!(!asks_in(&opened("full-access")) && !asks_in(&opened("auto")) && !asks_in(&json!({ "result": { "sessionId": "s" } })));
     }
 
     #[test]

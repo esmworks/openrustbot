@@ -267,6 +267,13 @@ pub fn permission_request(params: &Value) -> PermissionRequest {
         "bash" => "Bash".to_owned(),
         "edit" => "Edit".to_owned(),
         "read" => "Read".to_owned(),
+        // The reads an asking agent still asks about (a fetch, a search, a listing outside its folder), by the names
+        // the rules and what only reads go by.
+        "webfetch" => "WebFetch".to_owned(),
+        "websearch" => "WebSearch".to_owned(),
+        "grep" => "Grep".to_owned(),
+        "glob" => "Glob".to_owned(),
+        "list" => "LS".to_owned(),
         other => other.to_owned(),
     };
     let command = (tool == "Bash")
@@ -695,5 +702,20 @@ mod tests {
         assert_eq!(pick_option(&only_always, "allow").as_deref(), Some("a"));
         assert_eq!(pick_option(&only_always, "reject"), None);
         assert_eq!(permission_answer(json!(1), None)["result"]["outcome"]["outcome"], "cancelled");
+    }
+
+    #[test]
+    fn a_permission_request_names_the_tool_as_every_engine_does() {
+        let asked = |kind: &str, title: &str, input: Value| {
+            let r = permission_request(&json!({ "toolCall": { "kind": kind, "title": title, "rawInput": input } }));
+            (r.tool, r.command)
+        };
+        assert_eq!(asked("execute", "touch made", json!({ "command": "touch made" })), ("Bash".into(), Some("touch made".into())));
+        assert_eq!(asked("fetch", "Fetch https://github.com/x.atom", json!({ "url": "https://github.com/x.atom" })).0, "WebFetch");
+        assert_eq!(asked("fetch", "Search the web: codezal", json!({ "query": "codezal" })).0, "WebSearch");
+        assert_eq!(asked("search", "Grep foo", json!({ "pattern": "foo" })).0, "Grep");
+        assert_eq!(asked("search", "Find *.rs", json!({ "pattern": "*.rs" })).0, "Glob");
+        assert_eq!(asked("search", "List /etc", json!({ "path": "/etc" })).0, "LS");
+        assert_eq!(asked("other", "openrustbot: task_create", json!({})).0, "mcp__openrustbot__task_create");
     }
 }

@@ -528,3 +528,33 @@ async fn a_routine_run_that_outside_words_started_asks_before_each_step_that_cha
     assert!(said.contains("permit: refused"), "{said}");
     s.shutdown().await;
 }
+
+/// What codezal asks about in its asking mode is seen as the same step any engine takes: its fetch, search and
+/// listing only read, so a run that outside words started or a routine that only looks lets them through, while a
+/// command, a change to a file and a call to the server's own tool that changes something wait.
+#[test]
+fn codezals_steps_are_judged_as_any_engines() {
+    use server::routine_trials::Look;
+    let asked = |kind: &str, title: &str, input: serde_json::Value| {
+        engine::acp::permission_request(&json!({ "toolCall": { "kind": kind, "title": title, "rawInput": input } }))
+    };
+    for reads in [
+        asked("fetch", "Fetch https://github.com/esmworks/codezal/releases.atom", json!({ "url": "https://github.com/esmworks/codezal/releases.atom" })),
+        asked("fetch", "Search the web: codezal release", json!({ "query": "codezal release" })),
+        asked("search", "Grep version in /etc", json!({ "pattern": "version", "path": "/etc" })),
+        asked("search", "Find *.md in /etc", json!({ "pattern": "*.md", "path": "/etc" })),
+        asked("search", "List /etc", json!({ "path": "/etc" })),
+        asked("read", "Read /etc/hosts", json!({ "path": "/etc/hosts" })),
+        asked("other", "openrustbot: tasks_list", json!({})),
+    ] {
+        assert!(server::approvals::look_allows(Look::Report, &reads), "{} only reads", reads.tool);
+    }
+    for changes in [
+        asked("execute", "curl -s https://github.com/esmworks/codezal/releases.atom", json!({ "command": "curl -s https://github.com/esmworks/codezal/releases.atom" })),
+        asked("edit", "Write notes.md", json!({ "path": "notes.md", "content": "x" })),
+        asked("other", "openrustbot: task_create", json!({ "title": "x" })),
+        asked("other", "gmail: send_message", json!({ "to": "x@example.com" })),
+    ] {
+        assert!(!server::approvals::look_allows(Look::Report, &changes), "{} waits", changes.tool);
+    }
+}
