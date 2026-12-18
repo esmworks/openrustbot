@@ -1,0 +1,10 @@
+{
+  "sub_agents_back": "العودة إلى المحادثة الرئيسية",
+  "sub_agents_done": "انتهى",
+  "sub_agents_failed": "فشل",
+  "sub_agents_finished": "الوكلاء الفرعيون المنتهون",
+  "sub_agents_here": "وكيل فرعي: {{title}} — {{state}}",
+  "sub_agents_running": "تعمل",
+  "sub_agents_stop_label": "إيقاف الوكيل الفرعي",
+  "sub_agents_stopped": "متوقفة"
+}

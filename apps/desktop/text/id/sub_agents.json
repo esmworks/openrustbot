@@ -1,0 +1,10 @@
+{
+  "sub_agents_back": "Kembali ke obrolan utama",
+  "sub_agents_done": "selesai",
+  "sub_agents_failed": "gagal",
+  "sub_agents_finished": "Subagen yang selesai",
+  "sub_agents_here": "Subagen: {{title}} — {{state}}",
+  "sub_agents_running": "berjalan",
+  "sub_agents_stop_label": "Hentikan subagen",
+  "sub_agents_stopped": "berhenti"
+}

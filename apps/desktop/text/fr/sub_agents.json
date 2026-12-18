@@ -1,0 +1,10 @@
+{
+  "sub_agents_back": "Retour à la conversation principale",
+  "sub_agents_done": "terminé",
+  "sub_agents_failed": "échec",
+  "sub_agents_finished": "Sous-agents terminés",
+  "sub_agents_here": "Sous-agent : {{title}} — {{state}}",
+  "sub_agents_running": "en cours",
+  "sub_agents_stop_label": "Arrêter le sous-agent",
+  "sub_agents_stopped": "arrêté"
+}
