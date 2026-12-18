@@ -11,7 +11,7 @@ struct EngineChoice {
 private let firstFigure = "mascot-mint"
 
 /// Whether a bot on `engine` can ask before a step: Claude, the server's default (written as none), and Codex can.
-func canAsk(_ engine: String) -> Bool { ["", "claude", "codex"].contains(engine) }
+func canAsk(_ engine: String) -> Bool { ["", "claude", "codex", "codezal"].contains(engine) }
 
 /// A bot's settings, as the desktop's bot page has them and in its order: its face, name and place, description,
 /// instructions, engine and model, account, who it is shared with and its advanced settings, then its spending limit,

@@ -248,11 +248,10 @@ async fn rules_are_checked_and_only_the_owner_sets_the_mode() {
     let (status, _) = patch_bot(&s, &bot, json!({ "approval": "sometimes" })).await;
     assert_eq!(status, 400);
     // An agent that decides its own steps cannot hold "ask first": neither moving an asking bot onto one nor asking
-    // on one is let through.
+    // on one is let through. Codezal can, as it is started asking when its chat has a gate.
     let (status, body) = patch_bot(&s, &bot, json!({ "engine": "opencode" })).await;
     assert_eq!(status, 400, "{body}");
-    let (status, body) = patch_bot(&s, &bot, json!({ "engine": "codezal", "model": "anthropic/claude-haiku-4-5" })).await;
-    assert_eq!(status, 400, "{body}");
+    assert!(server::approvals::can_ask("codezal") && !server::approvals::can_ask("opencode"));
     let (status, body) = patch_bot(&s, &bot, json!({ "allowRules": ["Bash( git  status )", "Edit", "Edit"], "askRules": ["Bash"] })).await;
     assert_eq!(status, 200, "{body}");
     let updated: Bot = serde_json::from_str(&body).unwrap();

@@ -5,10 +5,12 @@
 //! environment or in a file. Each chat's process gets a home of its own (`CODEZAL_HOME`) inside the chat's private
 //! folder, so the person's own codezal settings, saved keys and servers do not apply to bots; an empty `AGENTS.md`
 //! there keeps the person's own global instructions out of the bots' prompts, and its `config.json` holds the
-//! history to the chat's context limit ([`crate::context_limit`]). Codezal runs its tools without
+//! history to the chat's context limit ([`crate::context_limit`]). Without a gate codezal runs its tools without
 //! asking; what it still asks about (a removal outside the bot's folder, its key file) is refused, since nobody
 //! is there to answer, unless the chat reaches the whole computer ([`crate::reach`]): then it is let through but for
-//! the server's own data, a folder kept as it is and a command no access lets run.
+//! the server's own data, a folder kept as it is and a command no access lets run. With a gate (a bot that asks
+//! first, a routine that only looks, a run that outside words started) its sessions start in codezal's asking mode,
+//! which asks about every step that is not a read, and the gate decides each.
 //!
 //! **Walls.** Codezal runs its tools in its own process, as the server's user, so the whole process is put behind
 //! [`crate::walls`] when the server names folders to hide (its data): the bot's own folders, the chat's codezal home
@@ -42,9 +44,15 @@ fn prompt_params(session: &str, text: &str, keep: u64, hour: bool) -> Value {
     })
 }
 
+/// Where codezal keeps the rules an "always allow" answer leaves, in its home.
+const PERMISSIONS_FILE: &str = "permissions.json";
+
 /// Codezal's settings for a chat's home: the file is codezal's own `config.json`, which nothing else writes there.
-fn home_config(limit: u64) -> String {
-    json!({ "compaction": { "limitTokens": crate::context_limit(limit) } }).to_string()
+/// `asks` starts its sessions in the asking mode, so each step that is not a read reaches the chat's gate; a
+/// project's own file may ask more, never less.
+fn home_config(limit: u64, asks: bool) -> String {
+    let compaction = json!({ "limitTokens": crate::context_limit(limit) });
+    if asks { json!({ "compaction": compaction, "defaultMode": "ask" }) } else { json!({ "compaction": compaction }) }.to_string()
 }
 
 /// How the server starts `codezal`. Shared by every chat.
@@ -342,7 +350,8 @@ impl Codezal {
         }
     }
 
-    /// A request of the agent's. Nobody is there to answer a question, so what codezal asks about is refused.
+    /// A request of the agent's: a permission request goes to the chat's gate when it has one; without one nobody
+    /// is there to answer, so what codezal asks about is refused.
     fn answer(&mut self, method: &str, id: Value, params: &Value) {
         let reply = if method == "session/request_permission" {
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
@@ -645,8 +654,15 @@ impl Codezal {
         let home = private.join("codezal-home");
         // Found before the person's own `~/.claude/CLAUDE.md`, and empty, so no global instructions apply.
         write_private(&home.join("AGENTS.md"), "")?;
-        // Written at every start, so chats begun before a change of it get it too.
-        write_private(&home.join("config.json"), &home_config(self.setup.context_limit))?;
+        // Written at every start, so chats begun before a change of it get it too, and so the mode follows the
+        // gate this process is given.
+        write_private(&home.join("config.json"), &home_config(self.setup.context_limit, self.setup.permissions.is_some()))?;
+        // Rules codezal keeps for "always allow" would let steps through that the gate is to decide. The server only
+        // ever answers once, so a file there was written by something else, such as the bot's own tools.
+        match std::fs::remove_file(home.join(PERMISSIONS_FILE)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
         std::fs::create_dir_all(&self.setup.workdir)?;
         let mut env = vec![("CODEZAL_HOME", home.clone().into_os_string())];
         let walls = self.walls(&home)?;
@@ -862,10 +878,18 @@ mod tests {
 
     #[test]
     fn a_chat_compacts_long_before_a_large_window_fills() {
-        let config: Value = serde_json::from_str(&home_config(0)).unwrap();
+        let config: Value = serde_json::from_str(&home_config(0, false)).unwrap();
         assert_eq!(config, json!({ "compaction": { "limitTokens": 200_000 } }));
-        let set: Value = serde_json::from_str(&home_config(100_000)).unwrap();
+        let set: Value = serde_json::from_str(&home_config(100_000, false)).unwrap();
         assert_eq!(set["compaction"]["limitTokens"], 100_000);
+    }
+
+    #[test]
+    fn a_chat_with_a_gate_starts_codezal_asking() {
+        let gated: Value = serde_json::from_str(&home_config(0, true)).unwrap();
+        assert_eq!(gated["defaultMode"], "ask");
+        let free: Value = serde_json::from_str(&home_config(0, false)).unwrap();
+        assert!(free.get("defaultMode").is_none(), "full access is codezal's own default");
     }
 
     #[test]

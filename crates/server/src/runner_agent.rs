@@ -81,7 +81,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     // A bot set to ask first on an engine that cannot (it was moved there some other way) does not run with full
     // access behind the person's back.
     if chat.bot.approval.as_deref() == Some("ask") && !crate::approvals::can_ask(&chat.engine) {
-        return (Driver::Unavailable(format!("This bot asks first, and {} cannot: switch it to Claude or Codex, or give it full access.", chat.engine)), None);
+        return (Driver::Unavailable(format!("This bot asks first, and {} cannot: switch it to Claude, Codex or Codezal, or give it full access.", chat.engine)), None);
     }
     // Steps that need two people are asked whatever the mode; full access asks only on an engine that can be given a
     // gate for them (`second_yes::gates_full_access`), so elsewhere such a bot does not run unasked.
@@ -109,13 +109,13 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         }
     };
     if look.is_some() && !crate::approvals::can_ask(&chat.engine) {
-        return (Driver::Unavailable(format!("This routine may only look, and {} cannot be held to that: switch its bot to Claude or Codex.", chat.engine)), None);
+        return (Driver::Unavailable(format!("This routine may only look, and {} cannot be held to that: switch its bot to Claude, Codex or Codezal.", chat.engine)), None);
     }
     // A routine's run that someone else's words started asks about each step that changes something, so its agent
     // has a gate whatever the bot's mode, and an engine that cannot ask does not run it.
     let outside = crate::routine_outside::holds(app, &chat.id).await;
     if outside && !crate::approvals::can_ask(&chat.engine) {
-        return (Driver::Unavailable(format!("Words from outside started this routine run, and {} cannot ask before a step: switch its bot to Claude or Codex.", chat.engine)), None);
+        return (Driver::Unavailable(format!("Words from outside started this routine run, and {} cannot ask before a step: switch its bot to Claude, Codex or Codezal.", chat.engine)), None);
     }
     // A bot that asks first has its agent's permission requests decided on cards, and a chat that may only look by
     // what reads; full access has no gate.

@@ -104,10 +104,11 @@ pub async fn allow_on_full_access(app: &App, bot: &str) {
     }
 }
 
-/// The engines whose permission requests reach the server for every step, so "ask first" can hold them. The other
-/// agents decide most steps themselves (an ACP agent asks only for what its own settings say to ask about), so a bot
-/// on one of them cannot be put in this mode: it would show "ask first" while running with full access.
-pub const ASKING_ENGINES: &[&str] = &["claude", "codex", "script"];
+/// The engines whose permission requests reach the server for every step, so "ask first" can hold them. Codezal is
+/// started in its asking mode when its chat has a gate (`engine::codezal`). The other agents decide most steps
+/// themselves (an ACP agent asks only for what its own settings say to ask about), so a bot on one of them cannot be
+/// put in this mode: it would show "ask first" while running with full access.
+pub const ASKING_ENGINES: &[&str] = &["claude", "codex", "codezal", "script"];
 
 /// Whether a bot on `engine` can ask first.
 pub fn can_ask(engine: &str) -> bool {

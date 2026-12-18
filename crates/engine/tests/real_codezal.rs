@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use engine::codezal::{Codezal, CodezalConfig, Provider};
-use engine::{ChatSetup, Driver, End, Event, McpEndpoint};
+use engine::{ChatSetup, Decision, DecisionFuture, Driver, End, Event, Gate, McpEndpoint, PermissionGate, PermissionRequest};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -120,6 +120,16 @@ async fn answer(conn: TcpStream, seen: Arc<Mutex<Seen>>) {
             vec![
                 chunk(json!({ "role": "assistant", "tool_calls": [call] }), Value::Null),
                 chunk(json!({ "tool_calls": [{ "index": 0, "function": { "arguments": json!({ "text": t }).to_string() } }] }), Value::Null),
+                chunk(json!({}), json!("tool_calls")),
+            ],
+            5,
+        )
+    } else if let Some(command) = text.strip_prefix("BASH: ") {
+        let call = json!({ "index": 0, "id": "call_1", "type": "function", "function": { "name": "bash", "arguments": "" } });
+        (
+            vec![
+                chunk(json!({ "role": "assistant", "tool_calls": [call] }), Value::Null),
+                chunk(json!({ "tool_calls": [{ "index": 0, "function": { "arguments": json!({ "command": command }).to_string() } }] }), Value::Null),
                 chunk(json!({}), json!("tool_calls")),
             ],
             5,
@@ -354,4 +364,63 @@ async fn other_apis_get_the_key_in_their_own_header() {
         }
         driver.close().await;
     }
+}
+
+/// Runs a turn to its end, with whether each tool it started failed.
+async fn turn_failing(driver: &mut Driver, text: &str) -> (String, Vec<bool>, End) {
+    driver.start_turn(text).await.unwrap();
+    let (mut said, mut failed) = (String::new(), vec![]);
+    loop {
+        match tokio::time::timeout(Duration::from_secs(120), driver.next_event()).await.expect("turn ends").unwrap() {
+            Event::Text(t) => said.push_str(&t),
+            Event::ToolEnded { failed: f, .. } => failed.push(f),
+            Event::Ended(end) => return (said, failed, end),
+            _ => {}
+        }
+    }
+}
+
+/// Refuses every step and keeps what it was asked.
+struct Refuses(Mutex<Vec<PermissionRequest>>);
+
+impl PermissionGate for Refuses {
+    fn decide(&self, request: PermissionRequest) -> DecisionFuture {
+        self.0.lock().unwrap().push(request);
+        Box::pin(async { Decision::Deny("not now".into()) })
+    }
+}
+
+/// A chat with a gate (a bot that asks first, a run outside words started) has codezal ask before a command, and a
+/// command the gate refuses does not run; without a gate the same command runs unasked. Rules an earlier process
+/// kept for "always allow" do not let it through.
+#[tokio::test]
+#[ignore = "needs the codezal binary (ORB_CODEZAL_BIN)"]
+async fn a_chat_with_a_gate_asks_before_a_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, _) = serve().await;
+    let provider = || Provider { id: "custom".into(), api_key: "k".into(), base_url: Some(format!("http://127.0.0.1:{port}/v1")) };
+    let made = dir.path().join("work/made");
+
+    let free = setup(dir.path(), "custom/mock", port);
+    let mut driver = Driver::Codezal(Box::new(Codezal::new(config(dir.path()), free.clone(), provider())));
+    let (said, failed, end) = turn_failing(&mut driver, "BASH: touch made").await;
+    assert_eq!((failed, end), (vec![false], End::Done), "{said}");
+    assert!(made.exists(), "without a gate the command ran");
+    driver.close().await;
+    std::fs::remove_file(&made).unwrap();
+
+    // What an "always allow" would have kept, written by something else into the chat's codezal home.
+    let kept = dir.path().join("private/codezal-home/permissions.json");
+    let project = std::fs::canonicalize(dir.path().join("work")).unwrap().display().to_string();
+    std::fs::write(&kept, json!({ "projects": { project: { "allow": ["bash(touch *)"] } } }).to_string()).unwrap();
+    let gate = Arc::new(Refuses(Mutex::new(vec![])));
+    let gated = ChatSetup { permissions: Some(Gate(gate.clone())), ..free };
+    let mut driver = Driver::Codezal(Box::new(Codezal::new(config(dir.path()), gated, provider())));
+    let (said, failed, end) = turn_failing(&mut driver, "BASH: touch made").await;
+    let asked: Vec<(String, Option<String>)> = gate.0.lock().unwrap().iter().map(|r| (r.tool.clone(), r.command.clone())).collect();
+    assert_eq!(asked, [("Bash".to_owned(), Some("touch made".to_owned()))], "{said}");
+    assert_eq!((failed, end), (vec![true], End::Done), "{said}");
+    assert!(!made.exists(), "the refused command did not run");
+    assert!(!kept.exists(), "the kept rules were removed before codezal started");
+    driver.close().await;
 }
