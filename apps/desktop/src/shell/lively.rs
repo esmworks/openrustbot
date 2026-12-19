@@ -19,7 +19,7 @@ mod pose;
 mod shape;
 
 use super::{EYES, bot_color, face_body, happy_eyes};
-use pose::{Part, part_loop};
+use pose::{Part, part_loop, strength};
 use protocol::Bot;
 use rune::{Beat, Easing, El, Live, LoopSpec, Sequence, Spring, el, icon};
 use std::cell::RefCell;
@@ -274,7 +274,8 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
     let k = size / 100.0;
     let (w, h) = (eyes.w * k, eyes.h * k);
     let reach = (REACH_X * w, REACH_Y * w);
-    let part = |p: Part| doing.map(|d| LoopSpec::sequence(part_loop(d, seed, p, k, reach, h)));
+    let scale = (k, strength(size));
+    let part = |p: Part| doing.map(|d| LoopSpec::sequence(part_loop(d, seed, p, scale, reach, h)));
     let white = rune::color::hex(EYES).unwrap_or(rune::Color::WHITE);
     let color = bot_color(bot);
     // About the eyes' middle, so when they grow they stay where they are.
@@ -346,7 +347,7 @@ mod tests {
     use super::*;
 
     fn delay(doing: Doing, id: &str, part: Part) -> u64 {
-        (LoopSpec::sequence(part_loop(doing, seed_of(id), part, 1.0, (10.0, 7.0), 17.0)).delay * 1e6) as u64
+        (LoopSpec::sequence(part_loop(doing, seed_of(id), part, (1.0, 1.0), (10.0, 7.0), 17.0)).delay * 1e6) as u64
     }
 
     #[test]

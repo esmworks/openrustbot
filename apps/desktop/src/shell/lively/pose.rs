@@ -254,12 +254,18 @@ pub(super) enum Part {
     Under,
 }
 
+/// How much of its motion a face of `size` points makes: a small one in a list or a row of tiles sways and looks about
+/// less, so a list of them stays easy to read, and a face that stands alone moves fully.
+pub(super) fn strength(size: f32) -> f32 {
+    ((size - 28.0) / (72.0 - 28.0)).clamp(0.0, 1.0) * 0.6 + 0.4
+}
+
 /// The beat of one part for frame `f` at `at`, with `k` points to the box's unit, the eyes reaching `reach` points at a
-/// full look (right, down) and `eye_h` points high.
-fn beat_of(part: Part, f: &Frame, at: f32, k: f32, reach: (f32, f32), eye_h: f32) -> Beat {
+/// full look (right, down), `eye_h` points high, and `m` of its motion made (`strength`).
+fn beat_of(part: Part, f: &Frame, at: f32, (k, m): (f32, f32), reach: (f32, f32), eye_h: f32) -> Beat {
     match part {
-        Part::Body => beat(at).rotate(f.lean.to_radians()).translate(0.0, -f.rise * k).scale(f.swell),
-        Part::Eyes => beat(at).translate(f.look.0 * reach.0, f.look.1 * reach.1).scale(f.open),
+        Part::Body => beat(at).rotate((m * f.lean).to_radians()).translate(0.0, -m * f.rise * k).scale(1.0 + m * (f.swell - 1.0)),
+        Part::Eyes => beat(at).translate(m * f.look.0 * reach.0, m * f.look.1 * reach.1).scale(1.0 + m * (f.open - 1.0)),
         // The inner corner of the left eye is its right; turning clockwise brings that down.
         Part::Lid { right } => {
             let (down, slant) = if right { (f.lid.1, -f.slant) } else { (f.lid.0, f.slant) };
@@ -269,8 +275,9 @@ fn beat_of(part: Part, f: &Frame, at: f32, k: f32, reach: (f32, f32), eye_h: f32
     }
 }
 
-/// The beats of one part over a loop of `doing` for the variant, sampled evenly and ending on the first.
-pub(super) fn part_beats(doing: Doing, v: u32, part: Part, k: f32, reach: (f32, f32), eye_h: f32) -> Vec<Beat> {
+/// The beats of one part over a loop of `doing` for the variant, sampled evenly and ending on the first; `scale` is the
+/// points to the box's unit and how much of its motion the face makes.
+pub(super) fn part_beats(doing: Doing, v: u32, part: Part, scale: (f32, f32), reach: (f32, f32), eye_h: f32) -> Vec<Beat> {
     let p = period(doing, v);
     let n = (p * SAMPLES).ceil().max(2.0) as u32;
     let first = frame(doing, v, 0.0);
@@ -278,7 +285,7 @@ pub(super) fn part_beats(doing: Doing, v: u32, part: Part, k: f32, reach: (f32, 
         .map(|i| {
             let at = p * i as f32 / n as f32;
             let f = if i == n { first } else { frame(doing, v, at) };
-            let b = beat_of(part, &f, at, k, reach, eye_h);
+            let b = beat_of(part, &f, at, scale, reach, eye_h);
             if i == 0 { b } else { b.easing(Easing::LINEAR) }
         })
         .collect()
@@ -286,10 +293,10 @@ pub(super) fn part_beats(doing: Doing, v: u32, part: Part, k: f32, reach: (f32, 
 
 /// The repeating loop of one part of a face doing `doing`, for the bot's seed: every part of one face starts at the
 /// same moment, so they stay together.
-pub(super) fn part_loop(doing: Doing, seed: u32, part: Part, k: f32, reach: (f32, f32), eye_h: f32) -> Sequence {
+pub(super) fn part_loop(doing: Doing, seed: u32, part: Part, scale: (f32, f32), reach: (f32, f32), eye_h: f32) -> Sequence {
     let v = seed % VARIANTS;
-    let key = format!("motion-{doing:?}-{v}-{part:?}-{k}-{reach:?}-{eye_h}");
-    let made = beats(key, || part_beats(doing, v, part, k, reach, eye_h));
+    let key = format!("motion-{doing:?}-{v}-{part:?}-{scale:?}-{reach:?}-{eye_h}");
+    let made = beats(key, || part_beats(doing, v, part, scale, reach, eye_h));
     Sequence::new(made).repeating().delay(f64::from(noise(v, 3) * START)).fps(PLAY_FPS)
 }
 
@@ -314,7 +321,7 @@ mod tests {
                 assert!((a.lean - b.lean).abs() < 0.5 && (a.rise - b.rise).abs() < 0.3, "{doing:?} {v}: {a:?} {b:?}");
                 assert!((a.look.0 - b.look.0).abs() < 0.02 && (a.lid.0 - b.lid.0).abs() < 0.02, "{doing:?} {v}");
                 for part in PARTS {
-                    let beats = part_beats(doing, v, part, 1.0, (10.0, 7.0), 17.0);
+                    let beats = part_beats(doing, v, part, (1.0, 1.0), (10.0, 7.0), 17.0);
                     assert!(beats.windows(2).all(|w| w[0].at < w[1].at), "{doing:?} {v} {part:?}");
                     let (s, e) = (beats.first().unwrap(), beats.last().unwrap());
                     assert_eq!((s.translate, s.rotate, s.scale), (e.translate, e.rotate, e.scale));
@@ -363,6 +370,16 @@ mod tests {
         assert!(frames(Doing::Idle, 3).iter().any(|f| f.open > 1.1), "now and then curious");
         assert!(frames(Doing::Idle, 3).iter().any(|f| f.lid.0 > 0.5), "it blinks");
         assert!(frames(Doing::Done, 3).iter().any(|f| f.rise > 7.0), "glad, it hops");
+    }
+
+    #[test]
+    fn a_small_face_moves_less_than_one_that_stands_alone() {
+        assert_eq!((strength(28.0), strength(96.0)), (0.4, 1.0));
+        let lean = |size: f32| {
+            let b = part_beats(Doing::Idle, 1, Part::Body, (size / 100.0, strength(size)), (1.0, 1.0), 1.0);
+            b.iter().map(|b| b.rotate.abs()).fold(0.0, f32::max)
+        };
+        assert!(lean(28.0) < 0.5 * lean(96.0));
     }
 
     #[test]
