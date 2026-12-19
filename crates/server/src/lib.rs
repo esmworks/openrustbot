@@ -14,6 +14,7 @@ pub mod backup;
 pub mod big_results;
 pub mod bot_actions;
 mod bot_chats;
+mod bot_chats_follow;
 pub mod bot_mail;
 pub mod google_schema;
 pub mod second_yes;
@@ -363,6 +364,8 @@ pub struct App {
     pub connections: connections::Connections,
     /// The language each person's app last asked for, kept in `person_locales` too (`locales.rs`).
     pub locales: std::sync::Mutex<std::collections::HashMap<String, i18n::Locale>>,
+    /// Which of those languages are written down, and whose write runs (`locales.rs`).
+    pub(crate) locale_writes: locales::Writes,
     /// Notices told already and the Live Activities followed.
     pub push: push::Push,
     /// The browsers bots have been given, running now.
@@ -479,6 +482,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         whatsapp: Default::default(),
         chatapps: Default::default(),
         connections,
+        locale_writes: locales::Writes::new(locales.clone()),
         locales: std::sync::Mutex::new(locales),
         push: Default::default(),
         managers: Default::default(),
@@ -591,6 +595,7 @@ pub async fn serve_on(
     };
     let mark = LocalMark::write(&app.config.data_dir, port);
     axum::serve(listener, router).with_graceful_shutdown(stop).await?;
+    locales::flush(&app).await;
     // Only a stop that was asked for takes the file away. A server that fails or is killed leaves it naming a
     // process that is gone, which is how the desktop app tells a crash, to be started again, from a stop.
     if let Some(mark) = mark {

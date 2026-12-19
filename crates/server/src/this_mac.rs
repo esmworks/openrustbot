@@ -68,7 +68,7 @@ impl ThisMac {
         self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(chat.to_owned()).or_default().insert(message.to_owned());
     }
 
-    /// The words left in the chat are handed to its bot without their messages (`api::hand_held_words`): a page's
+    /// The words left in the chat are handed to its bot without their messages (`bot_chats_follow::hand_held_words`): a page's
     /// among them make the next turn the page's.
     pub fn handing_held(&self, chat: &str) {
         let had = self.pages.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat).is_some_and(|w| !w.is_empty());

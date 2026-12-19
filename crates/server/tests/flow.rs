@@ -601,3 +601,29 @@ async fn a_retry_of_the_models_service_is_told_in_the_chat_apart_from_the_answer
     }
     panic!("the retry was not told apart from the answer");
 }
+
+#[tokio::test]
+async fn continue_starts_no_turn_for_a_paused_or_archived_bot() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let path = format!("/api/chats/{chat}/continue");
+    let bot_path = format!("/api/bots/{bot}");
+    let patch = |body: &'static str| s.http("PATCH", &bot_path, Some(body), &[]);
+
+    assert_eq!(patch(r#"{"paused":true}"#).await.0, 200);
+    let (status, body) = s.http("POST", &path, None, &[]).await;
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("paused"), "{body}");
+
+    assert_eq!(patch(r#"{"paused":false}"#).await.0, 200);
+    assert_eq!(patch(r#"{"archived":true}"#).await.0, 200);
+    let (status, body) = s.http("POST", &path, None, &[]).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("archived"), "{body}");
+
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none(), "no turn was started");
+    s.shutdown().await;
+}
