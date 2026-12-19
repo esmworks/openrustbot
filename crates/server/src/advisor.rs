@@ -27,6 +27,9 @@ const TRANSCRIPT_MESSAGES: i64 = 200;
 /// Asks one turn may make: an advisor a bot asks again and again is a second model running the turn at its rates.
 const CALLS_PER_TURN: u32 = 3;
 const WAIT: Duration = Duration::from_secs(180);
+/// The longest answer, in tokens: the advisor is usually a reasoning model, whose thinking counts in it, and the
+/// short-verdict limit of other side jobs can be spent on thinking before any advice is written.
+const ANSWER_TOKENS: u32 = 16_000;
 
 const SYSTEM: &str = "You are an advisor to another assistant that is in the middle of a task. Read the \
 instructions it works under, the conversation so far and its question, and give a direct, concrete recommendation \
@@ -100,6 +103,10 @@ async fn available(app: &App, chat: &ChatRow) -> Result<String, &'static str> {
     }
     if chat.engine != "codezal" {
         return Err("only bots on the codezal engine have it");
+    }
+    // As for a Claude bot (`runner_agent`): a guest's words go to no provider beyond the bot's own on its owner's key.
+    if chat.guest.is_some() {
+        return Err("it is not offered in a guest's chat");
     }
     if model_of(app, chat).await.is_some_and(|own| own == advisor) {
         return Err("the bot already runs on the advisor's model");
@@ -215,7 +222,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         }
     };
     let user = prompt(chat.bot.instructions.as_deref().unwrap_or_default(), &said, question);
-    match one_shot::ask(app, &chat, Model::Named(&advisor), SYSTEM, &user, WAIT, None, || format!("Advice on: {question}")).await {
+    match one_shot::ask_up_to(app, &chat, Model::Named(&advisor), SYSTEM, &user, WAIT, None, ANSWER_TOKENS, || format!("Advice on: {question}")).await {
         Ok(answer) if !answer.text.trim().is_empty() => Ok(answer.text),
         Ok(_) => Ok(unavailable("it gave no answer")),
         Err(e) => Ok(unavailable(&format!("{e:#}"))),
