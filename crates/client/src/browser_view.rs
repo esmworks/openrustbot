@@ -6,7 +6,7 @@ use crate::{Api, Screen, rfb};
 use futures_util::{SinkExt, StreamExt};
 use protocol::computer::{BROWSER_GLANCE_QUERY, BROWSER_WATCH_QUERY, BrowserAsk, BrowserSays};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+use tokio_tungstenite::tungstenite;
 
 impl Api {
     /// Watches the bot's own browser on the server until it closes, `input` closes, or the connection drops: `on`
@@ -21,10 +21,7 @@ impl Api {
         mut asks: mpsc::UnboundedReceiver<BrowserAsk>,
         mut on: impl FnMut(Screen<'_>) + Send,
     ) -> anyhow::Result<()> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}?{BROWSER_WATCH_QUERY}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(&format!("{}?{BROWSER_WATCH_QUERY}", protocol::computer::browser_screen_path(bot)))?;
         let ws = match tokio_tungstenite::connect_async(req).await {
             Ok((ws, _)) => ws,
             Err(tungstenite::Error::Http(answer)) if answer.status() == tungstenite::http::StatusCode::CONFLICT => {
@@ -91,10 +88,7 @@ impl Api {
     /// hears a picture of the page as [`Screen::Jpeg`] at most once every `every`, and what the server says of the
     /// browser as [`Screen::Browser`]. Nothing goes to the page. How it ended says whether to glance again.
     pub async fn glance_browser(&self, bot: &str, every: std::time::Duration, mut on: impl FnMut(Screen<'_>) + Send) -> anyhow::Result<Glanced> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}?{BROWSER_GLANCE_QUERY}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(&format!("{}?{BROWSER_GLANCE_QUERY}", protocol::computer::browser_screen_path(bot)))?;
         let ws = match tokio_tungstenite::connect_async(req).await {
             Ok((ws, _)) => ws,
             Err(tungstenite::Error::Http(answer)) if answer.status().is_client_error() => return Ok(Glanced::Refused),

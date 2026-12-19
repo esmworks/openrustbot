@@ -4,7 +4,7 @@ use crate::Api;
 use futures_util::{SinkExt, StreamExt};
 use protocol::{CallAsk, CallSays};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+use tokio_tungstenite::tungstenite;
 
 /// What comes from the server in a call.
 #[derive(Debug)]
@@ -79,13 +79,7 @@ impl Api {
     /// sends what comes on `feed`; hanging up there, or dropping its line, ends the call. A call the server refuses
     /// fails with the server's words.
     pub async fn voice_call(&self, chat: &str, mut feed: CallFeed, mut on: impl FnMut(CallEvent<'_>) + Send) -> anyhow::Result<()> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::call_path(chat)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
-        if let Some(tag) = &self.language {
-            req.headers_mut().insert("Accept-Language", tag.parse()?);
-        }
+        let req = self.ws_request(&protocol::call_path(chat))?;
         let ws = match tokio_tungstenite::connect_async(req).await {
             Ok((ws, _)) => ws,
             Err(tungstenite::Error::Http(answer)) => {

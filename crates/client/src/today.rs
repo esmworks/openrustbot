@@ -1,0 +1,27 @@
+//! The person's day: what it shows, and what they close or turn down from it.
+
+impl crate::Api {
+    /// The person's day from `since` (Unix milliseconds, the app's own midnight). `tz` is the person's time zone, in
+    /// which the rhythm of what they send by hand is read.
+    pub async fn today(&self, since: i64, tz: &str) -> anyhow::Result<protocol::Today> {
+        // Escaped as a query value, so a zone's `+` does not read as a space.
+        let url = reqwest::Url::parse_with_params(&self.url("/api/today"), &[("since", since.to_string().as_str()), ("tz", tz)])?;
+        self.call(self.http.get(url)).await
+    }
+
+    /// The person does not want a routine for these words on this bot: the day stops offering it.
+    pub async fn decline_routine_idea(&self, bot: &str, text: &str) -> anyhow::Result<()> {
+        let body = protocol::DeclineRoutineIdea { bot: bot.to_owned(), text: text.to_owned() };
+        self.call_empty(self.http.post(self.url("/api/today/routine-ideas/decline")).json(&body)).await
+    }
+
+    /// Closes one of the promises the person made someone else: kept.
+    pub async fn promise_done(&self, promise: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/promises/{promise}/done")))).await
+    }
+
+    /// Closes one of the person's loose ends: seen to, or no longer standing.
+    pub async fn loose_end_done(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/loose-ends/{id}/done")))).await
+    }
+}

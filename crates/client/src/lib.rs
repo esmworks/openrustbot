@@ -16,6 +16,7 @@ mod pictures;
 pub use pictures::NoBotPictures;
 pub mod rfb;
 pub mod store;
+mod today;
 mod voice;
 mod feed;
 
@@ -53,8 +54,16 @@ pub struct Endpoint {
     pub key: String,
 }
 
-/// Clones share the endpoint, so [`Api::set_endpoint`] moves every one of them, a request already retrying
-/// included.
+impl Endpoint {
+    /// A WebSocket request for `path`, its query included, on this server, carrying the key.
+    pub(crate) fn ws_request(&self, path: &str) -> anyhow::Result<tungstenite::handshake::client::Request> {
+        let base = self.base.replacen("http", "ws", 1);
+        let mut req = format!("{base}{path}").into_client_request()?;
+        req.headers_mut().insert("Authorization", format!("Bearer {}", self.key).parse()?);
+        Ok(req)
+    }
+}
+
 /// The bot browses on its computer's desktop, so its browser is seen there (`Api::watch_browser`).
 #[derive(Debug)]
 pub struct BrowserOnComputer;
@@ -67,6 +76,8 @@ impl std::fmt::Display for BrowserOnComputer {
 
 impl std::error::Error for BrowserOnComputer {}
 
+/// Clones share the endpoint, so [`Api::set_endpoint`] moves every one of them, a request already retrying
+/// included.
 #[derive(Clone)]
 pub struct Api {
     endpoint: Arc<RwLock<Endpoint>>,
@@ -121,12 +132,12 @@ impl Api {
     ) -> anyhow::Result<protocol::FileInfo> {
         const CHUNK: usize = 256 * 1024;
         let total = bytes.len() as u64;
-        let chunks: Vec<Vec<u8>> = bytes.chunks(CHUNK).map(<[u8]>::to_vec).collect();
-        let mut sent = 0u64;
-        let stream = futures_util::stream::iter(chunks.into_iter().map(move |c| {
-            sent += c.len() as u64;
-            progress(sent, total);
-            Ok::<_, std::io::Error>(c)
+        // Each chunk is copied out only as it is sent, so a large file is not held twice.
+        let stream = futures_util::stream::iter((0..bytes.len()).step_by(CHUNK).map(move |start| {
+            let end = start.saturating_add(CHUNK).min(bytes.len());
+            let chunk = bytes.get(start..end).unwrap_or_default().to_vec();
+            progress(end as u64, total);
+            Ok::<_, std::io::Error>(chunk)
         }));
         let req = self
             .http
@@ -144,7 +155,6 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/chats/{chat}/messages"))).json(&body)).await
     }
 
-    /// Deletes a message of one of the person's chats.
     /// Puts one emoji on a bot's message, or with none takes it off.
     pub async fn set_reaction(&self, message: &str, emoji: Option<&str>) -> anyhow::Result<protocol::ChatMessage> {
         let body = protocol::SetReaction { emoji: emoji.map(str::to_owned) };
@@ -270,18 +280,7 @@ impl Api {
 
     /// Gives, or refuses, the second yes a step waits for.
     pub async fn answer_second(&self, id: &str, allow: bool) -> anyhow::Result<()> {
-        self.checked(self.http.post(self.url(&format!("/api/second-yes/{id}"))).json(&protocol::SecondAnswer { allow })).await?;
-        Ok(())
-    }
-
-    /// The server's mail relay; refused to anyone but a manager.
-    pub async fn promise_done(&self, promise: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.post(self.url(&format!("/api/promises/{promise}/done")))).await
-    }
-
-    /// Closes one of the person's loose ends: seen to, or no longer standing.
-    pub async fn loose_end_done(&self, id: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.post(self.url(&format!("/api/loose-ends/{id}/done")))).await
+        self.call_empty(self.http.post(self.url(&format!("/api/second-yes/{id}"))).json(&protocol::SecondAnswer { allow })).await
     }
 
     pub async fn memory_flags(&self) -> anyhow::Result<protocol::MemoryFlags> {
@@ -312,6 +311,7 @@ impl Api {
         self.call(self.http.post(self.url("/api/doctor/repair")).json(&protocol::DoctorRepair { checks })).await
     }
 
+    /// The server's mail relay; refused to anyone but a manager.
     pub async fn mail_relay(&self) -> anyhow::Result<protocol::MailRelay> {
         self.call(self.http.get(self.url("/api/mail-relay"))).await
     }
@@ -475,7 +475,7 @@ impl Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/ask-keys/{}", query_name(id))))).await
     }
 
-        pub async fn note_history(&self) -> anyhow::Result<protocol::NoteHistory> {
+    pub async fn note_history(&self) -> anyhow::Result<protocol::NoteHistory> {
         self.call(self.http.get(self.url("/api/notes/history"))).await
     }
 
@@ -525,29 +525,18 @@ impl Api {
         self.call(self.http.get(self.url(&format!("/api/routines/{routine}/health")))).await
     }
 
-    /// The person's day from `since` (Unix milliseconds, the app's own midnight).
     /// When the person's routines run in the next `days` days.
     pub async fn upcoming_runs(&self, days: u32) -> anyhow::Result<protocol::UpcomingRuns> {
         self.call(self.http.get(self.url(&format!("/api/routines/upcoming?days={days}")))).await
     }
 
-    /// `tz` is the person's time zone, in which the rhythm of what they send by hand is read.
-    pub async fn today(&self, since: i64, tz: &str) -> anyhow::Result<protocol::Today> {
-        // A zone name is letters, `/`, `_`, `-` and `+`; a `+` would read as a space in a query.
-        let tz: String = tz.chars().map(|c| if c.is_ascii_alphanumeric() || "/_-".contains(c) { c.to_string() } else { format!("%{:02X}", u32::from(c)) }).collect();
-        self.call(self.http.get(self.url(&format!("/api/today?since={since}&tz={tz}")))).await
-    }
-
-    /// The person does not want a routine for these words on this bot: the day stops offering it.
-    pub async fn decline_routine_idea(&self, bot: &str, text: &str) -> anyhow::Result<()> {
-        self.checked(self.http.post(self.url("/api/today/routine-ideas/decline")).json(&protocol::DeclineRoutineIdea { bot: bot.to_owned(), text: text.to_owned() })).await?;
-        Ok(())
-    }
-
     /// What turns used and cost over the last `days` days (7, 30 or 90), on one bot or all.
     pub async fn usage(&self, days: u32, bot: Option<&str>) -> anyhow::Result<protocol::UsageReport> {
-        let bot = bot.map(|b| format!("&bot={b}")).unwrap_or_default();
-        self.call(self.http.get(self.url(&format!("/api/usage?days={days}{bot}")))).await
+        let mut url = reqwest::Url::parse_with_params(&self.url("/api/usage"), &[("days", days.to_string())])?;
+        if let Some(bot) = bot {
+            url.query_pairs_mut().append_pair("bot", bot);
+        }
+        self.call(self.http.get(url)).await
     }
 
     /// The same days' turns as CSV, a line for each day, bot, routine and model.
@@ -648,10 +637,7 @@ impl Api {
     /// shows the computer's screen; while it is open its mouse and keyboard are this app's, and the bot's browser
     /// steps wait.
     pub async fn watch_browser(&self, bot: &str, input: mpsc::UnboundedReceiver<Vec<u8>>, on: impl FnMut(Screen<'_>) + Send) -> anyhow::Result<()> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::computer::browser_screen_path(bot)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(&protocol::computer::browser_screen_path(bot))?;
         let ws = match tokio_tungstenite::connect_async(req).await {
             Ok((ws, _)) => ws,
             Err(tungstenite::Error::Http(answer)) if answer.status() == tungstenite::http::StatusCode::CONFLICT => {
@@ -709,10 +695,7 @@ impl Api {
         answers: &mut mpsc::UnboundedReceiver<protocol::computer::KeyAnswer>,
         mut on: impl FnMut(protocol::computer::KeyAsk) + Send,
     ) -> anyhow::Result<()> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::computer::keys_path(bot)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(&protocol::computer::keys_path(bot))?;
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
         loop {
@@ -747,10 +730,7 @@ impl Api {
         own: bool,
     ) -> anyhow::Result<()> {
         use protocol::computer::{EngineAsk, EngineTell};
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::computer::ENGINE_PATH).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(protocol::computer::ENGINE_PATH)?;
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
         tx.send(tungstenite::Message::Text(serde_json::to_string(&EngineTell::Offer { own })?.into())).await?;
@@ -787,10 +767,7 @@ impl Api {
     ) -> anyhow::Result<()> {
         use protocol::computer::{MacAlways, MacAsk, MacTell};
         let offered = |offer: &(Vec<String>, bool)| MacTell::Offer { bots: offer.0.clone(), ask: offer.1 };
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::computer::THIS_MAC_PATH).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(protocol::computer::THIS_MAC_PATH)?;
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
         let first = offered(&offer.borrow_and_update());
@@ -838,10 +815,7 @@ impl Api {
     /// connection drops; `dial` makes each connection the server asks for, and `opened` hears once the server holds the
     /// offer. Sites then see this computer's connection instead of the server's.
     pub async fn serve_egress(&self, dial: egress::Dial, opened: impl FnOnce()) -> anyhow::Result<()> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}", protocol::computer::EGRESS_PATH).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let mut req = self.ws_request(protocol::computer::EGRESS_PATH)?;
         if let Some(zone) = jiff::tz::TimeZone::system().iana_name()
             && let Ok(value) = zone.parse()
         {
@@ -887,10 +861,7 @@ impl Api {
 
     /// Opens the computer's live screen as `viewer`: RFB in binary WebSocket frames, for [`rfb::Viewer`].
     pub async fn open_screen(&self, bot: &str, viewer: &str) -> anyhow::Result<ScreenSocket> {
-        let endpoint = self.endpoint();
-        let base = endpoint.base.replacen("http", "ws", 1);
-        let mut req = format!("{base}{}?viewer={viewer}", protocol::computer::screen_path(bot)).into_client_request()?;
-        req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+        let req = self.ws_request(&format!("{}?viewer={}", protocol::computer::screen_path(bot), query_name(viewer)))?;
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         Ok(ws)
     }
@@ -1124,8 +1095,7 @@ impl Api {
 
     /// Answers an approval the run waits at with what to change: the bot step before it does its work again.
     pub async fn answer_routine_with(&self, routine: &str, answer: &protocol::AnswerRun) -> anyhow::Result<()> {
-        let body = answer;
-        self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/waiting"))).json(&body)).await
+        self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/waiting"))).json(answer)).await
     }
 
     /// Takes the routine's failed run up again at the step that failed.
@@ -1560,18 +1530,28 @@ impl Api {
         self.call_empty(self.http.post(self.url(&format!("/api/chats/{chat}/stop")))).await
     }
 
-    /// Pins, unpins and orders bots in the person's sidebar; bots not named keep their places.
     /// Deletes the person's chats with `bot` but the one they wrote in last and those its routines run in.
     pub async fn delete_other_chats(&self, bot: &str) -> anyhow::Result<protocol::DeletedChats> {
         self.call(self.http.delete(self.url(&format!("/api/bots/{bot}/chats")))).await
     }
 
+    /// Pins, unpins and orders bots in the person's sidebar; bots not named keep their places.
     pub async fn set_places(&self, places: Vec<protocol::BotPlace>) -> anyhow::Result<Vec<protocol::BotPlace>> {
         self.call(self.http.put(self.url("/api/places")).json(&protocol::SetPlaces { places })).await
     }
 
     pub async fn continue_turn(&self, chat: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/chats/{chat}/continue")))).await
+    }
+
+    /// [`Endpoint::ws_request`] with the app's language too, as every HTTP request carries it, so a refused handshake
+    /// is in the app's words.
+    fn ws_request(&self, path: &str) -> anyhow::Result<tungstenite::handshake::client::Request> {
+        let mut req = self.endpoint().ws_request(path)?;
+        if let Some(tag) = &self.language {
+            req.headers_mut().insert(reqwest::header::ACCEPT_LANGUAGE.as_str(), tag.parse()?);
+        }
+        Ok(req)
     }
 
     fn url(&self, path: &str) -> String {

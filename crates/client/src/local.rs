@@ -8,7 +8,7 @@ use crate::{Api, Endpoint};
 use anyhow::{Context, bail};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// What the server is told so it marks itself as the desktop's (`server::STARTED_BY_DESKTOP`).
 const STARTED_BY_DESKTOP: &str = "OPENRUSTBOT_STARTED_BY_DESKTOP";
@@ -45,24 +45,68 @@ pub async fn running(data_dir: &Path) -> Option<Endpoint> {
 
 /// The server running on `data_dir`, and whether quitting the app stops it.
 pub async fn joined(data_dir: &Path) -> Option<Local> {
-    let mark = mark(data_dir)?;
-    let key = std::fs::read_to_string(data_dir.join("access-key")).ok()?.trim().to_owned();
-    let endpoint = Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key };
-    let api = Api::new(endpoint.clone());
-    // Another program may have the port by now; it does not know the key.
-    match tokio::time::timeout(Duration::from_secs(3), api.state()).await {
-        Ok(Ok(_)) => Some(Local { endpoint, stop_on_quit: mark.desktop.then_some(mark.pid) }),
-        _ => None,
+    match ask(data_dir, ASK_WITHIN).await {
+        Asked::Joined(local) => Some(local),
+        Asked::Silent(_) | Asked::Nothing => None,
+    }
+}
+
+/// How long the server named in `server.json` is given to answer when it is looked for.
+const ASK_WITHIN: Duration = Duration::from_secs(3);
+
+/// What asking the server named in a data folder's `server.json` found.
+enum Asked {
+    Joined(Local),
+    /// The server's own process runs there but gave no answer in time, or an error: busy, still starting, or hung.
+    /// It is not gone, so a second server would only stop on the folder's lock.
+    Silent(u32),
+    /// No server to join: none runs, or what has its port is another program.
+    Nothing,
+}
+
+async fn ask(data_dir: &Path, within: Duration) -> Asked {
+    let Some(mark) = mark(data_dir) else { return Asked::Nothing };
+    let Ok(key) = std::fs::read_to_string(data_dir.join("access-key")) else { return Asked::Nothing };
+    let endpoint = Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key: key.trim().to_owned() };
+    match tokio::time::timeout(within, state_status(&Api::new(endpoint.clone()))).await {
+        Ok(Ok(status)) if status.is_success() => Asked::Joined(Local { endpoint, stop_on_quit: mark.desktop.then_some(mark.pid) }),
+        // Another program may have the port by now; it does not know the key.
+        Ok(Ok(reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN)) => Asked::Nothing,
+        _ if is_server(mark.pid) => Asked::Silent(mark.pid),
+        _ => Asked::Nothing,
+    }
+}
+
+/// How the server answers when asked for its state. Its state is not read: an app older or newer than the server may
+/// not read it, and the server serves all the same.
+async fn state_status(api: &Api) -> anyhow::Result<reqwest::StatusCode> {
+    Ok(api.sent(api.http.get(api.url("/api/state"))).await?.status())
+}
+
+/// Waits for the server `pid`, whose process runs on the folder but has not answered, as long as a starting server is
+/// waited for ([`Waiting`]). Its local once it answers; none when its process ended meanwhile.
+async fn wait_for(data_dir: &Path, pid: u32) -> anyhow::Result<Option<Local>> {
+    let mut waiting = Waiting::new(data_dir, START_WAIT);
+    loop {
+        match ask(data_dir, ASK_WITHIN).await {
+            Asked::Joined(local) => return Ok(Some(local)),
+            Asked::Nothing if !alive(pid) => return Ok(None),
+            _ if waiting.over() => {
+                bail!("the server ({pid}) runs on {} but does not answer; see {}", data_dir.display(), data_dir.join("server.log").display())
+            }
+            _ => tokio::time::sleep(Duration::from_millis(200)).await,
+        }
     }
 }
 
 /// Whether the last server on `data_dir` crashed: its `server.json` is still there but names a process that is
-/// gone. A server stopped on request takes the file away, so it is not taken for a crash.
+/// gone, or one another program has by now. A server stopped on request takes the file away, so it is not taken for a
+/// crash.
 pub fn crashed(data_dir: &Path) -> bool {
     std::fs::read(data_dir.join(protocol::LOCAL_SERVER_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice::<protocol::LocalServer>(&b).ok())
-        .is_some_and(|mark| !alive(mark.pid))
+        .is_some_and(|mark| !is_server(mark.pid))
 }
 
 /// How the server on a data folder is doing, for an app that watches it.
@@ -86,32 +130,53 @@ pub async fn health(data_dir: &Path, within: Duration) -> Health {
     // Without the key it cannot be asked; that is no sign of a hang, so it is not ended for it.
     let Ok(key) = std::fs::read_to_string(data_dir.join("access-key")) else { return Health::Answers };
     let api = Api::new(Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key: key.trim().to_owned() });
-    match tokio::time::timeout(within, api.state()).await {
+    match tokio::time::timeout(within, state_status(&api)).await {
+        // Any answer, an error status or a state this app cannot read included, comes from a server that serves.
         Ok(Ok(_)) => Health::Answers,
-        // An answer with an error status still comes from a server that serves.
-        Ok(Err(e)) if e.downcast_ref::<reqwest::Error>().is_none() => Health::Answers,
         _ => Health::Silent(mark.pid),
     }
 }
 
-/// Whether `pid` runs the server program.
+/// Whether `pid` runs the server program: under the name it is installed with, or as the program this app starts
+/// ([`server_bin`]), which `OPENRUSTBOT_SERVER_BIN` may name otherwise, through a link or not.
 fn is_server(pid: u32) -> bool {
-    crate::process::program_name(pid).is_some_and(|n| n == "openrustbot-server")
+    let Some(name) = crate::process::program_name(pid) else { return false };
+    name == "openrustbot-server" || server_names().contains(&name)
+}
+
+fn server_names() -> Vec<String> {
+    let bin = server_bin();
+    let real = std::fs::canonicalize(&bin).ok();
+    [Some(bin), real].into_iter().flatten().filter_map(|path| program_of(&path)).collect()
+}
+
+/// A program file's name as [`crate::process::program_name`] gives it: without `.exe`.
+fn program_of(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_str()?;
+    Some(name.strip_suffix(std::env::consts::EXE_SUFFIX).unwrap_or(name).to_owned())
 }
 
 /// Ends the server `pid` that stopped answering and starts `server_bin` in its place. It is asked to stop first,
 /// so a server that only answers slowly still saves its running turns; one that does not stop is killed.
 pub async fn replace(data_dir: &Path, pid: u32, server_bin: &Path, extra: &[&str]) -> anyhow::Result<Local> {
-    if is_server(pid) {
-        stop(pid);
-        if !ended_within(pid, Duration::from_secs(10)).await {
-            crate::process::kill(pid);
-            if !ended_within(pid, Duration::from_secs(5)).await {
-                bail!("the server ({pid}) does not stop");
-            }
-        }
+    if is_server(pid) && !end(data_dir, pid).await {
+        bail!("the server ({pid}) does not stop");
     }
     join_or_start(data_dir, server_bin, extra).await
+}
+
+/// Ends the server `pid` on `data_dir`: it is asked to stop first, so it saves its running turns, and killed when it
+/// has not stopped in a while, a hung one included. Whether it ended.
+async fn end(data_dir: &Path, pid: u32) -> bool {
+    stop(pid);
+    if ended_within(pid, Duration::from_secs(10)).await {
+        return true;
+    }
+    crate::process::kill(pid);
+    let ended = ended_within(pid, Duration::from_secs(5)).await;
+    // Killed, it could not end the browsers it started, which would hold their profiles from the next server.
+    crate::process::end_browsers(&data_dir.join("browsers"));
+    ended
 }
 
 async fn ended_within(pid: u32, wait: Duration) -> bool {
@@ -138,8 +203,15 @@ pub enum Found {
 /// The server running on `data_dir`; when the last one crashed, `server_bin` is started in its place (with
 /// `extra` arguments), as the app does when it opens.
 pub async fn find_or_restart(data_dir: &Path, server_bin: &Path, extra: &[&str]) -> anyhow::Result<Found> {
-    if let Some(local) = joined(data_dir).await {
-        return Ok(Found::Running(local));
+    match ask(data_dir, ASK_WITHIN).await {
+        Asked::Joined(local) => return Ok(Found::Running(local)),
+        // It runs, only slowly; it is neither stopped nor crashed.
+        Asked::Silent(pid) => {
+            if let Some(local) = wait_for(data_dir, pid).await? {
+                return Ok(Found::Running(local));
+            }
+        }
+        Asked::Nothing => {}
     }
     if !crashed(data_dir) {
         return Ok(Found::Stopped);
@@ -163,8 +235,15 @@ impl std::error::Error for NewerData {}
 /// it answers. The server runs in a process group of its own, writing to `<data>/server.log`, so it outlives
 /// this app.
 pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -> anyhow::Result<Local> {
-    if let Some(local) = joined(data_dir).await {
-        return Ok(local);
+    match ask(data_dir, ASK_WITHIN).await {
+        Asked::Joined(local) => return Ok(local),
+        // A second server would only stop on the folder's lock, so the one there is waited for.
+        Asked::Silent(pid) => {
+            if let Some(local) = wait_for(data_dir, pid).await? {
+                return Ok(local);
+            }
+        }
+        Asked::Nothing => {}
     }
     // Said plainly rather than as the system's "No such file or directory" after the path.
     if server_bin.is_absolute() && !server_bin.exists() {
@@ -194,7 +273,7 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
     crate::process::detach(&mut command);
     let mut child = command.spawn().with_context(|| format!("cannot start {}", server_bin.display()))?;
     let pid = child.id();
-    let deadline = Instant::now() + START_WAIT;
+    let mut waiting = Waiting::new(data_dir, START_WAIT);
     loop {
         if let Some(status) = child.try_wait()? {
             // Another app may have started one on the folder at the same moment; that one is joined.
@@ -215,14 +294,40 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
             reap(child);
             return Ok(local);
         }
-        // A server converting its database (encrypting or decrypting it, see the server's `db_seal`) answers only
-        // when that is done, which takes longer on a large one; it is given the time while it works.
-        if Instant::now() > deadline && !data_dir.join(protocol::DATABASE_CONVERTING_FILE).exists() {
-            stop(pid);
+        if waiting.over() {
+            // A hung server takes no stop request; left running, it would keep the folder from every later one.
+            end(data_dir, pid).await;
             reap(child);
-            bail!("the server did not answer within {} s; see {}", START_WAIT.as_secs(), log_path.display());
+            bail!("the server did not answer in time; see {}", log_path.display());
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// How long a starting server is waited for: [`START_WAIT`], and longer while it converts its database (encrypting
+/// or decrypting it, see the server's `db_seal`), which takes longer on a large one and after which it answers. That
+/// time is given while the new file still changes: one a cut-short conversion left behind, or a conversion that
+/// stopped moving, does not hold the wait open.
+struct Waiting {
+    converting: PathBuf,
+    wait: Duration,
+    deadline: Instant,
+    seen: Option<(u64, SystemTime)>,
+}
+
+impl Waiting {
+    fn new(data_dir: &Path, wait: Duration) -> Self {
+        Waiting { converting: data_dir.join(protocol::DATABASE_CONVERTING_FILE), wait, deadline: Instant::now() + wait, seen: None }
+    }
+
+    /// Whether the wait is over, looked at now.
+    fn over(&mut self) -> bool {
+        let now = std::fs::metadata(&self.converting).ok().map(|m| (m.len(), m.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
+        if now.is_some() && now != self.seen {
+            self.deadline = self.deadline.max(Instant::now() + self.wait);
+        }
+        self.seen = now;
+        Instant::now() > self.deadline
     }
 }
 
@@ -291,6 +396,53 @@ mod tests {
         let me = Path::new("/src/openrustbot/apps/desktop/target/debug/openrustbot-desktop");
         let want = Path::new("/src/openrustbot/target/debug").join(server_file_name());
         assert_eq!(dev_server_bin(me), Some(want));
+    }
+
+    #[test]
+    fn a_program_is_named_as_its_process_shows_it() {
+        let bin = Path::new("/opt/orb/bin/orb-server").with_extension(std::env::consts::EXE_EXTENSION);
+        assert_eq!(program_of(&bin).as_deref(), Some("orb-server"));
+    }
+
+    #[test]
+    fn a_conversion_holds_the_wait_open_only_while_its_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(protocol::DATABASE_CONVERTING_FILE);
+        let wait = Duration::from_millis(300);
+
+        // A file a cut-short conversion left behind does not keep the wait open.
+        std::fs::write(&file, b"left").unwrap();
+        let mut waiting = Waiting::new(dir.path(), wait);
+        assert!(!waiting.over());
+        std::thread::sleep(wait * 2);
+        assert!(waiting.over());
+
+        // One that grows does, past the time a start is given.
+        let mut waiting = Waiting::new(dir.path(), wait);
+        for n in 0..6 {
+            std::fs::write(&file, vec![0u8; 10 + n]).unwrap();
+            assert!(!waiting.over(), "still converting after {n} steps");
+            std::thread::sleep(wait / 2);
+        }
+    }
+
+    /// A server that does not take the request to stop is killed, and the browsers it started go with it.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_server_that_does_not_stop_is_killed_with_its_browsers() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("browsers").join("bot1");
+        let spawn = |script: &str, name: String| std::process::Command::new("sh").args(["-c", script, &name]).spawn().unwrap();
+        let mut server = spawn("trap '' TERM; while :; do sleep 1; done", "server".into());
+        let mut browser = spawn("while :; do sleep 1; done", format!("--user-data-dir={}", profile.display()));
+        assert!(end(dir.path(), server.id()).await, "the server ends");
+        server.wait().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while alive(browser.id()) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!alive(browser.id()), "the browser it left ends too");
+        browser.wait().unwrap();
     }
 
     #[test]
