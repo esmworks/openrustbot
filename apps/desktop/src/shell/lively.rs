@@ -8,8 +8,9 @@
 //!
 //! The eyes also turn to the pointer wherever it is in the window, as the person moves it, the way a face in the
 //! room would; the look reaches about three quarters a face's width away and saturates softly further out, and the
-//! eyes grow a little as it comes close. A large face turns toward it in perspective as well (`shape`). Thinking, it
-//! keeps its eyes on its page instead: a face that turned to the pointer mid-line would read as not working.
+//! eyes grow a little as it comes close. The face is round like a ball rather than flat like a card: when it turns,
+//! its outline stays and its eyes slide round toward the side it turns to, the one nearer the edge narrowing as on a
+//! ball (`shape`). Thinking, it keeps its eyes on its page instead: a face that turned to the pointer mid-line would read as not working.
 //!
 //! All of it is Rune loops, which the render thread plays without the app drawing anything again, and springs on
 //! values the pointer sets. Each bot gets its own timings from its id, so a list of bots does not move in step;
@@ -44,9 +45,10 @@ pub enum Doing {
 /// How often the exclamation mark's loop is sampled.
 const FPS: f32 = 60.0;
 
-/// How far the eyes go to follow the pointer at a full look, in the face's 100 by 100 box: on top of their own looks.
-const FOLLOW_X: f32 = 4.0;
-const FOLLOW_Y: f32 = 3.0;
+/// How far the eyes go to follow the pointer at a full look, in the face's 100 by 100 box: on top of their own looks,
+/// far enough to read as the face turning round to it.
+const FOLLOW_X: f32 = 6.0;
+const FOLLOW_Y: f32 = 3.5;
 
 /// How far the eyes go on their own at a full look, in eye widths: far enough to read as turning, still inside the
 /// outline.
@@ -57,15 +59,7 @@ const REACH_Y: f32 = 0.7;
 /// still turns for a pointer right beside it.
 const REACH: f32 = 56.0;
 
-/// The least size, in points, of a face that turns toward the pointer in perspective: a turned face draws in a layer of
-/// its own, which is worth it for a face that stands alone (the panel's, an empty chat's), not for each in a list or a
-/// grid of tiles, where the eyes show the turn.
-const TURN_FROM: f32 = 72.0;
-
-/// How far from a turning face the eye is, as a share of its size: near enough for the far side to shrink visibly.
-const PERSPECTIVE: f32 = 2.5;
-
-/// How the face's turn and the eyes' size ease to a new one: quick, with a little give, as something soft settles.
+/// How the eyes' size and width ease to a new one: quick, with a little give, as something soft settles.
 const MORPH: Spring = Spring::new(0.4, 0.2);
 
 /// A face on the screen that follows the pointer: where it was last drawn, where in it the eyes are (0 to 1), where
@@ -79,19 +73,17 @@ struct Follower {
     shape: Shapes,
 }
 
-/// The live parts of a face that the pointer sets: how much bigger the eyes are, and the face's turn as Rune takes it:
-/// about the vertical axis, positive to the right, and about the horizontal one, positive tipping the top away,
-/// which is looking up.
+/// The live parts of a face that the pointer sets: how much bigger the eyes are, and how wide each is (left, right)
+/// as it turns round the ball.
 #[derive(Clone)]
 struct Shapes {
     grow: Live<f32>,
-    yaw: Live<f32>,
-    tip: Live<f32>,
+    wide: [Live<f32>; 2],
 }
 
 impl Shapes {
     fn new() -> Self {
-        Self { grow: Live::new(1.0), yaw: Live::new(0.0), tip: Live::new(0.0) }
+        Self { grow: Live::new(1.0), wide: [Live::new(1.0), Live::new(1.0)] }
     }
 }
 
@@ -101,8 +93,8 @@ impl Follower {
         let (look, near) = self.pointer;
         let s = shape::shape(self.doing, look, near);
         self.shape.grow.set(s.grow);
-        self.shape.yaw.set(s.yaw);
-        self.shape.tip.set(-s.pitch);
+        self.shape.wide[0].set(s.wide.0);
+        self.shape.wide[1].set(s.wide.1);
     }
 }
 
@@ -235,7 +227,7 @@ fn alarm_beats(u: f32, dot: bool) -> &'static [Beat] {
 /// One eye: the white pill, which its lids slide over from above and below in the colour of the face, so it narrows,
 /// slants and shuts without changing its own shape. The lids wait outside the pill until a motion brings them in; they
 /// are cut to the pill grown by a point all round, so a shut eye leaves no white rim at its edge.
-fn eye(key: &'static str, at: (f32, f32), (w, h): (f32, f32), colors: (rune::Color, rune::Color), lids: [Option<LoopSpec>; 2]) -> El {
+fn eye(key: &'static str, at: (f32, f32), (w, h): (f32, f32), colors: (rune::Color, rune::Color), lids: [Option<LoopSpec>; 2], wide: &Live<f32>) -> El {
     let (body, white) = colors;
     let [over, under] = lids;
     let (mw, mh) = (w + 2.0 * RIM, h + 2.0 * RIM);
@@ -248,7 +240,15 @@ fn eye(key: &'static str, at: (f32, f32), (w, h): (f32, f32), colors: (rune::Col
         // Wider than the eye, so a slanted lid still covers it edge to edge; it turns about the middle of its edge.
         .child(moves(el().key("lid").pin(Some(-mw / 2.0), Some(-h + RIM), None, None).w(2.0 * mw).h(h).fill(body).origin(0.5, 1.0), over))
         .child(moves(el().key("under").pin(Some(-mw / 2.0), Some(h + RIM), None, None).w(2.0 * mw).h(h).fill(body), under));
-    el().key(key).pin(Some(at.0 - w / 2.0), Some(at.1 - h / 2.0), None, None).w(w).h(h).radius(w / 2.0).fill(white).child(lids)
+    el().key(key)
+        .pin(Some(at.0 - w / 2.0), Some(at.1 - h / 2.0), None, None)
+        .w(w)
+        .h(h)
+        .radius(w / 2.0)
+        .fill(white)
+        .origin(0.5, 0.5)
+        .live_w_frac(wide.smooth(MORPH))
+        .child(lids)
 }
 
 /// How far past the pill the lids reach, in points.
@@ -284,7 +284,10 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
     let looks = if doing == Some(Doing::Done) {
         looks.child(icon(happy_eyes(id), size).color(white))
     } else {
-        let one = |key, cx: f32, right| eye(key, (cx * k, eyes.y * k), (w, h), (color, white), [part(Part::Lid { right }), part(Part::Under)]);
+        let one = |key, cx: f32, right: bool| {
+            let lids = [part(Part::Lid { right }), part(Part::Under)];
+            eye(key, (cx * k, eyes.y * k), (w, h), (color, white), lids, if right { &shapes.wide[1] } else { &shapes.wide[0] })
+        };
         moves(looks, part(Part::Eyes)).child(one("left", eyes.x - eyes.spacing / 2.0, false)).child(one("right", eyes.x + eyes.spacing / 2.0, true))
     };
     // The eyes' own looks ride on where the pointer draws them, which eases there rather than jumping, and grow as it
@@ -296,16 +299,8 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
         follows.live_offset(look.smooth(Spring::new(0.35, 0.0))).live_scale(shapes.grow.smooth(MORPH))
     };
     let front = el().key("front").w(size).h(size).child(icon(body, size).color(color)).child(follows.child(looks));
-    // A large face turns toward the pointer in perspective, outline and eyes together; the node stays at any size,
-    // so a face keeps its loops if it is drawn larger.
-    let faces = el().key("faces").w(size).h(size);
-    let faces = if size >= TURN_FROM {
-        faces.perspective(PERSPECTIVE * size).live_rotate_y(shapes.yaw.smooth(MORPH)).live_rotate_x(shapes.tip.smooth(MORPH))
-    } else {
-        faces
-    };
     // It leans, rises and breathes from its base.
-    moves(el().key("rocks").w(size).h(size).origin(0.5, 0.9).drawn_rect_into(&drawn), part(Part::Body)).child(faces.child(front))
+    moves(el().key("rocks").w(size).h(size).origin(0.5, 0.9).drawn_rect_into(&drawn), part(Part::Body)).child(front)
 }
 
 fn moves(e: El, spec: Option<LoopSpec>) -> El {
@@ -392,11 +387,11 @@ mod tests {
         let (drawn, _, idle) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Idle));
         drawn.set([100.0, 100.0, 96.0, 96.0]);
         follow_pointer(Some([1000.0, 148.0]));
-        assert!(idle.yaw.get() > 0.0, "it turns to the pointer on its right");
+        assert!(idle.wide[1].get() < idle.wide[0].get(), "turning to the pointer on its right, the right eye narrows");
         follow_pointer(Some([150.0, 150.0]));
         assert!(idle.grow.get() > 1.0, "its eyes grow with the pointer on them");
         let (_, _, thinking) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Working));
         follow_pointer(Some([1000.0, 148.0]));
-        assert_eq!((thinking.yaw.get(), thinking.grow.get()), (0.0, 1.0), "thinking, it keeps to its page");
+        assert_eq!((thinking.wide[1].get(), thinking.grow.get()), (1.0, 1.0), "thinking, it keeps to its page");
     }
 }

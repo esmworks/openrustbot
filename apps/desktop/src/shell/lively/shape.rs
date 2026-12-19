@@ -1,35 +1,40 @@
-//! What the pointer does to a face beyond where its eyes look: a large face turns toward it in perspective, outline
-//! and eyes together, so a flat face reads as a head with a front, and the eyes grow a little as it comes close, as a
+//! What the pointer does to a face beyond where its eyes look. A face is round like a ball, not flat like a card, so
+//! turning toward the pointer does not squash its outline: its eyes slide round toward that side, and as on a ball
+//! the eye nearer the edge narrows more than the other. The eyes also grow a little as the pointer comes close, as a
 //! face that has noticed something. Thinking, it keeps to its page, so the pointer changes nothing.
 //!
 //! Every value is a target the face springs to, so a move of the pointer eases the face there rather than jumping.
 
 use super::Doing;
 
-/// How big the eyes are and the turn of the face, in radians: `yaw` to the right, `pitch` down.
+/// How big the eyes are, and how wide each is as a share of its pill (left, right).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Shape {
     pub grow: f32,
-    pub yaw: f32,
-    pub pitch: f32,
+    pub wide: (f32, f32),
 }
 
-/// How far a large face turns at a full look, in radians: clearly turning, not so far that its outline goes thin.
-const YAW: f32 = 0.42;
-const PITCH: f32 = 0.24;
+/// How much the eye nearer the edge narrows at a full turn, and the other.
+const EDGE: f32 = 0.4;
+const INNER: f32 = 0.15;
 
 /// How much bigger the eyes are with the pointer right by them.
 const NOTICE: f32 = 0.15;
 
-/// The eyes' size and the turn of a face doing `doing`, looking at `look` (right and down, -1 to 1) with the pointer
-/// `near` it (0 far, 1 at the eyes).
+const AT_REST: Shape = Shape { grow: 1.0, wide: (1.0, 1.0) };
+
+/// The eyes of a face doing `doing`, turned to `look` (right and down, -1 to 1) with the pointer `near` it (0 far,
+/// 1 at the eyes).
 pub(super) fn shape(doing: Option<Doing>, look: [f32; 2], near: f32) -> Shape {
     if doing == Some(Doing::Working) {
-        return Shape { grow: 1.0, yaw: 0.0, pitch: 0.0 };
+        return AT_REST;
     }
-    let [x, y] = look.map(|v| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 });
+    let x = if look[0].is_finite() { look[0].clamp(-1.0, 1.0) } else { 0.0 };
     let near = if near.is_finite() { near.clamp(0.0, 1.0) } else { 0.0 };
-    Shape { grow: 1.0 + NOTICE * near, yaw: YAW * x, pitch: PITCH * y }
+    let (edge, inner) = (1.0 - EDGE * x.abs(), 1.0 - INNER * x.abs());
+    // Turned to the right, the right eye is the one going round toward the edge.
+    let wide = if x > 0.0 { (inner, edge) } else { (edge, inner) };
+    Shape { grow: 1.0 + NOTICE * near, wide }
 }
 
 /// How close a pointer at `at` is to the eyes (at `eyes`, 0 to 1 in the face) of a face drawn at `drawn`, from 0 a
@@ -49,29 +54,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn with_no_pointer_the_face_looks_ahead_at_its_size() {
-        let s = shape(Some(Doing::Idle), [0.0, 0.0], 0.0);
-        assert_eq!(s, Shape { grow: 1.0, yaw: 0.0, pitch: 0.0 });
-        assert_eq!(shape(None, [0.0, 0.0], 0.0), s, "a still face rests the same way");
+    fn with_no_pointer_the_eyes_are_plain_pills_at_their_size() {
+        assert_eq!(shape(Some(Doing::Idle), [0.0, 0.0], 0.0), AT_REST);
+        assert_eq!(shape(None, [0.0, 0.0], 0.0), AT_REST, "a still face rests the same way");
     }
 
     #[test]
-    fn the_face_turns_toward_the_pointer_and_the_eyes_grow_as_it_comes_near() {
-        let right_up = shape(Some(Doing::Idle), [1.0, -1.0], 1.0);
-        assert!(right_up.yaw > 0.0 && right_up.pitch < 0.0 && right_up.grow > 1.0);
-        assert!(shape(Some(Doing::Writing), [-0.5, 0.0], 0.0).yaw < 0.0, "writing, it still turns");
+    fn turning_round_like_a_ball_the_eye_nearer_the_edge_narrows_more() {
+        let right = shape(Some(Doing::Idle), [1.0, 0.0], 0.0);
+        assert!(right.wide.1 < right.wide.0 && right.wide.0 < 1.0);
+        let left = shape(Some(Doing::Writing), [-1.0, 0.0], 0.0);
+        assert_eq!(left.wide, (right.wide.1, right.wide.0), "the same, mirrored");
+        assert!(shape(Some(Doing::Idle), [0.0, 0.0], 1.0).grow > 1.0, "the eyes grow with the pointer on them");
     }
 
     #[test]
     fn thinking_it_keeps_to_its_page() {
-        assert_eq!(shape(Some(Doing::Working), [1.0, 1.0], 1.0), Shape { grow: 1.0, yaw: 0.0, pitch: 0.0 });
+        assert_eq!(shape(Some(Doing::Working), [1.0, 1.0], 1.0), AT_REST);
     }
 
     #[test]
-    fn however_far_the_pointer_the_turn_and_size_stay_in_bounds() {
-        for look in [[-3.0, -3.0], [3.0, 3.0], [f32::MAX, f32::NAN]] {
+    fn however_far_the_pointer_the_eyes_stay_drawable() {
+        for look in [[-3.0, -3.0], [3.0, 3.0], [f32::MAX, f32::NAN], [f32::NAN, 0.0]] {
             let s = shape(Some(Doing::Idle), look, 2.0);
-            assert!(s.yaw.abs() <= YAW && s.pitch.abs() <= PITCH && s.grow <= 1.0 + NOTICE, "{look:?} {s:?}");
+            assert!(s.wide.0 >= 1.0 - EDGE && s.wide.1 >= 1.0 - EDGE && s.grow <= 1.0 + NOTICE, "{look:?} {s:?}");
         }
     }
 
