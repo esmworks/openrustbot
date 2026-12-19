@@ -371,3 +371,18 @@ async fn a_backup_added_while_a_message_waits_answers_it_at_once() {
     assert!(text_of(&answered).contains(&format!("account: {}", backup.id)), "{answered:?}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_removed_or_replaced_secret_stays_hidden_for_the_agents_that_may_still_hold_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (old, new) = ("sk-ant-oat01-replaced-secret", "sk-ant-oat01-removed-secret");
+    let made = add(&s, "Work", "token", old).await;
+    let path = format!("/api/accounts/{}", made.id);
+    let (status, body) = s.http("PATCH", &path, Some(&json!({ "secret": new }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(server::ai_accounts::retired().iter().any(|r| r == old), "the replaced secret");
+    assert_eq!(s.http("DELETE", &path, None, &[]).await.0, 204);
+    assert!(server::ai_accounts::retired().iter().any(|r| r == new), "the removed secret");
+    s.shutdown().await;
+}
