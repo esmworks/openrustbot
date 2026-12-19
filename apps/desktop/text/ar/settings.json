@@ -277,7 +277,7 @@
   "settings_theme_system": "بحسب النظام",
   "settings_theme_unsaved": "تعذّر حفظ المظهر؛ وسيعود إلى القديم عند البدء التالي: {{error}}",
   "settings_third_party": "إشعارات الأطراف الثالثة",
-  "settings_third_party_hint": "الأيقونات من Lucide (ISC وMIT)، ووجوه البوتات من open-bot-avatar (MIT)؛ ونصوص الرخص في THIRD_PARTY_NOTICES.md في المستودع.",
+  "settings_third_party_hint": "الأيقونات من Lucide (ISC وMIT)؛ ونصوص الرخص في THIRD_PARTY_NOTICES.md في المستودع.",
   "settings_this_device": "هذا الجهاز",
   "settings_title": "الإعدادات",
   "settings_turns": "كيف يعمل البوت",

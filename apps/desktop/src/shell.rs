@@ -4,8 +4,8 @@
 //! the bot's panel (what it is for, then its activity or its library: `panel`).
 //!
 //! The list is 340 points wide and the panel 360, which leaves a chat of up to 860 a readable line on a laptop
-//! screen. The icons are Lucide's (ISC) and the "chat" face is open-bot-avatar's (MIT): see
-//! `THIRD_PARTY_NOTICES.md`. Faces are drawn flat: an outline in a 100 by 100 box with two pill eyes.
+//! screen. The icons are Lucide's (ISC): see `THIRD_PARTY_NOTICES.md`. Faces are drawn flat: an outline in a 100 by
+//! 100 box with two pill eyes.
 
 use crate::places::{DropAt, Dragged, PRIVATE, Spot};
 use crate::spaces::Side;
@@ -393,28 +393,28 @@ const FACES: &[Face] = &[
     },
     Face {
         id: "controller",
-        path: "M28 22C38 20 44 23 50 23C56 23 62 20 72 22C84 24 90 34 91 48C92 62 91 76 82 80C75 83 69 78 66 72C63 67 58 66 50 66C42 66 37 67 34 72C31 78 25 83 18 80C9 76 8 62 9 48C10 34 16 24 28 22Z",
-        eyes: (50.0, 42.0, 16.0, 1.05),
+        path: "M29 22H71A19 19 0 0 1 90 41V43A19 19 0 0 1 71 62H29A19 19 0 0 1 10 43V41A19 19 0 0 1 29 22ZM26 49A14 14 0 0 1 26 77A14 14 0 0 1 26 49ZM74 49A14 14 0 0 1 74 77A14 14 0 0 1 74 49Z",
+        eyes: (50.0, 42.0, 18.0, 1.1),
     },
     Face {
         id: "barbell",
-        path: "M12 41H12A4 4 0 0 1 16 45V55A4 4 0 0 1 12 59H12A4 4 0 0 1 8 55V45A4 4 0 0 1 12 41ZM18 29H18A4 4 0 0 1 22 33V67A4 4 0 0 1 18 71H18A4 4 0 0 1 14 67V33A4 4 0 0 1 18 29ZM26 17H26A5 5 0 0 1 31 22V78A5 5 0 0 1 26 83H26A5 5 0 0 1 21 78V22A5 5 0 0 1 26 17ZM38 33H62A10 10 0 0 1 72 43V57A10 10 0 0 1 62 67H38A10 10 0 0 1 28 57V43A10 10 0 0 1 38 33ZM74 17H74A5 5 0 0 1 79 22V78A5 5 0 0 1 74 83H74A5 5 0 0 1 69 78V22A5 5 0 0 1 74 17ZM82 29H82A4 4 0 0 1 86 33V67A4 4 0 0 1 82 71H82A4 4 0 0 1 78 67V33A4 4 0 0 1 82 29ZM88 41H88A4 4 0 0 1 92 45V55A4 4 0 0 1 88 59H88A4 4 0 0 1 84 55V45A4 4 0 0 1 88 41Z",
-        eyes: (50.0, 50.0, 15.0, 1.05),
+        path: "M7 46H93A3 3 0 0 1 96 49V51A3 3 0 0 1 93 54H7A3 3 0 0 1 4 51V49A3 3 0 0 1 7 46ZM8 36H8A3 3 0 0 1 11 39V61A3 3 0 0 1 8 64H8A3 3 0 0 1 5 61V39A3 3 0 0 1 8 36ZM17 24H18A4 4 0 0 1 22 28V72A4 4 0 0 1 18 76H17A4 4 0 0 1 13 72V28A4 4 0 0 1 17 24ZM82 24H83A4 4 0 0 1 87 28V72A4 4 0 0 1 83 76H82A4 4 0 0 1 78 72V28A4 4 0 0 1 82 24ZM92 36H92A3 3 0 0 1 95 39V61A3 3 0 0 1 92 64H92A3 3 0 0 1 89 61V39A3 3 0 0 1 92 36ZM40 27H60A15 15 0 0 1 75 42V58A15 15 0 0 1 60 73H40A15 15 0 0 1 25 58V42A15 15 0 0 1 40 27Z",
+        eyes: (50.0, 50.0, 15.0, 1.0),
     },
     Face {
         id: "mug",
-        path: "M22 20H62C67 20 70 23 70 28V72C70 80 64 86 56 86H28C20 86 14 80 14 72V28C14 23 17 20 22 20ZM68 36C80 34 87 42 87 53C87 64 80 72 68 70ZM69 45L69 61C75.5 62 79 58.5 79 53C79 47.5 76 44 69 45Z",
-        eyes: (42.0, 49.0, 16.0, 1.15),
+        path: "M27 22H55A11 11 0 0 1 66 33V73A11 11 0 0 1 55 84H27A11 11 0 0 1 16 73V33A11 11 0 0 1 27 22ZM68 37A16 16 0 0 1 68 69A16 16 0 0 1 68 37ZM68 45A8 8 0 0 0 68 61A8 8 0 0 0 68 45Z",
+        eyes: (41.0, 51.0, 16.0, 1.1),
     },
     Face {
         id: "lightbulb",
-        path: "M36 72V66C36 60 18 55 18 40A32 32 0 0 1 82 40C82 55 64 60 64 66V72ZM36 68H64V77A4 4 0 0 1 60 81H40A4 4 0 0 1 36 77ZM43 78H57V84A4 4 0 0 1 53 88H47A4 4 0 0 1 43 84Z",
-        eyes: (50.0, 40.0, 17.0, 1.2),
+        path: "M50 10A30 30 0 0 1 50 70A30 30 0 0 1 50 10ZM35 62L65 62L62 72L38 72ZM40 69H60A3 3 0 0 1 63 72V76A3 3 0 0 1 60 79H40A3 3 0 0 1 37 76V72A3 3 0 0 1 40 69ZM46 77H54A4 4 0 0 1 58 81V83A4 4 0 0 1 54 87H46A4 4 0 0 1 42 83V81A4 4 0 0 1 46 77Z",
+        eyes: (50.0, 40.0, 18.0, 1.2),
     },
     Face {
         id: "chat",
-        path: "M28 14H72C82 14 90 22 90 32V54C90 64 82 72 72 72H42L25 86C23.5 87.3 21.5 86 22.3 84L27 71.5C17 70 10 63 10 54V32C10 22 18 14 28 14Z",
-        eyes: (50.0, 42.0, 18.0, 1.25),
+        path: "M30 16H70A18 18 0 0 1 88 34V52A18 18 0 0 1 70 70H30A18 18 0 0 1 12 52V34A18 18 0 0 1 30 16ZM60 66L74 66L80 86L77 88Z",
+        eyes: (50.0, 43.0, 18.0, 1.2),
     },
     Face {
         id: "clover",
@@ -451,18 +451,15 @@ const FACES: &[Face] = &[
         path: "M89.4 50C89.7 51.7 89.8 53.5 89.6 55.2C89.5 56.9 89.1 58.7 88.6 60.3C88 62 87.2 63.6 86.3 65C85.4 66.5 84.2 67.8 83 69C81.7 70.2 80.3 71.3 78.9 72.2C77.4 73 75.9 73.8 74.4 74.4C72.8 75 71.3 75.4 69.8 75.7C68.2 76.1 66.7 76.3 65.3 76.5C63.9 76.7 62.5 76.8 61.1 76.9C59.8 77 58.5 77 57.3 77.1C56 77.2 54.8 77.3 53.6 77.5C52.4 77.6 51.2 77.8 50 77.9C48.8 78.1 47.5 78.3 46.2 78.5C44.9 78.7 43.6 78.9 42.2 79.1C40.8 79.2 39.4 79.3 37.9 79.3C36.4 79.3 34.8 79.2 33.3 78.9C31.8 78.7 30.2 78.3 28.7 77.8C27.1 77.3 25.6 76.6 24.2 75.8C22.8 74.9 21.5 73.9 20.3 72.8C19.1 71.7 18 70.4 17 69C16.1 67.7 15.3 66.2 14.7 64.6C14.1 63.1 13.7 61.4 13.4 59.8C13.1 58.2 13 56.5 13 54.9C13 53.2 13.2 51.6 13.4 50C13.7 48.4 14.1 46.8 14.5 45.3C15 43.8 15.6 42.4 16.2 40.9C16.8 39.5 17.5 38.2 18.2 36.8C19 35.5 19.8 34.3 20.6 33C21.5 31.8 22.3 30.6 23.3 29.5C24.2 28.4 25.2 27.3 26.3 26.3C27.3 25.3 28.5 24.3 29.6 23.4C30.8 22.6 32 21.8 33.3 21.1C34.6 20.4 35.9 19.8 37.3 19.3C38.6 18.8 40 18.4 41.5 18.1C42.9 17.9 44.3 17.7 45.7 17.7C47.2 17.7 48.6 17.8 50 17.9C51.4 18.1 52.8 18.4 54.1 18.8C55.4 19.1 56.8 19.6 58 20.1C59.3 20.5 60.5 21.1 61.7 21.7C62.9 22.3 64.1 22.9 65.3 23.5C66.5 24.1 67.6 24.8 68.8 25.5C70 26.2 71.1 26.9 72.3 27.7C73.5 28.5 74.7 29.3 75.9 30.2C77 31.1 78.2 32 79.4 33C80.5 34.1 81.7 35.2 82.8 36.4C83.8 37.7 84.9 39 85.7 40.4C86.6 41.8 87.4 43.4 88 45C88.7 46.6 89.2 48.3 89.4 50Z",
         eyes: (50.0, 50.0, 18.0, 1.15),
     },
-    // controller, barbell, mug, lightbulb, sprout and watering-can are from open-bot-avatar's examples. Copyright (c) 2026 Dominik Scholz, MIT License:
-    // permission is granted, free of charge, to deal in the Software without restriction, provided this notice
-    // is kept; the Software is provided "as is", without warranty of any kind.
     Face {
         id: "sprout",
-        path: "M49.5 19H50.5A3 3 0 0 1 53.5 22V46H46.5V22A3 3 0 0 1 49.5 19ZM49 38C36 41 22.5 36 17.6 23.4A1.4 1.4 0 0 1 18.4 21.6C29 17.5 41.5 21.5 49 34ZM51 30C57 14.5 72 8.5 82.6 11.8A1.4 1.4 0 0 1 83.5 13.4C80.5 27.5 66 35.5 51 34ZM24 44H76A4 4 0 0 1 80 48V54A4 4 0 0 1 76 58H24A4 4 0 0 1 20 54V48A4 4 0 0 1 24 44ZM24 56H76L71 84C70.4 87.5 68 90 64.5 90H35.5C32 90 29.6 87.5 29 84Z",
-        eyes: (50.0, 71.0, 16.0, 1.05),
+        path: "M18 56L82 56L74 87L26 87ZM29 80H71A5 5 0 0 1 76 85V86A5 5 0 0 1 71 91H29A5 5 0 0 1 24 86V85A5 5 0 0 1 29 80ZM18 45H82A5 5 0 0 1 87 50V53A5 5 0 0 1 82 58H18A5 5 0 0 1 13 53V50A5 5 0 0 1 18 45ZM50 20H50A2 2 0 0 1 52 22V46A2 2 0 0 1 50 48H50A2 2 0 0 1 48 46V22A2 2 0 0 1 50 20ZM25.5 32.1A13 6.5 -28 0 1 48.5 19.9A13 6.5 -28 0 1 25.5 32.1ZM50.2 15.3A14 7 24 0 1 75.8 26.7A14 7 24 0 1 50.2 15.3Z",
+        eyes: (50.0, 71.0, 16.0, 1.0),
     },
     Face {
         id: "watering-can",
-        path: "M32 38H62C68 38 71 41 72 47L74 76C74.5 82 70 86 64 86H30C24 86 19.5 82 20 76L22 47C23 41 26 38 32 38ZM23 63C14 63 8.5 57 8.5 48C8.5 37 13 30.5 19 30.5C25 30.5 28.5 34 30 39.5L26 52ZM23.5 42C22 38 20 36 17.5 36C15 36 14 41 14 48C14 54 16 57.5 22 58L23.5 47ZM69 66C75 61 78 55 80 46.5L88 49.5C85 62 80 73 72 81ZM78.7 43A7 4.5 25 0 1 91.3 49A7 4.5 25 0 1 78.7 43Z",
-        eyes: (47.0, 61.0, 16.0, 1.15),
+        path: "M33 38H61A9 9 0 0 1 70 47V75A9 9 0 0 1 61 84H33A9 9 0 0 1 24 75V47A9 9 0 0 1 33 38ZM22 42A14 14 0 0 1 22 70A14 14 0 0 1 22 42ZM22 49A7 7 0 0 0 22 63A7 7 0 0 0 22 49ZM64 64L83 40L89 46L70 76ZM87 36A6 6 0 0 1 87 48A6 6 0 0 1 87 36Z",
+        eyes: (47.0, 62.0, 16.0, 1.1),
     },
 ];
 
@@ -506,9 +503,15 @@ pub(crate) struct Eyes {
     pub h: f32,
 }
 
+/// An eye's size at a face's scale 1, in its 100 by 100 box, and how much wider apart than its spacing the eyes sit:
+/// big eyes, about a sixth of the face high, so a face reads at a glance and a change of their shape shows.
+const EYE_W: f32 = 7.0;
+const EYE_H: f32 = 17.0;
+const EYE_APART: f32 = 1.4;
+
 fn eyes_of(face: &Face) -> Eyes {
     let (x, y, spacing, scale) = face.eyes;
-    Eyes { x, y, spacing, w: 4.0 * scale, h: 11.0 * scale }
+    Eyes { x, y, spacing: spacing * EYE_APART, w: EYE_W * scale, h: EYE_H * scale }
 }
 
 /// A drawing made once and kept for the run of the app.
@@ -549,8 +552,8 @@ pub(crate) fn face_icon(id: &str) -> &'static Icon {
 pub(crate) fn happy_eyes(id: &str) -> &'static Icon {
     let face = face_of(id);
     let Eyes { x, y, spacing, w, h } = eyes_of(face);
-    // As wide as the open eye and a half, its ends a little below the eye's middle, bowed up to near its top.
-    let (half, base, peak, stroke) = (w * 0.72, y + h * 0.1, y - h * 0.42, w * 0.6);
+    // Nearly twice as wide as the open eye and bold, its ends a little below the eye's middle, bowed gently up.
+    let (half, base, peak, stroke) = (w * 0.9, y + h * 0.12, y - h * 0.32, w * 0.7);
     let arc = |cx: f32| {
         format!(
             r#"<path d="M{} {base}Q{cx} {peak} {} {base}" fill="none" stroke="currentColor" stroke-width="{stroke}" stroke-linecap="round"/>"#,

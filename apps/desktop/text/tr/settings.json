@@ -265,7 +265,7 @@
   "settings_theme_system": "Sistemi izle",
   "settings_theme_unsaved": "Görünüm kaydedilemedi, bir sonraki açılışta eskisine döner: {{error}}",
   "settings_third_party": "Üçüncü taraf bildirimleri",
-  "settings_third_party_hint": "Simgeler Lucide'dan (ISC ve MIT), bot yüzleri open-bot-avatar'dan (MIT); lisans metinleri depodaki THIRD_PARTY_NOTICES.md dosyasında.",
+  "settings_third_party_hint": "Simgeler Lucide'dan (ISC ve MIT); lisans metinleri depodaki THIRD_PARTY_NOTICES.md dosyasında.",
   "settings_this_device": "Bu cihaz",
   "settings_title": "Ayarlar",
   "settings_turns": "Botun çalışması",

@@ -265,7 +265,7 @@
   "settings_theme_system": "Suivre le système",
   "settings_theme_unsaved": "L’apparence n’a pas pu être enregistrée ; l’ancienne est rétablie au prochain démarrage : {{error}}",
   "settings_third_party": "Mentions de tiers",
-  "settings_third_party_hint": "Les icônes viennent de Lucide (ISC et MIT), les visages de bots de open-bot-avatar (MIT) ; les textes des licences se trouvent dans THIRD_PARTY_NOTICES.md dans le dépôt.",
+  "settings_third_party_hint": "Les icônes viennent de Lucide (ISC et MIT) ; les textes des licences se trouvent dans THIRD_PARTY_NOTICES.md dans le dépôt.",
   "settings_this_device": "Cet appareil",
   "settings_title": "Réglages",
   "settings_turns": "Fonctionnement du bot",
