@@ -55,9 +55,15 @@ pub fn end_browsers(browsers: &std::path::Path) {
 /// The pids in `ps` lines of programs run on a profile in `browsers`.
 #[cfg(unix)]
 fn browsers_in(ps: &str, browsers: &std::path::Path) -> Vec<u32> {
-    // With the separator, so a folder that only starts with the same name is not taken for it.
+    ps.lines().filter(|line| on_profile_in(line, browsers)).filter_map(|line| line.split_whitespace().next()?.parse().ok()).collect()
+}
+
+/// Whether a program's command line runs it on a profile in `browsers`. The folder is matched with its separator, so
+/// one that only starts with the same name is not taken for it, and on Windows without regard to case, as Windows
+/// reads paths.
+fn on_profile_in(command_line: &str, browsers: &std::path::Path) -> bool {
     let flag = format!("--user-data-dir={}{}", browsers.display(), std::path::MAIN_SEPARATOR);
-    ps.lines().filter(|line| line.contains(&flag)).filter_map(|line| line.split_whitespace().next()?.parse().ok()).collect()
+    if cfg!(windows) { command_line.to_lowercase().contains(&flag.to_lowercase()) } else { command_line.contains(&flag) }
 }
 
 /// Lets `command` run on after this app, and on Windows without a console window of its own.
@@ -74,13 +80,15 @@ pub fn detach(command: &mut Command) {
 
 #[cfg(windows)]
 mod windows {
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
+    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE, UNICODE_STRING};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
         QueryFullProcessImageNameW, TerminateProcess,
     };
 
-    /// A process opened with some rights, closed when dropped.
+    /// A process, or a snapshot of them all, opened with some rights, closed when dropped.
     struct Process(HANDLE);
 
     impl Process {
@@ -109,7 +117,7 @@ mod windows {
         if unsafe { QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) } == 0 {
             return None;
         }
-        let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len as usize]));
+        let path = std::path::PathBuf::from(String::from_utf16_lossy(buf.get(..len as usize)?));
         Some(path.file_stem()?.to_string_lossy().into_owned())
     }
 
@@ -123,17 +131,101 @@ mod windows {
         }
     }
 
-    /// Windows shows no other process's arguments to a plain call, so the browsers are not found here.
-    pub fn end_browsers(_browsers: &std::path::Path) {}
+    /// As on Unix: every process whose command line runs it on a profile in `browsers` is ended.
+    pub fn end_browsers(browsers: &std::path::Path) {
+        for pid in processes() {
+            if command_line(pid).is_some_and(|line| super::on_profile_in(&line, browsers)) {
+                kill(pid);
+            }
+        }
+    }
+
+    /// The pids of every process that runs now.
+    fn processes() -> Vec<u32> {
+        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if snapshot.is_null() || snapshot == INVALID_HANDLE_VALUE {
+            return vec![];
+        }
+        let snapshot = Process(snapshot);
+        let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut pids = vec![];
+        let mut more = unsafe { Process32FirstW(snapshot.0, &mut entry) } != 0;
+        while more {
+            pids.push(entry.th32ProcessID);
+            more = unsafe { Process32NextW(snapshot.0, &mut entry) } != 0;
+        }
+        pids
+    }
+
+    /// The command line `pid` was started with, as another process of the same user may read it (Windows 8.1 on).
+    fn command_line(pid: u32) -> Option<String> {
+        let process = Process::open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+        // Asked first with no room, which tells the room it needs.
+        let mut len = 0u32;
+        unsafe { NtQueryInformationProcess(process.0, ProcessCommandLineInformation, std::ptr::null_mut(), 0, &mut len) };
+        let room = len as usize;
+        if room < std::mem::size_of::<UNICODE_STRING>() || room > 1 << 20 {
+            return None;
+        }
+        // Of u64s, so the UNICODE_STRING at its start is aligned as its pointer needs.
+        let mut buf = vec![0u64; room.div_ceil(8)];
+        let status = unsafe { NtQueryInformationProcess(process.0, ProcessCommandLineInformation, buf.as_mut_ptr().cast(), len, &mut len) };
+        if status < 0 {
+            return None;
+        }
+        let text = unsafe { buf.as_ptr().cast::<UNICODE_STRING>().read() };
+        // The text follows in the same buffer; it is read only when it lies wholly inside it.
+        let start = text.Buffer as usize;
+        let end = start.checked_add(usize::from(text.Length))?;
+        let (base, base_end) = (buf.as_ptr() as usize, buf.as_ptr() as usize + buf.len() * 8);
+        if text.Buffer.is_null() || start < base || end > base_end || !start.is_multiple_of(2) {
+            return None;
+        }
+        let chars = unsafe { std::slice::from_raw_parts(text.Buffer.cast_const(), usize::from(text.Length) / 2) };
+        Some(String::from_utf16_lossy(chars))
+    }
 }
 
 #[cfg(windows)]
 pub use windows::{alive, end_browsers, kill, program_name, stop};
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_browser_is_known_by_its_profile_folder() {
+        let data = std::path::Path::new("data");
+        let browsers = data.join("browsers");
+        let run_on = |profile: std::path::PathBuf| format!("chrome --headless \"--user-data-dir={}\" about:blank", profile.display());
+        assert!(on_profile_in(&run_on(browsers.join("bot1")), &browsers));
+        assert!(!on_profile_in(&run_on(data.join("browsers2").join("bot1")), &browsers));
+        assert!(!on_profile_in("vim notes.txt", &browsers));
+    }
+
+    /// A program run on a profile of the folder is found among every process by its command line, and ended.
+    #[cfg(windows)]
+    #[test]
+    fn a_left_browser_is_ended_on_windows() {
+        use std::os::windows::process::CommandExt;
+        let dir = std::env::temp_dir().join(format!("orb-browsers-{}", std::process::id()));
+        let browsers = dir.join("browsers");
+        let mut browser = Command::new("cmd")
+            .raw_arg(format!("/c ping -n 30 127.0.0.1 >nul & rem --user-data-dir={}", browsers.join("bot1").display()))
+            .spawn()
+            .unwrap();
+        assert!(alive(browser.id()));
+        end_browsers(&browsers);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while alive(browser.id()) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(!alive(browser.id()), "the browser it left ends");
+        browser.wait().unwrap();
+    }
+
+    #[cfg(unix)]
     #[test]
     fn the_browsers_of_the_folder_are_found_by_their_profile() {
         let browsers = std::path::Path::new("/data/x/browsers");
