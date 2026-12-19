@@ -625,11 +625,14 @@ pub async fn serve_on(
     Ok(())
 }
 
+/// The file in the data folder whose lock says a server (or a command that changes the folder) works on it.
+pub const LOCK_FILE: &str = "server.lock";
+
 /// Holds `<data>/server.lock` for as long as the returned file lives, so only one server (or import) works on a
 /// data folder at a time: a second would mark the first's turns interrupted and run the same routines.
 pub fn lock_data_dir(data_dir: &std::path::Path) -> anyhow::Result<std::fs::File> {
     std::fs::create_dir_all(data_dir)?;
-    let path = data_dir.join("server.lock");
+    let path = data_dir.join(LOCK_FILE);
     let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
     match file.try_lock() {
         Ok(()) => Ok(file),
