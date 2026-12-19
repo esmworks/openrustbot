@@ -18,7 +18,7 @@ apps/desktop/src/shell.rs 2004
 crates/client/src/lib.rs 1658
 crates/engine/src/agents.rs 1051
 crates/engine/src/claude.rs 1167
-crates/engine/src/codex.rs 1315
+crates/engine/src/codex.rs 1311
 crates/protocol/src/lib.rs 2162
 crates/server/src/api.rs 2854
 crates/server/src/browser.rs 1606

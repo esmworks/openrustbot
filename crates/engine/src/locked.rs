@@ -23,6 +23,15 @@ pub fn named_in(workdir: &Path, dir: &Path, text: &str) -> bool {
     })
 }
 
+/// Whether a change to `files` (relative to `cwd` when not absolute), with write access asked for under `root`,
+/// reaches one of the `locked` folders. `..` and links are resolved, so `src/../docs/a.md` is the file in `docs`; a
+/// root is refused both inside a kept folder and around one, as a write under it reaches the folder too.
+pub fn file_change_reaches(cwd: &Path, locked: &[std::path::PathBuf], files: &[String], root: Option<&str>) -> bool {
+    use crate::agents::inside;
+    files.iter().any(|f| locked.iter().any(|d| inside(cwd, d, f)))
+        || root.is_some_and(|r| locked.iter().any(|d| inside(cwd, d, r) || inside(cwd, &cwd.join(r), &d.display().to_string())))
+}
+
 /// The rules that keep Claude's file tools and shell redirections out of `dirs`.
 pub fn claude_rules(dirs: &[std::path::PathBuf]) -> Vec<String> {
     dirs.iter().map(|d| format!("Edit(/{}/**)", d.display().to_string().trim_end_matches('/'))).collect()

@@ -506,11 +506,7 @@ impl Codex {
         match method {
             "item/fileChange/requestApproval" => {
                 let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
-                files.iter().any(|f| {
-                    let p = std::path::Path::new(f);
-                    let full = if p.is_absolute() { p.to_path_buf() } else { cwd.join(p) };
-                    locked.iter().any(|d| full.starts_with(d))
-                }) || params["grantRoot"].as_str().is_some_and(|r| locked.iter().any(|d| std::path::Path::new(r).starts_with(d)))
+                crate::locked::file_change_reaches(&cwd, locked, &files, params["grantRoot"].as_str())
             }
             "item/commandExecution/requestApproval" => {
                 let command = params["command"].to_string();
@@ -1501,5 +1497,29 @@ mod tests {
         c.completed(&json!({ "id": "u", "status": "interrupted" }));
         let end = c.queue.drain(..).find_map(|e| if let Event::Ended(end) = e { Some(end) } else { None });
         assert!(matches!(&end, Some(End::Failed(why)) if why.contains("3 times")), "{end:?}");
+    }
+
+    #[test]
+    fn a_file_change_reaching_a_kept_folder_by_a_detour_or_a_wider_root_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().to_path_buf();
+        let docs = work.join("docs");
+        std::fs::create_dir_all(work.join("src")).unwrap();
+        std::fs::create_dir_all(&docs).unwrap();
+        let mut c = Codex::new(CodexConfig::default(), ChatSetup { workdir: work.clone(), locked_dirs: vec![docs.clone()], ..Default::default() });
+        let change = |c: &mut Codex, files: &[&str], root: Option<&str>| {
+            c.edits.insert("i".into(), files.iter().map(|f| (*f).to_owned()).collect());
+            let mut params = json!({ "itemId": "i", "cwd": work.display().to_string() });
+            if let Some(r) = root {
+                params["grantRoot"] = json!(r);
+            }
+            c.changes_locked("item/fileChange/requestApproval", &params)
+        };
+        assert!(change(&mut c, &["src/../docs/a.md"], None));
+        assert!(change(&mut c, &["docs/a.md"], None));
+        assert!(!change(&mut c, &["src/a.rs"], None));
+        assert!(change(&mut c, &["src/a.rs"], Some(&work.display().to_string())), "a root around the kept folder");
+        assert!(change(&mut c, &["src/a.rs"], Some(&docs.join("sub").display().to_string())), "a root inside it");
+        assert!(!change(&mut c, &["src/a.rs"], Some(&work.join("src").display().to_string())));
     }
 }
