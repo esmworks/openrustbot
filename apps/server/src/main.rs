@@ -108,6 +108,9 @@ struct ImportArgs {
     /// A file whose first line is the backup's password. Without it: `OPENRUSTBOT_IMPORT_PASSWORD`.
     #[arg(long)]
     password_file: Option<PathBuf>,
+    /// The server's secret key, as it is given to the server (32 bytes, base64). Without it, `<data-dir>/secret-key`.
+    #[arg(long, env = "OPENRUSTBOT_SECRET_KEY", hide_env_values = true)]
+    secret_key: Option<String>,
 }
 
 #[derive(clap::Args)]
@@ -257,6 +260,14 @@ async fn main() -> anyhow::Result<()> {
                     .map_err(|_| anyhow::anyhow!("give the backup's password with --password-file or OPENRUSTBOT_IMPORT_PASSWORD"))?,
             };
             let _lock = server::lock_data_dir(&a.data_dir)?;
+            // A server that has run here keeps its key in the folder or is given it: opening its data without the key
+            // would make a new one beside it and read nothing that was sealed with the old.
+            if a.data_dir.join(server::db_seal::DB).exists() && server::secrets::Sealer::read(&a.data_dir, a.secret_key.as_deref())?.is_none() {
+                anyhow::bail!(
+                    "{} has no secret-key file; give the server's key with --secret-key or OPENRUSTBOT_SECRET_KEY",
+                    a.data_dir.display()
+                );
+            }
             let app = server::open(server::Config {
                 data_dir: a.data_dir.clone(),
                 listen: SocketAddr::from(([127, 0, 0, 1], 0)),
@@ -274,7 +285,7 @@ async fn main() -> anyhow::Result<()> {
                 codezal: Default::default(),
                 codex: Default::default(),
                 agents: Default::default(),
-                secret_key: std::env::var("OPENRUSTBOT_SECRET_KEY").ok(),
+                secret_key: a.secret_key.clone(),
                 public_url: None,
                 access_poll: std::time::Duration::from_secs(60),
                 card_waits: Default::default(),
@@ -296,6 +307,8 @@ async fn main() -> anyhow::Result<()> {
         }
         Some(Command::Login { data_dir, server, account, name, email }) => login::login(&data_dir, &server, &account, email, name).await,
         Some(Command::Restore { archive, data_dir, password }) => {
+            // Held throughout, so a server started meanwhile does not open a database the restore then replaces.
+            let _lock = server::lock_data_dir(&data_dir)?;
             let known = server::db::MIGRATOR.migrations.len();
             let m = server::backup::restore(&archive, password.get()?, &data_dir, known).await?;
             println!("restored {} files into {}", m.files.len(), data_dir.display());
@@ -362,14 +375,15 @@ async fn serve(args: Args) -> anyhow::Result<()> {
             },
         }),
     };
-    let codezal_hidden = match (args.codezal_sandbox, engine::walls::SUPPORTED) {
-        (true, true) => vec![std::path::absolute(&args.data_dir)?],
-        (true, false) => {
-            tracing::warn!("this system has no sandbox for codezal bots: their tools can read the server's data folder");
-            vec![]
-        }
-        (false, _) => vec![],
-    };
+    // Where the system cannot put walls up, the data folder is still named, so a codezal chat fails to start rather
+    // than run beside the data unwalled.
+    let codezal_hidden = if args.codezal_sandbox { vec![std::path::absolute(&args.data_dir)?] } else { vec![] };
+    if args.codezal_sandbox && !engine::walls::SUPPORTED {
+        tracing::warn!(
+            "this system has no sandbox to keep codezal bots out of the server's data folder, so their chats do not start; \
+             set OPENRUSTBOT_CODEZAL_SANDBOX=false only where something else keeps them from it"
+        );
+    }
     let listen = match (args.listen, std::env::var("PORT").ok()) {
         (Some(addr), _) => addr,
         (None, Some(port)) => SocketAddr::from(([0, 0, 0, 0], port.parse::<u16>()?)),
@@ -514,5 +528,11 @@ mod tests {
         let scrub = |args: &[&str]| Cli::try_parse_from(args).unwrap().serve.claude_env_scrub;
         assert!(scrub(&["openrustbot-server"]));
         assert!(!scrub(&["openrustbot-server", "--claude-env-scrub", "false"]));
+    }
+
+    #[test]
+    fn an_import_is_given_the_servers_secret_key_as_the_server_is() {
+        let cli = Cli::try_parse_from(["openrustbot-server", "import-leafbot", "old.ybk", "--secret-key", "K"]).unwrap();
+        assert!(matches!(cli.command, Some(super::Command::ImportLeafbot(a)) if a.secret_key.as_deref() == Some("K")));
     }
 }
