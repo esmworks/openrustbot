@@ -4174,6 +4174,7 @@ dependencies = [
  "rsa",
  "runtimes",
  "rustix",
+ "same-file",
  "scrypt",
  "serde",
  "serde_json",

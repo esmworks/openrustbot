@@ -38,6 +38,8 @@ hkdf = "0.12"
 hmac = "0.12"
 sha1 = "0.10"
 base64 = "0.22"
+# Tells whether the page file read is the one found inside the bot's folder, on Windows as on Unix.
+same-file = "1"
 # A deck of slides is a ZIP archive of XML parts; this and flate2 write it.
 crc32fast = "1"
 # Reads the computer's screen pictures to tell when a bot keeps seeing the same screen.
