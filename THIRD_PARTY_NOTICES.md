@@ -65,7 +65,7 @@ SOFTWARE.
 
 ## open-bot-avatar
 
-The "chat", "controller", "barbell", "mug", "lightbulb", "sprout" and "watering-can" face outlines and their eye placements in `apps/desktop/src/shell.rs` come from open-bot-avatar 0.5.0, and the way those faces move in `apps/desktop/src/shell/lively.rs` (breathing, rocking, blinking, looking about and reading while at work, and the smiling arc eyes and hops of a bot that has just finished, with their timings and proportions) follows its pose model.
+The "chat", "controller", "barbell", "mug", "lightbulb", "sprout" and "watering-can" face outlines and their eye placements in `apps/desktop/src/shell.rs` come from open-bot-avatar 0.5.0, and the way those faces move in `apps/desktop/src/shell/lively.rs` (breathing, rocking, blinking, looking about and reading while at work, and the smiling arc eyes and hops of a bot that has just finished, with their timings and proportions) follows its pose model, as do the lowered lids of a thinking or writing face in `apps/desktop/src/shell/lively/shape.rs`.
 
 ```text
 MIT License

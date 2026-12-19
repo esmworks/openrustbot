@@ -20,9 +20,15 @@
 //! room would; the look reaches about three quarters a face's width away and saturates softly further out. Thinking,
 //! it keeps its eyes on its page instead: a face that turned to the pointer mid-line would read as not working.
 //!
+//! The eyes change shape too, and a large face turns toward the pointer in perspective (`shape`): what it is doing
+//! sets how open they are, and where the pointer is narrows the eye turned away, opens or lowers the lids, and makes
+//! them bigger as it comes close. Those spring to each new shape rather than loop, so they move only on a change.
+//!
 //! All of it is Rune loops, which the render thread plays without the app drawing anything again. Each bot gets
 //! its own timings from its id, so a list of bots does not move in step; Reduce Motion holds every loop still on
 //! its first pose, which is the face at rest.
+
+mod shape;
 
 use super::{EYES, bot_color, face_body, happy_eyes};
 use protocol::Bot;
@@ -63,12 +69,59 @@ const FOLLOW_Y: f32 = 4.5;
 /// still turns for a pointer right beside it.
 const REACH: f32 = 56.0;
 
+/// The least size, in points, of a face that turns toward the pointer in perspective: a turned face draws in a layer of
+/// its own, which is worth it for a face that stands alone, not for each in a list, where the eyes' shapes show the turn.
+const TURN_FROM: f32 = 64.0;
+
+/// How far from a turning face the eye is, as a share of its size: near enough for the far side to shrink visibly.
+const PERSPECTIVE: f32 = 2.5;
+
+/// How the eyes' shape and the face's turn ease to a new one: quick, with a little give, as something soft settles.
+const MORPH: Spring = Spring::new(0.4, 0.2);
+
 /// A face on the screen that follows the pointer: where it was last drawn, where in it the eyes are (0 to 1), and
-/// where they look now.
+/// where they look now; what it is doing and where the pointer was last, for the eyes' shape; and that shape.
 struct Follower {
     drawn: Live<[f32; 4]>,
     eyes: (f32, f32),
     look: Live<[f32; 2]>,
+    doing: Option<Doing>,
+    pointer: ([f32; 2], f32),
+    shape: Shapes,
+}
+
+/// The live parts of a face's shape: each eye's width and height (left, then right) as shares of its pill, and the
+/// face's turn as Rune takes it: about the vertical axis, positive to the right, and about the horizontal one, positive
+/// tipping the top away, which is looking up.
+#[derive(Clone)]
+struct Shapes {
+    eyes: [Live<f32>; 4],
+    yaw: Live<f32>,
+    tip: Live<f32>,
+}
+
+impl Shapes {
+    fn new() -> Self {
+        Self { eyes: std::array::from_fn(|_| Live::new(1.0)), yaw: Live::new(0.0), tip: Live::new(0.0) }
+    }
+
+    fn set(&self, s: shape::Shape) {
+        let [lw, lh, rw, rh] = &self.eyes;
+        lw.set(s.left.w);
+        lh.set(s.left.h);
+        rw.set(s.right.w);
+        rh.set(s.right.h);
+        self.yaw.set(s.yaw);
+        self.tip.set(-s.pitch);
+    }
+}
+
+impl Follower {
+    /// Sets the eyes' shape and the turn for what the face is doing and where the pointer was last.
+    fn reshape(&self) {
+        let (look, near) = self.pointer;
+        self.shape.set(shape::shape(self.doing, look, near));
+    }
 }
 
 thread_local! {
@@ -82,16 +135,16 @@ thread_local! {
 /// caller can say [`rune::Tx::live_only`].
 pub fn follow_pointer(at: Option<[f32; 2]>) {
     FOLLOWERS.with(|all| {
-        for f in all.borrow().values() {
+        for f in all.borrow_mut().values_mut() {
             let [x, y, w, h] = f.drawn.get();
-            f.look.set(match at {
-                Some(at) if w > 0.0 => {
-                    let [lx, ly] = pointer_look(at, [x, y, w, h], f.eyes);
-                    let k = w / 100.0;
-                    [lx * FOLLOW_X * k, ly * FOLLOW_Y * k]
-                }
-                _ => [0.0, 0.0],
-            });
+            f.pointer = match at {
+                Some(at) if w > 0.0 => (pointer_look(at, [x, y, w, h], f.eyes), shape::nearness(at, [x, y, w, h], f.eyes, REACH)),
+                _ => ([0.0, 0.0], 0.0),
+            };
+            let ([lx, ly], _) = f.pointer;
+            let k = w / 100.0;
+            f.look.set([lx * FOLLOW_X * k, ly * FOLLOW_Y * k]);
+            f.reshape();
         }
     });
 }
@@ -109,17 +162,22 @@ fn pointer_look(at: [f32; 2], [x, y, w, h]: [f32; 4], eyes: (f32, f32)) -> [f32;
     [dx * k, dy * k]
 }
 
-/// The follower for the face at `place`, made the first time it is drawn.
-fn follower(place: String, eyes: (f32, f32)) -> (Live<[f32; 4]>, Live<[f32; 2]>) {
+/// The follower for the face at `place`, made the first time it is drawn, its eyes shaped for `doing`.
+fn follower(place: String, eyes: (f32, f32), doing: Option<Doing>) -> (Live<[f32; 4]>, Live<[f32; 2]>, Shapes) {
     FOLLOWERS.with(|all| {
         let mut all = all.borrow_mut();
         let f = all.entry(place).or_insert_with(|| Follower {
             drawn: Live::new([0.0; 4]),
             eyes,
             look: Live::new([0.0; 2]),
+            doing,
+            pointer: ([0.0; 2], 0.0),
+            shape: Shapes::new(),
         });
         f.eyes = eyes;
-        (f.drawn.clone(), f.look.clone())
+        f.doing = doing;
+        f.reshape();
+        (f.drawn.clone(), f.look.clone(), f.shape.clone())
     })
 }
 
@@ -202,14 +260,13 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
         },
     };
     let (body, eyes) = face_body(id);
-    let (drawn, look) = follower(format!("{place}/{}", bot.id), (eyes.x / 100.0, eyes.y / 100.0));
+    let (drawn, look, shapes) = follower(format!("{place}/{}", bot.id), (eyes.x / 100.0, eyes.y / 100.0), doing);
     let seed = seed_of(&bot.id);
     let k = size / 100.0;
     let eye_color = rune::color::hex(EYES).unwrap_or(rune::Color::WHITE);
-    // Writing, its eyes narrow on the work.
-    let squint = if doing == Some(Doing::Writing) { 0.75 } else { 1.0 };
-    let eye = |key: &'static str, cx: f32| {
-        let (w, h) = (eyes.w * k, eyes.h * k * squint);
+    // Each eye's width and height spring to the shape `shape` gives it; the shut bar keeps to the width.
+    let eye = |key: &'static str, cx: f32, [ew, eh]: [&Live<f32>; 2]| {
+        let (w, h) = (eyes.w * k, eyes.h * k);
         let lid = w * 0.75;
         el().key(key)
             .pin(Some(cx * k - w / 2.0), Some(eyes.y * k - h / 2.0), None, None)
@@ -222,10 +279,17 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
                     .w(w)
                     .h(lid)
                     .radius(lid / 2.0)
-                    .fill(eye_color),
+                    .fill(eye_color)
+                    .live_w_frac(ew.smooth(MORPH)),
             )
             .child(moves(
-                el().key("open").w(w).h(h).radius(w / 2.0).fill(eye_color),
+                el().key("open")
+                    .w(w)
+                    .h(h)
+                    .radius(w / 2.0)
+                    .fill(eye_color)
+                    .live_w_frac(ew.smooth(MORPH))
+                    .live_h_frac(eh.smooth(MORPH)),
                 doing.map(|d| LoopSpec::cycle(blink(seed, d))),
             ))
     };
@@ -235,8 +299,8 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
         looks.child(icon(happy_eyes(id), size).color(eye_color))
     } else {
         moves(looks, doing.map(|d| LoopSpec::sequence(gaze(seed, d, k))))
-            .child(eye("left", eyes.x - eyes.spacing / 2.0))
-            .child(eye("right", eyes.x + eyes.spacing / 2.0))
+            .child(eye("left", eyes.x - eyes.spacing / 2.0, [&shapes.eyes[0], &shapes.eyes[1]]))
+            .child(eye("right", eyes.x + eyes.spacing / 2.0, [&shapes.eyes[2], &shapes.eyes[3]]))
     };
     // Thinking, the head sways as it turns; writing, it throws itself into the work now and then. The eyes, on the
     // front of the head, go further than the outline does.
@@ -258,6 +322,15 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
             .child(icon(body, size).color(bot_color(bot)))
             .child(follows.child(moves(el().key("turns").w(size).h(size), sways(true)).child(looks))),
     );
+    // A large face turns toward the pointer in perspective, outline and eyes together; the node stays at any size,
+    // so a face keeps its loops if it is drawn larger.
+    let faces = el().key("faces").w(size).h(size);
+    let faces = if size >= TURN_FROM {
+        faces.perspective(PERSPECTIVE * size).live_rotate_y(shapes.yaw.smooth(MORPH)).live_rotate_x(shapes.tip.smooth(MORPH))
+    } else {
+        faces
+    };
+    let breathes = faces.child(breathes);
     moves(
         el().key("rocks").w(size).h(size).origin(0.5, 0.9).drawn_rect_into(&drawn),
         doing.map(|d| LoopSpec::sequence(rock(seed, d))),
@@ -342,6 +415,8 @@ fn gaze(seed: u32, doing: Doing, k: f32) -> Sequence {
     let v = seed % VARIANTS;
     let beats = beats(format!("gaze-{doing:?}-{v}-{k}"), || {
         let at = |(x, y): (f32, f32)| (x * LOOK_X * k, y * LOOK_Y * k);
+        // Thinking, the eyes open a little looking up to think and narrow a little reading down the page.
+        let size = |(_, y): (f32, f32)| if doing == Doing::Working { 1.0 - if y < 0.0 { THINK_UP } else { THINK_DOWN } * y } else { 1.0 };
         let spots = match doing {
             Doing::Idle => resting_looks(v),
             Doing::Working | Doing::Done => working_looks(v),
@@ -352,7 +427,7 @@ fn gaze(seed: u32, doing: Doing, k: f32) -> Sequence {
         // Each loop starts where its last look ends, so it closes without a jump.
         let (mut from, mut t) = (spots.last().map_or((0.0, 0.0), |s| s.at), 0.0);
         let start = at(from);
-        let mut beats = vec![beat(0.0).translate(start.0, start.1)];
+        let mut beats = vec![beat(0.0).translate(start.0, start.1).scale(size(from))];
         for spot in spots {
             let (x, y) = at(spot.at);
             t += match doing {
@@ -360,10 +435,10 @@ fn gaze(seed: u32, doing: Doing, k: f32) -> Sequence {
                 Doing::Writing => 0.12,
                 Doing::Working | Doing::Done => saccade(from, spot.at),
             };
-            beats.push(beat(t).translate(x, y).easing(Easing::EASE_OUT));
+            beats.push(beat(t).translate(x, y).scale(size(spot.at)).easing(Easing::EASE_OUT));
             if spot.held > 0.0 {
                 t += spot.held;
-                beats.push(beat(t).translate(x, y));
+                beats.push(beat(t).translate(x, y).scale(size(spot.at)));
             }
             from = spot.at;
         }
@@ -371,6 +446,10 @@ fn gaze(seed: u32, doing: Doing, k: f32) -> Sequence {
     });
     Sequence::new(beats).repeating().fps(FPS)
 }
+
+/// How much bigger the eyes are looking right up while thinking, and how much smaller reading right down.
+const THINK_UP: f32 = 0.08;
+const THINK_DOWN: f32 = 0.05;
 
 /// A look: where the eyes go, as (right, down) from -1 to 1, and for how long they stay once there, in seconds.
 #[derive(Clone, Copy, Debug)]
@@ -638,5 +717,30 @@ mod tests {
             assert!(all.windows(2).all(|w| w[0].at < w[1].at), "beats are in time order");
             assert_eq!(all.first().unwrap().translate, all.last().unwrap().translate, "the loop closes");
         }
+    }
+
+    #[test]
+    fn thinking_the_eyes_grow_looking_up_and_shrink_reading_and_rest_at_their_size() {
+        for v in 0..VARIANTS {
+            let rest = gaze(v, Doing::Working, 1.0).rest();
+            assert_eq!(rest.scale, 1.0, "Reduce Motion holds them at their own size");
+            let all = super::beats(format!("gaze-{:?}-{v}-{}", Doing::Working, 1.0f32), Vec::new);
+            assert!(all.iter().any(|b| b.translate[1] < 0.0 && b.scale > 1.0), "bigger looking up");
+            assert!(all.iter().any(|b| b.translate[1] > 0.0 && b.scale < 1.0), "smaller reading");
+            assert_eq!(all.first().unwrap().scale, all.last().unwrap().scale, "the loop closes");
+        }
+        let _ = gaze(0, Doing::Idle, 1.0);
+        let idle = super::beats(format!("gaze-{:?}-{}-{}", Doing::Idle, 0, 1.0f32), Vec::new);
+        assert!(idle.iter().all(|b| b.scale == 1.0), "at rest the eyes keep their size");
+    }
+
+    #[test]
+    fn a_change_of_state_reshapes_a_face_already_on_the_screen() {
+        let (_, _, idle) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Idle));
+        assert_eq!(idle.eyes[3].get(), 1.0);
+        let (_, _, thinking) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Working));
+        assert!(thinking.eyes[3].get() < 1.0, "the same face's lids come down");
+        follow_pointer(Some([1000.0, 0.0]));
+        assert_eq!(thinking.yaw.get(), 0.0, "thinking, it keeps to its page");
     }
 }
