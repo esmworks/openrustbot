@@ -41,7 +41,7 @@ impl Server {
             idle_close: Duration::from_secs(60),
             access_key: Some(KEY.into()),
             codezal: engine::codezal::CodezalConfig { bin: "/nonexistent/codezal".into(), transcript: None, hidden: vec![] },
-            codex: engine::codex::CodexConfig { bin: "/nonexistent/codex".into(), login_home: None, transcript: None, own_sandbox: true },
+            codex: engine::codex::CodexConfig { bin: "/nonexistent/codex".into(), login_home: None, transcript: None, own_sandbox: true, hidden: vec![] },
             agents: engine::agents::AgentsConfig::default(),
             secret_key: None,
             public_url: None,

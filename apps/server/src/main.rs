@@ -196,6 +196,11 @@ struct Args {
     /// where bubblewrap cannot run and something else is the boundary, as the container is in the Docker image.
     #[arg(long, env = "OPENRUSTBOT_CODEX_SANDBOX", default_value_t = true, action = clap::ArgAction::Set)]
     codex_sandbox: bool,
+    /// Whether a Codex bot whose commands run outside Codex's own sandbox (`--codex-sandbox false`, as in the Docker
+    /// image) is kept out of the data folder but for its own folders, as a codezal bot is. Such a Codex chat does not
+    /// start where those walls cannot be put up; turn it off only where something else keeps bots from the data.
+    #[arg(long, env = "OPENRUSTBOT_CODEX_WALLS", default_value_t = true, action = clap::ArgAction::Set)]
+    codex_walls: bool,
     /// The executable of another coding agent (OpenCode, Gemini CLI, Kimi Code, Cursor, GitHub Copilot, Antigravity)
     /// as `agent=path`, repeatable. Without one the agent is looked up on the PATH, and is reported as not installed
     /// when it is not there; Antigravity alone is installed into the data folder at the pinned version instead.
@@ -384,6 +389,8 @@ async fn serve(args: Args) -> anyhow::Result<()> {
              set OPENRUSTBOT_CODEZAL_SANDBOX=false only where something else keeps them from it"
         );
     }
+    // Codex's own sandbox cannot start inside walls, and reads anywhere: the walls go up only where it is off.
+    let codex_hidden = if !args.codex_sandbox && args.codex_walls { vec![std::path::absolute(&args.data_dir)?] } else { vec![] };
     let listen = match (args.listen, std::env::var("PORT").ok()) {
         (Some(addr), _) => addr,
         (None, Some(port)) => SocketAddr::from(([0, 0, 0, 0], port.parse::<u16>()?)),
@@ -397,7 +404,7 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         idle_close: std::time::Duration::from_secs(args.idle_secs),
         access_key: None,
         codezal: engine::codezal::CodezalConfig { bin: codezal_bin, transcript: None, hidden: codezal_hidden },
-        codex: engine::codex::CodexConfig { bin: codex_bin, login_home: args.codex_home, transcript: None, own_sandbox: args.codex_sandbox },
+        codex: engine::codex::CodexConfig { bin: codex_bin, login_home: args.codex_home, transcript: None, own_sandbox: args.codex_sandbox, hidden: codex_hidden },
         agents: engine::agents::AgentsConfig { bins: agent_bins, ..Default::default() },
         secret_key: args.secret_key,
         public_url: args.public_url,

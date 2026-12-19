@@ -62,6 +62,22 @@ nothing else. In the image, where the home is the data folder, its tools get a h
 A codezal chat does not start where Landlock is missing (a Linux kernel before 5.13, or one that leaves it out). Turn
 the walls off with `OPENRUSTBOT_CODEZAL_SANDBOX=false` only where something else keeps bots from the data.
 
+## Codex's reads
+
+Codex's own sandbox writes only in the chat's folders, but its commands read anywhere, and those it knows only read
+(`cat`, `ls`) run unasked. So outside a container a Codex bot's commands can read the server's data folder, its
+database, access key and secret key included. Codex can keep a folder from its own sandbox's reads only through
+permission profiles that its app server offers as an experiment, and on Windows it refuses such a profile; the server
+does not use them yet.
+
+Where Codex's own sandbox is off, as in the Docker image, the server puts the whole Codex process behind the same walls
+as codezal (Landlock on Linux, the sandbox on macOS): it reads and writes the chat's own folders and its Codex home,
+reads Codex's own install, and reaches nothing else of the data. It reads the login from a copy in its home; a token
+it renews there goes back to the login when the chat's Codex next starts. Such a Codex chat does not start where the
+walls cannot be put up; turn them off with `OPENRUSTBOT_CODEX_WALLS=false` only where something else keeps bots from
+the data. The walls are not put up around Codex's own sandbox: neither Landlock nor macOS lets that sandbox start
+inside them.
+
 ## In the Docker image
 
 On Linux, the agents' own sandboxes need bubblewrap, which a container's default limits do not let run. So the image
@@ -71,7 +87,7 @@ turns them off, and the container is the boundary. The server passes the CLIs no
 | --- | --- |
 | `OPENRUSTBOT_CLAUDE_ENV_SCRUB=false` | Claude Code stripping login secrets from the environment of a bot's commands |
 | `OPENRUSTBOT_CLAUDE_SANDBOX=false` | Claude Code keeping a bot's commands in its sandbox |
-| `OPENRUSTBOT_CODEX_SANDBOX=false` | Codex's sandbox: Codex is told its sandbox is outside it, so it runs a bot's commands as they are |
+| `OPENRUSTBOT_CODEX_SANDBOX=false` | Codex's sandbox: Codex is told its sandbox is outside it, so it runs a bot's commands as they are, behind the walls above |
 | `OPENRUSTBOT_BROWSER_SANDBOX=false` | The sandbox of Chromium, which the image carries for the bots' own browser. It also runs without `/dev/shm`, which a container keeps small. |
 
 On a Linux host without Docker, install bubblewrap and socat instead: a Claude chat does not start without them.

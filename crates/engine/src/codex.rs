@@ -26,6 +26,7 @@
 //! **Commands never run.** Where the container rather than Codex is the sandbox, a bot with full access would run
 //! whatever it is told unseen, beside the server's own data. Its turns ask before every command Codex does not know to
 //! be harmless, and the driver answers at once: yes, except to a command no access lets run (`safety::catastrophic`).
+//! The process is kept out of the server's data there by walls ([`crate::codex_home`]), with a copy of the login.
 //!
 //! **MCP and its key.** The server's tools (and the person's connections) are given in the thread's `config` as
 //! HTTP servers whose bearer token Codex reads from the `ORB_MCP_KEY` environment variable of the process: the
@@ -60,11 +61,14 @@ pub struct CodexConfig {
     /// container is in the Docker image, Codex is told the sandbox is outside it and runs commands as they are. A bot
     /// that may only look is then held by asking (and refusing) before every command Codex does not know to be harmless.
     pub own_sandbox: bool,
+    /// Folders the process is kept out of where Codex's own sandbox is off, such as the server's data; the chat's own
+    /// folders inside them are opened again ([`crate::codex_home`]). Empty runs Codex as the server's user is.
+    pub hidden: Vec<PathBuf>,
 }
 
 impl Default for CodexConfig {
     fn default() -> Self {
-        CodexConfig { bin: "codex".into(), login_home: None, transcript: None, own_sandbox: true }
+        CodexConfig { bin: "codex".into(), login_home: None, transcript: None, own_sandbox: true, hidden: vec![] }
     }
 }
 
@@ -87,7 +91,7 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const COMPACTIONS_WITHOUT_PROGRESS: u32 = 3;
 
 /// The home's `config.toml`: see the module comment.
-const HOME_CONFIG: &str = r#"# Written by the server at every start; the person's own Codex settings do not apply to bots.
+pub(crate) const HOME_CONFIG: &str = r#"# Written by the server at every start; the person's own Codex settings do not apply to bots.
 project_root_markers = []
 check_for_update_on_startup = false
 
@@ -1034,75 +1038,28 @@ impl Codex {
     fn spawn(&self) -> anyhow::Result<Process> {
         let home = self.setup.private_dir.join("codex-home");
         std::fs::create_dir_all(&self.setup.workdir)?;
-        spawn_process(&self.config, &home, &self.setup.workdir, self.setup.mcp.as_ref().map(|m| m.key.as_str()))
+        let walls = crate::codex_home::walls(&self.config, &self.setup, &home)?;
+        spawn_process(&self.config, &home, &self.setup.workdir, self.setup.mcp.as_ref().map(|m| m.key.as_str()), walls)
     }
 }
 
-/// Makes the home a bot's Codex runs in: the server's config, no global instructions, and the login.
-fn prepare_home(config: &CodexConfig, home: &Path) -> anyhow::Result<()> {
-    let login = config.login_home().join("auth.json");
-    anyhow::ensure!(
-        login.exists(),
-        "Codex is not signed in: sign it in to ChatGPT in the desktop app's Settings > Subscriptions (the server has no {}).",
-        login.display()
-    );
-    write_private(&home.join("config.toml"), HOME_CONFIG)?;
-    // Found before anything of the person's, and empty, so no global instructions apply.
-    write_private(&home.join("AGENTS.md"), "")?;
-    if keep_renewed_login(config, home)? {
-        return Ok(());
-    }
-    let link = home.join("auth.json");
-    if let Err(e) = crate::platform::symlink(&login, &link) {
-        // Windows makes links only for an administrator or in developer mode; a copy is put back the same way.
-        if !cfg!(windows) {
-            return Err(e.into());
-        }
-        std::fs::copy(&login, &link)?;
-    }
-    Ok(())
-}
-
-/// Puts the login back in place when Codex replaced the home's link to it with a file of its own, and leaves the
-/// home without one; whether the link is there and right.
-fn keep_renewed_login(config: &CodexConfig, home: &Path) -> anyhow::Result<bool> {
-    let login = config.login_home().join("auth.json");
-    let link = home.join("auth.json");
-    if let Ok(meta) = std::fs::symlink_metadata(&link) {
-        if meta.file_type().is_symlink() {
-            if std::fs::read_link(&link).ok().as_deref() == Some(login.as_path()) {
-                return Ok(true);
-            }
-        } else if newer(&link, &login) {
-            // Codex replaced the link with a file when it renewed the token: that file is the newest login. One left
-            // in a chat not opened for a while is older than a login made since, and is only dropped.
-            tracing::warn!("codex replaced the login link; moving its login back");
-            let temp = login.with_extension("json.tmp");
-            std::fs::copy(&link, &temp)?;
-            crate::platform::set_mode(&temp, 0o600)?;
-            std::fs::rename(&temp, &login)?;
-        }
-        std::fs::remove_file(&link)?;
-    }
-    Ok(false)
-}
-
-/// Whether `a` was written after `b`.
-fn newer(a: &Path, b: &Path) -> bool {
-    let at = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    matches!((at(a), at(b)), (Some(a), Some(b)) if a > b)
-}
-
-/// Starts `codex app-server` with the given home and working folder. The key, when given, is the only secret the
-/// process is given, in its environment.
-fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<&str>) -> anyhow::Result<Process> {
-    prepare_home(config, home)?;
-    let mut cmd = crate::platform::command(config.bin.as_ref());
+/// Starts `codex app-server` with the given home and working folder, behind `walls` with its own home when given.
+/// The key, when given, is the only secret the process is given, in its environment.
+fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<&str>, walls: Option<(crate::walls::Walls, Option<PathBuf>)>) -> anyhow::Result<Process> {
+    crate::codex_home::prepare(config, home, walls.is_some() && crate::codex_home::login_hidden(config))?;
+    let mut cmd = match &walls {
+        Some((w, _)) => crate::walls::command(&config.bin, w).map_err(|e| crate::cannot_start(&config.bin, e))?,
+        None => crate::platform::command(config.bin.as_ref()),
+    };
     cmd.env_clear();
     for name in PASSED_ENV {
         if let Some(v) = std::env::var_os(name) {
             cmd.env(name, v);
         }
+    }
+    if let Some((_, Some(user_home))) = &walls {
+        std::fs::create_dir_all(user_home)?;
+        cmd.env("HOME", user_home);
     }
     cmd.env("CODEX_HOME", home);
     if let Some(key) = key {
@@ -1204,7 +1161,8 @@ pub async fn models(config: &CodexConfig, scratch: &Path) -> anyhow::Result<Vec<
 /// afterwards) that starts no thread, so no model runs. `what` says what it was asked, for the error when it is late.
 pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str, params: Value, what: &str) -> anyhow::Result<Value> {
     std::fs::create_dir_all(scratch)?;
-    let mut process = spawn_process(config, &scratch.join("codex-home"), scratch, None)?;
+    // No thread starts, so no command runs: no walls are needed.
+    let mut process = spawn_process(config, &scratch.join("codex-home"), scratch, None, None)?;
     let read = tokio::time::timeout(Duration::from_secs(30), async {
         let send = |process: &Process, id: u64, method: &str, params: Value| {
             let _ = process.to_cli.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string() + "\n");
@@ -1232,7 +1190,7 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
     .await;
     end_process(&mut process).await;
     // The caller removes this home; a login Codex renewed in it goes back first, or it would be lost with it.
-    if let Err(e) = keep_renewed_login(config, &scratch.join("codex-home")) {
+    if let Err(e) = crate::codex_home::keep_renewed_login(config, &scratch.join("codex-home"), false) {
         tracing::warn!("cannot keep Codex's renewed login: {e:#}");
     }
     read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
@@ -1322,36 +1280,6 @@ mod tests {
     }
 
     use super::*;
-
-    #[test]
-    fn a_renewed_login_goes_back_only_when_it_is_newer() {
-        let dir = std::env::temp_dir().join(format!("codex-login-{}", std::process::id()));
-        let (login_dir, home) = (dir.join("login"), dir.join("home"));
-        std::fs::create_dir_all(&login_dir).unwrap();
-        std::fs::create_dir_all(&home).unwrap();
-        let config = CodexConfig { login_home: Some(login_dir.clone()), ..Default::default() };
-        let login = login_dir.join("auth.json");
-        let set = |path: &Path, text: &str, secs: u64| {
-            std::fs::write(path, text).unwrap();
-            let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
-            std::fs::File::options().write(true).open(path).unwrap().set_modified(at).unwrap();
-        };
-
-        // A file left in a chat's home from before the person signed in again is dropped.
-        set(&login, "signed in again", 2_000_000_000);
-        set(&home.join("auth.json"), "old", 1_000_000_000);
-        prepare_home(&config, &home).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "signed in again");
-        assert!(std::fs::symlink_metadata(home.join("auth.json")).unwrap().file_type().is_symlink());
-
-        // One Codex renewed since is the login now.
-        std::fs::remove_file(home.join("auth.json")).unwrap();
-        set(&home.join("auth.json"), "renewed", 2_100_000_000);
-        prepare_home(&config, &home).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed");
-        assert!(std::fs::symlink_metadata(home.join("auth.json")).unwrap().file_type().is_symlink());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 
     #[test]
     fn a_turn_is_charged_what_the_thread_total_rose_by_and_cached_input_is_taken_out() {
