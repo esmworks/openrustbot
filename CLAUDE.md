@@ -12,10 +12,15 @@ Notes for people and coding agents working on this repository.
 - Keep a file to one concern, so a reader and an agent can hold it whole. When a file's code, not counting its tests,
   passes about 1000 lines, put new work in a module of its own instead of growing the file, and split an existing one
   along its concerns when a change already touches that part. Don't split a file only to bring its count down.
-- `PRD.md`, `TASKS.md` and anything under `docs/notes/` are local working notes and stay out of the repository (they
-  are in `.gitignore`).
+  `scripts/file_sizes.py` holds the limit in CI.
+- `PRD.md`, `TASKS.md` and anything under `docs/notes/` are local working notes and stay out of the repository.
 
+## Checks
 
-The `after-change` workflow (`.claude/workflows/after-change.js`) reviews a finished branch before it is merged: it
-runs the checks above on the changed files only, one at a time, has one reviewer per kind of problem, and keeps a
-finding only when a second agent could not refute it. It runs only when the person asks for a workflow.
+A push to `main` is what new installations pull and what the server images are built from, and CI checks it only once
+it is there. So before pushing to `main`, run CI's checks for the crates you changed, one at a time:
+
+- `python3 scripts/file_sizes.py`
+- `cargo clippy -p <crate> --all-targets --locked`: the panic lints (`unwrap_used`, `indexing_slicing` and others)
+  are `deny` in `Cargo.toml`.
+- the tests of the code you changed, by name: `cargo test -p <crate> <test name>`.
