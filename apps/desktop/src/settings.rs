@@ -976,7 +976,7 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
 
 fn about(s: &Host, p: &Pal) -> Vec<El> {
     let logo = protocol::Bot {
-        avatar: Some("object:sprout".into()),
+        avatar: Some("object:circle".into()),
         color: Some(shell::COLORS[0].into()),
         ..Default::default()
     };
