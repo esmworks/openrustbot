@@ -130,15 +130,19 @@ pub async fn verify(archive: &Path, password: Option<String>) -> anyhow::Result<
     Ok(manifest)
 }
 
-/// Restores an archive into `data_dir`, which must be missing or empty. The files are unpacked beside their place
-/// and moved into it only after every check passed, so a failed restore leaves nothing half written.
+/// Restores an archive into `data_dir`, which must be missing or empty but for its lock file. The files are unpacked
+/// beside their place and moved into it only after every check passed, so a failed restore leaves nothing half
+/// written.
 ///
 /// An existing empty folder is filled in place rather than replaced, because in a container it is usually a
 /// volume's mount point, which can be neither removed nor renamed onto.
 pub async fn restore(archive: &Path, password: Option<String>, data_dir: &Path, known_migrations: usize) -> anyhow::Result<Manifest> {
     let in_place = data_dir.exists();
     if in_place {
-        ensure!(std::fs::read_dir(data_dir)?.next().is_none(), "{} is not empty", data_dir.display());
+        // The lock the restoring command holds, so no server starts in the folder meanwhile, is all it may hold.
+        for entry in std::fs::read_dir(data_dir)? {
+            ensure!(entry?.file_name() == crate::LOCK_FILE, "{} is not empty", data_dir.display());
+        }
     }
     let parent = data_dir.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
@@ -156,6 +160,10 @@ pub async fn restore(archive: &Path, password: Option<String>, data_dir: &Path, 
     if in_place {
         for entry in std::fs::read_dir(&target)? {
             let entry = entry?;
+            // The backup's lock file would replace the one held now, and the lock with it.
+            if entry.file_name() == crate::LOCK_FILE {
+                continue;
+            }
             std::fs::rename(entry.path(), data_dir.join(entry.file_name()))
                 .with_context(|| format!("move the restored files to {}", data_dir.display()))?;
         }

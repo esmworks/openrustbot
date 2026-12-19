@@ -47,6 +47,19 @@ pub fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command>
     imp::command(bin, &walls)
 }
 
+/// The home a walled process gets in place of `home` when that is inside a hidden folder: one in the chat's private
+/// folder, which the process alone uses.
+pub(crate) fn moved_home(hidden: &[PathBuf], home: Option<&Path>, private: &Path) -> Option<PathBuf> {
+    hides(hidden, home?).then(|| private.join("home"))
+}
+
+/// Whether `path` is in one of the `hidden` folders, with links followed as far as the paths exist.
+pub(crate) fn hides(hidden: &[PathBuf], path: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let path = real(path);
+    hidden.iter().any(|h| path.starts_with(real(h)))
+}
+
 /// The program `bin` names: itself when it is a path, else the first program of that name on the `PATH`, as the
 /// system finds it, with links followed.
 pub fn program(bin: &Path) -> Option<PathBuf> {
@@ -267,6 +280,16 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_home_inside_the_hidden_data_is_one_of_the_chats_own() {
+        let private = Path::new("/data/private/c");
+        let hidden = [PathBuf::from("/data")];
+        assert_eq!(moved_home(&hidden, Some("/data".as_ref()), private), Some(private.join("home")), "the container's home");
+        assert_eq!(moved_home(&hidden, Some("/home/me".as_ref()), private), None);
+        assert_eq!(moved_home(&[], Some("/data".as_ref()), private), None);
+        assert!(hides(&hidden, Path::new("/data/.codex/auth.json")) && !hides(&hidden, Path::new("/home/me/.codex")));
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

@@ -105,7 +105,7 @@ fn rig() -> Rig {
     let login = dir.path().join("login");
     std::fs::create_dir_all(&login).unwrap();
     std::fs::write(login.join("auth.json"), r#"{"tokens":"login"}"#).unwrap();
-    let config = CodexConfig { bin, login_home: Some(login), transcript: None, own_sandbox: true };
+    let config = CodexConfig { bin, login_home: Some(login), transcript: None, own_sandbox: true, hidden: vec![] };
     let setup = ChatSetup {
         workdir: dir.path().join("work"),
         private_dir: dir.path().join("private"),
