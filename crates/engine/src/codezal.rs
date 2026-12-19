@@ -9,11 +9,13 @@
 //! asking; what it still asks about (a removal outside the bot's folder, its key file) is refused, since nobody
 //! is there to answer, unless the chat reaches the whole computer ([`crate::reach`]): then it is let through but for
 //! the server's own data, a folder kept as it is and a command no access lets run. With a gate (a bot that asks
-//! first, a routine that only looks, a run that outside words started) its sessions start in codezal's asking mode,
-//! and a session that did not is not used. That mode asks about each command, file change, web fetch and search,
-//! MCP tool and step outside the folder, and the gate decides each; what it does not ask about reads, keeps the
-//! session's own state (a wakeup, a background command's output) or hands work to a subagent, whose own steps ask
-//! in the same mode.
+//! first, a routine that only looks, a run that outside words started) its sessions start in codezal's asking mode;
+//! a resumed session that is not in it is left for a new one, and a new one that is not is not used. That mode asks
+//! about each command, file change, web fetch and search, MCP tool and step outside the folder; what reaches past
+//! the bot's folders (or, in a chat that reaches the whole computer, the server's data), changes a kept folder or
+//! the chat's codezal home, or changes codezal's mode is refused, and the gate decides the rest. What it does not
+//! ask about reads, keeps the session's own state (a wakeup, a background command's output) or hands work to a
+//! subagent, whose own steps ask in the same mode.
 //!
 //! **Walls.** Codezal runs its tools in its own process, as the server's user, so the whole process is put behind
 //! [`crate::walls`] when the server names folders to hide (its data): the bot's own folders, the chat's codezal home
@@ -25,7 +27,7 @@
 //! in the next process; a session that is gone is started again.
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
-use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
+use crate::{ChatSetup, End, Event, ModelUsage, Usage, replace_private, write_private};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -47,7 +49,7 @@ fn prompt_params(session: &str, text: &str, keep: u64, hour: bool) -> Value {
     })
 }
 
-/// Whether the session a `session/new` or `session/load` response opened asks before each step that is not a read:
+/// Whether the session a `session/new` or `session/resume` response opened asks before each step that is not a read:
 /// codezal's asking mode, or its plan mode, which asks about the rest as well.
 fn asks_in(response: &Value) -> bool {
     matches!(response.pointer("/result/modes/currentModeId").and_then(Value::as_str), Some("ask" | "plan"))
@@ -214,6 +216,8 @@ pub struct Codezal {
     /// Whether the running turn has told the session its conversation was summed up: codezal may sum it up more than
     /// once in a turn, and once is what the person needs to know.
     summed_up: bool,
+    /// The turn's tool calls, which a permission request may name by id alone.
+    calls: acp::Calls,
 }
 
 /// How codezal tells, as a thought, that it summed the conversation up. Its other notes about the context (output of
@@ -240,6 +244,7 @@ impl Codezal {
             lost: false,
             recap: None,
             summed_up: false,
+            calls: acp::Calls::default(),
         }
     }
 
@@ -285,6 +290,7 @@ impl Codezal {
         anyhow::ensure!(provider == self.provider.id, "The model's provider is {provider}, but the key given is for {}.", self.provider.id);
         self.stop_requested = false;
         self.stream.reset();
+        self.calls.clear();
         self.forget_exited();
         if self.link.is_none() {
             self.link = Some(self.spawn()?);
@@ -363,14 +369,10 @@ impl Codezal {
     /// is there to answer, so what codezal asks about is refused.
     fn answer(&mut self, method: &str, id: Value, params: &Value) {
         let reply = if method == "session/request_permission" {
+            // A request may name its call by id alone, with what it does told in the call before it.
+            let params = &self.calls.complete(params);
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
-            // What no one may let through is refused before the gate is asked, as for the other agents: a command no
-            // access lets run, a folder kept as it is, and in a chat that reaches the whole computer the server's own
-            // data. Codezal keeps a chat of folders inside them itself.
-            let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
-            let refused = never
-                || crate::agents::changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params)
-                || (self.setup.whole_computer && !crate::agents::reaches(&self.setup, params));
+            let refused = self.refused(params);
             if !refused && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
                 acp::ask_gate(gate, link.sender(), id, params);
                 return;
@@ -385,8 +387,28 @@ impl Codezal {
         self.send(reply);
     }
 
+    /// What no one may let through, refused before the gate is asked, as for the other agents: a command no access
+    /// lets run, a step past the bot's folders (in a chat that reaches the whole computer, one into the server's own
+    /// data), a change of codezal's mode, which would leave the asking mode for good, a change to a folder kept as it
+    /// is, and a change to the chat's codezal home, whose rules and settings would let later steps past the gate.
+    fn refused(&self, params: &Value) -> bool {
+        let s = &self.setup;
+        let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
+        let mode = params.pointer("/toolCall/kind").and_then(Value::as_str) == Some("switch_mode");
+        let reach = if s.whole_computer { crate::agents::reaches(s, params) } else { crate::agents::allowed(&s.workdir, &s.extra_dirs, params) };
+        let home = crate::agents::changes_locked(&s.workdir, &[self.home()], params)
+            || params.get("toolCall").is_some_and(|call| call.to_string().contains("CODEZAL_HOME"));
+        never || mode || !reach || home || crate::agents::changes_locked(&s.workdir, &s.locked_dirs, params)
+    }
+
+    /// The chat's codezal home, in its private folder.
+    fn home(&self) -> PathBuf {
+        self.setup.private_dir.join("codezal-home")
+    }
+
     /// What the running turn reports.
     fn update(&mut self, u: &Value) {
+        self.calls.update(u);
         match u["sessionUpdate"].as_str().unwrap_or("") {
             // The session's total, also sent when a session is opened again, so it is known before a turn starts.
             "usage_update" => self.spend.update(u),
@@ -430,8 +452,16 @@ impl Codezal {
                     None => {}
                 }
                 // A codezal that did not start in the mode its home names would run every step unasked behind a
-                // gate nobody is asked through.
+                // gate nobody is asked through. A resumed session keeps the mode it was made in (one from before the
+                // bot asked first), so a new one is started in its place; a new one that does not ask is not used.
                 if self.setup.permissions.is_some() && !asks_in(v) {
+                    if resuming {
+                        tracing::info!("the codezal session to resume is not in its asking mode; starting a new one");
+                        self.lost = true;
+                        self.forget_session();
+                        self.open_session();
+                        return;
+                    }
                     return self.fail_setup("Codezal did not start in its asking mode, so it cannot be held to asking before a step.").await;
                 }
                 if !resuming {
@@ -665,12 +695,14 @@ impl Codezal {
 
     fn spawn(&self) -> anyhow::Result<Link> {
         let private = &self.setup.private_dir;
-        let home = private.join("codezal-home");
+        let home = self.home();
+        // The bot's tools can write in the home, and may have left a link where these files are: each is made anew,
+        // so the server, which no walls keep, never writes through one into its data.
         // Found before the person's own `~/.claude/CLAUDE.md`, and empty, so no global instructions apply.
-        write_private(&home.join("AGENTS.md"), "")?;
+        replace_private(&home.join("AGENTS.md"), "")?;
         // Written at every start, so chats begun before a change of it get it too, and so the mode follows the
         // gate this process is given.
-        write_private(&home.join("config.json"), &home_config(self.setup.context_limit, self.setup.permissions.is_some()))?;
+        replace_private(&home.join("config.json"), &home_config(self.setup.context_limit, self.setup.permissions.is_some()))?;
         // Rules codezal keeps for "always allow" would let steps through that the gate is to decide. The server only
         // ever answers once, so a file there was written by something else, such as the bot's own tools.
         match std::fs::remove_file(home.join(PERMISSIONS_FILE)) {
@@ -907,6 +939,56 @@ mod tests {
         let opened = |mode: &str| json!({ "result": { "sessionId": "s", "modes": { "currentModeId": mode } } });
         assert!(asks_in(&opened("ask")) && asks_in(&opened("plan")));
         assert!(!asks_in(&opened("full-access")) && !asks_in(&opened("auto")) && !asks_in(&json!({ "result": { "sessionId": "s" } })));
+    }
+
+    #[test]
+    fn what_reaches_past_the_folders_or_the_asking_mode_is_refused_before_the_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        let private = dir.path().join("private");
+        std::fs::create_dir_all(&work).unwrap();
+        let setup = ChatSetup { workdir: work.clone(), private_dir: private.clone(), ..Default::default() };
+        let mut c = Codezal::new(CodezalConfig::default(), setup, Provider { id: "x".into(), api_key: "k".into(), base_url: None });
+        let ask = |kind: &str, input: Value| json!({ "toolCall": { "kind": kind, "rawInput": input } });
+        assert!(!c.refused(&ask("search", json!({ "path": work.display().to_string(), "pattern": "x" }))));
+        assert!(c.refused(&ask("search", json!({ "path": "/etc", "pattern": "x" }))), "a look outside the folders");
+        assert!(c.refused(&ask("switch_mode", json!({}))));
+        let home = private.join("codezal-home/permissions.json").display().to_string();
+        assert!(c.refused(&ask("edit", json!({ "path": home }))));
+        assert!(c.refused(&ask("execute", json!({ "command": "echo '{}' > \"$CODEZAL_HOME/permissions.json\"" }))));
+        // A request naming its call by id alone is read with what the call said.
+        c.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "edit", "locations": [{ "path": "/etc/hosts" }] }));
+        let bare = json!({ "toolCall": { "toolCallId": "c1" } });
+        assert!(c.refused(&c.calls.complete(&bare)));
+        // A chat that reaches the whole computer may look past its folders, but not change codezal's mode.
+        c.setup.whole_computer = true;
+        assert!(!c.refused(&ask("search", json!({ "path": "/etc", "pattern": "x" }))));
+        assert!(c.refused(&ask("switch_mode", json!({}))));
+    }
+
+    #[tokio::test]
+    async fn a_resumed_session_that_does_not_ask_is_left_for_a_new_one() {
+        struct Allows;
+        impl crate::PermissionGate for Allows {
+            fn decide(&self, _: crate::PermissionRequest) -> crate::DecisionFuture {
+                Box::pin(async { crate::Decision::Allow })
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let setup = ChatSetup { session_id: "s1".into(), private_dir: dir.path().to_path_buf(), permissions: Some(crate::Gate(std::sync::Arc::new(Allows))), ..Default::default() };
+        let mut c = Codezal::new(CodezalConfig::default(), setup, Provider { id: "x".into(), api_key: "k".into(), base_url: None });
+        c.keep_session("old").unwrap();
+        assert_eq!(c.kept_session().as_deref(), Some("old"));
+        c.session = Some("old".into());
+        c.phase = Phase::Session { id: 0, resuming: true };
+        let full = json!({ "result": { "modes": { "currentModeId": "full-access" } } });
+        c.response(0, &full).await;
+        assert!(c.queue.is_empty(), "{:?}", c.queue);
+        assert_eq!(c.phase, Phase::Session { id: 0, resuming: false });
+        assert!(c.session.is_none() && c.kept_session().is_none() && c.lost);
+        // A new session that does not ask is not used.
+        c.response(0, &json!({ "result": { "sessionId": "new", "modes": { "currentModeId": "full-access" } } })).await;
+        assert!(matches!(c.queue.pop_front(), Some(Event::Ended(End::Failed(_)))));
     }
 
     #[test]

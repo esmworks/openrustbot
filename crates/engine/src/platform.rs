@@ -91,6 +91,26 @@ pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
     io::Write::write_all(&mut f, text.as_bytes())
 }
 
+/// Writes `text` to `path` as [`write_private`] does, in a folder something else can write to: whatever is at the
+/// path is taken away first (a link itself, not what it points to) and the file is made anew, so a link put there
+/// is never written through, and one put back in between makes the write fail rather than follow it.
+pub fn replace_private(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+        set_mode(dir, 0o700)?;
+    }
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut f = options.open(path)?;
+    io::Write::write_all(&mut f, text.as_bytes())
+}
+
 /// Gives the path these permission bits. Windows keeps no such bits: there it does nothing.
 pub fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     #[cfg(unix)]
@@ -198,6 +218,23 @@ fn end_tree(pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_put_where_a_private_file_is_replaced_is_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("database");
+        std::fs::write(&target, "kept").unwrap();
+        let file = dir.path().join("home").join("config.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        replace_private(&file, "{}").unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "kept");
+        assert!(!std::fs::symlink_metadata(&file).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
+        replace_private(&file, "again").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "again");
+    }
 
     #[cfg(unix)]
     #[tokio::test]

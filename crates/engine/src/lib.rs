@@ -345,7 +345,7 @@ pub(crate) const PASSED_ENV: &[&str] = &[
     "ProgramFiles(x86)", "HOMEDRIVE", "HOMEPATH",
 ];
 
-pub(crate) use platform::write_private;
+pub(crate) use platform::{replace_private, write_private};
 
 pub enum Driver {
     Claude(Box<claude::Claude>),
@@ -451,8 +451,10 @@ impl Driver {
     }
 
     /// Sends a person's words into the running turn; false when this agent cannot take words in the middle of a
-    /// turn, or none runs, and they wait for a turn of their own.
+    /// turn, or none runs, and they wait for a turn of their own. The words lose what shows as nothing, as a turn's
+    /// do ([`Driver::start_turn`]).
     pub fn steer(&mut self, text: &str) -> bool {
+        let text = &*unseen::clean(text);
         match self {
             Driver::Claude(d) => d.steer(text),
             _ => false,
