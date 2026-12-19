@@ -740,6 +740,11 @@ async fn inputs_fill_a_run_and_a_run_by_hand_or_by_call_brings_its_own_words() {
     let (status, body) = s.http("DELETE", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
     assert!(status == 200 && serde_json::from_str::<Routine>(&body).unwrap().webhook.is_none(), "{body}");
     assert_eq!(s.http("POST", &hook(&token), Some("x"), &[("Authorization", "")]).await.0, 404);
+    // Making the address and taking it away are both in the managers' record, by name and never with the token.
+    let (_, body) = s.http("GET", "/api/access-log", None, &[]).await;
+    let log: protocol::AccessChanges = serde_json::from_str(&body).unwrap();
+    let hooks = log.changes.iter().filter(|c| c.target == r.id && c.action == "routine.changed" && c.fields == ["webhook"]).count();
+    assert!(hooks == 2 && !body.contains(&token), "{body}");
     s.shutdown().await;
 }
 

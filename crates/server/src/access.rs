@@ -248,10 +248,16 @@ pub async fn pair_code(app: &App, caller: &Caller) -> Result<PairCode, Failure> 
     {
         let mut w = app.hub.writer().await;
         sqlx::query("DELETE FROM pair_codes WHERE expires_at < ?").bind(now - 86_400_000).execute(&mut *w).await.map_err(anyhow::Error::from)?;
-        sqlx::query("INSERT INTO pair_codes (hash, person, expires_at) VALUES (?, ?, ?)")
+        // A session that came through the account is tied to it by its account session and access counter; the code,
+        // and the device paired with it, keep those ties, so the account ends that device with the session.
+        sqlx::query(
+            "INSERT INTO pair_codes (hash, person, expires_at, sid, epoch)
+             SELECT ?, ?, ?, d.sid, d.epoch FROM (SELECT 1) LEFT JOIN device_sessions d ON d.id = ?",
+        )
             .bind(hash(&code))
             .bind(&caller.person.id)
             .bind(now + PAIR_TTL_S * 1000)
+            .bind(&caller.session)
             .execute(&mut *w)
             .await
             .map_err(anyhow::Error::from)?;
@@ -263,11 +269,11 @@ pub async fn pair_code(app: &App, caller: &Caller) -> Result<PairCode, Failure> 
 /// Trades a code from the QR code for a device session; a code works once, for two minutes.
 pub async fn pair(app: &App, given: &PairDevice) -> Result<DeviceToken, Failure> {
     let now = now_ms();
-    let person: Option<String> = {
+    let paired: Option<(String, Option<String>, Option<i64>)> = {
         let mut w = app.hub.writer().await;
-        sqlx::query_scalar(
+        sqlx::query_as(
             "UPDATE pair_codes SET used_at = ? WHERE hash = ? AND used_at IS NULL AND expires_at > ?
-             AND person IN (SELECT id FROM people WHERE removed_at IS NULL) RETURNING person",
+             AND person IN (SELECT id FROM people WHERE removed_at IS NULL) RETURNING person, sid, epoch",
         )
         .bind(now)
         .bind(hash(given.code.trim()))
@@ -276,10 +282,10 @@ pub async fn pair(app: &App, given: &PairDevice) -> Result<DeviceToken, Failure>
         .await
         .map_err(anyhow::Error::from)?
     };
-    let Some(person) = person else {
+    let Some((person, sid, epoch)) = paired else {
         return Err(unauthorized(Key::PairCodeRefused));
     };
-    new_session(app, &person, &given.device, None, None, None).await
+    new_session(app, &person, &given.device, sid.as_deref(), None, epoch).await
 }
 
 /// Trades a ticket from the account service for a device session, which lasts until the lease ends.
@@ -318,13 +324,23 @@ pub(crate) async fn verify(app: &App, token: &str) -> Result<protocol::account::
     let now = now_ms() / 1000;
     match verifier.verify(token, now) {
         Ok(c) => Ok(c),
-        Err(ticket::Refused::UnknownKey) if read_keys(app, JWKS_RETRY).await => verifier.verify(token, now).map_err(|e| unauthorized(Text::Raw(e.to_string()))),
+        Err(ticket::Refused::UnknownKey) => {
+            // Whether this request read the keys or waited for one that was reading them, they are as new as they
+            // can be now.
+            read_keys(app, JWKS_RETRY).await;
+            verifier.verify(token, now).map_err(|e| unauthorized(Text::Raw(e.to_string())))
+        }
         Err(e) => Err(unauthorized(Text::Raw(e.to_string()))),
     }
 }
 
+/// One read of the service's keys at a time: a request that meets a new key while another reads them waits for that
+/// read, instead of being turned away because the keys were "just read".
+static READING_KEYS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Reads the service's keys again unless they were read within `not_within`; whether it did.
 pub(crate) async fn read_keys(app: &App, not_within: Duration) -> bool {
+    let _one_at_a_time = READING_KEYS.lock().await;
     let (service, verifier) = {
         let mut state = app.link.lock().await;
         let Some(link) = state.link.as_mut() else { return false };
@@ -353,10 +369,22 @@ pub(crate) async fn fetch_keys(app: &App, service: &str) -> anyhow::Result<(tick
     Ok((serde_json::from_str(&text)?, text))
 }
 
-/// Reads the link from the database when the server starts.
+/// Reads the link from the database when the server starts. A link it cannot read (the secret key changed or went
+/// missing) does not stop the server: it starts unlinked and says why, and linking it again replaces that link.
 pub async fn load(app: &App) -> anyhow::Result<()> {
     let row = sqlx::query("SELECT service, issuer, server, secret, jwks, kind, host_key FROM account_link").fetch_optional(&app.hub.read).await?;
     let Some(row) = row else { return Ok(()) };
+    match read_link(app, &row) {
+        Ok(link) => app.link.lock().await.link = Some(link),
+        Err(e) => {
+            tracing::error!("the account link cannot be read, so the server starts unlinked: {e:#}");
+            app.link.lock().await.error = Some(format!("The account link cannot be read ({e:#}); link the server again."));
+        }
+    }
+    Ok(())
+}
+
+fn read_link(app: &App, row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Link> {
     let secret = app.secrets.open(row.get::<&[u8], _>(3), SEAL_BOUND).ok_or_else(|| anyhow::anyhow!("the account link's secret cannot be read"))?;
     let jwks: ticket::Jwks = serde_json::from_str(row.get(4))?;
     let (issuer, server): (String, String) = (row.get(1), row.get(2));
@@ -370,8 +398,7 @@ pub async fn load(app: &App) -> anyhow::Result<()> {
         None => None,
     };
     let verifier = Arc::new(ticket::Verifier::new(&issuer, &server, &jwks));
-    app.link.lock().await.link = Some(Link { kind, service: row.get(0), issuer, server, secret, host_key, verifier, keys_read: None, reported: None });
-    Ok(())
+    Ok(Link { kind, service: row.get(0), issuer, server, secret, host_key, verifier, keys_read: None, reported: None })
 }
 
 pub async fn status(app: &App) -> LinkStatus {
@@ -400,6 +427,12 @@ pub async fn link(app: &App, caller: &Caller, given: &LinkAccount) -> Result<Lin
     }
     if app.link.lock().await.link.is_some() {
         return Err(bad(Key::LinkedAlready));
+    }
+    // A link the server could not read when it started is in the way of the new one; linking again replaces it, as
+    // unlinking would.
+    let unreadable: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM account_link)").fetch_one(&app.hub.read).await.map_err(anyhow::Error::from)?;
+    if unreadable {
+        forget_link(app).await?;
     }
     if code {
         return crate::hosted::link(app, &service, &given.token).await;
@@ -474,6 +507,7 @@ pub(crate) async fn forget_link(app: &App) -> anyhow::Result<()> {
         tx.commit().await?;
     }
     app.link.lock().await.link = None;
+    app.hub.reload_managers().await?;
     access_changed(app);
     Ok(())
 }
@@ -520,8 +554,14 @@ pub async fn poll(app: &App) -> anyhow::Result<()> {
             return Err(e.into());
         }
     };
-    if apply(app, &access).await? {
-        access_changed(app);
+    match apply(app, &service, &access).await? {
+        // The link went, or was made anew, while the list was read: it was a list of a link that is gone.
+        None => return Ok(()),
+        Some(true) => {
+            app.hub.reload_managers().await?;
+            access_changed(app);
+        }
+        Some(false) => {}
     }
     {
         let mut state = app.link.lock().await;
@@ -552,13 +592,19 @@ async fn report_url(app: &App, service: &str, bearer: &str) {
     }
 }
 
-/// Makes the people match the member list; whether anyone's access changed.
-async fn apply(app: &App, access: &HostAccess) -> anyhow::Result<bool> {
+/// Makes the people match the member list read from `service`; whether anyone's access changed, or none when the
+/// server is no longer linked to `service`, and nothing was applied.
+async fn apply(app: &App, service: &str, access: &HostAccess) -> anyhow::Result<Option<bool>> {
     let now = now_ms();
     let owner = &app.owner.id;
     let mut changed = 0u64;
     let mut w = app.hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *w).await?;
+    // Asked in the same transaction as the changes, so an unlink cannot fall between the two.
+    let linked: Option<String> = sqlx::query_scalar("SELECT service FROM account_link").fetch_optional(&mut *tx).await?;
+    if linked.as_deref() != Some(service) {
+        return Ok(None);
+    }
     for m in &access.members {
         let role = match m.role {
             Role::Owner => "owner",
@@ -655,7 +701,7 @@ async fn apply(app: &App, access: &HostAccess) -> anyhow::Result<bool> {
         .rows_affected();
     sqlx::query("UPDATE account_link SET epoch = ?").bind(access.epoch as i64).execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(changed > 0)
+    Ok(Some(changed > 0))
 }
 
 /// Reads the member list every `access_poll`, and at once when woken.

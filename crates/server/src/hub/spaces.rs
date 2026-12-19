@@ -134,6 +134,14 @@ impl Hub {
         }
     }
 
+    /// Reads who runs or administers the server again, after roles changed without a request of the people's own, as
+    /// when the account's member list moves someone: an open live feed goes by this, not by the next request.
+    pub async fn reload_managers(&self) -> anyhow::Result<()> {
+        let managers = sqlx::query_scalar("SELECT id FROM people WHERE role IN ('owner', 'admin') AND removed_at IS NULL").fetch_all(&self.read).await?;
+        self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner).managers = managers.into_iter().collect();
+        Ok(())
+    }
+
     /// Whether the person runs or administers the server, by their role as last read or noted.
     pub fn manages_server(&self, person: &str) -> bool {
         self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).managers.contains(person)
