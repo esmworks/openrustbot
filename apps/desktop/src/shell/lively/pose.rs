@@ -29,6 +29,10 @@ const BLINK: f32 = 0.2;
 /// How far lids come over a shut eye, as a share of its height each: past the middle, so they meet.
 const SHUT: f32 = 0.56;
 
+/// The longest a face waits before it starts to move, in seconds: bots side by side start a little apart, and their
+/// loops, of different lengths, drift further apart from there; a face never sits still long after it appears.
+const START: f32 = 1.0;
+
 /// How much later than the eyes the body turns, in seconds: the eyes lead and the body follows.
 const LAG: f32 = 0.16;
 
@@ -190,7 +194,7 @@ pub(super) fn frame(doing: Doing, v: u32, t: f32) -> Frame {
         let u = t.rem_euclid(p / 2.0) / (p / 2.0);
         let air = 4.0 * u * (1.0 - u);
         return Frame {
-            lean: 11.0 * wave(t, p, 1.0),
+            lean: 14.0 * wave(t, p, 1.0),
             rise: 8.0 * air,
             swell: 1.0 + 0.03 * air,
             look: (0.0, 0.0),
@@ -212,7 +216,7 @@ pub(super) fn frame(doing: Doing, v: u32, t: f32) -> Frame {
             let up = (-look.1).max(0.0);
             let down = look.1.max(0.0);
             let lid = (0.38 * down + 0.04 * up, 0.38 * down + 0.24 * up);
-            (lid, 0.08 * down, 0.0, 11.0 * body.0 - 4.0 * side * up, 2.5 * (-body.1).max(0.0), swell(t, p, 3.0))
+            (lid, 0.08 * down, 0.0, 13.0 * body.0 - 4.0 * side * up, 2.5 * (-body.1).max(0.0), swell(t, p, 3.0))
         }
         Doing::Writing => {
             let busy = 1.0 - wide;
@@ -223,7 +227,7 @@ pub(super) fn frame(doing: Doing, v: u32, t: f32) -> Frame {
         _ => {
             // At rest the eyes are open; looking down the lids come down a little.
             let lid = 0.22 * look.1.max(0.0) * (1.0 - wide);
-            let lean = 9.0 * body.0 + 2.5 * wave(t, p, 1.0) + 1.2 * wave(t, p, 3.0);
+            let lean = 12.0 * body.0 + 2.5 * wave(t, p, 1.0) + 1.2 * wave(t, p, 3.0);
             ((lid, lid), 0.0, 0.0, lean, 3.5 * wide + 1.5 * (-body.1).max(0.0), swell(t, p, 3.0))
         }
     };
@@ -286,7 +290,7 @@ pub(super) fn part_loop(doing: Doing, seed: u32, part: Part, k: f32, reach: (f32
     let v = seed % VARIANTS;
     let key = format!("motion-{doing:?}-{v}-{part:?}-{k}-{reach:?}-{eye_h}");
     let made = beats(key, || part_beats(doing, v, part, k, reach, eye_h));
-    Sequence::new(made).repeating().delay(f64::from(noise(v, 3) * period(doing, v))).fps(PLAY_FPS)
+    Sequence::new(made).repeating().delay(f64::from(noise(v, 3) * START)).fps(PLAY_FPS)
 }
 
 #[cfg(test)]

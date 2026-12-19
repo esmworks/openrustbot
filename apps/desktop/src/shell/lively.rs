@@ -183,9 +183,9 @@ fn has_face(bot: &Bot) -> bool {
 /// The exclamation mark a face gives way to while it waits on the person, in its colour and about the height of its
 /// face, popping up and wobbling every [`ALARM`] seconds, its dot coming after the bar.
 fn bang(bot: &Bot, size: f32, moving: bool) -> El {
-    // The mark is sized from the face's smaller side, about 70 of its 100.
-    let u = 0.7 * size;
-    let (bar_w, bar_h, dot, gap) = (0.21 * u, 0.5 * u, 0.23 * u, 0.1 * u);
+    // A tall rounded bar over a round dot, together about two thirds of the face high.
+    let (bar_w, bar_h, dot, gap) = (0.13 * size, 0.4 * size, 0.15 * size, 0.07 * size);
+    let u = size;
     let tall = bar_h + gap + dot;
     let color = bot_color(bot);
     let v = seed_of(&bot.id) % VARIANTS;
@@ -220,9 +220,9 @@ fn alarm_beats(u: f32, dot: bool) -> &'static [Beat] {
                 let b = if dot {
                     // Late by a fifth of the pop, so it trails the bar up and comes down after it.
                     let late = (PI * (a - 0.2).max(0.0) / 0.8).sin();
-                    b.translate(0.0, 0.03 * u * (up - late))
+                    b.translate(0.0, 0.02 * u * (up - late))
                 } else {
-                    b.translate(0.0, -0.07 * u * up).scale(1.0 + 0.12 * up).rotate(0.15 * (2.0 * PI * 2.5 * a).sin() * (1.0 - a))
+                    b.translate(0.0, -0.05 * u * up).scale(1.0 + 0.12 * up).rotate(0.15 * (2.0 * PI * 2.5 * a).sin() * (1.0 - a))
                 };
                 if i == 0 { b } else { b.easing(Easing::LINEAR) }
             })
@@ -376,12 +376,12 @@ mod tests {
 
     #[test]
     fn the_exclamation_mark_pops_and_lands_where_it_started() {
-        let bar = alarm_beats(20.0, false);
+        let bar = alarm_beats(40.0, false);
         assert!(bar.iter().any(|b| b.translate[1] < -1.0 && b.scale > 1.05), "it pops up");
         let (first, last) = (bar.first().unwrap(), bar.last().unwrap());
         assert_eq!((first.translate, first.scale, first.rotate), (last.translate, last.scale, last.rotate));
         assert_eq!(Sequence::new(bar).repeating().rest().translate, [0.0, 0.0], "Reduce Motion holds it still");
-        let dot = alarm_beats(20.0, true);
+        let dot = alarm_beats(40.0, true);
         assert!(dot.iter().take(6).all(|b| b.translate[1] >= 0.0) && dot.iter().any(|b| b.translate[1] > 0.1), "the dot trails the bar up");
         assert_eq!(dot.last().unwrap().translate, [0.0, 0.0]);
     }

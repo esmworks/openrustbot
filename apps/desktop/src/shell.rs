@@ -504,9 +504,9 @@ pub(crate) struct Eyes {
 }
 
 /// An eye's size at a face's scale 1, in its 100 by 100 box, and how much wider apart than its spacing the eyes sit:
-/// big eyes, about a sixth of the face high, so a face reads at a glance and a change of their shape shows.
-const EYE_W: f32 = 7.0;
-const EYE_H: f32 = 17.0;
+/// big eyes, about a fifth of the face high, so a face reads at a glance and a change in them shows.
+const EYE_W: f32 = 7.5;
+const EYE_H: f32 = 19.0;
 const EYE_APART: f32 = 1.4;
 
 fn eyes_of(face: &Face) -> Eyes {

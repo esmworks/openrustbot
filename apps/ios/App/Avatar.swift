@@ -92,7 +92,7 @@ struct FaceView: View {
             let fit = CGAffineTransform(scaleX: scale, y: scale)
             context.fill(shape.applying(fit), with: .color(color))
             // As big and as far apart as the desktop draws them (`eyes_of`).
-            let (w, h, apart) = (7 * face.eyes.scale, 17 * face.eyes.scale, face.eyes.spacing * 1.4)
+            let (w, h, apart) = (7.5 * face.eyes.scale, 19 * face.eyes.scale, face.eyes.spacing * 1.4)
             for x in [face.eyes.x - apart / 2, face.eyes.x + apart / 2] {
                 let eye = Path(roundedRect: CGRect(x: x - w / 2, y: face.eyes.y - h / 2, width: w, height: h), cornerRadius: w / 2)
                 context.fill(eye.applying(fit), with: .color(.white))
