@@ -90,7 +90,7 @@ async fn bots_ask_each_other_and_answers_come_back() {
     // Sending goes on at once; the answer comes to this chat and this bot reads it in a turn of its own. The person's
     // app has said Turkish by now, so both bots are told to write Turkish however the notes around the message read.
     s.app.locales.lock().unwrap().insert(owner.clone(), i18n::Locale::Tr);
-    let turkish = "Write in Turkish, the language of the person you work for.";
+    let turkish = "Write in Turkish, the language of the person you work for, the short notes between your steps included";
     let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": cem.id, "message": "Raporu hazırla." })).await;
     assert!(!failed, "{said}");
     assert!(said.contains("will come to this chat"), "{said}");

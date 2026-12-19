@@ -267,15 +267,18 @@ fn preamble(bot: &protocol::Bot, language: Option<i18n::Locale>) -> String {
         Some(m) => format!(" You run on the model {m}."),
         None => String::new(),
     };
-    // Messages from routines and other bots come wrapped in English notes; without this the bot answers in English
-    // where the person, who reads those exchanges too, speaks another language.
+    // Messages from routines and other bots come wrapped in English notes, and the tools answer in English; without
+    // this the bot answers in English where the person, who reads those exchanges too, speaks another language. The
+    // short notes a bot writes between its steps show in the chat like its reply, so they are named too.
     let language = match language {
         Some(l) => format!(
-            " Write in {}, the language of the person you work for, unless they write to you in another; this holds \
-             for what you write to other bots and in routine runs too.",
+            " Write in {}, the language of the person you work for, unless the person writes to you in another; this \
+             holds for every line you write, the short notes between your steps included, and for what you write to \
+             other bots and in routine runs too. The app's notes, what tools return and other bots' messages may be \
+             in English: that is no reason to change language.",
             l.english_name()
         ),
-        None => " Reply in the language the person writes in.".to_owned(),
+        None => " Reply in the language the person writes in, the short notes between your steps included.".to_owned(),
     };
     format!(
         "You are {name}, a bot that people talk to in a chat app.{model}{language} \
@@ -292,8 +295,14 @@ fn preamble(bot: &protocol::Bot, language: Option<i18n::Locale>) -> String {
 /// a message are in English, and what the bot writes reaches the person.
 pub(crate) fn write_in(app: &App, person: &str) -> String {
     match app.known_locale_of(person) {
-        Some(l) => format!("Write in {}, the language of the person you work for.", l.english_name()),
-        None => "Write in the language of the message below, which is the language of the person you work for.".to_owned(),
+        Some(l) => format!(
+            "Write in {}, the language of the person you work for, the short notes between your steps included; these \
+             notes being in English changes nothing.",
+            l.english_name()
+        ),
+        None => "Write in the language of the message below, which is the language of the person you work for, the short \
+                 notes between your steps included."
+            .to_owned(),
     }
 }
 
@@ -353,8 +362,10 @@ mod tests {
         let known = preamble(&bot, Some(i18n::Locale::Tr));
         assert!(known.contains("Write in Turkish, the language of the person you work for"), "{known}");
         assert!(known.contains("to other bots and in routine runs too"), "{known}");
+        // The notes between steps show in the chat too, and English around them is no reason to switch.
+        assert!(known.contains("the short notes between your steps included") && known.contains("no reason to change language"), "{known}");
         assert!(!known.contains("  "), "{known}");
         let unknown = preamble(&bot, None);
-        assert!(unknown.contains("Reply in the language the person writes in.") && !unknown.contains("Turkish"), "{unknown}");
+        assert!(unknown.contains("Reply in the language the person writes in, the short notes between your steps included.") && !unknown.contains("Turkish"), "{unknown}");
     }
 }
