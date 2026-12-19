@@ -67,6 +67,40 @@ async fn the_app_starts_one_server_joins_it_and_stops_it() {
     assert!(stopped(again).await);
 }
 
+/// A server that runs but is slow to answer is neither taken for stopped nor doubled: the app waits for it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_slow_server_is_waited_for_not_doubled() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let first = client::local::join_or_start(&data, BIN.as_ref(), SCRIPT).await.unwrap();
+    let pid = first.stop_on_quit.unwrap();
+    let signal = |name: &str| assert!(std::process::Command::new("kill").arg(name).arg(pid.to_string()).status().unwrap().success());
+
+    // Held still, it does not answer: the watchdog sees it silent, and opening the app or finding it again waits.
+    signal("-STOP");
+    assert_eq!(client::local::health(&data, Duration::from_secs(1)).await, client::local::Health::Silent(pid));
+    let opening = tokio::spawn({
+        let data = data.clone();
+        async move { client::local::join_or_start(&data, BIN.as_ref(), SCRIPT).await }
+    });
+    let finding = tokio::spawn({
+        let data = data.clone();
+        async move { client::local::find_or_restart(&data, BIN.as_ref(), SCRIPT).await }
+    });
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    signal("-CONT");
+
+    let opened = opening.await.unwrap().unwrap();
+    assert_eq!((opened.stop_on_quit, opened.endpoint.base.as_str()), (Some(pid), first.endpoint.base.as_str()));
+    let found = finding.await.unwrap().unwrap();
+    assert!(matches!(found, client::local::Found::Running(ref local) if local.stop_on_quit == Some(pid)), "{found:?}");
+    assert_eq!(client::local::health(&data, Duration::from_secs(5)).await, client::local::Health::Answers);
+
+    client::local::stop(pid);
+    assert!(stopped(pid).await);
+}
+
 #[tokio::test]
 async fn a_server_started_by_hand_goes_on_when_the_app_quits() {
     let dir = tempfile::tempdir().unwrap();

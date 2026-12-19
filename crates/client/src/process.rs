@@ -41,6 +41,25 @@ pub fn kill(pid: u32) {
     let _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).status();
 }
 
+/// Ends the browsers a killed server left running with their profiles in `browsers` (`<data>/browsers`). The server
+/// starts each in a process group of its own and ends it as it stops; killed, it cannot, and a browser left running
+/// holds its profile, so the next server could not open that bot's browser again.
+#[cfg(unix)]
+pub fn end_browsers(browsers: &std::path::Path) {
+    let Ok(out) = Command::new("ps").args(["-ww", "-A", "-o", "pid=,args="]).output() else { return };
+    for pid in browsers_in(&String::from_utf8_lossy(&out.stdout), browsers) {
+        kill(pid);
+    }
+}
+
+/// The pids in `ps` lines of programs run on a profile in `browsers`.
+#[cfg(unix)]
+fn browsers_in(ps: &str, browsers: &std::path::Path) -> Vec<u32> {
+    // With the separator, so a folder that only starts with the same name is not taken for it.
+    let flag = format!("--user-data-dir={}{}", browsers.display(), std::path::MAIN_SEPARATOR);
+    ps.lines().filter(|line| line.contains(&flag)).filter_map(|line| line.split_whitespace().next()?.parse().ok()).collect()
+}
+
 /// Lets `command` run on after this app, and on Windows without a console window of its own.
 pub fn detach(command: &mut Command) {
     #[cfg(unix)]
@@ -103,7 +122,25 @@ mod windows {
             unsafe { TerminateProcess(process.0, 1) };
         }
     }
+
+    /// Windows shows no other process's arguments to a plain call, so the browsers are not found here.
+    pub fn end_browsers(_browsers: &std::path::Path) {}
 }
 
 #[cfg(windows)]
-pub use windows::{alive, kill, program_name, stop};
+pub use windows::{alive, end_browsers, kill, program_name, stop};
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_browsers_of_the_folder_are_found_by_their_profile() {
+        let browsers = std::path::Path::new("/data/x/browsers");
+        let ps = "  101 /opt/chrome --headless --user-data-dir=/data/x/browsers/bot1 about:blank\n\
+                  102 /opt/chrome --type=renderer --user-data-dir=/data/x/browsers/look-9\n\
+                  103 /opt/chrome --user-data-dir=/data/x/browsers2/bot1\n\
+                  104 /usr/bin/vim notes.txt\n";
+        assert_eq!(browsers_in(ps, browsers), vec![101, 102]);
+    }
+}
