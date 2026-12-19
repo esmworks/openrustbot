@@ -62,8 +62,13 @@ pub(crate) async fn login(data_dir: &Path, server: &str, account_url: &str, emai
     println!("A six-digit code was sent to {email}.");
     let mut tries = 0;
     let signed = loop {
+        // A slip of the keyboard (an empty line, a digit too few) is asked again here: sent, the account may refuse it
+        // as something other than a wrong code, which would end the command and spend the emailed code.
+        let Some(code) = six_digits(&ask("Code: ").await?) else {
+            println!("The code is six digits; type it again.");
+            continue;
+        };
         tries += 1;
-        let code = ask("Code: ").await?;
         match anonymous.finish_sign_in(&email, &code).await {
             Ok(signed) => break signed,
             Err(Failed::Refused { code, .. }) if code == "invalid_code" && tries < CODE_TRIES => {
@@ -73,7 +78,7 @@ pub(crate) async fn login(data_dir: &Path, server: &str, account_url: &str, emai
         }
     };
     let account = Account::new(account_url, Some(signed.token))?;
-    let name = name.unwrap_or_else(default_name);
+    let name = name.unwrap_or_else(|| default_name(now.url.as_deref()));
     let linked = async {
         let code = account.install_code(&name).await.map_err(|e| said(&e))?;
         link(data_dir, server, account.base().to_owned(), code).await
@@ -91,14 +96,22 @@ pub(crate) async fn login(data_dir: &Path, server: &str, account_url: &str, emai
     Ok(())
 }
 
-/// The name the account lists the server by when none is given: the host of its public address, which says which
-/// server it is better than a container's made-up host name.
-fn default_name() -> String {
-    std::env::var("OPENRUSTBOT_PUBLIC_URL")
-        .ok()
-        .and_then(|u| u.split("://").nth(1).map(|rest| rest.split(['/', ':']).next().unwrap_or_default().to_owned()))
+/// The name the account lists the server by when none is given: the host of the public address the running server
+/// reports, which says which server it is better than a container's made-up host name. It is asked of the server, not
+/// read from this command's environment, because the server may have been given it as `--public-url`.
+fn default_name(public_url: Option<&str>) -> String {
+    public_url
+        .and_then(|u| reqwest::Url::parse(u).ok())
+        .and_then(|u| u.host_str().map(str::to_owned))
         .filter(|h| !h.is_empty())
         .unwrap_or_else(|| "OpenRustBot".to_owned())
+}
+
+/// The emailed code in what was typed, when it holds exactly six digits; spaces and dashes between them are allowed.
+fn six_digits(typed: &str) -> Option<String> {
+    let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
+    let only_separators = typed.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || c == '-');
+    (digits.len() == 6 && only_separators).then_some(digits)
 }
 
 /// Reads one line from the terminal after showing `prompt`.
@@ -149,10 +162,20 @@ mod tests {
 
     #[test]
     fn a_server_is_named_by_its_public_address() {
-        // SAFETY: this test alone reads or sets this variable in this binary's tests.
-        unsafe { std::env::set_var("OPENRUSTBOT_PUBLIC_URL", "https://bots.example.com:8443/x") };
-        assert_eq!(default_name(), "bots.example.com");
-        unsafe { std::env::remove_var("OPENRUSTBOT_PUBLIC_URL") };
-        assert_eq!(default_name(), "OpenRustBot");
+        assert_eq!(default_name(Some("https://bots.example.com:8443/x")), "bots.example.com");
+        assert_eq!(default_name(Some("https://someone@bots.example.com")), "bots.example.com");
+        assert_eq!(default_name(Some("http://[2001:db8::1]:7420")), "[2001:db8::1]");
+        assert_eq!(default_name(Some("not an address")), "OpenRustBot");
+        assert_eq!(default_name(None), "OpenRustBot");
+    }
+
+    #[test]
+    fn only_a_six_digit_code_is_sent() {
+        assert_eq!(six_digits("123 456").as_deref(), Some("123456"));
+        assert_eq!(six_digits("123-456\n").as_deref(), Some("123456"));
+        assert_eq!(six_digits(""), None);
+        assert_eq!(six_digits("12345"), None);
+        assert_eq!(six_digits("1234567"), None);
+        assert_eq!(six_digits("abc"), None);
     }
 }
