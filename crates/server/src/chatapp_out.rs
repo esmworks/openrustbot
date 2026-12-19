@@ -72,16 +72,16 @@ pub(crate) async fn linked(app: &App, chat: &str) -> Option<&'static str> {
 
 /// Words to a channel, in pieces the platform takes; in `thread` where there is one.
 pub(crate) async fn say_in(app: &App, link: &Link, channel: &str, thread: Option<&str>, text: &str) -> Result<(), CallError> {
-    say_in_from(app, link, channel, thread, text, &mut 0).await
+    say_pieces(app, link, channel, thread, &crate::answer_pieces::pieces(text, link.kind.chunk()), &mut 0).await
 }
 
-/// [`say_in`] past the first `sent` pieces, which went before; `sent` counts each that goes.
-async fn say_in_from(app: &App, link: &Link, channel: &str, thread: Option<&str>, text: &str, sent: &mut usize) -> Result<(), CallError> {
-    for piece in crate::answer_pieces::pieces(text, link.kind.chunk()).into_iter().skip(*sent) {
+/// The `pieces` of some words to a channel, past the first `sent`, which went before; `sent` counts each that goes.
+async fn say_pieces(app: &App, link: &Link, channel: &str, thread: Option<&str>, pieces: &[String], sent: &mut usize) -> Result<(), CallError> {
+    for piece in pieces.iter().skip(*sent) {
         match link.kind {
-            Kind::Slack => patient(|| crate::slack::say(app, &link.token, channel, thread, &piece)).await?,
-            Kind::Discord => patient(|| crate::discord::say(app, &link.token, channel, thread, &piece)).await?,
-            Kind::Teams => patient(|| crate::teams::say(app, link, channel, &piece)).await?,
+            Kind::Slack => patient(|| crate::slack::say(app, &link.token, channel, thread, piece)).await?,
+            Kind::Discord => patient(|| crate::discord::say(app, &link.token, channel, thread, piece)).await?,
+            Kind::Teams => patient(|| crate::teams::say(app, link, channel, piece)).await?,
         }
         *sent += 1;
     }
@@ -214,11 +214,11 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
     let link = &route.link;
     // By where it goes too: one answer can go to more than one place, each cut off at its own piece.
     let cut = format!("{}:{}:{}:{}", link.kind.label(), route.channel, route.thread.as_deref().unwrap_or(""), m.id);
-    let mut sent = crate::answer_pieces::sent(&cut);
-    let said = if text.is_empty() { Ok(()) } else { say_in_from(app, link, &route.channel, route.thread.as_deref(), &text, &mut sent).await };
-    if let Err(e) = said {
+    let pieces = crate::answer_pieces::pieces(&text, link.kind.chunk());
+    let mut sent = crate::answer_pieces::sent(&cut, &pieces);
+    if let Err(e) = say_pieces(app, link, &route.channel, route.thread.as_deref(), &pieces, &mut sent).await {
         // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
-        crate::answer_pieces::note(&cut, Some(sent));
+        crate::answer_pieces::note(&cut, &pieces, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to {}: {e}", link.kind.label());
         match e {
             CallError::Gone(why) => set_error(app, &link.bot, link.kind, Some(&format!("{} refused the token: {why}", link.kind.label()))).await,
@@ -228,7 +228,7 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
         }
         return false;
     }
-    crate::answer_pieces::note(&cut, None);
+    crate::answer_pieces::note(&cut, &pieces, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {

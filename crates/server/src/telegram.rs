@@ -46,6 +46,11 @@ const TYPING_FOR: Duration = Duration::from_secs(15 * 60);
 /// How often answers Telegram did not take are tried again.
 const RETRY_EVERY: Duration = Duration::from_secs(60);
 
+/// Words cut into the pieces Telegram takes. It counts a message's length in UTF-16 units, so an emoji weighs two.
+fn pieces(text: &str) -> Vec<String> {
+    crate::answer_pieces::pieces_in(text, CHUNK, char::len_utf16)
+}
+
 /// The polling tasks and the "typing" signs running now.
 #[derive(Default)]
 pub struct Telegram {
@@ -202,7 +207,8 @@ impl Client {
     async fn ask(&self, chat: i64, text: &str, choices: Vec<(String, String)>) -> Result<(), CallError> {
         let keyboard: Vec<Value> = choices.into_iter().map(|(label, data)| json!([{ "text": label, "callback_data": data }])).collect();
         let markup = json!({ "inline_keyboard": keyboard });
-        let piece: String = text.chars().take(CHUNK).collect();
+        // Telegram counts a message's length in UTF-16 units, so an emoji weighs two.
+        let piece = crate::answer_pieces::head(text, CHUNK, char::len_utf16);
         let shown = json!({ "chat_id": chat, "text": crate::telegram_html::html(&piece), "parse_mode": "HTML", "reply_markup": markup });
         match self.send("sendMessage", shown).await {
             Err(CallError::Other(why)) if why.contains("parse") => self.send("sendMessage", json!({ "chat_id": chat, "text": piece, "reply_markup": markup })).await.map(|_| ()),
@@ -212,15 +218,14 @@ impl Client {
 
     /// Words to a chat, in pieces Telegram takes.
     async fn say(&self, chat: i64, text: &str) -> Result<(), CallError> {
-        self.say_from(chat, text, &mut 0).await
+        self.say_pieces(chat, &pieces(text), &mut 0).await
     }
 
-    /// Sends `text` in pieces, past the first `sent` of them, which went before; `sent` counts each that goes.
-    async fn say_from(&self, chat: i64, text: &str, sent: &mut usize) -> Result<(), CallError> {
-        // Telegram counts a message's length in UTF-16 units, so an emoji weighs two.
-        for piece in crate::answer_pieces::pieces_in(text, CHUNK, char::len_utf16).into_iter().skip(*sent) {
+    /// Sends the `pieces` of some words, past the first `sent`, which went before; `sent` counts each that goes.
+    async fn say_pieces(&self, chat: i64, pieces: &[String], sent: &mut usize) -> Result<(), CallError> {
+        for piece in pieces.iter().skip(*sent) {
             // The bot writes Markdown, which Telegram shows as HTML; words it cannot read so go as they are.
-            let shown = json!({ "chat_id": chat, "text": crate::telegram_html::html(&piece), "parse_mode": "HTML" });
+            let shown = json!({ "chat_id": chat, "text": crate::telegram_html::html(piece), "parse_mode": "HTML" });
             match self.send("sendMessage", shown).await {
                 Err(CallError::Other(why)) if why.contains("parse") => {
                     tracing::debug!("Telegram could not read an answer's HTML ({why}); sending it as it is");
@@ -900,14 +905,15 @@ async fn deliver_answer(app: &App, link: &Link, place: &places::Place, m: &ChatM
     let tg_chat = place.tg_chat;
     // By where it goes too: one answer can go to more than one place, each cut off at its own piece.
     let cut = format!("telegram:{tg_chat}:{}", m.id);
-    let mut sent = crate::answer_pieces::sent(&cut);
-    if !text.is_empty() && let Err(e) = client.say_from(tg_chat, &text, &mut sent).await {
+    let pieces = pieces(&text);
+    let mut sent = crate::answer_pieces::sent(&cut, &pieces);
+    if let Err(e) = client.say_pieces(tg_chat, &pieces, &mut sent).await {
         // Not marked sent: the next answer, or the next round of retries, sends it first, past the pieces that went.
-        crate::answer_pieces::note(&cut, Some(sent));
+        crate::answer_pieces::note(&cut, &pieces, Some(sent));
         tracing::warn!(bot = link.bot, "cannot send an answer to Telegram: {e}");
         return false;
     }
-    crate::answer_pieces::note(&cut, None);
+    crate::answer_pieces::note(&cut, &pieces, None);
     // The words went; a file that does not is named instead, and the message counts as sent, so its words do not go
     // a second time.
     for part in &m.parts {
