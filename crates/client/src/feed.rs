@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use protocol::{ClientMsg, ServerMsg};
 use std::time::Duration;
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+use tokio_tungstenite::tungstenite;
 
 /// How long the feed waits without hearing anything before it takes the connection for dead. The server pings
 /// every 25 seconds, so two missed pings mean the connection is gone. A connection can die without closing, for
@@ -118,9 +118,7 @@ async fn connection(
     wait: &mut Duration,
     limits: Limits,
 ) -> anyhow::Result<()> {
-    let ws_url = endpoint.base.replacen("http", "ws", 1) + protocol::WS_PATH;
-    let mut req = ws_url.into_client_request()?;
-    req.headers_mut().insert("Authorization", format!("Bearer {}", endpoint.key).parse()?);
+    let req = endpoint.ws_request(protocol::WS_PATH)?;
     let (mut ws, _) = tokio::time::timeout(limits.opening, tokio_tungstenite::connect_async(req))
         .await
         .map_err(|_| anyhow::anyhow!("the server did not open the feed within {} seconds", limits.opening.as_secs()))??;
