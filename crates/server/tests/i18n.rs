@@ -1,4 +1,4 @@
-//! Error texts come in the language the request asks for.
+//! Error texts come in the language the request asks for, and the person's language is kept for their bots.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -51,5 +51,26 @@ async fn errors_come_in_the_language_asked_for() {
     let routine = r#"{"name":"Sabah","prompt":"Özet","schedule":{"type":"daily","time":"9:00"},"timezone":"Europe/Istanbul"}"#;
     let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", state.bots[0].id), Some(routine), &[tr]).await;
     assert_eq!((status, message(&body).1), (400, "9:00 bir saat değil; SS:DD biçiminde yazın.".into()));
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_persons_language_outlives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let owner = s.app.hub.chat(&chat).await.unwrap().unwrap().owner;
+    let asked = |lang: &'static str| [("Accept-Language", lang)];
+    assert_eq!(s.http("GET", "/api/state", None, &asked("ar-SA,ar;q=0.9")).await.0, 200);
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Ar));
+    s.shutdown().await;
+
+    // A routine run or another bot's message after the restart, before the app asks again, still knows it.
+    let s = Server::start(dir.path()).await;
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Ar));
+    assert_eq!(s.http("GET", "/api/state", None, &asked("tr")).await.0, 200);
+    s.shutdown().await;
+    let s = Server::start(dir.path()).await;
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Tr), "the language the app asked for last is kept");
     s.shutdown().await;
 }

@@ -38,6 +38,7 @@ pub mod next_message;
 pub mod posted;
 pub mod note_sources;
 pub mod loose_ends;
+mod locales;
 pub mod promises;
 pub mod routine_upcoming;
 pub mod today_read;
@@ -360,7 +361,7 @@ pub struct App {
     pub chatapps: chatapp::ChatApps,
     /// The remote MCP connections' sessions and sign-ins under way.
     pub connections: connections::Connections,
-    /// The language each person's app last asked for, in memory.
+    /// The language each person's app last asked for, kept in `person_locales` too (`locales.rs`).
     pub locales: std::sync::Mutex<std::collections::HashMap<String, i18n::Locale>>,
     /// Notices told already and the Live Activities followed.
     pub push: push::Push,
@@ -446,6 +447,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     if threads > 0 {
         tracing::info!(threads, "marked threads left working as failed");
     }
+    let locales = locales::load(&hub).await?;
     let prices = prices::Prices::load(&config.data_dir);
     let connections = connections::Connections::new()?;
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
@@ -477,7 +479,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         whatsapp: Default::default(),
         chatapps: Default::default(),
         connections,
-        locales: Default::default(),
+        locales: std::sync::Mutex::new(locales),
         push: Default::default(),
         managers: Default::default(),
         reactions: Default::default(),
