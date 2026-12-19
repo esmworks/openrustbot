@@ -93,8 +93,8 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
         );
     }
     // What looks like a secret never reaches the person's screen or the bot's folder through a proposal.
-    let description = crate::approvals::redact(description, &[]);
-    let body = crate::approvals::redact(body, &[]);
+    let description = crate::redact::redact(description, &[]);
+    let body = crate::redact::redact(body, &[]);
     let description = crate::skills::check(name, &description, &body).map_err(|t| anyhow::anyhow!("{}", t.render(i18n::Locale::En)))?;
     match (crate::skills::exists(&app.config.data_dir, &caller.bot, name), updates) {
         (true, false) => bail!("You already have a skill named {name}. Propose it again under another name, or propose it with update to change it."),
