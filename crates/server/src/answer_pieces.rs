@@ -1,6 +1,7 @@
 //! An answer cut into the pieces a chat app takes in one message, and how far one cut off part way got, so it goes on
 //! from the next piece instead of from its start.
 
+use crate::code_fence::{Fence, backticks};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -23,41 +24,6 @@ pub(crate) fn head(text: &str, max: usize, size: impl Fn(char) -> usize) -> Stri
             used <= max
         })
         .collect()
-}
-
-/// A code block's opening fence: how many backticks open it, and the fence line written again when the block goes on
-/// in the next piece.
-struct Fence {
-    ticks: usize,
-    line: String,
-}
-
-impl Fence {
-    /// The fence `line` opens, if it opens one: three backticks or more, and none in the words after them, as Markdown
-    /// has it, so inline code at the start of a line is not taken for a code block.
-    fn opened_by(line: &str) -> Option<Fence> {
-        let (ticks, after) = backticks(line);
-        let language: String = after.trim().chars().take(LANGUAGE_KEPT).collect();
-        (ticks >= 3 && !after.contains('`')).then(|| Fence { ticks, line: format!("{}{language}", "`".repeat(ticks)) })
-    }
-
-    /// Whether `line` closes this block: as many backticks or more, and nothing after them. A shorter run, or one with a
-    /// language after it, is the block's own text, as in a Markdown example shown inside a four-backtick block.
-    fn closed_by(&self, line: &str) -> bool {
-        let (ticks, after) = backticks(line);
-        ticks >= self.ticks && after.trim().is_empty()
-    }
-
-    fn close(&self) -> String {
-        "`".repeat(self.ticks)
-    }
-}
-
-/// The backticks that start `line` after its indent, and the rest of it.
-fn backticks(line: &str) -> (usize, &str) {
-    let line = line.trim_start();
-    let after = line.trim_start_matches('`');
-    (line.len() - after.len(), after)
 }
 
 /// Text cut into pieces of at most `max`, each character weighing `size`, at a line break where one is near. A
@@ -91,7 +57,7 @@ pub(crate) fn pieces_in(text: &str, max: usize, size: impl Fn(char) -> usize) ->
             rest[..end].rfind('\n').filter(|&i| i > end / 2).unwrap_or(end)
         };
         let body = rest[..cut].trim_end();
-        let mut piece = open.as_ref().map(|f| format!("{}\n", f.line)).unwrap_or_default();
+        let mut piece = open.map(|f| format!("{}\n", f.line(LANGUAGE_KEPT))).unwrap_or_default();
         let mut fence = open;
         for line in body.lines() {
             fence = match fence {
@@ -101,7 +67,7 @@ pub(crate) fn pieces_in(text: &str, max: usize, size: impl Fn(char) -> usize) ->
             };
         }
         piece.push_str(body);
-        if let Some(f) = &fence {
+        if let Some(f) = fence {
             piece.push('\n');
             piece.push_str(&f.close());
         }

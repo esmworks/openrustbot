@@ -2,6 +2,8 @@
 //! with lists drawn as bullets. Telegram shows Markdown's marks as they are, so an answer read there was full of
 //! stars and backticks. Only what Telegram takes is written; everything else is escaped text.
 
+use crate::code_fence::Fence;
+
 /// `markdown` as Telegram HTML (`parse_mode: HTML`).
 pub(crate) fn html(markdown: &str) -> String {
     let mut out = String::new();
@@ -13,12 +15,12 @@ pub(crate) fn html(markdown: &str) -> String {
         }
         first = false;
         let trimmed = line.trim_start();
-        if let Some(fence) = trimmed.strip_prefix("```") {
+        if let Some(fence) = Fence::opened_by(line) {
             // A code block runs to its closing fence, or to the end when the answer was cut inside it.
-            let language = fence.trim();
+            let language = fence.info;
             let mut code = Vec::new();
             for inner in lines.by_ref() {
-                if inner.trim_start().starts_with("```") {
+                if fence.closed_by(inner) {
                     break;
                 }
                 code.push(inner);
@@ -164,6 +166,11 @@ mod tests {
     fn code_keeps_its_marks_and_a_block_cut_short_is_closed() {
         assert_eq!(html("```rust\nlet x = a**b**c;\n```\nafter"), "<pre><code class=\"language-rust\">let x = a**b**c;</code></pre>\nafter");
         assert_eq!(html("```\n<tag> & more"), "<pre>&lt;tag&gt; &amp; more</pre>");
+        assert_eq!(
+            html("````md\n```rust\nlet a = 1;\n```\n````\nafter"),
+            "<pre><code class=\"language-md\">```rust\nlet a = 1;\n```</code></pre>\nafter",
+            "a fence shorter than the block's own is its text"
+        );
     }
 
     #[test]

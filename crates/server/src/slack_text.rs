@@ -4,35 +4,51 @@
 //! in Slack's mentions of a person or a channel (`<@U123>`, `<#C123>`), which a bot writes to reach someone, and a
 //! quote's `>`. One that calls everyone (`<!channel>`, `<!here>`) stays escaped: a bot does not page a whole channel.
 
+use crate::code_fence::Fence;
+
 /// `markdown` as Slack mrkdwn.
 pub(crate) fn mrkdwn(markdown: &str) -> String {
     let mut out = Vec::new();
-    let mut in_code = false;
+    let mut code: Option<Fence> = None;
     for line in markdown.split('\n') {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("```") {
-            in_code = !in_code;
-            // Slack's block takes no language name.
-            out.push(format!("{}```", &line[..line.len() - trimmed.len()]));
-            continue;
-        }
-        if in_code {
-            out.push(escape(line));
-            continue;
-        }
         let indent = &line[..line.len() - trimmed.len()];
-        let marks = trimmed.chars().take_while(|c| *c == '#').count();
-        if (1..=6).contains(&marks) && trimmed[marks..].starts_with(' ') {
-            out.push(format!("*{}*", inline(trimmed[marks..].trim()).replace('*', "")));
-        } else if let Some(quoted) = trimmed.strip_prefix("> ").or_else(|| (trimmed == ">").then_some("")) {
-            out.push(format!("{indent}> {}", inline(quoted)).trim_end().to_owned());
-        } else if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")).or_else(|| trimmed.strip_prefix("+ ")) {
-            out.push(format!("{indent}• {}", inline(item)));
-        } else {
-            out.push(format!("{indent}{}", inline(trimmed)));
+        match code {
+            Some(open) if !open.closed_by(line) => {
+                // Slack's block ends at the next three backticks wherever they are and knows no longer fence, so a
+                // run of them inside the block, as in a Markdown example, is broken with a zero-width space.
+                let text = if line.contains("```") { line.replace("``", "`\u{200B}`") } else { line.to_owned() };
+                out.push(escape(&text));
+            }
+            Some(_) => {
+                code = None;
+                out.push(format!("{indent}```"));
+            }
+            None => match Fence::opened_by(line) {
+                Some(open) => {
+                    code = Some(open);
+                    // Slack's block takes no language name, nor a fence longer than three.
+                    out.push(format!("{indent}```"));
+                }
+                None => out.push(line_of_words(trimmed, indent)),
+            },
         }
     }
     out.join("\n")
+}
+
+/// A line of words, outside a code block, in Slack's marks.
+fn line_of_words(trimmed: &str, indent: &str) -> String {
+    let marks = trimmed.chars().take_while(|c| *c == '#').count();
+    if (1..=6).contains(&marks) && trimmed[marks..].starts_with(' ') {
+        format!("*{}*", inline(trimmed[marks..].trim()).replace('*', ""))
+    } else if let Some(quoted) = trimmed.strip_prefix("> ").or_else(|| (trimmed == ">").then_some("")) {
+        format!("{indent}> {}", inline(quoted)).trim_end().to_owned()
+    } else if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")).or_else(|| trimmed.strip_prefix("+ ")) {
+        format!("{indent}• {}", inline(item))
+    } else {
+        format!("{indent}{}", inline(trimmed))
+    }
 }
 
 fn escape(text: &str) -> String {
@@ -143,6 +159,12 @@ mod tests {
         assert_eq!(mrkdwn("## Plan\n- see [the docs](https://x.test/a?b=1)"), "*Plan*\n• see <https://x.test/a?b=1|the docs>");
         assert_eq!(mrkdwn("x < y & `a**b**<c>`"), "x &lt; y &amp; `a**b**&lt;c&gt;`");
         assert_eq!(mrkdwn("```rust\nlet a = **b**;\n```"), "```\nlet a = **b**;\n```");
+        assert_eq!(
+            mrkdwn("````md\n```rust\nlet a = **b**;\n```\n````\n**after**"),
+            "```\n`\u{200B}``rust\nlet a = **b**;\n`\u{200B}``\n```\n*after*",
+            "a fence shorter than the block's own is its text, broken so Slack does not end the block there"
+        );
+        assert_eq!(mrkdwn("```x``` is **inline**"), "```x``` is *inline*");
         assert_eq!(mrkdwn("2 * 3 * 4 and snake_case"), "2 * 3 * 4 and snake_case");
         assert_eq!(mrkdwn("ask <@U123> and <!here> in <#C9|plans>, not <b>"), "ask <@U123> and &lt;!here&gt; in <#C9|plans>, not &lt;b&gt;");
         assert_eq!(mrkdwn("> said **this**\n>\nok"), "> said *this*\n>\nok");
