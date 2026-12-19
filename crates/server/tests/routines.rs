@@ -790,7 +790,7 @@ async fn each_change_of_what_a_routine_does_is_kept_as_a_version() {
     let seen: Vec<(&str, Option<&str>)> = v.iter().map(|v| (v.prompt.as_str(), v.model.as_deref())).collect();
     assert_eq!(seen, [("İkinci.", Some("haiku")), ("İkinci.", None), ("Birinci.", None)]);
     // Its chat's agent starts on the routine's model.
-    assert_eq!(server::routines::model_of_chat(&s.app, &r.chat).await.as_deref(), Some("haiku"));
+    assert_eq!(server::routine_model::model_of_chat(&s.app, &r.chat).await.as_deref(), Some("haiku"));
     s.shutdown().await;
 }
 
@@ -1278,7 +1278,7 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
         assert!(chat_texts(&s, &r.chat).await.is_empty(), "{name}");
         assert!(chat_texts(&s, &chat).await.iter().any(|t| *t == format!("{name} yaz")), "{name}");
     }
-    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
+    assert_eq!(server::routine_model::model_of_chat(&s.app, &chat).await, None, "the main chat is on the bot's model again");
 
     // A run that waits goes on in the main chat after the routine is asked to keep its runs apart. It runs on its model
     // in a session of its own, and the person is answered on the bot's own meanwhile.
@@ -1293,7 +1293,7 @@ async fn a_run_writes_in_the_bots_main_chat_whatever_its_routine_asks() {
     let waiting = until_status(&s, &r.id, &started.id, RunStatus::Waiting).await;
     assert_eq!(waiting.chat.as_deref(), Some(chat.as_str()));
     assert_eq!(first_output(&waiting), "model: haiku", "{waiting:?}");
-    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
+    assert_eq!(server::routine_model::model_of_chat(&s.app, &chat).await, None);
     s.send(&chat, "w-1", "which model, me").await;
     let mut said = vec![];
     for _ in 0..500 {
@@ -1344,7 +1344,7 @@ async fn runs_going_on_in_the_main_chat_are_held_in_their_own_sessions_and_leave
     assert_eq!(server::routine_trials::look_of_run(&s.app, "run-1").await.unwrap(), Some(server::routine_trials::Look::Report));
     assert_eq!(server::routine_trials::look_of_run(&s.app, "run-0").await.unwrap(), None);
     assert_eq!(server::routine_trials::look_of_chat(&s.app, &chat).await.unwrap(), None);
-    assert_eq!(server::routines::model_of_chat(&s.app, &chat).await, None);
+    assert_eq!(server::routine_model::model_of_chat(&s.app, &chat).await, None);
     assert!(server::routine_session::apart(&s.app, "run-0").await, "a run in the main chat goes on apart");
     // A run in the routine's own chat is that chat's own turn.
     sqlx::query("UPDATE routine_runs SET chat = ? WHERE id = 'run-0'").bind(&made[0].chat).execute(&mut conn).await.unwrap();

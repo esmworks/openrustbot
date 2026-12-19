@@ -86,7 +86,7 @@ pub async fn reload_chats(app: &App, engine: &str) -> anyhow::Result<()> {
 
 /// The model `chat` runs on, a routine's own when it has one.
 async fn model_of(app: &App, chat: &ChatRow) -> Option<String> {
-    match crate::routines::model_of_chat(app, &chat.id).await {
+    match crate::routine_model::model_of_chat(app, &chat.id).await {
         Some(m) => Some(m),
         None => chat.bot.model.clone(),
     }

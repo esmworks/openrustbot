@@ -18,7 +18,7 @@ pub async fn given(app: &App, chat: &ChatRow) -> Vec<String> {
         }
     }
     if chat.engine == "codezal" {
-        let model = crate::routines::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default();
+        let model = crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default();
         if let Ok(provider) = crate::runner::codezal_provider(app, chat, &model).await {
             out.push(provider.api_key);
         }

@@ -784,28 +784,6 @@ pub(crate) async fn keep_version(tx: &mut sqlx::SqliteConnection, routine: &Rout
     Ok(())
 }
 
-/// The model the agent of `chat` runs on, when it is not the bot's: the model of the step a run is at, else the
-/// routine's own for the routine that runs (or is tried) there, or whose run goes on there now.
-pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
-    let settings: Option<String> =
-        sqlx::query_scalar("SELECT settings FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1")
-            .bind(chat)
-            .fetch_optional(&app.hub.read)
-            .await
-            .ok()
-            .flatten();
-    let own = settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).and_then(|s| s.model);
-    // A step with a model of its own, while it runs, comes before the routine's, and a trial's asked model before both.
-    if let Some(tried) = crate::routine_trials::model_of_chat(app, chat).await {
-        return Some(tried);
-    }
-    if let Some(step) = crate::routine_model::of_chat(app, chat).await {
-        return Some(step);
-    }
-    // A run in the main chat goes on in a session of its own on its model (`routine_session`).
-    own
-}
-
 /// A routine's kept versions, newest first.
 pub async fn versions(app: &App, routine: &str) -> anyhow::Result<Vec<RoutineVersion>> {
     // id, at, prompt, steps, model, checks

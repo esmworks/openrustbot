@@ -382,7 +382,7 @@ async fn a_step_with_its_own_model_runs_on_it_and_the_steps_around_it_on_the_rou
     assert_ne!(run.chat.as_deref(), Some(r.chat.as_str()), "the run writes in the main chat");
     let held: Option<String> = sqlx::query_scalar("SELECT step_model FROM routine_runs WHERE id = ?").bind(&run.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(held, None, "a run that ended holds no model");
-    assert_eq!(server::routines::model_of_chat(&s.app, run.chat.as_deref().unwrap()).await, None);
+    assert_eq!(server::routine_model::model_of_chat(&s.app, run.chat.as_deref().unwrap()).await, None);
 
     // The routine's own model is what the other steps run on.
     let (_, run) = run_with(&s, &bot, "which model, first", json!({ "model": "routine-model" }), steps).await;
@@ -485,5 +485,29 @@ async fn after_five_runs_that_went_well_its_bot_is_asked_once_whether_part_could
         asked.push(said.contains("could run as a command"));
     }
     assert_eq!(asked, [false, false, false, false, false, true, false]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_routine_model_the_bots_engine_cannot_run_is_left_for_the_bots_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, bot, _) = start_server(dir.path()).await;
+    let steps = json!([{ "id": "own", "kind": "agent", "prompt": "which model, step", "model": "step-model" }]);
+    let (status, body) = make(&s, &bot, "which model, first", json!({ "model": "routine-model" }), steps).await;
+    assert_eq!(status, 200, "{body}");
+    let r: Routine = serde_json::from_str(&body).unwrap();
+    // As a routine written while its bot was on another engine keeps it.
+    let mut conn: sqlx::SqliteConnection = sqlx::Connection::connect(&format!("sqlite://{}", dir.path().join("data").join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE routines SET settings = json_set(settings, '$.model', 'anthropic/claude-haiku-4-5'), steps = json_set(steps, '$[0].model', 'openai/gpt-5') WHERE id = ?")
+        .bind(&r.id)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    // On the claude engine, which this server answers with the script, a model that names a provider is not one it runs.
+    sqlx::query("UPDATE bots SET engine = 'claude' WHERE id = ?").bind(&bot).execute(&mut conn).await.unwrap();
+    let run = start(&s, &r.id).await;
+    let run = until_ended(&s, &r.id, &run.id).await;
+    assert_eq!(run.status, RunStatus::Done, "{run:?}");
+    assert_eq!((output(&run, 0).as_str(), output(&run, 1).as_str()), ("model: none", "model: none"));
     s.shutdown().await;
 }

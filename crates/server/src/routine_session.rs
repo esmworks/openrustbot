@@ -108,7 +108,7 @@ pub fn run_now(app: &App, chat: &str) -> Option<String> {
 /// The run's first turn starts the session, told what it needs; the later ones go on in it with their words alone.
 pub(crate) async fn prepare(app: &App, chat: &ChatRow, run: &str, sent: &str) -> Option<RunTurn> {
     let place = place(app, run, &chat.id).await?;
-    let model = place.step_model.or(place.settings.model).filter(|m| !m.trim().is_empty());
+    let model = place.step_model.or(place.settings.model).filter(|m| !m.trim().is_empty()).and_then(|m| crate::routine_model::suited(&chat.engine, m, &chat.id));
     let plan = Plan { model, private_sub: Some(PRIVATE_SUB), run: Some(run.to_owned()), ..Plan::default() };
     let kept = session_of(app, run).await;
     let started = kept.is_some();

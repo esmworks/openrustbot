@@ -240,3 +240,38 @@ async fn a_bot_moves_to_the_other_engine_with_a_model_and_starts_new_sessions() 
     }
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_bot_moved_to_the_other_engine_leaves_the_routine_models_it_cannot_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (status, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Kâhya", "engine": "claude" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let created: protocol::Created = serde_json::from_str(&body).unwrap();
+    let bot = created.bot.id;
+    let routine = json!({
+        "name": "Ödeme kontrolü", "prompt": "Ödemelere bak", "schedule": { "type": "daily", "time": "09:10" }, "timezone": "UTC",
+        "settings": { "model": "haiku" },
+        "steps": [{ "id": "a", "kind": "agent", "prompt": "x", "model": "sonnet" }, { "id": "b", "kind": "notify", "text": "Bitti" }]
+    });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&routine.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let id = serde_json::from_str::<protocol::Routine>(&body).unwrap().id;
+    let models = |s: &Server| {
+        let app = s.app.clone();
+        let id = id.clone();
+        async move {
+            let r = app.hub.read.clone();
+            let (settings, steps): (String, String) = sqlx::query_as("SELECT settings, steps FROM routines WHERE id = ?").bind(&id).fetch_one(&r).await.unwrap();
+            let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
+            let steps: serde_json::Value = serde_json::from_str(&steps).unwrap();
+            (settings["model"].clone(), steps[0]["model"].clone(), settings["missed"].clone())
+        }
+    };
+    let (_, _, missed) = models(&s).await;
+
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "engine": "codezal", "model": "anthropic/claude-opus-4-1" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(models(&s).await, (serde_json::Value::Null, serde_json::Value::Null, missed), "Claude's own names are left, the rest stays");
+    s.shutdown().await;
+}

@@ -57,7 +57,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     let model = match &plan.model {
         Some(m) => Some(m.clone()),
         // A routine's chat runs on the routine's model when it has one.
-        None => crate::routines::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()),
+        None => crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()),
     };
     let account = account_for(app, chat, plan).await;
     let agent = match chat.engine.as_str() {

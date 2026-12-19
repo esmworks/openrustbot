@@ -702,6 +702,7 @@ impl Hub {
             let before: String = sqlx::query_scalar("SELECT engine FROM bots WHERE id = ?").bind(id).fetch_one(&mut *tx).await?;
             if &before != engine {
                 sqlx::query("UPDATE bots SET engine = ? WHERE id = ?").bind(engine).bind(id).execute(&mut *tx).await?;
+                crate::routine_model::fit_to_engine(&mut tx, id, engine).await?;
                 let chats: Vec<String> = sqlx::query_scalar("SELECT id FROM chats WHERE bot = ?").bind(id).fetch_all(&mut *tx).await?;
                 for chat in chats {
                     sqlx::query("UPDATE chats SET session_id = ?, session_started = 0, handoff = 1 WHERE id = ?")

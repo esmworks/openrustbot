@@ -998,7 +998,7 @@ fn with_session(chat: &ChatRow, started: bool) -> ChatRow {
 
 /// The model the chat's own agent runs on, which a failed turn names to the fallback.
 async fn failed_model(app: &App, chat: &ChatRow) -> String {
-    crate::routines::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default()
+    crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default()
 }
 
 /// How many of the chat's last messages a new session is told.
