@@ -27,7 +27,9 @@ jiff = "1"
 
 # Whether the local server's process runs, what it runs, and ending it, without a console window for each look.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# Reading another process's command line (NtQueryInformationProcess) and listing every process, to find the browsers
+# a killed server left running.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Wdk_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
 
 [dev-dependencies]
 server.workspace = true
