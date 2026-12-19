@@ -32,8 +32,8 @@ pub(super) struct Shape {
 
 /// How far a large face turns at a full look, in radians: enough to read as turning, not so far that its outline
 /// goes thin.
-const YAW: f32 = 0.3;
-const PITCH: f32 = 0.18;
+const YAW: f32 = 0.22;
+const PITCH: f32 = 0.14;
 
 /// How much the eye turned away narrows and shrinks at a full look to the side, and how much the nearer one fills out.
 const AWAY_W: f32 = 0.22;

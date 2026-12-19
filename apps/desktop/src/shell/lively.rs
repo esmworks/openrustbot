@@ -70,8 +70,9 @@ const FOLLOW_Y: f32 = 4.5;
 const REACH: f32 = 56.0;
 
 /// The least size, in points, of a face that turns toward the pointer in perspective: a turned face draws in a layer of
-/// its own, which is worth it for a face that stands alone, not for each in a list, where the eyes' shapes show the turn.
-const TURN_FROM: f32 = 64.0;
+/// its own, which is worth it for a face that stands alone (the panel's, an empty chat's), not for each in a list or a
+/// grid of tiles, where the eyes' shapes show the turn.
+const TURN_FROM: f32 = 72.0;
 
 /// How far from a turning face the eye is, as a share of its size: near enough for the far side to shrink visibly.
 const PERSPECTIVE: f32 = 2.5;
@@ -293,7 +294,8 @@ pub fn lively(bot: &Bot, size: f32, doing: Option<Doing>, place: &str) -> El {
                 doing.map(|d| LoopSpec::cycle(blink(seed, d))),
             ))
     };
-    let looks = el().key("looks").pin(Some(0.0), Some(0.0), None, None).w(size).h(size);
+    // About the eyes' middle, so when they grow or shrink they stay where they are.
+    let looks = el().key("looks").pin(Some(0.0), Some(0.0), None, None).w(size).h(size).origin(eyes.x / 100.0, eyes.y / 100.0);
     // Glad, it looks at the person with smiling eyes and does not blink; otherwise its eyes look about and blink.
     let looks = if doing == Some(Doing::Done) {
         looks.child(icon(happy_eyes(id), size).color(eye_color))
@@ -735,12 +737,16 @@ mod tests {
     }
 
     #[test]
-    fn a_change_of_state_reshapes_a_face_already_on_the_screen() {
-        let (_, _, idle) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Idle));
+    fn a_face_on_the_screen_turns_to_the_pointer_and_reshapes_when_its_state_changes() {
+        let (drawn, _, idle) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Idle));
+        drawn.set([100.0, 100.0, 96.0, 96.0]);
         assert_eq!(idle.eyes[3].get(), 1.0);
+        follow_pointer(Some([1000.0, 148.0]));
+        assert!(idle.yaw.get() > 0.0, "it turns to the pointer on its right");
+        assert!(idle.eyes[2].get() < idle.eyes[0].get(), "its right eye, turned away, narrows");
         let (_, _, thinking) = follower("test/reshape".into(), (0.5, 0.5), Some(Doing::Working));
         assert!(thinking.eyes[3].get() < 1.0, "the same face's lids come down");
-        follow_pointer(Some([1000.0, 0.0]));
-        assert_eq!(thinking.yaw.get(), 0.0, "thinking, it keeps to its page");
+        follow_pointer(Some([1000.0, 148.0]));
+        assert_eq!((thinking.yaw.get(), thinking.eyes[2].get()), (0.0, 1.0), "thinking, it keeps to its page");
     }
 }
