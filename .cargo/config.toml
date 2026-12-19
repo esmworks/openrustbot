@@ -6,3 +6,9 @@
 # No incremental state: it took more than half of every worktree's `target/` (about 16 of 28 GB), and with several
 # worktrees at once the disk filled. A rebuild after an edit is slower in exchange.
 incremental = false
+
+# On macOS, stripping the proc-macro libraries a release build loads (sqlx's among them) breaks them: `dlopen` fails
+# with "mis-aligned LINKEDIT string pool". Build scripts and proc-macros are only run during the build, so they keep
+# their symbols; the shipped binaries are stripped as before.
+[profile.release.build-override]
+strip = false
