@@ -70,7 +70,7 @@ async fn the_tool_is_offered_only_to_a_codezal_bot_with_another_model_and_a_key_
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     give_key(&s, "deepseek").await;
-    let (key, _) = codezal_bot(&s, "deepseek/deepseek-flash").await;
+    let (key, chat) = codezal_bot(&s, "deepseek/deepseek-flash").await;
     let offered = |names: &[String]| names.iter().any(|n| n == "advisor");
 
     assert!(!offered(&tool_names(&s, &key).await), "no advisor is set");
@@ -78,6 +78,18 @@ async fn the_tool_is_offered_only_to_a_codezal_bot_with_another_model_and_a_key_
     assert!(!offered(&tool_names(&s, &key).await), "the owner has no key for the advisor's provider");
     give_key(&s, "openai").await;
     assert!(offered(&tool_names(&s, &key).await));
+
+    // A guest's chat with the same bot has none, as a Claude bot's has none there.
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let guest = s.app.hub.create_chat(&row.owner, &row.bot.id, "Slack: Ada").await.unwrap();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, 'Ada')").bind(&guest.id).execute(&mut conn).await.unwrap();
+    let guest_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: guest.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    assert!(!offered(&tool_names(&s, &guest_key).await), "a guest's chat");
+    let refused = ask(&s, &guest_key, "Which index?").await;
+    assert!(refused.contains("unavailable") && refused.contains("guest"), "{refused}");
+
     assert_eq!(settings(&s, json!({ "codezalAdvisorModel": "deepseek/deepseek-flash" })).await.0, 200);
     assert!(!offered(&tool_names(&s, &key).await), "the bot already runs on the advisor's model");
 
