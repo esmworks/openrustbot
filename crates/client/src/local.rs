@@ -433,8 +433,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let profile = dir.path().join("browsers").join("bot1");
         let spawn = |script: &str, name: String| std::process::Command::new("sh").args(["-c", script, &name]).spawn().unwrap();
-        let mut server = spawn("trap '' TERM; while :; do sleep 1; done", "server".into());
+        // The shell tells once it ignores TERM: asked to stop before that, it would end at once and never be killed.
+        let ready = dir.path().join("ready");
+        let mut server = spawn(&format!("trap '' TERM; touch '{}'; while :; do sleep 1; done", ready.display()), "server".into());
         let mut browser = spawn("while :; do sleep 1; done", format!("--user-data-dir={}", profile.display()));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready.exists() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(ready.exists(), "the server shell starts");
         assert!(end(dir.path(), server.id()).await, "the server ends");
         server.wait().unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);

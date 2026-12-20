@@ -196,14 +196,16 @@ mod tests {
     async fn pings_keep_a_quiet_connection_open() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = Endpoint { base: format!("http://{}", listener.local_addr().unwrap()), key: "k".into() };
-        let mut rx = follow(endpoint, None, || std::future::ready(None), FAST);
+        // A silence long enough that a busy test machine late with a ping does not end the feed.
+        let limits = Limits { silence: Duration::from_millis(800), ..FAST };
+        let mut rx = follow(endpoint, None, || std::future::ready(None), limits);
 
         let (stream, _) = listener.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
         subscription(&mut ws).await;
         assert_eq!(next_update(&mut rx).await, Update::Connected);
         // Pings more often than the silence allows, for several times its length: the feed stays.
-        for _ in 0..8 {
+        for _ in 0..25 {
             tokio::time::sleep(Duration::from_millis(100)).await;
             ws.send(tungstenite::Message::Ping(Vec::new().into())).await.unwrap();
         }
