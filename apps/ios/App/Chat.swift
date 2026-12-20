@@ -144,7 +144,9 @@ struct ChatView: View {
                 // A plain stack, not a lazy one: a lazy list only guesses the height of rows it has not drawn, so
                 // a long chat opened at its end landed past its rows and showed nothing until scrolled. The last
                 // messages are drawn and measured; earlier ones come a page at a time.
-                VStack(alignment: .leading, spacing: 16) {
+                // Messages stand 12 apart where the sender changes and 4 apart in one sender's run (the run pulls up by
+                // 8), as the desktop spaces them.
+                VStack(alignment: .leading, spacing: 12) {
                     let all = store.messages + store.pending
                     if all.isEmpty && !store.liveOpen {
                         empty
@@ -159,6 +161,12 @@ struct ChatView: View {
                     let speakers = Set(all.compactMap { m -> String? in if case .bot(let b) = m.author { b.id } else { nil } }).count
                     let rows = Array(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) })
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
+                        // A line of what happened that shows nothing gets no date over it either.
+                        let quiet = DayLine.needed(before: i > 0 ? rows[i - 1].createdAt : nil, at: m.createdAt)
+                            && (m.event == nil || Marks.words(store.messages, at: store.messages.firstIndex { $0.id == m.id } ?? 0, live: store.liveOpen) != nil)
+                        if quiet {
+                            DayLine(at: m.createdAt)
+                        }
                         if m.event != nil {
                             let at = store.messages.firstIndex { $0.id == m.id } ?? 0
                             if let words = Marks.words(store.messages, at: at, live: store.liveOpen) {
@@ -176,7 +184,7 @@ struct ChatView: View {
                                 .background(lit == m.id ? Palette.brand.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 16))
                                 .animation(motion(.easeInOut(duration: 0.3)), value: lit)
                                 // One sender's messages one after another stand close, as a chat's do.
-                                .padding(.top, i > 0 && sameSender(rows[i - 1], m) ? -12 : 0)
+                                .padding(.top, i > 0 && !quiet && sameSender(rows[i - 1], m) ? -8 : 0)
                         }
                         if store.resumableTurn != nil, m.id == store.messages.last?.id {
                             Button("Continue") { run { try await api.continueTurn(chat: m.chat) } }
@@ -186,7 +194,7 @@ struct ChatView: View {
                     // Drawn by a view of its own, the only one that reads the turn's words: the rows above are not
                     // drawn again for each word that streams in.
                     if store.liveOpen {
-                        LiveTurnView(store: store, api: api, opened: $opened, showAll: showAll) {
+                        LiveTurnView(store: store, api: api, opened: $opened, showAll: showAll, after: rows.last) {
                             if lit == nil, atEnd { position.scrollTo(edge: .bottom) }
                         }
                     }
@@ -891,14 +899,49 @@ struct LiveTurnView: View {
     let api: Api
     @Binding var opened: Set<String>
     let showAll: Bool
+    /// The message shown last above the turn: a turn of the bot that wrote it continues its run and stands close.
+    let after: ChatMessage?
     let grew: () -> Void
 
     var body: some View {
         if let live = store.live {
+            let joins = if let after, after.event == nil, case .bot(let b) = after.author { b.id == live.bot } else { false }
             PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll,
                       bot: store.bots.first { $0.id == live.bot })
+                .padding(.top, joins ? -8 : 0)
                 .onChange(of: live) { grew() }
         }
+    }
+}
+
+/// The day and time over a message, after a quiet spell or over the first one shown, as the desktop dates them.
+struct DayLine: View {
+    let at: Int64
+
+    /// A silence this long dates the next message again: replies some minutes apart read as apart, while a
+    /// conversation going on is not cut into pieces.
+    static let quiet: Int64 = 15 * 60_000
+
+    static func needed(before: Int64?, at: Int64) -> Bool {
+        guard let before else { return true }
+        return at - before >= quiet
+    }
+
+    static let format: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        f.doesRelativeDateFormatting = true
+        return f
+    }()
+
+    var body: some View {
+        Text(verbatim: Self.format.string(from: Date(timeIntervalSince1970: Double(at) / 1000)))
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.mutedText)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

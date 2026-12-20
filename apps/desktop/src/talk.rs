@@ -13,17 +13,20 @@ use crate::{Host, bubble_text, chat_marks, chat_media, find, has_words, now_ms, 
 
 /// The rows before the running turn are built again at least this often, for the day lines' words.
 const HOUR: i64 = 3_600_000;
+/// A silence this long puts the day and time over the next message again: short enough that replies some minutes apart
+/// read as apart, long enough that a conversation going on is not cut into pieces.
+const QUIET: i64 = 15 * 60_000;
 
-/// What the chat shows between its messages besides them: the day and time over the first message and after an hour's
-/// silence, and the line over the first new message.
+/// What the chat shows between its messages besides them: the day and time over the first message and after a quiet
+/// spell, and the line over the first new message.
 pub(crate) struct Marks {
     pub(crate) now: i64,
     pub(crate) first_new: Option<String>,
 }
 
-/// Over a message an hour or more after the one before it, or the first.
+/// Over a message a quiet spell or more after the one before it, or the first.
 pub(crate) fn needs_day(before: Option<i64>, at: i64) -> bool {
-    before.is_none_or(|b| at - b > HOUR)
+    before.is_none_or(|b| at - b >= QUIET)
 }
 
 /// Where the running turn's rows start in a built transcript, and what the rows before them leave for them.
