@@ -241,3 +241,21 @@ async fn restore_fills_an_existing_empty_folder_in_place() {
     assert!(names.contains(&"openrustbot.sqlite".to_string()), "{names:?}");
     assert!(!names.iter().any(|n| n.starts_with(".openrustbot")), "{names:?}");
 }
+
+#[tokio::test]
+async fn a_file_whose_name_is_not_utf8_is_left_out_and_the_rest_is_backed_up() {
+    use std::os::unix::ffi::OsStrExt;
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let (_app, _) = seeded(&data).await;
+    // A name as an agent may write it from a Latin-1 archive.
+    let odd = data.join("workspaces").join(std::ffi::OsStr::from_bytes(b"r\xe9sum\xe9.pdf"));
+    std::fs::write(&odd, b"cv").unwrap();
+
+    let archive = root.path().join("backup.tar.gz");
+    let summary = backup::backup(&data, &archive, Seal::None).await.unwrap();
+    assert_eq!(summary.notes.len(), 1, "{:?}", summary.notes);
+    assert!(summary.notes[0].contains("not UTF-8"), "{:?}", summary.notes);
+    let manifest = backup::verify(&archive, None).await.unwrap();
+    assert!(manifest.files.iter().any(|f| f.path.ends_with("notes/plan.md")));
+}

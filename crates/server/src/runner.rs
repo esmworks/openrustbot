@@ -197,7 +197,7 @@ pub struct Runners {
     pub(crate) idle: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
-    /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
+    /// Chats whose words handed over without their messages (`bot_chats_follow::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Chats whose last turn words sent with an ask key started or led to, for what runs after it (`asked_words`).
     pub(crate) last_asked: std::sync::Mutex<std::collections::HashSet<String>>,

@@ -289,8 +289,9 @@ async fn localize(req: Request, next: Next) -> Response {
     let Some(Localizable(code, text)) = response.extensions_mut().remove::<Localizable>() else { return response };
     let status = response.status();
     let mut localized = (status, Json(ApiError { code, message: text.render(locale) })).into_response();
+    // The new body is plain JSON: the old one's length and packing (`compress`) do not describe it.
     for (name, value) in response.headers() {
-        if name != header::CONTENT_LENGTH {
+        if name != header::CONTENT_LENGTH && name != header::CONTENT_ENCODING {
             localized.headers_mut().entry(name).or_insert(value.clone());
         }
     }
@@ -725,19 +726,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         crate::access_log::record(app, Some(&who), "bot.access", &bot, Some(&updated.name), &access).await;
     }
     if restarts || change.name.is_some() || paused.is_some() {
-        for chat in app.hub.bot_chats(&bot).await? {
-            if let Some(row) = app.hub.chat(&chat).await? {
-                if paused == Some(true) {
-                    app.runners.stop(&row.id).await;
-                }
-                app.runners.reload(&row).await;
-                if paused == Some(false)
-                    && let Some(since) = paused_at
-                {
-                    hand_held_words(app, &row, since).await?;
-                }
-            }
-        }
+        crate::bot_chats_follow::follow(app, &bot, paused, paused_at).await;
     }
     Ok(updated)
 }
@@ -745,26 +734,6 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
 /// A bot as `me` sees it: where it works on its owner's computer, and the owner's sidebar, are the owner's.
 pub(crate) fn seen_by(me: &Person, bot: protocol::Bot) -> protocol::Bot {
     if bot.owner.as_deref() == Some(me.id.as_str()) { bot } else { protocol::Bot { group: None, project_dir: None, locked_dirs: vec![], ..bot } }
-}
-
-/// Gives a bot what was written to it in a chat that nothing answered since `since`: while it was paused, or while the
-/// server stopped with the words waiting. Words that wait together are answered in one turn.
-pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since: i64) -> anyhow::Result<()> {
-    app.this_mac.handing_held(&chat.id);
-    for (author, parts) in crate::asked_words::held_words(app, &chat.id, since).await? {
-        let mut words = vec![];
-        let mut files = vec![];
-        for part in parts {
-            match part {
-                protocol::Part::Text { text } => words.push(text),
-                protocol::Part::File { id, .. } => files.extend(crate::files::get(app, &author, &id).await?),
-                _ => {}
-            }
-        }
-        let handed = crate::files::hand_to_agent(app, chat, &author, &files).await?;
-        app.runners.send(chat, Command::Message(format!("{}{handed}", words.join("\n")).trim_start().to_owned())).await;
-    }
-    Ok(())
 }
 
 /// Deletes the person's chats with a bot but the one they wrote in last and those its routines run in.
@@ -988,7 +957,7 @@ async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next)
     };
     // The language the person's app speaks, for what the server says to them outside a request (card buttons, bots).
     if let Some(lang) = req.headers().get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()) {
-        crate::locales::heard(&app, &caller.person.id, lang).await;
+        crate::locales::heard(&app, &caller.person.id, lang);
     }
     req.extensions_mut().insert(caller.person.clone());
     req.extensions_mut().insert(caller);
@@ -1485,6 +1454,13 @@ async fn continue_turn(
     Path(chat): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let chat = writable_chat(&app, &me, &chat).await?;
+    // Continuing is a turn as a message starts one: an archived bot takes none, a paused one starts none.
+    if chat.archived {
+        return Err(bad(Key::BotArchived));
+    }
+    if chat.bot.paused == Some(true) {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::BotPaused.into()));
+    }
     if app.hub.chats(&me.id).await?.iter().any(|c| c.id == chat.id && c.running_turn.is_some()) {
         return Err(Failure(StatusCode::CONFLICT, ErrorCode::Busy, Key::TurnRunning.into()));
     }

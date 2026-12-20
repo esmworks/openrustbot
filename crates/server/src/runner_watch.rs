@@ -70,7 +70,7 @@ pub(crate) async fn answer_left_unanswered(app: Arc<App>) {
             continue;
         }
         tracing::info!(chat = id, "answering what was written before the server stopped");
-        if let Err(e) = crate::api::hand_held_words(&app, &chat, since).await {
+        if let Err(e) = crate::bot_chats_follow::hand_held_words(&app, &chat, since).await {
             tracing::error!(chat = id, "cannot hand over the words left unanswered: {e:#}");
         }
     }

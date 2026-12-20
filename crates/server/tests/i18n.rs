@@ -74,3 +74,47 @@ async fn the_persons_language_outlives_a_restart() {
     assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Tr), "the language the app asked for last is kept");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_long_error_put_in_another_language_is_sent_plain_and_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    // Raw bytes, so a gzip header over plain JSON would show rather than be undone by the client.
+    let raw = reqwest::Client::builder().no_gzip().build().unwrap();
+    // An engine name long enough that the refusal naming it is packed before it is put in Turkish.
+    let engine = "x".repeat(3000);
+    let res = raw
+        .post(format!("http://127.0.0.1:{}/api/bots", s.addr.port()))
+        .bearer_auth(KEY)
+        .header("Accept-Encoding", "gzip")
+        .header("Accept-Language", "tr")
+        .header("Content-Type", "application/json")
+        .body(serde_json::json!({ "name": "Uzun", "engine": engine }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+    assert!(res.headers().get("content-encoding").is_none(), "the Turkish body is plain: {:?}", res.headers());
+    let body = res.text().await.unwrap();
+    let (code, text) = message(&body);
+    assert_eq!(code, "bad_request");
+    assert!(text.contains(&engine) && !text.contains("Unknown"), "{text}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn languages_asked_for_back_and_forth_keep_the_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let owner = s.app.hub.chat(&chat).await.unwrap().unwrap().owner;
+    // A phone in Turkish and a browser in English, one request after the other, then Arabic last.
+    for lang in ["tr", "en", "tr", "en", "tr", "ar"] {
+        assert_eq!(s.http("GET", "/api/state", None, &[("Accept-Language", lang)]).await.0, 200);
+    }
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Ar), "the request sees the language at once");
+    s.shutdown().await;
+    let s = Server::start(dir.path()).await;
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Ar), "the last one asked for is the one written down");
+    s.shutdown().await;
+}
