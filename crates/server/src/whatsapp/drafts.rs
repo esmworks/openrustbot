@@ -142,16 +142,25 @@ async fn remember_sent(app: &App, link: &str, chat: &str, message: &str, text: &
     let mut w = app.hub.writer().await;
     let done = async {
         sqlx::query("UPDATE whatsapp_chats SET last_at = MAX(COALESCE(last_at, 0), ?) WHERE link = ? AND chat = ?").bind(at).bind(link).bind(chat).execute(&mut *w).await?;
-        sqlx::query("INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, from_me, at, text) SELECT ?, ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM whatsapp_chats WHERE link = ? AND chat = ?)")
-            .bind(link)
-            .bind(chat)
-            .bind(message)
-            .bind(at)
-            .bind(text)
-            .bind(link)
-            .bind(chat)
-            .execute(&mut *w)
-            .await?;
+        let kept_at = super::inbox::kept_now(&mut w, link, chat).await?;
+        let kept = sqlx::query(
+            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, from_me, at, text, kept_at) SELECT ?, ?, ?, 1, ?, ?, ? WHERE EXISTS (SELECT 1 FROM whatsapp_chats WHERE link = ? AND chat = ?)",
+        )
+        .bind(link)
+        .bind(chat)
+        .bind(message)
+        .bind(at)
+        .bind(text)
+        .bind(kept_at)
+        .bind(link)
+        .bind(chat)
+        .execute(&mut *w)
+        .await?
+        .rows_affected()
+            > 0;
+        if kept {
+            super::inbox::mark_kept(&mut w, link, chat, kept_at).await?;
+        }
         anyhow::Ok(())
     };
     if let Err(e) = done.await {

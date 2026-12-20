@@ -61,27 +61,30 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
         out.push(HealthFinding { code: "signed-out".into(), count: 1, ..Default::default() });
     }
 
+    // Steps are known by their ids: a run went through the steps the routine had then, which an edit since may have
+    // moved, and a step gone since has nothing to mend.
+    let step_of = |id: &str| routine.steps.iter().find(|s| s.id == id);
     // A step that fails with no route for its failure ends the run each time.
-    let failed_steps: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT s.position, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
-         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'failed' AND s.position > 0 GROUP BY s.position",
+    let failed_steps: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT s.step, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
+         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'failed' AND s.step IS NOT NULL GROUP BY s.step",
     )
     .bind(&routine.id)
     .bind(since)
     .fetch_all(&app.hub.read)
     .await?;
-    for (position, count) in failed_steps {
-        let Some(step) = usize::try_from(position - 1).ok().and_then(|i| routine.steps.get(i)) else { continue };
+    for (id, count) in failed_steps {
+        let Some(step) = step_of(&id) else { continue };
         let count = u32::try_from(count).unwrap_or(u32::MAX);
         if count >= STEP_FAILS && step.on_error.is_none() && !matches!(step.kind, StepKind::Wait | StepKind::Approval) {
             out.push(HealthFinding { code: "step-fails".into(), step: Some(step.id.clone()), count, ..Default::default() });
         }
     }
     // A wait that ran out stops its step with the reason the engine words for it; a "no" from the person is an answer.
-    let unanswered: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT s.position, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
-         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'stopped' AND s.position > 0
-         AND (s.reason LIKE ? OR s.reason LIKE ?) GROUP BY s.position",
+    let unanswered: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT s.step, COUNT(*) FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run
+         WHERE r.routine = ? AND r.started_at >= ? AND s.status = 'stopped' AND s.step IS NOT NULL
+         AND (s.reason LIKE ? OR s.reason LIKE ?) GROUP BY s.step",
     )
     .bind(&routine.id)
     .bind(since)
@@ -89,8 +92,8 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
     .bind(format!("{}%", crate::routines::NOT_COME_WORDS))
     .fetch_all(&app.hub.read)
     .await?;
-    for (position, count) in unanswered {
-        let Some(step) = usize::try_from(position - 1).ok().and_then(|i| routine.steps.get(i)) else { continue };
+    for (id, count) in unanswered {
+        let Some(step) = step_of(&id).filter(|s| matches!(s.kind, StepKind::Wait | StepKind::Approval)) else { continue };
         let count = u32::try_from(count).unwrap_or(u32::MAX);
         if count >= WAITS_UNANSWERED {
             out.push(HealthFinding { code: "wait-times-out".into(), step: Some(step.id.clone()), count, ..Default::default() });
@@ -111,7 +114,9 @@ pub async fn findings(app: &App, routine: &Routine, h: &RoutineHealth) -> anyhow
         out.push(HealthFinding { code: "mostly-quiet".into(), count: h.quiet, cost_usd: cost.filter(|c| *c > 0.0), ..Default::default() });
     }
 
-    if routine.enabled {
+    // A run planned for later, as a monthly or a one-time routine has, is a routine that runs, however long ago its
+    // last run was.
+    if routine.enabled && routine.next_run_at.is_none_or(|next| next <= crate::now_ms()) {
         let row = sqlx::query("SELECT created_at, (SELECT MAX(started_at) FROM routine_runs WHERE routine = ?) FROM routines WHERE id = ?")
             .bind(&routine.id)
             .bind(&routine.id)
