@@ -370,6 +370,20 @@ async fn a_server_claimed_on_openrustbot_com_lets_its_people_in_and_out() {
     assert_eq!(as_(&s, &bob.token, "GET", "/api/people", None).await.0, 401);
     assert_eq!(a.state.lock().unwrap().member_calls.last().unwrap(), &format!("DELETE {BOB}"));
 
+    // Someone with no account yet, invited and then taken off before they came: the invite is taken back, and a ticket
+    // that still names them brings in someone new, never the person taken off.
+    s.app.hub.add_imported_person("p-cem", "Cem", 0, None).await.unwrap();
+    // Taking Bob off raised the account's counter, which ends Ada's session too; she comes back with a fresh ticket.
+    until("the owner's session from the old counter ends", async || as_(&s, &ada.token, "GET", "/api/people", None).await.0 == 401).await;
+    let ada = device(&s, &a.ticket(ADA, Role::Owner, |_| {})).await;
+    let (status, text) = as_(&s, &ada.token, "POST", "/api/account/invites", Some(json!({ "email": "cem@example.com", "role": "member", "person": "p-cem" }))).await;
+    assert_eq!(status, 201, "{text}");
+    let (status, text) = as_(&s, &ada.token, "DELETE", "/api/account/members/p-cem", None).await;
+    assert_eq!(status, 204, "{text}");
+    assert!(a.state.lock().unwrap().invites.is_empty(), "the invite for Cem was taken back");
+    let cem = device(&s, &a.ticket("acc-cem", Role::Member, |c| c.person = Some("p-cem".into()))).await;
+    assert_ne!(cem.me.id, "p-cem", "the person taken off stays off");
+
     // Ownership moves only by linking again: a transfer on the account neither hands the owner over to Bob nor
     // leaves the old owner in place as an admin.
     assert_eq!(exchange(&s, &a.ticket(BOB, Role::Owner, |_| {})).await.0, 403);
