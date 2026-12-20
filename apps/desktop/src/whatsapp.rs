@@ -71,6 +71,7 @@ fn state_words(s: &WhatsAppStatus) -> String {
         WhatsAppState::Connecting => t!("whatsapp_state_connecting").into(),
         WhatsAppState::Connected => t!("whatsapp_state_connected").into(),
         WhatsAppState::Error => s.error.as_deref().map_or_else(|| t!("whatsapp_state_error").into(), error_words),
+        WhatsAppState::Unknown => t!("whatsapp_state_unknown").into(),
     }
 }
 

@@ -7,7 +7,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Where a link stands.
+/// Where a link stands. Each of these enums reads a value a newer server sends as `Unknown`, so an older app still
+/// shows the rest of the answer.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum WhatsAppState {
@@ -21,6 +22,10 @@ pub enum WhatsAppState {
     Connected,
     /// The link stopped; `error` says why.
     Error,
+    /// A value this version does not know.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// Which chats a link reads and keeps, groups among them.
@@ -34,6 +39,10 @@ pub enum WhatsAppReads {
     All,
     /// Only the chats the person picked.
     Chosen,
+    /// A value this version does not know.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// One linked account.
@@ -104,6 +113,10 @@ pub enum WhatsAppRule {
     Read,
     /// Never read or keep it.
     Skip,
+    /// A value this version does not know.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// A chat of a link.
@@ -156,6 +169,10 @@ pub enum WhatsAppDraftState {
     Failed,
     /// The person dropped it, or a newer draft to the same chat took its place.
     Dropped,
+    /// A value this version does not know.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// A message a bot wrote to send from a link.
@@ -183,4 +200,21 @@ pub struct WhatsAppDraft {
 #[serde(rename_all = "camelCase")]
 pub struct WhatsAppDrafts {
     pub drafts: Vec<WhatsAppDraft>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_a_newer_server_sends_is_read_as_unknown_and_the_rest_still_reads() {
+        let links: WhatsAppLinks = serde_json::from_str(r#"{"links":[{"id":"a","state":"paused","reads":"some_new"},{"id":"b","state":"connected","reads":"all"}]}"#)
+            .unwrap_or_default();
+        let read: Vec<_> = links.links.iter().map(|l| (l.id.as_str(), l.state, l.reads)).collect();
+        assert_eq!(read, [("a", WhatsAppState::Unknown, WhatsAppReads::Unknown), ("b", WhatsAppState::Connected, WhatsAppReads::All)]);
+        let chats: WhatsAppChats = serde_json::from_str(r#"{"chats":[{"chat":"905321234567","rule":"mute","read":false}]}"#).unwrap_or_default();
+        assert_eq!(chats.chats.first().and_then(|c| c.rule), Some(WhatsAppRule::Unknown));
+        let drafts: WhatsAppDrafts = serde_json::from_str(r#"{"drafts":[{"id":"d","link":"a","chat":"x","text":"hi","state":"scheduled","createdAt":1}]}"#).unwrap_or_default();
+        assert_eq!(drafts.drafts.first().map(|d| d.state), Some(WhatsAppDraftState::Unknown));
+    }
 }

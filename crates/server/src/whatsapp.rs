@@ -306,6 +306,8 @@ fn reads_word(reads: WhatsAppReads) -> &'static str {
         WhatsAppReads::None => "none",
         WhatsAppReads::All => "all",
         WhatsAppReads::Chosen => "chosen",
+        // Refused where it comes in (`patch`); reading nothing is the safe word for it.
+        WhatsAppReads::Unknown => "none",
     }
 }
 
@@ -824,6 +826,9 @@ pub async fn patch(
 ) -> Result<Json<WhatsAppStatus>, Failure> {
     let change = body(b)?;
     owned(&app, &me.id, &id).await?;
+    if change.reads == Some(WhatsAppReads::Unknown) {
+        return Err(bad(Key::WhatsappSetting));
+    }
     if let Some(reads) = change.reads {
         {
             let mut w = app.hub.writer().await;
