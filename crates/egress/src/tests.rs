@@ -125,3 +125,48 @@ async fn an_exit_that_never_answers_is_unavailable_so_the_caller_can_go_another_
     let (entry, _frames) = Mux::new(None);
     assert_eq!(entry.open("example.com", 443).await.err(), Some(Code::Unavailable));
 }
+
+#[tokio::test]
+async fn a_stream_that_breaks_reads_as_a_break_not_an_end() {
+    let (l, port) = listen().await;
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        s.write_all(b"part of it").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    });
+    let (entry, exit, _) = pair(Some(to_port(port)));
+    let mut s = entry.open("example.com", 443).await.unwrap();
+    let mut first = [0u8; 10];
+    s.read_exact(&mut first).await.unwrap();
+    // The exit's connection breaks: it resets the stream, and the entry's reader is told so.
+    exit.reset(1);
+    let mut rest = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut rest)).await.unwrap();
+    assert_eq!(read.map_err(|e| e.kind()), Err(std::io::ErrorKind::ConnectionReset));
+    assert!(s.write_all(b"more").await.is_err());
+
+    // So does one whose channel went away.
+    let mut s = entry.open("example.com", 443).await.unwrap();
+    entry.close();
+    let read = tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut rest)).await.unwrap();
+    assert_eq!(read.map_err(|e| e.kind()), Err(std::io::ErrorKind::ConnectionReset));
+}
+
+#[tokio::test]
+async fn a_stream_let_go_of_while_open_ends_at_the_exit_and_its_site() {
+    let (l, port) = listen().await;
+    let (closed, site) = oneshot::channel();
+    tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        // A site that sends nothing until asked, as an idle WebSocket does.
+        let mut buf = [0u8; 16];
+        let _ = closed.send(s.read(&mut buf).await.map(|n| n == 0).unwrap_or(true));
+    });
+    let (entry, exit, _) = pair(Some(to_port(port)));
+    let s = entry.open("example.com", 443).await.unwrap();
+    drop(s);
+    let ended = tokio::time::timeout(Duration::from_secs(2), site).await.unwrap().unwrap();
+    assert!(ended, "the site's connection is closed, not left half open");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(lock(&entry.0.streams).is_empty() && lock(&exit.0.streams).is_empty(), "both ends let the stream go");
+}
