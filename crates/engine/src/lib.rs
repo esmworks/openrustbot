@@ -12,6 +12,7 @@ mod codex_tool_servers;
 mod claude_words;
 pub mod codex;
 mod codex_home;
+mod codex_locked;
 pub mod codex_plan;
 pub mod codezal;
 pub mod complete;

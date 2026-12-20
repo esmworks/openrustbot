@@ -502,22 +502,7 @@ impl Codex {
     }
 
     fn changes_locked(&self, method: &str, params: &Value) -> bool {
-        let locked = &self.setup.locked_dirs;
-        if locked.is_empty() {
-            return false;
-        }
-        let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
-        match method {
-            "item/fileChange/requestApproval" => {
-                let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
-                crate::locked::file_change_reaches(&cwd, locked, &files, params["grantRoot"].as_str())
-            }
-            "item/commandExecution/requestApproval" => {
-                let command = crate::locked::command_text(&params["command"]).unwrap_or_else(|| params["command"].to_string());
-                locked.iter().any(|d| crate::locked::command_names(&cwd, d, &command))
-            }
-            _ => false,
-        }
+        crate::codex_locked::request_changes(&self.setup, &self.edits, method, params)
     }
 
     fn server_names(&self) -> Vec<String> {
@@ -792,6 +777,9 @@ impl Codex {
                     Some(e) => return self.fail_setup(&format!("Codex could not open the chat's thread: {}", error_text(e))).await,
                     None => {}
                 }
+                if crate::codex_locked::applies(self.config.own_sandbox, &self.setup) && !crate::codex_locked::holds(v) {
+                    return self.fail_setup("This Codex does not hold the folders this bot keeps as they are in its sandbox; update Codex.").await;
+                }
                 let Some(thread) = v.pointer("/result/thread/id").and_then(Value::as_str) else {
                     return self.fail_setup("Codex opened a thread without an id.").await;
                 };
@@ -880,6 +868,8 @@ impl Codex {
             // The folders beside the working one are written in like it.
             "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
         });
+        // Kept folders are held by a profile of the server's in place of the sandbox mode.
+        crate::codex_locked::put(&mut params, self.config.own_sandbox, &self.setup);
         if let Some(text) = self.setup.instructions.as_deref().filter(|t| !t.trim().is_empty()) {
             put(&mut params, "developerInstructions", json!(text));
         }

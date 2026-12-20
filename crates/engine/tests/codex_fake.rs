@@ -22,6 +22,8 @@ id_of() { printf '%s' "$1" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p
 while IFS= read -r line; do
   printf '%s\n' "$line" >> "$LOG"
   id=$(id_of "$line")
+  prof=''
+  case "$line" in *'"default_permissions":"openrustbot"'*) [ -f "$CODEX_HOME/no-profiles" ] || prof=',"activePermissionProfile":{"id":"openrustbot","extends":null}' ;; esac
   case "$line" in
     *'"method":"initialize"'*)
       out '{"method":"remoteControl/status/changed","params":{"status":"disabled"}}'
@@ -33,12 +35,12 @@ while IFS= read -r line; do
     *'"method":"thread/start"'*)
       touch "$CODEX_HOME/thread-ok"
       out '{"method":"thread/status/changed","params":{"threadId":"th-1","status":{"type":"idle"}}}'
-      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}' ;;
+      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}' ;;
     *'"method":"thread/resume"'*)
       if [ -f "$CODEX_HOME/resume-fails" ]; then
         out '{"id":'$id',"error":{"code":-32600,"message":"failed to load rollout: database is locked"}}'
       elif [ -f "$CODEX_HOME/thread-ok" ] && case "$line" in *'"threadId":"th-1"'*) true;; *) false;; esac; then
-        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}'
+        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}'
       else
         out '{"id":'$id',"error":{"code":-32600,"message":"no rollout found for thread id"}}'
       fi ;;
@@ -208,6 +210,32 @@ async fn a_turn_streams_text_and_usage_and_the_thread_is_resumed_by_the_next_pro
     assert_eq!(log.matches("skills/config/write").count(), 2, "{log}");
     assert!(resume.contains("developerInstructions"), "{resume}");
     codex.close().await;
+}
+
+#[tokio::test]
+async fn kept_folders_are_held_by_codexs_own_sandbox_and_a_codex_that_cannot_is_not_used() {
+    let mut held = rig();
+    let docs = held.setup.workdir.join("docs");
+    held.setup.locked_dirs = vec![docs.clone()];
+    let mut codex = held.driver();
+    assert_eq!(turn(&mut codex, "hello").await.last(), Some(&Event::Ended(End::Done)));
+    codex.close().await;
+    let log = held.log();
+    let started = log.lines().find(|l| l.contains(r#""method":"thread/start""#)).expect("thread started").to_owned();
+    // The profile in place of the sandbox mode, which Codex would take over it.
+    assert!(!started.contains(r#""sandbox":"#) && started.contains(r#""default_permissions":"openrustbot""#), "{started}");
+    assert!(started.contains(&format!(r#""{}":"read""#, docs.display())), "{started}");
+
+    // A Codex that does not report the profile would let the bot write in the kept folder: its thread is not used.
+    let mut old = rig();
+    old.setup.locked_dirs = vec![old.setup.workdir.join("docs")];
+    let home = old.setup.private_dir.join("codex-home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("no-profiles"), "").unwrap();
+    let mut codex = old.driver();
+    let events = turn(&mut codex, "hello").await;
+    assert!(matches!(events.last(), Some(Event::Ended(End::Failed(why))) if why.contains("keeps as they are")), "{events:?}");
+    assert_eq!(old.log().matches("turn/start").count(), 0, "no turn ran");
 }
 
 #[tokio::test]
