@@ -280,3 +280,43 @@ async fn a_review_writes_notes_but_never_changes_what_the_person_wrote_or_pinned
     assert!(reviewed > 0);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_review_runs_with_the_notes_given_and_the_skills_loaded_in_its_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, chat, bot) = agent(&s).await;
+    let skill = server::project_dir::bot_dir(dir.path(), &bot).join(".claude").join("skills").join("pdf");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "Make the PDF.").unwrap();
+    let (_, body) = s.http("POST", "/api/notes", Some(&json!({ "text": "Invoices for Dana go out as PDF files." }).to_string()), &[]).await;
+    let note: protocol::Note = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "a", "write the invoices for Dana loadskill:pdf").await;
+    feed.until_bot_message().await;
+    let op = json!({ "op": "write", "about": "bot", "text": "Dana's invoices are numbered by year." });
+    s.send(&chat, "b", &format!("no, number them by year memory-op: {op}")).await;
+    feed.until_bot_message().await;
+    for n in 0..8 {
+        s.send(&chat, &format!("c{n}"), "ok").await;
+        feed.until_bot_message().await;
+    }
+    // The load is kept with its chat, the note handed with the first turn counts as used, and the review that reads
+    // both ends with its note written.
+    let loaded: Option<String> = sqlx::query_scalar("SELECT chat FROM skill_loads WHERE skill = 'pdf'").fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(loaded.as_deref(), Some(chat.as_str()));
+    let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM note_uses WHERE note = ? AND chat = ?").bind(&note.id).bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(used, 1, "handed once, in this chat");
+    let mut written = false;
+    for _ in 0..100 {
+        written = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes.iter().any(|n| n.text == "Dana's invoices are numbered by year.");
+        if written {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(written, "the review ran");
+    s.shutdown().await;
+}

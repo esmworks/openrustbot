@@ -156,3 +156,40 @@ async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
     assert_eq!(status, 200);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_routine_that_keeps_failing_gets_its_bot_s_advice_in_the_chat_and_stays_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let failing = made(&s, &bot, "Bozuk", "fail").await;
+    for _ in 0..3 {
+        assert_eq!(run(&s, &failing).await.status, RunStatus::Failed);
+    }
+    let mut advised = String::new();
+    for _ in 0..300 {
+        advised = sqlx::query_scalar("SELECT text FROM messages WHERE text LIKE 'I looked at the last runs of Bozuk%'").fetch_optional(&s.app.hub.read).await.unwrap().unwrap_or_default();
+        if !advised.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The chat holds only that a suggestion is ready, not its words, which come from the runs' outputs.
+    assert!(advised.contains("nothing changes until you do") && !advised.contains("Report only"), "{advised}");
+    // The bot finds the suggestion with the routine.
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "routine_read", "arguments": { "id": failing.id } } });
+    let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+    let read: Value = serde_json::from_str(&text).unwrap();
+    let read = read["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned();
+    assert!(read.contains("A suggestion from its last runs, not applied") && read.contains("Report only what changed since the last run."), "{read}");
+    // Only proposed: the routine keeps its instructions, and a fourth failure in the same week asks no more.
+    run(&s, &failing).await;
+    let prompt: String = sqlx::query_scalar("SELECT prompt FROM routines WHERE id = ?").bind(&failing.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(prompt, "fail");
+    let asked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_trials WHERE routine = ? AND kind = 'advice'").bind(&failing.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(asked, 1);
+    s.shutdown().await;
+}

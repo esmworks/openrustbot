@@ -381,6 +381,9 @@ pub async fn finished(app: &App, task: &str, message: Option<&protocol::ChatMess
     if let Err(e) = record(app, task, message).await {
         tracing::error!(task, "cannot record the end of a task's turn: {e:#}");
     }
+    if let Some(chat) = message.map(|m| m.chat.clone()) {
+        crate::memory_review::task_turn_ended(app, &chat, message).await;
+    }
 }
 
 /// Notes that the bot of `chat` opened `task` for another bot, so that chat is told when the work ends.

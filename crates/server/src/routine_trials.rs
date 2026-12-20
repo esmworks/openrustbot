@@ -408,6 +408,9 @@ async fn end_trial(app: &App, id: &str, ended: Result<String, String>) {
             .bind(id)
             .execute(&mut *app.hub.writer().await)
             .await?;
+        if let Some(ended) = trial(app, id).await? {
+            crate::routine_mend::trial_ended(app, &ended).await;
+        }
         Ok(())
     }
     .await;

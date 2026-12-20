@@ -157,10 +157,11 @@ pub async fn index_everyone(app: &App) {
     }
 }
 
-/// The notes `person` sees with `bot` that match `query`, best first, at most `limit`; they are marked as used.
+/// The notes `person` sees with `bot` that match `query`, best first, at most `limit`; they are marked as used, in
+/// `chat`.
 /// With a model chosen, a note that shares a word with the question or has a near enough meaning is found; without
 /// one, or when the model cannot be reached, only those that share a word.
-pub async fn search(app: &App, person: &str, bot: &str, query: &str, limit: i64) -> anyhow::Result<Vec<Note>> {
+pub async fn search(app: &App, person: &str, bot: &str, chat: &str, query: &str, limit: i64) -> anyhow::Result<Vec<Note>> {
     let found = match by_meaning(app, person, bot, query, limit).await {
         Ok(Some(found)) => found,
         Ok(None) => notes::search(&app.hub.read, person, bot, query, limit).await?,
@@ -170,7 +171,7 @@ pub async fn search(app: &App, person: &str, bot: &str, query: &str, limit: i64)
         }
     };
     let ids: Vec<&str> = found.iter().map(|n| n.id.as_str()).collect();
-    if let Err(e) = notes::mark_used(&app.hub, &ids).await {
+    if let Err(e) = notes::mark_used(&app.hub, &ids, Some(chat)).await {
         tracing::warn!("cannot mark notes as used: {e:#}");
     }
     Ok(found)

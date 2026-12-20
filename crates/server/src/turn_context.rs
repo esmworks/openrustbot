@@ -91,9 +91,10 @@ pub(crate) async fn sent(app: &App, chat: &str, unsent: &Unsent) {
     }
 }
 
-/// The chat's agent summed its conversation up, which may have left the block out: the next turn tells it again.
+/// The chat's agent summed its conversation up, which may have left the block and the notes handed with turns out: the
+/// next turn tells it again, and notes may be handed again.
 pub(crate) async fn forget(app: &App, chat: &str) {
-    if let Err(e) = sqlx::query("UPDATE chats SET context_sent = NULL WHERE id = ?").bind(chat).execute(&mut *app.hub.writer().await).await {
+    if let Err(e) = sqlx::query("UPDATE chats SET context_sent = NULL, recalled = NULL WHERE id = ?").bind(chat).execute(&mut *app.hub.writer().await).await {
         tracing::error!(chat, "cannot clear what the session was told of its notes: {e:#}");
     }
 }

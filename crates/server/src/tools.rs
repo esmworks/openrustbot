@@ -617,7 +617,7 @@ async fn search_chats(app: &App, caller: &Caller, args: &Value) -> anyhow::Resul
 async fn memory_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let query = args["query"].as_str().context("query is needed")?;
     let limit = args["limit"].as_i64().unwrap_or(5).clamp(1, 10);
-    let found = crate::memory_meaning::search(app, &caller.person, &caller.bot, query, limit).await?;
+    let found = crate::memory_meaning::search(app, &caller.person, &caller.bot, &caller.chat, query, limit).await?;
     if found.is_empty() {
         return Ok("No notes match.".into());
     }

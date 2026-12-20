@@ -256,3 +256,33 @@ async fn a_task_is_deleted_only_when_the_person_presses_delete() {
     assert!(s.app.hub.chat(&worked_in).await.unwrap().is_none());
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_person_s_comment_on_a_task_is_learned_from_once_the_bot_answered_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (_, body) = post(&s, "/api/tasks", json!({ "title": "Raporu yaz", "bot": bot })).await;
+    let task: Task = serde_json::from_str(&body).unwrap();
+    let worked_in = settled(&s, &task.id).await.chat.unwrap();
+    // The task's first turn has no comment of the person's in it: nothing is gone over.
+    let reviews: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM memory_reviews WHERE chat = ?").bind(&worked_in).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(reviews, 0);
+
+    let op = json!({ "op": "write", "about": "bot", "text": "Reports are one page at most." });
+    let (status, body) = post(&s, &format!("/api/tasks/{}/comments", task.id), json!({ "text": format!("Too long. memory-op: {op}") })).await;
+    assert_eq!(status, 200, "{body}");
+    settled(&s, &task.id).await;
+    let mut learned = false;
+    for _ in 0..100 {
+        let (_, body) = s.http("GET", &format!("/api/bots/{bot}/notes"), None, &[]).await;
+        learned = serde_json::from_str::<protocol::Notes>(&body).unwrap().notes.iter().any(|n| n.text == "Reports are one page at most." && n.origin == "bot");
+        if learned {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(learned, "the review of the task's chat wrote the note");
+    s.shutdown().await;
+}
