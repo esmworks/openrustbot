@@ -9,8 +9,8 @@
 //! Messages count from when the trigger began to watch what it watches (`since:wa:<link>:<chat or *>`): turned on,
 //! the routine turned back on, or another account or chat chosen. So what was kept before never starts a run, and a
 //! routine allowed to answer never answers old messages. Each chat keeps where the routine got to
-//! (`cursor:wa:<link>:<chat>`); a run that cannot start now (the routine is still busy) leaves the cursor where it was,
-//! so the messages come again with the next look. The words people write are
+//! (`cursor:wa:<link>:<chat>`), by when the server kept the messages; a run that cannot start now (the routine is still
+//! busy) leaves the cursor where it was, so the messages come again with the next look. The words people write are
 //! given to the run as data, as a webhook's body is: they are never the person's message.
 
 use crate::App;
@@ -132,17 +132,19 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
         triggers::note(app, &routine.id, &since_key(trigger), now).await;
         return Ok(());
     };
-    // With no wait a message starts a run as soon as it is kept, whatever the sender's clock said of it.
+    // Times here are when the server kept a message, not when its sender wrote it: those are only to the second and
+    // a message may arrive after a newer one, so a place kept by them would pass over a message. With no wait a
+    // message starts a run as soon as it is kept.
     let quiet_since = if trigger.wait == 0 { i64::MAX } else { now - i64::from(trigger.wait) * 1000 };
     // Only chats the link reads and the routine has not caught up with, so those it is done with never crowd out the
     // rest.
     let chats: Vec<(String, Option<String>, bool, i64)> = sqlx::query_as(
-        "SELECT c.chat, c.name, c.group_chat, c.last_at FROM whatsapp_chats c JOIN whatsapp_links l ON l.id = c.link
-         WHERE c.link = ?1 AND c.last_at > ?2 AND c.last_at <= ?3
+        "SELECT c.chat, c.name, c.group_chat, c.kept_at FROM whatsapp_chats c JOIN whatsapp_links l ON l.id = c.link
+         WHERE c.link = ?1 AND c.kept_at > ?2 AND c.kept_at <= ?3
          AND (?4 IS NULL AND c.group_chat = 0 OR c.chat = ?4)
          AND l.reads != 'none' AND (COALESCE(c.rule, '') = 'read' OR c.rule IS NULL AND l.reads = 'all')
-         AND c.last_at > COALESCE((SELECT e.at FROM routine_events e WHERE e.routine = ?6 AND e.key = 'cursor:wa:' || ?1 || ':' || c.chat), 0)
-         ORDER BY c.last_at LIMIT ?5",
+         AND c.kept_at > COALESCE((SELECT e.at FROM routine_events e WHERE e.routine = ?6 AND e.key = 'cursor:wa:' || ?1 || ':' || c.chat), 0)
+         ORDER BY c.kept_at LIMIT ?5",
     )
     .bind(&trigger.link)
     .bind(since)
@@ -152,18 +154,21 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
     .bind(&routine.id)
     .fetch_all(&app.hub.read)
     .await?;
-    for (chat, name, group, last_at) in chats {
+    for (chat, name, group, last_kept) in chats {
         let cursor = triggers::noted(app, &routine.id, &cursor_key(&trigger.link, &chat)).await.unwrap_or(since).max(since);
-        if last_at <= cursor || !chats::reads(app, &trigger.link, &chat).await? {
+        if last_kept <= cursor || !chats::reads(app, &trigger.link, &chat).await? {
             continue;
         }
-        let messages = inbox::between(app, &trigger.link, &chat, cursor, last_at, BATCH).await?;
-        let theirs: Vec<&inbox::Kept> = messages.iter().filter(|m| !m.from_me).collect();
-        // Only the account's own messages came: nothing for the routine, and the place moves on.
-        let Some(newest) = messages.last().map(|m| m.at) else {
-            triggers::note(app, &routine.id, &cursor_key(&trigger.link, &chat), last_at).await;
+        let kept = inbox::kept_between(app, &trigger.link, &chat, cursor, last_kept, BATCH).await?;
+        let Some(newest) = kept.last().map(|(at, _)| *at) else {
+            triggers::note(app, &routine.id, &cursor_key(&trigger.link, &chat), last_kept).await;
             continue;
         };
+        // Told in the order they were written, which a message that came late does not follow.
+        let mut messages: Vec<inbox::Kept> = kept.into_iter().map(|(_, m)| m).collect();
+        messages.sort_by_key(|m| m.at);
+        let theirs: Vec<&inbox::Kept> = messages.iter().filter(|m| !m.from_me).collect();
+        // Only the account's own messages came, or none the filter takes: nothing for the routine, and the place moves on.
         if theirs.is_empty() || !passes(&trigger.filter, &chat, name.as_deref(), &theirs) {
             triggers::note(app, &routine.id, &cursor_key(&trigger.link, &chat), newest).await;
             continue;
@@ -178,10 +183,16 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
     Ok(())
 }
 
+/// A number as kept and as it is shown, with `+` before it, so a filter written either way holds; a group's or a
+/// hidden id's chat, with `@`, only as kept.
+fn as_written(number: &str) -> Vec<String> {
+    if number.contains('@') { vec![number.to_owned()] } else { vec![number.to_owned(), format!("+{number}")] }
+}
+
 fn passes(filter: &str, chat: &str, name: Option<&str>, messages: &[&inbox::Kept]) -> bool {
     routine_filter::passes(filter, |field| match field {
-        "from" => messages.iter().flat_map(|m| [m.sender.clone(), m.sender_name.clone()]).flatten().collect(),
-        "chat" => [Some(chat.to_owned()), name.map(str::to_owned)].into_iter().flatten().collect(),
+        "from" => messages.iter().flat_map(|m| m.sender.as_deref().map(as_written).unwrap_or_default().into_iter().chain(m.sender_name.clone())).collect(),
+        "chat" => as_written(chat).into_iter().chain(name.map(str::to_owned)).collect(),
         "text" => messages.iter().map(|m| m.text.clone()).collect(),
         _ => vec![],
     })

@@ -43,7 +43,13 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
     let kept_check = |c: &RoutineCheck| {
         before.0.checks.iter().any(|b| b.kind == CheckKind::Command && b.command.trim() == c.command.trim() && b.absent == c.absent && b.contains.trim() == c.contains.trim() && b.filter.trim() == c.filter.trim())
     };
-    let kept_step = |s: &RoutineStep| before.1.iter().any(|b| b.kind == StepKind::Command && b.command.trim() == s.command.trim() && b.timeout_seconds == s.timeout_seconds);
+    // A step's command reads what the step before it gave, so the person's yes is to the command where it stood: kept
+    // while every step up to it is as it was and each route into it comes from a step that is as it was. A command
+    // moved behind another step, or copied behind one, could read words of the bot's choosing.
+    let kept_step = |at: usize, s: &RoutineStep| {
+        let routes_in = |o: &&RoutineStep| [&o.next, &o.on_error, &o.on_reject].into_iter().any(|r| r.as_deref() == Some(s.id.as_str()));
+        before.1.get(..=at).is_some_and(|b| Some(b) == after.1.get(..=at)) && after.1.iter().filter(routes_in).all(|o| before.1.contains(o))
+    };
     let fits = |command: &str| {
         if command.chars().count() > BOT_COMMAND_MAX {
             bail!(
@@ -69,7 +75,7 @@ pub fn new_commands(name: &str, before: (&RoutineSettings, &[RoutineStep]), afte
         };
         lines.push(format!("Before each time, the bot is woken only when this command {wakes}{printed}:\n{command}"));
     }
-    for s in after.1.iter().filter(|s| s.kind == StepKind::Command && !kept_step(s)) {
+    for s in after.1.iter().enumerate().filter(|(at, s)| s.kind == StepKind::Command && !kept_step(*at, s)).map(|(_, s)| s) {
         let command = s.command.trim();
         fits(command)?;
         if after.0.report_only {
@@ -165,26 +171,27 @@ async fn offer_or_fail(app: &App, routine: &Routine, this_run: &str) -> anyhow::
 }
 
 /// What a call would save of a routine, for [`checked_first`]: the name and prompt it changes, if any, and the
-/// schedule, settings and steps the routine would have.
+/// schedule, time zone, settings and steps the routine would have.
 pub struct Saving<'a> {
     pub name: Option<&'a str>,
     pub prompt: Option<&'a str>,
     pub schedule: &'a protocol::Schedule,
+    pub timezone: &'a str,
     pub settings: &'a RoutineSettings,
     pub steps: &'a [RoutineStep],
-    /// Whether it makes a new routine, which the bot's limit of routines holds to.
-    pub new: bool,
+    /// The routine as it is, for a change; none makes a new routine, which the bot's limit of routines holds to.
+    pub before: Option<&'a Routine>,
 }
 
 /// Refuses, before the card, what saving the routine would refuse after the person's yes: a bot not the person's own,
-/// one with all the routines it may have, its name, prompt, steps and settings, checks on a routine with no time, and
-/// whether it can only look.
+/// one with all the routines it may have, its name, prompt, steps and settings, what its settings reach, checks on a
+/// routine with no time, a schedule that cannot be planned, and whether it can only look.
 pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: &Saving<'_>) -> anyhow::Result<()> {
     use crate::notes::Error::Refused;
     if bot.owner.as_deref() != Some(owner) {
         Err(Refused(i18n::Key::RoutineOwnerOnly.into()))?;
     }
-    if saving.new {
+    if saving.before.is_none() {
         let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routines WHERE bot = ?").bind(&bot.id).fetch_one(&app.hub.read).await?;
         if count >= crate::routines::PER_BOT_MAX {
             Err(Refused(i18n::Text::with(i18n::Key::RoutinesPerBot, [("max", crate::routines::PER_BOT_MAX.to_string())])))?;
@@ -198,7 +205,13 @@ pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: 
     }
     let steps = crate::routines::checked_steps(app, owner, &bot.id, saving.steps).await?;
     let settings = crate::routines::checked_settings(saving.settings)?;
+    crate::routines::checked_reach(app, owner, &bot.id, &settings, saving.before.map(|r| &r.settings)).await?;
     crate::routines::checked_timed(saving.schedule, &settings)?;
+    // A change plans again only when its times, time zone or last day change; a new routine is always planned.
+    let replans = saving.before.is_none_or(|r| r.schedule != *saving.schedule || r.timezone != saving.timezone || r.settings.ends_on != settings.ends_on);
+    if replans {
+        crate::routines::checked_plan(saving.schedule, saving.timezone, settings.ends_on.as_deref())?;
+    }
     crate::routines::checked_look(bot, &settings, &steps)?;
     Ok(())
 }
@@ -266,6 +279,22 @@ mod tests {
         // A step is told to take what the step before gave as its input.
         let lines = new_commands("Kart", (&RoutineSettings::default(), &[]), (&RoutineSettings::default(), &[step("run", "sh")]), None).unwrap();
         assert!(lines[0].contains("as its standard input:\nsh"), "{lines:?}");
+    }
+
+    #[test]
+    fn a_kept_command_that_would_read_other_words_is_new() {
+        let fetch = RoutineStep { id: "get".into(), kind: StepKind::Fetch, url: "https://example.com/feed".into(), ..Default::default() };
+        let agent = RoutineStep { id: "ask".into(), kind: StepKind::Agent, prompt: "Write a script.".into(), ..Default::default() };
+        let before = [fetch.clone(), step("run", "sh")];
+        let card = |after: &[RoutineStep]| new_commands("Feed", (&RoutineSettings::default(), &before), (&RoutineSettings::default(), after), None).unwrap();
+        assert!(card(&[fetch.clone(), step("run", "sh"), agent.clone()]).is_empty(), "a step after it changes nothing it reads");
+        let lines = card(&[agent.clone(), step("run", "sh")]);
+        assert!(lines.len() == 1 && lines[0].contains("\nsh"), "a step put before it: {lines:?}");
+        let lines = card(&[fetch.clone(), step("run", "sh"), agent.clone(), step("again", "sh")]);
+        assert!(lines.len() == 1 && lines[0].starts_with("Step again"), "a copy behind the bot's step: {lines:?}");
+        let back = RoutineStep { next: Some("run".into()), ..agent };
+        let lines = card(&[fetch, step("run", "sh"), back]);
+        assert!(lines.len() == 1 && lines[0].starts_with("Step run"), "a new route into it: {lines:?}");
     }
 
     #[test]

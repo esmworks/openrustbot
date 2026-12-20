@@ -8,6 +8,12 @@
 //! holds when any of them does; `!=` holds only when none of them does, so "not from this guest" excludes the event
 //! if the guest is among several.
 
+/// `text` for comparing without regard to case. Lowercasing the Turkish capital `İ` leaves a combining dot after the
+/// `i`, so the dot is dropped: `İstanbul` then reads as `istanbul` does.
+fn folded(text: &str) -> String {
+    text.to_lowercase().replace('\u{307}', "")
+}
+
 /// Conditions in one filter, at most, and the length of the whole.
 pub const LINES_MAX: usize = 10;
 pub const FILTER_MAX: usize = 1000;
@@ -75,7 +81,7 @@ pub fn parse(filter: &str) -> Result<Vec<Condition>, String> {
         if field.is_empty() {
             return Err(format!("\"{line}\" is not a condition; write field=value, field!=value, field~=text or a field alone."));
         }
-        out.push(Condition { field: field.to_lowercase(), op, value: value.to_lowercase() });
+        out.push(Condition { field: field.to_lowercase(), op, value: folded(value) });
     }
     if out.len() > LINES_MAX {
         return Err(format!("A filter has {LINES_MAX} conditions at most."));
@@ -96,7 +102,7 @@ pub fn check(filter: &str, known: impl Fn(&str) -> bool) -> Result<(), String> {
 /// Whether every condition holds, `values` giving what a field holds (nothing for a field the item lacks).
 pub fn holds(conditions: &[Condition], values: impl Fn(&str) -> Vec<String>) -> bool {
     conditions.iter().all(|c| {
-        let have: Vec<String> = values(&c.field).iter().map(|v| v.to_lowercase()).collect();
+        let have: Vec<String> = values(&c.field).iter().map(|v| folded(v)).collect();
         match c.op {
             Op::Is => have.contains(&c.value),
             Op::IsNot => !have.contains(&c.value),
@@ -131,7 +137,7 @@ pub fn page_holds(text: &str, holds: &str) -> bool {
     if conditions && parse(holds).is_ok() && serde_json::from_str::<serde_json::Value>(text.trim()).is_ok() {
         return passes(holds, |field| crate::hook_signature::values(text.as_bytes(), field));
     }
-    text.to_lowercase().contains(&holds.to_lowercase())
+    folded(text).contains(&folded(holds))
 }
 
 #[cfg(test)]
@@ -215,6 +221,15 @@ mod tests {
         assert!(passes("from=Ada <ada@example.com>", mail), "a value may hold < and >");
         assert!(passes("text~=<@U123>", mail));
         assert!(passes("text~=a > b", mail));
+    }
+
+    #[test]
+    fn a_turkish_capital_i_reads_as_its_small_letter() {
+        let mail = |field: &str| if field == "subject" { vec!["İstanbul toplantısı".to_owned()] } else { vec![] };
+        assert!(passes("subject~=istanbul", mail));
+        assert!(passes("subject~=İSTANBUL", mail));
+        assert!(passes("subject=istanbul toplantısı", mail));
+        assert!(page_holds("Teslimat: İzmir", "izmir"));
     }
 
     #[test]

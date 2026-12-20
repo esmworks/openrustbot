@@ -144,13 +144,18 @@ async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
         until_ended(&s, &r.id, &run.id).await;
     }
     assert_eq!(findings().await, [("wait-times-out".to_owned(), Some("ok".to_owned()), 2)]);
+    // A step put in front of it since: the finding stays with the step whose waits ran out.
+    let steps = json!({ "steps": [{ "id": "hi", "kind": "notify", "text": "Başlıyor" }, { "id": "ok", "kind": "approval", "question": "Olur mu?", "days": 1 }] });
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&steps.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(findings().await, [("wait-times-out".to_owned(), Some("ok".to_owned()), 2)]);
 
     // Mending it gives the step twice the days; hiding it keeps it out of sight; another finding cannot be mended.
     let act = async |body: Value| s.http("POST", &format!("/api/routines/{}/findings", r.id), Some(&body.to_string()), &[]).await;
     assert_eq!(act(json!({ "code": "idle", "apply": true })).await.0, 400);
     let (status, body) = act(json!({ "code": "wait-times-out", "step": "ok", "apply": true })).await;
     assert_eq!(status, 200, "{body}");
-    assert_eq!(server::routines::get(&s.app, &r.id).await.unwrap().unwrap().1.steps[0].days, Some(2));
+    assert_eq!(server::routines::get(&s.app, &r.id).await.unwrap().unwrap().1.steps[1].days, Some(2));
     assert_eq!(serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings, [], "mended, it is not offered again at once");
     let (status, _) = act(json!({ "code": "mostly-quiet" })).await;
     assert_eq!(status, 200);
@@ -191,5 +196,34 @@ async fn a_routine_that_keeps_failing_gets_its_bot_s_advice_in_the_chat_and_stay
     assert_eq!(prompt, "fail");
     let asked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_trials WHERE routine = ? AND kind = 'advice'").bind(&failing.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(asked, 1);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_routine_whose_next_run_is_planned_is_not_idle_however_long_ago_it_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let made_with = async |name: &str, schedule: Value| {
+        let body = json!({ "name": name, "prompt": "Look", "schedule": schedule, "timezone": "UTC" });
+        let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<Routine>(&body).unwrap()
+    };
+    let once = made_with("Yıllık", json!({ "type": "once", "at": "2099-01-31T09:00" })).await;
+    let by_hand = made(&s, &bot, "Elle", "Look").await;
+    // Both were made long ago and never ran since.
+    {
+        use sqlx::Connection;
+        let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("UPDATE routines SET created_at = 0").execute(&mut conn).await.unwrap();
+    }
+    let codes = async |r: &Routine| {
+        let (_, body) = s.http("GET", &format!("/api/routines/{}/health", r.id), None, &[]).await;
+        serde_json::from_str::<protocol::RoutineHealth>(&body).unwrap().findings.into_iter().map(|f| f.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes(&once).await, Vec::<String>::new(), "its run is planned");
+    assert_eq!(codes(&by_hand).await, ["idle"], "nothing starts it");
     s.shutdown().await;
 }
