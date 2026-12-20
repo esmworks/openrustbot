@@ -370,7 +370,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             .await
         }
         "browser_tabs" => crate::browser_tabs::call(app, bot, args).await,
-        other if crate::browser_log::is_tool(other) => crate::browser_log::call(app, bot, other, args).await,
+        other if crate::browser_log::is_tool(other) => crate::browser_log::call(app, caller, other, args).await,
         other if crate::browser_login::is_tool(other) => crate::browser_login::call(app, caller, other, args).await,
         other if crate::browser_contact::is_tool(other) => crate::browser_contact::call(app, caller, other, args).await,
         other if crate::browser_card::is_tool(other) => crate::browser_card::call(app, caller, other, args).await,

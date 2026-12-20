@@ -433,6 +433,21 @@ async fn site() -> String {
                 )
             }),
         )
+        // An app drawn in a fixed root over the whole screen, with a notice over its page.
+        .route(
+            "/app-shell",
+            get(|| async {
+                Html(
+                    r#"<html><head><title>Orders</title></head><body style="margin:0">
+                       <div id="app" style="position:fixed;top:0;left:0;right:0;bottom:0;overflow:auto">
+                         <nav><a href="/a">Home</a> <a href="/b">Orders</a></nav>
+                         <main><h1>Your orders</h1><input placeholder="Search orders"><button>Find</button></main>
+                         <div role="dialog" style="position:fixed;left:20%;top:30%;width:60%;height:200px;background:white">Rate your experience
+                           <button onclick="this.parentElement.remove()">Not now</button><button>Rate</button></div>
+                       </div></body></html>"#,
+                )
+            }),
+        )
         .route(
             "/puzzle",
             get(|| async {
@@ -1443,6 +1458,16 @@ async fn a_read_names_the_box_over_the_page_but_not_the_sites_own_header() {
     let (failed, page) = call(&s, &key, "browser_click", json!({ "n": close })).await;
     assert!(!failed, "{page}");
     assert!(!page.contains("Over the page now"), "{page}");
+
+    // An app's fixed root over the whole screen is its page, not a box: the notice over it is the box named.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/app-shell") })).await;
+    assert!(!failed, "{page}");
+    let start = page.find("Over the page now").unwrap_or_else(|| panic!("no box named in\n{page}"));
+    let note = &page[start..page.find("Page text").unwrap()];
+    assert!(note.contains("dialog") && note.contains("Rate your experience") && note.contains(&format!("[{}]", number_of(&page, "Not now"))), "{note}");
+    assert!(!note.contains("Search orders") && !note.contains("Your orders"), "the app's own page is no box: {note}");
+    let (failed, page) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Not now") })).await;
+    assert!(!failed && !page.contains("Over the page now"), "{page}");
     s.shutdown().await;
 }
 
