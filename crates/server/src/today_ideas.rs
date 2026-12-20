@@ -61,7 +61,7 @@ impl Asked {
 /// The words the person sent the same bot on `DAYS_MIN` days or more lately, the most days first, unless a routine of
 /// theirs already sends them. Words written a little differently each day count as the same task when most of them
 /// are shared ([`Asked::alike`]). A routine's own run puts its words in the chat as the person's, with the run as the
-/// message's nonce: those are left out.
+/// message's nonce (`run`, or `run:step` for a later bot step): those are left out.
 pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&str>) -> anyhow::Result<Vec<RoutineIdea>> {
     // The person's own zone as their app gives it, else the zone of the routine they made last.
     let timezone = match timezone.filter(|t| crate::schedule::time_zone(t).is_ok()) {
@@ -77,7 +77,8 @@ pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&
         "SELECT c.bot, m.chat, m.text, m.created_at FROM messages m JOIN chats c ON c.id = m.chat
          WHERE c.owner = ? AND m.author_kind = 'person' AND m.author_id = ? AND m.created_at >= ?
            AND length(m.text) BETWEEN ? AND ?
-           AND (m.client_nonce IS NULL OR NOT EXISTS (SELECT 1 FROM routine_runs r WHERE r.id = m.client_nonce))
+           AND (m.client_nonce IS NULL OR NOT EXISTS (SELECT 1 FROM routine_runs r
+                WHERE r.id = substr(m.client_nonce || ':', 1, instr(m.client_nonce || ':', ':') - 1)))
          ORDER BY m.created_at DESC",
     )
     .bind(person)

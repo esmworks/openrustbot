@@ -18,6 +18,7 @@
 
 mod files;
 mod places;
+mod poll;
 
 use crate::App;
 use crate::api::{Failure, bad};
@@ -36,8 +37,6 @@ use tokio::task::AbortHandle;
 pub const API: &str = "https://api.telegram.org";
 /// How long a pairing link stays valid.
 const PAIR_FOR_MS: i64 = 15 * 60 * 1000;
-/// How long Telegram holds a `getUpdates` request open while nothing comes.
-const POLL_SECS: u64 = 50;
 /// Telegram takes 4096 UTF-16 units a message; this many characters leaves room.
 const CHUNK: usize = 3500;
 /// The "typing" sign lasts five seconds; it is sent again before it fades, for as long as a turn could run.
@@ -494,7 +493,7 @@ pub async fn disconnect(app: &App, bot: &str) -> anyhow::Result<()> {
 
 /// Starts polling for `bot`, in place of a poller it had.
 fn start(app: &Arc<App>, bot: &str) {
-    let task = tokio::spawn(poll(app.clone(), bot.to_owned()));
+    let task = tokio::spawn(poll::poll(app.clone(), bot.to_owned()));
     if let Some(old) = app.telegram.pollers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(bot.to_owned(), task.abort_handle()) {
         old.abort();
     }
@@ -515,70 +514,6 @@ async fn set(app: &App, bot: &str, column: &str, value: Option<&str>) {
     let sql = format!("UPDATE telegram_links SET {column} = ? WHERE bot = ?");
     if let Err(e) = sqlx::query(&sql).bind(value).bind(bot).execute(&mut *w).await {
         tracing::warn!(bot, "cannot keep the Telegram link's {column}: {e}");
-    }
-}
-
-async fn poll(app: Arc<App>, bot: String) {
-    let mut stopping = app.stopping.subscribe();
-    let mut backoff = 1;
-    loop {
-        if *stopping.borrow() {
-            return;
-        }
-        let link = match load(&app, &bot).await {
-            Ok(Some(link)) => link,
-            // Disconnected, or the bot deleted.
-            Ok(None) => return,
-            Err(e) => {
-                tracing::warn!(bot, "cannot read the Telegram link: {e:#}");
-                set(&app, &bot, "error", Some(&format!("{e:#}"))).await;
-                return;
-            }
-        };
-        let client = Client::new(&app, &link.token);
-        let asked = json!({ "offset": link.cursor, "timeout": POLL_SECS, "allowed_updates": ["message", "callback_query"] });
-        let got = tokio::select! {
-            got = client.call("getUpdates", asked, Duration::from_secs(POLL_SECS + 15)) => got,
-            _ = crate::stopped(&mut stopping) => return,
-        };
-        let wait = match got {
-            Ok(updates) => {
-                backoff = 1;
-                if link.error.is_some() {
-                    set(&app, &bot, "error", None).await;
-                }
-                for update in updates.as_array().into_iter().flatten() {
-                    let Some(id) = update["update_id"].as_i64() else { continue };
-                    if let Err(e) = handle(&app, &bot, &client, update).await {
-                        tracing::warn!(bot, "cannot take a Telegram message: {e:#}");
-                    }
-                    // Kept once handled: an update cut short by a stop is read again, and its nonce keeps it from
-                    // starting a second turn.
-                    let mut w = app.hub.writer().await;
-                    let _ = sqlx::query("UPDATE telegram_links SET cursor = MAX(cursor, ?) WHERE bot = ?").bind(id + 1).bind(&bot).execute(&mut *w).await;
-                }
-                continue;
-            }
-            Err(CallError::Gone(why)) => {
-                tracing::warn!(bot, "Telegram refused the bot's token: {why}");
-                set(&app, &bot, "error", Some(&format!("Telegram refused the token: {why}"))).await;
-                return;
-            }
-            Err(CallError::Wait(s)) => s,
-            Err(CallError::Conflict(why)) => {
-                set(&app, &bot, "error", Some(&format!("Another program reads this Telegram bot's messages: {why}"))).await;
-                30
-            }
-            Err(CallError::Other(why)) => {
-                tracing::debug!(bot, "cannot reach Telegram: {why}");
-                backoff = (backoff * 2).min(60);
-                backoff
-            }
-        };
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(wait)) => {}
-            _ = crate::stopped(&mut stopping) => return,
-        }
     }
 }
 
