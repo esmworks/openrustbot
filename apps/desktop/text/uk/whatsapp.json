@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Зв'язок перервано: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp більше не приймає цю версію OpenRustBot. Оновіть OpenRustBot і прив'яжіть знову.",
   "whatsapp_error_replaced": "Обліковий запис відкрили в іншому місці, тому зв'язок перервано. Прив'яжіть знову, щоб користуватися ним тут.",
+  "whatsapp_error_other_account": "Телефон прив'язав інший обліковий запис WhatsApp, ніж у цього зв'язку, тому його знову відв'язано. Щоб користуватися цим обліковим записом, додайте його як новий зв'язок.",
   "whatsapp_error_unreachable": "Не вдалося зв'язатися з WhatsApp. Перевірте інтернет і спробуйте ще раз.",
   "whatsapp_group": "Група",
   "whatsapp_group_unnamed": "Група без назви",

@@ -1,0 +1,160 @@
+//! People: who they are, their devices and sessions, pairing, invites, roles, the access log and push.
+
+use super::*;
+
+pub(crate) fn who_is(me: &Person) -> protocol::Person {
+    protocol::Person { id: me.id.clone(), name: me.name.clone() }
+}
+
+/// The record of changes to who may do what, for the server's managers.
+pub(super) async fn access_log(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, axum::extract::Query(q): axum::extract::Query<BeforeQuery>) -> Result<Json<protocol::AccessChanges>, Failure> {
+    if !is_admin(&caller) {
+        return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
+    }
+    Ok(Json(crate::access_log::list(&app, q.before).await?))
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct BeforeQuery {
+    #[serde(default)]
+    before: Option<i64>,
+}
+
+pub(super) async fn list_people(State(app): State<AppState>) -> Result<Json<Vec<protocol::PersonInfo>>, Failure> {
+    Ok(Json(crate::access::people(&app).await?))
+}
+
+pub(super) async fn new_pair_code(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::account::PairCode>, Failure> {
+    Ok(Json(crate::access::pair_code(&app, &caller).await?))
+}
+
+pub(super) async fn pair(State(app): State<AppState>, b: Body<protocol::PairDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {
+    Ok(Json(crate::access::pair(&app, &body(b)?).await?))
+}
+
+pub(super) async fn ticket(State(app): State<AppState>, b: Body<protocol::TicketDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {
+    Ok(Json(crate::access::exchange(&app, &body(b)?).await?))
+}
+
+pub(super) async fn list_sessions(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::ServerSessions>, Failure> {
+    Ok(Json(protocol::ServerSessions { sessions: crate::access::sessions(&app, &caller).await? }))
+}
+
+pub(super) async fn end_session(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(session): Path<String>) -> Result<StatusCode, Failure> {
+    crate::access::end_session(&app, &caller, &session).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn link_status(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::LinkStatus>, Failure> {
+    if caller.role != protocol::account::Role::Owner {
+        return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::OwnerOnlyLinkView.into()));
+    }
+    Ok(Json(crate::access::status(&app).await))
+}
+
+pub(super) async fn link(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<protocol::LinkAccount>) -> Result<Json<protocol::LinkStatus>, Failure> {
+    Ok(Json(crate::access::link(&app, &caller, &body(b)?).await?))
+}
+
+pub(super) async fn unlink(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<StatusCode, Failure> {
+    crate::access::unlink(&app, &caller).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn list_invites(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::account::HostInvites>, Failure> {
+    Ok(Json(crate::hosted::invites(&app, &caller).await?))
+}
+
+/// The invite's mail comes in the language the person who sends it reads the app in.
+pub(super) async fn new_invite(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    headers: axum::http::HeaderMap,
+    b: Body<protocol::account::NewInvite>,
+) -> Result<(StatusCode, Json<protocol::account::HostInviteMade>), Failure> {
+    let lang = headers.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()).map(|v| if v.trim_start().starts_with("tr") { "tr" } else { "en" });
+    let made = crate::hosted::invite(&app, &caller, &body(b)?, lang).await?;
+    crate::access_log::record(&app, Some(&who_is(&caller.person)), "person.invited", "invite", None, &[]).await;
+    Ok((StatusCode::CREATED, Json(made)))
+}
+
+pub(super) async fn revoke_invite(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(invite): Path<String>) -> Result<StatusCode, Failure> {
+    crate::hosted::revoke_invite(&app, &caller, &invite).await?;
+    crate::access_log::record(&app, Some(&who_is(&caller.person)), "invite.revoked", &invite, None, &[]).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn set_member_role(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Path(person): Path<String>,
+    b: Body<protocol::account::EditMember>,
+) -> Result<StatusCode, Failure> {
+    let edit = body(b)?;
+    crate::hosted::set_role(&app, &caller, &person, &edit).await?;
+    let name = app.hub.person(&person).await.ok().flatten().map(|p| p.name);
+    let role = serde_json::to_value(edit.role).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    crate::access_log::record(&app, Some(&who_is(&caller.person)), "person.role", &person, name.as_deref(), &[format!("role:{role}")]).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn remove_member(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(person): Path<String>) -> Result<StatusCode, Failure> {
+    let name = app.hub.person(&person).await.ok().flatten().map(|p| p.name);
+    crate::hosted::remove(&app, &caller, &person).await?;
+    crate::access_log::record(&app, Some(&who_is(&caller.person)), "person.removed", &person, name.as_deref(), &[]).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_list(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::PushDevices>, Failure> {
+    Ok(Json(crate::push::list(&app, &caller).await?))
+}
+
+pub(super) async fn push_register(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<protocol::PushRegister>) -> Result<Json<protocol::PushDevice>, Failure> {
+    Ok(Json(crate::push::register(&app, &caller, body(b)?).await?))
+}
+
+pub(super) async fn push_level(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Path(device): Path<String>,
+    b: Body<protocol::EditPushDevice>,
+) -> Result<StatusCode, Failure> {
+    crate::push::set_level(&app, &caller, &device, body(b)?.level).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_remove(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(device): Path<String>) -> Result<StatusCode, Failure> {
+    crate::push::remove(&app, &caller, &device).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/push/mutes/{bot}` with a `PushMute` (`until` in ms), or no body to mute for good.
+pub(super) async fn push_mute(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Path(bot): Path<String>,
+    b: Option<Json<protocol::PushMute>>,
+) -> Result<StatusCode, Failure> {
+    let until = b.and_then(|Json(m)| m.until);
+    crate::push::mute(&app, &caller, &bot, Some(until)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_unmute(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, Path(bot): Path<String>) -> Result<StatusCode, Failure> {
+    crate::push::mute(&app, &caller, &bot, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn push_test(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<serde_json::Value>, Failure> {
+    let sent = crate::push::test(&app, &caller).await?;
+    Ok(Json(serde_json::json!({ "sent": sent })))
+}
+
+pub(super) async fn start_activity(
+    State(app): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    Path(chat): Path<String>,
+    b: Body<protocol::ActivityStart>,
+) -> Result<Json<protocol::ActivityStarted>, Failure> {
+    Ok(Json(crate::push::start_activity(&app, &caller, &chat, body(b)?).await?))
+}

@@ -16,10 +16,13 @@ const ROWS_MAX: usize = 5000;
 const FIELD_MAX: usize = 500;
 
 /// RFC 4180 rows: fields split by commas, a field in double quotes may hold commas, line breaks and doubled quotes. A
-/// byte order mark and the line endings of any system are taken in stride; blank rows are dropped.
-fn rows(text: &str) -> Vec<Vec<String>> {
+/// byte order mark and the line endings of any system are taken in stride; blank rows are dropped. Each row comes
+/// with the file's line it starts on, counting from 1, so the person is pointed at the line they see in the file
+/// whatever blank lines and line breaks in quotes come before it.
+fn rows(text: &str) -> Vec<(u32, Vec<String>)> {
     let src = text.strip_prefix('\u{feff}').unwrap_or(text);
     let (mut rows, mut row, mut field, mut quoted) = (vec![], vec![], String::new(), false);
+    let (mut line, mut start) = (1u32, 1u32);
     let mut chars = src.chars().peekable();
     while let Some(ch) = chars.next() {
         if quoted {
@@ -29,7 +32,13 @@ fn rows(text: &str) -> Vec<Vec<String>> {
                     field.push('"');
                 }
                 '"' => quoted = false,
-                _ => field.push(ch),
+                _ => {
+                    // A line break kept in the field still starts a line of the file.
+                    if ch == '\n' || (ch == '\r' && chars.peek() != Some(&'\n')) {
+                        line = line.saturating_add(1);
+                    }
+                    field.push(ch);
+                }
             }
             continue;
         }
@@ -41,16 +50,18 @@ fn rows(text: &str) -> Vec<Vec<String>> {
                     chars.next();
                 }
                 row.push(std::mem::take(&mut field));
-                rows.push(std::mem::take(&mut row));
+                rows.push((start, std::mem::take(&mut row)));
+                line = line.saturating_add(1);
+                start = line;
             }
             _ => field.push(ch),
         }
     }
     if !field.is_empty() || !row.is_empty() {
         row.push(field);
-        rows.push(row);
+        rows.push((start, row));
     }
-    rows.retain(|r: &Vec<String>| r.iter().any(|f| !f.trim().is_empty()));
+    rows.retain(|(_, r)| r.iter().any(|f| !f.trim().is_empty()));
     rows
 }
 
@@ -84,7 +95,7 @@ enum File {
 
 fn read(text: &str) -> File {
     let rows = rows(text);
-    let head: Vec<String> = rows.first().map(|r| r.iter().map(|h| norm(h)).collect()).unwrap_or_default();
+    let head: Vec<String> = rows.first().map(|(_, r)| r.iter().map(|h| norm(h)).collect()).unwrap_or_default();
     let find = |names: &[&str]| names.iter().find_map(|n| head.iter().position(|h| h == n));
     let (url, username, password, totp, kind) = (find(URL), find(USERNAME), find(PASSWORD), find(TOTP), find(KIND));
     // Some exports keep both: the username, and the address it was made with.
@@ -95,8 +106,8 @@ fn read(text: &str) -> File {
         return File::TooMany;
     }
     let (mut logins, mut skipped) = (vec![], vec![]);
-    for (i, r) in body.iter().enumerate() {
-        let line = i as u32 + 2;
+    for (line, r) in body {
+        let line = *line;
         let cell = |j: Option<usize>| j.and_then(|j| r.get(j)).map(|v| v.trim().to_owned()).unwrap_or_default();
         let site = cell(Some(url));
         let mut name = cell(username);
@@ -191,7 +202,10 @@ mod tests {
     #[test]
     fn a_quoted_field_keeps_its_commas_quotes_and_line_breaks() {
         let got = rows("\u{feff}name,url\r\n\"a, \"\"b\"\"\nc\",x\n\n,\nlast,y");
-        assert_eq!(got, vec![vec!["name", "url"], vec!["a, \"b\"\nc", "x"], vec!["last", "y"]]);
+        let fields: Vec<_> = got.iter().map(|(_, r)| r.clone()).collect();
+        assert_eq!(fields, vec![vec!["name", "url"], vec!["a, \"b\"\nc", "x"], vec!["last", "y"]]);
+        // Each row is told by the line it starts on: past a line break in quotes and the blank and empty lines.
+        assert_eq!(got.iter().map(|(l, _)| *l).collect::<Vec<_>>(), [1, 2, 6]);
     }
 
     #[test]
@@ -208,5 +222,14 @@ mod tests {
         // A manager whose logins are "password" items.
         let File::Logins(l, s) = read("type,url,username,password\npassword,z.com,ada,pw\nnote,,,\n") else { panic!() };
         assert_eq!((l.len(), s.len()), (1, 1));
+    }
+
+    #[test]
+    fn a_line_left_out_is_named_by_the_line_it_is_on_in_the_file() {
+        // A login with notes on three lines, a blank line, then a card.
+        let File::Logins(l, s) = read("type,url,username,password,notes
+login,x.com,ada,pw,\"one\r\ntwo\nthree\"\n\ncard,,,,\n") else { panic!() };
+        assert_eq!(l.iter().map(|l| l.line).collect::<Vec<_>>(), [2]);
+        assert_eq!(s.iter().map(|s| (s.line, s.reason)).collect::<Vec<_>>(), [(6, VaultImportReason::NotLogin)]);
     }
 }

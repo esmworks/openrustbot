@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Il collegamento si è interrotto: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp non accetta più questa versione di OpenRustBot. Aggiorna OpenRustBot e ricollega.",
   "whatsapp_error_replaced": "L’account è stato aperto altrove, quindi il collegamento si è interrotto. Ricollega per usarlo qui.",
+  "whatsapp_error_other_account": "Il telefono ha collegato un account WhatsApp diverso da quello di questo collegamento, quindi è stato rimosso. Per usare quell’account, aggiungilo come nuovo collegamento.",
   "whatsapp_error_unreachable": "Impossibile raggiungere WhatsApp. Controlla la connessione internet e riprova.",
   "whatsapp_group": "Gruppo",
   "whatsapp_group_unnamed": "Gruppo senza nome",

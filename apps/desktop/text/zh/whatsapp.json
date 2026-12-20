@@ -25,6 +25,7 @@
   "whatsapp_error_other": "连接已停止：{{reason}}",
   "whatsapp_error_outdated": "WhatsApp 不再接受此版本的 OpenRustBot。请更新 OpenRustBot 后重新关联。",
   "whatsapp_error_replaced": "该账号已在别处打开，因此连接已停止。请重新关联以在此使用。",
+  "whatsapp_error_other_account": "手机关联的 WhatsApp 账号不是此连接的账号，因此已再次移除。若要使用该账号，请将其添加为新的连接。",
   "whatsapp_error_unreachable": "无法连接 WhatsApp。请检查网络后重试。",
   "whatsapp_group": "群组",
   "whatsapp_group_unnamed": "未命名群组",

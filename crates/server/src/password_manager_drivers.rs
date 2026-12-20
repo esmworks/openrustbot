@@ -44,6 +44,11 @@ pub struct Failed {
     pub detail: String,
 }
 
+/// A manager of a kind this server cannot read: one kept by a newer server, read after going back to this one.
+fn unknown_kind() -> Failed {
+    failed(PasswordManagerProblem::Failed, "a kind of manager this server does not know")
+}
+
 fn failed(problem: PasswordManagerProblem, detail: impl Into<String>) -> Failed {
     Failed { problem, detail: detail.into() }
 }
@@ -172,6 +177,7 @@ impl Driver {
                 }
             }
             PasswordManagerKind::ProtonPass => self.pass_list(&mut st).await,
+            PasswordManagerKind::Unknown => Err(unknown_kind()),
         }
     }
 
@@ -233,6 +239,7 @@ impl Driver {
                 let totp = Some(self.pass_field(&mut st, reference, "totp?totp=uri").await?).filter(|t| !t.is_empty());
                 Ok(Login { username, password, totp })
             }
+            PasswordManagerKind::Unknown => Err(unknown_kind()),
         }
     }
 

@@ -14,6 +14,7 @@
   "pm_problem_scope": "Kasa ya da klasör bulunamadı",
   "pm_problem_no_cli": "Komut satırı programı sunucuda kurulu değil",
   "pm_problem_failed": "Son okuma başarısız oldu",
+  "pm_kind_other": "Parola yöneticisi",
   "pm_how_bitwarden": "Bitwarden hesap ayarlarındaki API anahtarını (client_id, client_secret) ve ana parolayı gir. Botlar yalnızca adını verdiğin klasörü okur. bw programı sunucunun çalıştığı yerde kurulu olmalı.",
   "pm_how_proton": "Proton Pass'te kişisel erişim token'ı oluştur ve ona yalnızca botların kullanacağı kasayı ver. pass-cli programı sunucunun çalıştığı yerde kurulu olmalı.",
   "pm_token": "Kişisel erişim token'ı",

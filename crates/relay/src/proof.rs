@@ -78,9 +78,21 @@ pub fn normalize_fingerprint(fp: &str) -> Option<String> {
     Some(format!("{} {}", hash.to_ascii_lowercase(), hex.to_ascii_uppercase()))
 }
 
-/// The first `a=fingerprint:` of an SDP, normalized.
+/// The `a=fingerprint:` of an SDP, normalized; `None` when it has none, or several that differ. A proof signs one
+/// fingerprint, so a description that names others beside it, which a DTLS stack might accept the certificate of, is
+/// not taken.
 pub fn sdp_fingerprint(sdp: &str) -> Option<String> {
-    sdp.lines().find_map(|line| line.trim().strip_prefix("a=fingerprint:")).and_then(normalize_fingerprint)
+    let mut found: Option<String> = None;
+    for line in sdp.lines() {
+        let Some(fp) = line.trim().strip_prefix("a=fingerprint:") else { continue };
+        let fp = normalize_fingerprint(fp)?;
+        match &found {
+            Some(first) if *first != fp => return None,
+            Some(_) => {}
+            None => found = Some(fp),
+        }
+    }
+    found
 }
 
 /// What the device's key signs: the ticket, both fingerprints and the server's nonce.
@@ -136,6 +148,11 @@ mod tests {
         assert_eq!(normalize_fingerprint("sha-256 zz:00"), None);
         let sdp = "v=0\r\na=group:BUNDLE 0\r\na=fingerprint:sha-256 0a:1B\r\n";
         assert_eq!(sdp_fingerprint(sdp).as_deref(), Some("sha-256 0A:1B"));
+        let again = "v=0\r\na=fingerprint:sha-256 0a:1B\r\nm=application 9\r\na=fingerprint:SHA-256 0A:1b\r\n";
+        assert_eq!(sdp_fingerprint(again).as_deref(), Some("sha-256 0A:1B"), "the same one, written twice");
+        let other = "v=0\r\na=fingerprint:sha-256 0A:1B\r\nm=application 9\r\na=fingerprint:sha-256 0A:1C\r\n";
+        assert_eq!(sdp_fingerprint(other), None, "a second certificate beside the one signed");
+        assert_eq!(sdp_fingerprint("v=0\r\n"), None);
     }
 
     #[test]

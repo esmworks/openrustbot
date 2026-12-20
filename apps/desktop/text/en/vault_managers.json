@@ -14,6 +14,7 @@
   "pm_problem_scope": "The vault or folder was not found",
   "pm_problem_no_cli": "The command-line program is not installed on the server",
   "pm_problem_failed": "The last read failed",
+  "pm_kind_other": "Password manager",
   "pm_how_bitwarden": "Enter the API key from your Bitwarden account settings (client_id, client_secret) and the master password. Bots read only the folder you name. The bw program must be installed where the server runs.",
   "pm_how_proton": "Create a personal access token in Proton Pass and give it only the vault bots should use. The pass-cli program must be installed where the server runs.",
   "pm_token": "Personal access token",

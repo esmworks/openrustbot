@@ -46,9 +46,11 @@ fn rule_of(word: Option<&str>) -> Option<WhatsAppRule> {
 }
 
 fn rule_word(rule: Option<WhatsAppRule>) -> Option<&'static str> {
-    rule.map(|r| match r {
-        WhatsAppRule::Read => "read",
-        WhatsAppRule::Skip => "skip",
+    rule.and_then(|r| match r {
+        WhatsAppRule::Read => Some("read"),
+        WhatsAppRule::Skip => Some("skip"),
+        // Refused where it comes in (`put`).
+        WhatsAppRule::Unknown => None,
     })
 }
 
@@ -56,7 +58,8 @@ fn rule_word(rule: Option<WhatsAppRule>) -> Option<&'static str> {
 /// well: a mode called "all" that left them out read as a fault, and a busy group is set aside like any chat.
 pub fn decide(reads: WhatsAppReads, rule: Option<WhatsAppRule>) -> bool {
     match (reads, rule) {
-        (WhatsAppReads::None, _) | (_, Some(WhatsAppRule::Skip)) => false,
+        // A rule or a choice this server does not know reads nothing rather than more than the person meant.
+        (WhatsAppReads::None | WhatsAppReads::Unknown, _) | (_, Some(WhatsAppRule::Skip | WhatsAppRule::Unknown)) => false,
         (_, Some(WhatsAppRule::Read)) => true,
         (WhatsAppReads::All, None) => true,
         (WhatsAppReads::Chosen, None) => false,
@@ -239,6 +242,10 @@ pub async fn put(
     let given = body(b)?;
     let link = owned(&app, &me.id, &id).await?;
     let chat = address(&given.chat).ok_or_else(|| bad(Key::WhatsappChat))?;
+    // A rule a newer app knows and this server does not is refused, not stored as following the link.
+    if given.rule == Some(WhatsAppRule::Unknown) {
+        return Err(bad(Key::WhatsappSetting));
+    }
     set_rule(&app, &id, &chat, given.rule).await?;
     Ok(Json(WhatsAppChats { chats: list(&app, &id, link.reads, None).await? }))
 }
@@ -268,5 +275,8 @@ mod tests {
         assert!(decide(All, Some(Read)));
         assert!(!decide(Chosen, Option::None));
         assert!(decide(Chosen, Some(Read)));
+        // What this server does not know reads nothing.
+        assert!(!decide(WhatsAppReads::Unknown, Option::None));
+        assert!(!decide(All, Some(WhatsAppRule::Unknown)));
     }
 }

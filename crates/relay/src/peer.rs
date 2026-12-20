@@ -15,7 +15,8 @@ use webrtc::peer_connection::{
 /// sender's memory growing with the file.
 const SEND_BUFFER: usize = 1024 * 1024;
 
-/// Where the connection gathers its own candidates. Any address by default; tests use the loopback alone.
+/// Where the connection gathers its own candidates. Any address of either family by default, so a network with IPv6
+/// alone still has candidates; an address that cannot be bound is skipped. Tests use the loopback alone.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub udp: Vec<String>,
@@ -26,7 +27,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { udp: vec!["0.0.0.0:0".into()], gives_up: None }
+        Options { udp: vec!["0.0.0.0:0".into(), "[::]:0".into()], gives_up: None }
     }
 }
 
