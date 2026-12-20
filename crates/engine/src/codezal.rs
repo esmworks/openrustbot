@@ -27,6 +27,7 @@
 //! in the next process; a session that is gone is started again.
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
+use crate::walls::moved_home;
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, replace_private, write_private};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -750,14 +751,6 @@ impl Codezal {
     }
 }
 
-/// The home a walled process gets in place of `home` when that is inside a hidden folder: one in the chat's private
-/// folder, which the process alone uses.
-fn moved_home(hidden: &[PathBuf], home: Option<&std::path::Path>, private: &std::path::Path) -> Option<PathBuf> {
-    let real = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let home = real(home?);
-    hidden.iter().any(|h| home.starts_with(real(h))).then(|| private.join("home"))
-}
-
 /// What codezal gets with a session besides its folder and servers: the bot's instructions, and the tools it declares
 /// in every request. The server's own are used in most turns; the person's connections can bring hundreds more, whose
 /// definitions together took more than half of the context and left room for little else, so codezal holds those
@@ -989,15 +982,6 @@ mod tests {
         // A new session that does not ask is not used.
         c.response(0, &json!({ "result": { "sessionId": "new", "modes": { "currentModeId": "full-access" } } })).await;
         assert!(matches!(c.queue.pop_front(), Some(Event::Ended(End::Failed(_)))));
-    }
-
-    #[test]
-    fn a_home_inside_the_hidden_data_is_one_of_the_chats_own() {
-        let private = std::path::Path::new("/data/private/c");
-        let hidden = [PathBuf::from("/data")];
-        assert_eq!(moved_home(&hidden, Some("/data".as_ref()), private), Some(private.join("home")), "the container's home");
-        assert_eq!(moved_home(&hidden, Some("/home/me".as_ref()), private), None);
-        assert_eq!(moved_home(&[], Some("/data".as_ref()), private), None);
     }
 
     #[test]

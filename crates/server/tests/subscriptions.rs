@@ -76,7 +76,7 @@ async fn the_owner_signs_codex_in_with_a_device_code_and_claude_with_a_pasted_co
     let (codex_home, claude_dir) = (dir.path().join("codex-login"), dir.path().join("claude-config"));
     std::fs::create_dir_all(&claude_dir).unwrap();
     let s = Server::start_with(&dir.path().join("data"), |c| {
-        c.codex = engine::codex::CodexConfig { bin: codex, login_home: Some(codex_home.clone()), transcript: None, own_sandbox: true };
+        c.codex = engine::codex::CodexConfig { bin: codex, login_home: Some(codex_home.clone()), transcript: None, own_sandbox: true, hidden: vec![] };
         c.engine = server::EngineChoice::Claude(engine::claude::ClaudeConfig {
             bin: claude,
             model: None,

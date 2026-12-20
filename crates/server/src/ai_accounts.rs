@@ -12,12 +12,29 @@ use axum::http::StatusCode;
 use i18n::{Key, Text};
 use protocol::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, ErrorCode, NewAiAccount};
 use sqlx::Row;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The most accounts a bot has besides its own.
 pub const MAX_BACKUPS: usize = 5;
 const LABEL_MAX: usize = 60;
 const KIND_CLAUDE: &str = "claude";
+
+/// The secrets of accounts removed or given a new secret since the server started: an agent started with one may
+/// still be running on it, so what it fails with is still shown without it (`agent_secrets`). A restart starts every
+/// agent anew, so they are kept in memory only.
+static RETIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The secrets of removed and replaced accounts, see [`RETIRED`].
+pub fn retired() -> Vec<String> {
+    RETIRED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Keeps account `id`'s secret hideable before it is removed or replaced.
+async fn retire(app: &App, id: &str) {
+    if let Some((_, credential)) = credential(app, id).await {
+        RETIRED.lock().unwrap_or_else(PoisonError::into_inner).push(credential.secret);
+    }
+}
 
 /// One stored account, without its secret.
 #[derive(Debug, Clone)]
@@ -175,6 +192,9 @@ pub async fn edit_route(
     }
     let label = edit.label.as_deref().map(clean_label).transpose()?;
     let sealed = edit.secret.as_deref().map(clean_secret).transpose()?.map(|s| app.secrets.seal(s, &crate::secrets::ai_account_bound(&id)));
+    if sealed.is_some() {
+        retire(&app, &id).await;
+    }
     {
         let mut w = app.hub.writer().await;
         if let Some(label) = &label {
@@ -191,6 +211,7 @@ pub async fn edit_route(
 /// `DELETE /api/accounts/{id}`: the account leaves every bot that used it, as its own or as a backup.
 pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     managers_only(&caller)?;
+    retire(&app, &id).await;
     let affected: Vec<String> = {
         let mut w = app.hub.writer().await;
         let mut tx = sqlx::Connection::begin(&mut *w).await.map_err(anyhow::Error::from)?;

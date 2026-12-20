@@ -41,6 +41,12 @@ impl Keys {
         key
     }
 
+    /// The keys of the processes working for `chat`, so that what they fail with is shown without them.
+    pub fn of_chat(&self, chat: &str) -> Vec<String> {
+        let keys = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        keys.iter().filter(|(_, c)| c.chat == chat).map(|(k, _)| k.clone()).collect()
+    }
+
     pub fn revoke(&self, key: &str) {
         self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).remove(key);
     }
@@ -218,4 +224,20 @@ pub(crate) fn without_unseen(mut value: Value) -> Value {
 
 fn rpc_error(id: Value, code: i64, message: &str) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chats_keys_are_its_processes_own() {
+        let keys = Keys::default();
+        let caller = |chat: &str| Caller { chat: chat.into(), bot: "b".into(), person: "p".into() };
+        let (a, b) = (keys.issue(caller("c1")), keys.issue(caller("c2")));
+        assert_eq!(keys.of_chat("c1"), vec![a.clone()]);
+        keys.revoke(&a);
+        assert!(keys.of_chat("c1").is_empty());
+        assert_eq!(keys.of_chat("c2"), vec![b]);
+    }
 }
