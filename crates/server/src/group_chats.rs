@@ -408,7 +408,11 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                         },
                         None => None,
                     };
-                    for (bot, ask) in addressed(&text, &bots, replied.as_deref(), asked.take().as_deref()) {
+                    // A bot whose share was taken back since leads nothing: the message goes as if to no one, so
+                    // some bot still answers it.
+                    let usable = |bot: Option<String>| bot.filter(|b| app.hub.use_of(author, b).is_some());
+                    let (replied, asked) = (usable(replied), usable(asked.take()));
+                    for (bot, ask) in addressed(&text, &bots, replied.as_deref(), asked.as_deref()) {
                         // A share taken back since the person joined: that bot no longer answers them.
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
