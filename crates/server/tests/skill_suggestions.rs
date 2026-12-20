@@ -162,6 +162,31 @@ async fn a_proposal_can_replace_a_skill_the_bot_has_but_not_one_it_lacks() {
 }
 
 #[tokio::test]
+async fn a_new_text_for_a_skill_the_person_changed_since_is_refused_and_their_change_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let path = format!("/api/bots/{bot}/skills/report");
+    let put = |body: &'static str| s.http("PUT", &path, Some(body), &[]);
+    assert_eq!(put(r#"{"description":"Old","body":"old steps"}"#).await.0, 200);
+    let (error, text) = call(&s, &key, "skill_propose", json!({ "name": "report", "description": "New", "body": BODY, "update": true })).await;
+    assert!(!error, "{text}");
+    // The person mends the skill themselves while the proposal waits.
+    assert_eq!(put(r#"{"description":"Mine","body":"my steps"}"#).await.0, 200);
+    let found = suggestions(&s, &[]).await.remove(0);
+    let (status, body) = s.http("POST", &format!("/api/skill-suggestions/{}/accept", found.id), Some("{}"), &[]).await;
+    assert_eq!(status, 409, "{body}");
+    let (_, body) = s.http("GET", &format!("/api/bots/{bot}/skills/report"), None, &[]).await;
+    let now: SkillText = serde_json::from_str(&body).unwrap();
+    assert_eq!((now.description.as_str(), now.body.as_str()), ("Mine", "my steps"));
+    assert_eq!(suggestions(&s, &[]).await.len(), 1, "left for the person to dismiss");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_name_that_is_not_a_folder_name_and_too_many_open_proposals_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

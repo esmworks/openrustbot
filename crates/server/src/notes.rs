@@ -161,7 +161,7 @@ async fn essential_bytes(conn: &mut sqlx::SqliteConnection, owner: &str, scope: 
 /// Writes a note; the same text in the same scope is kept once. Returns the note and whether it is new. `expires_at`
 /// ends the note (Unix milliseconds). Writing the text of a note that has run out brings it back with the new end.
 pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essential: bool, origin: &str, expires_at: Option<i64>) -> Result<(Note, bool)> {
-    let text = clean(text)?;
+    let text = clean(&kept(text, origin))?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let same = sqlx::query(&format!("SELECT {COLUMNS} FROM notes WHERE owner = ? AND bot IS ? AND text = ?"))
@@ -274,7 +274,7 @@ pub async fn update_for_review(hub: &Hub, who: Reviewer<'_>, id: &str, text: &st
 }
 
 async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>, origin: &str, expires: Option<Option<i64>>, guard: Option<Reviewer<'_>>) -> Result<Note> {
-    let text = text.map(clean).transpose()?;
+    let text = text.map(|t| clean(&kept(t, origin))).transpose()?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let Some(row) = sqlx::query(&format!("SELECT owner, {COLUMNS} FROM notes WHERE id = ?")).bind(id).fetch_optional(&mut *tx).await? else {
@@ -417,6 +417,48 @@ pub async fn naming(read: &SqlitePool, person: &str, bot: &str, site: &str, limi
     .fetch_all(read)
     .await?;
     Ok(rows.iter().map(note_from).collect())
+}
+
+/// The words of a note as they are kept: what a bot or a review writes has what looks like a key, a token or a
+/// password hidden first. A bot that read a key in a file or a mail does not get to keep it, and a note is handed to
+/// every later turn. What the person writes themselves is theirs to keep.
+///
+/// Narrower than what logs are cleaned with: a note is prose, and "a Bearer token in the header" or "the cache
+/// key=user_id" must stay readable. Hidden are a word shaped like a provider's key, the value of a `password=`,
+/// `token=` or `secret=`, the word after `password:` (or `şifre:`, `parola:`), and a private key block.
+pub(crate) fn kept(text: &str, origin: &str) -> String {
+    if origin == "person" {
+        return text.to_owned();
+    }
+    let mut in_key = false;
+    let mut lines = vec![];
+    for line in text.split('\n') {
+        let begins = line.contains("-----BEGIN") && line.contains("PRIVATE KEY");
+        if begins || in_key {
+            in_key = !line.contains("-----END") || begins && line.matches("-----").count() < 4;
+            lines.push("***".to_owned());
+            continue;
+        }
+        let mut words: Vec<String> = vec![];
+        let mut hide_next = false;
+        for word in line.split(' ') {
+            let lower = word.to_lowercase();
+            let value_at = ["password=", "passwd=", "token=", "secret=", "api_key=", "apikey="]
+                .iter()
+                .find_map(|name| lower.find(name).map(|i| i + name.len()))
+                .filter(|&at| at < lower.len() && lower.is_char_boundary(at) && word.is_char_boundary(at));
+            if std::mem::take(&mut hide_next) && !word.is_empty() || engine::output::looks_like_key(word) {
+                words.push("***".into());
+            } else if let Some(at) = value_at.filter(|_| lower.len() == word.len()) {
+                words.push(format!("{}***", &word[..at]));
+            } else {
+                hide_next = ["password:", "passwd:", "şifre:", "şifresi:", "parola:", "parolası:"].contains(&lower.as_str());
+                words.push(word.to_owned());
+            }
+        }
+        lines.push(words.join(" "));
+    }
+    lines.join("\n")
 }
 
 /// How long the uses of a note in a chat are kept: the chat's review reads them, and runs at least every few weeks.
@@ -584,6 +626,24 @@ fn render(notes: &[Note]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_bot_writes_keeps_no_key_but_the_person_s_own_words_stay() {
+        let said = "The deploy key is sk-ant-api03-abcdefghijklmnop and the DB password=hunter22";
+        let kept_by_bot = kept(said, "bot");
+        assert!(!kept_by_bot.contains("abcdefghijklmnop") && !kept_by_bot.contains("hunter22"), "{kept_by_bot}");
+        assert!(kept_by_bot.starts_with("The deploy key is"));
+        assert_eq!(kept(said, "person"), said);
+        assert_eq!(kept("Ada drinks tea.", "bot"), "Ada drinks tea.");
+        // Prose about keys is no key.
+        for prose in ["The API needs a Bearer token in the Authorization header.", "Set the cache key=user_id before a run."] {
+            assert_eq!(kept(prose, "bot"), prose);
+        }
+        // The word after `password:` goes even when it was prose: a password is not told from a word.
+        assert_eq!(kept("The router password: Kestane42", "bot"), "The router password: ***");
+        assert_eq!(kept("Wi-Fi şifre: Kestane42 olarak değişti", "bot"), "Wi-Fi şifre: *** olarak değişti");
+        assert_eq!(kept("key:\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\nafter", "bot"), "key:\n***\n***\n***\nafter");
+    }
 
     #[test]
     fn long_words_also_match_by_their_stem() {

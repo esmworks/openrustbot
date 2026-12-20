@@ -320,3 +320,81 @@ async fn a_review_runs_with_the_notes_given_and_the_skills_loaded_in_its_chat() 
     assert!(written, "the review ran");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_without_their_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot) = agent(&s).await;
+    // A note the bot wrote, which the person then forgot.
+    let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Reports go out on Mondays." })).await;
+    let (status, _) = s.http("DELETE", &format!("/api/notes/{}", id_in(&said)), None, &[]).await;
+    assert_eq!(status, 204);
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let op = |v: Value| format!("memory-op: {v}");
+    let asks = [
+        op(json!({ "op": "write", "about": "bot", "text": "reports go out on mondays" })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada is vegetarian." })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada has a cat.", "from": 3, "quote": "a dog" })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada lives in Izmir.", "from": 7, "quote": "Ada lives in Izmir" })),
+        op(json!({ "op": "write", "about": "bot", "text": "Reports go out on Fridays." })),
+    ];
+    let mut feed = s.connect(None).await;
+    for n in 0..10 {
+        let text = asks.get(n).cloned().unwrap_or_else(|| format!("just talking {n}"));
+        s.send(&chat, &format!("n{n}"), &text).await;
+        feed.until_bot_message().await;
+    }
+    let mut mine = vec![];
+    for _ in 0..100 {
+        mine = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes;
+        if mine.iter().any(|n| n.text == "Reports go out on Fridays.") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let texts: Vec<&str> = mine.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(texts, ["Reports go out on Fridays."], "the removed one is not back");
+    let person: Vec<String> = notes_of(&s, "/api/notes").await.notes.into_iter().map(|n| n.text).collect();
+    assert_eq!(person, ["Ada lives in Izmir."], "only the fact quoted from the person's own line");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_short_chat_that_went_quiet_is_learned_from_without_reaching_the_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_key, chat, bot) = agent(&s).await;
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 40 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut feed = s.connect(None).await;
+    let turns = server::memory_quiet::TURNS;
+    for n in 0..turns {
+        let text = if n == 0 { format!("memory-op: {}", json!({ "op": "write", "about": "bot", "text": "Invoices go to the finance folder." })) } else { format!("just talking {n}") };
+        s.send(&chat, &format!("q{n}"), &text).await;
+        feed.until_bot_message().await;
+    }
+    // Still being talked in: not yet.
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    // Left more than a day ago, as a chat from before this way of reviewing: it waits for its count.
+    let back = |ms: i64| sqlx::query("UPDATE messages SET created_at = created_at - ? WHERE chat = ?").bind(ms).bind(chat.clone());
+    back(server::memory_quiet::RECENT_MS + 1).execute(&mut conn).await.unwrap();
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    back(-server::memory_quiet::RECENT_MS - 1 + server::memory_quiet::QUIET_MS + 1).execute(&mut conn).await.unwrap();
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 1);
+    // Asked once: its turns are counted again from nought.
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    let mut texts = vec![];
+    for _ in 0..100 {
+        texts = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes.into_iter().map(|n| n.text).collect::<Vec<_>>();
+        if !texts.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(texts, ["Invoices go to the finance folder."]);
+    s.shutdown().await;
+}
