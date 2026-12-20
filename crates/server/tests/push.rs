@@ -228,6 +228,86 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn each_phone_hears_in_its_own_language_and_the_last_used_speaks_for_the_person() {
+    let (apns, seen) = fake_apns().await;
+    let (account, mail, _account_dir) = account_service(&apns).await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let base = format!("http://{}", s.addr);
+    link_server(&account, &mail, &base).await;
+    let owner = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap().owner;
+
+    // Two phones of the same person, each signed in with a device session of its own.
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    for id in ["d-tr", "d-ar"] {
+        use sha2::Digest;
+        let hash: String = sha2::Sha256::digest(format!("{id}-secret")).iter().map(|b| format!("{b:02x}")).collect();
+        sqlx::query("INSERT INTO device_sessions (id, person, secret_hash, device, created_at, last_seen_at) VALUES (?, ?, ?, 'iPhone', 0, 0)")
+            .bind(id)
+            .bind(&owner)
+            .bind(hash)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    drop(conn);
+    let from = |session: &str, lang: &str, method: &str, path: &str, body: Option<Value>| {
+        let mut req = reqwest::Client::new()
+            .request(method.parse().unwrap(), format!("{base}{path}"))
+            .bearer_auth(format!("{session}.{session}-secret"))
+            .header("Accept-Language", lang);
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        async move {
+            let r = req.send().await.unwrap();
+            (r.status().as_u16(), r.text().await.unwrap())
+        }
+    };
+    let keys = [("d-tr", "tr", [6u8; 32], "ab"), ("d-ar", "ar", [7u8; 32], "cd")];
+    for (session, lang, phone_key, token) in keys {
+        let seal_key = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, phone_key);
+        let body = json!({ "token": token.repeat(32), "sealKey": seal_key, "name": session });
+        let (status, text) = from(session, lang, "PUT", "/api/push/device", Some(body)).await;
+        assert_eq!(status, 200, "{text}");
+    }
+
+    // The test notice, asked from the browser, reaches each phone in the language that phone asks in.
+    let (_, text) = call(&base, "POST", "/api/push/test", Some(KEY), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["sent"], 2, "{text}");
+    until("both notices", async || alerts(&seen).len() >= 2).await;
+    for (_, _, phone_key, token) in keys {
+        let sent = alerts(&seen).into_iter().find(|d| d.token == token.repeat(32)).unwrap();
+        let opened = server::push::open(&phone_key, sent.payload["sealed"].as_str().unwrap()).unwrap();
+        let expected = if token == "ab" { "Bildirimler çalışıyor." } else { "الإشعارات تعمل." };
+        assert_eq!(opened["b"], expected, "{opened}");
+    }
+
+    // The Turkish phone is used last: the person's language is Turkish, before and after a restart, and each phone
+    // keeps its own.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    assert_eq!(from("d-tr", "tr", "GET", "/api/push", None).await.0, 200);
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Tr));
+    s.shutdown().await;
+    let s = Server::start(dir.path()).await;
+    assert_eq!(s.app.known_locale_of(&owner), Some(i18n::Locale::Tr), "the device used last names the person's language");
+    let before = alerts(&seen).len();
+    let (_, text) = call(&base_of(&s), "POST", "/api/push/test", Some(KEY), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["sent"], 2, "{text}");
+    until("both notices again", async || alerts(&seen).len() >= before + 2).await;
+    let again = alerts(&seen).split_off(before);
+    let arabic = again.iter().find(|d| d.token == "cd".repeat(32)).unwrap();
+    let opened = server::push::open(&[7u8; 32], arabic.payload["sealed"].as_str().unwrap()).unwrap();
+    assert_eq!(opened["b"], "الإشعارات تعمل.", "the Arabic phone is still sent Arabic after the restart");
+    s.shutdown().await;
+}
+
+fn base_of(s: &Server) -> String {
+    format!("http://{}", s.addr)
+}
+
 /// Makes the server at the account service as its signed-in owner and links it with the owner's access key.
 async fn link_server(account: &str, mail: &Memory, server: &str) {
     let (status, _) = call(account, "POST", "/v1/signin/start", None, Some(json!({ "email": "ada@example.com" }))).await;

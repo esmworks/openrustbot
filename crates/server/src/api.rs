@@ -955,9 +955,10 @@ async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next)
         Ok(c) => c,
         Err(e) => return Failure::from(e).into_response(),
     };
-    // The language the person's app speaks, for what the server says to them outside a request (card buttons, bots).
+    // The language this device speaks: its notices are in it, and, as the device used last, what the server says to
+    // the person outside a request (card buttons, bots).
     if let Some(lang) = req.headers().get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()) {
-        crate::locales::heard(&app, &caller.person.id, lang);
+        crate::locales::heard(&app, &caller, lang);
     }
     req.extensions_mut().insert(caller.person.clone());
     req.extensions_mut().insert(caller);
