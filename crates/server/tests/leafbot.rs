@@ -767,9 +767,10 @@ async fn another_persons_records_become_theirs_and_only_theirs() {
 
     // Search finds each person's own text only.
     let owner = s.app.owner.id.clone();
-    assert!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", "b-ada", &owner, 5).await.unwrap().is_empty());
-    assert_eq!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", "b-ada", MEMBER, 5).await.unwrap().len(), 1);
-    assert!(server::search::in_bot_chats(&s.app.hub.read, "izmir", "b-claude", MEMBER, 5).await.unwrap().is_empty());
+    let find = |bot, person| server::search::Find { bot: Some(bot), person, since: 0, limit: 5 };
+    assert!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", &find("b-ada", &owner), false).await.unwrap().is_empty());
+    assert_eq!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", &find("b-ada", MEMBER), false).await.unwrap().len(), 1);
+    assert!(server::search::in_bot_chats(&s.app.hub.read, "izmir", &find("b-claude", MEMBER), false).await.unwrap().is_empty());
     assert!(server::notes::search(&s.app.hub.read, &owner, "b-claude", "notu", 5).await.unwrap().is_empty());
     assert!(server::notes::search(&s.app.hub.read, MEMBER, "b-ada", "kahveyi", 5).await.unwrap().is_empty());
     assert_eq!(server::notes::search(&s.app.hub.read, MEMBER, "b-ada", "notu", 5).await.unwrap().len(), 2);

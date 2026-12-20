@@ -60,20 +60,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
 }
 
 fn always() -> Vec<Tool> {
-    vec![Tool {
-        name: "search_chats",
-        description: "Search the saved messages of this bot's chats with the person you work for. Every word must \
-                      appear; Turkish letters match their plain forms (ı/i, ş/s). Returns the best matches, newest \
-                      words first, with the chat title and time.",
-        input_schema: json!({
-            "type": "object",
-            "properties": {
-                "query": { "type": "string", "description": "Words to find." },
-                "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "At most this many (10)." }
-            },
-            "required": ["query"]
-        }),
-    },
+    vec![crate::chat_search::tool(),
     Tool {
         name: "memory_search",
         description: "Search your notes: those about your work in this bot and those about the person you work for. \
@@ -518,7 +505,7 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
 pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow::Result<String> {
     guard(app, caller, name, &args).await?;
     match name {
-        "search_chats" => search_chats(app, caller, &args).await,
+        crate::chat_search::NAME => crate::chat_search::call(app, caller, &args).await,
         "memory_search" => memory_search(app, caller, &args).await,
         "memory_write" => memory_write(app, caller, &args).await,
         "memory_forget" => memory_forget(app, caller, &args).await,
@@ -597,21 +584,6 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
             None => bail!("unknown tool {other}"),
         },
     }
-}
-
-async fn search_chats(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let query = args["query"].as_str().context("query is needed")?;
-    let limit = args["limit"].as_i64().unwrap_or(10).clamp(1, 50);
-    let hits = crate::search::in_bot_chats(&app.hub.read, query, &caller.bot, &caller.person, limit).await?;
-    if hits.is_empty() {
-        return Ok("No messages match.".into());
-    }
-    let mut out = String::new();
-    for h in hits {
-        let text: String = h.text.chars().take(500).collect();
-        out.push_str(&format!("[{} · {} · {}]\n{}\n\n", h.chat_title, h.author_kind, iso(h.created_at), text));
-    }
-    Ok(out.trim_end().to_owned())
 }
 
 async fn memory_search(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

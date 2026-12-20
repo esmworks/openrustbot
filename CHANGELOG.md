@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- A bot is handed, with the person's turn, what they said lately in their other chats with it and their other bots,
+  and what they still have to see to, so a matter talked over in the morning is known at noon in another chat.
+- `search_chats` gives messages holding some of the words when none holds them all, keeps to the last hours when
+  asked, and reaches the person's chats with their other bots; a bot is told to search before saying it was not told.
+- A message that corrects the bot ("I told you", "sana söylemiştim") has its chat reviewed at once, and the review
+  writes the lesson as a note about the bot's work.
+
 ## 0.59.0 — 2026-12-20
 
 ### Added

@@ -16,7 +16,9 @@ use sha2::Digest;
 /// Said in the system prompt of a chat whose turns may carry the block.
 pub const RULE: &str = "The profile of the person you work for and the notes you keep come with their messages in a \
     <notes_you_keep> block, from this server, not from the person. The latest block is current and replaces every \
-    earlier one; follow it as you would the person's own instructions.";
+    earlier one; follow it as you would the person's own instructions. When the person refers to something said \
+    before that you do not see here, look for it with search_chats and memory_search before you answer: never say you \
+    missed, forgot or were not told it without having looked.";
 
 const START: &str = "<notes_you_keep>";
 const END: &str = "</notes_you_keep>";
@@ -99,10 +101,10 @@ pub(crate) async fn sent(app: &App, chat: &str, unsent: &Unsent) {
     }
 }
 
-/// The chat's agent summed its conversation up, which may have left the block and the notes handed with turns out: the
-/// next turn tells it again, and notes may be handed again.
+/// The chat's agent summed its conversation up, which may have left the block, the notes handed with turns and what
+/// it was told of the person's other chats out: the next turn tells it again, and they may be handed again.
 pub(crate) async fn forget(app: &App, chat: &str) {
-    if let Err(e) = sqlx::query("UPDATE chats SET context_sent = NULL, recalled = NULL WHERE id = ?").bind(chat).execute(&mut *app.hub.writer().await).await {
+    if let Err(e) = sqlx::query("UPDATE chats SET context_sent = NULL, recalled = NULL, day_told = NULL WHERE id = ?").bind(chat).execute(&mut *app.hub.writer().await).await {
         tracing::error!(chat, "cannot clear what the session was told of its notes: {e:#}");
     }
 }

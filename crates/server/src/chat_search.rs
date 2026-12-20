@@ -1,0 +1,57 @@
+//! `search_chats`: a bot looking through what it and the person said before. Asked "what did we decide this
+//! morning", a bot that searched with words the person did not use found nothing when every word had to appear, and
+//! told the person it had missed it. So when no message holds every word, those holding some of them are given, said
+//! as such; `hours` keeps to the latest ones, as "this morning" or "yesterday" ask; and `all_bots` reaches the person's
+//! own chats with their other bots, where a matter may have been talked over first.
+
+use crate::App;
+use crate::mcp::{Caller, Tool};
+use anyhow::Context;
+use serde_json::{Value, json};
+
+pub const NAME: &str = "search_chats";
+
+pub fn tool() -> Tool {
+    Tool {
+        name: NAME,
+        description: "Search the saved messages of your chats with the person you work for. Messages holding every \
+                      word come first; when none does, those holding some of the words, or longer words they begin, are \
+                      given. Turkish letters match their plain forms (ı/i, ş/s). Returns the best matches with the chat \
+                      title and time. Search here before you tell the person you do not know, missed or were not told \
+                      something: try other words, hours for a time (this morning: 12) and all_bots before saying so.",
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "query": { "type": "string", "description": "Words to find." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "At most this many (10)." },
+                "hours": { "type": "integer", "minimum": 1, "maximum": 8760, "description": "Only messages of the last this many hours." },
+                "all_bots": { "type": "boolean", "description": "Also the person's own chats with their other bots (false)." }
+            },
+            "required": ["query"]
+        }),
+    }
+}
+
+pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
+    let query = args["query"].as_str().context("query is needed")?;
+    let limit = args["limit"].as_i64().unwrap_or(10).clamp(1, 50);
+    let since = args["hours"].as_i64().map(|h| crate::now_ms() - h.clamp(1, 8760) * 3_600_000).unwrap_or(0);
+    let bot = (!args["all_bots"].as_bool().unwrap_or(false)).then_some(caller.bot.as_str());
+    let find = crate::search::Find { bot, person: &caller.person, since, limit };
+    let mut hits = crate::search::in_bot_chats(&app.hub.read, query, &find, false).await?;
+    let mut head = "";
+    if hits.is_empty() {
+        hits = crate::search::in_bot_chats(&app.hub.read, query, &find, true).await?;
+        head = "No message holds every word; these hold some of them.\n\n";
+    }
+    if hits.is_empty() {
+        return Ok("No messages match. Try other words, a longer time or all_bots before saying it was not said.".into());
+    }
+    let mut out = head.to_owned();
+    for h in hits {
+        let text: String = h.text.chars().take(500).collect();
+        let with = h.bot_name.map(|b| format!(" · with {b}")).unwrap_or_default();
+        out.push_str(&format!("[{}{with} · {} · {}]\n{}\n\n", h.chat_title, h.author_kind, crate::tools::iso(h.created_at), text));
+    }
+    Ok(out.trim_end().to_owned())
+}

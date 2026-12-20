@@ -58,6 +58,9 @@ A note marked used was given to the bot or found by it in this conversation, and
 <skills_used> tags are those it loaded here. When the person corrected work the bot did following one of them, that \
 note or skill is what to mend: update or forget the note, or propose the skill's new text. When the work went well, \
 leave them as they are.\n\
+When the person corrected the bot (it forgot or missed what they had told it, did what they had asked it not to, or \
+got their way of working wrong), write the lesson as a note about the bot's work: what to do from now on, said as a \
+rule that makes sense alone, not the story of the mistake; when a note already covers it, update that note instead.\n\
 Use the ids from the notes. When nothing is worth changing, answer {\"operations\": []}.";
 
 /// Counts a turn a person started in `chat`, and asks for a review when enough have passed. Only the person's own
@@ -89,7 +92,9 @@ async fn count(app: &App, chat: &ChatRow) -> anyhow::Result<()> {
             .fetch_one(&mut *w)
             .await?
     };
-    if turns >= every {
+    // A message that corrects the bot is gone over at once (`correction_words`), so the lesson is written before the
+    // next chat rather than after a few more turns.
+    if turns >= every || corrected(app, &chat.id).await {
         // Counted again from here whether or not the review succeeds: a failing one is not asked again every turn.
         let mut w = app.hub.writer().await;
         sqlx::query("UPDATE memory_reviews SET turns = 0 WHERE chat = ?").bind(&chat.id).execute(&mut *w).await?;
@@ -97,6 +102,22 @@ async fn count(app: &App, chat: &ChatRow) -> anyhow::Result<()> {
         app.memory_work.review_due(&chat.id);
     }
     Ok(())
+}
+
+/// Whether the person's newest message in `chat` corrects the bot; false when it cannot be read.
+async fn corrected(app: &App, chat: &str) -> bool {
+    let newest: Result<Option<String>, _> =
+        sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'person' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+            .bind(chat)
+            .fetch_optional(&app.hub.read)
+            .await;
+    match newest {
+        Ok(text) => text.is_some_and(|t| crate::correction_words::corrects(&t)),
+        Err(e) => {
+            tracing::warn!(chat, "cannot read the person's newest message: {e:#}");
+            false
+        }
+    }
 }
 
 /// After a turn in a board task's chat: when the person commented on the task since the chat was last gone over, the

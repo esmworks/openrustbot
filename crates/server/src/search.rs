@@ -97,6 +97,17 @@ pub struct Hit {
     pub author_kind: String,
     pub text: String,
     pub created_at: i64,
+    /// The chat's bot, when the search was not kept to one.
+    pub bot_name: Option<String>,
+}
+
+/// Which messages [`in_bot_chats`] looks through: `person`'s chats with `bot`, or with any of their bots when none
+/// (never a group's or a guest's then), written at `since` or later.
+pub struct Find<'a> {
+    pub bot: Option<&'a str>,
+    pub person: &'a str,
+    pub since: i64,
+    pub limit: i64,
 }
 
 /// The FTS5 query for every word of `query`, each quoted; none when it holds no word.
@@ -114,6 +125,15 @@ fn prefix_terms(query: &str) -> Option<String> {
     terms(query, if lone_letter { "" } else { "*" })
 }
 
+/// The FTS5 query for any word of `query` or a longer word it begins, for a search that found nothing with every word.
+/// Words of one or two letters are left out: as the start of a word they match nearly every message.
+fn any_terms(query: &str) -> Option<String> {
+    let folded = fold(query);
+    let long: Vec<&str> = folded.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).collect();
+    let each: Vec<String> = long.iter().filter_map(|w| terms(w, "*")).collect();
+    (!each.is_empty()).then(|| each.join(" OR "))
+}
+
 fn terms(query: &str, after: &str) -> Option<String> {
     // A word with Chinese, Japanese or Korean letters is asked for as its letters side by side, as they are indexed.
     let terms: Vec<String> = fold(query)
@@ -124,22 +144,31 @@ fn terms(query: &str, after: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
-/// Messages of `person`'s chats with `bot` that hold every word of `query`, best match first.
-pub async fn in_bot_chats(read: &SqlitePool, query: &str, bot: &str, person: &str, limit: i64) -> anyhow::Result<Vec<Hit>> {
-    let Some(terms) = match_terms(query) else { return Ok(vec![]) };
-    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
-        "SELECT c.title, m.author_kind, m.text, m.created_at
-         FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat
-         WHERE messages_fts MATCH ? AND c.bot = ? AND c.owner = ?
-         ORDER BY f.rank LIMIT ?",
+/// Messages of the chats `find` names that hold every word of `query`, best match first; with `any`, those that hold
+/// one of its words or a longer word it begins.
+pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: bool) -> anyhow::Result<Vec<Hit>> {
+    let terms = if any { any_terms(query) } else { match_terms(query) };
+    let Some(terms) = terms else { return Ok(vec![]) };
+    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT c.title, m.author_kind, m.text, m.created_at, b.name
+         FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat LEFT JOIN bots b ON b.id = c.bot
+         WHERE messages_fts MATCH ?1 AND c.owner = ?2 AND m.created_at >= ?3
+           AND (c.bot = ?4 OR (?4 IS NULL AND c.group_chat = 0 AND c.id NOT IN (SELECT chat FROM guest_chats)
+                AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))))
+         ORDER BY f.rank LIMIT ?5",
     )
     .bind(terms)
-    .bind(bot)
-    .bind(person)
-    .bind(limit)
+    .bind(find.person)
+    .bind(find.since)
+    .bind(find.bot)
+    .bind(find.limit)
     .fetch_all(read)
     .await?;
-    Ok(rows.into_iter().map(|(chat_title, author_kind, text, created_at)| Hit { chat_title, author_kind, text, created_at }).collect())
+    let named = find.bot.is_none();
+    Ok(rows
+        .into_iter()
+        .map(|(chat_title, author_kind, text, created_at, bot)| Hit { chat_title, author_kind, text, created_at, bot_name: bot.filter(|_| named) })
+        .collect())
 }
 
 /// Message ids whose text holds every word of `query`, best match first.
