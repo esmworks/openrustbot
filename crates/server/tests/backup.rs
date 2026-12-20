@@ -200,6 +200,32 @@ async fn a_crafted_archive_cannot_write_through_a_link() {
     assert!(!outside.join("owned.txt").exists());
 }
 
+/// The restore command holds the folder's lock throughout, so no server opens a database it then replaces: the lock
+/// file is all the folder may hold, and the backup's own lock file does not take the place of the one held.
+#[tokio::test]
+async fn restore_fills_a_folder_it_holds_the_lock_of_and_keeps_the_lock() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let _app = seeded(&data).await;
+    let _held = server::lock_data_dir(&data).unwrap();
+    let archive = root.path().join("plain.tar.gz");
+    backup::backup(&data, &archive, Seal::None).await.unwrap();
+    let target = root.path().join("restored");
+    let lock = server::lock_data_dir(&target).unwrap();
+    let inode = |p: &Path| std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(p).unwrap());
+    let before = inode(&target.join(server::LOCK_FILE));
+    backup::restore(&archive, None, &target, server::db::MIGRATOR.migrations.len()).await.unwrap();
+    assert!(target.join("openrustbot.sqlite").exists());
+    assert_eq!(inode(&target.join(server::LOCK_FILE)), before, "the lock held is the lock kept");
+    assert!(server::lock_data_dir(&target).is_err(), "no server starts while the restore holds it");
+    drop(lock);
+    let other = root.path().join("other");
+    let _other_lock = server::lock_data_dir(&other).unwrap();
+    std::fs::write(other.join("note.txt"), "x").unwrap();
+    let err = backup::restore(&archive, None, &other, server::db::MIGRATOR.migrations.len()).await.unwrap_err();
+    assert!(err.to_string().contains("not empty"), "{err}");
+}
+
 /// A container's data folder is a mount point: it exists, is empty, and cannot be replaced.
 #[tokio::test]
 async fn restore_fills_an_existing_empty_folder_in_place() {

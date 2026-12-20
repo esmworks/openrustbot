@@ -237,7 +237,7 @@ async fn span(app: &App, chat: &str, now: i64) -> anyhow::Result<Option<(Vec<Lin
 
 /// Text cut to `max` characters, with what looks like a password or a key masked and hidden characters taken out.
 fn masked(text: &str, max: usize) -> String {
-    let text = crate::approvals::redact(&engine::unseen::clean(text), &[]);
+    let text = crate::redact::redact(&engine::unseen::clean(text), &[]);
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
 }
 

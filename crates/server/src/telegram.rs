@@ -789,7 +789,7 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                     // One Telegram message holds the card: a long command is cut here saying so, not where the
                     // message ends, which would hide that it goes on.
                     let room = CHUNK.saturating_sub(words.chars().count() + 120).max(200);
-                    let detail = crate::approvals::cut_told(&detail, room, link.locale());
+                    let detail = crate::approval_words::cut_told(&detail, room, link.locale());
                     words = format!("{words}\n\n```\n{detail}\n```");
                 }
                 let client = place.client(app, &link);

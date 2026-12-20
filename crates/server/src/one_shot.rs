@@ -11,7 +11,7 @@ use engine::complete::Completion;
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// The longest answer asked for, in tokens: these jobs want a short verdict or a list of changes.
+/// The longest answer `ask` asks for, in tokens: these jobs want a short verdict or a list of changes.
 const MAX_TOKENS: u32 = 4000;
 
 /// Which model answers.
@@ -41,6 +41,23 @@ pub async fn ask(
     usage_id: Option<&str>,
     script: impl FnOnce() -> String,
 ) -> anyhow::Result<Completion> {
+    ask_up_to(app, chat, model, system, user, wait, usage_id, MAX_TOKENS, script).await
+}
+
+/// As `ask`, with the longest answer a provider is asked for, in tokens; a reasoning model's thinking counts in it.
+/// The Claude CLI takes no such limit.
+#[expect(clippy::too_many_arguments)]
+pub async fn ask_up_to(
+    app: &App,
+    chat: &ChatRow,
+    model: Model<'_>,
+    system: &str,
+    user: &str,
+    wait: Duration,
+    usage_id: Option<&str>,
+    max_tokens: u32,
+    script: impl FnOnce() -> String,
+) -> anyhow::Result<Completion> {
     if let Some(why) = crate::usage::reached(app, chat).await? {
         anyhow::bail!("{}", why.render(i18n::Locale::En));
     }
@@ -54,7 +71,7 @@ pub async fn ask(
                 Model::Named(m) => m.to_owned(),
                 Model::Small | Model::Own => chat.bot.model.clone().unwrap_or_default(),
             };
-            provider(app, chat, &named, system, user, wait).await?
+            provider(app, chat, &named, system, user, wait, max_tokens).await?
         }
         (crate::EngineChoice::Claude(config), "claude") => {
             let named = match model {
@@ -77,7 +94,7 @@ pub async fn ask(
 
 /// Asks a codezal bot's provider with its owner's key: Anthropic's messages API, or chat completions, which every
 /// other provider here speaks.
-async fn provider(app: &App, chat: &ChatRow, model: &str, system: &str, user: &str, wait: Duration) -> anyhow::Result<Completion> {
+async fn provider(app: &App, chat: &ChatRow, model: &str, system: &str, user: &str, wait: Duration, max_tokens: u32) -> anyhow::Result<Completion> {
     let (provider_id, id) = engine::codezal::split_model(model).ok_or_else(|| anyhow::anyhow!("{}", engine::codezal::model_problem(model).unwrap_or_default()))?;
     let owner = chat.bot.owner.as_deref().unwrap_or(&chat.owner);
     let (sealed, base_url) = app.hub.provider_key(owner, provider_id).await?.ok_or_else(|| anyhow::anyhow!("the bot's owner has no key for {provider_id}"))?;
@@ -85,15 +102,14 @@ async fn provider(app: &App, chat: &ChatRow, model: &str, system: &str, user: &s
     let given = engine::codezal::Provider { id: provider_id.into(), api_key, base_url };
     let (api, base, headers) = engine::codezal::endpoint(&given);
     let anthropic = api == "anthropic";
-    let (url, body) = if anthropic {
-        let url = if base.ends_with("/v1") { format!("{base}/messages") } else { format!("{base}/v1/messages") };
-        (url, json!({"model": id, "max_tokens": MAX_TOKENS, "system": system, "messages": [{"role": "user", "content": user}]}))
+    let url = if !anthropic {
+        format!("{base}/chat/completions")
+    } else if base.ends_with("/v1") {
+        format!("{base}/messages")
     } else {
-        (
-            format!("{base}/chat/completions"),
-            json!({"model": id, "max_tokens": MAX_TOKENS, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}),
-        )
+        format!("{base}/v1/messages")
     };
+    let body = body(api, id, system, user, max_tokens);
     let mut request = app.http.post(&url).timeout(wait).json(&body);
     for (k, v) in &headers {
         request = request.header(k, v);
@@ -109,6 +125,21 @@ async fn provider(app: &App, chat: &ChatRow, model: &str, system: &str, user: &s
         anyhow::bail!("{provider_id} answered {status}: {why}");
     }
     parse(&v, anthropic, model).ok_or_else(|| anyhow::anyhow!("{provider_id} gave no answer"))
+}
+
+/// What a provider is sent, by the API it is spoken to with (`codezal::endpoint`).
+fn body(api: &str, id: &str, system: &str, user: &str, max_tokens: u32) -> Value {
+    if api == "anthropic" {
+        return json!({"model": id, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": user}]});
+    }
+    // OpenAI's reasoning models refuse `max_tokens`, which OpenAI and xAI have both given up for
+    // `max_completion_tokens`; the other providers here, OpenAI-compatible, still read `max_tokens`.
+    let limit = if api == "_openai-responses" { "max_completion_tokens" } else { "max_tokens" };
+    let mut body = json!({"model": id, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]});
+    if let Some(fields) = body.as_object_mut() {
+        fields.insert(limit.to_owned(), json!(max_tokens));
+    }
+    body
 }
 
 /// The text and the tokens of a provider's answer.
@@ -158,6 +189,17 @@ mod tests {
         let got = parse(&o, false, "openai/gpt-5-mini").unwrap();
         assert_eq!((got.text.as_str(), got.usage.models[0].output_tokens), ("no", 2));
         assert!(parse(&json!({"error": {}}), false, "x").is_none());
+    }
+
+    #[test]
+    fn openai_and_xai_are_given_the_limit_as_max_completion_tokens() {
+        let responses = body("_openai-responses", "gpt-5", "s", "u", 16_000);
+        assert_eq!((responses["max_completion_tokens"].as_u64(), responses.get("max_tokens")), (Some(16_000), None));
+        let compatible = body("openai", "deepseek-flash", "s", "u", 4000);
+        assert_eq!((compatible["max_tokens"].as_u64(), compatible.get("max_completion_tokens")), (Some(4000), None));
+        assert_eq!(compatible["messages"][0]["role"], "system");
+        let anthropic = body("anthropic", "claude-opus", "s", "u", 4000);
+        assert_eq!((anthropic["max_tokens"].as_u64(), anthropic["system"].as_str()), (Some(4000), Some("s")));
     }
 
     #[test]

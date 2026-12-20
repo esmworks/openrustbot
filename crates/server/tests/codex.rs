@@ -41,7 +41,7 @@ fn fake(dir: &Path) -> engine::codex::CodexConfig {
     let login: PathBuf = dir.join("login");
     std::fs::create_dir_all(&login).unwrap();
     std::fs::write(login.join("auth.json"), "{}").unwrap();
-    engine::codex::CodexConfig { bin, login_home: Some(login), transcript: None, own_sandbox: true }
+    engine::codex::CodexConfig { bin, login_home: Some(login), transcript: None, own_sandbox: true, hidden: vec![] }
 }
 
 async fn codex_bot(s: &Server, model: Option<&str>) -> protocol::Created {
