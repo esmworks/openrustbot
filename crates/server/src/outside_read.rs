@@ -13,10 +13,10 @@
 //! limit the person set cannot be dropped by writing over it; its card shows both.
 //!
 //! What acts later with nobody reading the chat is held the same way ([`ACTS_LATER`]): a routine made, changed or
-//! deleted, a follow-up, a task on the board, and a bot's settings, as a page can ask for a standing order in a
-//! routine as well as in a note. The card shows every field of the call whole, as a yes to half a routine's prompt is no
-//! yes; a change too long for that is refused. Left to the card it already has:
-//! new instructions, which a bot never changes without one (`bot_managing`).
+//! deleted, a follow-up, a wait its routines are told of, what a task on the board asks, and a bot's settings, as a
+//! page can ask for a standing order in a routine as well as in a note. The card shows every field of the call whole,
+//! as a yes to half a routine's prompt is no yes; a change too long for that is refused. Left to the card it already
+//! has: new instructions, which a bot never changes without one (`bot_managing`).
 //!
 //! What counts as reading outside, among a turn's steps:
 //! - the engine's own fetch and search (`WebFetch`, `WebSearch`, and the `webfetch` and `websearch` other engines
@@ -59,13 +59,33 @@ const NOTES: &[&str] = &["memory_write", "memory_forget"];
 /// The tools whose change acts later with nobody reading the chat, or drops work the person set up, held after
 /// reading outside as notes are. Fewer than an ask key's turn may not call (`asked_words`): there nobody is in the
 /// chat, while here the person is, and a card after every page read for a small change of the bot's own (a follow-up
-/// dropped, a loose end closed) would teach them to press yes unread.
-const ACTS_LATER: &[&str] = &["routine_create", "routine_update", "routine_delete", "followup_add", "task_create", "task_update", "task_delete", "bot_update"];
+/// dropped, a loose end closed, a task moved to done) would teach them to press yes unread.
+const ACTS_LATER: &[&str] = &[
+    "routine_create",
+    "routine_update",
+    "routine_delete",
+    "followup_add",
+    "await_event",
+    "task_create",
+    "task_update",
+    "task_delete",
+    "bot_update",
+    crate::self_setup::NAME,
+];
+
+/// The fields of `task_update` a later turn works from: what the task asks and who does it. Its status, priority and
+/// comments are the bot's own account of the work.
+const TASK_ASKS: &[&str] = &["title", "description", "bot"];
 
 /// Whether a call of `name` is held as [`ACTS_LATER`]: new instructions go on the card `bot_managing` always shows, with
-/// the call's other changes, so they are not asked about twice.
+/// the call's other changes, so they are not asked about twice; a task's update only when it changes what the task asks.
 fn lasting(name: &str, args: &Value) -> bool {
-    ACTS_LATER.contains(&name) && !(name == "bot_update" && args.get("instructions").is_some_and(|i| !i.is_null()))
+    let given = |field: &str| args.get(field).is_some_and(|v| !v.is_null());
+    match name {
+        "bot_update" => !given("instructions"),
+        "task_update" => TASK_ASKS.iter().any(|f| given(f)),
+        _ => ACTS_LATER.contains(&name),
+    }
 }
 
 /// Whether a step by this name (as the engine reports it) and title brought text from outside the chat into the turn.
@@ -277,6 +297,9 @@ mod tests {
     #[test]
     fn a_change_that_acts_later_is_held_but_new_instructions_are_left_to_their_own_card() {
         assert!(lasting("routine_create", &json!({ "name": "x" })) && lasting("task_delete", &json!({})));
+        assert!(lasting("await_event", &json!({ "note": "x" })) && lasting("set_up_self", &json!({})));
+        assert!(lasting("task_update", &json!({ "task": "#1", "description": "x" })));
+        assert!(!lasting("task_update", &json!({ "task": "#1", "status": "done", "comment": "x" })));
         assert!(lasting("bot_update", &json!({ "model": "haiku" })) && lasting("bot_update", &json!({ "instructions": null })));
         assert!(!lasting("bot_update", &json!({ "instructions": "Be short.", "model": "haiku" })));
         assert!(!lasting("routine_read", &json!({})) && !lasting("followup_drop", &json!({})));
