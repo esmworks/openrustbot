@@ -142,7 +142,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                     None => found(s, CODE_FIELD).await?.context("No code field was found; give its number as n.")?,
                 };
                 check_field(s, &field, Kind::Code, &opened.view.site).await?;
-                s.hide.push((code.clone(), CODE_HIDDEN));
+                s.hide_value(code.clone(), CODE_HIDDEN);
                 type_code(s, &field, &code, &opened.view.site).await?;
                 finish(s, submit, format!("The code for {} was typed.", opened.view.username)).await
             })
@@ -164,7 +164,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 if value.is_empty() {
                     bail!("Field {n} is empty; there is no password to keep.");
                 }
-                s.hide.push((value.clone(), PASSWORD_HIDDEN));
+                s.hide_value(value.clone(), PASSWORD_HIDDEN);
                 anyhow::Ok((value, site.clone()))
             })
             .await?;
@@ -448,7 +448,7 @@ async fn http_sign_in(s: &mut Session, login: &Opened, url: &str) -> anyhow::Res
     if with.set_username(&login.view.username).is_err() || with.set_password(Some(&login.password)).is_err() {
         bail!("The page's address cannot carry a sign-in.");
     }
-    s.hide.push((login.password.clone(), PASSWORD_HIDDEN));
+    s.hide_value(login.password.clone(), PASSWORD_HIDDEN);
     s.http_sign_in = None;
     s.quiet().await?;
     s.call("Page.navigate", json!({ "url": with.as_str() })).await?;
@@ -489,7 +489,7 @@ async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: O
         Some(n) => Some(numbered(s, n).await?),
         None => found(s, &username_field(pass.is_some())).await?,
     };
-    s.hide.push((login.password.clone(), PASSWORD_HIDDEN));
+    s.hide_value(login.password.clone(), PASSWORD_HIDDEN);
     let who = &login.view.username;
     if let Some(pass) = pass {
         check_field(s, &pass, Kind::Password, site).await?;
