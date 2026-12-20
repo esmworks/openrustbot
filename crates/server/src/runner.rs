@@ -1204,7 +1204,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         Event::Plan(windows) => {
             let account = if row.engine == "codex" { Some(protocol::plan::CODEX_PLAN.to_owned()) } else { account_now(app, row) };
             if let Some(account) = account {
-                app.plan.take(app, &account, windows.clone());
+                app.plan.take(app, &account, windows.clone(), false);
             }
             Ok(())
         }

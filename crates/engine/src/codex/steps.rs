@@ -173,10 +173,27 @@ impl Codex {
         self.setup.mcp.iter().flat_map(|m| m.servers().into_iter().map(|(name, _)| name)).collect()
     }
 
-    /// Gives the thread a permission profile of its own in place of the `workspace-write` sandbox: the same folders
-    /// written in and the network on, with the folders the person keeps as they are only read. Codex takes the profile
-    /// only for a thread that names no sandbox of its own.
+    /// Whether the thread runs under the profile: Codex holds the bot's commands in its own `workspace-write`
+    /// sandbox (not a bot that only looks, nor one that reaches the whole computer), and the bot keeps folders.
+    fn kept_in_profile(&self) -> bool {
+        self.config.own_sandbox && !self.setup.read_only && !self.setup.whole_computer && !self.setup.locked_dirs.is_empty()
+    }
+
+    /// Why a thread Codex opened is not used: it does not run under the profile it was given, as a Codex from before
+    /// profiles would, and its sandbox would let the bot write in the folders it keeps. Steps the sandbox lets
+    /// through are never asked about, so nothing else would stop them.
+    pub(super) fn profile_not_taken(&self, response: &Value) -> Option<&'static str> {
+        let taken = response.pointer("/result/activePermissionProfile/id").and_then(Value::as_str) == Some(PROFILE);
+        (self.kept_in_profile() && !taken).then_some("This Codex does not keep the folders this bot keeps as they are read-only in its sandbox; update Codex.")
+    }
+
+    /// Gives the thread a permission profile of its own in place of the `workspace-write` sandbox, where it is kept
+    /// in one: the same folders written in and the network on, with the folders the person keeps as they are only
+    /// read. Codex takes the profile only for a thread that names no sandbox of its own.
     pub(super) fn keep_locked(&self, params: &mut Value) {
+        if !self.kept_in_profile() {
+            return;
+        }
         let mut filesystem = serde_json::Map::new();
         for dir in &self.setup.extra_dirs {
             filesystem.insert(dir.display().to_string(), json!("write"));

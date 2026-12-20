@@ -12,6 +12,10 @@ pub enum PasswordManagerKind {
     Bitwarden,
     /// Through its `pass-cli` program, with a personal access token.
     ProtonPass,
+    /// One a newer server knows, so an older app still reads the list it is in.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// Why a manager could not be read last time.
@@ -25,6 +29,10 @@ pub enum PasswordManagerProblem {
     /// Its program is not installed where the server runs.
     NoCli,
     Failed,
+    /// One a newer server knows, so an older app still reads the manager it is on.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -71,4 +79,21 @@ pub struct NewPasswordManager {
     pub client_secret: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_or_a_problem_from_a_newer_server_is_read_as_unknown() {
+        let list: PasswordManagerList = serde_json::from_str(
+            r#"{"managers":[{"id":"m","kind":"onePassword","scope":"","count":1,"problem":"locked","createdAt":1},{"id":"b","kind":"bitwarden","scope":"Bots","count":2,"createdAt":1}]}"#,
+        )
+        .unwrap();
+        assert_eq!(list.managers.iter().map(|m| (m.kind, m.problem)).collect::<Vec<_>>(), [
+            (PasswordManagerKind::Unknown, Some(PasswordManagerProblem::Unknown)),
+            (PasswordManagerKind::Bitwarden, None),
+        ]);
+    }
 }

@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Liên kết đã dừng: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp không còn nhận phiên bản OpenRustBot này. Cập nhật OpenRustBot rồi liên kết lại.",
   "whatsapp_error_replaced": "Tài khoản đã được mở ở nơi khác nên liên kết đã dừng. Liên kết lại để dùng ở đây.",
+  "whatsapp_error_other_account": "Điện thoại đã liên kết một tài khoản WhatsApp khác với tài khoản của liên kết này nên nó đã bị gỡ lại. Để dùng tài khoản đó, hãy thêm nó thành một liên kết mới.",
   "whatsapp_error_unreachable": "Không kết nối được WhatsApp. Kiểm tra internet rồi thử lại.",
   "whatsapp_group": "Nhóm",
   "whatsapp_group_unnamed": "Nhóm không tên",

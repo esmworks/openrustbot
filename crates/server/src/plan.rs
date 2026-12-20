@@ -52,7 +52,8 @@ impl Plan {
     }
 
     /// Takes the windows a turn on `account` or the CLI told and sends that account's plan to the apps when it changed.
-    pub fn take(&self, app: &App, account: &str, windows: Vec<engine::plan::PlanWindow>) {
+    /// `whole` when the account was asked and so told all its windows: one it left out is gone.
+    pub fn take(&self, app: &App, account: &str, windows: Vec<engine::plan::PlanWindow>, whole: bool) {
         if windows.is_empty() {
             return;
         }
@@ -65,7 +66,11 @@ impl Plan {
             let entry = accounts.entry(account.to_owned()).or_default();
             let mut usage = entry.usage.take().unwrap_or_default();
             let before = usage.windows.clone();
-            usage.take(windows, crate::now_ms());
+            if whole {
+                usage.take_whole(windows, crate::now_ms());
+            } else {
+                usage.take(windows, crate::now_ms());
+            }
             let changed = usage.windows != before;
             entry.usage = Some(usage.clone());
             // A turn tells the same windows many times; the apps hear only a change.
@@ -110,7 +115,7 @@ impl Plan {
                 }
                 Ok(windows) => {
                     app.plan.done(&account, false);
-                    app.plan.take(&app, &account, windows);
+                    app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
                     app.plan.done(&account, false);
@@ -143,7 +148,7 @@ impl Plan {
                 }
                 Ok(windows) => {
                     app.plan.done(ANTIGRAVITY_PLAN, false);
-                    app.plan.take(&app, ANTIGRAVITY_PLAN, windows);
+                    app.plan.take(&app, ANTIGRAVITY_PLAN, windows, true);
                 }
                 Err(e) => {
                     app.plan.done(ANTIGRAVITY_PLAN, false);
@@ -171,7 +176,7 @@ impl Plan {
                 Ok(windows) if windows.is_empty() => app.plan.done(CODEX_PLAN, true),
                 Ok(windows) => {
                     app.plan.done(CODEX_PLAN, false);
-                    app.plan.take(&app, CODEX_PLAN, windows);
+                    app.plan.take(&app, CODEX_PLAN, windows, true);
                 }
                 // A login of an OpenAI key has no plan, and asking again soon would say the same.
                 Err(e) => {
@@ -199,7 +204,7 @@ impl Plan {
                 Ok(windows) if windows.is_empty() => app.plan.done(&account, true),
                 Ok(windows) => {
                     app.plan.done(&account, false);
-                    app.plan.take(&app, &account, windows);
+                    app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
                     app.plan.done(&account, false);

@@ -51,6 +51,7 @@ fn error_words(error: &str) -> String {
         "banned" => t!("whatsapp_error_banned").into(),
         "outdated" => t!("whatsapp_error_outdated").into(),
         "replaced" => t!("whatsapp_error_replaced").into(),
+        "otherAccount" => t!("whatsapp_error_other_account").into(),
         other => t!("whatsapp_error_other", reason = other),
     }
 }

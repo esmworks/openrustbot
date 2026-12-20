@@ -14,6 +14,7 @@
   "pm_problem_scope": "Brankas atau folder tidak ditemukan",
   "pm_problem_no_cli": "Program baris perintah tidak terpasang di server",
   "pm_problem_failed": "Pembacaan terakhir gagal",
+  "pm_kind_other": "Pengelola kata sandi",
   "pm_how_bitwarden": "Masukkan kunci API dari pengaturan akun Bitwarden (client_id, client_secret) dan kata sandi utama. Bot hanya membaca folder yang kamu sebut. Program bw harus terpasang di tempat server berjalan.",
   "pm_how_proton": "Buat token akses pribadi di Proton Pass dan beri hanya brankas yang dipakai bot. Program pass-cli harus terpasang di tempat server berjalan.",
   "pm_token": "Token akses pribadi",

@@ -25,6 +25,7 @@
   "whatsapp_error_other": "توقف الربط: {{reason}}",
   "whatsapp_error_outdated": "لم يعد واتساب يقبل هذا الإصدار من OpenRustBot. حدّث OpenRustBot ثم اربط من جديد.",
   "whatsapp_error_replaced": "فُتح الحساب في مكان آخر فتوقف الربط. اربط من جديد لاستخدامه هنا.",
+  "whatsapp_error_other_account": "ربط الهاتف حساب واتساب غير حساب هذا الربط، فأُزيل مرة أخرى. لاستخدام ذلك الحساب، أضفه كربط جديد.",
   "whatsapp_error_unreachable": "تعذّر الوصول إلى واتساب. تحقق من الاتصال بالإنترنت وحاول مرة أخرى.",
   "whatsapp_group": "مجموعة",
   "whatsapp_group_unnamed": "مجموعة بلا اسم",

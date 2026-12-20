@@ -12715,7 +12715,7 @@
             "string",
             "null"
           ],
-          "description": "Why the link stopped or did not finish: `expired`, `loggedOut`, `unreachable`, `banned`, `outdated`,\n`replaced` or `failed`; none while it works."
+          "description": "Why the link stopped or did not finish: `expired`, `loggedOut`, `unreachable`, `banned`, `outdated`,\n`replaced`, `otherAccount` (the phone linked another account than the link's) or `failed`; none while it works."
         },
         "reads": {
           "$ref": "#/$defs/WhatsAppReads",
