@@ -5,6 +5,7 @@ mod advisor;
 mod agent_secrets;
 pub mod ai_accounts;
 mod answer_pieces;
+mod code_fence;
 pub mod api;
 pub mod api_documents;
 pub mod approval_words;
