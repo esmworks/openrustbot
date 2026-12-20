@@ -91,6 +91,19 @@ fn clock(minutes: u32) -> String {
     format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
+/// A value written as text, with `.` or `,` as its decimal or thousands mark. One mark before exactly three digits
+/// ("12,500", "1.250") is a thousands mark in one language and a decimal mark in another, so it is not guessed.
+fn chart_number(written: &str) -> Option<f64> {
+    let w: String = written.chars().filter(|c| !c.is_whitespace()).collect();
+    let marks: Vec<usize> = w.match_indices([',', '.']).map(|(at, _)| at).collect();
+    if let [at] = marks.as_slice()
+        && w.get(at + 1..).is_some_and(|rest| rest.len() == 3 && rest.chars().all(|c| c.is_ascii_digit()))
+    {
+        return None;
+    }
+    protocol::written_number(&w)
+}
+
 /// The card `show_card` asks for, checked.
 pub fn spec(args: &Value) -> anyhow::Result<CardSpec> {
     match args["kind"].as_str().unwrap_or_default() {
@@ -153,7 +166,9 @@ fn chart(args: &Value) -> anyhow::Result<CardSpec> {
             .map(|v| match v {
                 Value::Null => Ok(None),
                 Value::Number(n) => Ok(n.as_f64().filter(|f| f.is_finite())),
-                Value::String(s) => s.trim().replace(',', ".").parse::<f64>().map(Some).map_err(|_| anyhow::anyhow!("The series {label:?} has a value that is not a number: {s:?}.")),
+                Value::String(s) => chart_number(s).map(Some).with_context(|| {
+                    format!("The series {label:?} has a value that is not a number read one way only: {s:?}; give it as a plain number, like 12500 or 12.5.")
+                }),
                 _ => bail!("The series {label:?} has a value that is not a number."),
             })
             .collect::<anyhow::Result<_>>()?;
@@ -295,6 +310,13 @@ mod tests {
         assert_eq!(series[0].values, vec![Some(1.0), None, Some(3.5)]);
         assert_eq!((series[0].color.as_str(), series[1].color.as_str()), ("orange", "blue"), "blue is named, so the first free one is orange");
         assert!(spec.summary().unwrap().contains("2025: 1–3.5"));
+        // A value that reads two ways, or as no finite number, is refused rather than drawn wrong.
+        for odd in ["12,500", "1.250", "inf", "NaN"] {
+            let one = json!({ "kind": "chart", "title": "x", "labels": ["a"], "series": [{ "label": "s", "values": [odd] }] });
+            assert!(super::spec(&one).is_err(), "{odd}");
+        }
+        assert_eq!(chart_number("1.234,5"), Some(1234.5));
+        assert_eq!(chart_number("12,500.75"), Some(12500.75));
         let short = json!({ "kind": "chart", "title": "x", "labels": ["a", "b"], "series": [{ "label": "s", "values": [1] }] });
         assert!(super::spec(&short).unwrap_err().to_string().contains("1 values for 2 labels"));
     }

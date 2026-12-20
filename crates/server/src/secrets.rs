@@ -31,6 +31,15 @@ impl Sealer {
         match Self::read(data_dir, given)? {
             Some(s) => Ok(s),
             None => {
+                // A database already there was written with a key: a new one would leave every value sealed before it
+                // unopenable, and mix the two.
+                if !matches!(crate::db_seal::stored(data_dir)?, crate::db_seal::Stored::Missing) {
+                    anyhow::bail!(
+                        "the secret key is missing: {} holds a database, but there is no {FILE} beside it and OPENRUSTBOT_SECRET_KEY is not set; \
+                         restore the key the data was written with",
+                        data_dir.display()
+                    );
+                }
                 let mut bytes = [0u8; 32];
                 rand::rng().fill_bytes(&mut bytes);
                 let text = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -131,5 +140,11 @@ mod tests {
         let other = Sealer::load(dir.path(), Some(&base64::engine::general_purpose::STANDARD.encode([7u8; 32]))).unwrap();
         assert_eq!(other.open(&a, &provider_bound("p1", "openai")), None);
         assert!(Sealer::load(dir.path(), Some("c2hvcnQ=")).is_err());
+        // A database with no key beside it is not given a new one.
+        std::fs::remove_file(dir.path().join(FILE)).unwrap();
+        std::fs::write(dir.path().join(crate::db_seal::DB), b"SQLite format 3\0").unwrap();
+        let refused = Sealer::load(dir.path(), None).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(refused.contains("secret key is missing"), "{refused}");
+        assert!(!dir.path().join(FILE).exists());
     }
 }
