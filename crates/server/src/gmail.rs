@@ -404,13 +404,14 @@ async fn attached(app: &App, caller: &Caller, paths: &[String]) -> anyhow::Resul
     let mut out = Vec::new();
     let mut total = 0u64;
     for written in paths {
-        let path = crate::project_dir::agent_file(app, caller, written).await?;
-        total += tokio::fs::metadata(&path).await?.len();
-        if total > FILE_BYTES_MAX {
+        // Read from what was opened: the file cannot be swapped for another or grow between the check and the read.
+        let (path, file) = crate::project_dir::agent_open(app, caller, written).await?;
+        let (bytes, more) = crate::project_dir::read_up_to(file, FILE_BYTES_MAX - total).await.with_context(|| format!("{written} cannot be read"))?;
+        if more {
             bail!("The attachments are {} MB at most together.", FILE_BYTES_MAX / (1024 * 1024));
         }
+        total += u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-        let bytes = tokio::fs::read(&path).await.with_context(|| format!("{written} cannot be read"))?;
         out.push(Attached { mime: mime_of(&name).to_owned(), name, bytes });
     }
     Ok(out)
