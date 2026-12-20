@@ -28,7 +28,9 @@ services:
   # network of its own, with the internet the desktops browse and nothing of the server's. Its AppArmor profile lets it
   # open user namespaces, which Ubuntu 23.10 and later refuse to containers otherwise: docker/apparmor/openrustbot-userns,
   # which computer-apparmor puts on the host before each start. seccomp.json is Docker's default with the calls
-  # bubblewrap, pasta and nsenter make. /dev/net/tun is pasta's, which gives each sandbox its network.
+  # bubblewrap, pasta and nsenter make. /dev/net/tun is pasta's, which gives each sandbox its network. The four
+  # capabilities are for its start alone: as root it puts the filter that keeps the desktops off private networks, the
+  # server's included, on its own network, then runs the service as orb with none (docker/computer-entry.sh).
   computer:
     build:
       context: ..
@@ -43,6 +45,7 @@ services:
       - systempaths=unconfined
       - apparmor=${OPENRUSTBOT_APPARMOR:-openrustbot-userns}
     cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
     devices:
       - /dev/net/tun:/dev/net/tun
     environment:

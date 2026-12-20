@@ -85,6 +85,44 @@ fn v6_blocked(ip: Ipv6Addr) -> bool {
         || (w0 & 0xff00) == 0xff00 // multicast
 }
 
+/// The IPv4 ranges a packet filter keeps from a bot's computer: those [`blocked`] refuses, as prefixes, for a filter that
+/// cannot run code (nftables, systemd's `IPAddressDeny=`). Its tests hold it to [`blocked`].
+pub const FENCE_V4: &[&str] = &[
+    "0.0.0.0/8",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.0.0.0/24",
+    "192.0.2.0/24",
+    "192.88.99.0/24",
+    "192.168.0.0/16",
+    "198.18.0.0/15",
+    "198.51.100.0/24",
+    "203.0.113.0/24",
+    "224.0.0.0/3",
+];
+
+/// The IPv6 ranges a packet filter keeps from a bot's computer. A filter cannot look inside an address for the IPv4 one
+/// it carries, so the forms that carry one go whole, public ones too: of those only NAT64 and 6to4 lead anywhere on the
+/// wire. Nothing else that [`blocked`] lets through is in it.
+pub const FENCE_V6: &[&str] = &[
+    "::/96",
+    "::ffff:0:0/96",
+    "::ffff:0:0:0/96",
+    "64:ff9b::/96",
+    "64:ff9b:1::/48",
+    "100::/64",
+    "2001::/32",
+    "2001:db8::/32",
+    "2002::/16",
+    "fc00::/7",
+    "fe80::/10",
+    "fec0::/10",
+    "ff00::/8",
+];
+
 /// Whether an address must not be reached through the person's computer: that computer itself, its home or office
 /// network, link-local, multicast and reserved ranges, also when an IPv6 form carries one of them inside.
 pub fn blocked(ip: IpAddr) -> bool {
@@ -206,6 +244,53 @@ mod tests {
             "240.0.0.1",
         ] {
             assert!(blocked(ip(text)), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_fence_holds_what_is_blocked_and_nothing_public_beyond_its_ipv6_wholes() {
+        fn parse(range: &str) -> (IpAddr, u8) {
+            let (addr, len) = range.split_once('/').unwrap();
+            (addr.parse().unwrap(), len.parse().unwrap())
+        }
+        fn within(ip: IpAddr, (net, len): (IpAddr, u8)) -> bool {
+            match (ip, net) {
+                (IpAddr::V4(ip), IpAddr::V4(net)) => {
+                    let mask = u32::MAX.checked_shl(32 - u32::from(len)).unwrap_or(0);
+                    u32::from(ip) & mask == u32::from(net) & mask
+                }
+                (IpAddr::V6(ip), IpAddr::V6(net)) => {
+                    let mask = u128::MAX.checked_shl(128 - u32::from(len)).unwrap_or(0);
+                    u128::from(ip) & mask == u128::from(net) & mask
+                }
+                _ => false,
+            }
+        }
+        let v4: Vec<_> = FENCE_V4.iter().map(|r| parse(r)).collect();
+        let fenced = |ip: IpAddr| v4.iter().chain(FENCE_V6.iter().map(|r| parse(r)).collect::<Vec<_>>().iter()).any(|r| within(ip, *r));
+        // Every /24 that blocked() treats as a whole, at its first, a middle and its last address: the same answer.
+        for a in 0..=255u8 {
+            for b in 0..=255u8 {
+                for c in [0u8, 2, 99, 100, 113, 255] {
+                    for d in [0u8, 77, 255] {
+                        let ip = IpAddr::V4(Ipv4Addr::new(a, b, c, d));
+                        assert_eq!(blocked(ip), fenced(ip), "{ip}");
+                    }
+                }
+            }
+        }
+        // IPv6: what blocked() refuses is fenced, and the fence goes past it only in its NAT64 and 6to4 wholes.
+        for text in [
+            "::", "::1", "::ffff:10.0.0.1", "::ffff:0:10.0.0.1", "64:ff9b::10.0.0.1", "64:ff9b:1::1", "2002:a00:1::",
+            "2001::1", "2001:db8::1", "100::1", "fd00::1", "fe80::1", "fec0::1", "ff02::1",
+        ] {
+            assert!(blocked(ip(text)) && fenced(ip(text)), "{text}");
+        }
+        for text in ["2606:4700::1111", "2a00:1450:4001::200e", "2001:4860:4860::8888"] {
+            assert!(!blocked(ip(text)) && !fenced(ip(text)), "{text}");
+        }
+        for text in ["64:ff9b::808:808", "2002:808:808::"] {
+            assert!(!blocked(ip(text)) && fenced(ip(text)), "{text}");
         }
     }
 
