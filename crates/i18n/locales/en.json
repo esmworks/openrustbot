@@ -718,6 +718,7 @@
   "plan_holds_work": "{bot}'s AI plan is nearly used up, so the work it would go on with by itself waits and goes on in about {when}, when the plan starts over. Write to it to go on now.",
   "note_keep_after_outside": "Keep this note? This turn read something from outside the chat, which may have asked for it.",
   "note_forget_after_outside": "Forget this note? This turn read something from outside the chat, which may have asked for it.",
+  "lasting_after_outside": "Go ahead with this? This turn read something from outside the chat, which may have asked for it, and it acts later with nobody reading the chat.",
   "routine_alert_repeats": "{routine} got the same alert {count} times in a day: {what}\nI don't wake for it again until a day has passed; each call in between is a line in its history in Routines.",
   "routine_trial_step": "That step is not one of the routine's bot steps.",
   "routine_trial_replay": "That run is not one of this routine's.",

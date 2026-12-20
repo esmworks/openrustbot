@@ -12,6 +12,12 @@
 //! A note changed in place (`memory_write` with an id) is judged as the old text forgotten and the new one kept, so a
 //! limit the person set cannot be dropped by writing over it; its card shows both.
 //!
+//! What acts later with nobody reading the chat is held the same way ([`ACTS_LATER`]): a routine made, changed or
+//! deleted, a follow-up, a task on the board, and a bot's settings, as a page can ask for a standing order in a
+//! routine as well as in a note. The card shows every field of the call whole, as a yes to half a routine's prompt is no
+//! yes; a change too long for that is refused. Left to the card it already has:
+//! new instructions, which a bot never changes without one (`bot_managing`).
+//!
 //! What counts as reading outside, among a turn's steps:
 //! - the engine's own fetch and search (`WebFetch`, `WebSearch`, and the `webfetch` and `websearch` other engines
 //!   name them);
@@ -31,8 +37,8 @@
 //! card in (a wake, a thread's turn, one the agent began) a marked note that needs the person's yes is not written; a
 //! routine's run writes its notes.
 //!
-//! Limits: a routine's run keeps its notes as before (a run that outside words started already asks before anything
-//! else, `routine_outside`); routines, tasks and bots' settings changed from such a turn are not held here; outside
+//! Limits: a routine's run keeps its notes and makes its changes as before (a run that outside words started already
+//! asks before anything else, `routine_outside`); outside
 //! text that comes in with no step of this turn's (a thread's report, another bot's answer to `bot_ask`, a fetch by
 //! an engine's own helper agent) leaves no mark; and what was read stays in the agent's context in the person's next
 //! turn.
@@ -49,6 +55,18 @@ const WINDOW: i64 = 3 * 24 * 3_600_000;
 
 /// The tools that change the bot's notes, held after reading outside.
 const NOTES: &[&str] = &["memory_write", "memory_forget"];
+
+/// The tools whose change acts later with nobody reading the chat, or drops work the person set up, held after
+/// reading outside as notes are. Fewer than an ask key's turn may not call (`asked_words`): there nobody is in the
+/// chat, while here the person is, and a card after every page read for a small change of the bot's own (a follow-up
+/// dropped, a loose end closed) would teach them to press yes unread.
+const ACTS_LATER: &[&str] = &["routine_create", "routine_update", "routine_delete", "followup_add", "task_create", "task_update", "task_delete", "bot_update"];
+
+/// Whether a call of `name` is held as [`ACTS_LATER`]: new instructions go on the card `bot_managing` always shows, with
+/// the call's other changes, so they are not asked about twice.
+fn lasting(name: &str, args: &Value) -> bool {
+    ACTS_LATER.contains(&name) && !(name == "bot_update" && args.get("instructions").is_some_and(|i| !i.is_null()))
+}
 
 /// Whether a step by this name (as the engine reports it) and title brought text from outside the chat into the turn.
 pub(crate) fn reads_outside(name: &str, title: Option<&str>) -> bool {
@@ -107,17 +125,21 @@ pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
     }
 }
 
-/// Holds a tool the guard is about to run: what an ask key's turn may not do (`asked_words`), then a note changed
-/// after reading outside by a bot that does not have full access, which waits for the person's yes (for a bot that
-/// decides by itself, only when its approval model doubts it).
+/// Holds a tool the guard is about to run: what an ask key's turn may not do (`asked_words`), then a note or a
+/// lasting change made after reading outside by a bot that does not have full access, which waits for the person's yes
+/// (for a bot that decides by itself, only when its approval model doubts it).
 pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<()> {
     crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
-    if !NOTES.contains(&name) || app.runners.routine_turn(&caller.chat) {
+    let lasting = lasting(name, args);
+    if (!NOTES.contains(&name) && !lasting) || app.runners.routine_turn(&caller.chat) {
         return Ok(());
     }
     let mode = app.hub.bot(&caller.bot).await?.and_then(|(_, b)| b.approval);
     if mode.is_none() || !read_outside(app, &caller.chat).await {
         return Ok(());
+    }
+    if lasting {
+        return hold_lasting(app, caller, name, args, mode.as_deref()).await;
     }
     // The note as it is now: the one forgotten, or the one written over.
     let id = args["id"].as_str().filter(|i| !i.is_empty());
@@ -150,6 +172,47 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
     }
 }
 
+/// A lasting change after reading outside: the approval model's pass for a bot that decides by itself, else the
+/// person's yes on a card that shows the call whole.
+async fn hold_lasting(app: &App, caller: &Caller, name: &str, args: &Value, mode: Option<&str>) -> anyhow::Result<()> {
+    use crate::approval_judge::{Action, Verdict, judge};
+    let fields = fields(args);
+    if mode == Some(crate::approval_judge::MODE) && judge(app, &caller.chat, &caller.person, Action::Lasting { what: name, detail: Some(&fields) }).await == Verdict::Pass {
+        return Ok(());
+    }
+    if !app.runners.card_answerable(&caller.chat) {
+        anyhow::bail!("{NOBODY_LATER}");
+    }
+    // A yes to half of a routine's prompt is no yes: what does not fit on the card whole is the person's to make.
+    let shown = format!("{name}\n{fields}");
+    if shown.chars().count() > crate::cards::CONFIRM_DETAIL_MAX {
+        anyhow::bail!("This turn read something from outside the chat, so this change needs the person's yes, and it is too long to show them whole on a card. Leave it, and say in your answer what you would have done, so the person can make it in the app.");
+    }
+    let question = i18n::Text::from(i18n::Key::LastingAfterOutside).render(app.locale_of(&caller.person));
+    let (yes, no) = (i18n::Text::from(i18n::Key::ApprovalAllow), i18n::Text::from(i18n::Key::ApprovalDeny));
+    match crate::cards::confirm_always(app, caller, &question, &shown, yes, no).await? {
+        crate::cards::Confirmed::Yes => Ok(()),
+        _ => anyhow::bail!(
+            "This turn read something from outside the chat, so a change that acts later is made only on the person's yes, and they did not \
+             give it. Leave it, and say in your answer what you would have done."
+        ),
+    }
+}
+
+/// A call's arguments in words, each whole on a line of its own (`key: value`), what looks like a secret hidden.
+fn fields(args: &Value) -> String {
+    let Value::Object(map) = args else { return crate::redact::redact(&args.to_string(), &[]) };
+    let lines: Vec<String> = map
+        .iter()
+        .filter_map(|(k, v)| match v {
+            Value::Null => None,
+            Value::String(s) => Some(format!("{k}: {}", s.trim())),
+            other => Some(format!("{k}: {other}")),
+        })
+        .collect();
+    crate::redact::redact(&lines.join("\n"), &[])
+}
+
 /// Whether the approval model lets a note change through: a forget, a note written, or one written over, which must
 /// pass both as the old text forgotten and as the new one kept.
 async fn passes(app: &App, caller: &Caller, name: &str, before: Option<&str>, text: &str) -> bool {
@@ -171,12 +234,19 @@ const NOBODY: &str = "This turn read something from outside the chat, this chang
 nobody can answer a card in it, so it was not made. Say in your answer what you would have noted, so the person can ask \
 you for it.";
 
+/// What the bot is told when a turn nobody answers a card in makes a lasting change after reading outside that needs
+/// the person's yes.
+const NOBODY_LATER: &str = "This turn read something from outside the chat, this change acts later and needs the person's \
+yes, and nobody can answer a card in it, so it was not made. Say in your answer what you would have done, so the person \
+can ask you for it.";
+
 /// What the notes review reads in place of an answer from a turn that read outside.
 pub(crate) const LEFT_OUT: &str = "(an answer from a turn that read something from outside the chat, left out)";
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_step_reads_outside_by_its_name_or_its_address() {
@@ -203,4 +273,20 @@ mod tests {
         assert!(parts_read_outside(r#"[{"kind":"text","text":"hi"},{"kind":"future"},{"kind":"tool","id":"t1","name":"WebFetch","status":"completed"}]"#));
         assert!(!parts_read_outside(r#"[{"kind":"tool","id":"t1","name":"Read","status":"completed"}]"#));
     }
+
+    #[test]
+    fn a_change_that_acts_later_is_held_but_new_instructions_are_left_to_their_own_card() {
+        assert!(lasting("routine_create", &json!({ "name": "x" })) && lasting("task_delete", &json!({})));
+        assert!(lasting("bot_update", &json!({ "model": "haiku" })) && lasting("bot_update", &json!({ "instructions": null })));
+        assert!(!lasting("bot_update", &json!({ "instructions": "Be short.", "model": "haiku" })));
+        assert!(!lasting("routine_read", &json!({})) && !lasting("followup_drop", &json!({})));
+    }
+
+    #[test]
+    fn a_calls_fields_are_shown_whole_one_a_line() {
+        let long = "a ".repeat(200);
+        let shown = fields(&json!({ "name": "Menü", "prompt": long, "schedule": { "type": "daily" }, "bot": null }));
+        assert_eq!(shown, format!("name: Menü\nprompt: {}\nschedule: {{\"type\":\"daily\"}}", long.trim()));
+    }
 }
+
