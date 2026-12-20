@@ -1153,7 +1153,24 @@ mod tests {
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
-        assert_eq!(shown, ["user ask", "bot cut !", "line footer:c:cut", "line Devamı", "bot rest", "line footer:c:rest", "line Yeni cevap", "bot run"]);
+        assert_eq!(shown, ["user ask", "bot cut !", "line footer:c:cut", "line Devamı", "bot rest", "line footer:c:rest", "bot run"]);
+    }
+
+    #[test]
+    fn a_reply_after_a_failed_or_stopped_one_keeps_a_line_so_that_ones_error_stays_under_it() {
+        crate::text::for_tests();
+        let mut store = ChatStore::default();
+        for m in [
+            said("ask", person("me", "Ben"), MessageStatus::Done),
+            said("broke", bot("b", "Claude"), MessageStatus::Failed),
+            said("halted", bot("b", "Claude"), MessageStatus::Stopped),
+            said("fine", bot("b", "Claude"), MessageStatus::Done),
+        ] {
+            store.add_pending(m);
+        }
+        let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
+        let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
+        assert_eq!(shown, ["user ask", "bot broke !", "line footer:c:broke", "line Yeni cevap", "bot halted !", "line footer:c:halted", "line Yeni cevap", "bot fine"]);
     }
 
     #[test]
@@ -1171,7 +1188,7 @@ mod tests {
         }
         let t = transcript(&store, "c", &[], Some("me"), None, &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
-        assert_eq!(shown, ["user ask", "bot liked", "line footer:c:liked", "line Yeni cevap", "bot answer", "user again", "bot last"]);
+        assert_eq!(shown, ["user ask", "bot liked", "line footer:c:liked", "bot answer", "user again", "bot last"]);
     }
 
     #[test]
@@ -1229,7 +1246,7 @@ mod tests {
         let t = transcript(&store, "c", &[], Some("me"), Some(&marks), &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
         let day = |ms| format!("line day:{}", shell::day_label(ms, 2 * 3_600_000));
-        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), day(2 * 3_600_000), "line new".into(), "line Yeni cevap".into(), "bot later".into()]);
+        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), day(2 * 3_600_000), "line new".into(), "bot later".into()]);
         assert!(needs_day(None, 5) && !needs_day(Some(0), 3_600_000) && needs_day(Some(0), 3_600_001));
     }
 }
