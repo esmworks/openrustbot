@@ -244,15 +244,18 @@ pub fn method_not_found(id: Value, method: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })
 }
 
-/// The id of an option of a permission request of the wanted kind (`allow` or `reject`), the once-only one first:
-/// a rule an agent keeps ("always allow") would outlive the step it was given for.
+/// The id of an option of a permission request of the wanted kind (`allow` or `reject`), the once-only one first.
+/// An allow is never an "always allow": a rule the agent keeps would outlive the step it was given for and let the
+/// next steps of its kind through unasked, outside the folder too, so with no other allow the request is cancelled.
+/// A kept refusal only refuses, so a reject may be one.
 pub fn pick_option(params: &Value, kind: &str) -> Option<String> {
     let options = params.get("options")?.as_array()?;
     let kind_of = |o: &Value| o.get("kind").and_then(Value::as_str).map(str::to_owned);
     let of_kind = |suffix: &str| options.iter().find(|o| kind_of(o).as_deref() == Some(&format!("{kind}_{suffix}")));
+    let kept = |k: &str| k.ends_with("_always");
     of_kind("once")
-        .or_else(|| of_kind("always"))
-        .or_else(|| options.iter().find(|o| kind_of(o).is_some_and(|k| k.starts_with(kind))))
+        .or_else(|| (kind != "allow").then(|| of_kind("always")).flatten())
+        .or_else(|| options.iter().find(|o| kind_of(o).is_some_and(|k| k.starts_with(kind) && (kind != "allow" || !kept(&k)))))
         .and_then(|o| o.get("optionId")?.as_str())
         .map(str::to_owned)
 }
@@ -698,9 +701,10 @@ mod tests {
         ] });
         assert_eq!(pick_option(&params, "allow").as_deref(), Some("once"));
         assert_eq!(pick_option(&params, "reject").as_deref(), Some("no"));
-        let only_always = json!({ "options": [{ "optionId": "a", "kind": "allow_always" }] });
-        assert_eq!(pick_option(&only_always, "allow").as_deref(), Some("a"));
-        assert_eq!(pick_option(&only_always, "reject"), None);
+        // An agent that offers only to keep the allow gets none: the step is cancelled.
+        let only_always = json!({ "options": [{ "optionId": "a", "kind": "allow_always" }, { "optionId": "r", "kind": "reject_always" }] });
+        assert_eq!(pick_option(&only_always, "allow"), None);
+        assert_eq!(pick_option(&only_always, "reject").as_deref(), Some("r"));
         assert_eq!(permission_answer(json!(1), None)["result"]["outcome"]["outcome"], "cancelled");
     }
 
