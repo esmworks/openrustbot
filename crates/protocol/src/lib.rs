@@ -990,6 +990,9 @@ pub enum DoctorStatus {
     Ok,
     Warn,
     Bad,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// One check of `GET /api/doctor`: `stuck_turns`, `stale_cards`, `stray_folders`, `database` or `disk`.
@@ -1138,6 +1141,9 @@ pub enum ProfileFocus {
     Work,
     Personal,
     Both,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// `GET /api/profile` and `PUT /api/profile`: the person's own profile.
@@ -2156,6 +2162,11 @@ mod tests {
         assert_eq!(part, Part::Unknown);
         let status: MessageStatus = serde_json::from_str(r#""queued""#).unwrap();
         assert_eq!(status, MessageStatus::Unknown);
+        // What the desktop app reads over HTTP keeps reading too.
+        let check: DoctorCheck = serde_json::from_str(r#"{"id":"disk","status":"info","count":0,"repairable":false}"#).unwrap();
+        assert_eq!(check.status, DoctorStatus::Unknown);
+        assert_eq!(serde_json::from_str::<ProfileFocus>(r#""hobby""#).unwrap(), ProfileFocus::Unknown);
+        assert_eq!(serde_json::from_str::<PushLevel>(r#""quiet""#).unwrap(), PushLevel::Unknown);
     }
 
     #[test]
@@ -4709,6 +4720,9 @@ pub enum PushLevel {
     /// Only what waits for the person: cards, and work that failed.
     NeedsYou,
     Off,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// `PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for
