@@ -584,6 +584,14 @@ pub struct AcceptInstructions {
     pub expected: String,
 }
 
+/// `POST /api/bots/{bot}/instructions/decline`: turns the document's waiting text down. `expected` is the text the
+/// person saw; one that changed since is not turned down, as it would then never be asked about.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclineInstructions {
+    pub expected: String,
+}
+
 /// What a person a bot is shared with may do with it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
