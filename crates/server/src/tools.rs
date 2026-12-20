@@ -767,13 +767,6 @@ async fn hand_over<'a>(
     if depth > MAX_DEPTH {
         bail!("Bots have written to bots {MAX_DEPTH} times in a row for this; answer with what you have instead.");
     }
-    let budget = match app.runners.count_sent(&caller.chat, SENDS_PER_TURN) {
-        Ok(budget) => budget,
-        Err(crate::runner::Refused::Turn) => bail!("This turn has written to other bots {SENDS_PER_TURN} times already."),
-        Err(crate::runner::Refused::Total) => {
-            bail!("Bots have written to bots {SENDS_IN_ALL} times for this already; answer with what you have.")
-        }
-    };
     let (_, me) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;
     let chat = app.hub.exchange_chat(&caller.person, &to, &me).await?;
     let waiting = match reply {
@@ -782,6 +775,15 @@ async fn hand_over<'a>(
             format!("{} is waiting for your answer, so it cannot answer you now; use bot_send or answer first.", to.name)
         })?),
         _ => None,
+    };
+    // Counted only once nothing else can refuse the message: a refused call sends nothing, so it must not spend a
+    // send the bot then lacks for the bot_send the refusal points it to.
+    let budget = match app.runners.count_sent(&caller.chat, SENDS_PER_TURN) {
+        Ok(budget) => budget,
+        Err(crate::runner::Refused::Turn) => bail!("This turn has written to other bots {SENDS_PER_TURN} times already."),
+        Err(crate::runner::Refused::Total) => {
+            bail!("Bots have written to bots {SENDS_IN_ALL} times for this already; answer with what you have.")
+        }
     };
     post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, asked: app.runners.asked(&caller.chat) }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
@@ -1068,6 +1070,10 @@ async fn task_update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result
     };
     let start = may_start(app, caller).await;
     let fields = change.title.is_some() || change.description.is_some() || change.status.is_some() || change.priority.is_some() || change.bot.is_some();
+    // A comment saved before an edit that is then refused would be saved again when the bot retries.
+    if fields {
+        crate::tasks::check_edit(app, &caller.person, &change).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    }
     let mut now = task;
     if let Some(text) = args["comment"].as_str().filter(|t| !t.trim().is_empty()) {
         now = crate::tasks::comment(app, &caller.person, &now.id, text, Some(&caller.bot)).await.map_err(|e| anyhow::anyhow!("{e}"))?;
