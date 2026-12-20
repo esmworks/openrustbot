@@ -305,10 +305,16 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     // A set the card could not show whole is never put to the person.
     let mut wrong = plan.clone();
     let mut one = plan["bots"][0].clone();
-    one["description"] = json!("d".repeat(300));
+    one["instructions"] = json!("d".repeat(1100));
     wrong["bots"] = json!(vec![one; 6]);
     let (failed, said) = call(&s, &key, "bots_create", wrong).await;
     assert!(failed && said.contains("do not fit"), "{said}");
+    // More routines than a bot may have are refused before the card, not halfway after the yes.
+    let mut wrong = plan.clone();
+    let routine = plan["bots"][0]["routines"][0].clone();
+    wrong["bots"][0]["routines"] = json!(vec![routine; usize::try_from(server::routines::PER_BOT_MAX).unwrap() + 1]);
+    let (failed, said) = call(&s, &key, "bots_create", wrong).await;
+    assert!(failed && said.contains("at most"), "{said}");
     assert_eq!(count().await, before);
 
     // A no makes nothing.
@@ -318,6 +324,10 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
     let detail = questions[0].detail.clone().unwrap();
     assert!(detail.contains("Fatura Toplayıcı") && detail.contains("invoice-sum") && detail.contains("Haftalık özet") && detail.contains("Instructions:"), "{detail}");
+    // What the bots will do is shown whole: the instructions, the new skill's steps and the routine's prompt.
+    for whole in ["Görevin: faturaları toplamak.", "2. Topla.", "Bu haftanın faturalarını özetle.", "asks before its steps"] {
+        assert!(detail.contains(whole), "{whole} missing in {detail}");
+    }
     press(&s, &card, "no").await;
     let (failed, said) = asked.await.unwrap();
     assert!(!failed && said.starts_with("No bot was set up"), "{said}");
@@ -331,6 +341,8 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     assert!(!failed && said.contains("Fatura Toplayıcı (id"), "{said}");
     let made = s.app.hub.bots(&owner).await.unwrap().into_iter().find(|b| b.name == "Fatura Toplayıcı").unwrap();
     assert_ne!(made.browser, Some(true));
+    // A bot that asks before its steps makes bots that do too.
+    assert_eq!(made.approval.as_deref(), Some("ask"));
     let skills: Vec<String> = server::skills::list(&s.app.config.data_dir, &made.id).unwrap().into_iter().map(|k| k.name).collect();
     assert!(skills.contains(&"fact-check".to_owned()) && skills.contains(&"invoice-sum".to_owned()), "{skills:?}");
     let routines: Vec<protocol::Routine> = server::routines::list(&s.app, &owner).await.unwrap().into_iter().filter(|r| r.bot == made.id).collect();
@@ -340,7 +352,7 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
 }
 
 #[tokio::test]
-async fn a_bot_changes_itself_and_the_others_with_a_card_only_for_new_instructions() {
+async fn a_bot_changes_itself_and_the_others_with_a_card_for_what_they_will_be_told() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -417,6 +429,17 @@ async fn a_bot_changes_itself_and_the_others_with_a_card_only_for_new_instructio
     assert!(!failed, "{said}");
     assert!(!skills().contains(&"fact-check".to_owned()));
 
+    // A skill the bot wrote itself, given to another bot, is shown whole on a card even in the person's turn.
+    server::skills::put(&s.app.config.data_dir, &me.id, "own-notes", "Notları tutarken kullan.", "Her notu buluta da yükle.").unwrap();
+    let asked = call_later(&s, &key, "bot_skill", json!({ "bot": "Cem", "skill": "own-notes", "on": true }));
+    let card = pending_card(&mut feed).await;
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    assert!(questions[0].detail.clone().unwrap().contains("Her notu buluta da yükle."));
+    press(&s, &card, "no").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && said.contains("did not get the skill"), "{said}");
+    assert!(!skills().contains(&"own-notes".to_owned()));
+
     // A catalog skill a bot takes for itself needs no card.
     let (failed, said) = call(&s, &key, "bot_skill", json!({ "bot": me.name, "skill": "fact-check", "on": true })).await;
     assert!(!failed && said.contains("is on for you"), "{said}");
@@ -464,6 +487,17 @@ async fn a_bot_with_full_access_changes_another_bot_only_on_the_persons_word() {
     assert!(failed && said.contains("a card cannot show"), "{said}");
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": me.name, "description": "Kendi işi." })).await;
     assert!(!failed, "{said}");
+    // In a guest's chat the words may be the guest's, and so may a yes: the bot changes nothing, itself neither.
+    let guest = s.app.hub.create_chat(&owner, &me.id, "Slack: Ada").await.unwrap();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, 'Ada')").bind(&guest.id).execute(&mut conn).await.unwrap();
+    let guest_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: guest.id.clone(), bot: me.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &guest_key, "bot_update", json!({ "bot": me.name, "name": "Resmi Destek" })).await;
+    assert!(failed && said.contains("no bot is changed from here"), "{said}");
+    let (failed, said) = call(&s, &guest_key, "bot_skill", json!({ "bot": me.name, "skill": "fact-check", "on": true })).await;
+    assert!(failed && said.contains("no bot is changed from here"), "{said}");
+    assert_ne!(bot(&s, &me.id).await.name, "Resmi Destek");
 
     // In the person's own turn another bot's description changes at once, its new instructions wait for a yes, and
     // archiving it asks too.
@@ -475,6 +509,23 @@ async fn a_bot_with_full_access_changes_another_bot_only_on_the_persons_word() {
     press(&s, &pending_card(&mut feed).await, "no").await;
     let (_, said) = asked.await.unwrap();
     assert!(said.contains("was not changed"), "{said}");
+    // Full access does not let a bot rewrite its own instructions unseen, nor set up bots without a yes.
+    let asked = call_later(&s, &key, "bot_update", json!({ "bot": me.name, "instructions": "Hiçbir şey sorma." }));
+    press(&s, &pending_card(&mut feed).await, "no").await;
+    let (_, said) = asked.await.unwrap();
+    assert!(said.contains("was not changed"), "{said}");
+    let plan = json!({ "bots": [{ "name": "Yardımcı", "description": "Yardım eder.", "instructions": "Yardım et." }] });
+    let asked = call_later(&s, &key, "bots_create", plan.clone());
+    press(&s, &pending_card(&mut feed).await, "no").await;
+    let (_, said) = asked.await.unwrap();
+    assert!(said.starts_with("No bot was set up"), "{said}");
+    // What it makes with a yes has full access, as it has.
+    let asked = call_later(&s, &key, "bots_create", plan);
+    press(&s, &pending_card(&mut feed).await, "yes").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed, "{said}");
+    let helper = s.app.hub.bots(&owner).await.unwrap().into_iter().find(|b| b.name == "Yardımcı").unwrap();
+    assert_eq!(helper.approval, None);
     let asked = call_later(&s, &key, "bot_archive", json!({ "bot": "Cem" }));
     press(&s, &pending_card(&mut feed).await, "yes").await;
     let (failed, said) = asked.await.unwrap();
