@@ -227,7 +227,7 @@ pub(crate) struct Session {
     /// Where the browser the server started listens; none for the one on the bot's computer.
     port: Option<u16>,
     /// The proxy the browser a server elsewhere started goes out through (`browser_exit`); it closes with the session.
-    exit: Option<egress::socks::Door>,
+    exit: Option<crate::browser_exit::Exit>,
     /// Values typed in this step that the bot must not read back, and for how long (`Session::hide_value`).
     pub(crate) hide: Vec<(String, Duration)>,
     /// Where the bot's browser keeps them past the step (`Slot::hidden`).
@@ -844,7 +844,7 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     };
     let strays = app.config.local.then(|| crate::browser_upkeep::Strays::new(port, &page));
     let mut session = Session::new(Some((child, pid)), ws, strays, Some(port), &page);
-    session.exit = exit;
+    session.exit = exit.inspect(|e| e.started(pid));
     match crate::browser_downloads::Downloads::new(app.config.data_dir.join("browser-downloads").join(bot)).await {
         Ok(d) => session.downloads = Some(d),
         Err(e) => tracing::warn!(bot, "the browser's downloads have no folder, so they are refused: {e:#}"),
