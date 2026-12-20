@@ -54,5 +54,21 @@ async fn a_gap_a_bot_flags_is_answered_into_a_note() {
     let id = serde_json::from_str::<MemoryFlags>(&body).unwrap().flags[0].id.clone();
     assert_eq!(s.http("POST", &format!("/api/memory-flags/{id}/dismiss"), None, &[]).await.0, 204);
     assert_eq!(s.http("POST", &format!("/api/memory-flags/{id}/answer"), Some(r#"{"text":"x"}"#), &[]).await.0, 404);
+
+    // An answer that cannot be kept leaves the flag open; two answers at once write one note.
+    call(json!({ "kind": "missing", "about": "The tax office" })).await.unwrap();
+    let (_, body) = s.http("GET", "/api/memory-flags", None, &[]).await;
+    let id = serde_json::from_str::<MemoryFlags>(&body).unwrap().flags[0].id.clone();
+    let path = format!("/api/memory-flags/{id}/answer");
+    assert!(s.http("POST", &path, Some(r#"{"text":"  "}"#), &[]).await.0 >= 400);
+    let (_, body) = s.http("GET", "/api/memory-flags", None, &[]).await;
+    assert_eq!(serde_json::from_str::<MemoryFlags>(&body).unwrap().flags.len(), 1, "still open");
+    let answer = r#"{"text":"Kadıköy tax office"}"#;
+    let (a, b) = tokio::join!(s.http("POST", &path, Some(answer), &[]), s.http("POST", &path, Some(answer), &[]));
+    let mut statuses = [a.0, b.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [204, 404]);
+    let kept = notes::list(&s.app.hub.read, &row.owner, Scope::Bot(&row.bot.id)).await.unwrap().notes;
+    assert_eq!(kept.iter().filter(|n| n.text == "Kadıköy tax office").count(), 1);
     s.shutdown().await;
 }
