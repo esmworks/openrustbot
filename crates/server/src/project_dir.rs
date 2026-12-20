@@ -213,14 +213,37 @@ pub async fn write_inside(root: PathBuf, rest: Vec<String>, bytes: Vec<u8>) -> a
     tokio::task::spawn_blocking(move || write_inside_now(&root, &rest, &bytes)).await?
 }
 
-#[cfg(unix)]
-fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Result<PathBuf> {
-    use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, open, openat, unlinkat};
-    use std::io::Write;
-    let Some((last, folders)) = rest.split_last() else { bail!("no file name") };
-    if rest.iter().any(|p| p.is_empty() || p == "." || p == ".." || p.contains('/')) {
-        bail!("{} is not a name inside a folder", rest.join("/"));
+/// Writes `bytes` as a new file in `folders` under `root`, made and opened as [`write_inside`] does, named `name` or,
+/// when something by that name is there, `name-2`, `name-3`… before its extension. Nothing there is written over or
+/// through, a link included, and two writes at the same time never take the same name.
+pub async fn write_new_inside<B: AsRef<[u8]> + Send + 'static>(root: PathBuf, folders: Vec<String>, name: String, bytes: B) -> anyhow::Result<PathBuf> {
+    tokio::task::spawn_blocking(move || write_new_inside_now(&root, &folders, &name, bytes.as_ref())).await?
+}
+
+/// `name`, then `name-2`, `name-3`… before its extension.
+fn numbered(name: &str, n: u32) -> String {
+    if n < 2 {
+        return name.to_owned();
     }
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{stem}-{n}.{ext}"),
+        _ => format!("{name}-{n}"),
+    }
+}
+
+/// The names in a path under a folder: none empty, none leading out of it.
+fn check_names(names: &[String]) -> anyhow::Result<()> {
+    if names.iter().any(|p| p.is_empty() || p == "." || p == ".." || p.contains('/')) {
+        bail!("{} is not a name inside a folder", names.join("/"));
+    }
+    Ok(())
+}
+
+/// The folder at `folders` under `root`, each made and opened without following a link, and its path.
+#[cfg(unix)]
+fn folder_inside(root: &Path, folders: &[String]) -> anyhow::Result<(rustix::fd::OwnedFd, PathBuf)> {
+    use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
+    check_names(folders)?;
     std::fs::create_dir_all(root).with_context(|| format!("make {}", root.display()))?;
     let mut dir = open(root, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?;
     let mut path = root.to_path_buf();
@@ -233,6 +256,60 @@ fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Resul
         dir = openat(&dir, part.as_str(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
             .with_context(|| format!("{} is not a folder", path.display()))?;
     }
+    Ok((dir, path))
+}
+
+#[cfg(unix)]
+fn write_new_inside_now(root: &Path, folders: &[String], name: &str, bytes: &[u8]) -> anyhow::Result<PathBuf> {
+    use rustix::fs::{Mode, OFlags, openat};
+    use std::io::Write;
+    check_names(&[name.to_owned()])?;
+    let (dir, path) = folder_inside(root, folders)?;
+    for n in 1..=1000 {
+        let candidate = numbered(name, n);
+        // With EXCL the name is taken only when nothing, not even a link, is there.
+        match openat(&dir, candidate.as_str(), OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::from_raw_mode(0o644)) {
+            Ok(fd) => {
+                let path = path.join(&candidate);
+                std::fs::File::from(fd).write_all(bytes).with_context(|| format!("write {}", path.display()))?;
+                return Ok(path);
+            }
+            Err(rustix::io::Errno::EXIST) => {}
+            Err(e) => return Err(e).with_context(|| format!("write {}", path.join(&candidate).display())),
+        }
+    }
+    bail!("{} has no free name for {name}", path.display())
+}
+
+/// Windows lets only an administrator make a link, which an agent's command is not.
+#[cfg(not(unix))]
+fn write_new_inside_now(root: &Path, folders: &[String], name: &str, bytes: &[u8]) -> anyhow::Result<PathBuf> {
+    use std::io::Write;
+    check_names(folders)?;
+    check_names(&[name.to_owned()])?;
+    let dir = folders.iter().fold(root.to_path_buf(), |p, part| p.join(part));
+    std::fs::create_dir_all(&dir).with_context(|| format!("make {}", dir.display()))?;
+    for n in 1..=1000 {
+        let path = dir.join(numbered(name, n));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(bytes).with_context(|| format!("write {}", path.display()))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e).with_context(|| format!("write {}", path.display())),
+        }
+    }
+    bail!("{} has no free name for {name}", dir.display())
+}
+
+#[cfg(unix)]
+fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Result<PathBuf> {
+    use rustix::fs::{AtFlags, Mode, OFlags, openat, unlinkat};
+    use std::io::Write;
+    let Some((last, folders)) = rest.split_last() else { bail!("no file name") };
+    check_names(rest)?;
+    let (dir, mut path) = folder_inside(root, folders)?;
     path.push(last);
     match unlinkat(&dir, last.as_str(), AtFlags::empty()) {
         Ok(()) | Err(rustix::io::Errno::NOENT) => {}
@@ -322,6 +399,29 @@ mod tests {
         assert_eq!((std::fs::read(&path).unwrap(), path.is_symlink()), (b"y".to_vec(), false));
         assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0, "nothing was written in the folder the links point to");
         assert!(write_inside(root, rest(&["gmail", "..", "x"]), vec![]).await.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_new_file_takes_a_free_name_and_writes_through_no_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, away) = (dir.path().join("bot"), dir.path().join("away"));
+        std::fs::create_dir_all(root.join("made")).unwrap();
+        std::fs::create_dir_all(&away).unwrap();
+        let made = || vec!["made".to_owned()];
+        let first = write_new_inside(root.clone(), made(), "picture-1.png".into(), b"a".to_vec()).await.unwrap();
+        let second = write_new_inside(root.clone(), made(), "picture-1.png".into(), b"b".to_vec()).await.unwrap();
+        assert_eq!((first.file_name().unwrap(), second.file_name().unwrap()), ("picture-1.png".as_ref(), "picture-1-2.png".as_ref()));
+        assert_eq!(std::fs::read(&first).unwrap(), b"a", "the first is not written over");
+        // A link left at the next name, even one pointing nowhere yet, is passed by.
+        std::os::unix::fs::symlink(away.join("x.png"), root.join("made").join("deck.png")).unwrap();
+        let path = write_new_inside(root.clone(), made(), "deck.png".into(), b"c".to_vec()).await.unwrap();
+        assert_eq!(path.file_name().unwrap(), "deck-2.png");
+        // A link in a folder's place is not followed.
+        std::os::unix::fs::symlink(&away, root.join("linked")).unwrap();
+        assert!(write_new_inside(root.clone(), vec!["linked".to_owned()], "a.png".into(), b"d".to_vec()).await.is_err());
+        assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0, "nothing was written in the folder the links point to");
+        assert!(write_new_inside(root, made(), "../x".into(), b"e".to_vec()).await.is_err());
     }
 
     #[tokio::test]

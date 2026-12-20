@@ -127,6 +127,14 @@ async fn a_reply_is_quoted_and_a_rewind_or_fork_tells_the_new_session_what_was_s
     let copy = serde_json::from_str::<protocol::Chat>(&body).unwrap();
     let copied: Vec<String> = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? ORDER BY created_at, id").bind(&copy.id).fetch_all(&s.app.hub.read).await.unwrap();
     assert_eq!(copied, vec!["elma".to_owned(), "You wrote: elma".to_owned()]);
+    // Deleting the copy of an answer leaves the words its turn kept in the chat it came from.
+    let kept = async || -> String {
+        sqlx::query_scalar("SELECT parts FROM turns WHERE id = ?").bind(first.turn.as_deref().unwrap()).fetch_one(&s.app.hub.read).await.unwrap()
+    };
+    assert_ne!(kept().await, "[]");
+    let copied_answer: String = sqlx::query_scalar("SELECT id FROM messages WHERE chat = ? AND author_kind = 'bot'").bind(&copy.id).fetch_one(&s.app.hub.read).await.unwrap();
+    s.app.hub.delete_messages(&copy.id, &[copied_answer]).await.unwrap();
+    assert_ne!(kept().await, "[]", "the first chat's turn keeps what it did");
     s.send(&copy.id, "n5", "devam").await;
     let said = answer_to(&mut feed, "devam").await;
     assert!(said.contains("new session") && said.contains("Person: elma") && said.ends_with("devam"), "{said}");

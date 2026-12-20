@@ -599,15 +599,19 @@ impl Draft {
         let message = draft.get("message")?;
         let id = message.get("id")?.as_str()?.to_owned();
         let payload = message.get("payload").cloned().unwrap_or(Value::Null);
-        let header = |name: &str| {
-            payload.get("headers")
-                .and_then(Value::as_array)
-                .and_then(|h| h.iter().find(|x| x.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name))))
-                .and_then(|x| x.get("value").and_then(Value::as_str))
-                .map(str::to_owned)
-                .filter(|v| !v.trim().is_empty())
-        };
-        let headers = ["From", "To", "Cc", "Bcc", "Subject"].into_iter().filter_map(|n| header(n).map(|v| (n, v))).collect();
+        // Every copy of a header is kept, not the first alone: a second `Bcc` is mailed to as well, so it is checked
+        // against the person's list and shown on the card like the first.
+        let all = payload.get("headers").and_then(Value::as_array).cloned().unwrap_or_default();
+        let headers = ["From", "To", "Cc", "Bcc", "Subject"]
+            .into_iter()
+            .flat_map(|name| {
+                all.iter()
+                    .filter(move |x| x.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)))
+                    .filter_map(|x| x.get("value").and_then(Value::as_str))
+                    .filter(|v| !v.trim().is_empty())
+                    .map(move |v| (name, v.to_owned()))
+            })
+            .collect();
         let mut attachments = Vec::new();
         let plain = part_text(&payload, "text/plain", &mut attachments).map(|t| t.replace("\r\n", "\n").trim().to_owned());
         // A mail program shows the HTML part when there is one, so that is what the person is asked about; a plain
@@ -901,6 +905,13 @@ mod tests {
             { "mimeType": "text/html", "body": { "data": b64("<p>Same words</p>") } },
         ] } } });
         assert_eq!(Draft::read(&same).unwrap().plain, None);
+        let twice = json!({ "id": "d4", "message": { "id": "m4", "payload": { "mimeType": "text/plain",
+            "headers": [{ "name": "Bcc", "value": "ada@example.com" }, { "name": "bcc", "value": "eve@example.net" }],
+            "body": { "data": b64("hi") } } } });
+        let d = Draft::read(&twice).unwrap();
+        let to: Vec<String> = d.recipients().unwrap().iter().map(|m| m.email.to_string()).collect();
+        assert_eq!(to, ["ada@example.com", "eve@example.net"], "a second Bcc is a recipient too");
+        assert!(d.detail(i18n::Locale::default()).contains("eve@example.net"));
         assert_eq!(html_text("<style>p{color:red}</style><div>a &amp; b</div><script>x()</script>c"), "a & b\nc");
     }
 }

@@ -17,13 +17,14 @@ pub fn stamp() -> String {
 /// name it was shown under, if it was, and the copy's full path: a bot working in a project folder reaches its own
 /// folder by that.
 pub async fn hand_over(app: &App, caller: &Caller, name: &str, mime: &str, data: axum::body::Bytes) -> anyhow::Result<(Option<String>, String)> {
-    // Made as real folders, and the file made new: a link the agent put on the way is not written through.
+    // Each folder is opened without following a link, so one the agent swaps in after a check is not written through
+    // either, and the name is taken only when it is free: two things made in the same second become `name` and
+    // `name-2`, neither lost.
     let home = crate::project_dir::bot_dir(&app.config.data_dir, &caller.bot);
-    let dir = crate::files::real_folder(&home, &["attachments", &caller.person, "made"]).await?;
-    let name = &free_name(&dir, name);
-    let mut file = tokio::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(name)).await?;
-    tokio::io::AsyncWriteExt::write_all(&mut file, &data).await?;
-    let rel = dir.join(name).display().to_string();
+    let folders = vec!["attachments".to_owned(), caller.person.clone(), "made".to_owned()];
+    let path = crate::project_dir::write_new_inside(home, folders, name.to_owned(), data.clone()).await?;
+    let name = &path.file_name().map(|n| n.to_string_lossy().into_owned()).context("the copy has no name")?;
+    let rel = path.display().to_string();
     let info = match crate::files::save(app, &caller.person, name, Some(mime), axum::body::Body::from(data)).await {
         Ok(i) => i,
         // Kept in the folder, though not shown in the chat.
@@ -36,19 +37,6 @@ pub async fn hand_over(app: &App, caller: &Caller, name: &str, mime: &str, data:
     Ok((Some(info.name), rel))
 }
 
-/// `name`, or `name-2`, `name-3`… before its extension when the folder has one by that name: two things made in the
-/// same second must not overwrite each other.
-fn free_name(dir: &std::path::Path, name: &str) -> String {
-    let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
-    let mut candidate = name.to_owned();
-    let mut n = 2;
-    while dir.join(&candidate).symlink_metadata().is_ok() {
-        candidate = format!("{stem}-{n}{ext}");
-        n += 1;
-    }
-    candidate
-}
-
 /// What the bot is told of a file it made: `what` says what and how ("the picture with openai").
 pub fn handed(what: &str, shown: Option<String>, path: &str) -> String {
     match shown {
@@ -58,16 +46,5 @@ pub fn handed(what: &str, shown: Option<String>, path: &str) -> String {
             "Made {what}, but it is larger than a chat holds ({} MB), so it was not shown; it is at {path}.",
             crate::files::MAX_BYTES >> 20
         ),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_second_file_by_the_same_name_gets_a_number() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(super::free_name(dir.path(), "picture-1.png"), "picture-1.png");
-        std::fs::write(dir.path().join("picture-1.png"), b"").unwrap();
-        assert_eq!(super::free_name(dir.path(), "picture-1.png"), "picture-1-2.png");
     }
 }
