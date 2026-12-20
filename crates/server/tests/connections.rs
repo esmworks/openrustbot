@@ -630,13 +630,13 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(f.lock().unwrap().calls.len(), before + 5, "asked again once, not more");
     f.lock().unwrap().calls.truncate(before);
 
-    // An answer too long for the agent's context is kept whole in a file in the bot's folder, and the agent gets its
-    // start and where the file is.
+    // An answer too long for the agent's context is kept whole in a file in the bot's folder, in a folder of its
+    // person's own, and the agent gets its start and where the file is.
     let long = "ü".repeat(server::big_results::LIMIT);
     let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": long })).await.unwrap();
     let said = got.as_str().unwrap();
     assert!(said.len() < server::big_results::SHOWN + 500 && said.contains("mcp-results"), "{said}");
-    let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("mcp-results");
+    let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("mcp-results").join(&row.owner);
     let kept: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
     assert_eq!(kept.len(), 1);
     let whole = std::fs::read_to_string(&kept[0]).unwrap();
@@ -672,6 +672,7 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
 
     assert_eq!(s.http("DELETE", &format!("/api/connections/{}", c.id), None, &[]).await.0, 204);
     assert!(server::connections::for_chat(&s.app, &row.owner, &row.bot.id).await.is_empty());
+    assert!(!kept[0].exists(), "what the connection answered goes with it");
     s.shutdown().await;
 }
 
