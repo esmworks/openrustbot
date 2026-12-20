@@ -276,7 +276,7 @@ async fn after_hand_back(app: &App, bot: &str) {
         return;
     }
     // A session brings the browser into step as it is made and once more as it is left.
-    if let Err(e) = crate::browser::with_page(app, bot, async |_| Ok(())).await {
+    if let Err(e) = crate::browser::with_page_aside(app, bot, async |_| Ok(())).await {
         tracing::warn!(bot, "the browser's sign-ins could not be brought into step after the person's turn: {e:#}");
     }
 }

@@ -11,7 +11,7 @@
 use crate::App;
 use crate::access::Caller;
 use crate::api::{Failure, own_bot};
-use crate::browser::{Session, with_page};
+use crate::browser::{Session, with_page_aside};
 use crate::computer::rfb_filter::{Refused, length};
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
@@ -52,7 +52,7 @@ pub async fn screen(
             let done = if opened.watch == Some(1) {
                 crate::browser_watch::serve(app, bot.clone(), socket, opened.glance == Some(1)).await
             } else {
-                with_page(&app, &bot, async |s| serve(s, socket).await).await
+                with_page_aside(&app, &bot, async |s| serve(s, socket).await).await
             };
             if let Err(e) = done {
                 tracing::debug!(bot, "the browser's screen closed: {e:#}");

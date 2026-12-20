@@ -1030,6 +1030,46 @@ async fn on_the_desktop_apps_server_a_window_the_site_opened_is_closed_within_tw
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 
+    // The person's own uses of the browser are no steps of the bot's: a window the site opened stays for the bot to see
+    // though the person takes the browser and gives it back twice, and what they ask without holding it is refused
+    // at once.
+    {
+        use futures_util::{SinkExt, StreamExt};
+        use protocol::computer::{BrowserAsk, BrowserSays};
+        use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+        let path = protocol::computer::browser_screen_path(&bot);
+        let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+        req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+        let (ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+        let (mut tx, mut rx) = ws.split();
+        let ask = |a: BrowserAsk| tungstenite::Message::Text(serde_json::to_string(&a).unwrap().into());
+        let mut until = async |what: &str, ok: &dyn Fn(&BrowserSays) -> bool| {
+            let wait = async {
+                loop {
+                    if let tungstenite::Message::Text(text) = rx.next().await.unwrap().unwrap()
+                        && ok(&serde_json::from_str::<BrowserSays>(&text).unwrap())
+                    {
+                        return;
+                    }
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
+        };
+        until("the browser is shown", &|m| matches!(m, BrowserSays::View(_))).await;
+        tx.send(ask(BrowserAsk::Reload)).await.unwrap();
+        until("a reload by one who does not hold the browser is refused", &|m| matches!(m, BrowserSays::Failed { error } if error.contains("take it first"))).await;
+        for _ in 0..2 {
+            tx.send(ask(BrowserAsk::Take)).await.unwrap();
+            until("the person holds the browser", &|m| matches!(m, BrowserSays::View(v) if v.held)).await;
+            tx.send(ask(BrowserAsk::Release)).await.unwrap();
+            until("the browser is given back", &|m| matches!(m, BrowserSays::View(v) if !v.held && !v.waiting)).await;
+        }
+        // The hold's end is told before the browser is free; the bot's step below waits for it.
+        let before = PINGS.load(SeqCst);
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        assert!(PINGS.load(SeqCst) > before + 2, "the window is still open after the person's turns");
+    }
+
     for _ in 0..2 {
         let (failed, page) = call(&s, &key, "browser_read", json!({})).await;
         assert!(!failed && page.contains("Title: Opener"), "the bot's own page stays: {page}");
@@ -1787,20 +1827,24 @@ async fn words_written_while_watching_the_browser_tell_the_bot_the_page_the_pers
     assert!(!failed, "{page}");
 
     let path = protocol::computer::browser_screen_path(&bot);
-    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
-    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
-    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
-    let shown = async {
-        loop {
-            if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap()
-                && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
-                && v.tabs.iter().any(|t| t.id == v.shown && t.url.ends_with("/by-hand"))
-            {
-                return;
+    let open = async || {
+        let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+        req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+        let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+        let shown = async {
+            loop {
+                if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap()
+                    && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
+                    && v.tabs.iter().any(|t| t.id == v.shown && t.url.ends_with("/by-hand"))
+                {
+                    return;
+                }
             }
-        }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), shown).await.expect("the watched page is shown");
+        ws
     };
-    tokio::time::timeout(std::time::Duration::from_secs(20), shown).await.expect("the watched page is shown");
+    let ws = open().await;
 
     let mut feed = s.connect(None).await;
     s.send(&chat, "w1", "what are the prices?").await;
@@ -1808,8 +1852,17 @@ async fn words_written_while_watching_the_browser_tell_the_bot_the_page_the_pers
     let told = common::text_of(&answer);
     assert!(told.contains("looking at your browser") && told.contains("/by-hand") && told.ends_with("what are the prices?"), "{told}");
 
-    // Once no one watches, the words go as they are.
+    // One who stops watching leaves the page told while another still looks at it.
+    let other = open().await;
     drop(ws);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    s.send(&chat, "w3", "and these?").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("looking at your browser") && told.contains("/by-hand"), "{told}");
+
+    // Once no one watches, the words go as they are.
+    drop(other);
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     s.send(&chat, "w2", "and now?").await;
     let (_, answer) = feed.until_bot_message().await;
