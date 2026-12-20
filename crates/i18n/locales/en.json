@@ -409,6 +409,7 @@
   "approval_remembered": "Remembered as {rule}",
   "no_such_skill_suggestion": "No such skill suggestion.",
   "skill_exists": "The bot already has a skill named {name}; give this one another name.",
+  "skill_changed_since_proposal": "{name} was changed after the bot proposed this. Dismiss the proposal, and ask the bot to propose again from the new text if you still want the change.",
   "routine_inputs": "Inputs: at most {max}, each named with letters, digits and _ (not a digit first), no name twice, and a value of at most {len} characters.",
   "routine_ends_on": "The last day must be a date like 2026-12-31.",
   "routine_missed": "This server does not know that choice for a time the server was off.",

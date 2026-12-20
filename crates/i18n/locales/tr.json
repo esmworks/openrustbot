@@ -409,6 +409,7 @@
   "approval_remembered": "{rule} olarak hatırlanacak",
   "no_such_skill_suggestion": "Böyle bir beceri önerisi yok.",
   "skill_exists": "Botta zaten {name} adında bir beceri var; buna başka bir ad ver.",
+  "skill_changed_since_proposal": "{name} bot bunu önerdikten sonra değişti. Öneriyi kapat; değişikliği hâlâ istiyorsan bottan yeni metne göre yeniden önermesini iste.",
   "routine_inputs": "Girdiler: en çok {max} tane; her birinin adı harf, rakam ve _ ile yazılır (rakamla başlamaz), bir ad iki kez olmaz ve değeri en çok {len} karakterdir.",
   "routine_ends_on": "Son gün 2026-12-31 gibi bir tarih olmalı.",
   "routine_missed": "Sunucu kapalıyken geçen saat için bu seçimi bu sunucu bilmiyor.",
