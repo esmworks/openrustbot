@@ -53,8 +53,12 @@ impl Boundary {
 }
 
 /// At a [`Boundary`] of the chat's running turn: cuts the turn there when the server is stopping and it may go on
-/// after the start. True when it was cut; the runner then closes its agent. Not when a step began that the runner has
-/// not read yet: the agent may have gone on to it while the words before it were read.
+/// after the start. True when it was cut, and its agent closed. Not when a step began that the runner has not read
+/// yet: the agent may have gone on to it while the words before it were read.
+///
+/// The cut is written down unsettled, which the drain still waits on, and settled only once the agent is closed: a
+/// drain that let the turn go as soon as it was written down could end, and the server stop, before the look for a
+/// begun step, and the next start would go on with a turn whose step was cut half run.
 pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
     if !*app.draining.borrow()
         || !app.runners.started_by_person(&chat.id)
@@ -72,8 +76,8 @@ pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
         return false;
     }
     let kept = sqlx::query(
-        "INSERT INTO turns_to_resume (chat, turn, asked, cut_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(chat) DO UPDATE SET turn = excluded.turn, asked = excluded.asked, cut_at = excluded.cut_at",
+        "INSERT INTO turns_to_resume (chat, turn, asked, cut_at, settled) VALUES (?, ?, ?, ?, 0)
+         ON CONFLICT(chat) DO UPDATE SET turn = excluded.turn, asked = excluded.asked, cut_at = excluded.cut_at, settled = 0",
     )
     .bind(&chat.id)
     .bind(&turn)
@@ -90,6 +94,13 @@ pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
         let _ = sqlx::query("DELETE FROM turns_to_resume WHERE chat = ? AND turn = ?").bind(&chat.id).bind(&turn).execute(&mut *app.hub.writer().await).await;
         return false;
     }
+    driver.close().await;
+    // Unsettled, the drain keeps waiting until the wait is over, and the person continues the turn after the start.
+    let settled = sqlx::query("UPDATE turns_to_resume SET settled = 1 WHERE chat = ? AND turn = ?").bind(&chat.id).bind(&turn).execute(&mut *app.hub.writer().await).await;
+    if let Err(e) = settled {
+        tracing::warn!(chat = chat.id, "cannot settle a turn cut for the restart: {e:#}");
+        return true;
+    }
     tracing::info!(chat = chat.id, turn, "cut a turn between two steps; it goes on after the restart");
     true
 }
@@ -105,23 +116,24 @@ pub async fn stopped(app: &App, chat: &str) {
     }
 }
 
-/// The SQL condition that keeps a running turn the drain waits on: not one cut to go on after the restart.
-pub const WAITED_ON: &str = "id NOT IN (SELECT turn FROM turns_to_resume)";
+/// The SQL condition that keeps a running turn the drain waits on: not one cut, and settled, to go on after the restart.
+pub const WAITED_ON: &str = "id NOT IN (SELECT turn FROM turns_to_resume WHERE settled = 1)";
 
 /// At start, once the turns the last run left are closed: goes on with each turn it cut, once. A turn is taken off the
 /// list before it goes on, so a start that fails while going on does not go on with it again. Not where the person
-/// wrote since (the start answers that instead), nor for a bot paused since.
+/// wrote since (the start answers that instead), nor for a bot paused since, nor for a cut never settled: a step may
+/// have begun after it.
 pub async fn resume(app: Arc<App>) {
-    let cut: Vec<(String, String, bool, i64)> = match sqlx::query_as("DELETE FROM turns_to_resume RETURNING chat, turn, asked, cut_at")
+    let cut: Vec<(String, String, bool, i64, bool)> = match sqlx::query_as("DELETE FROM turns_to_resume RETURNING chat, turn, asked, cut_at, settled")
         .fetch_all(&mut *app.hub.writer().await)
         .await
     {
         Ok(rows) => rows,
         Err(e) => return tracing::error!("cannot read the turns to go on with: {e:#}"),
     };
-    for (id, turn, asked, cut_at) in cut {
+    for (id, turn, asked, cut_at, settled) in cut {
         let Ok(Some(chat)) = app.hub.chat(&id).await else { continue };
-        if crate::now_ms() - cut_at > KEPT_MS || chat.bot.paused == Some(true) || chat.guest.is_some() {
+        if !settled || crate::now_ms() - cut_at > KEPT_MS || chat.bot.paused == Some(true) || chat.guest.is_some() {
             continue;
         }
         if !matches!(app.hub.unanswered_since(&id, 0).await, Ok(w) if w.is_empty()) {

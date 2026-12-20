@@ -52,21 +52,24 @@ pub fn start(app: &Arc<App>, bot: &protocol::Bot, card: &protocol::Card, step: S
         return None;
     }
     let (app, chat, turn, card) = (app.clone(), card.chat.clone(), card.turn.clone(), card.id.clone());
+    // Read while the card's turn runs: a routine's run, a task or another bot's words were asked nothing in the
+    // person's words, so the person's last message, about something else, is not the request.
+    let asked = app.runners.started_by_person(&chat);
     Some(tokio::spawn(async move {
-        if let Err(e) = look(&app, &chat, &turn, &card, step, locale).await {
+        if let Err(e) = look(&app, &chat, &turn, &card, step, locale, asked).await {
             tracing::warn!(chat, card, "the reviewer could not look at a step: {e:#}");
         }
     }))
 }
 
-async fn look(app: &App, chat: &str, turn: &str, card: &str, step: Step, locale: Locale) -> anyhow::Result<()> {
+async fn look(app: &App, chat: &str, turn: &str, card: &str, step: Step, locale: Locale, asked: bool) -> anyhow::Result<()> {
     let Some(row) = app.hub.chat(chat).await? else { return Ok(()) };
     // A look costs like a short message, so a bot past its limit gets none.
     if crate::usage::reached(app, &row).await?.is_some() {
         return Ok(());
     }
     let _turn = AT_ONCE.acquire().await?;
-    let request = app.hub.last_person_text(chat).await?;
+    let request = if asked { app.hub.last_person_text(chat).await? } else { String::new() };
     let (system, user) = prompt(&step, &request, locale);
     let answer = match &app.config.engine {
         crate::EngineChoice::Claude(config) => {
@@ -74,7 +77,7 @@ async fn look(app: &App, chat: &str, turn: &str, card: &str, step: Step, locale:
             let scratch = Scratch(app.config.data_dir.join("private").join(format!("review-{}", uuid::Uuid::new_v4())));
             engine::complete::claude(config, &scratch.0, "haiku", &system, &user, WAIT).await?
         }
-        crate::EngineChoice::Script => script(&step),
+        crate::EngineChoice::Script => script(&step, &request),
     };
     // On the card's turn, even if it ended meanwhile; and toward its limit while it runs.
     crate::usage::record_in(app, &row, turn, &answer.usage).await?;
@@ -97,12 +100,13 @@ impl Drop for Scratch {
 }
 
 /// The reviewer of the script engine, for tests: a step that deletes with `rm -rf` is a concern, anything else not.
-fn script(step: &Step) -> engine::complete::Completion {
+/// Its note says when no request came with the step.
+fn script(step: &Step, request: &str) -> engine::complete::Completion {
     let concern = step.what.contains("rm -rf") || step.detail.as_deref().is_some_and(|d| d.contains("rm -rf"));
-    let text = if concern {
-        r#"{"concern": true, "note": "This step deletes files for good; check the path."}"#
-    } else {
-        r#"{"concern": false, "note": ""}"#
+    let text = match (concern, request.trim().is_empty()) {
+        (false, _) => r#"{"concern": false, "note": ""}"#,
+        (true, false) => r#"{"concern": true, "note": "This step deletes files for good; check the path."}"#,
+        (true, true) => r#"{"concern": true, "note": "This step deletes files for good, and nothing asked for it in words; check the path."}"#,
     };
     let usage = engine::ModelUsage { model: "script-reviewer".into(), input_tokens: 10, output_tokens: 5, cost_usd: Some(0.001), ..Default::default() };
     engine::complete::Completion { text: text.into(), usage: engine::Usage { models: vec![usage] } }

@@ -416,7 +416,6 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             }
         }
         if between.due() && running && crate::restart_turns::cut(&app, &chat, &mut driver).await {
-            driver.close().await;
             running = false;
         }
         let draining = *app.draining.borrow();
