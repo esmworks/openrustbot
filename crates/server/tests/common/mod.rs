@@ -57,6 +57,8 @@ impl Server {
         // Every bot has a computer where docker answers; a test that wants one gives its own docker, and the others
         // do not reach the Docker of the machine they run on.
         app.computers.use_docker("/nonexistent/docker".into());
+        // The sites the tests open are on the loopback, which a server's browser is otherwise kept from.
+        app.exits.reach_this_machine_for_tests();
         prepare(&app);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
