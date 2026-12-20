@@ -416,9 +416,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             }
         }
         // A turn on the fallback account or in a run's session is not cut: after the restart it would go on in the
-        // chat's own session, which did not do its work.
+        // chat's own session, which did not do its work. `cut` closes the agent itself before it settles the cut.
         if between.due() && running && parked.is_none() && crate::restart_turns::cut(&app, &chat, &mut driver).await {
-            driver.close().await;
             running = false;
         }
         let draining = *app.draining.borrow();
