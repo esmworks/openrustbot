@@ -106,3 +106,22 @@ async fn a_try_that_was_sent_is_not_sent_again_after_a_restart() {
     assert_eq!(answers().await, before);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn words_written_while_the_failing_turn_ran_are_not_paired_with_its_try() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    // The person writes again while the failing turn still runs; their words wait for a turn of their own, which
+    // answers them, so nothing of the failed one is left to send after it.
+    s.send(&chat, "n1", &format!("slow {OVERLOADED}")).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    s.send(&chat, "n2", "hello").await;
+    let (_, first) = feed.until_bot_message().await;
+    let (_, second) = feed.until_bot_message().await;
+    assert!(text_of(&second).contains("hello"), "{} / {}", text_of(&first), text_of(&second));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(kept(&s, &chat).await.is_none());
+    s.shutdown().await;
+}

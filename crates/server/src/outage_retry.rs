@@ -46,6 +46,11 @@ pub(crate) async fn schedule(app: &App, chat: &ChatRow, a: &Attempt, kind: Kind)
 
 async fn keep(app: &App, chat: &ChatRow, a: &Attempt) -> anyhow::Result<Option<i64>> {
     let Some((message, nonce)) = last_person_message(app, &chat.id).await? else { return Ok(None) };
+    // A message the person wrote after the failed turn began, and that it did not take in, waits for a turn of its
+    // own; the failed words kept under its id would be sent again after it was answered.
+    if a.message.as_ref().is_some_and(|m| *m != message) {
+        return Ok(None);
+    }
     if nonce.as_deref().is_some_and(crate::asked_words::sent_by_key) {
         return Ok(None);
     }
