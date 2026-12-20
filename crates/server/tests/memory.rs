@@ -320,3 +320,43 @@ async fn a_review_runs_with_the_notes_given_and_the_skills_loaded_in_its_chat() 
     assert!(written, "the review ran");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_without_their_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot) = agent(&s).await;
+    // A note the bot wrote, which the person then forgot.
+    let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Reports go out on Mondays." })).await;
+    let (status, _) = s.http("DELETE", &format!("/api/notes/{}", id_in(&said)), None, &[]).await;
+    assert_eq!(status, 204);
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let op = |v: Value| format!("memory-op: {v}");
+    let asks = [
+        op(json!({ "op": "write", "about": "bot", "text": "reports go out on mondays" })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada is vegetarian." })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada has a cat.", "from": 3, "quote": "a dog" })),
+        op(json!({ "op": "write", "about": "person", "text": "Ada lives in Izmir.", "from": 7, "quote": "Ada lives in Izmir" })),
+        op(json!({ "op": "write", "about": "bot", "text": "Reports go out on Fridays." })),
+    ];
+    let mut feed = s.connect(None).await;
+    for n in 0..10 {
+        let text = asks.get(n).cloned().unwrap_or_else(|| format!("just talking {n}"));
+        s.send(&chat, &format!("n{n}"), &text).await;
+        feed.until_bot_message().await;
+    }
+    let mut mine = vec![];
+    for _ in 0..100 {
+        mine = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes;
+        if mine.iter().any(|n| n.text == "Reports go out on Fridays.") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let texts: Vec<&str> = mine.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(texts, ["Reports go out on Fridays."], "the removed one is not back");
+    let person: Vec<String> = notes_of(&s, "/api/notes").await.notes.into_iter().map(|n| n.text).collect();
+    assert_eq!(person, ["Ada lives in Izmir."], "only the fact quoted from the person's own line");
+    s.shutdown().await;
+}

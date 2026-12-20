@@ -250,7 +250,7 @@ async fn the_notes_review_learns_nothing_from_a_scripts_words() {
     let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
     let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
-    let write = |text: &str| format!("memory-op: {}", json!({ "op": "write", "about": "person", "text": text }));
+    let write = |text: &str| format!("memory-op: {}", json!({ "op": "write", "about": "person", "text": text, "from": 2 }));
     let mut feed = s.connect(None).await;
 
     // The bot answers only the words it is told to say, so the operations are in the asking words alone.
