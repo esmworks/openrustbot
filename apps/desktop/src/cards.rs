@@ -1,12 +1,11 @@
-//! What a bot shows in the chat besides words: a card (a question, a form, a status), a file, and the quiet line of
-//! what its turn did. A card and a file are drawn as cards of their own in the timeline, where the person answers a
-//! question with a press, instead of as lines of text. The part's text still carries those lines, so copying the reply
-//! copies them.
+//! What a bot shows in the chat besides words: a card (a question, a form, a status) and a file. A card and a file
+//! are drawn as cards of their own in the timeline, where the person answers a question with a press, instead of as
+//! lines of text. The part's text still carries those lines, so copying the reply copies them.
 
 use crate::Host;
 use crate::text::t;
 use crate::shell::{CHECK, DOWNLOAD, FILE, KEY_ROUND, PEN_LINE, TRIANGLE_ALERT, bot_color, hex};
-use protocol::{Card, CardQuestion, CardSpec, CardState, CardValue, FieldKind, FormField, ProofGoal, ProofItem, ProofKind, StatusProgress};
+use protocol::{Card, CardQuestion, CardSpec, CardState, CardValue, FieldKind, FormField, StatusProgress};
 use rune::{Color, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Select, SelectAppearance};
 use session_view::HOST_PART;
@@ -16,7 +15,6 @@ use session_view::timeline::parts::REPLY_MAX;
 
 const CARD: &str = "card:";
 const FILE_PART: &str = "file:";
-const PROOF: &str = "proof";
 
 /// As wide as a reply's card, which follows the chat width chosen in the settings.
 fn width(s: &Host) -> f32 {
@@ -42,33 +40,9 @@ pub fn file_line(id: &str, name: &str, size: u64) -> String {
     format!("{HOST_PART}{FILE_PART}{id}:{size}:{name}")
 }
 
-/// The text part that stands for what a turn did, as the server saw it: a line of a mark and a name for each thing,
-/// with the goal the bot set and how many of its checks were met first. The marks need no words of any language.
-pub fn proof_body(items: &[ProofItem], more: u32, goal: Option<&ProofGoal>) -> String {
-    let mark = |k: ProofKind| match k {
-        ProofKind::File => "📄",
-        ProofKind::Task => "☑",
-        ProofKind::Routine => "🔁",
-        ProofKind::Mail => "✉",
-        ProofKind::Action => "⚡",
-        _ => "•",
-    };
-    let mut line: Vec<String> = goal.iter().map(|g| format!("🎯 {} {}/{}", g.text, g.checks.iter().filter(|c| c.met).count(), g.checks.len())).collect();
-    // A mark stays with its name when the line wraps.
-    line.extend(items.iter().map(|i| format!("{}\u{a0}{}", mark(i.kind), i.text)));
-    if more > 0 {
-        line.push(format!("+{more}"));
-    }
-    format!("{HOST_PART}{PROOF}\n{}", line.join(" · "))
-}
-
-/// Draws a part made by [`card_body`], [`file_body`] or [`proof_body`]; `None` for a card no longer in the store.
+/// Draws a part made by [`card_body`] or [`file_body`]; `None` for a card no longer in the store.
 pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
     let head = body.strip_prefix(HOST_PART)?.split('\n').next()?;
-    if head == PROOF {
-        let line = body.split_once('\n')?.1.to_owned();
-        return Some(col().w(width(s)).px(4.0).child(text(line).font(style(13.0, 400.0)).color(p.muted).wrap()));
-    }
     if let Some(id) = head.strip_prefix(CARD) {
         return s.store.card(id).map(|c| card(s, p, c));
     }

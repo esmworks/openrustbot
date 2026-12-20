@@ -124,6 +124,16 @@ struct ChatView: View {
         }
     }
 
+    /// Whether `m` follows `before` from the same bot or person, with nothing between them.
+    func sameSender(_ before: ChatMessage, _ m: ChatMessage) -> Bool {
+        guard before.event == nil, m.event == nil, m.replyTo == nil else { return false }
+        switch (before.author, m.author) {
+        case (.bot(let a), .bot(let b)): return a.id == b.id
+        case (.person(let a), .person(let b)): return a.id == b.id
+        default: return false
+        }
+    }
+
     /// The saved messages are still coming after the app started. A feed that never says it has caught up, or one that
     /// cannot connect, does not keep the chat hidden.
     var loading: Bool { !store.caughtUp && store.problem == nil && !waitedEnough }
@@ -147,7 +157,8 @@ struct ChatView: View {
                     // A message that tells of what happened draws a line instead of a bubble, and some draw nothing.
                     let lines = Marks.lines(store.messages)
                     let speakers = Set(all.compactMap { m -> String? in if case .bot(let b) = m.author { b.id } else { nil } }).count
-                    ForEach(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) }, id: \.id) { m in
+                    let rows = Array(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) })
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
                         if m.event != nil {
                             let at = store.messages.firstIndex { $0.id == m.id } ?? 0
                             if let words = Marks.words(store.messages, at: at, live: store.liveOpen) {
@@ -164,6 +175,8 @@ struct ChatView: View {
                                 .id(m.id)
                                 .background(lit == m.id ? Palette.brand.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 16))
                                 .animation(motion(.easeInOut(duration: 0.3)), value: lit)
+                                // One sender's messages one after another stand close, as a chat's do.
+                                .padding(.top, i > 0 && sameSender(rows[i - 1], m) ? -12 : 0)
                         }
                         if store.resumableTurn != nil, m.id == store.messages.last?.id {
                             Button("Continue") { run { try await api.continueTurn(chat: m.chat) } }
@@ -350,6 +363,21 @@ struct ChatView: View {
                         }
                     }
                 }
+                // The threads the bot opened from this chat: the card over the message field shows only the working
+                // ones, and a thread's chat is listed nowhere else on the phone, so a finished one opens from here.
+                if let here = store.chat {
+                    let threads = store.threads(of: here)
+                    if !threads.isEmpty {
+                        Section("Sub-agents") {
+                            ForEach(threads, id: \.id) { t in
+                                Button { openChat(t.id) } label: {
+                                    Text(verbatim: t.title)
+                                    Text(threadState(t))
+                                }
+                            }
+                        }
+                    }
+                }
                 Button("About the bot", glyph: .info) { openPanel(bot.id) }
                 // The strip at the right edge, for those who do not pull it out.
                 if switchesBot() {
@@ -416,35 +444,90 @@ struct ChatView: View {
         }
     }
 
-    /// A line for each thread the bot opened from this chat: how it stands, a tap opens it, a running one can be stopped.
+    /// The threads of the open chat, in one quiet card over the message field, as the desktop shows them. Only the ones
+    /// still working show, each as its bot's face, its title and a way to stop it; a finished, failed or stopped one
+    /// stays out of it, since its report is already in this chat. In a thread's own chat the card leads back to the
+    /// chat it came from.
     @ViewBuilder var threadLines: some View {
-        if let chat = store.chat {
-            let threads = Array(store.threads(of: chat).prefix(4))
-            if !threads.isEmpty {
-                VStack(spacing: 6) {
-                    ForEach(threads, id: \.id) { t in
-                        HStack(spacing: 8) {
-                            Button { openChat(t.id) } label: {
-                                Label("Thread: \(t.title) — \(threadState(t))", glyph: .gitBranch, size: 18)
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(Palette.foreground)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            if t.runningTurn != nil {
-                                Button("Stop", glyph: .square) { run { try await api.stop(chat: t.id) } }
-                                    .labelStyle(.iconOnly)
-                                    .foregroundStyle(Palette.foreground)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 40)
-                        .background(Palette.muted, in: RoundedRectangle(cornerRadius: 12))
+        if let chat, let parent = chat.threadOf {
+            threadCard { threadRow {
+                Button { openChat(parent) } label: {
+                    HStack(spacing: 8) {
+                        Glyph.chevronLeft.image(16).foregroundStyle(Palette.mutedText)
+                        Text("Back to the main chat").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.foreground)
+                            .lineLimit(1)
+                            .fixedSize()
+                        threadFace(chat, size: 18)
+                        Text("Thread: \(chat.title) — \(threadState(chat))")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Palette.mutedText)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                if chat.runningTurn != nil { threadStop(chat.id) }
+            } }
+        } else if let chat = store.chat {
+            let working = Array(store.threads(of: chat).filter { $0.runningTurn != nil }.prefix(3))
+            if !working.isEmpty {
+                threadCard {
+                    ForEach(working, id: \.id) { t in
+                        threadRow {
+                            Button { openChat(t.id) } label: {
+                                HStack(spacing: 8) {
+                                    threadFace(t, size: 20)
+                                    Text(verbatim: t.title)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(Palette.foreground)
+                                        .lineLimit(1)
+                                    Text(threadState(t))
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(Palette.mutedText)
+                                        .modifier(Breathing())
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            .accessibilityLabel(Text("Thread: \(t.title) — \(threadState(t))"))
+                            threadStop(t.id)
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    /// The threads' card: its lines one under another on a quiet ground.
+    func threadCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) { content() }
+            .padding(.vertical, 2)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.border, lineWidth: 1))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+    }
+
+    func threadRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) { content() }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+    }
+
+    @ViewBuilder func threadFace(_ t: Chat, size: CGFloat) -> some View {
+        if let bot = store.bots.first(where: { $0.id == t.bot }) {
+            BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: size)
+        }
+    }
+
+    func threadStop(_ id: String) -> some View {
+        Button { run { try await api.stop(chat: id) } } label: {
+            HStack(spacing: 4) {
+                Glyph.square.image(12)
+                Text("Stop").font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(Palette.foreground)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Palette.muted, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 

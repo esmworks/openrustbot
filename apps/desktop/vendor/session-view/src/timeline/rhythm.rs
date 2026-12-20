@@ -35,6 +35,9 @@ pub const M: f32 = 20.0;
 pub const L: f32 = 32.0;
 /// The gap between a prompt and its reply, and a reply and the next prompt, when their buttons stand beside them.
 const BESIDE_TURN: f32 = 20.0;
+/// Between two of the agent's reply cards one after another: their edges stand this close, as one sender's messages
+/// do in a chat, so a run of short updates reads as one stream rather than as separate blocks.
+pub const REPLY_RUN: f32 = 4.0;
 /// A notice's room over it where nothing here spaces it (under a divider or a footer).
 pub const NOTICE_PT: f32 = 12.0;
 
@@ -85,6 +88,8 @@ pub struct Edges {
     /// Bit-packed `Who` (0..2), `Item` (2), `reports` (3), `assistant_part` (4), `tile` (5),
     /// and script role (6..8).
     flags: u8,
+    /// A reply card of its own (a text part of the reply), which [`REPLY_RUN`] spaces from the card above it.
+    card: bool,
 }
 
 const _: () = assert!(std::mem::size_of::<Edges>() == 16);
@@ -93,6 +98,12 @@ impl Edges {
     #[inline]
     const fn with_flag(mut self, flag: u8) -> Self {
         self.flags |= flag;
+        self
+    }
+
+    #[inline]
+    const fn as_card(mut self) -> Self {
+        self.card = true;
         self
     }
 
@@ -159,7 +170,7 @@ impl Edges {
 
 const fn edges(who: Who, item: Item, inset: f32) -> Edges {
     let flags = (who as u8) | if matches!(item, Item::Line) { FLAG_ITEM_LINE } else { 0 };
-    Edges { top: inset, bottom: inset, script_tag: 0, flags }
+    Edges { top: inset, bottom: inset, script_tag: 0, flags, card: false }
 }
 
 const TILE_EDGES: Edges = edges(Who::Agent, Item::Line, crate::activity::tiles::TILE_INSET)
@@ -272,12 +283,19 @@ fn prose_edges(body: &opencode_kit::model::ProseText) -> Edges {
     edges(Who::Agent, Item::Prose, 0.0).with_top(prose_top_inset_prose(body))
 }
 
+/// A text part of a reply: a reply card, unless the host draws it itself (a file, a question), which keeps its room.
+/// Reads only the part's first bytes, so settled words are not unpacked on every pass.
+fn text_part_edges(body: &opencode_kit::model::ProseText) -> Edges {
+    let own = body.prefix(crate::HOST_PART.len_utf8()).starts_with(crate::HOST_PART);
+    if own { prose_edges(body) } else { prose_edges(body).as_card() }
+}
+
 /// Block `b`'s place in the rhythm, which its row keeps from the fold that made it
 /// (`RowContent::Turn`'s `detail.edges`), so spacing a turn never folds it again.
 pub fn block_edges(b: &Block, tiles: bool) -> Edges {
     let part = edges(Who::Agent, Item::Line, LINE_INSET).with_flag(FLAG_ASSISTANT_PART);
     match b {
-        Block::Text { body, .. } => prose_edges(body),
+        Block::Text { body, .. } => text_part_edges(body),
         // Work reporting back starts a block of its own, which the reply continues; with
         // Timeline icon tiles enabled, tiled shell reports stay on the unified tile pitch.
         Block::Events { steps, .. } => {
@@ -358,7 +376,7 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
         RowContent::Error { .. } => edges(Who::Agent, Item::Line, 0.0),
         RowContent::TurnText { message, part, .. } => match &t.messages[*message] {
             Message::Assistant(a) => match a.parts.get(*part) {
-                Some(Part::Text { text }) => prose_edges(text),
+                Some(Part::Text { text }) => text_part_edges(text),
                 _ => prose(""),
             },
             _ => prose(""),
@@ -382,6 +400,9 @@ fn gap(above: Edges, below: Edges) -> f32 {
         // or a reply and the next prompt, so the two sit closer, as one exchange.
         let exchange = matches!((above.who(), below.who()), (Who::User, Who::Agent) | (Who::Agent, Who::User));
         if exchange && !below.reports() && super::tail::beside::room() { BESIDE_TURN } else { L }
+    } else if above.card && below.card {
+        // Measured from the cards' edges, not from their words' insets.
+        REPLY_RUN + above.bottom + below.top
     } else if above.item() == below.item() {
         if above.tile() && below.tile() {
             return TILE_STACK;

@@ -18,7 +18,7 @@ OUT = os.path.join(HERE, "App", "Glyphs.swift")
 
 # The icons the phone draws, by the Lucide name. The Swift case is the name in lower camel case.
 NEEDED = """
-archive arrow-left-right arrow-up bell bell-off bot check chevron-down chevron-right chevron-up chevrons-up-down
+archive arrow-left-right arrow-up bell bell-off bot check chevron-down chevron-left chevron-right chevron-up chevrons-up-down
 circle circle-alert circle-check circle-minus circle-question-mark circle-x clock compass external-link file flag
 git-branch globe history image info key-round layout-grid list-todo log-out message-circle move-right panel-right
 pause pencil pin pin-off play plug plus rotate-cw scroll-text search server settings settings-2 shield-check
@@ -59,7 +59,7 @@ EXTRA = {
 
 def desktop_icons():
     found = {}
-    for path in glob.glob(os.path.join(DESKTOP, "*.rs")):
+    for path in glob.glob(os.path.join(DESKTOP, "**", "*.rs"), recursive=True):
         text = open(path, encoding="utf-8").read()
         for m in re.finditer(r'lucide(?:_icon)?!\(\s*[A-Z_0-9]+,\s*"lb-([a-z0-9-]+)",\s*r#"(.*?)"#', text, re.S):
             found[m.group(1)] = m.group(2)

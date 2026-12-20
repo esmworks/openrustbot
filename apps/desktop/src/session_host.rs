@@ -48,7 +48,9 @@ pub(crate) fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i
             // Drawn as cards of their own (`cards::part`); their lines are what a copy of the reply takes.
             protocol::Part::File { id, name, size, .. } => Some(Part::Text { text: cards::file_body(id, name, *size).into() }),
             protocol::Part::Card { id } => store.card(id).map(|c| Part::Text { text: cards::card_body(c, card_lines(c)).into() }),
-            protocol::Part::Proof { items, more, goal } => Some(Part::Text { text: cards::proof_body(items, *more, goal.as_ref()).into() }),
+            // What the turn did stays out of the chat: the answer says what matters, and a line of file names under
+            // every bubble only made the chat busy.
+            protocol::Part::Proof { .. } => None,
             // Shown over the composer while the message is the chat's last (`replies_bar`).
             protocol::Part::Replies { .. } | protocol::Part::Unknown => None,
         })
