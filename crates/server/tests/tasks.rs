@@ -289,3 +289,50 @@ async fn the_person_s_comment_on_a_task_is_learned_from_once_the_bot_answered_it
     assert!(asked > 0);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_task_given_to_another_bot_midway_is_the_new_bots_to_finish() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let first = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "İkinci", "engine": "claude" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let second = serde_json::from_str::<protocol::Created>(&body).unwrap().bot.id;
+    let (_, body) = post(&s, "/api/tasks", json!({ "title": "Uzun iş", "description": "slow", "bot": first })).await;
+    let task: Task = serde_json::from_str(&body).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    // Given to the second bot while the first still writes: the first is stopped, and its end leaves the task alone.
+    let (status, body) = s.http("PATCH", &format!("/api/tasks/{}", task.id), Some(&json!({ "bot": second, "description": "quick" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let done = settled(&s, &task.id).await;
+    assert_eq!(done.status, TaskStatus::InReview, "{:?}", done.comments);
+    assert!(done.comments.iter().all(|c| c.bot.as_deref() == Some(second.as_str())), "{:?}", done.comments);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_follow_up_that_fails_blocks_the_task_it_had_moved_to_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (_, body) = post(&s, "/api/tasks", json!({ "title": "Rapor", "bot": bot })).await;
+    let task: Task = serde_json::from_str(&body).unwrap();
+    // A comment while the bot still works queues a follow-up, which fails after the first turn moved the task to review.
+    let (status, body) = post(&s, &format!("/api/tasks/{}/comments", task.id), json!({ "text": "fail" })).await;
+    assert_eq!(status, 200, "{body}");
+    let mut last = None;
+    for _ in 0..500 {
+        let t = tasks(&s, None).await.into_iter().find(|t| t.id == task.id).unwrap();
+        if t.comments.len() == 3 {
+            last = Some(t);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let last = last.expect("both turns ended");
+    assert!(last.comments[2].text.contains("stopped midway"), "{:?}", last.comments);
+    assert_eq!(last.status, TaskStatus::Blocked);
+    s.shutdown().await;
+}
