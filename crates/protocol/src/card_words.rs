@@ -107,10 +107,27 @@ impl Card {
     }
 }
 
-/// A number as a person writes it in a form: `12,5`, `1.250,75`, `1,250.75` or `1250.75`. Whichever of a comma and
-/// a point comes last is the decimal mark; spaces are ignored. `None` for words.
+/// A number as a person writes it in a form: `12,5`, `1.250,75`, `1,250.75`, `1.250.000` or `1250.75`. Whichever of a
+/// comma and a point comes last is the decimal mark, unless it is the only kind and comes more than once: then it
+/// marks the thousands, each group after the first three digits long. Spaces are ignored. `None` for words.
 pub fn written_number(written: &str) -> Option<f64> {
     let w: String = written.trim().chars().filter(|c| !c.is_whitespace()).collect();
+    let thousands = match (w.matches(',').count(), w.matches('.').count()) {
+        (n, 0) if n > 1 => Some(','),
+        (0, n) if n > 1 => Some('.'),
+        _ => None,
+    };
+    if let Some(mark) = thousands {
+        let mut groups = w.split(mark);
+        let mut whole = groups.next()?.to_string();
+        for group in groups {
+            if group.len() != 3 || !group.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            whole.push_str(group);
+        }
+        return whole.parse().ok().filter(|v: &f64| v.is_finite());
+    }
     let w = match (w.rfind(','), w.rfind('.')) {
         (Some(c), Some(d)) if c > d => w.replace('.', "").replace(',', "."),
         (Some(_), Some(_)) => w.replace(',', ""),
@@ -118,4 +135,21 @@ pub fn written_number(written: &str) -> Option<f64> {
         _ => w,
     };
     w.parse().ok().filter(|v: &f64| v.is_finite())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::written_number;
+
+    #[test]
+    fn a_number_with_its_thousands_marked_more_than_once_is_read_whole() {
+        assert_eq!(written_number("1.250.000"), Some(1_250_000.0));
+        assert_eq!(written_number("1,250,000"), Some(1_250_000.0));
+        assert_eq!(written_number("-1.250.000"), Some(-1_250_000.0));
+        assert_eq!(written_number("1.250.000,5"), Some(1_250_000.5));
+        assert_eq!(written_number("1,250,000.5"), Some(1_250_000.5));
+        assert_eq!(written_number("12,5"), Some(12.5));
+        assert_eq!(written_number("1.2.3"), None);
+        assert_eq!(written_number("1..250"), None);
+    }
 }

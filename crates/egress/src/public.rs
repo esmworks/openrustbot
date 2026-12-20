@@ -12,7 +12,15 @@ use crate::Code;
 /// The ports a site is reached on: the web's own.
 pub const WEB_PORTS: [u16; 2] = [80, 443];
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+/// The longest a connection is tried for, the name's lookup and every address it has together: an exit answers
+/// within it, before the entry stops waiting (`OPEN_TIMEOUT`) and sends the connection another way.
+pub const DIAL_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// How long the next of `left` addresses is tried with `remaining` of the whole wait: its share, so an address that
+/// never answers (IPv6 a home network drops) leaves the others their turn.
+fn share(remaining: Duration, left: usize) -> Duration {
+    remaining / u32::try_from(left.max(1)).unwrap_or(u32::MAX)
+}
 
 fn v4_blocked(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
@@ -110,6 +118,7 @@ pub async fn dial(host: &str, port: u16) -> Result<TcpStream, (Code, String)> {
 /// connections itself, where the server's own services and network must stay out of the bot's reach as they are from
 /// its container.
 pub async fn dial_any_port(host: &str, port: u16) -> Result<TcpStream, (Code, String)> {
+    let deadline = tokio::time::Instant::now() + DIAL_TIMEOUT;
     let name = host.trim_start_matches('[').trim_end_matches(']').to_lowercase();
     let addresses = if let Ok(ip) = name.parse::<IpAddr>() {
         if blocked(ip) {
@@ -120,12 +129,15 @@ pub async fn dial_any_port(host: &str, port: u16) -> Result<TcpStream, (Code, St
         if name.is_empty() || name == "localhost" || name.ends_with(".localhost") {
             return Err((Code::Refused, name));
         }
-        let found = tokio::net::lookup_host((name.as_str(), port)).await.map(Iterator::collect).unwrap_or_default();
-        checked(found, &name)?
+        let lookup = tokio::time::timeout_at(deadline, tokio::net::lookup_host((name.as_str(), port))).await;
+        let Ok(found) = lookup else { return Err((Code::Timeout, format!("{name} was not found in time"))) };
+        checked(found.map(Iterator::collect).unwrap_or_default(), &name)?
     };
     let mut last = (Code::Failed, format!("cannot connect to {name}"));
-    for address in addresses {
-        match tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(address)).await {
+    let count = addresses.len();
+    for (i, address) in addresses.into_iter().enumerate() {
+        let wait = share(deadline.saturating_duration_since(tokio::time::Instant::now()), count - i);
+        match tokio::time::timeout(wait, TcpStream::connect(address)).await {
             Ok(Ok(stream)) => return Ok(stream),
             Ok(Err(e)) => last = (Code::Failed, e.to_string()),
             Err(_) => last = (Code::Timeout, format!("{name} did not answer")),
@@ -211,6 +223,16 @@ mod tests {
         assert_eq!(checked(vec![public, private], "x").map_err(|e| e.0), Err(Code::Refused));
         assert_eq!(checked(vec![], "x").map_err(|e| e.0), Err(Code::Failed));
         assert_eq!(checked(vec![public], "x").map_err(|e| e.0), Ok(vec![public]));
+    }
+
+    #[test]
+    fn each_address_gets_its_share_of_the_wait_so_one_that_never_answers_leaves_the_others_their_turn() {
+        assert_eq!(share(Duration::from_secs(20), 1), Duration::from_secs(20));
+        assert_eq!(share(Duration::from_secs(21), 3), Duration::from_secs(7));
+        assert_eq!(share(Duration::from_secs(5), 0), Duration::from_secs(5));
+        // Two that never answer and one that does: the third still has its turn within the whole wait.
+        let (first, second) = (share(DIAL_TIMEOUT, 3), share(DIAL_TIMEOUT - share(DIAL_TIMEOUT, 3), 2));
+        assert!(first + second < DIAL_TIMEOUT);
     }
 
     #[tokio::test]

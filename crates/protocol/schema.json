@@ -12763,7 +12763,7 @@
           "description": "The link stopped; `error` says why."
         }
       ],
-      "description": "Where a link stands."
+      "description": "Where a link stands. Each of these enums reads a value a newer server sends as `Unknown`, so an older app still\nshows the rest of the answer."
     },
     "WhatsAppReads": {
       "oneOf": [

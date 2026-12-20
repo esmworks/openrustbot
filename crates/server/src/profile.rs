@@ -71,7 +71,8 @@ fn clean(edit: EditProfile) -> Result<(String, Profile), Failure> {
     let profile = Profile {
         address_as: p.address_as.trim().to_owned(),
         occupation: p.occupation.trim().to_owned(),
-        focus: p.focus,
+        // A focus a newer app names and this server does not know is kept as none.
+        focus: p.focus.filter(|f| *f != ProfileFocus::Unknown),
         help_with: HELP.iter().filter(|h| p.help_with.iter().any(|g| g == *h)).map(|h| (*h).to_owned()).collect(),
         about: p.about.trim().to_owned(),
     };
@@ -137,7 +138,7 @@ pub fn prompt(name: &str, p: &Profile) -> Option<String> {
         Some(ProfileFocus::Work) => lines.push("- They use their bots mostly for work.".into()),
         Some(ProfileFocus::Personal) => lines.push("- They use their bots mostly for their own things.".into()),
         Some(ProfileFocus::Both) => lines.push("- They use their bots for work and for their own things.".into()),
-        None => {}
+        Some(ProfileFocus::Unknown) | None => {}
     }
     if !p.about.trim().is_empty() {
         lines.push(format!("- What they wrote about themselves:\n{}", p.about.trim()));
@@ -185,6 +186,9 @@ mod tests {
         assert_eq!((name.as_str(), p.about.as_str(), p.help_with), ("Ada", "hi", vec!["code".to_owned()]));
         assert!(clean(edit("  ", "")).is_err(), "a name is needed");
         assert!(clean(edit("Ada", &"x".repeat(ABOUT_MAX + 1))).is_err());
+        // A focus from a newer app, which this server cannot name, is kept as none rather than refused or stored.
+        let newer: EditProfile = serde_json::from_str(r#"{"name":"Ada","profile":{"addressAs":"","occupation":"","focus":"hobby","helpWith":[],"about":""}}"#).unwrap();
+        assert_eq!(clean(newer).ok().map(|(_, p)| p.focus), Some(None));
     }
 
     #[test]

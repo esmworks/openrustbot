@@ -11,6 +11,8 @@ impl Claude {
     /// The CLI writes a step's start before the step's input is whole, and runs it only after, so a turn closed right
     /// after this says false is not closed in a step.
     pub fn step_begun_unread(&mut self) -> bool {
+        // A turn the agent started on its own begins with lines read before it was taken up; they come first.
+        self.take_adopted();
         let mut got = Vec::new();
         if let Some(process) = self.process.as_mut() {
             while let Ok(line) = process.lines.try_recv() {

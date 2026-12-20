@@ -136,15 +136,32 @@ fn rebuilt(dir: &Path, name: &str, path: &Path) -> bool {
     }
 }
 
-/// pnpm's store: `v<number>` holding `files` or `index`.
+/// pnpm's store: `v<number>` holding `files`, which holds only folders named by two hex digits, the first two of the
+/// hash of what each keeps. A folder that is only named alike (`v1/files` with someone's documents in it) is not one,
+/// and is never taken for one: what is in it is not made again by an install.
 fn store(path: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(path) else { return false };
     entries.flatten().any(|e| {
         let name = e.file_name();
         let name = name.to_string_lossy();
         let numbered = name.strip_prefix('v').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-        numbered && (e.path().join("files").is_dir() || e.path().join("index").is_dir())
+        numbered && hashed(&e.path().join("files"))
     })
+}
+
+/// A folder holding something, and only folders named by two lowercase hex digits.
+fn hashed(files: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(files) else { return false };
+    let mut any = false;
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let two_hex = name.len() == 2 && name.to_str().is_some_and(|n| n.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+        if !two_hex || !e.file_type().is_ok_and(|t| t.is_dir()) {
+            return false;
+        }
+        any = true;
+    }
+    any
 }
 
 fn real_dir(path: &Path) -> bool {
@@ -240,6 +257,10 @@ mod tests {
             "workspaces/b1/files/notes/node_modules/list.md",
             "workspaces/b1/files/rust/target/debug/app",
             "workspaces/b1/files/pg/.data/v2/notes.md",
+            // Named like a store, but someone's documents: what is in `files` is not a store's hashed folders.
+            "workspaces/b1/files/report/.versions/v1/files/draft.md",
+            "workspaces/b1/files/report/.history/v2/files/ab/notes.md",
+            "workspaces/b1/files/report/.history/v2/files/drafts/a.md",
             "workspaces/b2/files/app/package.json",
             "workspaces/b2/files/app/node_modules/x/index.js",
             "home/.npm/_cacache/index",
@@ -270,6 +291,7 @@ mod tests {
         assert_eq!(gone, all.len());
         assert!(!data.join("workspaces/b1/files/app/node_modules").exists() && data.join("workspaces/b1/files/app/src/main.ts").exists());
         assert!(data.join("workspaces/b1/files/clone/.git/HEAD").exists() && data.join("workspaces/b1/home/.config/chromium/Default/Cookies").exists());
+        assert!(data.join("workspaces/b1/files/report/.versions/v1/files/draft.md").exists() && data.join("workspaces/b1/files/report/.history/v2/files/drafts/a.md").exists());
         assert!(!data.join(TRASH).exists());
     }
 

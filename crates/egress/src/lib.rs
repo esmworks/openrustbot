@@ -6,6 +6,10 @@
 //! A frame is one binary message: a kind byte, a big-endian 32-bit stream number and the payload. Each stream sends at
 //! most [`WINDOW`] bytes the other end has not said it used, so a slow home upload holds back the connection it reads
 //! from instead of filling memory with frames waiting to go out.
+//!
+//! A stream that breaks (a reset at either end, the channel gone) is read as an error by whoever holds it, never as
+//! the stream's end, so a response cut short is not taken for a whole one. One its holder lets go of while it is still
+//! open is reset at both ends, so the connection behind it does not wait on a reader that is gone.
 
 pub mod public;
 pub mod socks;
@@ -15,9 +19,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::task::AbortHandle;
@@ -42,9 +47,10 @@ const HEADER: usize = 5;
 const MAX_CHUNK: usize = 64 * 1024;
 /// The most a stream sends before the other end says it used it.
 pub const WINDOW: usize = 256 * 1024;
-/// Longer than the exit's own wait for a site (see `public`), so its answer comes first; an exit that says nothing in
-/// this time is not there (a computer asleep, a link gone silent), and the caller may go another way.
+/// Longer than the exit's own wait for a site ([`public::DIAL_TIMEOUT`]), so its answer comes first; an exit that says
+/// nothing in this time is not there (a computer asleep, a link gone silent), and the caller may go another way.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(25);
+const _: () = assert!(OPEN_TIMEOUT.as_millis() > public::DIAL_TIMEOUT.as_millis() + 2000);
 const MAX_STREAMS: usize = 512;
 
 /// Why a connection could not be made: refused by the exit's rules (a private address, a port it does not serve),
@@ -103,6 +109,8 @@ struct Stream {
     credit: Arc<Semaphore>,
     /// Arrived and not yet handed on; past twice the window the other end is not keeping to it.
     queued: Arc<AtomicUsize>,
+    /// Set once the stream broke rather than ended, so its holder reads an error ([`Conn`]).
+    broken: Arc<AtomicBool>,
     tasks: Vec<AbortHandle>,
 }
 
@@ -111,6 +119,7 @@ struct Parts {
     arrived: mpsc::UnboundedReceiver<Arrived>,
     credit: Arc<Semaphore>,
     queued: Arc<AtomicUsize>,
+    broken: Arc<AtomicBool>,
 }
 
 struct Shared {
@@ -155,7 +164,7 @@ impl Mux {
 
     /// Opens a connection to `host:port` at the exit; what is written to the stream returned goes there, what it
     /// sends back can be read.
-    pub async fn open(&self, host: &str, port: u16) -> Result<DuplexStream, Code> {
+    pub async fn open(&self, host: &str, port: u16) -> Result<Conn, Code> {
         if self.is_closed() {
             return Err(Code::Unavailable);
         }
@@ -168,14 +177,20 @@ impl Mux {
         lock(&self.0.opening).insert(id, told);
         // Should the caller give up while the exit connects, the stream is ended there too.
         let mut pending = Pending { mux: self.clone(), id, settled: false };
+        // A channel that went away since the first look has already answered every open it held, and would never
+        // answer this one: `close` marks it closed before it takes them.
+        if self.is_closed() {
+            return Err(Code::Unavailable);
+        }
         self.send(frame(OPEN, id, serde_json::json!({ "host": host, "port": port }).to_string().as_bytes()));
         let answer = tokio::time::timeout(OPEN_TIMEOUT, answer).await;
         pending.settled = true;
         match answer {
             Ok(Ok(Ok(()))) => {
                 let (ours, theirs) = tokio::io::duplex(MAX_CHUNK);
+                let broken = parts.broken.clone();
                 self.run(id, ours, parts);
-                Ok(theirs)
+                Ok(Conn { io: theirs, broken, mux: self.clone(), id })
             }
             Ok(Ok(Err(code))) => {
                 self.forget(id);
@@ -257,6 +272,7 @@ impl Mux {
         }
         let streams: Vec<Stream> = lock(&self.0.streams).drain().map(|(_, s)| s).collect();
         for s in streams {
+            s.broken.store(true, Ordering::SeqCst);
             s.credit.close();
             for t in s.tasks {
                 t.abort();
@@ -277,15 +293,18 @@ impl Mux {
         let (arrived, rx) = mpsc::unbounded_channel();
         let credit = Arc::new(Semaphore::new(WINDOW));
         let queued = Arc::new(AtomicUsize::new(0));
-        let stream = Stream { arrived, credit: credit.clone(), queued: queued.clone(), tasks: Vec::new() };
+        let broken = Arc::new(AtomicBool::new(false));
+        let stream = Stream { arrived, credit: credit.clone(), queued: queued.clone(), broken: broken.clone(), tasks: Vec::new() };
         lock(&self.0.streams).insert(id, stream);
-        Parts { arrived: rx, credit, queued }
+        Parts { arrived: rx, credit, queued, broken }
     }
 
     /// Ends a stream here without telling the other end, which ended it or is gone.
     fn forget(&self, id: u32) {
         let gone = lock(&self.0.streams).remove(&id);
         if let Some(s) = gone {
+            // Before its tasks let go of its end, so the holder reads the break as one.
+            s.broken.store(true, Ordering::SeqCst);
             s.credit.close();
             for t in s.tasks {
                 t.abort();
@@ -311,7 +330,7 @@ impl Mux {
 
     /// Carries a stream between `io` and the channel until both directions have ended, or either breaks.
     fn run<S: AsyncRead + AsyncWrite + Send + 'static>(&self, id: u32, io: S, parts: Parts) {
-        let Parts { mut arrived, credit, queued } = parts;
+        let Parts { mut arrived, credit, queued, broken: _ } = parts;
         let (mut r, mut w) = tokio::io::split(io);
         let left = Arc::new(AtomicU8::new(2));
         let (mux, still) = (self.clone(), left.clone());
@@ -400,6 +419,57 @@ impl Mux {
             }
         });
         self.keep_task(id, task.abort_handle());
+    }
+}
+
+/// A stream opened at the exit ([`Mux::open`]): what is written to it goes there, what comes back is read from it. A
+/// stream that broke reads and writes as [`std::io::ErrorKind::ConnectionReset`], not as its end; one dropped while it
+/// is still open is reset at both ends.
+pub struct Conn {
+    io: DuplexStream,
+    broken: Arc<AtomicBool>,
+    mux: Mux,
+    id: u32,
+}
+
+fn reset_error() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::ConnectionReset, "the stream through the exit broke")
+}
+
+impl AsyncRead for Conn {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        let (wanted, before) = (buf.remaining() > 0, buf.filled().len());
+        let read = Pin::new(&mut self.io).poll_read(cx, buf);
+        // An end with room to read into is the far half gone: a break, unless the stream ended cleanly.
+        if matches!(read, Poll::Ready(Ok(()))) && wanted && buf.filled().len() == before && self.broken.load(Ordering::SeqCst) {
+            return Poll::Ready(Err(reset_error()));
+        }
+        read
+    }
+}
+
+impl AsyncWrite for Conn {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Poll::Ready(Err(reset_error()));
+        }
+        Pin::new(&mut self.io).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
+impl Drop for Conn {
+    /// A stream let go of before both its directions ended: its reader is gone, and the far end's connection is ended
+    /// now instead of waiting on it. One that ended already is gone from the mux, and nothing is sent.
+    fn drop(&mut self) {
+        self.mux.reset(self.id);
     }
 }
 

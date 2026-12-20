@@ -172,6 +172,12 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     let (status, text) = call(&base, "PUT", "/api/push/device", key, Some(json!({ "token": "ab".repeat(32), "sealKey": seal_key, "name": "iPhone" }))).await;
     assert_eq!(status, 200, "{text}");
     assert_eq!(serde_json::from_str::<protocol::PushDevice>(&text).unwrap().level, protocol::PushLevel::NeedsYou);
+    // A level a newer app names and this server does not know keeps the one the person chose.
+    let (status, _) = call(&base, "PATCH", &format!("/api/push/devices/{}", device.id), key, Some(json!({ "level": "quiet" }))).await;
+    assert_eq!(status, 204);
+    let (status, text) = call(&base, "PUT", "/api/push/device", key, Some(json!({ "token": "ab".repeat(32), "sealKey": seal_key, "name": "iPhone", "level": "quiet" }))).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(serde_json::from_str::<protocol::PushDevice>(&text).unwrap().level, protocol::PushLevel::NeedsYou);
     let before = alerts(&seen).len();
     s.send(&chat, "n-3", "bir daha").await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
