@@ -19,7 +19,6 @@ crates/client/src/lib.rs 1632
 crates/engine/src/claude.rs 1165
 crates/engine/src/codex.rs 1269
 crates/protocol/src/lib.rs 2146
-crates/server/src/api.rs 2833
 crates/server/src/browser.rs 1581
 crates/server/src/connections.rs 1059
 crates/server/src/leafbot.rs 1015
