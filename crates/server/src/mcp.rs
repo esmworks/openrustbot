@@ -27,31 +27,44 @@ pub struct Caller {
     pub person: String,
 }
 
+/// The engine and model a key's agent was started on, which may not be its bot's: a routine's model, or the server's
+/// fallback model for one turn. What the tools are listed for is decided by it.
+#[derive(Debug, Clone)]
+pub struct RunsOn {
+    pub engine: String,
+    pub model: Option<String>,
+}
+
 /// The process keys in use. In memory only: a restart starts new processes with new keys.
 #[derive(Default)]
-pub struct Keys(RwLock<HashMap<String, Caller>>);
+pub struct Keys(RwLock<HashMap<String, (Caller, Option<RunsOn>)>>);
 
 impl Keys {
     /// A new key for a process that will work for `caller`.
     pub fn issue(&self, caller: Caller) -> String {
+        self.issue_on(caller, None)
+    }
+
+    /// [`Keys::issue`] for an agent started on `runs_on`.
+    pub fn issue_on(&self, caller: Caller, runs_on: Option<RunsOn>) -> String {
         let mut bytes = [0u8; 32];
         rand::rng().fill_bytes(&mut bytes);
         let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.clone(), caller);
+        self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.clone(), (caller, runs_on));
         key
     }
 
     /// The keys of the processes working for `chat`, so that what they fail with is shown without them.
     pub fn of_chat(&self, chat: &str) -> Vec<String> {
         let keys = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        keys.iter().filter(|(_, c)| c.chat == chat).map(|(k, _)| k.clone()).collect()
+        keys.iter().filter(|(_, (c, _))| c.chat == chat).map(|(k, _)| k.clone()).collect()
     }
 
     pub fn revoke(&self, key: &str) {
         self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).remove(key);
     }
 
-    fn find(&self, given: &str) -> Option<Caller> {
+    fn find(&self, given: &str) -> Option<(Caller, Option<RunsOn>)> {
         // Compared whole for every key, so the time taken says nothing about any key.
         let keys = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut found = None;
@@ -88,7 +101,7 @@ pub async fn handle_connection(State(app): State<Arc<App>>, Path(slug): Path<Str
 
 async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) -> Response {
     let given = headers.get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
-    let Some(caller) = given.and_then(|k| app.mcp_keys.find(k)) else {
+    let Some((caller, runs_on)) = given.and_then(|k| app.mcp_keys.find(k)) else {
         return (StatusCode::UNAUTHORIZED, "A process key is needed.").into_response();
     };
     let msg: Value = match serde_json::from_str(&body) {
@@ -139,13 +152,13 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
                 .into_iter()
                 .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                 .collect();
-            json!({ "tools": for_model(&app, &caller, tools).await })
+            json!({ "tools": for_model(&app, &caller, runs_on.as_ref(), tools).await })
         }
         (Served::Connection(slug), "tools/list") => match crate::connections::tools(&app, &caller, slug).await {
             Ok(tools) if crate::tool_catalog::compact(&app, &caller, tools.len()).await => {
-                json!({ "tools": for_model(&app, &caller, crate::tool_catalog::three(slug, tools.len())).await })
+                json!({ "tools": for_model(&app, &caller, runs_on.as_ref(), crate::tool_catalog::three(slug, tools.len())).await })
             }
-            Ok(tools) => json!({ "tools": for_model(&app, &caller, tools.into_iter().map(without_unseen).collect()).await }),
+            Ok(tools) => json!({ "tools": for_model(&app, &caller, runs_on.as_ref(), tools.into_iter().map(without_unseen).collect()).await }),
             Err(e) => return rpc_error(id, -32002, &format!("{e:#}")),
         },
         (_, "tools/call") => {
@@ -182,11 +195,15 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
     Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
 }
 
-/// The tools as the bot's model takes them: Google's refuses a whole request over one schema outside what it reads.
-async fn for_model(app: &App, caller: &Caller, mut tools: Vec<Value>) -> Vec<Value> {
-    let google = match app.hub.bot(&caller.bot).await {
-        Ok(Some((_, bot))) => crate::google_schema::sends_to_google(bot.engine.as_deref(), bot.model.as_deref()),
-        _ => false,
+/// The tools as the agent's model takes them: Google's refuses a whole request over one schema outside what it reads.
+/// The model is the one the agent was started on when that is known, else its bot's.
+async fn for_model(app: &App, caller: &Caller, runs_on: Option<&RunsOn>, mut tools: Vec<Value>) -> Vec<Value> {
+    let google = match runs_on {
+        Some(on) => crate::google_schema::sends_to_google(Some(&on.engine), on.model.as_deref()),
+        None => match app.hub.bot(&caller.bot).await {
+            Ok(Some((_, bot))) => crate::google_schema::sends_to_google(bot.engine.as_deref(), bot.model.as_deref()),
+            _ => false,
+        },
     };
     if google {
         tools.iter_mut().filter_map(Value::as_object_mut).for_each(crate::google_schema::tool_for_google);
