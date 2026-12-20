@@ -1,6 +1,7 @@
 //! More AI accounts than the server's own sign-in, for a bot to move to when its account hits a limit. The server
 //! holds each one's token or API key sealed and never sends it back; only the owner and the admins change them.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -23,7 +24,7 @@ pub struct AiAccount {
 }
 
 /// `POST /api/accounts`
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAiAccount {
     /// `claude`; the only kind so far.
@@ -36,8 +37,10 @@ pub struct NewAiAccount {
     pub secret: String,
 }
 
+debug_without_secrets!(NewAiAccount { kind, label, credential; secret });
+
 /// `PATCH /api/accounts/{id}`: only what is given changes. A new secret replaces the old one.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct EditAiAccount {
     #[serde(default)]
@@ -45,3 +48,5 @@ pub struct EditAiAccount {
     #[serde(default)]
     pub secret: Option<String>,
 }
+
+debug_without_secrets!(EditAiAccount { label; secret });

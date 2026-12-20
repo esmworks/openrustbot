@@ -1,6 +1,7 @@
 //! The server's own sign-ins to the people's subscriptions (Claude, ChatGPT, Google) through the agent CLIs it runs.
 //! One login per CLI serves every bot on it, so only the server's owner and admins see and change them.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -55,8 +56,10 @@ pub enum SignInState {
 }
 
 /// `POST /api/subscriptions/{id}/code`: the code the vendor's page showed.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SignInCode {
     pub code: String,
 }
+
+debug_without_secrets!(SignInCode { ; code });

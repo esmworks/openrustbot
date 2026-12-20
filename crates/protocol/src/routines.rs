@@ -1,5 +1,6 @@
 //! Routines: work a bot does by itself on a schedule or a trigger, its steps, settings and versions.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use crate::{CalendarTrigger, EmailTrigger, ResultPlace, RoutineCheck, SlackTrigger, TableTrigger, TeamsTrigger, VersionStats, WaitOn, WhatsAppTrigger};
@@ -172,7 +173,7 @@ pub struct WatchedTool {
 }
 
 /// How a routine runs, besides what and when.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RoutineSettings {
     /// The last day it runs on (`2026-12-31`), in its time zone; none runs on.
@@ -286,6 +287,11 @@ pub struct RoutineSettings {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gate: bool,
 }
+
+debug_without_secrets!(RoutineSettings {
+    ends_on, inputs, missed, carry_report, on_startup, model, watch_url, watch_tool, check_url, check_holds, check_table, check_file, check_arrived, check_again_minutes, report_only, skip_at_limit, hook_filter, send_to, run_in, email, table, slack, teams, calendar, whatsapp, hook_post, hold_repeats, checks, otherwise, gate;
+    hook_secret
+});
 
 /// `POST /api/routines/{routine}/waiting`: the answer to the run that waits. An approval goes on or is turned
 /// down; a wait goes on now or the run stops.

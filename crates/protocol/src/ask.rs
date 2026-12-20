@@ -1,5 +1,6 @@
 //! Asking a bot from a script: the keys a person makes for it, the request and what it came to.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use crate::MessageStatus;
@@ -26,13 +27,15 @@ pub struct NewAskKey {
 }
 
 /// A key just made: the only time its secret is given.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MadeAskKey {
     pub key: AskKey,
     /// What a script sends as `Authorization: Bearer`.
     pub secret: String,
 }
+
+debug_without_secrets!(MadeAskKey { key; secret });
 
 /// `POST /api/ask/{bot}`: words for the bot, from a script.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

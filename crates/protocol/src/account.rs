@@ -2,6 +2,7 @@
 //! their email; the account service keeps which servers each person may use, in which role, and signs short tickets
 //! a server checks against its public keys (`/.well-known/jwks.json`) without asking it.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -64,7 +65,7 @@ pub struct StartSignIn {
 }
 
 /// `POST /v1/signin/finish`: the code from the email; the first sign-in makes the account.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FinishSignIn {
     pub email: String,
@@ -72,6 +73,8 @@ pub struct FinishSignIn {
     /// What the person calls this device (`Ada's iPhone`); shown in their list of sessions.
     pub device: String,
 }
+
+debug_without_secrets!(FinishSignIn { email, device; code });
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -83,13 +86,15 @@ pub struct Account {
 }
 
 /// The answer to a finished sign-in. `token` is sent as `Authorization: Bearer` from then on.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SignedIn {
     pub token: String,
     pub session: String,
     pub account: Account,
 }
+
+debug_without_secrets!(SignedIn { session, account; token });
 
 /// `PATCH /v1/me`.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -144,7 +149,7 @@ pub struct AccountServers {
 }
 
 /// A one-time token the server uses to link itself (`openrustbot-server link <token>`).
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkToken {
     pub server: String,
@@ -152,8 +157,10 @@ pub struct LinkToken {
     pub expires_at: i64,
 }
 
+debug_without_secrets!(LinkToken { server, expires_at; token });
+
 /// `POST /v1/host/link`, from the server.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkServer {
     pub token: String,
@@ -164,8 +171,10 @@ pub struct LinkServer {
     pub owner_person: String,
 }
 
+debug_without_secrets!(LinkServer { url, owner_person; token });
+
 /// What a linked server keeps: `secret` is sent as `Authorization: Bearer` on `/v1/host` requests.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Linked {
     pub server: String,
@@ -173,6 +182,8 @@ pub struct Linked {
     /// The `iss` of the tickets for this server.
     pub issuer: String,
 }
+
+debug_without_secrets!(Linked { server, issuer; secret });
 
 /// `PUT /v1/host`: the server reports where apps reach it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -196,7 +207,7 @@ pub struct HostAccess {
 
 /// `PUT /v1/host/push/devices`: a server registers a phone's APNs token with the push relay. The relay keeps the
 /// token; the server keeps only the `device` it answers with, which works for this server alone.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PushDeviceNew {
     /// The APNs device token, hex.
@@ -205,6 +216,8 @@ pub struct PushDeviceNew {
     #[serde(default)]
     pub lang: Option<String>,
 }
+
+debug_without_secrets!(PushDeviceNew { lang; token });
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -263,7 +276,7 @@ pub enum ActivityPhase {
 }
 
 /// `POST /v1/host/push/activity`: updates or ends a Live Activity the phone started, by its update token.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct HostActivity {
     /// The activity's push token, hex.
@@ -275,6 +288,8 @@ pub struct HostActivity {
     #[serde(default)]
     pub end: bool,
 }
+
+debug_without_secrets!(HostActivity { phase, since, end; token });
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -344,12 +359,14 @@ pub struct Invites {
 }
 
 /// `POST /v1/servers/{server}/tickets`: a ticket to show the server.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
     pub token: String,
     pub expires_at: i64,
 }
+
+debug_without_secrets!(Ticket { expires_at; token });
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -404,7 +421,7 @@ pub struct Confirmation {
 
 /// What a pairing QR code holds: where the server is and a one-time code it redeems for a device session, so a
 /// phone pairs even when it cannot reach the account service.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PairCode {
     /// The server's address.
@@ -414,6 +431,8 @@ pub struct PairCode {
     pub server: Option<String>,
     pub code: String,
 }
+
+debug_without_secrets!(PairCode { url, server; code });
 
 /// The scheme of the apps' links: a pairing QR code, a chat's copied address, a notice opening its chat.
 pub const LINK_SCHEME: &str = "openrustbot";

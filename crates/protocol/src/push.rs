@@ -1,5 +1,6 @@
 //! Notices on the person's phones, and the live activities that show a running turn.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -21,7 +22,7 @@ pub enum PushLevel {
 /// `PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for
 /// this server: the server seals each notice's words with it, so the relay that carries them to Apple cannot read
 /// them, and the phone opens them.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PushRegister {
     /// The APNs device token, hex.
@@ -37,6 +38,8 @@ pub struct PushRegister {
     #[serde(default)]
     pub lang: Option<String>,
 }
+
+debug_without_secrets!(PushRegister { level, name, lang; token, seal_key });
 
 /// A phone that gets the person's notices.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -80,13 +83,15 @@ pub struct EditPushDevice {
 
 /// `PUT /api/chats/{chat}/activity`: the phone started a Live Activity for the chat's work and gives its push token,
 /// so the server moves it on while the phone is closed.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityStart {
     pub token: String,
     /// When the work began, unix milliseconds.
     pub since: i64,
 }
+
+debug_without_secrets!(ActivityStart { since; token });
 
 /// `pushing` is false when the server cannot move the activity on (no relay); the phone ends it itself then.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]

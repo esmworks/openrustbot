@@ -1,5 +1,6 @@
 //! Mail: who the person's bots mail without asking, and the bots' own addresses.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -39,12 +40,14 @@ pub struct SetMailDomain {
 
 /// A new secret for the mail relay, and the path on this server it posts each message to (`?to=<recipient>`, with
 /// `Authorization: Bearer <secret>`).
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct MailSecret {
     pub secret: String,
     pub path: String,
 }
+
+debug_without_secrets!(MailSecret { path; secret });
 
 /// A bot's mail address and how much of its mail is unread.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

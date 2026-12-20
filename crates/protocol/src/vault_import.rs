@@ -2,11 +2,12 @@
 //! file is read on the server; the first call only says what would be added and what left out, and why, and nothing
 //! is kept until the person says so with a second call.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// `POST /api/vault/logins/import`.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultImport {
     /// The file's text.
@@ -15,6 +16,8 @@ pub struct VaultImport {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub apply: bool,
 }
+
+debug_without_secrets!(VaultImport { apply; csv });
 
 /// Why a line of the file is not brought in.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -1,5 +1,6 @@
 //! Connections: the services a person's bots reach on their behalf, and the catalog they come from.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -154,15 +155,17 @@ pub struct CatalogStarter {
 }
 
 /// A request header sent to a connection's server.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestHeader {
     pub name: String,
     pub value: String,
 }
 
+debug_without_secrets!(RequestHeader { name; value });
+
 /// `POST /api/connections`: a connection to a server's address, or to a catalog entry.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewConnection {
     /// The catalog entry; `url` and `auth` then come from it.
@@ -193,8 +196,13 @@ pub struct NewConnection {
     pub ca_certificate: Option<String>,
 }
 
+debug_without_secrets!(NewConnection {
+    catalog, name, url, auth, headers, client_id, same_app_as, ca_certificate;
+    token, client_secret
+});
+
 /// `PATCH /api/connections/{id}`: only what is given changes.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct EditConnection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +228,8 @@ pub struct EditConnection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
 }
+
+debug_without_secrets!(EditConnection { name, all_bots, bots, tools, ca_certificate, client_id; token, client_secret });
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
