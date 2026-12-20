@@ -1,15 +1,17 @@
 //! A bot changing its own settings and skills, and any of the person's other bots when the person asks: changing one,
 //! archiving one, giving one a skill, and seeing which models a bot can be given. Every change goes through the same
 //! checks as the app's own bot page. A bot asked by the person to change something should not have to send them to that
-//! page, so a change is made at once in a turn the person's own message started. New instructions are the exception:
-//! they change what the bot does for good, and words it read elsewhere could have asked for them, so the person sees
-//! them on a card first. In a turn a routine, a task or another bot started, nobody reads the chat, so a change of what
-//! a bot runs on or of its skills waits for a card as well.
+//! page, so a change is made at once in a turn the person's own message started.
 //!
-//! Another bot is the person's, not the caller's: full access lets a bot take its own steps without asking, not change
-//! the person's other bots. So a change of another bot, outside a turn the person's own message started, and new
-//! instructions for it ask on a card whatever the caller's mode, and archiving one always does. In a guest's chat on a
-//! chat app someone else writes, and a bot another person shared is its owner's, so these work on themselves only.
+//! What a bot is told to do for good is the exception: new instructions, and a skill the caller wrote given to another
+//! bot. Words a bot read elsewhere could have asked for them, so the person reads them whole on a card first, whatever
+//! the bot's mode: full access lets a bot take its own steps without asking, not rewrite what it or another bot does
+//! from then on. In a turn a routine, a task or another bot started, nobody reads the chat, so a change of another bot,
+//! or of what a bot runs on or of its skills, asks on a card as well, and archiving another bot always does.
+//!
+//! In a chat where someone other than the person writes (a guest's chat on a chat app, a group) the words asking for a
+//! change may be theirs, and a card there could be answered by them, so nothing here works; and a bot another person
+//! shared is its owner's, so it works on itself only.
 
 use crate::App;
 use crate::cards::{self, Confirmed};
@@ -18,9 +20,6 @@ use anyhow::{Context, bail};
 use i18n::{Key, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
-
-/// How much of new instructions the card shows.
-const INSTRUCTIONS_SHOWN: usize = 600;
 
 /// At most this many models of one provider are listed, so the answer stays readable.
 const MODELS_LISTED: usize = 40;
@@ -145,6 +144,16 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
     Ok((person, access))
 }
 
+/// Refuses a change of a bot in a chat where someone other than the person writes: the words asking for it may be
+/// theirs, and so may the yes on a card.
+async fn only_person_writes(app: &App, caller: &Caller) -> anyhow::Result<()> {
+    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
+    if chat.guest.is_some() || chat.group {
+        bail!("Here someone other than the person you work for writes, so no bot is changed from here, not even you; the person changes bots in their own chat or on a bot's page.");
+    }
+    Ok(())
+}
+
 /// Refuses work on another bot in a chat where someone other than the person writes, and for a bot another person
 /// shared with them: that bot is its owner's, not a hand over the person's other bots.
 pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
@@ -220,7 +229,9 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     let refused = |f: crate::api::Failure| anyhow::anyhow!(f.2.render(locale));
     let bot = target(app, caller, &c.bot).await?;
     let itself = bot.id == me.id;
-    if !itself {
+    if itself {
+        only_person_writes(app, caller).await?;
+    } else {
         may_reach_others(app, caller).await?;
     }
     // These run commands without a sandbox, so only the person puts a bot on one, from the bot's page.
@@ -247,16 +258,10 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     // See the module's notes for when a change waits for a card.
     let runs_on = change.engine.is_some() || change.model.is_some() || change.effort.is_some();
     let here = cards::person_here(app, caller).await;
-    let for_other = !itself && (change.instructions.is_some() || !here);
-    if for_other || change.instructions.is_some() || (runs_on && !here) {
+    if change.instructions.is_some() || (!here && (runs_on || !itself)) {
         let mut lines = vec![];
         if let Some(n) = &change.name {
             lines.push(format!("Name: {n}"));
-        }
-        if let Some(i) = &change.instructions {
-            let start: String = i.trim().chars().take(INSTRUCTIONS_SHOWN).collect();
-            let more = if i.trim().chars().count() > INSTRUCTIONS_SHOWN { "…" } else { "" };
-            lines.push(format!("Instructions: {start}{more}"));
         }
         for (what, v) in [("Engine", &change.engine), ("Model", &change.model), ("Effort", &change.effort)] {
             if let Some(v) = v {
@@ -268,10 +273,16 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
                 lines.push(format!("{what}: {}", if v.is_empty() { "none" } else { v }));
             }
         }
-        let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
+        // The whole instructions, last: the person approves what the bot will do from now on, not how it begins.
+        if let Some(i) = &change.instructions {
+            lines.push(format!("Instructions:\n{}", i.trim()));
+        }
         let detail = lines.join("\n");
-        let answer = if for_other { ask_for_other(app, caller, &question, &detail).await? } else { ask(app, caller, &question, &detail).await? };
-        if let Some(why) = answer {
+        if detail.chars().count() > cards::CONFIRM_DETAIL_MAX {
+            bail!("These instructions are too long to show the person whole on a card; the person changes them on {}'s page.", bot.name);
+        }
+        let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
+        if let Some(why) = ask_for_other(app, caller, &question, &detail).await? {
             return Ok(format!("{} was not changed. {why}", bot.name));
         }
     }
@@ -302,7 +313,9 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     let locale = app.locale_of(&caller.person);
     let bot = target(app, caller, &s.bot).await?;
     let itself = bot.id == me.id;
-    if !itself {
+    if itself {
+        only_person_writes(app, caller).await?;
+    } else {
         may_reach_others(app, caller).await?;
     }
     // See the module's notes for when a change waits for a card; only taking a catalog skill for itself never does.
@@ -318,11 +331,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         }
         let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
         let detail = format!("Take away the skill {wanted}");
-        let answer = match (card, itself) {
-            (false, _) => None,
-            (true, true) => ask(app, caller, &question, &detail).await?,
-            (true, false) => ask_for_other(app, caller, &question, &detail).await?,
-        };
+        let answer = if card { ask_for_other(app, caller, &question, &detail).await? } else { None };
         if let Some(why) = answer {
             return Ok(format!("{} keeps the skill. {why}", bot.name));
         }
@@ -333,9 +342,10 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     // The giving bot's own skill first, as that is the one it knows; then the catalog's.
     let (d, own_id, n) = (data.clone(), me.id.clone(), wanted.clone());
     let own = tokio::task::spawn_blocking(move || crate::skills::get(&d, &own_id, &n)).await??;
-    let (name, description, body) = match (own, crate::catalog::skill(&wanted, locale)) {
-        (Some(o), _) => (o.name, o.description, o.body),
-        (None, Some(c)) => (c.name, c.description, c.body),
+    // A skill of the caller's own may hold words it read and wrote down; one of the catalog came with the app.
+    let (name, description, body, written) = match (own, crate::catalog::skill(&wanted, locale)) {
+        (Some(o), _) => (o.name, o.description, o.body, true),
+        (None, Some(c)) => (c.name, c.description, c.body, false),
         (None, None) => {
             let (d, own_id) = (data.clone(), me.id.clone());
             let mine: Vec<String> = tokio::task::spawn_blocking(move || crate::skills::list(&d, &own_id)).await??.into_iter().map(|s| s.name).collect();
@@ -343,7 +353,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
             bail!("There is no skill {wanted}. Yours: {}. In the catalog: {}.", if mine.is_empty() { "none".into() } else { mine.join(", ") }, catalog.join(", "));
         }
     };
-    if itself && crate::skills::folder_name(&name).is_some_and(|f| crate::skills::exists(&data, &me.id, &f)) {
+    if itself && written {
         return Ok(format!("You have the {name} skill already."));
     }
     // A catalog skill a bot takes for itself is only instructions that come with the app, which the person can take
@@ -353,11 +363,20 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &description, &body)).await??;
         return Ok(format!("The {name} skill is on for you."));
     }
-    // A skill of the same name may be one the person wrote or changed; the card says it goes.
-    let replaces = crate::skills::folder_name(&name).is_some_and(|f| crate::skills::exists(&data, &bot.id, &f));
-    let detail = if replaces { format!("{description}\n\nThis replaces the {name} skill {} has now.", bot.name) } else { description.clone() };
+    // A skill of the same name may be one the person wrote or changed; the card says it goes. The card shows the
+    // whole skill, as the bot follows all of it.
+    let (d, id, folder) = (data.clone(), bot.id.clone(), name.clone());
+    let replaces = tokio::task::spawn_blocking(move || crate::skills::folder_name(&folder).is_some_and(|f| crate::skills::exists(&d, &id, &f))).await?;
+    let mut detail = format!("{description}\n\n{}", body.trim());
+    if replaces {
+        detail.push_str(&format!("\n\nThis replaces the {name} skill {} has now.", bot.name));
+    }
+    let asks = card || written;
+    if asks && detail.chars().count() > cards::CONFIRM_DETAIL_MAX {
+        bail!("The {name} skill is too long to show the person whole on a card; the person gives it to {} on its page.", bot.name);
+    }
     let question = Text::with(Key::BotSkillConfirm, [("bot", me.name.clone()), ("target", bot.name.clone()), ("skill", name.clone())]).render(locale);
-    if card && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny, true).await? {
+    if asks && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny, true).await? {
         return Ok(format!("{} did not get the skill. {why}", bot.name));
     }
     let (id, n) = (bot.id.clone(), name.clone());
