@@ -96,21 +96,51 @@ pub async fn file(
     if !allowed {
         return Err(missing());
     }
-    let meta = tokio::fs::metadata(&real).await.map_err(|_| missing())?;
-    if !meta.is_file() {
+    // The bot works in these folders and could put a link on the way between the look above and the read. So the
+    // file is opened first, and read only when the path still leads to that very file, where it was looked at.
+    let mut opened = tokio::fs::File::open(&real).await.map_err(|_| missing())?;
+    let meta = opened.metadata().await.map_err(|_| missing())?;
+    let again = tokio::fs::canonicalize(&asked).await.map_err(|_| missing())?;
+    let there = tokio::fs::metadata(&again).await.map_err(|_| missing())?;
+    if again != real || !same_file(&meta, &there) || !meta.is_file() {
         return Err(missing());
     }
     if meta.len() > GIVE_MAX {
         return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::FileTooLarge, [("mb", (GIVE_MAX >> 20).to_string())])));
     }
-    let bytes = tokio::fs::read(&real).await.map_err(anyhow::Error::from)?;
+    let mut bytes = Vec::new();
+    tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(&mut opened, GIVE_MAX), &mut bytes).await.map_err(anyhow::Error::from)?;
     let name = real.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     Ok(crate::library::download(name, bytes))
 }
 
+/// Whether two looks at a file found the same file, not another one put on its path between them.
+#[cfg(unix)]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
+}
+
+#[cfg(not(unix))]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    a.len() == b.len() && a.modified().ok() == b.modified().ok() && a.created().ok() == b.created().ok()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::written;
+    use super::{same_file, written};
+
+    #[test]
+    fn a_file_put_on_the_path_after_it_was_opened_is_not_the_one_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, other) = (dir.path().join("x.png"), dir.path().join("y.png"));
+        std::fs::write(&path, "checked").unwrap();
+        std::fs::write(&other, "checked").unwrap();
+        let opened = std::fs::File::open(&path).unwrap().metadata().unwrap();
+        assert!(same_file(&opened, &std::fs::metadata(&path).unwrap()));
+        std::fs::rename(&other, &path).unwrap();
+        assert!(!same_file(&opened, &std::fs::metadata(&path).unwrap()), "another file now at the path");
+    }
 
     #[test]
     fn a_path_is_taken_as_written_but_never_one_that_goes_up() {
