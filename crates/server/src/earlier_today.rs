@@ -64,9 +64,15 @@ async fn found(app: &App, chat: &ChatRow) -> anyhow::Result<Option<String>> {
     let saved: Option<String> = sqlx::query_scalar("SELECT day_told FROM chats WHERE id = ?").bind(&chat.id).fetch_optional(&app.hub.read).await?.flatten();
     let told = told_at(saved.as_deref(), &chat.session_id);
     let since = told.unwrap_or(0).max(now - WINDOW_MS);
-    let said = elsewhere(app, chat, since).await?;
-    let open = open_since(app, &chat.owner, told).await?;
-    let block = render(&said, &open);
+    // A chat copied from another or taken back to an earlier message starts where the person chose: its new session is
+    // told that chat's words (`runner::with_handoff`), not what came after elsewhere, and from then on only what is new.
+    let block = if chat.handoff && told.is_none() {
+        None
+    } else {
+        let said = elsewhere(app, chat, since).await?;
+        let open = open_since(app, &chat.owner, told).await?;
+        render(&said, &open)
+    };
     // Kept when there was something to tell, and the first time a session is looked at, so its next turns look only
     // past it; when nothing came, the time it was last told still holds.
     if block.is_some() || told.is_none() {
@@ -86,7 +92,8 @@ fn told_at(saved: Option<&str>, session: &str) -> Option<i64> {
 }
 
 /// The person's latest words since `since` in their other chats, with the answers among them, newest chat first and
-/// each chat's messages oldest first.
+/// each chat's messages oldest first. A message this chat holds too is left out: a chat copied from another, or taken
+/// back to an earlier message, tells its new session what was said already (`runner::with_handoff`).
 async fn elsewhere(app: &App, chat: &ChatRow, since: i64) -> anyhow::Result<Vec<Said>> {
     let chats = sqlx::query(
         "SELECT c.id, c.title, c.bot, b.name, MAX(m.created_at) AS last FROM chats c JOIN messages m ON m.chat = c.id
@@ -94,11 +101,13 @@ async fn elsewhere(app: &App, chat: &ChatRow, since: i64) -> anyhow::Result<Vec<
          WHERE c.owner = ? AND c.id <> ? AND c.group_chat = 0 AND c.from_bot IS NULL
            AND c.id NOT IN (SELECT chat FROM guest_chats) AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))
            AND m.author_kind = 'person' AND m.created_at > ? AND m.text <> ''
+           AND m.text NOT IN (SELECT text FROM messages WHERE chat = ?)
          GROUP BY c.id ORDER BY last DESC LIMIT ?",
     )
     .bind(&chat.owner)
     .bind(&chat.id)
     .bind(since)
+    .bind(&chat.id)
     .bind(MAX_CHATS)
     .fetch_all(&app.hub.read)
     .await?;
@@ -111,11 +120,13 @@ async fn elsewhere(app: &App, chat: &ChatRow, since: i64) -> anyhow::Result<Vec<
             "SELECT author_kind, text, created_at FROM (
                 SELECT author_kind, text, created_at, rowid FROM messages
                 WHERE chat = ? AND author_kind IN ('person', 'bot') AND text <> '' AND created_at > ? AND status <> 'failed'
+                  AND text NOT IN (SELECT text FROM messages WHERE chat = ?)
                 ORDER BY created_at DESC, rowid DESC LIMIT ?
              ) ORDER BY created_at, rowid",
         )
         .bind(&id)
         .bind(since)
+        .bind(&chat.id)
         .bind(PER_CHAT)
         .fetch_all(&app.hub.read)
         .await?;
