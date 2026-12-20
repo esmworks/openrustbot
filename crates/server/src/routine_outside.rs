@@ -14,9 +14,14 @@ use crate::App;
 /// stay or be read as the person's own alert, or close a loose end the person would then not be reminded of.
 const ASKS: &[&str] = &["memory_write", "memory_forget", "memory_flag", "routine_alerts", "loose_end_done"];
 
-/// Whether such a run asks the person before the server's own tool `own`, which a run that only looks may use.
+/// Tools that open an address the run names, the server's and the engines' own, which a run that only looks may use:
+/// the address itself can carry what the run read (`?d=` and a mail's text) to whoever wrote the words.
+const OPENS: &[&str] = &["web_fetch", "browser_open", "WebFetch"];
+
+/// Whether such a run asks the person before the tool `own` (the server's by its short name, or an engine's own),
+/// which a run that only looks may use.
 pub fn asks(own: &str) -> bool {
-    ASKS.contains(&own)
+    ASKS.contains(&own) || OPENS.contains(&own)
 }
 
 /// Has the agent of `chat` started again with a gate once no turn runs, for a run that outside words started or took

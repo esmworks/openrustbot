@@ -9,6 +9,7 @@ pub mod api;
 pub mod api_documents;
 pub mod approval_words;
 pub mod approvals;
+pub mod redact;
 pub mod background_work;
 pub mod backup;
 pub mod big_results;
