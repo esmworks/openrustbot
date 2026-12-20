@@ -1,6 +1,7 @@
 //! Password managers a person connects to their vault, so their bots sign in with the logins kept there without
 //! each one being copied in. A password is read from the manager only when a page asks for it, and not kept.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -61,7 +62,7 @@ pub struct PasswordManagerList {
 }
 
 /// `POST /api/vault/managers`: connects a manager. It is read once first; nothing is kept when that fails.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewPasswordManager {
     pub kind: PasswordManagerKind,
@@ -80,6 +81,8 @@ pub struct NewPasswordManager {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
 }
+
+debug_without_secrets!(NewPasswordManager { kind, scope, server, client_id; token, client_secret, password });
 
 #[cfg(test)]
 mod tests {

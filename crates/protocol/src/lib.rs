@@ -407,6 +407,7 @@ pub fn schema() -> serde_json::Value {
 
 // Each module's types are re-exported here, so every type is `protocol::Name` whichever file holds it, and the schema
 // and the generated Swift name them the same.
+mod secrets;
 mod chat;
 mod sessions;
 mod bots;

@@ -1,6 +1,7 @@
 //! A person's payment cards in the vault. A bot never reads a number: it names the fields of a checkout page and the
 //! server types the card into them, on a site the person agreed to, while they read the chat.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -76,7 +77,7 @@ pub struct PaymentCardList {
 /// `POST /api/vault/cards`: a new card, or with `id` a change to one kept. A kept card's number does not change (a
 /// new card is a new record); a security code left out keeps the one kept, and `remove_cvc` drops it; a name on the
 /// card left out keeps the one kept, and an empty one drops it.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewPaymentCard {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,3 +104,8 @@ pub struct NewPaymentCard {
     #[serde(default)]
     pub clear_problem: bool,
 }
+
+debug_without_secrets!(NewPaymentCard {
+    id, label, exp_month, exp_year, remove_cvc, holder, note, forget_sites, clear_problem;
+    number, cvc
+});

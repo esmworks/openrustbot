@@ -1,5 +1,6 @@
 //! The vault: keys and logins a person keeps for their bots to use without seeing them.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -49,7 +50,7 @@ pub struct VaultKeys {
 
 /// `POST /api/vault/keys`: keeps a key, in place of one of the same name. An empty `secret` keeps the value of the
 /// key of that name when its origin stays the same.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewVaultKey {
     pub name: String,
@@ -66,6 +67,8 @@ pub struct NewVaultKey {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trap: bool,
 }
+
+debug_without_secrets!(NewVaultKey { name, origin, placement, param, note, trap; secret });
 
 /// `GET /api/vault/logins`: a person's sign-in to a website; its password and authenticator secret are never sent
 /// back.
@@ -93,7 +96,7 @@ pub struct VaultLogins {
 }
 
 /// `POST /api/vault/logins`: keeps a sign-in, in place of the one for the same site and username.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewVaultLogin {
     /// An address or a host; the site is taken from it.
@@ -111,3 +114,5 @@ pub struct NewVaultLogin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
+
+debug_without_secrets!(NewVaultLogin { site, username, remove_totp, note; password, totp });

@@ -1,5 +1,6 @@
 //! The coding agents and model providers a bot can run on, besides Claude.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -45,7 +46,7 @@ pub struct AgentInfo {
 }
 
 /// `PUT /api/providers/{provider}`.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SetProvider {
     /// The API key; required except for `custom`, where an endpoint may need none.
@@ -55,3 +56,5 @@ pub struct SetProvider {
     #[serde(default)]
     pub base_url: Option<String>,
 }
+
+debug_without_secrets!(SetProvider { base_url; key });

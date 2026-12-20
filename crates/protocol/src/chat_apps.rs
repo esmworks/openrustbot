@@ -1,5 +1,6 @@
 //! Talking with bots from Telegram and other chat apps.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -30,12 +31,14 @@ pub struct TelegramLink {
 }
 
 /// `PUT /api/bots/{bot}/telegram`: connects the bot to the Telegram bot of this token (BotFather's), replacing any.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectTelegram {
     /// The token, or text holding it.
     pub token: String,
 }
+
+debug_without_secrets!(ConnectTelegram { ; token });
 
 /// `GET`, `PUT` and `POST .../pair` on `/api/bots/{bot}/chat-apps/{kind}` (`slack`, `discord` or `teams`): the Slack
 /// app, Discord bot or Azure bot a bot answers through. The tokens are never sent back.
@@ -67,7 +70,7 @@ pub struct ChatAppLink {
 }
 
 /// `PUT /api/bots/{bot}/chat-apps/{kind}`: connects the bot to the app of these tokens, replacing any.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectChatApp {
     /// Slack's bot token (`xoxb-`), Discord's bot token, or the Azure bot's client secret; or text holding it.
@@ -82,3 +85,5 @@ pub struct ConnectChatApp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tenant: Option<String>,
 }
+
+debug_without_secrets!(ConnectChatApp { app_id, tenant; token, app_token });

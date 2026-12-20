@@ -1,5 +1,6 @@
 //! Bringing a person's data from a Leafbot backup.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -11,12 +12,14 @@ pub struct LeafbotUpload {
 }
 
 /// `POST /api/import/leafbot`: imports the backup sent before, opened with its password.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct StartLeafbotImport {
     pub upload: String,
     pub password: String,
 }
+
+debug_without_secrets!(StartLeafbotImport { upload; password });
 
 /// Where the server's import of a Leaf Bot backup is.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]

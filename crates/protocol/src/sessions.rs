@@ -1,6 +1,7 @@
 //! Who uses the server and from which device: people, paired devices and their sessions, and the server's link to an
 //! account service.
 
+use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use crate::account;
@@ -25,23 +26,27 @@ pub struct PersonInfo {
 }
 
 /// `POST /api/sessions/pair`: a device trades the code from the QR code for a session of its own.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PairDevice {
     pub code: String,
     pub device: String,
 }
 
+debug_without_secrets!(PairDevice { device; code });
+
 /// `POST /api/sessions/ticket`: a device trades a ticket from the account service for a session of its own.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TicketDevice {
     pub ticket: String,
     pub device: String,
 }
 
+debug_without_secrets!(TicketDevice { device; ticket });
+
 /// The key a device uses from then on, as `Authorization: Bearer <token>`.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceToken {
     pub token: String,
@@ -51,6 +56,8 @@ pub struct DeviceToken {
     #[serde(default)]
     pub expires_at: Option<i64>,
 }
+
+debug_without_secrets!(DeviceToken { session, me, expires_at; token });
 
 /// A device with a session on this server (`GET /api/sessions`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -73,7 +80,7 @@ pub struct ServerSessions {
 }
 
 /// `POST /api/link`: the owner links the server to an account service with the token it gave.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkAccount {
     /// The account service, like `https://account.example.com`. Empty with an install code: openrustbot.com's.
@@ -82,6 +89,8 @@ pub struct LinkAccount {
     /// A link token from the server's own account service, or an install code from openrustbot.com.
     pub token: String,
 }
+
+debug_without_secrets!(LinkAccount { service; token });
 
 /// `GET /api/link`: whether the server is linked, and how its member list stands.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
