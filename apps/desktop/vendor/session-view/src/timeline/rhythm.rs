@@ -33,11 +33,22 @@ pub const M: f32 = 20.0;
 /// The large gap: around each thing the user did, and wherever a block starts
 /// (`--timeline-gap-l`).
 pub const L: f32 = 32.0;
-/// The gap between a prompt and its reply, and a reply and the next prompt, when their buttons stand beside them.
-const BESIDE_TURN: f32 = 20.0;
 /// Between two of the agent's reply cards one after another: their edges stand this close, as one sender's messages
-/// do in a chat, so a run of short updates reads as one stream rather than as separate blocks.
+/// do in a chat, so a run of short updates reads as one stream rather than as separate blocks. A reply after the
+/// agent's earlier reply keeps the same room past that one's buttons.
 pub const REPLY_RUN: f32 = 4.0;
+/// Between the person's words and the agent's, either way: three times one sender's run, past the buttons under the
+/// one above, so who speaks changes at a glance while the chat still reads as one conversation. With the buttons'
+/// row under the bubbles the bubbles stand about 40 apart (28 of it the row), a reply after an earlier one about 32;
+/// with the buttons beside them, 12 and 4.
+pub const SENDER_TURN: f32 = 12.0;
+
+/// The row of buttons under a prompt or a reply (Copy and the like): 8 under its bubble and as tall as Copy. Shown on
+/// hover, it keeps its room while hidden, and the gap to the next message starts past it, so the buttons never touch
+/// the next bubble. None where the buttons stand beside the bubbles.
+fn buttons_under() -> f32 {
+    if super::tail::beside::room() { 0.0 } else { crate::working::COPY_AT.1 + crate::working::COPY }
+}
 /// A notice's room over it where nothing here spaces it (under a divider or a footer).
 pub const NOTICE_PT: f32 = 12.0;
 
@@ -90,6 +101,8 @@ pub struct Edges {
     flags: u8,
     /// A reply card of its own (a text part of the reply), which [`REPLY_RUN`] spaces from the card above it.
     card: bool,
+    /// A reply's row of buttons, under it: a card after it continues the same sender's run.
+    footer: bool,
 }
 
 const _: () = assert!(std::mem::size_of::<Edges>() == 16);
@@ -98,6 +111,13 @@ impl Edges {
     #[inline]
     const fn with_flag(mut self, flag: u8) -> Self {
         self.flags |= flag;
+        self
+    }
+
+    #[inline]
+    const fn as_footer(mut self, buttons: f32) -> Self {
+        self.footer = true;
+        self.bottom = buttons;
         self
     }
 
@@ -170,7 +190,7 @@ impl Edges {
 
 const fn edges(who: Who, item: Item, inset: f32) -> Edges {
     let flags = (who as u8) | if matches!(item, Item::Line) { FLAG_ITEM_LINE } else { 0 };
-    Edges { top: inset, bottom: inset, script_tag: 0, flags, card: false }
+    Edges { top: inset, bottom: inset, script_tag: 0, flags, card: false, footer: false }
 }
 
 const TILE_EDGES: Edges = edges(Who::Agent, Item::Line, crate::activity::tiles::TILE_INSET)
@@ -196,6 +216,8 @@ pub(super) const LINE_INSET: f32 = 6.0;
 /// mostly ends in its actions' row, which keeps its height while it shows nothing.
 const HOST_LINE_OVER: f32 = 30.0;
 const HOST_LINE_UNDER: f32 = 16.0;
+/// Under it the line stands closer still, 16 from the message it dates or tells of: so it reads as that message's.
+const HOST_LINE_BELOW: f32 = 24.0;
 
 fn is_host_line(n: &opencode_kit::model::Notice) -> bool {
     matches!(&n.kind, opencode_kit::model::NoticeKind::Text(t) if t.starts_with(crate::HOST_PART))
@@ -343,13 +365,14 @@ fn is_divider(t: &Transcript, row: &RowContent) -> bool {
 fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
     let part = edges(Who::Agent, Item::Line, LINE_INSET).with_flag(FLAG_ASSISTANT_PART);
     Some(match row {
-        RowContent::User { .. } | RowContent::Pending { .. } | RowContent::UserImages { .. } => edges(Who::User, Item::Line, 0.0),
+        RowContent::User { .. } => edges(Who::User, Item::Line, 0.0).with_bottom(buttons_under()),
+        RowContent::Pending { .. } | RowContent::UserImages { .. } => edges(Who::User, Item::Line, 0.0),
         RowContent::Notice { message, .. } => match &t.messages[*message as usize] {
-            Message::Notice(n) if crate::is_host_footer(n) => edges(Who::Agent, Item::Prose, 0.0),
+            Message::Notice(n) if crate::is_host_footer(n) => edges(Who::Agent, Item::Prose, 0.0).as_footer(buttons_under()),
             Message::Notice(n) if is_host_line(n) => {
             // With the buttons beside the reply there is no hidden row above to make up for.
             let over = if super::tail::beside::room() { HOST_LINE_UNDER } else { HOST_LINE_OVER };
-            edges(Who::Event, Item::Line, HOST_LINE_UNDER).with_top(over)
+            edges(Who::Event, Item::Line, HOST_LINE_UNDER).with_top(over).with_bottom(HOST_LINE_BELOW)
         }
             Message::Notice(n) if tiles && !crate::turn_errors::is_divider(n) => TILE_EDGES,
             Message::Notice(n) if matches!(n.kind, opencode_kit::model::NoticeKind::Finished(ref f) if f.subagent) => part,
@@ -387,6 +410,7 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
         // block (`M` 20 pt to prose/activity, `L` 32 pt to the next prompt).
         RowContent::ToolImages { .. } => edges(Who::Agent, Item::Line, 0.0).with_bottom(8.0).with_flag(FLAG_ASSISTANT_PART),
         // The running turn's tail spaces itself; a finished turn's footer sits above the full `L` gap.
+        RowContent::TurnFooter { reply: Some(_), interrupted: false, .. } => edges(Who::Agent, Item::Prose, 0.0).as_footer(buttons_under()),
         RowContent::TurnFooter { .. } => edges(Who::Agent, Item::Prose, 0.0),
         _ => return None,
     })
@@ -395,13 +419,15 @@ fn edges_of(t: &Transcript, tiles: bool, row: &RowContent) -> Option<Edges> {
 /// The gap between two rows (`spacing.ts`'s `gap` + `timeline-next/row.tsx:805-816`):
 /// blocks stand `M` apart while a script stands `S` from its own file changes.
 fn gap(above: Edges, below: Edges) -> f32 {
-    if below.reports() || above.who() != below.who() || below.who() == Who::User {
-        // With the buttons beside the messages (narrow reading) no row of them stands between a prompt and its reply,
-        // or a reply and the next prompt, so the two sit closer, as one exchange.
-        let exchange = matches!((above.who(), below.who()), (Who::User, Who::Agent) | (Who::Agent, Who::User));
-        if exchange && !below.reports() && super::tail::beside::room() { BESIDE_TURN } else { L }
-    } else if above.card && below.card {
-        // Measured from the cards' edges, not from their words' insets.
+    // Gaps between messages are measured from their bubbles: past the buttons under the one above (its `bottom`) and
+    // to the edge of the one below, not to its words' insets. The person and the agent stand `SENDER_TURN` apart, one
+    // sender's messages `REPLY_RUN`.
+    let exchange = matches!((above.who(), below.who()), (Who::User, Who::Agent) | (Who::Agent, Who::User));
+    if exchange && !below.reports() {
+        SENDER_TURN + above.bottom + below.top
+    } else if below.reports() || above.who() != below.who() || below.who() == Who::User {
+        L
+    } else if (above.card || above.footer) && below.card {
         REPLY_RUN + above.bottom + below.top
     } else if above.item() == below.item() {
         if above.tile() && below.tile() {
@@ -579,8 +605,8 @@ pub(super) fn top_of(row: &mut RowContent) -> Option<&mut f32> {
 }
 
 /// Extra top room inside the active `TurnTail` lane so `Working` / `Thinking` / `Waiting`
-/// follows the same vertical rhythm as every other assistant activity row (`L` 32 pt below a
-/// user prompt, `M` 20 pt below prose or activity) instead of crowding at `LANE_TEXT_TOP` (11 pt).
+/// follows the same vertical rhythm as every other assistant activity row ([`SENDER_TURN`] past a
+/// user prompt's buttons, `M` 20 pt below prose or activity) instead of crowding at `LANE_TEXT_TOP` (11 pt).
 pub(super) fn tail_extra_iter<'a>(t: &Transcript, tiles: bool, rows_rev: impl IntoIterator<Item = &'a RowSpec>) -> f32 {
     let Some(prev) = rows_rev.into_iter().find_map(|r| edges_of(t, tiles, &r.content)) else { return 0.0 };
     let tail = edges(Who::Agent, Item::Line, crate::working::LANE_TEXT_TOP).with_flag(FLAG_ASSISTANT_PART);

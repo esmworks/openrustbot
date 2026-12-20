@@ -1231,7 +1231,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_dates_its_first_message_and_any_after_an_hour_and_marks_the_first_new_one() {
+    fn the_chat_dates_its_first_message_and_any_after_a_quiet_spell_and_marks_the_first_new_one() {
         crate::text::for_tests();
         let mut store = ChatStore::default();
         let at = |m: ChatMessage, created_at: i64| ChatMessage { created_at, ..m };
@@ -1247,6 +1247,6 @@ mod tests {
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
         let day = |ms| format!("line day:{}", shell::day_label(ms, 2 * 3_600_000));
         assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), day(2 * 3_600_000), "line new".into(), "bot later".into()]);
-        assert!(needs_day(None, 5) && !needs_day(Some(0), 3_600_000) && needs_day(Some(0), 3_600_001));
+        assert!(needs_day(None, 5) && !needs_day(Some(0), 15 * 60_000 - 1) && needs_day(Some(0), 15 * 60_000));
     }
 }
