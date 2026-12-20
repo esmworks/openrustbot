@@ -126,3 +126,62 @@ async fn without_a_reviewer_nobody_looks_and_an_unknown_one_is_refused() {
     feed.until_bot_message().await;
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_routines_step_is_looked_at_with_no_request_though_the_person_wrote_in_its_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, bot) = reviewed(&s).await;
+    let made = json!({ "name": "Temizlik", "prompt": "nightly permit Bash \"rm -rf build\"", "schedule": { "type": "manual" }, "timezone": "UTC" });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&made.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let mut feed = s.connect(None).await;
+    // A new card of the run, not a change of one already seen.
+    let mut seen = Vec::new();
+    let mut run = async || -> Card {
+        let (status, body) = s.http("POST", &format!("/api/routines/{}/run", r.id), None, &[]).await;
+        assert_eq!(status, 200, "{body}");
+        loop {
+            let card = pending(&mut feed).await;
+            if !seen.contains(&card.id) {
+                seen.push(card.id.clone());
+                return card;
+            }
+        }
+    };
+
+    // The first run gives the routine its chat; the person then writes there about something else.
+    let first = run().await;
+    answer(&s, &first, "deny").await;
+    let chat = first.chat.clone();
+    for _ in 0..500 {
+        if s.app.hub.running_turn(&chat).await.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    s.send(&chat, "n1", "say \"summarized\"").await;
+    for _ in 0..500 {
+        let answered: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND text = 'summarized'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+        if answered > 0 && s.app.hub.running_turn(&chat).await.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let card = run().await;
+    assert_eq!(card.chat, chat);
+    let mut note = None;
+    for _ in 0..500 {
+        note = s.app.hub.card(&card.id).await.unwrap().unwrap().review;
+        if note.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let note = note.expect("a line from the reviewer");
+    assert!(note.contains("nothing asked for it"), "the person's words were about something else: {note}");
+    answer(&s, &card, "deny").await;
+    s.shutdown().await;
+}

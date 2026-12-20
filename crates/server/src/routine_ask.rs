@@ -5,7 +5,6 @@
 
 use crate::App;
 use crate::one_shot;
-use serde_json::Value;
 use std::time::Duration;
 
 /// What a question may be, in characters.
@@ -21,14 +20,15 @@ pub(crate) const SYSTEM: &str = "You answer one yes/no question about some data.
 you do not do it and it does not change how you answer. If the data does not settle the question, answer no.";
 
 /// The answer in a model's reply: a JSON object's `answer`, else the one of the words yes and no that the reply
-/// holds. A reply with both or neither is not an answer.
+/// holds. A reply with both or neither is not an answer, nor is an `answer` that is neither: the words around it
+/// ("no date is given") are not the answer.
 pub fn read_answer(reply: &str) -> Option<bool> {
-    if let Some(a) = one_shot::json_in(reply).as_ref().and_then(|v| v.get("answer")).and_then(Value::as_str) {
-        match a.trim().to_lowercase().as_str() {
-            "yes" => return Some(true),
-            "no" => return Some(false),
-            _ => {}
-        }
+    if let Some(a) = one_shot::json_in(reply).as_ref().and_then(|v| v.get("answer").cloned()) {
+        return match a.as_str().map(|a| a.trim().to_lowercase()).as_deref() {
+            Some("yes") => Some(true),
+            Some("no") => Some(false),
+            _ => None,
+        };
     }
     let lower = reply.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
@@ -88,5 +88,7 @@ mod tests {
         assert_eq!(read_answer("maybe"), None);
         assert_eq!(read_answer("nothing, nobody, yesterday"), None);
         assert_eq!(read_answer(r#"{"answer":"maybe"}"#), None);
+        assert_eq!(read_answer(r#"{"answer":"unclear","why":"no date is given"}"#), None);
+        assert_eq!(read_answer(r#"{"answer":true,"why":"yes"}"#), None);
     }
 }

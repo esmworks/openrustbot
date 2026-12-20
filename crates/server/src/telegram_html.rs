@@ -83,7 +83,7 @@ fn emphasis(text: &str) -> String {
     // [words](address): the address is kept only when it is a web or mail one.
     while let Some(open) = rest.find('[') {
         let Some(close) = rest[open..].find("](").map(|i| open + i) else { break };
-        let Some(end) = rest[close + 2..].find(')').map(|i| close + 2 + i) else { break };
+        let Some(end) = address_end(&rest[close + 2..]).map(|i| close + 2 + i) else { break };
         let (words, address) = (&rest[open + 1..close], &rest[close + 2..end]);
         out.push_str(&marks(&rest[..open]));
         if address.starts_with("http://") || address.starts_with("https://") || address.starts_with("mailto:") {
@@ -95,6 +95,21 @@ fn emphasis(text: &str) -> String {
     }
     out.push_str(&marks(rest));
     out
+}
+
+/// Where a link's address ends: the `)` that closes it, past the pairs of parentheses the address holds itself, as
+/// in `https://en.wikipedia.org/wiki/Rust_(programming_language)`.
+fn address_end(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 0 => return Some(i),
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// `**bold**`, `__bold__`, `~~struck~~` and `*italics*`, each closed on the same line; a lone mark stays as it is.
@@ -158,6 +173,12 @@ mod tests {
         assert_eq!(html("**Done**: the *new* file is `a<b>.rs`"), "<b>Done</b>: the <i>new</i> file is <code>a&lt;b&gt;.rs</code>");
         assert_eq!(html("## Plan\n- one\n  - two"), "<b>Plan</b>\n• one\n  • two");
         assert_eq!(html("See [the docs](https://x.test/a?b=1&c=2) or [this](javascript:alert(1))"), "See <a href=\"https://x.test/a?b=1&amp;c=2\">the docs</a> or [this](javascript:alert(1))");
+        assert_eq!(
+            html("[Rust](https://en.wikipedia.org/wiki/Rust_(programming_language)) (a language)"),
+            "<a href=\"https://en.wikipedia.org/wiki/Rust_(programming_language)\">Rust</a> (a language)",
+            "an address keeps the parentheses it holds"
+        );
+        assert_eq!(html("[open](https://x.test/a(b"), "[open](https://x.test/a(b", "an address never closed is no link");
         assert_eq!(html("~~old~~ new"), "<s>old</s> new");
         assert_eq!(html("> said"), "<blockquote>said</blockquote>");
     }

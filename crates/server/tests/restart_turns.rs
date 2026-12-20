@@ -41,7 +41,7 @@ async fn cut_while_a_step_runs(s: &Server, chat: &str) {
     }
     s.app.draining.send_replace(true);
     for _ in 0..500 {
-        let cut: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns_to_resume WHERE chat = ?").bind(chat).fetch_one(&s.app.hub.read).await.unwrap();
+        let cut: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns_to_resume WHERE chat = ? AND settled = 1").bind(chat).fetch_one(&s.app.hub.read).await.unwrap();
         if cut == 1 {
             return;
         }
@@ -170,5 +170,40 @@ async fn a_cut_turn_the_person_stops_does_not_go_on() {
     let s = Server::start(dir.path()).await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(went_on(&bot_said(&s, &chat).await), 0);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_cut_not_yet_settled_is_waited_on_and_not_gone_on_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    s.send(&chat, "n1", "slow tool say \"a long enough answer to still be writing\"").await;
+    let mut turn = None;
+    for _ in 0..500 {
+        turn = s.app.hub.running_turn(&chat).await;
+        if turn.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // As a cut is between being written down and the look for a step begun after it.
+    sqlx::query("INSERT INTO turns_to_resume (chat, turn, asked, cut_at, settled) VALUES (?, ?, 0, ?, 0)")
+        .bind(&chat)
+        .bind(turn.unwrap())
+        .bind(server::now_ms())
+        .execute(&mut <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("openrustbot.sqlite"))).await.unwrap())
+        .await
+        .unwrap();
+    let waited: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM turns WHERE status = 'running' AND {}", server::restart_turns::WAITED_ON))
+        .fetch_one(&s.app.hub.read)
+        .await
+        .unwrap();
+    assert_eq!(waited, 1, "the drain still waits on it");
+    s.shutdown().await;
+
+    let s = Server::start(dir.path()).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(went_on(&bot_said(&s, &chat).await), 0, "a step may have begun after it");
     s.shutdown().await;
 }

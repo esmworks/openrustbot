@@ -179,6 +179,8 @@ async fn words_sent_by_hand_on_three_days_become_a_routine_idea_until_a_routine_
             .await
             .unwrap();
         put(&format!("m-run-{back}"), "Write the weekly sales report", now - back * day, Some(&run)).await;
+        // A later bot step of the run writes its prompt with the step after the run.
+        put(&format!("m-step-{back}"), "List the open tickets that are urgent", now - back * day, Some(&format!("{run}:2"))).await;
     }
     let day_of = today(&s, now - day, None).await;
     assert_eq!(day_of.routine_ideas.len(), 1, "{:?}", day_of.routine_ideas);
