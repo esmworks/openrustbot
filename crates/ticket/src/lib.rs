@@ -201,6 +201,10 @@ fn keys_of(jwks: &Jwks) -> HashMap<String, VerifyingKey> {
         .filter(|k| k.kty == "EC" && k.crv == "P-256" && k.alg == TICKET_ALG)
         .filter_map(|k| {
             let (x, y) = (B64.decode(&k.x).ok()?, B64.decode(&k.y).ok()?);
+            // Each coordinate whole: two of other lengths that add up would read as another point.
+            if x.len() != 32 || y.len() != 32 {
+                return None;
+            }
             let mut sec1 = vec![4u8];
             sec1.extend(x);
             sec1.extend(y);
@@ -289,5 +293,16 @@ mod tests {
         let hs = format!("{}.{}.{}", B64.encode(format!(r#"{{"alg":"HS256","kid":"{}"}}"#, signer.kid())), parts[1], parts[2]);
         assert_eq!(v.verify(&hs, NOW), Err(Refused::UnknownKey));
         assert_eq!(v.verify("not.a.ticket.at.all", NOW), Err(Refused::Malformed));
+    }
+
+    #[test]
+    fn a_key_whose_coordinates_are_not_whole_is_left_out() {
+        let signer = Signer::generate();
+        let jwk = signer.jwk();
+        let (x, y) = (B64.decode(&jwk.x).unwrap(), B64.decode(&jwk.y).unwrap());
+        // The same 64 bytes, split one byte off: no longer the key as listed.
+        let shifted = Jwk { x: B64.encode(&x[..31]), y: B64.encode([&x[31..], &y[..]].concat()), ..jwk.clone() };
+        assert!(keys_of(&Jwks { keys: vec![shifted] }).is_empty());
+        assert_eq!(keys_of(&Jwks { keys: vec![jwk] }).len(), 1);
     }
 }

@@ -18,6 +18,7 @@ use relay::account::{Account, DEFAULT_ACCOUNT, ServerTickets};
 use relay::keeper::{self, Kept, State, Trouble};
 use relay::proof::Denial;
 use serde_json::{Value, json};
+use zeroize::Zeroizing;
 
 /// The tunnels run on a runtime of their own, which lives as long as the app: a tunnel outlives the call that made it.
 static RUNTIME: LazyLock<std::io::Result<tokio::runtime::Runtime>> =
@@ -34,6 +35,34 @@ fn text(p: *const c_char) -> Option<String> {
     // SAFETY: the app passes a NUL-terminated UTF-8 string that stays valid for the call.
     let s = unsafe { CStr::from_ptr(p) }.to_str().ok()?.trim().to_owned();
     (!s.is_empty()).then_some(s)
+}
+
+/// The 32-byte seed at `key`, in memory that is cleared when it goes.
+///
+/// # Safety
+/// `key` points to 32 readable bytes.
+unsafe fn seed(key: *const u8) -> Zeroizing<[u8; 32]> {
+    let mut seed = Zeroizing::new([0u8; 32]);
+    // SAFETY: the caller passes 32 readable bytes, and `seed` is 32 bytes of its own.
+    unsafe { std::ptr::copy_nonoverlapping(key, seed.as_mut_ptr(), 32) };
+    seed
+}
+
+/// Whether what goes to `url` is kept from others on the way: over TLS, or to this phone's own loopback, as a test's
+/// stand-in is. The account's sign-in goes with every request to its address.
+fn private_way(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+    match scheme.to_ascii_lowercase().as_str() {
+        "https" | "wss" => true,
+        "http" | "ws" => matches!(name.to_ascii_lowercase().as_str(), "127.0.0.1" | "localhost" | "::1"),
+        _ => false,
+    }
 }
 
 fn answer(v: &Value) -> *mut c_char {
@@ -78,13 +107,14 @@ pub unsafe extern "C" fn lb_key_thumbprint(key: *const u8) -> *mut c_char {
         return std::ptr::null_mut();
     }
     // SAFETY: the caller passes 32 readable bytes.
-    let seed: [u8; 32] = unsafe { *key.cast::<[u8; 32]>() };
+    let seed = unsafe { seed(key) };
     let signing = SigningKey::from_bytes(&seed);
     answer(&json!(relay::proof::thumbprint(&relay::proof::public_key(&signing))))
 }
 
 /// Starts keeping a tunnel to the account's server `server` and returns its handle, or 0 when it cannot start.
-/// `relay_url` and `account_url` may be null or empty for openrustbot.com's own; `device` names the phone to the server.
+/// `relay_url` and `account_url` may be null or empty for openrustbot.com's own, and are otherwise refused unless they
+/// use TLS or the phone's loopback; `device` names the phone to the server.
 ///
 /// # Safety
 /// The strings are NUL-terminated UTF-8 or null; `key` points to the 32-byte Ed25519 seed.
@@ -101,11 +131,14 @@ pub unsafe extern "C" fn lb_tunnel_open(
     if key.is_null() {
         return 0;
     }
-    // SAFETY: the caller passes 32 readable bytes.
-    let seed: [u8; 32] = unsafe { *key.cast::<[u8; 32]>() };
-    let key = SigningKey::from_bytes(&seed);
     let relay = text(relay_url).unwrap_or_else(|| relay::signal::DEFAULT_RELAY.to_owned());
     let account = text(account_url).unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
+    if !private_way(&relay) || !private_way(&account) {
+        return 0;
+    }
+    // SAFETY: the caller passes 32 readable bytes.
+    let seed = unsafe { seed(key) };
+    let key = SigningKey::from_bytes(&seed);
     let device = text(device).unwrap_or_else(|| "iPhone".to_owned());
     let Ok(rt) = RUNTIME.as_ref() else { return 0 };
     relay::install_default_crypto();
@@ -172,5 +205,41 @@ mod tests {
         assert_eq!(state(&State::Over(Trouble::SignedOut))["trouble"]["code"], "signedOut");
         assert_eq!(state(&State::Down(Trouble::Failed("lost".into())))["trouble"]["why"], "lost");
         assert_eq!(lb_tunnel_state(999, 0), std::ptr::null_mut());
+    }
+
+    #[test]
+    fn the_sign_in_goes_only_over_tls_or_to_the_phone_itself() {
+        assert!(private_way(DEFAULT_ACCOUNT));
+        assert!(private_way(relay::signal::DEFAULT_RELAY));
+        assert!(private_way("HTTPS://api.example.com/v1"));
+        assert!(private_way("http://127.0.0.1:8080"));
+        assert!(private_way("ws://localhost:9000/signal"));
+        assert!(private_way("http://[::1]:8080/"));
+        assert!(!private_way("http://api.example.com"));
+        assert!(!private_way("ws://signal.example.com/v1/signal"));
+        assert!(!private_way("http://127.0.0.1.example.com"));
+        assert!(!private_way("http://localhost@api.example.com"));
+        assert!(!private_way("api.example.com"));
+        assert!(!private_way("ftp://api.example.com"));
+        let token = CString::new("token").unwrap();
+        let server = CString::new("server-1").unwrap();
+        let plain = CString::new("http://api.example.com").unwrap();
+        let key = [7u8; 32];
+        // SAFETY: NUL-terminated strings and a 32-byte key, all alive for the call.
+        let handle = unsafe { lb_tunnel_open(std::ptr::null(), plain.as_ptr(), token.as_ptr(), server.as_ptr(), key.as_ptr(), std::ptr::null()) };
+        assert_eq!(handle, 0, "the sign-in is not sent in the clear");
+    }
+
+    #[test]
+    fn the_thumbprint_is_of_the_seed_given() {
+        let key = [7u8; 32];
+        // SAFETY: a 32-byte key alive for the call; the answer is freed below.
+        let raw = unsafe { lb_key_thumbprint(key.as_ptr()) };
+        // SAFETY: a string this library returned.
+        let got = unsafe { CStr::from_ptr(raw) }.to_str().unwrap().to_owned();
+        // SAFETY: returned here and freed once.
+        unsafe { lb_string_free(raw) };
+        let want = relay::proof::thumbprint(&relay::proof::public_key(&SigningKey::from_bytes(&key)));
+        assert_eq!(got, json!(want).to_string());
     }
 }
