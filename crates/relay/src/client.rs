@@ -3,6 +3,7 @@
 
 use crate::channel;
 use crate::host::{CTL, TCP};
+use crate::keeper::Trouble;
 use crate::peer::{Options, Peer, ended};
 use crate::proof::{self, Ctl, Denial};
 use crate::signal::{Inbound, Outbound, Role, Socket};
@@ -23,6 +24,8 @@ const CONNECT_WAIT: Duration = Duration::from_secs(30);
 /// 4 s, failed 6 s later. A connection that died under a phone put away, or on a network that changed, would otherwise
 /// look up for half a minute while every request into it hangs; ending it lets the keeper make a new one.
 const GIVES_UP: (Duration, Duration) = (Duration::from_secs(4), Duration::from_secs(6));
+/// How soon a fresh ticket the account did not give is asked for again, while the last proof still holds.
+const TICKET_AGAIN: Duration = Duration::from_secs(5);
 
 /// A ticket from the account for the server, and the server's key as the account registered it.
 #[derive(Debug, Clone)]
@@ -154,6 +157,7 @@ pub async fn connect(url: &str, key: SigningKey, device: &str, tickets: Arc<dyn 
 
     let mut nonce = next_challenge(&ctl).await?;
     let (refresh_in, token) = prove(&ctl, &key, &device, &issued, &client_fp, &server_fp, &nonce).await?;
+    let mut proved = tokio::time::Instant::now();
     // Spent: the server sends the next challenge after its answer.
     nonce = String::new();
     let (token_tx, token_rx) = watch::channel(token);
@@ -191,13 +195,30 @@ pub async fn connect(url: &str, key: SigningKey, device: &str, tickets: Arc<dyn 
                     Err(e) => break e.to_string(),
                 }
             }
-            let issued = match tickets.ticket().await {
+            // The account having a bad moment does not end a connection whose proof still holds: it is asked again
+            // until then. One that no longer gives this device tickets ends it at once.
+            let held_until = proved + Duration::from_secs(refresh_in);
+            let issued = loop {
+                match tickets.ticket().await {
+                    Ok(i) => break Ok(i),
+                    Err(e) if !Trouble::of(&e).lasting() && tokio::time::Instant::now() + TICKET_AGAIN < held_until => {
+                        tracing::info!("no fresh ticket yet, asking again: {e:#}");
+                        tokio::select! {
+                            _ = ended(&mut peer.state) => break Err("the connection was lost".to_owned()),
+                            _ = tokio::time::sleep(TICKET_AGAIN) => {}
+                        }
+                    }
+                    Err(e) => break Err(format!("no fresh ticket: {e:#}")),
+                }
+            };
+            let issued = match issued {
                 Ok(i) => i,
-                Err(e) => break format!("no fresh ticket: {e:#}"),
+                Err(why) => break why,
             };
             match prove(&ctl, &key, &device, &issued, &client_fp, &server_fp, &nonce).await {
                 Ok((next, token)) => {
                     refresh_in = next;
+                    proved = tokio::time::Instant::now();
                     token_tx.send_replace(token);
                     nonce = String::new();
                 }
