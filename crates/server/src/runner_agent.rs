@@ -147,7 +147,9 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     let connections = if apart { vec![] } else { crate::connections::for_chat(app, &chat.owner, &chat.bot.id).await };
     let key = app.mcp_url.get().filter(|_| !apart).map(|url| {
         let caller = crate::mcp::Caller { chat: chat.id.clone(), bot: chat.bot.id.clone(), person: chat.owner.clone() };
-        (url.clone(), McpKey(app, app.mcp_keys.issue(caller)))
+        // The tools are listed for the model the agent runs on, which a routine or the fallback may have changed.
+        let runs_on = crate::mcp::RunsOn { engine: chat.engine.clone(), model: model.clone() };
+        (url.clone(), McpKey(app, app.mcp_keys.issue_on(caller, Some(runs_on))))
     });
     let (place, private_dir) = if chat.guest.is_some() {
         // An empty folder of the chat's own: the agent reads nothing outside its folder.
