@@ -28,6 +28,17 @@ pub async fn settle(app: &App, chat: &ChatRow, asking: &str) {
     app.hub.set_card_place(&chat.id, place);
 }
 
+/// Settles where the cards of a turn in `chat` that no bot asked for show (the agent answering on its own, when its
+/// background work is done): in a chat between bots, the main chat of the bot that writes to it, as for a turn asked
+/// from a chat between bots that has ended. Without this its card would show where the person does not read.
+pub async fn settle_unasked(app: &App, chat: &ChatRow) {
+    let place = match writer_of(app, &chat.id).await {
+        Some(from) => main_chat(app, &chat.owner, &from).await,
+        None => None,
+    };
+    app.hub.set_card_place(&chat.id, place);
+}
+
 /// Where the cards of a turn in `chat` that another bot started from `asking` show, or `None` for `chat` itself: a
 /// chat that is not one between two bots is read by the person already.
 pub async fn find(app: &App, chat: &ChatRow, asking: &str) -> Option<String> {
@@ -55,14 +66,12 @@ pub async fn find(app: &App, chat: &ChatRow, asking: &str) -> Option<String> {
 
 /// Whether `chat` is one in which a bot writes to another.
 async fn between_bots(app: &App, chat: &str) -> bool {
-    sqlx::query_scalar::<_, Option<String>>("SELECT from_bot FROM chats WHERE id = ?")
-        .bind(chat)
-        .fetch_optional(&app.hub.read)
-        .await
-        .ok()
-        .flatten()
-        .flatten()
-        .is_some()
+    writer_of(app, chat).await.is_some()
+}
+
+/// The bot that writes to the bot of `chat`, when it is a chat between bots.
+async fn writer_of(app: &App, chat: &str) -> Option<String> {
+    sqlx::query_scalar::<_, Option<String>>("SELECT from_bot FROM chats WHERE id = ?").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten().flatten()
 }
 
 /// The person's main chat with `bot`, unless it is in the archive, where they would not see a card.

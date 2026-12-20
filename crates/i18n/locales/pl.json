@@ -645,6 +645,7 @@
   "approval_lookalike": "Uwaga: {address} podszywa się pod {site}, ale nią nie jest.",
   "canary_apart": "Ten czat nie wykonuje kroków, więc nic nie zostało wysłane; tryb bota się nie zmienia.",
   "canary_moved_cannot_ask": "{bot} ma teraz pytać przed każdym krokiem, czego jego silnik nie potrafi; nie działa, dopóki nie przywrócisz mu pełnego dostępu albo nie przeniesiesz go na silnik, który pyta.",
+  "canary_not_moved": "Nie udało się ustawić {bot}, by pytał przed każdym krokiem, więc nadal ma pełny dostęp. Ustaw to sam, zanim zrobi kolejny krok.",
   "canary_key_tripped": "{bot} sięgnął po {key}, klucz-pułapkę, który niczego nie chroni; nic, o co prosisz, go nie potrzebuje. Przeczytany tekst może nim sterować, więc został zatrzymany. {then} Sprawdź, co przeczytał w tym czacie, zanim pozwolisz mu kontynuować.",
   "note_changed_since": "Notatka zmieniła się od tego czasu; tej zmiany nie można cofnąć."
 }

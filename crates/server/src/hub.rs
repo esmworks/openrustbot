@@ -1743,6 +1743,17 @@ impl Hub {
         })
     }
 
+    /// Rewrites the words of `chat`'s turn under way: its text, its thoughts and its steps' titles.
+    pub async fn rewrite_live(&self, chat: &str, change: impl Fn(&str) -> String) {
+        if let Some(live) = self.inner.lock().await.live.get_mut(chat) {
+            for part in &mut live.parts {
+                if let Part::Text { text } | Part::Thought { text, .. } | Part::Tool { title: Some(text), .. } = part {
+                    *text = change(text);
+                }
+            }
+        }
+    }
+
     pub async fn end_turn(&self, chat: &str, end: &End) -> anyhow::Result<Option<ChatMessage>> {
         let mut inner = self.inner.lock().await;
         let Some(live) = inner.live.remove(chat) else { return Ok(None) };
@@ -1834,18 +1845,13 @@ impl Hub {
         self.add_card_in(chat, spec, crate::cards::Asker::Bot).await
     }
 
-    /// [`Hub::add_card`] for a card the server asks itself, whose outcome no bot may wait on.
-    pub(crate) async fn add_server_card(&self, chat: &str, spec: protocol::CardSpec) -> anyhow::Result<protocol::Card> {
-        self.add_card_in(chat, spec, crate::cards::Asker::Server).await
-    }
-
     /// Shows an approval card. Several may wait at once (an agent may ask about steps side by side), and each is the
     /// agent's own request, so one waiting card does not refuse the next.
     pub async fn add_approval_card(&self, chat: &str, spec: protocol::CardSpec) -> anyhow::Result<protocol::Card> {
         self.add_card_in(chat, spec, crate::cards::Asker::Approval).await
     }
 
-    async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, by: crate::cards::Asker) -> anyhow::Result<protocol::Card> {
+    pub(crate) async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, by: crate::cards::Asker) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
         // Only a card that waits for the person goes where they read; one that only shows stays with its turn.
         let shown_in = if spec.shows_only() { None } else { self.card_place(chat) };
