@@ -46,8 +46,10 @@ pub fn calls(dir: &Path) -> Vec<Call> {
 }
 
 /// `bw`: signs in with the API key, unlocks with `ana-parola`, and keeps the folder `Botlar` with a login for `url`
-/// (by base domain) and one for `tek.ornek.com` alone.
+/// (by base domain) and one for `tek.ornek.com` alone. While the file [`moved`] names is there, the login reads as
+/// moved to another folder.
 pub fn bitwarden(dir: &Path, url: &str) -> PathBuf {
+    let moved = moved(dir).display().to_string();
     let body = format!(
         r#"a=$(echo "$*" | sed 's/ --nointeraction//')
 D="$BITWARDENCLI_APPDATA_DIR"
@@ -61,10 +63,16 @@ case "$a" in
   sync) out 'Syncing complete.';;
   "list folders") out '[{{"id":"klasor-1","name":"Botlar"}},{{"id":"klasor-2","name":"Kişisel"}}]';;
   "list items --folderid klasor-1") out '[{{"id":"oge-1","type":1,"reprompt":0,"login":{{"uris":[{{"uri":"{url}","match":null}},{{"uri":"https://tek.ornek.com","match":1}}]}}}},{{"id":"oge-2","type":1,"reprompt":1,"login":{{"uris":[{{"uri":"https://gizli.example"}}]}}}},{{"id":"oge-3","type":3,"reprompt":0}}]';;
-  "get item oge-1") out '{{"id":"oge-1","type":1,"reprompt":0,"login":{{"username":"ayse@example.com","password":"bw-Sifresi-7","totp":"otpauth://totp/x?secret={TOTP}"}}}}';;
+  "get item oge-1") [ -f '{moved}' ] && out '{{"id":"oge-1","type":1,"reprompt":0,"folderId":"klasor-2","deletedDate":null,"login":{{"username":"ayse@example.com","password":"bw-Sifresi-7"}}}}'
+    out '{{"id":"oge-1","type":1,"reprompt":0,"folderId":"klasor-1","deletedDate":null,"login":{{"username":"ayse@example.com","password":"bw-Sifresi-7","totp":"otpauth://totp/x?secret={TOTP}"}}}}';;
 esac"#
     );
     program(dir, "bw", &body)
+}
+
+/// The file that makes the stand-in `bw` read its login as moved out of the folder.
+pub fn moved(dir: &Path) -> PathBuf {
+    dir.join("moved")
 }
 
 /// `pass-cli`: signs in with `PROTON_TOKEN`, keeps the vault `Botlar` with a login for `https://ornek.com`.

@@ -265,7 +265,7 @@
   "settings_theme_system": "Seguir o sistema",
   "settings_theme_unsaved": "A aparência não pôde ser salva; volta para a anterior na próxima inicialização: {{error}}",
   "settings_third_party": "Avisos de terceiros",
-  "settings_third_party_hint": "Os ícones são do Lucide (ISC e MIT), os rostos dos bots do open-bot-avatar (MIT); os textos das licenças estão em THIRD_PARTY_NOTICES.md no repositório.",
+  "settings_third_party_hint": "Os ícones são do Lucide (ISC e MIT); os textos das licenças estão em THIRD_PARTY_NOTICES.md no repositório.",
   "settings_this_device": "Este dispositivo",
   "settings_title": "Configurações",
   "settings_turns": "Como o bot trabalha",

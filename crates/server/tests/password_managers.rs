@@ -59,6 +59,13 @@ async fn bitwarden_is_read_with_its_api_key_and_master_password_passed_only_as_v
     assert_eq!(added.len(), 1, "read again when nothing fitted");
     managers::bitwarden(progs.path(), "https://ornek.com");
 
+    // A login the person moved out of the folder is not typed, though the kept list still names it; the list is read
+    // anew, and the login found again once it is back.
+    std::fs::write(managers::moved(progs.path()), b"").unwrap();
+    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com").await.is_empty(), "moved out of the folder");
+    std::fs::remove_file(managers::moved(progs.path())).unwrap();
+    assert_eq!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com").await.len(), 1);
+
     // No secret is ever an argument; each goes only to its own step; the state stays in the manager's folder.
     let all = managers::calls(progs.path());
     assert!(all.len() > 5);

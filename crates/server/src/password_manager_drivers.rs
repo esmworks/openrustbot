@@ -139,6 +139,8 @@ struct State {
     session: Option<String>,
     recent: HashMap<String, Login>,
     recent_until: Option<Instant>,
+    /// The id of the Bitwarden folder bots may read, as the last list found it.
+    folder: Option<String>,
     /// Whether Proton Pass was signed in by this server.
     signed_in: bool,
 }
@@ -189,6 +191,10 @@ impl Driver {
                 } else {
                     st.recent.clear();
                 }
+                if st.folder.is_none() {
+                    let session = self.unlock(&mut st).await?;
+                    self.bw_list(&mut st, &session).await?;
+                }
                 let mut again = true;
                 loop {
                     let session = self.unlock(&mut st).await?;
@@ -199,6 +205,12 @@ impl Driver {
                             let it = parse(&out)?;
                             if it.get("type").and_then(Value::as_i64) != Some(1) || it.get("reprompt").and_then(Value::as_i64) == Some(1) {
                                 return Err(failed(PasswordManagerProblem::Failed, "not a login"));
+                            }
+                            // A login taken out of the folder or put in the trash since the list was read is the person
+                            // taking it away from the bots: a kept list still naming it does not bring it back.
+                            let in_folder = st.folder.as_deref().is_some_and(|f| text(it.get("folderId")) == f);
+                            if !in_folder || it.get("deletedDate").is_some_and(|d| !d.is_null()) {
+                                return Err(failed(PasswordManagerProblem::Failed, "no longer in the folder"));
                             }
                             return Ok(bw_login(&it));
                         }
@@ -270,8 +282,10 @@ impl Driver {
         let folders = parse(&self.bw(&["list", "folders"], &env).await?)?;
         let id = folders.as_array().into_iter().flatten().find(|f| text(f.get("name")) == self.setup.scope).map(|f| text(f.get("id"))).unwrap_or_default();
         if !is_id(&id) {
+            st.folder = None;
             return Err(failed(PasswordManagerProblem::Scope, self.setup.scope.clone()));
         }
+        st.folder = Some(id.clone());
         let items = parse(&self.bw(&["list", "items", "--folderid", &id], &env).await?)?;
         let logins: Vec<&Value> = items
             .as_array()

@@ -262,7 +262,7 @@
   "settings_theme_system": "Theo hệ thống",
   "settings_theme_unsaved": "Không thể lưu giao diện; nó quay về giao diện cũ ở lần khởi động sau: {{error}}",
   "settings_third_party": "Thông báo của bên thứ ba",
-  "settings_third_party_hint": "Biểu tượng lấy từ Lucide (ISC và MIT), khuôn mặt bot từ open-bot-avatar (MIT); văn bản giấy phép nằm trong THIRD_PARTY_NOTICES.md trong kho mã.",
+  "settings_third_party_hint": "Biểu tượng lấy từ Lucide (ISC và MIT); văn bản giấy phép nằm trong THIRD_PARTY_NOTICES.md trong kho mã.",
   "settings_this_device": "Thiết bị này",
   "settings_title": "Cài đặt",
   "settings_turns": "Cách bot làm việc",

@@ -265,7 +265,7 @@
   "settings_theme_system": "System folgen",
   "settings_theme_unsaved": "Das Erscheinungsbild konnte nicht gespeichert werden; beim nächsten Start gilt wieder das alte: {{error}}",
   "settings_third_party": "Hinweise zu Drittanbietern",
-  "settings_third_party_hint": "Die Symbole stammen von Lucide (ISC und MIT), die Bot-Gesichter von open-bot-avatar (MIT); die Lizenztexte stehen in THIRD_PARTY_NOTICES.md im Repository.",
+  "settings_third_party_hint": "Die Symbole stammen von Lucide (ISC und MIT); die Lizenztexte stehen in THIRD_PARTY_NOTICES.md im Repository.",
   "settings_this_device": "Dieses Gerät",
   "settings_title": "Einstellungen",
   "settings_turns": "Wie der Bot arbeitet",

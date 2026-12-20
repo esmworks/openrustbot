@@ -272,16 +272,22 @@ fn filter_detail(filter: &Value, labels: &Map<String, Value>, locale: i18n::Loca
     lines.push(String::new());
     lines.push(format!("{}:", t(Key::MailFilterDoes)));
     let a = &filter["action"];
-    let named = |key: &str| -> Vec<String> {
-        a.get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|id| labels.get(id).and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| id.to_owned()))
-            .collect()
+    // Gmail's own labels stand for what the filter does to the mail (TRASH deletes it, INBOX taken off archives it), so
+    // the card says that in the person's words: as a label name, "TRASH" does not tell them the mail goes.
+    let mut does: Vec<String> = vec![];
+    let mut named = |key: &str, acts: &[(&str, Key)]| -> Vec<String> {
+        let mut out = vec![];
+        for id in a.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            match acts.iter().find(|(system, _)| *system == id) {
+                Some((_, act)) => does.push(t(*act)),
+                None => out.push(labels.get(id).and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| id.to_owned())),
+            }
+        }
+        out
     };
-    let (add, remove) = (named("addLabelIds"), named("removeLabelIds"));
+    let add = named("addLabelIds", &[("TRASH", Key::MailFilterTrash), ("SPAM", Key::MailFilterSpam), ("STARRED", Key::MailFilterStar), ("IMPORTANT", Key::MailFilterImportant)]);
+    let remove = named("removeLabelIds", &[("INBOX", Key::MailFilterArchive), ("UNREAD", Key::MailFilterMarkRead), ("IMPORTANT", Key::MailFilterNotImportant)]);
+    lines.extend(does.into_iter().map(|d| format!("  {d}")));
     if !add.is_empty() {
         lines.push(format!("  {}", Text::with(Key::MailFilterLabel, [("labels", add.join(", "))]).render(locale)));
     }
@@ -483,7 +489,17 @@ mod tests {
         let labels: Map<String, Value> = [("Label_7".to_owned(), json!("Muhasebe"))].into_iter().collect();
         let filter = json!({ "criteria": { "from": "banka@example.com", "size": 5_242_880, "sizeComparison": "larger" },
             "action": { "addLabelIds": ["Label_7"], "removeLabelIds": ["INBOX"], "forward": "arsiv@example.com" } });
-        let shown = filter_detail(&filter, &labels, i18n::Locale::default());
-        assert!(shown.contains("banka@example.com") && shown.contains("Muhasebe") && shown.contains("INBOX") && shown.contains("arsiv@example.com") && shown.contains("> 5.0 MB"), "{shown}");
+        let shown = filter_detail(&filter, &labels, i18n::Locale::En);
+        assert!(shown.contains("banka@example.com") && shown.contains("Muhasebe") && shown.contains("arsiv@example.com") && shown.contains("> 5.0 MB"), "{shown}");
+        assert!(shown.contains("Archive it") && !shown.contains("INBOX"), "taking INBOX off is said as archiving: {shown}");
+    }
+
+    #[test]
+    fn the_card_says_a_filter_deletes_rather_than_naming_the_trash_label() {
+        let labels: Map<String, Value> = [("TRASH".to_owned(), json!("TRASH")), ("UNREAD".to_owned(), json!("UNREAD"))].into_iter().collect();
+        let filter = json!({ "criteria": { "from": "banka@example.com" }, "action": { "addLabelIds": ["TRASH"], "removeLabelIds": ["UNREAD"] } });
+        let shown = filter_detail(&filter, &labels, i18n::Locale::En);
+        assert!(shown.contains("Delete it") && shown.contains("Mark it as read"), "{shown}");
+        assert!(!shown.contains("TRASH") && !shown.contains("UNREAD"), "{shown}");
     }
 }

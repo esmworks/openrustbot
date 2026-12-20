@@ -271,7 +271,7 @@
   "settings_theme_system": "Як у системі",
   "settings_theme_unsaved": "Не вдалося зберегти оформлення; під час наступного запуску повернеться попереднє: {{error}}",
   "settings_third_party": "Повідомлення про сторонні компоненти",
-  "settings_third_party_hint": "Значки взято з Lucide (ISC і MIT), обличчя ботів — з open-bot-avatar (MIT); тексти ліцензій лежать у THIRD_PARTY_NOTICES.md у репозиторії.",
+  "settings_third_party_hint": "Значки взято з Lucide (ISC і MIT); тексти ліцензій лежать у THIRD_PARTY_NOTICES.md у репозиторії.",
   "settings_this_device": "Цей пристрій",
   "settings_title": "Налаштування",
   "settings_turns": "Як працює бот",

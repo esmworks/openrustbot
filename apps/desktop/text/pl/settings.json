@@ -271,7 +271,7 @@
   "settings_theme_system": "Zgodnie z systemem",
   "settings_theme_unsaved": "Nie udało się zapisać wyglądu; przy następnym uruchomieniu wróci do poprzedniego: {{error}}",
   "settings_third_party": "Informacje o oprogramowaniu firm trzecich",
-  "settings_third_party_hint": "Ikony pochodzą z Lucide (ISC i MIT), twarze botów z open-bot-avatar (MIT); teksty licencji są w THIRD_PARTY_NOTICES.md w repozytorium.",
+  "settings_third_party_hint": "Ikony pochodzą z Lucide (ISC i MIT); teksty licencji są w THIRD_PARTY_NOTICES.md w repozytorium.",
   "settings_this_device": "To urządzenie",
   "settings_title": "Ustawienia",
   "settings_turns": "Jak pracuje bot",

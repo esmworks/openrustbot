@@ -6,8 +6,10 @@ use crate::App;
 use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 /// GUILD_MESSAGES (1 << 9), DIRECT_MESSAGES (1 << 12) and MESSAGE_CONTENT (1 << 15). A server's message that
@@ -198,11 +200,25 @@ struct Resume {
 const HEALTHY: std::time::Duration = std::time::Duration::from_secs(60);
 /// The longest wait, in seconds, between sockets that keep closing soon after they open.
 const SHORT_LIVED_MAX: u64 = 300;
+/// Tries in a row that do not reach Discord before a session that could be resumed is given up: the address to resume
+/// on may be what fails.
+const UNREACHED_MAX: u32 = 3;
+
+/// A message a session heard, with what tells whether a server's message calls the bot by its role.
+struct Got {
+    heard: Heard,
+    guild: Option<String>,
+    /// The roles the message mentions (`mention_roles`).
+    roles: Vec<String>,
+}
 
 pub(crate) async fn run(app: Arc<App>, bot: String) {
     let mut stopping = app.stopping.subscribe();
     let mut backoff = 1;
+    let mut unreached = 0;
     let mut resume = Resume::default();
+    let (inbox, heard) = mpsc::unbounded_channel();
+    tokio::spawn(take_in_turn(app.clone(), bot.clone(), heard));
     loop {
         if *stopping.borrow() {
             return;
@@ -218,15 +234,16 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
             }
         };
         let began = std::time::Instant::now();
-        let wait = match session(&app, &link, &mut resume, &mut stopping).await {
+        let wait = match session(&app, &link, &mut resume, &inbox, &mut stopping).await {
             // A socket that held for a while was healthy; one that closed soon after opening keeps being refused for
             // a reason that will not pass in a second (another instance on the same app, sending too fast), so the
             // waits grow instead of opening a socket every second.
             Ok(()) if began.elapsed() >= HEALTHY => {
-                backoff = 1;
+                (backoff, unreached) = (1, 0);
                 1
             }
             Ok(()) => {
+                unreached = 0;
                 let wait = backoff;
                 backoff = (backoff * 2).min(SHORT_LIVED_MAX);
                 wait
@@ -239,8 +256,12 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
             Err(CallError::Wait(s)) => s,
             Err(CallError::Other(why)) => {
                 tracing::debug!(bot, "cannot reach Discord: {why}");
-                // A session that cannot be resumed starts again.
-                resume = Resume::default();
+                // Not reaching Discord says nothing of the session: resumed, it brings the events sent meanwhile, and
+                // a new one loses them. Discord says when it cannot be resumed (op 9, close codes 4007 and 4009).
+                unreached += 1;
+                if unreached >= UNREACHED_MAX {
+                    resume = Resume::default();
+                }
                 backoff = (backoff * 2).min(60);
                 backoff
             }
@@ -269,8 +290,50 @@ where
     }
 }
 
-/// One session, until Discord closes it or the server stops; what it needs to be resumed stays in `resume`.
-async fn session(app: &Arc<App>, link: &Link, resume: &mut Resume, stopping: &mut tokio::sync::watch::Receiver<bool>) -> Result<(), CallError> {
+/// Takes the messages the sessions hear, one after another and apart from them: a message whose files take a minute
+/// to download must not hold up the heartbeat, which keeps the session, nor the reading of what comes after it.
+async fn take_in_turn(app: Arc<App>, bot: String, mut heard: mpsc::UnboundedReceiver<Got>) {
+    let mut roles = HashMap::new();
+    while let Some(Got { mut heard, guild, roles: mentioned }) = heard.recv().await {
+        if let (Some(place), Some(guild)) = (heard.place.as_mut(), guild)
+            && !mentioned.is_empty()
+            && let Some(role) = bot_role(&app, &bot, &guild, &mut roles).await
+            && mentioned.contains(&role)
+        {
+            place.called = true;
+            heard.text = heard.text.replace(&format!("<@&{role}>"), "").trim().to_owned();
+        }
+        if let Err(e) = handle(&app, &bot, Kind::Discord, &heard).await {
+            tracing::warn!(bot, "cannot take a Discord message: {e:#}");
+        }
+    }
+}
+
+/// The role Discord gives the bot in a server, named as the bot: its @ suggestions offer it beside the bot itself, and
+/// a person who picks it calls the bot too. Kept for each server once read; none where it cannot be read now.
+async fn bot_role(app: &App, bot: &str, guild: &str, known: &mut HashMap<String, Option<String>>) -> Option<String> {
+    if let Some(role) = known.get(guild) {
+        return role.clone();
+    }
+    if guild.is_empty() || !guild.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let link = load(app, bot, Kind::Discord).await.ok().flatten()?;
+    let got = rest(&app.http, &app.chatapps.base(Kind::Discord), &link.token, reqwest::Method::GET, &format!("/guilds/{guild}/roles"), None).await.ok()?;
+    let role = got
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r.pointer("/tags/bot_id").and_then(Value::as_str) == Some(link.account_id.as_str()))
+        .and_then(|r| r.get("id").and_then(Value::as_str))
+        .map(str::to_owned);
+    known.insert(guild.to_owned(), role.clone());
+    role
+}
+
+/// One session, until Discord closes it or the server stops; what it needs to be resumed stays in `resume`, and what
+/// it hears goes to `inbox`.
+async fn session(app: &Arc<App>, link: &Link, resume: &mut Resume, inbox: &mpsc::UnboundedSender<Got>, stopping: &mut tokio::sync::watch::Receiver<bool>) -> Result<(), CallError> {
     let base = app.chatapps.base(Kind::Discord);
     let url = match &resume.url {
         Some(url) => url.clone(),
@@ -299,6 +362,8 @@ async fn session(app: &Arc<App>, link: &Link, resume: &mut Resume, stopping: &mu
         return Ok(());
     }
     let mut beat = tokio::time::interval_at(tokio::time::Instant::now() + first, every);
+    // A beat that came late is not followed by the ones missed, which would find the first not answered yet.
+    beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut acked = true;
     let mut had_error = link.error.is_some();
     loop {
@@ -331,10 +396,11 @@ async fn session(app: &Arc<App>, link: &Link, resume: &mut Resume, stopping: &mu
                     }
                 }
                 Some("MESSAGE_CREATE") => {
-                    if let Some(heard) = heard(v.get("d").unwrap_or(&Value::Null), &link.account_id)
-                        && let Err(e) = handle(app, &link.bot, Kind::Discord, &heard).await
-                    {
-                        tracing::warn!(bot = link.bot, "cannot take a Discord message: {e:#}");
+                    let d = v.get("d").unwrap_or(&Value::Null);
+                    if let Some(heard) = heard(d, &link.account_id) {
+                        let guild = d.get("guild_id").and_then(Value::as_str).map(str::to_owned);
+                        let roles = d.get("mention_roles").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+                        let _ = inbox.send(Got { heard, guild, roles });
                     }
                 }
                 _ => {}

@@ -21,6 +21,9 @@ use std::time::Duration;
 /// Texts asked for in one request.
 const BATCH: usize = 16;
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a search waits for the question's vector before it uses the shared words alone: a provider that is slow or
+/// down must not hold up the bot's turn.
+const QUESTION_TIMEOUT: Duration = Duration::from_secs(8);
 /// How alike a note and a question must be, by cosine, for the note to be found without a shared word.
 const MIN_COSINE: f32 = 0.45;
 /// What a shared word adds, so a note that has both ranks above one that has either.
@@ -62,6 +65,11 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
 
 /// The vectors of `texts`, in order, from `model` (`provider/model`) with `person`'s key for the provider.
 pub async fn embed(app: &App, person: &str, model: &str, texts: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
+    embed_within(app, person, model, texts, TIMEOUT).await
+}
+
+/// [`embed`], each request given at most `timeout`.
+async fn embed_within(app: &App, person: &str, model: &str, texts: &[String], timeout: Duration) -> anyhow::Result<Vec<Vec<f32>>> {
     let (provider_id, id) = crate::memory_settings::embeddings_model(model).ok_or_else(|| anyhow::anyhow!("{model} is not an embeddings model"))?;
     let (sealed, base_url) = app.hub.provider_key(person, provider_id).await?.ok_or_else(|| anyhow::anyhow!("no key for {provider_id}"))?;
     let api_key = app.secrets.open(&sealed, &crate::secrets::provider_bound(person, provider_id)).ok_or_else(|| anyhow::anyhow!("the key for {provider_id} cannot be read"))?;
@@ -69,7 +77,7 @@ pub async fn embed(app: &App, person: &str, model: &str, texts: &[String]) -> an
     let (_, base, headers) = engine::codezal::endpoint(&given);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
-        let mut request = app.http.post(format!("{base}/embeddings")).timeout(TIMEOUT).json(&json!({ "model": id, "input": chunk }));
+        let mut request = app.http.post(format!("{base}/embeddings")).timeout(timeout).json(&json!({ "model": id, "input": chunk }));
         for (k, v) in &headers {
             request = request.header(k, v);
         }
@@ -184,11 +192,15 @@ async fn by_meaning(app: &App, person: &str, bot: &str, query: &str, limit: i64)
         return Ok(None);
     }
     let keyword = notes::search(&app.hub.read, person, bot, query, KEYWORD_POOL).await?;
-    if let Err(e) = index_missing(app, person, Some(bot), BEFORE_SEARCH).await {
-        tracing::warn!("cannot make the vectors before a search: {e:#}");
-    }
-    let asked = embed(app, person, &model, &[query.to_owned()]).await?;
+    // The question first, and briefly: when the provider does not answer, the search is the shared words at once,
+    // and the notes' vectors are not waited for.
+    let asked = embed_within(app, person, &model, &[query.to_owned()], QUESTION_TIMEOUT).await?;
     let question = asked.first().ok_or_else(|| anyhow::anyhow!("no vector for the question"))?;
+    match tokio::time::timeout(QUESTION_TIMEOUT * 2, index_missing(app, person, Some(bot), BEFORE_SEARCH)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => tracing::warn!("cannot make the vectors before a search: {e:#}"),
+        Err(_) => tracing::warn!("the vectors before a search took too long; the worker makes them"),
+    }
     let rows = sqlx::query(&format!(
         "SELECT {COLUMNS}, embedding, embedding_key FROM notes WHERE owner = ? AND (bot = ? OR bot IS NULL)
            AND embedding IS NOT NULL AND (expires_at IS NULL OR expires_at > ?)"
