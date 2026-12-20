@@ -30,6 +30,10 @@ const ASK_ITEMS: usize = 20;
 const ASK_WAIT: Duration = Duration::from_secs(60);
 /// Answers kept, so a time that looks again at the same thing asks no model twice.
 const ANSWERS_KEPT: usize = 500;
+/// The mails or messages a check reads at a time, newest first, until it has found enough.
+const PAGE: i64 = 200;
+/// The most mails or messages one look reads, so a long window over a busy inbox stays a short look.
+const SCANNED_MAX: i64 = 5000;
 
 static ANSWERS: LazyLock<Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);
 
@@ -134,6 +138,11 @@ pub fn checked(checks: &[RoutineCheck]) -> Result<Vec<RoutineCheck>, Error> {
                 kept.command = command.to_owned();
             }
             CheckKind::Unknown => return Err(bad(n, "its kind is not one this server knows")),
+        }
+        // A file is looked for and a number read, not searched for words: kept, they would be named in a skipped
+        // time's reason though they were never looked at.
+        if matches!(c.kind, CheckKind::File | CheckKind::Number) {
+            (kept.contains, kept.filter) = (String::new(), String::new());
         }
         out.push(kept);
     }
@@ -271,60 +280,89 @@ async fn look(app: &App, owner: &str, routine: &Routine, index: usize, c: &Routi
         }
         CheckKind::Table => {
             let rows = crate::routine_triggers::table_rows(app, owner, &c.table).await?;
-            let passing: Vec<&HashMap<String, String>> =
-                rows.iter().filter(|row| crate::routine_filter::passes(&c.filter, |f| row.get(f).cloned().into_iter().collect())).collect();
-            let seen = passing.iter().take(ASK_ITEMS).map(|r| serde_json::to_string(r).unwrap_or_default()).collect::<Vec<_>>().join("\n");
+            let words = c.contains.to_lowercase();
+            let passing: Vec<String> = rows
+                .iter()
+                .filter(|row| crate::routine_filter::passes(&c.filter, |f| row.get(f).cloned().into_iter().collect()))
+                .filter(|row| words.is_empty() || row.values().any(|v| v.to_lowercase().contains(&words)))
+                .map(|r| serde_json::to_string(r).unwrap_or_default())
+                .collect();
+            let seen = passing.iter().take(ASK_ITEMS).cloned().collect::<Vec<_>>().join("\n");
             plain(!passing.is_empty(), seen)
         }
         CheckKind::Mail => {
             let since = since(app, routine, c.hours).await.map_err(|e| format!("{e:#}"))?;
-            let mails: Vec<(String, String, String, String, String)> =
-                sqlx::query_as("SELECT from_addr, from_name, to_addr, subject, text FROM bot_mails WHERE bot = ? AND received_at > ? ORDER BY received_at DESC LIMIT 200")
-                    .bind(&routine.bot)
-                    .bind(since)
-                    .fetch_all(&app.hub.read)
-                    .await
-                    .map_err(|e| format!("{e:#}"))?;
-            let passing: Vec<String> = mails
-                .iter()
-                .filter(|(from, name, to, subject, text)| {
-                    crate::routine_filter::passes(&c.filter, |f| match f {
-                        "from" => vec![from.clone(), format!("{name} <{from}>")],
-                        "to" => vec![to.clone()],
-                        "subject" => vec![subject.clone()],
-                        "text" => vec![text.clone()],
-                        _ => vec![],
-                    }) && (c.contains.is_empty() || format!("{subject}\n{text}").to_lowercase().contains(&c.contains.to_lowercase()))
-                })
-                .take(ASK_ITEMS)
-                .map(|(from, _, _, subject, text)| format!("From: {from}\nSubject: {subject}\n{}", text.chars().take(1500).collect::<String>()))
-                .collect();
+            let mut passing: Vec<String> = vec![];
+            let mut offset = 0;
+            loop {
+                let mails: Vec<(String, String, String, String, String)> =
+                    sqlx::query_as("SELECT from_addr, from_name, to_addr, subject, text FROM bot_mails WHERE bot = ? AND received_at > ? ORDER BY received_at DESC, rowid DESC LIMIT ? OFFSET ?")
+                        .bind(&routine.bot)
+                        .bind(since)
+                        .bind(PAGE)
+                        .bind(offset)
+                        .fetch_all(&app.hub.read)
+                        .await
+                        .map_err(|e| format!("{e:#}"))?;
+                let read = mails.len() as i64;
+                passing.extend(
+                    mails
+                        .iter()
+                        .filter(|(from, name, to, subject, text)| {
+                            crate::routine_filter::passes(&c.filter, |f| match f {
+                                "from" => vec![from.clone(), format!("{name} <{from}>")],
+                                "to" => vec![to.clone()],
+                                "subject" => vec![subject.clone()],
+                                "text" => vec![text.clone()],
+                                _ => vec![],
+                            }) && (c.contains.is_empty() || format!("{subject}\n{text}").to_lowercase().contains(&c.contains.to_lowercase()))
+                        })
+                        .map(|(from, _, _, subject, text)| format!("From: {from}\nSubject: {subject}\n{}", text.chars().take(1500).collect::<String>())),
+                );
+                offset += read;
+                if passing.len() >= ASK_ITEMS || read < PAGE || offset >= SCANNED_MAX {
+                    break;
+                }
+            }
+            passing.truncate(ASK_ITEMS);
             plain(!passing.is_empty(), passing.join("\n\n"))
         }
         CheckKind::Whatsapp => {
             let since = since(app, routine, c.hours).await.map_err(|e| format!("{e:#}"))?;
-            let messages: Vec<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
-                "SELECT m.chat, m.sender, m.sender_name, m.text FROM whatsapp_messages m JOIN whatsapp_links l ON l.id = m.link
-                 WHERE l.person = ? AND m.from_me = 0 AND m.withheld = 0 AND m.at > ? ORDER BY m.at DESC LIMIT 500",
-            )
-            .bind(owner)
-            .bind(since)
-            .fetch_all(&app.hub.read)
-            .await
-            .map_err(|e| format!("{e:#}"))?;
-            let passing: Vec<String> = messages
-                .iter()
-                .filter(|(chat, sender, name, text)| {
-                    crate::routine_filter::passes(&c.filter, |f| match f {
-                        "from" => sender.iter().chain(name.iter()).cloned().collect(),
-                        "chat" => vec![chat.clone()],
-                        "text" => vec![text.clone()],
-                        _ => vec![],
-                    }) && (c.contains.is_empty() || text.to_lowercase().contains(&c.contains.to_lowercase()))
-                })
-                .take(ASK_ITEMS)
-                .map(|(_, sender, name, text)| format!("{}: {}", name.clone().or(sender.clone()).unwrap_or_default(), text.chars().take(1500).collect::<String>()))
-                .collect();
+            let mut passing: Vec<String> = vec![];
+            let mut offset = 0;
+            loop {
+                let messages: Vec<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
+                    "SELECT m.chat, m.sender, m.sender_name, m.text FROM whatsapp_messages m JOIN whatsapp_links l ON l.id = m.link
+                     WHERE l.person = ? AND m.from_me = 0 AND m.withheld = 0 AND m.at > ? ORDER BY m.at DESC, m.rowid DESC LIMIT ? OFFSET ?",
+                )
+                .bind(owner)
+                .bind(since)
+                .bind(PAGE)
+                .bind(offset)
+                .fetch_all(&app.hub.read)
+                .await
+                .map_err(|e| format!("{e:#}"))?;
+                let read = messages.len() as i64;
+                passing.extend(
+                    messages
+                        .iter()
+                        .filter(|(chat, sender, name, text)| {
+                            crate::routine_filter::passes(&c.filter, |f| match f {
+                                "from" => sender.iter().chain(name.iter()).cloned().collect(),
+                                "chat" => vec![chat.clone()],
+                                "text" => vec![text.clone()],
+                                _ => vec![],
+                            }) && (c.contains.is_empty() || text.to_lowercase().contains(&c.contains.to_lowercase()))
+                        })
+                        .map(|(_, sender, name, text)| format!("{}: {}", name.clone().or(sender.clone()).unwrap_or_default(), text.chars().take(1500).collect::<String>())),
+                );
+                offset += read;
+                if passing.len() >= ASK_ITEMS || read < PAGE || offset >= SCANNED_MAX {
+                    break;
+                }
+            }
+            passing.truncate(ASK_ITEMS);
             plain(!passing.is_empty(), passing.join("\n"))
         }
         CheckKind::Number => {
@@ -350,13 +388,14 @@ async fn look(app: &App, owner: &str, routine: &Routine, index: usize, c: &Routi
     }
 }
 
-/// When a mail or message check starts counting: `hours` back, else the routine's last run that went (else when it
-/// was made).
+/// When a mail or message check starts counting: `hours` back, else the routine's last run at its time that ended
+/// well or was stopped (else when it was made). A run that failed has not handled what came, and a run another trigger
+/// or a hand started was not let through by the checks.
 async fn since(app: &App, routine: &Routine, hours: Option<u32>) -> anyhow::Result<i64> {
     if let Some(h) = hours {
         return Ok(crate::now_ms() - i64::from(h) * 3_600_000);
     }
-    let last: Option<i64> = sqlx::query_scalar("SELECT MAX(started_at) FROM routine_runs WHERE routine = ? AND status != 'skipped'")
+    let last: Option<i64> = sqlx::query_scalar("SELECT MAX(started_at) FROM routine_runs WHERE routine = ? AND slot IS NOT NULL AND status IN ('done', 'stopped')")
         .bind(&routine.id)
         .fetch_one(&app.hub.read)
         .await?;
@@ -435,6 +474,17 @@ async fn keep_reading(app: &App, routine: &str, index: usize, slot: i64, value: 
     Ok(())
 }
 
+/// Forgets the readings of each check that is not the same one at its place after a change, so a number is never
+/// compared with the readings of another.
+pub async fn forget_changed(conn: &mut sqlx::SqliteConnection, routine: &str, before: &[RoutineCheck], after: &[RoutineCheck]) -> anyhow::Result<()> {
+    for index in 0..before.len().max(after.len()) {
+        if before.get(index) != after.get(index) {
+            sqlx::query("DELETE FROM routine_readings WHERE routine = ? AND position = ?").bind(routine).bind(index as i64).execute(&mut *conn).await?;
+        }
+    }
+    Ok(())
+}
+
 /// A small model's yes or no to `question` on what a check found; the same question on the same words is asked once.
 async fn asked(app: &App, routine: &Routine, question: &str, seen: &str) -> Result<bool, String> {
     use sha2::Digest;
@@ -492,6 +542,9 @@ mod tests {
         assert!(checked(std::slice::from_ref(&mail)).is_ok());
         assert!(checked(&[RoutineCheck { hours: Some(0), ..mail.clone() }]).is_err());
         assert!(checked(&[RoutineCheck { filter: "=x".into(), ..mail }]).is_err());
+        // A file is not searched for words, so none are kept to be named in a reason.
+        let file = RoutineCheck { kind: CheckKind::File, path: "rapor.txt".into(), contains: "acil".into(), ..Default::default() };
+        assert!(checked(&[file]).unwrap()[0].contains.is_empty());
     }
 
     #[test]

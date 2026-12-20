@@ -50,6 +50,12 @@ pub async fn stop_in_chat(app: &App, chat: &str) {
     }
 }
 
+/// Stops the command `run` runs now, if it runs one; says whether it did.
+pub fn stop_run(run: &str) -> bool {
+    let running = RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    running.get(run).inspect(|stop| stop.notify_one()).is_some()
+}
+
 /// Takes the run's command out of the list of those running when it ends, however it ends.
 struct Listed(String);
 

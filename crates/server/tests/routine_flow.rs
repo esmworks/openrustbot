@@ -290,6 +290,10 @@ async fn the_bot_builds_a_whole_routine_from_its_chat() {
     // A wait on the address keeps the address: it is not taken away under it.
     let (failed, said) = call("routine_update", json!({ "id": id, "webhook": false })).await;
     assert!(failed && said.contains("waits for a call"), "{said}");
+    // Refused with another change, it saves none of it.
+    let (failed, said) = call("routine_update", json!({ "id": id, "name": "Başka", "webhook": false })).await;
+    assert!(failed && said.contains("waits for a call"), "{said}");
+    assert_eq!(server::routines::get(&s.app, &id).await.unwrap().unwrap().1.name, "Sipariş");
     let (failed, said) = call("routine_read", json!({ "id": id })).await;
     assert!(!failed && said.contains("\"gate\":true") && !said.contains("hookSecret\":\""), "{said}");
     s.shutdown().await;
