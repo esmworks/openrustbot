@@ -64,6 +64,15 @@ async fn a_bot_reads_the_mail_a_relay_hands_over_to_its_own_address() {
     assert_eq!(mailbox.address.as_deref(), Some("ada@bots.example.com"));
     assert_eq!(s.http("PUT", &format!("/api/bots/{bot}/mail"), Some(r#"{"name":".ada"}"#), &[]).await.0, 400);
 
+    // A mail whose file cannot be saved is not kept at all, so the relay's next try keeps it whole instead of being
+    // told it is a duplicate.
+    let mail_dir = server::project_dir::bot_dir(dir.path(), &bot).join("mail");
+    std::fs::create_dir_all(mail_dir.parent().unwrap()).unwrap();
+    std::fs::write(&mail_dir, "in the way").unwrap();
+    let (status, body) = s.http("POST", &inbound("ada+kayit@bots.example.com"), Some(MAIL), &[("Authorization", &auth)]).await;
+    assert_eq!(status, 500, "{body}");
+    std::fs::remove_file(&mail_dir).unwrap();
+
     // A wrong secret is turned away; `name+anything` reaches the name, once; mail for nobody is dropped quietly.
     assert_eq!(s.http("POST", &inbound("ada+kayit@bots.example.com"), Some(MAIL), &[("Authorization", "Bearer wrong")]).await.0, 401);
     let (status, body) = s.http("POST", &inbound("ada+kayit@bots.example.com"), Some(MAIL), &[("Authorization", &auth)]).await;
