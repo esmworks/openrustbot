@@ -66,11 +66,14 @@ async fn set_rules(app: &App, bot: &str, owner: &str, given: &[String]) -> Resul
     if !list.is_empty() && others(app, owner).await?.is_empty() {
         return Err(Failure(axum::http::StatusCode::CONFLICT, protocol::ErrorCode::Conflict, Key::SecondNobody.into()));
     }
+    // One transaction, so a step decided meanwhile reads the old list or the new one, never none.
     let mut w = app.hub.writer().await;
-    sqlx::query("DELETE FROM second_rules WHERE bot = ?").bind(bot).execute(&mut *w).await.map_err(anyhow::Error::from)?;
+    let mut tx = sqlx::Connection::begin(&mut *w).await.map_err(anyhow::Error::from)?;
+    sqlx::query("DELETE FROM second_rules WHERE bot = ?").bind(bot).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
     for rule in &list {
-        sqlx::query("INSERT OR IGNORE INTO second_rules (bot, rule) VALUES (?, ?)").bind(bot).bind(rule).execute(&mut *w).await.map_err(anyhow::Error::from)?;
+        sqlx::query("INSERT OR IGNORE INTO second_rules (bot, rule) VALUES (?, ?)").bind(bot).bind(rule).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
     }
+    tx.commit().await.map_err(anyhow::Error::from)?;
     drop(w);
     // A bot with full access gets or loses its gate as its agents start again.
     for chat in app.hub.bot_chats(bot).await? {
@@ -105,8 +108,6 @@ pub async fn ask(app: &App, asked: Asked<'_>) -> anyhow::Result<Result<Person, O
         return Ok(Err(None));
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let (tx, rx) = oneshot::channel();
-    WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id.clone(), (asked.chat.to_owned(), tx));
     let now = crate::now_ms();
     {
         let mut w = app.hub.writer().await;
@@ -131,6 +132,9 @@ pub async fn ask(app: &App, asked: Asked<'_>) -> anyhow::Result<Result<Person, O
     .bind(now)
     .execute(&mut *app.hub.writer().await)
     .await?;
+    // Waited on only once its line is written: a line that could not be written leaves nothing waiting.
+    let (tx, rx) = oneshot::channel();
+    WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id.clone(), (asked.chat.to_owned(), tx));
     for p in &people {
         let locale = app.locale_of(&p.id);
         let title = Text::with(Key::SecondPushTitle, [("name", asked.first.name.clone())]).render(locale);
