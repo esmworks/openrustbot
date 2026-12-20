@@ -167,6 +167,7 @@ pub mod routine_copy;
 pub mod routine_hook_post;
 pub mod routine_gate;
 pub mod routine_health;
+mod routine_mend;
 pub mod routine_queue;
 pub mod routine_repeats;
 pub mod routine_session;

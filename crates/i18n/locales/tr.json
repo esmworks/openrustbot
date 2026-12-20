@@ -701,6 +701,7 @@
   "routine_change_length": "Neyin değişeceğini en çok {max} karakterle yazın.",
   "routine_signin_lost": "{routine}: botun oturumu reddedildi, bu yüzden rutinin zamanları birkaç saat atlanıyor. Botun ayarlarından yeniden oturum açın; elle başlatılan bir çalışma iyi giderse zamanlar yeniden başlar.",
   "routine_keeps_failing": "{routine} son {count} çalışmasında başarısız oldu. Sonuncusu şunu söyledi: {why}\nBir çalışma iyi gidene kadar en çok saatte bir, altı başarısızlıktan sonra dört saatte bir çalışır.\nRutinler'deki sayfasında her çalışma görünüyor; hâlâ başarısız olursa bunu bir hafta sonra yeniden söylerim.",
+  "routine_mend_advice": "{routine} için son çalışmalarına bakarak önerim: {why}\n\nYeni talimat:\n{changes}\n\nSen uygula demedikçe hiçbir şey değişmez.",
   "outage_try_again": "Yapay zekâ sağlayıcısına ulaşılamadı ya da aşırı yüklüydü; henüz hiçbir şey yapılmadı. {when} sonra kendim yeniden deneyeceğim; hemen denemek için bana yaz.",
   "plan_holds_work": "{bot} için yapay zekâ planı neredeyse doldu; kendiliğinden sürdüreceği iş bekliyor ve plan sıfırlanınca, yaklaşık {when} sonra sürecek. Hemen sürmesi için ona yaz.",
   "note_keep_after_outside": "Bu not kaydedilsin mi? Bu tur sohbetin dışından bir şey okudu; notu o istemiş olabilir.",

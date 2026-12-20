@@ -237,7 +237,8 @@ const TOLD_AGAIN_AFTER: i64 = 7 * DAY;
 const TOLD_KEY: &str = "told:failing";
 
 /// After a run of `routine` failed: when its last runs all failed, tells the person once a week in its chat, with no
-/// AI, so a routine that breaks while nobody looks at it does not stay broken.
+/// AI, so a routine that breaks while nobody looks at it does not stay broken; its bot is then asked how to mend it
+/// (`routine_mend`).
 pub(crate) async fn tell_if_failing(app: &App, owner: &str, routine: &str, why: &str) {
     let latest: Vec<Option<String>> = sqlx::query_scalar("SELECT outcome FROM routine_runs WHERE routine = ? AND status NOT IN ('skipped', 'running', 'waiting') ORDER BY started_at DESC LIMIT 10")
         .bind(routine)
@@ -260,6 +261,7 @@ pub(crate) async fn tell_if_failing(app: &App, owner: &str, routine: &str, why: 
         let why: String = why.chars().take(300).collect();
         let text = i18n::Text::with(i18n::Key::RoutineKeepsFailing, [("routine", r.name.clone()), ("count", in_a_row.to_string()), ("why", why)]).render(app.locale_of(owner));
         app.hub.add_bot_message(&chat, &bot, &text).await?;
+        crate::routine_mend::ask(app, owner, &r).await;
         anyhow::Ok(())
     };
     if let Err(e) = said.await {

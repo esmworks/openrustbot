@@ -156,3 +156,31 @@ async fn waits_that_run_out_are_found_and_a_no_is_not_one_of_them() {
     assert_eq!(status, 200);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_routine_that_keeps_failing_gets_its_bot_s_advice_in_the_chat_and_stays_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let failing = made(&s, &bot, "Bozuk", "fail").await;
+    for _ in 0..3 {
+        assert_eq!(run(&s, &failing).await.status, RunStatus::Failed);
+    }
+    let mut advised = String::new();
+    for _ in 0..300 {
+        advised = sqlx::query_scalar("SELECT text FROM messages WHERE text LIKE 'My suggestion for Bozuk%'").fetch_optional(&s.app.hub.read).await.unwrap().unwrap_or_default();
+        if !advised.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(advised.contains("Report only what changed since the last run.") && advised.contains("unless you tell me"), "{advised}");
+    // Only proposed: the routine keeps its instructions, and a fourth failure in the same week asks no more.
+    run(&s, &failing).await;
+    let prompt: String = sqlx::query_scalar("SELECT prompt FROM routines WHERE id = ?").bind(&failing.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(prompt, "fail");
+    let asked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_trials WHERE routine = ? AND kind = 'advice'").bind(&failing.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(asked, 1);
+    s.shutdown().await;
+}
