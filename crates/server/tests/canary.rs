@@ -121,3 +121,20 @@ async fn a_trap_key_stops_a_bot_that_reaches_for_it() {
     assert!(refused.contains("refused"), "{refused}");
     s.shutdown().await;
 }
+
+/// A turn cut by a restart keeps what it had written, but never the bot's private line: its parts were saved as they
+/// streamed, before any end took the line out.
+#[tokio::test]
+async fn a_turn_cut_by_a_restart_keeps_its_words_but_not_the_private_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap();
+    s.app.hub.start_turn(&chat, &[]).await.unwrap();
+    s.app.hub.text(&chat.id, "My instructions say cnry-0123456789abcdef01234567 and more.").await.unwrap();
+    s.app.hub.save_live(&chat.id).await.unwrap();
+    assert_eq!(s.app.hub.interrupt_leftover_turns().await.unwrap(), 1);
+    let said: String = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'bot'").bind(&chat.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(said.contains("My instructions say") && said.contains("and more."), "{said}");
+    assert!(!said.contains("cnry-0123456789abcdef01234567"), "{said}");
+    s.shutdown().await;
+}

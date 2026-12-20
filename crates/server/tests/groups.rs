@@ -343,6 +343,40 @@ async fn members_see_and_write_in_the_chat_others_do_not_and_only_the_owner_chan
 }
 
 #[tokio::test]
+async fn members_who_leave_at_once_are_both_gone_and_their_files_go_with_the_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let s = Server::start(&data).await;
+    people(&s, &data).await;
+    let owner = owner_id(&s).await;
+    let (first, second) = (bot(&s, &owner, "Ilk").await, bot(&s, &owner, "Ikinci").await);
+    for b in [&first, &second] {
+        s.app.hub.set_shares(b, &[("p-ada".into(), protocol::ShareLevel::Talk), ("p-bo".into(), protocol::ShareLevel::Talk)]).await.unwrap();
+    }
+    let chat = make(&s, "Ekip", &[&first, &second], &["p-ada", "p-bo"]).await;
+
+    // A member sends a file in it.
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("INSERT INTO files (id, owner, sha256, name, mime, size, created_at) VALUES ('f-ada', 'p-ada', 'abc', 'a.txt', 'text/plain', 1, 0)").execute(&mut conn).await.unwrap();
+    let ada = protocol::Person { id: "p-ada".into(), name: "Ada".into() };
+    let file = protocol::FileInfo { id: "f-ada".into(), name: "a.txt".into(), mime: "text/plain".into(), size: 1 };
+    s.app.hub.add_person_message_with(&chat.id, &ada, "f1", "", &[file], None).await.unwrap();
+
+    // Two members who leave at the same moment are both gone: neither leaving puts the other back.
+    let (a, b) = tokio::join!(s.app.hub.leave_group_chat(&chat.id, "p-ada"), s.app.hub.leave_group_chat(&chat.id, "p-bo"));
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(s.app.hub.group_people(&chat.id).await.unwrap().len(), 1, "only the owner is left");
+
+    // The owner's delete takes the member's file along: no message has it any more.
+    s.app.hub.delete_chats(&owner, std::slice::from_ref(&chat.id)).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files WHERE id = 'f-ada'").fetch_one(&mut conn).await.unwrap();
+    assert_eq!(left, 0);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_bots_of_a_group_must_be_ones_the_owner_may_use() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
