@@ -177,8 +177,11 @@ pub async fn round(app: &App, now: i64) -> anyhow::Result<usize> {
         .await?;
     let mut changed = 0;
     for chat in due {
-        // A turn still running ends and marks the chat again.
+        // A chat with a turn running is put behind the others, not kept first: a long agent's work would hold every
+        // other chat's look up for as long as it ran. Its mark stays, as a turn the person did not start marks nothing
+        // when it ends.
         if app.hub.running(&chat).await {
+            sqlx::query("UPDATE loose_end_scans SET due_at = ? WHERE chat = ?").bind(now + QUIET_MS).bind(&chat).execute(&mut *app.hub.writer().await).await?;
             continue;
         }
         // Not tried again every round when it fails: the chat's next turn marks it again.
@@ -227,12 +230,22 @@ async fn span(app: &App, chat: &str, now: i64) -> anyhow::Result<Option<(Vec<Lin
         let text = if outside { crate::outside_read::LEFT_OUT.to_owned() } else { masked(&text, MESSAGE_CHARS) };
         lines.push(Line { text: format!("{}: {text}", if by_bot { "bot" } else { "person" }), message: (!by_bot).then(|| r.get("id")) });
     }
-    let skip = lines.len().saturating_sub(MESSAGES);
-    let lines: Vec<Line> = lines.into_iter().skip(skip).collect();
+    let lines = window(lines);
     if lines.iter().all(|l| l.message.is_none()) {
         return Ok(Some((Vec::new(), until)));
     }
     Ok(Some((lines, until)))
+}
+
+/// The latest [`MESSAGES`] lines, a run of the bot's lines (an agent's work posted as it went) kept to its first and
+/// last: only the person's lines ground a change, and a long run would push them out of the window, after which the
+/// look moves on past them for good.
+fn window(lines: Vec<Line>) -> Vec<Line> {
+    let bot = |i: usize| lines.get(i).is_some_and(|l| l.message.is_none());
+    let keep: Vec<bool> = (0..lines.len()).map(|i| !bot(i) || i == 0 || !bot(i - 1) || !bot(i + 1)).collect();
+    let kept: Vec<Line> = lines.into_iter().zip(keep).filter_map(|(l, k)| k.then_some(l)).collect();
+    let skip = kept.len().saturating_sub(MESSAGES);
+    kept.into_iter().skip(skip).collect()
 }
 
 /// Text cut to `max` characters, with what looks like a password or a key masked and hidden characters taken out.
@@ -450,15 +463,20 @@ async fn update(app: &App, owner: &str, op: &Value, lines: &[Line], now: i64, tz
     let before: (Option<i64>, bool) = (row.get("due"), row.get("all_day"));
     let due = due_of(op, now, tz).filter(|(at, _)| *at > now).map_or(before, |(at, day)| (Some(at), day));
     let detail = written(op, "detail", DETAIL_CHARS);
-    sqlx::query("UPDATE loose_ends SET title = ?, detail = COALESCE(?, detail), due = ?, all_day = ?, updated_at = ? WHERE id = ?")
+    // Only while still open: closed meanwhile, it gets no new day and no reminder.
+    let done = sqlx::query("UPDATE loose_ends SET title = ?, detail = COALESCE(?, detail), due = ?, all_day = ?, updated_at = ? WHERE id = ? AND owner = ? AND state = 'open'")
         .bind(&title)
         .bind(detail)
         .bind(due.0)
         .bind(due.1)
         .bind(now)
         .bind(id)
+        .bind(owner)
         .execute(&mut *app.hub.writer().await)
         .await?;
+    if done.rows_affected() == 0 {
+        return Ok(false);
+    }
     if due != before
         && let Some(at) = due.0
     {
@@ -513,7 +531,11 @@ async fn remind(app: &App, owner: &str, bot: &str, chat: &str, id: &str, title: 
     );
     match crate::followups::add(app, owner, bot, chat, &note, at, None).await {
         Ok(reminder) => {
-            sqlx::query("UPDATE loose_ends SET reminder = ? WHERE id = ?").bind(&reminder.id).bind(id).execute(&mut *app.hub.writer().await).await?;
+            let kept = sqlx::query("UPDATE loose_ends SET reminder = ? WHERE id = ? AND state = 'open'").bind(&reminder.id).bind(id).execute(&mut *app.hub.writer().await).await?;
+            // Closed while the reminder was being made: it is not left to come.
+            if kept.rows_affected() == 0 {
+                crate::followups::drop_one(app, owner, None, &reminder.id).await?;
+            }
         }
         Err(e) => tracing::debug!(id, "no reminder for a loose end: {e}"),
     }
@@ -522,21 +544,18 @@ async fn remind(app: &App, owner: &str, bot: &str, chat: &str, id: &str, title: 
 
 /// Closes an open loose end of `owner`'s and drops its reminder; whether there was one.
 async fn close(app: &App, owner: &str, id: &str) -> anyhow::Result<bool> {
-    let reminder: Option<Option<String>> = sqlx::query_scalar("SELECT reminder FROM loose_ends WHERE id = ? AND owner = ? AND state = 'open'")
-        .bind(id)
-        .bind(owner)
-        .fetch_optional(&app.hub.read)
-        .await?;
-    let Some(reminder) = reminder else { return Ok(false) };
-    let done = sqlx::query("UPDATE loose_ends SET state = 'done', closed_at = ? WHERE id = ? AND state = 'open'")
+    // The reminder is read by the write that closes: one a look's update put in just before is the one dropped.
+    let reminder: Option<Option<String>> = sqlx::query_scalar("UPDATE loose_ends SET state = 'done', closed_at = ? WHERE id = ? AND owner = ? AND state = 'open' RETURNING reminder")
         .bind(crate::now_ms())
         .bind(id)
-        .execute(&mut *app.hub.writer().await)
+        .bind(owner)
+        .fetch_optional(&mut *app.hub.writer().await)
         .await?;
+    let Some(reminder) = reminder else { return Ok(false) };
     if let Some(r) = reminder {
         crate::followups::drop_one(app, owner, None, &r).await?;
     }
-    Ok(done.rows_affected() > 0)
+    Ok(true)
 }
 
 /// The person's open loose ends: those with a time first, the soonest first, then the newest.
@@ -624,6 +643,18 @@ mod tests {
         let late = at(&tz, "2026-12-19T23:00");
         assert_eq!(remind_at(at(&tz, "2026-12-20T10:00"), false, late, &tz), Some(at(&tz, "2026-12-20T08:00")), "noticed at night: the morning");
         assert_eq!(remind_at(at(&tz, "2026-12-20T03:00"), false, late, &tz), Some(late + 60_000), "due in the night: at once");
+    }
+
+    #[test]
+    fn a_long_run_of_the_bots_lines_does_not_push_the_persons_out() {
+        let line = |who: &str, n: usize| Line { text: format!("{who} {n}"), message: (who == "person").then(|| format!("m{n}")) };
+        let mut lines = vec![line("bot", 0), line("person", 1)];
+        lines.extend((2..20).map(|n| line("bot", n)));
+        let kept: Vec<String> = window(lines).into_iter().map(|l| l.text).collect();
+        assert_eq!(kept, ["bot 0", "person 1", "bot 2", "bot 19"]);
+        let many: Vec<Line> = (0..30).map(|n| line(if n % 2 == 0 { "person" } else { "bot" }, n)).collect();
+        let kept = window(many);
+        assert_eq!((kept.len(), kept.last().map(|l| l.text.as_str())), (MESSAGES, Some("bot 29")), "the latest kept");
     }
 
     #[test]
