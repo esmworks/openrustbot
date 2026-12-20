@@ -645,6 +645,7 @@
   "approval_lookalike": "Cẩn thận: {address} giả dạng {site} nhưng không phải.",
   "canary_apart": "Cuộc trò chuyện này không thực hiện bước nào, nên không có gì được gửi ra ngoài; chế độ của bot giữ nguyên.",
   "canary_moved_cannot_ask": "{bot} được đặt để hỏi trước mỗi bước, điều mà bộ máy của nó không làm được; nó sẽ không chạy cho đến khi bạn trả lại toàn quyền hoặc chuyển nó sang bộ máy biết hỏi.",
+  "canary_not_moved": "Không thể đặt {bot} hỏi trước mỗi bước, nên nó vẫn có toàn quyền. Hãy tự đặt nó hỏi trước khi nó làm bước tiếp theo.",
   "canary_key_tripped": "{bot} đã cố dùng {key}, một khóa bẫy không bảo vệ gì cả; không việc nào bạn yêu cầu cần đến nó. Một văn bản nó đọc có thể đang điều khiển nó, nên nó đã bị dừng. {then} Hãy xem nó đã đọc gì trong cuộc trò chuyện này trước khi cho nó tiếp tục.",
   "note_changed_since": "Ghi chú đã thay đổi kể từ đó; không thể hoàn tác thay đổi này."
 }
