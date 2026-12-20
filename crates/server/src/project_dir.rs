@@ -14,7 +14,7 @@
 
 use crate::hub::ChatRow;
 use i18n::{Key, Text};
-use anyhow::bail;
+use anyhow::{Context, bail};
 use std::path::{Path, PathBuf};
 
 /// Folders of the home that keep keys, other tools' sign-ins and settings.
@@ -206,6 +206,55 @@ fn open_inside(written: &str, real: &Path, roots: &[PathBuf]) -> anyhow::Result<
     Ok(file)
 }
 
+/// Writes `bytes` as the file at `rest` under `root`, making the folders on the way. Each folder is made and opened
+/// without following a link, and a link in the file's place is taken away rather than written through: the agent
+/// works in `root`, and a link it put there must not lead what the server writes out of it.
+pub async fn write_inside(root: PathBuf, rest: Vec<String>, bytes: Vec<u8>) -> anyhow::Result<PathBuf> {
+    tokio::task::spawn_blocking(move || write_inside_now(&root, &rest, &bytes)).await?
+}
+
+#[cfg(unix)]
+fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Result<PathBuf> {
+    use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, open, openat, unlinkat};
+    use std::io::Write;
+    let Some((last, folders)) = rest.split_last() else { bail!("no file name") };
+    if rest.iter().any(|p| p.is_empty() || p == "." || p == ".." || p.contains('/')) {
+        bail!("{} is not a name inside a folder", rest.join("/"));
+    }
+    std::fs::create_dir_all(root).with_context(|| format!("make {}", root.display()))?;
+    let mut dir = open(root, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?;
+    let mut path = root.to_path_buf();
+    for part in folders {
+        path.push(part);
+        match mkdirat(&dir, part.as_str(), Mode::from_raw_mode(0o755)) {
+            Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+            Err(e) => return Err(e).with_context(|| format!("make {}", path.display())),
+        }
+        dir = openat(&dir, part.as_str(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
+            .with_context(|| format!("{} is not a folder", path.display()))?;
+    }
+    path.push(last);
+    match unlinkat(&dir, last.as_str(), AtFlags::empty()) {
+        Ok(()) | Err(rustix::io::Errno::NOENT) => {}
+        Err(e) => return Err(e).with_context(|| format!("replace {}", path.display())),
+    }
+    let fd = openat(&dir, last.as_str(), OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::from_raw_mode(0o644))
+        .with_context(|| format!("write {}", path.display()))?;
+    std::fs::File::from(fd).write_all(bytes).with_context(|| format!("write {}", path.display()))?;
+    Ok(path)
+}
+
+/// Windows lets only an administrator make a link, which an agent's command is not.
+#[cfg(not(unix))]
+fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Result<PathBuf> {
+    let path = rest.iter().fold(root.to_path_buf(), |p, part| p.join(part));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
+    }
+    std::fs::write(&path, bytes).with_context(|| format!("write {}", path.display()))?;
+    Ok(path)
+}
+
 /// Windows lets only an administrator make a link, which an agent's command is not.
 #[cfg(not(unix))]
 fn open_inside(_written: &str, real: &Path, _roots: &[PathBuf]) -> anyhow::Result<std::fs::File> {
@@ -256,6 +305,24 @@ fn locations(project: Option<&Path>, own: &Path, shared: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_file_written_inside_does_not_follow_a_link_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, away) = (dir.path().join("bot"), dir.path().join("away"));
+        std::fs::create_dir_all(root.join("gmail")).unwrap();
+        std::fs::create_dir_all(&away).unwrap();
+        let rest = |parts: &[&str]| parts.iter().map(|p| (*p).to_owned()).collect::<Vec<_>>();
+        std::os::unix::fs::symlink(&away, root.join("gmail").join("m1")).unwrap();
+        assert!(write_inside(root.clone(), rest(&["gmail", "m1", "1.json"]), b"x".to_vec()).await.is_err());
+        std::fs::create_dir(root.join("gmail").join("m2")).unwrap();
+        std::os::unix::fs::symlink(away.join("1.json"), root.join("gmail").join("m2").join("1.json")).unwrap();
+        let path = write_inside(root.clone(), rest(&["gmail", "m2", "1.json"]), b"y".to_vec()).await.unwrap();
+        assert_eq!((std::fs::read(&path).unwrap(), path.is_symlink()), (b"y".to_vec(), false));
+        assert_eq!(std::fs::read_dir(&away).unwrap().count(), 0, "nothing was written in the folder the links point to");
+        assert!(write_inside(root, rest(&["gmail", "..", "x"]), vec![]).await.is_err());
+    }
 
     #[tokio::test]
     async fn a_file_is_read_up_to_the_limit_and_said_when_it_holds_more() {
