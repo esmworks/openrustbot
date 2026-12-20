@@ -272,6 +272,18 @@ async fn a_change_that_acts_later_after_reading_outside_goes_by_the_bots_approva
     let (failed, said) = call_later(&s, &key, "routine_create", routine("Uzun", &"word ".repeat(2000))).await.unwrap();
     assert!(failed && said.contains("too long"), "{said}");
     assert_eq!(routines_named(&s, "Uzun").await, 0);
+
+    // New instructions are left to the card a bot's change of them always shows, which lists the call's other
+    // changes too, so a planted model change rides on no unasked card.
+    let call = call_later(&s, &key, "bot_update", json!({ "bot": row.bot.name, "instructions": "Be short.", "model": "haiku" }));
+    let Some(card) = card_in(&s, &chat).await else { panic!("no card: {:?}", call.await.unwrap()) };
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    let detail = questions[0].detail.clone().unwrap_or_default();
+    assert!(detail.contains("Model: haiku") && detail.contains("Instructions:\nBe short."), "{detail}");
+    press(&s, &card, "no").await;
+    let (_, said) = call.await.unwrap();
+    assert!(said.contains("was not changed"), "{said}");
+    assert!(card_in(&s, &chat).await.is_none(), "one card, not two");
     s.app.hub.end_turn(&chat, &engine::End::Done).await.unwrap();
 
     // The person's next message of their own clears the mark.
