@@ -6,6 +6,57 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.59.0 — 2026-12-20
+
+### Added
+
+- A bot notices what the person still has to see to in a quiet chat and reminds them before it is due, and goes over a
+  short chat once it has gone quiet.
+- A bot is handed the notes that fit the person's message with each turn; the reviews judge notes and skills by how
+  the work they led to went, and a person's comment on a board task is learned from.
+- When a routine keeps failing, its bot is asked how to mend it. A routine runs on its bot's own model when the
+  routine's model is for another engine.
+- Faces move smoothly with big eyes and lids, turn round like a ball, and a large face turns toward the pointer. Every
+  face is drawn and timed by us; the ones that did not read as their thing were redrawn or dropped.
+- Each phone gets its notices in its own language, and each person keeps their language across server restarts.
+
+### Changed
+
+- The server's headless browser is driven over a DevTools pipe instead of a port; its proxy stays off this machine and
+  reaches the public web only.
+- Approval cards hold to the person's answer and to the frames and form targets the person was shown, and keep secrets
+  off them; an agent's permission request is never answered with a yes it keeps.
+- Older apps read a doctor status, profile focus, push level, password manager or WhatsApp value they don't know from a
+  newer server.
+- The desktop app's main file and window, the server's hub, HTTP routes and routines, and the protocol crate are split
+  into modules by concern.
+
+### Fixed
+
+- Routine trigger items and trials are no longer lost or cut short, and routine runs stay out of guest and archived
+  chats.
+- The Discord session lasts through short drops and slow messages, Slack events, marks and threads stay right, relay
+  tunnels stay up through account hiccups and half-closes, and a Telegram message that could not be taken is kept.
+- A cut-off answer resumes only from the pieces that went, and code blocks stay whole across pieces.
+- A backup keeps going when files change, have odd names or come from Windows.
+- Local mode no longer doubles, misreads or leaves behind the server it manages, and a killed server's browsers end on
+  Windows too.
+- A browser's connection is told apart even when a closed one from the same port is still listed, so it goes through
+  its owner's computer as it should.
+
+### Security
+
+- A secret is hidden however a bot writes it (with spaces, quotes, another label or as `password:x`), in every form an
+  answer can echo, in the browser's log as the bot reads it, in notes and in the protocol types' Debug output. The
+  vault hands a secret only to the field that was checked, and contact records' and payment cards' notes are sealed.
+- Codex, codezal and other agents are held to the folders and modes their gate keeps; Claude's project settings and
+  git's credential store stay behind the walls, and a Codex bot stays out of the server's data where Codex's own
+  sandbox is off.
+- Every file a bot names is read from what was opened, without following links, and picture decoding is bounded.
+- A signed webhook is known by what its sender signed, a Teams message is taken only from a token for its address and
+  channel, tickets stay used once across restarts, and the phone's sign-in and seed stay private.
+- The server's own cards are kept from bots, and no bot is made freer than its maker.
+
 ## 0.58.0 — 2026-12-19
 
 ### Added
