@@ -115,6 +115,8 @@ pub struct ChatRow {
     pub engine: String,
     pub session_id: String,
     pub session_started: bool,
+    /// The bot is in the archive, which refuses new words to it; whether the chat itself is there is
+    /// [`Hub::chat_in_archive`].
     pub archived: bool,
     /// The chat's session was started again: its next turn first tells it what was said so far.
     pub handoff: bool,
@@ -513,6 +515,13 @@ impl Hub {
         .bind(bot)
         .fetch_optional(&self.read)
         .await?)
+    }
+
+    /// Whether the person put chat `id` in the archive, where they would not see what is written to it. False for a
+    /// chat that is gone.
+    pub async fn chat_in_archive(&self, id: &str) -> anyhow::Result<bool> {
+        let at: Option<Option<i64>> = sqlx::query_scalar("SELECT archived_at FROM chats WHERE id = ?").bind(id).fetch_optional(&self.read).await?;
+        Ok(at.flatten().is_some())
     }
 
     /// The chats "delete the other chats" removes from `person`'s chats with `bot`: all but its main chat, the first

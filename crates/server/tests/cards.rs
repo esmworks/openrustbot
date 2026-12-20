@@ -437,6 +437,31 @@ async fn a_card_asked_between_bots_shows_where_the_person_reads_and_is_answered_
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_card_between_bots_stays_in_its_chat_when_the_persons_chat_with_the_asker_is_in_the_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (owner, kahya) = (row.owner.clone(), row.bot.clone());
+    let cem = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Cem".into(), ..Default::default() }, "script").await.unwrap().bot;
+    let cem_main = s.app.hub.main_chat(&owner, &cem.id).await.unwrap().unwrap();
+    let bot = async |id: &str| s.app.hub.bot(id).await.unwrap().unwrap().1;
+    let to_cem = s.app.hub.exchange_chat(&owner, &bot(&cem.id).await, &bot(&kahya.id).await).await.unwrap();
+    let to_kahya = s.app.hub.exchange_chat(&owner, &bot(&kahya.id).await, &bot(&cem.id).await).await.unwrap();
+    assert_eq!(server::card_place::find(&s.app, &to_kahya, &to_cem.id).await.as_deref(), Some(cem_main.as_str()));
+
+    // The person put their only chat with Cem in the archive, where they would not see a card: it is not taken, while
+    // Cem itself is not in the archive.
+    let body = json!({ "archived": true }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/chats/{cem_main}"), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(s.app.hub.main_chat(&owner, &cem.id).await.unwrap().as_deref(), Some(cem_main.as_str()));
+    assert_eq!(server::card_place::find(&s.app, &to_kahya, &to_cem.id).await, None);
+    server::card_place::settle_unasked(&s.app, &to_kahya).await;
+    assert_eq!(s.app.hub.card_place(&to_kahya.id), None);
+}
+
 /// Waits for the message that shows card `id` in `chat`.
 async fn until_card_message(s: &Server, chat: &str, id: &str) {
     for _ in 0..250 {

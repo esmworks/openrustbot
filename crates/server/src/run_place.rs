@@ -17,9 +17,8 @@ use protocol::Routine;
 /// into it.
 pub async fn chat_for_run(app: &App, owner: &str, routine: &Routine) -> anyhow::Result<String> {
     let Some(main) = app.hub.main_chat(owner, &routine.bot).await? else { return Ok(routine.chat.clone()) };
-    // `main_chat` takes one in the archive when all are there; `ChatRow::archived` is the bot's archive, not the chat's.
-    let archived: bool = sqlx::query_scalar("SELECT archived_at IS NOT NULL FROM chats WHERE id = ?").bind(&main).fetch_one(&app.hub.read).await?;
-    if archived {
+    // `main_chat` takes one in the archive when all are there.
+    if app.hub.chat_in_archive(&main).await? {
         return Ok(routine.chat.clone());
     }
     if crate::telegram::linked(app, &main).await || crate::chatapp_out::linked(app, &main).await.is_some() {

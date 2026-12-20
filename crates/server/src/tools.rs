@@ -844,14 +844,15 @@ async fn person_chat(app: &App, chat: &crate::hub::ChatRow) -> Option<crate::hub
             return None;
         }
     };
-    match app.hub.chat(&id).await {
-        Ok(Some(main)) if !main.archived => Some(main),
-        Ok(_) => None,
-        Err(e) => {
-            tracing::warn!(chat = id, "cannot read a bot's main chat: {e:#}");
-            None
-        }
-    }
+    let main = match app.hub.chat_in_archive(&id).await {
+        Ok(true) => return None,
+        Ok(false) => app.hub.chat(&id).await,
+        Err(e) => Err(e),
+    };
+    main.unwrap_or_else(|e| {
+        tracing::warn!(chat = id, "cannot read a bot's main chat: {e:#}");
+        None
+    })
 }
 
 async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

@@ -77,6 +77,11 @@ async fn writer_of(app: &App, chat: &str) -> Option<String> {
 /// The person's main chat with `bot`, unless it is in the archive, where they would not see a card.
 async fn main_chat(app: &App, owner: &str, bot: &str) -> Option<String> {
     let id = app.hub.main_chat(owner, bot).await.ok().flatten()?;
-    let row = app.hub.chat(&id).await.ok().flatten()?;
-    (!row.archived).then_some(id)
+    match app.hub.chat_in_archive(&id).await {
+        Ok(archived) => (!archived).then_some(id),
+        Err(e) => {
+            tracing::warn!(chat = id, "cannot read whether a bot's main chat is in the archive: {e:#}");
+            None
+        }
+    }
 }
