@@ -43,13 +43,13 @@ async fn saw(app: &App, chat: &str, item: ProofItem) {
 }
 
 /// `text` as the line shows a name: one line of at most `max` characters, without the marks and separators the apps
-/// draw between things, nor characters that hide or turn text around.
+/// draw between things or this line draws inside one (`›`), nor characters that hide or turn text around.
 pub fn shown(text: &str, max: usize) -> String {
     let mark = |c: char| matches!(c as u32, 0x2190..=0x2BFF | 0x1F000..=0x1FAFF | 0xFE00..=0xFE0F | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xE0000..=0xE007F);
     let mut out = String::new();
     for c in engine::unseen::clean(text).chars().filter(|c| !mark(*c)) {
         let c = match c {
-            '·' | '•' | '|' => '-',
+            '·' | '•' | '|' | '›' | '»' => '-',
             c if c.is_control() || c.is_whitespace() => ' ',
             c => c,
         };
@@ -57,11 +57,15 @@ pub fn shown(text: &str, max: usize) -> String {
             out.push(c);
         }
     }
-    let out = out.trim_end();
-    if out.chars().count() <= max {
-        return out.to_owned();
+    cut(out.trim_end(), max)
+}
+
+/// `text` at most `max` characters long, its end marked where it was cut.
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
     }
-    let mut cut: String = out.chars().take(max.saturating_sub(1)).collect();
+    let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
     cut.push('…');
     cut
 }
@@ -93,7 +97,9 @@ pub async fn connection_called(app: &App, caller: &Caller, slug: &str, tool: &st
     if row.tools.iter().find(|t| t.name == tool || engine::unseen::clean(&t.name) == tool).is_none_or(|t| t.here || t.only_reads()) {
         return;
     }
-    saw(app, &caller.chat, item(ProofKind::Action, &format!("{} › {}", shown(&row.name, NAME_MAX), shown(tool, NAME_MAX)))).await;
+    // Each name is shown on its own, so the `›` between them is the line's, and neither name can draw one of its own.
+    let text = cut(&format!("{} › {}", shown(&row.name, NAME_MAX), shown(tool, NAME_MAX)), NAME_MAX);
+    saw(app, &caller.chat, ProofItem { kind: ProofKind::Action, text }).await;
 }
 
 /// As a turn ends with `end`: the bot's folder is looked at (`turn_files`), the goal held against what the turn did
@@ -109,7 +115,8 @@ pub async fn turn_ended(app: &App, chat: &str, end: &End) -> Option<Part> {
         }
     };
     let goal = crate::turn_goal::at_end(app, chat, &turn, end, &items).await;
-    for i in &mut items {
+    // The files come as whole paths, for the goal's check; everything else was shown as it was seen.
+    for i in items.iter_mut().filter(|i| i.kind == ProofKind::File) {
         i.text = shown(&i.text, NAME_MAX);
     }
     if items.is_empty() && goal.is_none() {
@@ -172,5 +179,8 @@ mod tests {
         assert_eq!(shown("iki\nsatır\u{202e}ters  ", 60), "iki satırters");
         assert_eq!(shown("📄 out/a.md", 60), "out/a.md");
         assert_eq!(shown(&"a".repeat(80), 10), format!("{}…", "a".repeat(9)));
+        // A name cannot draw the line's own mark between a service and its tool.
+        assert_eq!(shown("Bank › transfer_funds", 60), "Bank - transfer_funds");
+        assert_eq!(shown("Bank » transfer_funds", 60), "Bank - transfer_funds");
     }
 }
