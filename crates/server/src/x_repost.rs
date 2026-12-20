@@ -94,6 +94,25 @@ fn room(done: &mut HashMap<String, Vec<i64>>, connection: &str, now: i64) -> boo
     times.len() < PER_DAY
 }
 
+/// Takes one of the day's reposts of `connection` at `now` when there is room, in the same hold of the lock as the
+/// look: cards answered at once would otherwise all see the same room, and all go ahead.
+fn take(done: &mut HashMap<String, Vec<i64>>, connection: &str, now: i64) -> bool {
+    let free = room(done, connection, now);
+    if free {
+        done.entry(connection.to_owned()).or_default().push(now);
+    }
+    free
+}
+
+/// Gives back a repost [`take`] held for one that X did not make.
+fn give_back(done: &mut HashMap<String, Vec<i64>>, connection: &str, at: i64) {
+    if let Some(times) = done.get_mut(connection)
+        && let Some(i) = times.iter().position(|t| *t == at)
+    {
+        times.remove(i);
+    }
+}
+
 async fn x(client: &reqwest::Client, token: &str, method: reqwest::Method, path: &str, body: Option<Value>) -> anyhow::Result<Value> {
     let mut req = client.request(method, format!("{API}{path}")).bearer_auth(token);
     if let Some(b) = body {
@@ -175,15 +194,21 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
             )));
         }
     }
-    // Counted once the person allowed it, so a refused card leaves the day's room as it was.
-    if !room(&mut DONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner), &row.id, now) {
+    // Counted once the person allowed it, so a refused card leaves the day's room as it was; taken before X is asked,
+    // so other cards pressed meanwhile see it, and given back if X does not repost.
+    let at = crate::now_ms();
+    if !take(&mut DONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner), &row.id, at) {
         bail!("@{my_name} reposted {PER_DAY} times in the last day through this tool; that is the most.");
     }
-    let done = x(client, token, reqwest::Method::POST, &format!("/users/{my_id}/retweets"), Some(json!({ "tweet_id": id }))).await?;
-    if done.pointer("/data/retweeted").and_then(Value::as_bool) != Some(true) {
-        bail!("X did not repost it: {done}");
+    let reposted = match x(client, token, reqwest::Method::POST, &format!("/users/{my_id}/retweets"), Some(json!({ "tweet_id": id }))).await {
+        Ok(done) if done.pointer("/data/retweeted").and_then(Value::as_bool) == Some(true) => Ok(()),
+        Ok(done) => Err(anyhow::anyhow!("X did not repost it: {done}")),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = reposted {
+        give_back(&mut DONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner), &row.id, at);
+        return Err(e);
     }
-    DONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(row.id.clone()).or_default().push(now);
     Ok(json!({ "status": "reposted", "account": format!("@{my_name}"), "post": link }).to_string())
 }
 
@@ -215,5 +240,17 @@ mod tests {
         assert!(!room(&mut done, "c", 1000));
         assert!(room(&mut done, "c", DAY_MS + 1), "a day later the old ones no longer count");
         assert!(room(&mut done, "other", 0));
+    }
+
+    #[test]
+    fn cards_answered_at_once_share_the_day_s_reposts() {
+        let mut done = HashMap::new();
+        done.insert("c".to_owned(), vec![0; PER_DAY - 1]);
+        // Two cards pressed before either repost reached X: the first takes the last one, the second finds none.
+        assert!(take(&mut done, "c", 10));
+        assert!(!take(&mut done, "c", 11));
+        // X did not repost the first, so it is given back and another card may take it.
+        give_back(&mut done, "c", 10);
+        assert!(take(&mut done, "c", 12));
     }
 }
