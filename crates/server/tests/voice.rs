@@ -97,6 +97,11 @@ async fn dictation_needs_a_chosen_model_and_returns_the_words() {
     for body in [json!({ "transcription": "anthropic/claude" }), json!({ "transcription": "nowhere/x" }), json!({ "transcription": "whisper-1" })] {
         assert_eq!(s.http("PATCH", "/api/voice", Some(&body.to_string()), &[]).await.0, 400, "{body}");
     }
+    // A change refused for one field keeps none of the others.
+    let mixed = json!({ "transcription": "custom/whisper-1", "live": "anthropic/x" }).to_string();
+    assert_eq!(s.http("PATCH", "/api/voice", Some(&mixed), &[]).await.0, 400);
+    let (_, body) = s.http("GET", "/api/voice", None, &[]).await;
+    assert_eq!(serde_json::from_str::<protocol::VoiceSettings>(&body).unwrap().transcription, "");
 
     choose_model(&s, &base).await;
     let (_, body) = s.http("GET", "/api/transcribe", None, &[]).await;

@@ -73,13 +73,20 @@ async fn keys(app: &App, owner: &str) -> anyhow::Result<Vec<VaultKey>> {
     Ok(rows.iter().map(view).collect())
 }
 
-async fn by_name(app: &App, owner: &str, name: &str) -> anyhow::Result<Option<Stored>> {
+/// The person's key of that name as kept: what a bot may see of it, and the key itself when this server can open it.
+async fn kept_named(app: &App, owner: &str, name: &str) -> anyhow::Result<Option<(VaultKey, Option<String>)>> {
     let row = sqlx::query(&format!("SELECT {COLUMNS} FROM vault_keys WHERE owner = ? AND name = ?")).bind(owner).bind(name).fetch_optional(&app.hub.read).await?;
     let Some(r) = row else { return Ok(None) };
     let v = view(&r);
     let sealed: Vec<u8> = r.get("secret");
-    let secret = app.secrets.open(&sealed, &bound(&v.id, owner, &v.origin)).context("a vault key cannot be opened with this server's secret key")?;
-    Ok(Some(Stored { view: v, secret }))
+    let secret = app.secrets.open(&sealed, &bound(&v.id, owner, &v.origin));
+    Ok(Some((v, secret)))
+}
+
+async fn by_name(app: &App, owner: &str, name: &str) -> anyhow::Result<Option<Stored>> {
+    let Some((view, secret)) = kept_named(app, owner, name).await? else { return Ok(None) };
+    let secret = secret.context("a vault key cannot be opened with this server's secret key")?;
+    Ok(Some(Stored { view, secret }))
 }
 
 /// `https://api.example.com` from what was given; the scheme, host and port only.
@@ -123,7 +130,8 @@ async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text
     }
     let origin = origin_of(&new.origin, crate::connections::private_allowed(app, owner)).map_err(|why| Text::with(Key::VaultKeyOrigin, [("why", why.to_owned())]))?;
     let param = check_param(new.placement, new.param.as_deref()).map_err(|_| Text::from(Key::VaultKeyParam))?;
-    let before = match by_name(app, owner, name).await {
+    // A key this server can no longer open (kept under another secret key) is still replaced by one typed again.
+    let before = match kept_named(app, owner, name).await {
         Ok(b) => b,
         Err(e) => {
             tracing::error!("cannot read a vault key: {e:#}");
@@ -134,11 +142,11 @@ async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text
     // new address unless the person types it again for it.
     // A trap key guards nothing: what it holds is made up here, so it looks like any key to a bot that tries it. It
     // stays a trap when kept again by a client that does not know of traps, or by a bot asking under its name.
-    let trap = new.trap || before.as_ref().is_some_and(|k| k.view.trap);
+    let trap = new.trap || before.as_ref().is_some_and(|(v, _)| v.trap);
     let made_up = trap.then(|| format!("sk_live_{}", uuid::Uuid::new_v4().simple()));
     let kept = match (new.secret.trim(), &before) {
         _ if made_up.is_some() => made_up,
-        ("", Some(k)) if k.view.origin == origin => Some(k.secret.clone()),
+        ("", Some((v, Some(s)))) if v.origin == origin => Some(s.clone()),
         ("", _) => return Err(Key::VaultKeySecret.into()),
         _ => None,
     };
@@ -150,11 +158,13 @@ async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text
     let id = uuid::Uuid::now_v7().to_string();
     let sealed = app.secrets.seal(secret, &bound(&id, owner, &origin));
     // A key changed is the same key: when it was made and last used carry over.
-    let created_at = before.as_ref().map_or_else(crate::now_ms, |k| k.view.created_at);
-    let last_used_at = before.as_ref().and_then(|k| k.view.last_used_at);
+    let created_at = before.as_ref().map_or_else(crate::now_ms, |(v, _)| v.created_at);
+    let last_used_at = before.as_ref().and_then(|(v, _)| v.last_used_at);
     let mut w = app.hub.writer().await;
+    // One transaction: a key is never gone, to a request or after a failed write, while it is being changed.
     let done = async {
-        sqlx::query("DELETE FROM vault_keys WHERE owner = ? AND name = ?").bind(owner).bind(name).execute(&mut *w).await?;
+        let mut tx = sqlx::Connection::begin(&mut *w).await?;
+        sqlx::query("DELETE FROM vault_keys WHERE owner = ? AND name = ?").bind(owner).bind(name).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO vault_keys (id, owner, name, origin, kind, param, secret, note, created_at, last_used_at, trap) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&id)
             .bind(owner)
@@ -167,8 +177,9 @@ async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text
             .bind(created_at)
             .bind(last_used_at)
             .bind(trap)
-            .execute(&mut *w)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         anyhow::Ok(())
     }
     .await;
@@ -309,6 +320,62 @@ async fn request(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
     send(app, caller, Some(&key), &question, Outgoing { method, url, headers, body }).await
 }
 
+/// The forms a key can come back in, the longest first: as kept, as a query parameter carries it, percent-encoded,
+/// and escaped in JSON text. An answer that echoes the request (an error naming the address, a redirect) holds one of
+/// these rather than the key as kept.
+fn key_forms(secret: &str) -> Vec<String> {
+    if secret.is_empty() {
+        return Vec::new();
+    }
+    let json = serde_json::to_string(secret).unwrap_or_default();
+    let json = json.get(1..json.len().saturating_sub(1)).unwrap_or_default().to_owned();
+    let mut forms = vec![
+        secret.to_owned(),
+        url::form_urlencoded::byte_serialize(secret.as_bytes()).collect::<String>(),
+        percent(secret, false),
+        percent(secret, true),
+        json.replace('/', "\\/"),
+        json,
+    ];
+    forms.retain(|f| !f.is_empty());
+    forms.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    forms.dedup();
+    forms
+}
+
+/// Every byte but the unreserved ones (`A-Z a-z 0-9 - . _ ~`) as `%XX`, in upper or lower case hex.
+fn percent(s: &str, lower: bool) -> String {
+    s.bytes()
+        .map(|b| match b {
+            _ if b.is_ascii_alphanumeric() || b"-._~".contains(&b) => char::from(b).to_string(),
+            _ if lower => format!("%{b:02x}"),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn hide_in(text: &str, forms: &[String]) -> String {
+    forms.iter().fold(text.to_owned(), |t, f| t.replace(f.as_str(), "[key]"))
+}
+
+/// Where to cut `bytes` at `max` or before: before any form of the key that the cut would split, so that no part of
+/// one stays in the answer.
+fn cut_at(bytes: &[u8], max: usize, forms: &[String]) -> usize {
+    let mut cut = max.min(bytes.len());
+    loop {
+        let was = cut;
+        for f in forms.iter().map(String::as_bytes) {
+            let first = cut.saturating_sub(f.len().saturating_sub(1));
+            if let Some(start) = (first..cut).find(|&s| bytes.get(s..s.saturating_add(f.len())) == Some(f)) {
+                cut = start;
+            }
+        }
+        if cut == was {
+            return cut;
+        }
+    }
+}
+
 /// A request a bot asks the server to make.
 pub(crate) struct Outgoing {
     pub method: reqwest::Method,
@@ -335,7 +402,8 @@ pub(crate) async fn send(app: &App, caller: &Caller, key: Option<&Stored>, quest
     let Outgoing { method, mut url, headers, body } = out;
     let secret = key.map_or("", |k| k.secret.as_str());
     // With no key there is nothing to take out of the answer; an empty secret must not match everywhere.
-    let hide = |t: &str| if secret.is_empty() { t.to_owned() } else { t.replace(secret, "[key]") };
+    let forms = key_forms(secret);
+    let hide = |t: &str| hide_in(t, &forms);
     if let Some(key) = key
         && url.origin().ascii_serialization() != key.view.origin
     {
@@ -407,16 +475,20 @@ pub(crate) async fn send(app: &App, caller: &Caller, key: Option<&Stored>, quest
     let status = resp.status().as_u16();
     let content_type = resp.headers().get("content-type").and_then(|h| h.to_str().ok()).map(str::to_owned);
     let location = resp.headers().get("location").and_then(|h| h.to_str().ok()).map(hide);
+    // Read past the cut by the longest form of the key, so that a key across it is seen whole and cut off with it.
+    let reach = ANSWER_MAX + forms.first().map_or(0, String::len);
     let mut bytes = Vec::new();
     let mut resp = resp;
-    let mut cut = false;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| anyhow::anyhow!("reading the answer: {}", outbound::why(e)))? {
+    while let Some(chunk) = resp.chunk().await.map_err(|e| anyhow::anyhow!("reading the answer: {}", hide(&outbound::why(e))))? {
         bytes.extend_from_slice(&chunk);
-        if bytes.len() > ANSWER_MAX {
-            bytes.truncate(ANSWER_MAX);
-            cut = true;
+        if bytes.len() > reach {
+            bytes.truncate(reach);
             break;
         }
+    }
+    let cut = bytes.len() > ANSWER_MAX;
+    if cut {
+        bytes.truncate(cut_at(&bytes, ANSWER_MAX, &forms));
     }
     let text = hide(&String::from_utf8_lossy(&bytes));
     let mut out = json!({ "status": status, "contentType": content_type, "body": text });
@@ -446,5 +518,27 @@ mod tests {
         assert_eq!(check_param(KeyPlacement::Header, Some("X-Api-Key")).unwrap().as_deref(), Some("X-Api-Key"));
         assert!(check_param(KeyPlacement::Query, None).is_err());
         assert!(check_name("github") && !check_name("a b") && !check_name(""));
+    }
+
+    #[test]
+    fn a_key_is_hidden_in_every_form_an_answer_can_echo_it_in() {
+        let forms = key_forms("ab+cd/ef==");
+        for echoed in ["ab+cd/ef==", "ab%2Bcd%2Fef%3D%3D", "ab%2bcd%2fef%3d%3d", "ab+cd\\/ef=="] {
+            assert_eq!(hide_in(&format!("no route for /v1/x?key={echoed}"), &forms), "no route for /v1/x?key=[key]", "{echoed}");
+        }
+        let mut url = reqwest::Url::parse("https://api.example.com/x").unwrap();
+        url.query_pairs_mut().append_pair("key", "a b&c");
+        assert!(!hide_in(url.as_str(), &key_forms("a b&c")).contains("a+b%26c"));
+        assert!(key_forms("").is_empty() && hide_in("anything", &key_forms("")) == "anything");
+    }
+
+    #[test]
+    fn the_answer_is_cut_before_a_key_the_cut_would_split() {
+        let forms = key_forms("SECRET");
+        let body = b"0123456789SECRETxyz";
+        assert_eq!(cut_at(body, 13, &forms), 10);
+        assert_eq!(cut_at(body, 16, &forms), 16);
+        assert_eq!(cut_at(body, 8, &forms), 8);
+        assert_eq!(cut_at(b"short", 100, &forms), 5);
     }
 }
