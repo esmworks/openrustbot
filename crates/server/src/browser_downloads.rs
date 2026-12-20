@@ -4,7 +4,9 @@
 //!
 //! The browser writes each download under its own id into a folder of the bot's, never under the name the site
 //! gives, so a site cannot choose where a file lands or overwrite another. A download larger than a chat file may be
-//! is stopped as soon as its size shows, and only a few run at once, so a page cannot fill the server's disk.
+//! is stopped as soon as its size shows, and only a few run at once, so a page cannot fill the server's disk. The
+//! browser's events are read only while a step runs, so a download that has not told its size by the end of the step
+//! it began in is stopped then: nothing would stop it growing while the bot does something else.
 //!
 //! On the bot's computer Chrome keeps downloads in the computer's Downloads folder instead, as it does for a person.
 
@@ -25,8 +27,10 @@ const AT_ONCE: usize = 5;
 /// The downloads of one browser.
 pub(crate) struct Downloads {
     dir: PathBuf,
-    /// Begun and not ended, by the browser's id for each, with the name the page gave.
-    going: HashMap<String, String>,
+    /// Begun and not ended, by the browser's id for each.
+    going: HashMap<String, Going>,
+    /// Begun since the last step ended: the step waits for these, not for one a step before it left going.
+    fresh: Vec<String>,
     /// Those to stop, by id: too large, or one too many.
     stop: Vec<String>,
     /// Those stopped here, so their end is not told as the page's.
@@ -42,7 +46,7 @@ impl Downloads {
     pub(crate) async fn new(dir: PathBuf) -> anyhow::Result<Downloads> {
         let _ = tokio::fs::remove_dir_all(&dir).await;
         tokio::fs::create_dir_all(&dir).await?;
-        Ok(Downloads { dir, going: HashMap::new(), stop: vec![], stopped: vec![], done: vec![], said: vec![] })
+        Ok(Downloads { dir, going: HashMap::new(), fresh: vec![], stop: vec![], stopped: vec![], done: vec![], said: vec![] })
     }
 
     /// What the browser is told so it keeps downloads here and tells of them.
@@ -61,12 +65,19 @@ impl Downloads {
                     self.said.push(format!("The page began downloading {name:?} while {AT_ONCE} downloads were going, so it was stopped."));
                     self.stop.push(id.clone());
                 }
-                self.going.insert(id, name);
+                self.fresh.push(id.clone());
+                self.going.insert(id, Going { name, sized: false });
             }
             Some("Browser.downloadProgress") => {
-                let name = self.going.get(&id).cloned().unwrap_or_else(|| "a file".to_owned());
+                let name = self.going.get(&id).map_or_else(|| "a file".to_owned(), |g| g.name.clone());
                 match p("state").and_then(Value::as_str) {
                     Some("inProgress") => {
+                        let total = p("totalBytes").and_then(Value::as_f64).unwrap_or(0.0);
+                        if total > 0.0
+                            && let Some(g) = self.going.get_mut(&id)
+                        {
+                            g.sized = true;
+                        }
                         let size = [p("totalBytes"), p("receivedBytes")].iter().filter_map(|v| v.and_then(Value::as_f64)).fold(0.0, f64::max);
                         if size > crate::files::MAX_BYTES as f64 && !self.stop.contains(&id) && !self.stopped.contains(&id) {
                             self.said.push(format!("The file {name:?} is larger than {} MB, so its download was stopped.", crate::files::MAX_BYTES >> 20));
@@ -95,6 +106,12 @@ impl Downloads {
     }
 }
 
+/// A download going: the name the page gave, and whether the browser has told its whole size, which bounds it.
+struct Going {
+    name: String,
+    sized: bool,
+}
+
 /// Whether `id` is an id the browser gives a download, so a file of that name stays in the folder.
 fn own_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
@@ -107,25 +124,50 @@ fn clean(name: &str) -> String {
     if kept.is_empty() || kept == "." || kept == ".." { "download".to_owned() } else { kept }
 }
 
-/// Stops what is to be stopped, and waits a while for the downloads going to end, reading the browser's events as
-/// it answers.
+/// Stops what is to be stopped, and waits a while for the downloads this step began to end, reading the browser's
+/// events as it answers. One still going whose size the browser has not told is stopped then; one whose size is told
+/// goes on, and is put in the chat after a later step.
 pub(crate) async fn settle(s: &mut crate::browser::Session) {
     let end = Instant::now() + WAIT;
     loop {
-        let stop: Vec<String> = s.downloads.as_mut().map(|d| std::mem::take(&mut d.stop)).unwrap_or_default();
-        for id in stop {
-            let _ = s.call("Browser.cancelDownload", json!({ "guid": id })).await;
-            if let Some(d) = s.downloads.as_mut() {
-                d.going.remove(&id);
-                d.stopped.push(id.clone());
-                let _ = tokio::fs::remove_file(d.dir.join(&id)).await;
-            }
-        }
-        let going = s.downloads.as_ref().is_some_and(|d| !d.going.is_empty());
-        if !going || Instant::now() >= end || s.call("Browser.getVersion", json!({})).await.is_err() {
+        stop_marked(s).await;
+        let waiting = s.downloads.as_ref().is_some_and(|d| d.fresh.iter().any(|id| d.going.contains_key(id)));
+        if !waiting || Instant::now() >= end || s.call("Browser.getVersion", json!({})).await.is_err() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    if let Some(d) = s.downloads.as_mut() {
+        d.unsized_stopped();
+        d.fresh.clear();
+    }
+    stop_marked(s).await;
+}
+
+/// Cancels the downloads marked to stop and takes away what they wrote.
+async fn stop_marked(s: &mut crate::browser::Session) {
+    let stop: Vec<String> = s.downloads.as_mut().map(|d| std::mem::take(&mut d.stop)).unwrap_or_default();
+    for id in stop {
+        let _ = s.call("Browser.cancelDownload", json!({ "guid": id })).await;
+        if let Some(d) = s.downloads.as_mut() {
+            d.going.remove(&id);
+            d.stopped.push(id.clone());
+            let _ = tokio::fs::remove_file(d.dir.join(&id)).await;
+        }
+    }
+}
+
+impl Downloads {
+    /// Marks to stop each download still going whose size the browser has not told, and says so.
+    fn unsized_stopped(&mut self) {
+        let unbounded: Vec<(String, String)> = self.going.iter().filter(|(id, g)| !g.sized && !self.stop.contains(id)).map(|(id, g)| (id.clone(), g.name.clone())).collect();
+        for (id, name) in unbounded {
+            self.said.push(format!(
+                "The page's download of {name:?} did not tell its size and had not ended after {} seconds, so it was stopped; get the file by its address with web_fetch if you can.",
+                WAIT.as_secs()
+            ));
+            self.stop.push(id);
+        }
     }
 }
 
@@ -190,6 +232,23 @@ mod tests {
         // An id the browser would not give names no file.
         d.note(&ev("Browser.downloadWillBegin", json!({ "guid": "../x", "suggestedFilename": "x" })));
         assert!(!d.going.contains_key("../x"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_never_told_its_size_is_stopped_when_its_step_ends() {
+        let dir = std::env::temp_dir().join(format!("downloads-unsized-{}", std::process::id()));
+        let mut d = Downloads::new(dir.clone()).await.unwrap();
+        d.note(&ev("Browser.downloadWillBegin", json!({ "guid": "cd-1", "suggestedFilename": "stream.bin" })));
+        d.note(&ev("Browser.downloadProgress", json!({ "guid": "cd-1", "state": "inProgress", "totalBytes": 0.0, "receivedBytes": 1024.0 })));
+        d.note(&ev("Browser.downloadWillBegin", json!({ "guid": "cd-2", "suggestedFilename": "report.pdf" })));
+        d.note(&ev("Browser.downloadProgress", json!({ "guid": "cd-2", "state": "inProgress", "totalBytes": 4096.0, "receivedBytes": 1024.0 })));
+        // Both are this step's to wait for.
+        assert_eq!(d.fresh, vec!["cd-1".to_owned(), "cd-2".to_owned()]);
+        // The one without a size is stopped; the one whose size bounds it goes on.
+        d.unsized_stopped();
+        assert_eq!(d.stop, vec!["cd-1".to_owned()]);
+        assert!(d.said.iter().any(|s| s.contains("stream.bin") && s.contains("did not tell its size")), "{:?}", d.said);
         let _ = std::fs::remove_dir_all(dir);
     }
 

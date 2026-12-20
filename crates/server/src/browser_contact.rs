@@ -5,7 +5,7 @@
 
 use crate::App;
 use crate::browser::{Session, with_page};
-use crate::browser_login::{bot_name, finish, here, numbered, secure, type_into};
+use crate::browser_login::{bot_name, finish, frame_allows, here, numbered, secure, type_into};
 use crate::cards::{self, Allowed};
 use crate::contact_details::{self, name_of};
 use crate::mcp::{Caller, Tool};
@@ -116,11 +116,15 @@ async fn field(s: &mut Session, n: u64, part: &str) -> anyhow::Result<(String, b
     let r = s
         .call(
             "Runtime.callFunctionOn",
-            json!({ "objectId": handle, "returnByValue": true, "functionDeclaration": "function () { return { tag: this.tagName, kind: this.tagName === 'INPUT' ? (this.getAttribute('type') || '').toLowerCase() : '', role: (this.getAttribute('role') || '').toLowerCase(), autocomplete: (this.getAttribute('autocomplete') || '').toLowerCase(), action: this.form ? this.form.action : '' }; }" }),
+            json!({ "objectId": handle, "returnByValue": true, "functionDeclaration": "function () { return { tag: this.tagName, kind: this.tagName === 'INPUT' ? (this.getAttribute('type') || '').toLowerCase() : '', role: (this.getAttribute('role') || '').toLowerCase(), autocomplete: (this.getAttribute('autocomplete') || '').toLowerCase(), action: this.form ? this.form.action : '', shut: !!(this.disabled || this.readOnly || this.closest('fieldset:disabled, [inert]')) }; }" }),
         )
         .await?;
     let info = r.pointer("/result/value").cloned().unwrap_or_default();
     let get = |k: &str| info.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    // A field that cannot take focus or words would leave what is typed to whichever field has the focus.
+    if info.get("shut").and_then(Value::as_bool).unwrap_or(false) {
+        bail!("Field {n} is disabled or read-only, so nothing was filled; give the number of a field that can be written in.");
+    }
     if !fits(part, &get("tag"), &get("kind"), &get("role"), &get("autocomplete")) {
         bail!("Field {n} is not one the {} can go in, so nothing was filled; give the number of the right field.", part.replace('_', " "));
     }
@@ -231,6 +235,9 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
             let (handle, list) = field(s, w.n, &w.part).await?;
             let v = value(&c, &w.part, w.which);
             if list {
+                // A list in a frame is chosen in with no typing, so its frame is held to the site here, as a field's
+                // is when it is typed into.
+                frame_allows(s, &handle, &site, None).await?;
                 s.call("Runtime.callFunctionOn", json!({ "objectId": handle, "functionDeclaration": "function () { this.scrollIntoView({ block: 'center' }); }" })).await?;
                 if !choose(s, &handle, &v).await? {
                     unmatched.push(format!("{} (field {}: no option is {v})", w.part.replace('_', " "), w.n));

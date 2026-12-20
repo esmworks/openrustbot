@@ -23,19 +23,26 @@ const ORDER: &str = r#"<html><head><title>Delivery</title></head><body><h1>Deliv
 <select name="country" aria-label="Country"><option value="">-</option><option value="DE">Germany</option><option value="TR">Türkiye</option></select>
 <input name="card" autocomplete="cc-number" placeholder="Card number">
 <input type="password" name="pw" placeholder="Password">
-<button>Order</button></form></body></html>"#;
+<input name="city" placeholder="City" disabled>
+<button>Order</button></form>
+<iframe src="FRAME" width="400" height="120"></iframe></body></html>"#;
+
+/// A list in a frame of another site (`localhost` beside the page's `127.0.0.1`).
+const FRAMED: &str = r#"<html><body><select name="country" aria-label="Framed country"><option value="">-</option><option value="TR">Türkiye</option></select></body></html>"#;
 
 async fn site(seen: Seen) -> String {
     use axum::response::Html;
     use axum::routing::get;
-    let app = axum::Router::new().route("/", get(|| async { Html(ORDER) })).route(
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let page = ORDER.replace("FRAME", &format!("http://localhost:{port}/frame"));
+    let app = axum::Router::new().route("/", get(move || async move { Html(page) })).route("/frame", get(|| async { Html(FRAMED) })).route(
         "/ordered",
         axum::routing::post(move |axum::Form(form): axum::Form<HashMap<String, String>>| async move {
             seen.lock().unwrap().push(form);
             Html("<html><head><title>Ordered</title></head><body><p>Thank you.</p></body></html>")
         }),
     );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
     base
@@ -75,7 +82,7 @@ fn number_of(page: &str, what: &str) -> u64 {
 /// Reads the form afresh and gives the numbers of its fields by their placeholder or label.
 async fn fields(s: &Server, key: &str, base: &str) -> HashMap<&'static str, u64> {
     let (_, page) = call(s, key, "browser_open", json!({ "url": base })).await.unwrap();
-    ["First name", "Last name", "Email", "Phone", "Country", "Card number", "Password"].into_iter().map(|w| (w, number_of(&page, w))).collect()
+    ["First name", "Last name", "Email", "Phone", "Country", "Card number", "Password", "City"].into_iter().map(|w| (w, number_of(&page, w))).collect()
 }
 
 #[tokio::test]
@@ -109,6 +116,9 @@ async fn a_bot_fills_the_persons_contact_details_only_where_they_allowed_it() {
         let (failed, said) = call(&s, &key, "browser_fill_contact", json!({ "fields": [{ "n": n, "part": part }] })).await.unwrap();
         assert!(failed && said.contains("not one the"), "{part}: {said}");
     }
+    // Nor does one that cannot be written in: what is typed would go to the field that has the focus.
+    let (failed, said) = call(&s, &key, "browser_fill_contact", json!({ "fields": [{ "n": f["City"], "part": "email" }] })).await.unwrap();
+    assert!(failed && said.contains("disabled or read-only"), "{said}");
 
     // A no fills nothing.
     let all = json!({ "fields": [
@@ -139,6 +149,10 @@ async fn a_bot_fills_the_persons_contact_details_only_where_they_allowed_it() {
     .await
     .unwrap();
     assert!(!failed && said.contains("has no organization"), "{said}");
+    // A list in a frame of another site is not chosen in, though the page's site is agreed.
+    let (_, page) = call(&s, &key, "browser_read", json!({})).await.unwrap();
+    let (failed, said) = call(&s, &key, "browser_fill_contact", json!({ "fields": [{ "n": number_of(&page, "Framed country"), "part": "country" }] })).await.unwrap();
+    assert!(failed && said.contains("frame is at http://localhost"), "{said}");
     let (_, page) = call(&s, &key, "browser_read", json!({})).await.unwrap();
     let (failed, said) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Order") })).await.unwrap();
     assert!(!failed, "{said}");
