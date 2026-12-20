@@ -26,6 +26,7 @@
 //! the bot's mode and rules, and its card keeps no rule.
 
 use crate::App;
+use crate::approval_words::{DETAIL_MAX, cut, cut_told, describe, plan_words};
 use crate::cards::{self, APPROVAL, Outcome};
 use crate::routine_trials::Look;
 use engine::{Decision, DecisionFuture, PermissionRequest};
@@ -37,7 +38,8 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 /// The approval cards that wait, by card, with the bot, the chat's owner and the step each asks about: an "always
 /// allow" on one card lets through the bot's other waiting cards its new rule covers, as the person said yes to them
-/// all. A card that needs two people, imitates a known site or asks about a plan is never put here.
+/// all. A card that needs two people, imitates a known site, asks about a plan or comes from a run that words from
+/// outside steer is never put here: none of them may be let through by anything but its own answer.
 static WAITING: LazyLock<Mutex<Waiting>> = LazyLock::new(Default::default);
 /// Card → (bot, the chat's owner, the step).
 type Waiting = HashMap<String, (String, String, PermissionRequest)>;
@@ -121,21 +123,19 @@ const SHELL: &str = "Bash";
 /// Programs that run whatever they are given next: allowing one by its name would allow every command.
 const RUNS_ANYTHING: &[&str] = &[
     "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "env", "sudo", "doas", "su", "xargs", "eval", "exec", "command", "nohup",
-    "nice", "time", "timeout", "stdbuf", "watch", "busybox", "ssh", "script", "setsid", "strace", "find",
+    "nice", "time", "timeout", "stdbuf", "watch", "busybox", "ssh", "script", "setsid", "strace", "find", "pkexec", "runuser", "chroot",
+    "unshare", "nsenter", "flock", "ionice", "taskset", "chrt", "systemd-run", "caffeinate", "arch", "tmux", "screen", "parallel", "cmd",
 ];
 
 /// Programs that run code they are given in their arguments: a rule for every command starting with one of them would
 /// allow anything (`python -c …`), so such a rule can only name one exact command.
 const RUNS_CODE: &[&str] = &[
     "python", "python3", "python2", "node", "deno", "bun", "perl", "ruby", "php", "lua", "awk", "gawk", "osascript", "npx", "pnpx",
-    "bunx", "uvx", "make", "Rscript", "julia", "pwsh", "powershell", "tclsh", "expect",
+    "bunx", "uvx", "make", "rscript", "julia", "pwsh", "powershell", "tclsh", "expect",
 ];
 
 const RULE_MAX: usize = 200;
 const RULES_MAX: usize = 200;
-const WHAT_MAX: usize = 160;
-/// A command is shown whole up to this, as a plan is: one cut short could be approved for a part the person never read.
-const DETAIL_MAX: usize = 6000;
 
 // ---- Rules ----------------------------------------------------------------------------------------------------
 
@@ -219,11 +219,11 @@ pub fn parse_rule(raw: &str, allow: bool) -> Result<Rule, Text> {
         if !is_simple(&words) || words.contains('*') {
             return Err(bad(Key::ApprovalRuleCompound));
         }
-        let program = words.split(' ').next().unwrap_or_default();
-        if allow && runs_anything(program) {
+        let program = program_of(&words);
+        if allow && runs_anything(&program) {
             return Err(bad(Key::ApprovalRuleShell));
         }
-        if allow && prefix && runs_code(program) {
+        if allow && prefix && runs_code(&program) {
             return Err(bad(Key::ApprovalRuleShell));
         }
         return Ok(if prefix { Rule::Prefix(words) } else { Rule::Command(words) });
@@ -298,16 +298,38 @@ pub fn clean_rules(list: &[String], allow: bool) -> Result<Vec<String>, Text> {
     Ok(out)
 }
 
+/// Whether a word sets a variable for the command after it (`LC_ALL=C`), rather than naming the program.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(n, _)| n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
+/// The names a shell may run for a word: as written past its folder (`/bin/sh`, `C:\\bin\\sh.exe`), and with the quotes
+/// and backslashes a shell drops taken out (`'sh'`, `\\sh`, `s\\h`), in small letters, as a disk that ignores case runs `SH`.
+fn program_names(word: &str) -> [String; 2] {
+    let name = |w: &str| {
+        let base = w.rsplit(['/', '\\']).next().unwrap_or(w).to_ascii_lowercase();
+        base.strip_suffix(".exe").map(str::to_owned).unwrap_or(base)
+    };
+    let unquoted: String = word.chars().filter(|c| !matches!(c, '\'' | '"')).collect();
+    let unescaped: String = unquoted.chars().filter(|c| *c != '\\').collect();
+    [name(&unquoted), name(&unescaped)]
+}
+
+/// The program a command runs: its first word past the variables set for it.
+fn program_of(command: &str) -> String {
+    command.split(' ').find(|w| !is_assignment(w)).unwrap_or_default().to_owned()
+}
+
 fn runs_anything(program: &str) -> bool {
-    let base = program.rsplit('/').next().unwrap_or(program);
-    RUNS_ANYTHING.contains(&base)
+    program_names(program).iter().any(|n| RUNS_ANYTHING.contains(&n.as_str()))
 }
 
 fn runs_code(program: &str) -> bool {
-    let base = program.rsplit('/').next().unwrap_or(program);
-    // `python3.12`, `node18`: the name without its version.
-    let name = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    RUNS_CODE.contains(&base) || RUNS_CODE.contains(&name)
+    program_names(program).iter().any(|base| {
+        // `python3.12`, `node18`: the name without its version.
+        let name = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        RUNS_CODE.contains(&base.as_str()) || RUNS_CODE.contains(&name)
+    })
 }
 
 /// Whether a command is one plain command: nothing that starts another, redirects, or substitutes.
@@ -324,6 +346,42 @@ fn words(command: &str) -> String {
 /// Whether `prefix` starts `command` at a word boundary.
 fn starts_with_words(command: &str, prefix: &str) -> bool {
     command == prefix || command.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(' '))
+}
+
+/// Whether one command runs what an ask or block rule names, which must hold it wherever it is written: the rule's
+/// program at any word (after `sudo`, `env X=1` or a folder: `/usr/bin/git`), then each of its other words in order,
+/// past options and a value each (`git -C . push`, `git --no-pager push` are `git push`). It may hold a command that
+/// only names those words (`echo git push`); asking once too often is the safe side.
+fn runs_words(command: &str, rule: &str) -> bool {
+    let said: Vec<&str> = command.split(' ').collect();
+    let mut wanted = rule.split(' ');
+    let Some(first) = wanted.next() else { return false };
+    let first = program_names(first);
+    let rest: Vec<&str> = wanted.collect();
+    let is_program = |w: &str| program_names(w).iter().zip(&first).any(|(a, b)| a == b);
+    (0..said.len()).filter(|&i| said.get(i).is_some_and(|w| is_program(w))).any(|i| follows(said.get(i + 1..).unwrap_or_default(), &rest))
+}
+
+/// Whether `wanted` follow in `said` in order, with only options (and a value each) between them.
+fn follows(said: &[&str], wanted: &[&str]) -> bool {
+    let mut at = 0;
+    for want in wanted {
+        loop {
+            let Some(word) = said.get(at) else { return false };
+            at += 1;
+            if word == want {
+                break;
+            }
+            if !word.starts_with('-') {
+                return false;
+            }
+            // The option's value, unless it is joined to it or is the word wanted.
+            if !word.contains('=') && said.get(at).is_some_and(|v| v != want && !v.starts_with('-')) {
+                at += 1;
+            }
+        }
+    }
+    true
 }
 
 /// Whether the rule covers the request. For an allow rule (`allow`) a command must be one simple command; an ask
@@ -364,10 +422,10 @@ fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
                     _ => command == *prefix,
                 };
             }
-            // An ask rule asks for anything starting with its words, wherever a command starts in a compound one.
+            // An ask rule asks for anything that runs its words, wherever a command starts in a compound one.
             command
                 .split([';', '&', '|', '`', '\n', '\r', '(', ')'])
-                .any(|part| starts_with_words(&words(part.trim_start_matches(['$', '{'])), prefix))
+                .any(|part| runs_words(&words(part.trim_start_matches(['$', '{'])), prefix))
         }
     }
 }
@@ -376,6 +434,11 @@ fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
 /// named them.
 pub fn blocked_by(block: &[String], request: &PermissionRequest) -> Option<String> {
     block.iter().filter_map(|r| parse_rule(r, false).ok()).find(|r| covers(r, request, false)).map(|r| r.text())
+}
+
+/// Whether a rule on the always-ask list covers a request.
+fn asked_by(ask: &[String], request: &PermissionRequest) -> bool {
+    ask.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| covers(&r, request, false))
 }
 
 /// The allow rule that lets a request through, as written; none for one of the server's own tools, which needs none.
@@ -391,11 +454,19 @@ pub async fn may_read_unasked(app: &App, bot: &str, url: &str) -> anyhow::Result
     if crate::lookalike::resembled(url, &[]).is_some() {
         return Ok(false);
     }
+    let request = PermissionRequest { tool: "WebFetch".into(), command: None, input: serde_json::json!({ "url": url }), ..Default::default() };
+    // A step that needs two people, or reaches a trap key's address, is never taken unasked, whatever the bot's mode.
+    if blocked_by(&crate::second_yes::rules(app, bot).await?, &request).is_some() {
+        return Ok(false);
+    }
+    let reaches = crate::canary::addresses_in(&request.tool, None, &request.input);
+    if crate::canary::trap_reached(app, &owner, &reaches).await.is_some() {
+        return Ok(false);
+    }
     if !matches!(current.approval.as_deref(), Some("ask") | Some("plan")) {
         return Ok(true);
     }
     let (allow, ask, block) = crate::person_rules::with_bot(app, &owner, &current).await?;
-    let request = PermissionRequest { tool: "WebFetch".into(), command: None, input: serde_json::json!({ "url": url }), ..Default::default() };
     Ok(blocked_by(&block, &request).is_none() && verdict(&allow, &ask, &request) == Verdict::Allow)
 }
 
@@ -409,12 +480,11 @@ pub enum Verdict {
 /// The decision of the lists: always-ask first, then allow, and anything else asks. `own_tool` is a tool of the
 /// server itself, which has its own confirmations and is allowed unless the owner listed it to ask.
 pub fn verdict(allow: &[String], ask: &[String], request: &PermissionRequest) -> Verdict {
-    let parsed = |list: &[String], allow| list.iter().filter_map(|r| parse_rule(r, allow).ok()).collect::<Vec<_>>();
-    if parsed(ask, false).iter().any(|r| covers(r, request, false)) {
+    if asked_by(ask, request) {
         return Verdict::Ask;
     }
     let own = request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME));
-    if own || parsed(allow, true).iter().any(|r| covers(r, request, true)) {
+    if own || allowed_by(allow, request).is_some() {
         return Verdict::Allow;
     }
     Verdict::Ask
@@ -437,173 +507,6 @@ pub fn remembered(request: &PermissionRequest) -> Option<String> {
     }
     let command = words(raw);
     parse_rule(&format!("{SHELL}({command})"), true).ok().map(|r| r.text())
-}
-
-// ---- What the card says ---------------------------------------------------------------------------------------
-
-/// Hides what looks like a secret in text shown on a card: the given secrets, a token after `Bearer`, the value of a
-/// `NAME=value` or `--name=value` whose name says it is one, well-known key shapes, and a password in a URL.
-pub fn redact(text: &str, secrets: &[String]) -> String {
-    const MASK: &str = "•••";
-    let mut text = text.to_owned();
-    for s in secrets.iter().filter(|s| s.len() >= 6) {
-        text = text.replace(s.as_str(), MASK);
-    }
-    let named = |name: &str| {
-        let n = name.trim_start_matches('-').to_uppercase();
-        ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "AUTH", "CREDENTIAL"].iter().any(|w| n.contains(w))
-    };
-    let shaped = |t: &str| {
-        ["sk-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"].iter().any(|p| t.starts_with(p)) || engine::output::looks_like_key(t)
-    };
-    let mysql = text.contains("mysql");
-    let mut out = String::with_capacity(text.len());
-    let mut mask_next = false;
-    let mut prev = String::new();
-    let mut rest = text.as_str();
-    while !rest.is_empty() {
-        let split = rest.find(|c: char| !c.is_whitespace()).unwrap_or(rest.len());
-        out.push_str(&rest[..split]);
-        rest = &rest[split..];
-        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-        let token = &rest[..end];
-        rest = &rest[end..];
-        if token.is_empty() {
-            continue;
-        }
-        let bare = token.trim_matches(|c| matches!(c, '"' | '\''));
-        let lower = bare.to_lowercase();
-        let before = std::mem::replace(&mut prev, lower.clone());
-        if mask_next {
-            // "Authorization: Bearer x": the scheme is kept and the token after it is the secret.
-            if matches!(lower.as_str(), "bearer" | "basic" | "token" | "digest") {
-                out.push_str(token);
-                continue;
-            }
-            mask_next = false;
-            // A closing quote or a comma after the secret stays, so the line still reads.
-            let kept = token.len() - token.trim_end_matches([',', ';', '\'', '"']).len();
-            out.push_str(MASK);
-            out.push_str(&token[token.len() - kept..]);
-            continue;
-        }
-        // A scheme word, a header that names a secret (`X-Api-Key:`), or a flag that does with its value apart
-        // (`--token x`): the next word is the secret.
-        let header = bare.ends_with(':') && named(bare.trim_end_matches(':'));
-        let flag = bare.starts_with('-') && !bare.contains('=') && named(bare);
-        if matches!(lower.as_str(), "bearer" | "basic" | "authorization:") || header || flag {
-            mask_next = true;
-            out.push_str(token);
-            continue;
-        }
-        // `curl -u name:password`, `mysql -pPASSWORD`.
-        if matches!(before.as_str(), "-u" | "--user") && let Some((name, _)) = token.split_once(':') {
-            out.push_str(&format!("{name}:{MASK}"));
-            continue;
-        }
-        if mysql && bare.starts_with("-p") && bare.len() > 2 && !bare.starts_with("--") {
-            out.push_str(&format!("-p{MASK}"));
-            continue;
-        }
-        if let Some((name, _)) = bare.split_once('=').filter(|(n, v)| !v.is_empty() && named(n)) {
-            out.push_str(&format!("{name}={MASK}"));
-        } else if shaped(bare) {
-            out.push_str(MASK);
-        } else if let Some((scheme, after)) = token.split_once("://")
-            && let Some((user, host)) = after.split_once('@')
-            && let Some((name, _)) = user.split_once(':')
-        {
-            out.push_str(&format!("{scheme}://{name}:{MASK}@{host}"));
-        } else {
-            out.push_str(token);
-        }
-    }
-    out
-}
-
-pub(crate) fn cut(text: &str, max: usize) -> String {
-    let text = text.trim();
-    if text.chars().count() <= max { text.to_owned() } else { format!("{}…", text.chars().take(max - 1).collect::<String>()) }
-}
-
-/// One line about what a tool was given: its command, path, address or pattern; else its first few short values, those
-/// of fields that sound secret masked.
-fn input_summary(input: &Value) -> Option<String> {
-    let Value::Object(map) = input else { return input.as_str().map(str::to_owned) };
-    for key in ["command", "file_path", "filePath", "path", "url", "pattern", "query", "description"] {
-        if let Some(v) = map.get(key).and_then(Value::as_str).filter(|v| !v.is_empty()) {
-            return Some(v.to_owned());
-        }
-    }
-    if let Some(paths) = map.get("paths").and_then(Value::as_array) {
-        let list: Vec<&str> = paths.iter().filter_map(Value::as_str).collect();
-        if !list.is_empty() {
-            return Some(list.join(", "));
-        }
-    }
-    let secretish = |k: &str| {
-        let k = k.to_uppercase();
-        ["KEY", "TOKEN", "SECRET", "PASSWORD", "AUTH", "CREDENTIAL"].iter().any(|w| k.contains(w))
-    };
-    let parts: Vec<String> = map
-        .iter()
-        .filter_map(|(k, v)| {
-            let value = match v {
-                Value::String(s) => cut(s, 60),
-                Value::Number(n) => n.to_string(),
-                Value::Bool(b) => b.to_string(),
-                _ => return None,
-            };
-            Some(format!("{k}: {}", if secretish(k) { "•••".to_owned() } else { value }))
-        })
-        .take(3)
-        .collect();
-    (!parts.is_empty()).then(|| parts.join(", "))
-}
-
-/// What a request says about itself: a line for the card's question, and the longer text under it.
-/// The longest plan a card shows.
-const PLAN_MAX: usize = 6000;
-
-/// A plan to approve, as its card says it: what it asks, and the plan itself.
-fn plan_words(request: &PermissionRequest, secrets: &[String], locale: i18n::Locale) -> (String, Option<String>) {
-    let plan = request.input.get("plan").and_then(serde_json::Value::as_str).map(|p| redact(p, secrets));
-    (Text::from(Key::ApprovalPlan).render(locale), plan.map(|p| cut(&p, PLAN_MAX)))
-}
-
-pub fn describe(request: &PermissionRequest, secrets: &[String]) -> (String, Option<String>) {
-    let name = match request.tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
-        Some((server, tool)) => format!("{server} › {tool}"),
-        None if request.tool.is_empty() => "?".to_owned(),
-        None => request.tool.clone(),
-    };
-    let about = request.command.clone().or_else(|| input_summary(&request.input)).or_else(|| request.summary.clone());
-    let about = about.map(|a| redact(&a, secrets));
-    let first = about.as_deref().and_then(|a| a.lines().find(|l| !l.trim().is_empty())).map(|l| cut(l, WHAT_MAX));
-    let what = match &first {
-        Some(first) => format!("{name}: {first}"),
-        None => name,
-    };
-    // What the engine says in its own words, when the line above is not already that.
-    let said = request.summary.as_deref().map(|s| redact(s, secrets)).filter(|s| Some(s) != about.as_ref());
-    let detail = match (about.filter(|a| a.lines().count() > 1 || a.chars().count() > WHAT_MAX), said) {
-        (Some(a), Some(s)) => Some(format!("{a}\n\n{s}")),
-        (Some(a), None) => Some(a),
-        (None, Some(s)) => Some(s),
-        (None, None) => None,
-    };
-    (cut(&what, WHAT_MAX + 40), detail)
-}
-
-/// `text` cut to `max`, saying in `locale` how much was left out, so a card does not look whole when it is not.
-pub(crate) fn cut_told(text: &str, max: usize, locale: i18n::Locale) -> String {
-    let text = text.trim();
-    let count = text.chars().count();
-    if count <= max {
-        return text.to_owned();
-    }
-    let kept: String = text.chars().take(max).collect();
-    format!("{kept}…\n\n{}", Text::with(Key::ApprovalCut, [("count", (count - max).to_string())]).render(locale))
 }
 
 // ---- Looking only ---------------------------------------------------------------------------------------------
@@ -798,8 +701,15 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let reads = only_reads(&request.tool);
     // Someone else's words steer this run: what only reads, and what the run keeps of itself, go on; the rest waits
     // for the person, the server's own tools too.
+    // The owner's block and always-ask rules and a two-person rule hold such a step too, as they would any other.
     let outside = !plan && crate::routine_outside::holds(app, chat).await;
-    if outside && look_allows(Look::Report, &request) && !request.tool.rsplit("__").next().is_some_and(crate::routine_outside::asks) {
+    if outside
+        && second.is_none()
+        && look_allows(Look::Report, &request)
+        && !request.tool.rsplit("__").next().is_some_and(crate::routine_outside::asks)
+        && blocked_by(&current.block_rules, &request).is_none()
+        && !asked_by(&current.ask_rules, &request)
+    {
         return Ok(Decision::Allow);
     }
     if outside && !own_asked && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
@@ -843,7 +753,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside };
-    let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care);
+    let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care, secrets);
     let detail = if plan { detail } else { crate::approval_words::detail(locale, &request, secrets, detail, &more) }.map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![
         CardOption { id: "allow".into(), label: Text::from(Key::ApprovalAllow).render(locale), description: None },
@@ -872,7 +782,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     };
     // Beside the card, never before it: the person may answer without waiting for the look, which then ends.
     let review = crate::reviewer::start(app, &current, &card, step, locale);
-    let listed = (!plan && second.is_none() && imitates.is_none()).then(|| {
+    let listed = (!plan && !outside && second.is_none() && imitates.is_none()).then(|| {
         waiting().insert(card.id.clone(), (bot.to_owned(), owner.to_owned(), request.clone()));
         Listed(card.id.clone())
     });
@@ -1104,6 +1014,33 @@ mod tests {
     }
 
     #[test]
+    fn an_ask_or_block_rule_holds_its_command_past_options_and_wrappers() {
+        let allow = list(&["Bash(git *)"]);
+        let ask = list(&["Bash(git push)"]);
+        for c in ["git -C . push --force origin main", "git --no-pager push", "git -c core.x=y push", "/usr/bin/git push"] {
+            assert_eq!(verdict(&allow, &ask, &bash(c)), Verdict::Ask, "{c:?}");
+        }
+        assert_eq!(verdict(&allow, &ask, &bash("git commit -m push")), Verdict::Allow);
+        assert_eq!(verdict(&allow, &ask, &bash("git status")), Verdict::Allow);
+        let block = list(&["Bash(rm a.txt)"]);
+        for c in ["sudo rm a.txt", "rm -f a.txt", "LC_ALL=C /bin/rm a.txt"] {
+            assert!(blocked_by(&block, &bash(c)).is_some(), "{c:?}");
+        }
+        assert!(blocked_by(&block, &bash("rm b.txt")).is_none());
+    }
+
+    #[test]
+    fn a_shell_cannot_be_allowed_behind_a_variable_quotes_or_another_name() {
+        for r in [
+            "Bash(LC_ALL=C sh *)", "Bash('sh' -c *)", "Bash(\\sh *)", "Bash(SH -c *)", "Bash(FOO=1 python *)", "Bash(ionice -c 3 *)",
+            "Bash(pkexec ls)", "Bash(C:\\Windows\\System32\\cmd.exe /c dir)", "Bash(Python3 *)",
+        ] {
+            assert!(parse_rule(r, true).is_err(), "{r:?} must not be an allow rule");
+        }
+        assert_eq!(parse_rule("Bash(LC_ALL=C make build)", true), Ok(Rule::Command("LC_ALL=C make build".into())));
+    }
+
+    #[test]
     fn the_servers_own_tools_need_no_card_unless_listed() {
         let own = tool("mcp__openrustbot__ask_user");
         assert_eq!(verdict(&[], &[], &own), Verdict::Allow);
@@ -1128,43 +1065,5 @@ mod tests {
         assert_eq!(remembered(&tool("mcp__a__b")).as_deref(), Some("mcp__a__b"));
         assert_eq!(remembered(&tool("SandboxNetworkAccess")), None, "one host shown would allow them all");
         assert_eq!(remembered(&tool("")), None);
-    }
-
-    #[test]
-    fn a_card_never_shows_a_secret() {
-        let key = "orbkey_0123456789abcdef".to_owned();
-        let out = redact(&format!("curl -H 'Authorization: Bearer abc.def' https://u:hunter2@h/x?k={key} API_TOKEN=zzz --password=p sk-abcdefghijklmnop ok"), std::slice::from_ref(&key));
-        for leak in ["abc.def", "hunter2", &key, "zzz", "=p ", "sk-abc"] {
-            assert!(!out.contains(leak), "{leak} leaked in {out}");
-        }
-        let out = redact("curl -H 'Authorization: token realsecret' --token s3cr3t -H 'X-Api-Key: k3y' -u admin:pw1 && mysql -pDBPASS -P 3306", &[]);
-        for leak in ["realsecret", "s3cr3t", "k3y", "pw1", "DBPASS"] {
-            assert!(!out.contains(leak), "{leak} leaked in {out}");
-        }
-        assert!(out.contains("admin:") && out.contains("-P 3306"), "{out}");
-        assert!(out.contains("curl") && out.contains("ok"), "{out}");
-        let (what, detail) = describe(
-            &PermissionRequest { tool: "mcp__srv__send".into(), command: None, input: json!({ "token": "t0psecret", "to": "a@b.c" }), summary: None },
-            &[],
-        );
-        assert_eq!(what, "srv › send: token: •••, to: a@b.c");
-        assert_eq!(detail, None);
-    }
-
-    #[test]
-    fn a_request_with_no_detail_shows_what_the_engine_gave() {
-        let (what, detail) = describe(&PermissionRequest { tool: "Edit".into(), summary: Some("Write access to /srv".into()), ..Default::default() }, &[]);
-        assert_eq!(what, "Edit: Write access to /srv");
-        assert_eq!(detail, None);
-        let (what, _) = describe(&PermissionRequest::default(), &[]);
-        assert_eq!(what, "?");
-        let long = "x".repeat(400);
-        let (what, detail) = describe(&bash(&format!("echo {long}\nsecond line")), &[]);
-        assert!(what.starts_with("Bash: echo xxx") && what.chars().count() <= WHAT_MAX + 40);
-        assert!(detail.unwrap().contains("second line"));
-        // A command longer than a card holds says how much it leaves out.
-        let longest = "y".repeat(DETAIL_MAX + 250);
-        let detail = cut_told(&describe(&bash(&format!("echo {longest}")), &[]).1.unwrap(), DETAIL_MAX, i18n::Locale::En);
-        assert!(detail.ends_with("(255 more characters are not shown.)"), "{}", &detail[detail.len() - 60..]);
     }
 }
