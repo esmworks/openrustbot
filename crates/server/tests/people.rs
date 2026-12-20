@@ -260,9 +260,18 @@ async fn people_on_one_server_see_only_their_own() {
         }
     }
 
-    // Signing a device out of the account ends the server session made from its ticket.
+    // A device paired from a session that came through the account is tied to that session's sign-in.
+    let (status, text) = as_(&s, c, "POST", "/api/pair", None).await;
+    assert_eq!(status, 200, "{text}");
+    let code: PairCode = serde_json::from_str(&text).unwrap();
+    let (status, text) = as_(&s, "", "POST", "/api/sessions/pair", Some(json!({ "code": code.code, "device": "iPad" }))).await;
+    assert_eq!(status, 200, "{text}");
+    let carol_pad: DeviceToken = serde_json::from_str(&text).unwrap();
+
+    // Signing a device out of the account ends the server session made from its ticket, and the device paired from it.
     assert_eq!(a.http("POST", "/v1/signout", Some(&carol.token), None).await.0, 204);
     until("Carol's session ends", async || as_(&s, c, "GET", "/api/state", None).await.0 == 401).await;
+    until("the iPad paired from it ends", async || as_(&s, &carol_pad.token, "GET", "/api/state", None).await.0 == 401).await;
 
     // Removing Bob at the account service ends all his devices, the paired one too; his data stays.
     let members: Members = a.ok("GET", &format!("/v1/servers/{server}/members"), &ada.token, None).await;
@@ -282,6 +291,46 @@ async fn people_on_one_server_see_only_their_own() {
     drop(ada_feed);
     s.shutdown().await;
     let _ = ServerMsg::Unknown;
+}
+
+#[tokio::test]
+async fn the_member_list_moves_managers_and_an_unreadable_link_is_linked_again() {
+    let a = Accounts::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.access_poll = Duration::from_millis(100)).await;
+    let ada = a.sign_in("ada@example.com").await;
+    let bob = a.sign_in("bob@example.com").await;
+    let link: LinkToken = a.ok("POST", "/v1/servers", &ada.token, Some(json!({ "name": "Home" }))).await;
+    assert_eq!(as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url(), "token": link.token }))).await.0, 200);
+    a.join(&link.server, &ada.token, &bob, None).await;
+    let bob_dev = device(&s, &a, &link.server, &bob, "Mac").await;
+    let members: Members = a.ok("GET", &format!("/v1/servers/{}/members", link.server), &ada.token, None).await;
+    let bob_member = members.members.iter().find(|m| m.account == bob.account.id).unwrap().id.clone();
+    let role = |role: &str| json!({ "role": role });
+
+    // Made an admin and back on the account, Bob manages the server and stops, with no request of his own between:
+    // an open feed goes by what the server holds of him, not by his next request.
+    let path = format!("/v1/servers/{}/members/{bob_member}", link.server);
+    assert_eq!(a.http("PATCH", &path, Some(&ada.token), Some(role("admin"))).await.0, 204);
+    until("Bob manages the server", async || s.app.hub.manages_server(&bob_dev.me.id)).await;
+    assert_eq!(a.http("PATCH", &path, Some(&ada.token), Some(role("member"))).await.0, 204);
+    until("Bob no longer does", async || !s.app.hub.manages_server(&bob_dev.me.id)).await;
+
+    // A link whose secret cannot be read (the secret key changed) does not stop the server: it starts unlinked, says
+    // why, and is linked again.
+    s.shutdown().await;
+    let db = sqlx::SqlitePool::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE account_link SET secret = x'00'").execute(&db).await.unwrap();
+    db.close().await;
+    let s = Server::start_with(dir.path(), |c| c.access_poll = Duration::from_millis(100)).await;
+    let (status, text) = as_(&s, KEY, "GET", "/api/link", None).await;
+    let st: protocol::LinkStatus = serde_json::from_str(&text).unwrap();
+    assert!(status == 200 && !st.linked && st.error.as_deref().is_some_and(|e| e.contains("cannot be read")), "{text}");
+    let again: LinkToken = a.ok("POST", "/v1/servers", &ada.token, Some(json!({ "name": "Home again" }))).await;
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url(), "token": again.token }))).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(serde_json::from_str::<protocol::LinkStatus>(&text).unwrap().linked, "{text}");
+    s.shutdown().await;
 }
 
 /// A linked server with Ada as the owner and Bob and Carol as members, each with a device session.

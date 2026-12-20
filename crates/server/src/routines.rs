@@ -1034,6 +1034,8 @@ async fn save_webhook(app: &App, owner: &str, routine: &Routine) -> anyhow::Resu
     tx.commit().await?;
     drop(conn);
     app.hub.publish(event);
+    // A new address lets anyone who has it start runs, so the managers' record names it (never its token).
+    crate::access_log::record(app, crate::access_log::person(app, owner).await.as_ref(), "routine.changed", &routine.id, Some(&routine.name), &["webhook".into()]).await;
     Ok(())
 }
 
