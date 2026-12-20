@@ -262,7 +262,7 @@
   "settings_theme_system": "跟随系统",
   "settings_theme_unsaved": "无法保存外观；下次启动时会恢复为旧外观：{{error}}",
   "settings_third_party": "第三方声明",
-  "settings_third_party_hint": "图标来自 Lucide（ISC 和 MIT），机器人头像来自 open-bot-avatar（MIT）；许可证文本在仓库的 THIRD_PARTY_NOTICES.md 中。",
+  "settings_third_party_hint": "图标来自 Lucide（ISC 和 MIT）；许可证文本在仓库的 THIRD_PARTY_NOTICES.md 中。",
   "settings_this_device": "此设备",
   "settings_title": "设置",
   "settings_turns": "机器人如何工作",

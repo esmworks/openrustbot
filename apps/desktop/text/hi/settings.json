@@ -265,7 +265,7 @@
   "settings_theme_system": "सिस्टम के अनुसार",
   "settings_theme_unsaved": "रूप-रंग सहेजा नहीं जा सका; अगली शुरुआत पर पुराना लौट आएगा: {{error}}",
   "settings_third_party": "तृतीय-पक्ष सूचनाएँ",
-  "settings_third_party_hint": "आइकन Lucide (ISC और MIT) से हैं, बॉट के चेहरे open-bot-avatar (MIT) से; लाइसेंस के पाठ रिपॉज़िटरी में THIRD_PARTY_NOTICES.md में हैं।",
+  "settings_third_party_hint": "आइकन Lucide (ISC और MIT) से हैं; लाइसेंस के पाठ रिपॉज़िटरी में THIRD_PARTY_NOTICES.md में हैं।",
   "settings_this_device": "यह डिवाइस",
   "settings_title": "सेटिंग",
   "settings_turns": "बॉट कैसे काम करता है",
