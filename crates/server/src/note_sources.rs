@@ -58,7 +58,7 @@ async fn allowed(app: &App, bot: &str, url: &str) -> anyhow::Result<bool> {
     if public {
         return Ok(true);
     }
-    Ok(app.hub.bot(bot).await?.is_some_and(|(_, b)| !matches!(b.approval.as_deref(), Some("ask") | Some("plan"))))
+    Ok(app.hub.bot(bot).await?.is_some_and(|(_, b)| b.approval.is_none()))
 }
 
 /// What the bot is told after a note with a source was saved.

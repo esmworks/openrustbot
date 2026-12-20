@@ -24,6 +24,8 @@
   "bot_form_mode": "Berechtigungsmodus",
   "bot_form_mode_ask": "Vorher fragen",
   "bot_form_mode_ask_hint": "Zeigt vor einem Schritt eine Freigabekarte und wartet auf deine Antwort; die Regeln unten legen fest, was er ohne Nachfrage darf. Eine Änderung gilt sofort.",
+  "bot_form_mode_auto": "Selbst entscheiden",
+  "bot_form_mode_auto_hint": "Vor einem Schritt, der eine Freigabekarte zeigen würde, liest ein kleines Modell deine eigenen Nachrichten: Ein Schritt, der klar tut, worum du gebeten hast, läuft ohne Nachfrage weiter; bei Zweifeln erscheint die Karte mit seiner Begründung. Es prüft auch Notizen, die nach dem Lesen von etwas außerhalb des Chats geschrieben werden. Der Schritt und deine letzten Nachrichten gehen über die Claude-Anmeldung dieses Servers an Claude; jeder Blick kostet etwa so viel wie eine kurze Nachricht.",
   "bot_form_mode_full": "Voller Zugriff",
   "bot_form_mode_full_hint": "Arbeitet ohne Nachfrage. Ein Schritt, bei dem eine Regel immer Nachfragen verlangt, wartet weiterhin auf dich.",
   "bot_form_mode_plan": "Erst planen",

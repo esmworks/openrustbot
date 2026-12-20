@@ -11,7 +11,8 @@ struct AdvancedSection: View {
     let bot: Bot?
     let engine: String
     @Binding var open: Bool
-    @Binding var askFirst: Bool
+    /// The mode a bot not made yet is given: empty for full access, `ask`, or `auto`.
+    @Binding var approvalMode: String
     @Binding var reviewer: String
     @Binding var projectDir: String
     @Binding var instructionsUrl: String
@@ -22,7 +23,11 @@ struct AdvancedSection: View {
     @State private var problem: String?
     @State private var resetting = false
 
-    var asking: Bool { bot.map { $0.approval == "ask" } ?? askFirst }
+    /// The bot's approval setting: empty for full access, `ask` (a card before a step), `auto` (its approval model
+    /// decides first and a card asks only when in doubt), or `plan` (set on the desktop).
+    var mode: String { bot.map { $0.approval ?? "" } ?? approvalMode }
+    /// Whether its rules of asking apply: a card may wait.
+    var asking: Bool { mode == "ask" || mode == "auto" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -47,9 +52,9 @@ struct AdvancedSection: View {
             if open {
                 if canAsk(engine) {
                     approval
-                    if asking || !reviewer.isEmpty { reviewerPicker }
+                    if mode == "ask" || !reviewer.isEmpty { reviewerPicker }
                 }
-                if let bot, bot.approval == "ask" {
+                if let bot, bot.approval == "ask" || bot.approval == "auto" {
                     RuleList(api: api, bot: bot, allow: true, updated: updated)
                     RuleList(api: api, bot: bot, allow: false, updated: updated)
                 }
@@ -86,27 +91,30 @@ struct AdvancedSection: View {
         // is made, and its rules are added after.
         PageSection(footer: !asking
             ? String(localized: "Works without asking. A step a rule says to always ask about still waits for you.")
+            : mode == "auto"
+            ? String(localized: "Before a step that would show an approval card, a small model reads your own messages: a step that plainly does what you asked goes on without asking, and one it doubts shows the card with its reason. It also checks a note written after the bot read something from outside the chat. The step and your last messages go to Claude on this server's Claude sign-in; each look costs about as much as a short message.")
             : bot == nil
             ? String(localized: "Shows an approval card before a step and waits for your answer. What it may do without asking can be set once the bot is made.")
             : String(localized: "Shows an approval card before a step and waits for your answer; the rules below say what it may do without asking. A change applies at once.")) {
-            MenuRow(label: String(localized: "Permission mode"), value: asking ? String(localized: "Ask first") : String(localized: "Full access")) {
-                MenuChoice(title: String(localized: "Full access"), picked: !asking) { setAsking(false) }
-                MenuChoice(title: String(localized: "Ask first"), picked: asking) { setAsking(true) }
+            MenuRow(label: String(localized: "Permission mode"), value: mode == "auto" ? String(localized: "Decide by itself") : asking ? String(localized: "Ask first") : String(localized: "Full access")) {
+                MenuChoice(title: String(localized: "Full access"), picked: !asking) { setMode("") }
+                MenuChoice(title: String(localized: "Ask first"), picked: mode == "ask") { setMode("ask") }
+                MenuChoice(title: String(localized: "Decide by itself"), picked: mode == "auto") { setMode("auto") }
             }
         }
     }
 
-    func setAsking(_ ask: Bool) {
-        guard ask != asking else { return }
-        guard let bot else { askFirst = ask; return }
+    func setMode(_ picked: String) {
+        guard picked != mode else { return }
+        guard let bot else { approvalMode = picked; return }
         problem = nil
         Task {
-            do { updated(try await api.updateBot(bot.id, UpdateBot(approval: ask ? "ask" : "full"))) } catch { problem = error.localizedDescription }
+            do { updated(try await api.updateBot(bot.id, UpdateBot(approval: picked.isEmpty ? "full" : picked))) } catch { problem = error.localizedDescription }
         }
     }
 
     var reviewerPicker: some View {
-        PageSection(footer: asking
+        PageSection(footer: mode == "ask"
             ? String(localized: "While a step's approval card waits, another model looks at it and adds a line to the card when something looks wrong. It never decides and never holds the bot up. The step and your last message go to Claude on this server's Claude sign-in; each look costs about as much as a short message and counts toward the bot's limits.")
             : String(localized: "It looks only while the bot asks first; with full access no card waits, so it does nothing until asking is turned on again.")) {
             MenuRow(label: String(localized: "Reviewer"), value: reviewer.isEmpty ? String(localized: "None") : String(localized: "Claude (small model)")) {

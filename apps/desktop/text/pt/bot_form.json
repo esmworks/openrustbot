@@ -24,6 +24,8 @@
   "bot_form_mode": "Modo de permissão",
   "bot_form_mode_ask": "Perguntar antes",
   "bot_form_mode_ask_hint": "Mostra um cartão de aprovação antes de uma etapa e espera sua resposta; as regras abaixo dizem o que ele pode fazer sem perguntar. A mudança vale na hora.",
+  "bot_form_mode_auto": "Decidir sozinho",
+  "bot_form_mode_auto_hint": "Antes de um passo que mostraria um cartão de aprovação, um modelo pequeno lê as suas próprias mensagens: um passo que faz claramente o que você pediu segue sem perguntar, e um do qual duvida mostra o cartão com o motivo. Ele também verifica as notas escritas depois que o bot leu algo de fora do chat. O passo e as suas últimas mensagens vão para o Claude pelo login Claude deste servidor; cada verificação custa mais ou menos uma mensagem curta.",
   "bot_form_mode_full": "Acesso total",
   "bot_form_mode_full_hint": "Trabalha sem perguntar. Uma etapa que uma regra manda sempre perguntar continua esperando por você.",
   "bot_form_mode_plan": "Planejar primeiro",

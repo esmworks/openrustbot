@@ -24,6 +24,8 @@
   "bot_form_mode": "Permission mode",
   "bot_form_mode_ask": "Ask first",
   "bot_form_mode_ask_hint": "Shows an approval card before a step and waits for your answer; the rules below say what it may do without asking. A change applies at once.",
+  "bot_form_mode_auto": "Decide by itself",
+  "bot_form_mode_auto_hint": "Before a step that would show an approval card, a small model reads your own messages: a step that plainly does what you asked goes on without asking, and one it doubts shows the card with its reason. It also checks a note written after the bot read something from outside the chat. The step and your last messages go to Claude on this server's Claude sign-in; each look costs about as much as a short message.",
   "bot_form_mode_full": "Full access",
   "bot_form_mode_full_hint": "Works without asking. A step a rule says to always ask about still waits for you. In your own chats it reaches the whole computer unless you keep it to its folders.",
   "bot_form_folder_only": "Only its own folders",

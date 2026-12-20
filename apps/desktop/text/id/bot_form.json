@@ -24,6 +24,8 @@
   "bot_form_mode": "Mode izin",
   "bot_form_mode_ask": "Tanya dulu",
   "bot_form_mode_ask_hint": "Menampilkan kartu persetujuan sebelum sebuah langkah dan menunggu jawaban Anda; aturan di bawah menentukan apa yang boleh dilakukan tanpa bertanya. Perubahan berlaku segera.",
+  "bot_form_mode_auto": "Putuskan sendiri",
+  "bot_form_mode_auto_hint": "Sebelum langkah yang akan menampilkan kartu persetujuan, model kecil membaca pesan Anda sendiri: langkah yang jelas melakukan yang Anda minta berjalan tanpa bertanya, dan langkah yang diragukannya menampilkan kartu beserta alasannya. Model ini juga memeriksa catatan yang ditulis setelah bot membaca sesuatu dari luar obrolan. Langkah dan pesan terakhir Anda dikirim ke Claude lewat login Claude server ini; setiap pemeriksaan biayanya kira-kira sebesar pesan pendek.",
   "bot_form_mode_full": "Akses penuh",
   "bot_form_mode_full_hint": "Bekerja tanpa bertanya. Langkah yang menurut aturan harus selalu ditanyakan tetap menunggu Anda.",
   "bot_form_mode_plan": "Rencana dulu",

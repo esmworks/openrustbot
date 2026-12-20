@@ -48,8 +48,9 @@ pub struct BotAction {
     pub tool: String,
     /// What the step was, in a line; none when the engine never said.
     pub what: Option<String>,
-    /// `free` (full access, or one of the server's own tools), `rule` (an allow rule), `answer` (a person's yes),
-    /// `refused` (a person's no, or nobody answered) or `blocked` (a block rule).
+    /// `free` (full access, or one of the server's own tools), `rule` (an allow rule), `judged` (the approval model of a
+    /// bot that decides by itself), `answer` (a person's yes), `refused` (a person's no, or nobody answered) or
+    /// `blocked` (a block rule).
     pub how: String,
     /// The rule that decided it, for `rule` and `blocked`.
     pub rule: Option<String>,

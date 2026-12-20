@@ -53,7 +53,8 @@ struct BotEditor: View {
     @State private var backups: [String]
     @State private var advancedOpen = false
     /// A bot still to be made asks first once it is; one that exists changes at once.
-    @State private var askFirst = false
+    /// The mode a new bot is given: empty for full access, `ask` or `auto`.
+    @State private var approvalMode = ""
     @State private var reviewer: String
     @State private var projectDir: String
     @State private var instructionsUrl: String
@@ -155,7 +156,7 @@ struct BotEditor: View {
             }
             if mine {
                 AdvancedSection(
-                    api: api, bot: current, engine: engine, open: $advancedOpen, askFirst: $askFirst,
+                    api: api, bot: current, engine: engine, open: $advancedOpen, approvalMode: $approvalMode,
                     reviewer: $reviewer, projectDir: $projectDir,
                     instructionsUrl: $instructionsUrl, browserProfile: $browserProfile, profiles: $profiles,
                     updated: { made = $0 }, tell: tell
@@ -327,7 +328,7 @@ struct BotEditor: View {
         engine = id
         model = ""
         effort = ""
-        if !canAsk(id) { askFirst = false }
+        if !canAsk(id) { approvalMode = "" }
     }
 
     // MARK: Pause and archive
@@ -495,7 +496,7 @@ struct BotEditor: View {
     /// Asking first goes alone and first, so a setting the server turns down cannot leave a bot meant to ask with full
     /// access.
     var afterMaking: [UpdateBot] {
-        let asking = UpdateBot(approval: askFirst && canAsk(engine) ? "ask" : nil)
+        let asking = UpdateBot(approval: !approvalMode.isEmpty && canAsk(engine) ? approvalMode : nil)
         let rest = UpdateBot(
             effort: effort.isEmpty ? nil : effort,
             reviewer: reviewer.isEmpty ? nil : reviewer

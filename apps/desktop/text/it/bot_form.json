@@ -24,6 +24,8 @@
   "bot_form_mode": "Modalità dei permessi",
   "bot_form_mode_ask": "Chiedi prima",
   "bot_form_mode_ask_hint": "Mostra una scheda di approvazione prima di un passo e aspetta la tua risposta; le regole qui sotto dicono cosa può fare senza chiedere. Una modifica vale subito.",
+  "bot_form_mode_auto": "Decide da solo",
+  "bot_form_mode_auto_hint": "Prima di un passo che mostrerebbe una scheda di approvazione, un piccolo modello legge i tuoi messaggi: un passo che fa chiaramente ciò che hai chiesto prosegue senza chiedere, e uno su cui ha dubbi mostra la scheda con il motivo. Controlla anche le note scritte dopo che il bot ha letto qualcosa fuori dalla chat. Il passo e i tuoi ultimi messaggi vanno a Claude con l’accesso Claude di questo server; ogni controllo costa circa quanto un breve messaggio.",
   "bot_form_mode_full": "Accesso completo",
   "bot_form_mode_full_hint": "Lavora senza chiedere. Un passo per cui una regola dice di chiedere sempre aspetta comunque te.",
   "bot_form_mode_plan": "Prima un piano",

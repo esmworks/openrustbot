@@ -306,7 +306,7 @@
   "approval_always": "السماح دائمًا",
   "approval_bad_rule": "«{rule}» لا يصلح قاعدة: {why}",
   "approval_owner_only": "الشخص الذي تخصه هذه المحادثة وحده يجيب عن طلب الموافقة.",
-  "approval_bad_mode": "وضع الموافقة هو full أو ask.",
+  "approval_bad_mode": "وضع الموافقة هو full أو ask أو auto أو plan.",
   "approval_engine_cannot_ask": "لا يستطيع بوت على {engine} أن يسأل أولًا: هذا الوكيل يقرر معظم خطواته بنفسه. استخدم Claude أو Codex أو Codezal لبوت يسأل.",
   "approval_rule_shell": "اسمح بأمر عبر كلماته الأولى، مثل Bash(git status)؛ ولا يمكن السماح بصدفة كاملة",
   "approval_rule_empty": "القاعدة اسم أداة، أو Bash(كلمات الأمر)",

@@ -408,7 +408,7 @@
   "approval_always": "Always allow",
   "approval_bad_rule": "“{rule}” cannot be a rule: {why}",
   "approval_owner_only": "Only the person this chat belongs to answers an approval.",
-  "approval_bad_mode": "The approval mode is full, ask or plan.",
+  "approval_bad_mode": "The approval mode is full, ask, auto or plan.",
   "approval_engine_cannot_ask": "A bot on {engine} cannot ask first: that agent decides most of its steps itself. Use Claude, Codex or Codezal for a bot that asks.",
   "approval_rule_shell": "allow a command by its first words, like Bash(git status); a whole shell cannot be allowed",
   "approval_rule_empty": "a rule is a tool name, or Bash(command words)",

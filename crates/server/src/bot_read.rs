@@ -106,8 +106,15 @@ async fn runs_on(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
 
 
 fn asking(bot: &Bot) -> Vec<String> {
-    match bot.approval.as_deref() {
-        Some("ask") => {}
+    let mut lines = match bot.approval.as_deref() {
+        Some("ask") => vec!["Asks first: yes; it asks the person on a card before a step that changes something.".to_owned()],
+        // A card is first put to the approval model (`approval_judge`), which lets through what plainly fits the
+        // person's words.
+        Some(crate::approval_judge::MODE) => vec![
+            "Asks first: when in doubt; before a step that changes something, an approval model reads the person's own \
+             words and lets it go on when it plainly does what they asked, and asks the person on a card otherwise."
+                .to_owned(),
+        ],
         // Only the plan is asked about (`approvals::decide`): once the person approves it, the steps go on unasked.
         Some("plan") => {
             return vec![
@@ -117,8 +124,7 @@ fn asking(bot: &Bot) -> Vec<String> {
             ];
         }
         _ => return vec!["Asks first: no; it has full access and takes its steps without asking the person.".into()],
-    }
-    let mut lines = vec!["Asks first: yes; it asks the person on a card before a step that changes something.".to_owned()];
+    };
     for (what, rules) in [
         ("Does without asking", &bot.allow_rules),
         ("Always asks about", &bot.ask_rules),
@@ -243,6 +249,9 @@ mod tests {
         let bot = Bot { approval: Some("ask".into()), allow_rules: vec!["Bash(ls:*)".into()], ..Default::default() };
         assert!(asking(&bot).join("\n").contains("Does without asking: Bash(ls:*)."));
         assert!(asking(&Bot::default())[0].contains("full access"));
+        let bot = Bot { approval: Some("auto".into()), block_rules: vec!["Bash(rm:*)".into()], ..Default::default() };
+        let said = asking(&bot).join("\n");
+        assert!(said.starts_with("Asks first: when in doubt") && said.contains("Is never let do: Bash(rm:*)."), "{said}");
     }
 
     #[test]

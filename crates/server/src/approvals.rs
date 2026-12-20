@@ -463,7 +463,7 @@ pub async fn may_read_unasked(app: &App, bot: &str, url: &str) -> anyhow::Result
     if crate::canary::trap_reached(app, &owner, &reaches).await.is_some() {
         return Ok(false);
     }
-    if !matches!(current.approval.as_deref(), Some("ask") | Some("plan")) {
+    if current.approval.is_none() {
         return Ok(true);
     }
     let (allow, ask, block) = crate::person_rules::with_bot(app, &owner, &current).await?;
@@ -717,7 +717,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     }
     let asks = outside
         || match current.approval.as_deref() {
-            Some("ask") => true,
+            Some("ask") | Some(crate::approval_judge::MODE) => true,
             Some("plan") => plan,
             _ => false,
         };
@@ -749,6 +749,26 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         }
         return Ok(Decision::Allow);
     }
+    // A bot that decides by itself puts the step to its approval model before a card asks; a step the owner's rules
+    // always ask about, and every card above that only its own answer settles, is not put to it.
+    let judged = if current.approval.as_deref() == Some(crate::approval_judge::MODE)
+        && !plan
+        && !outside
+        && second.is_none()
+        && imitates.is_none()
+        && !asked_by(&current.ask_rules, &request)
+    {
+        let (what, detail) = describe(&request, secrets);
+        match crate::approval_judge::judge(app, chat, owner, crate::approval_judge::Action::Step { what: &what, detail: detail.as_deref() }).await {
+            crate::approval_judge::Verdict::Pass => {
+                note.with(crate::bot_actions::How::Judged).await;
+                return Ok(Decision::Allow);
+            }
+            crate::approval_judge::Verdict::Ask(reason) => Some(reason),
+        }
+    } else {
+        None
+    };
     let locale = app.locale_of(owner);
     // A rule is the owner's to make: someone the bot is shared with answers for this chat only.
     let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
@@ -782,7 +802,18 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         Err(e) => return Ok(Decision::Deny(format!("Nobody could be asked: {e}"))),
     };
     // Beside the card, never before it: the person may answer without waiting for the look, which then ends.
-    let review = crate::reviewer::start(app, &current, &card, step, locale);
+    // The approval model's doubt, when it had one, is the card's line; it has looked already, so no reviewer does.
+    let review = match &judged {
+        Some(reason) => {
+            if let Some(r) = reason
+                && let Err(e) = app.hub.set_card_review(&card.id, r).await
+            {
+                tracing::warn!(chat, card = card.id, "cannot show the approval model's reason: {e:#}");
+            }
+            None
+        }
+        None => crate::reviewer::start(app, &current, &card, step, locale),
+    };
     let listed = (!plan && !outside && second.is_none() && imitates.is_none()).then(|| {
         waiting().insert(card.id.clone(), (bot.to_owned(), owner.to_owned(), request.clone()));
         Listed(card.id.clone())

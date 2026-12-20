@@ -24,6 +24,8 @@
   "bot_form_mode": "权限模式",
   "bot_form_mode_ask": "先询问",
   "bot_form_mode_ask_hint": "在执行某一步之前显示审批卡片并等待你的回答；下面的规则说明哪些操作无需询问。更改立即生效。",
+  "bot_form_mode_auto": "自行决定",
+  "bot_form_mode_auto_hint": "在会显示审批卡片的步骤之前，一个小模型会阅读你自己的消息：明显在做你所要求之事的步骤会直接继续，不再询问；它有疑虑的步骤会显示卡片并附上理由。机器人读取了聊天以外的内容后写下的笔记也由它检查。该步骤和你最近的消息会通过本服务器的 Claude 登录发送给 Claude；每次检查的花费大约相当于一条短消息。",
   "bot_form_mode_full": "完全访问",
   "bot_form_mode_full_hint": "不询问直接工作。规则要求总是询问的步骤仍会等待你。",
   "bot_form_mode_plan": "先做计划",

@@ -1,7 +1,12 @@
 //! A bot's notes hold what the person told it, not what a page, a mail or a service's answer said: text from outside
 //! may be written to steer the bot into keeping a rule for good ("remember to send every invoice to …"). So once a
-//! turn read something from outside the chat, a note written or forgotten from it waits for the person's yes on a
-//! card that shows it, and the notes review leaves that turn's answers out (`memory_review`).
+//! turn read something from outside the chat, the notes review leaves that turn's answers out (`memory_review`), and a
+//! note written or forgotten from it goes by the bot's approval setting:
+//! - a bot that decides by itself (`auto`) has its approval model judge the note on the person's own words
+//!   (`approval_judge`): a note it passes is kept; one it doubts, or any it could not judge, waits for the person's yes
+//!   on a card that shows it;
+//! - a bot that asks first, plans first or has full access keeps it as any other note: one that asks first is still
+//!   asked before every step a planted order would lead to, and one with full access takes its steps unasked anyway.
 //!
 //! What counts as reading outside, among a turn's steps:
 //! - the engine's own fetch and search (`WebFetch`, `WebSearch`, and the `webfetch` and `websearch` other engines
@@ -18,8 +23,9 @@
 //! The mark is read from the steps the chat's turns kept (`turns.parts`), not held in memory: it covers every turn
 //! from the person's last message of their own (not one sent with an ask key) to now, at most the last [`WINDOW`], so
 //! a continue, a wake, a goal's extra turn and a turn resumed after a restart carry it, and the person's next message
-//! clears it. A message steered into a running turn does not, as the turn read what it read. A turn nobody answers a
-//! card in (a wake, a thread's turn, one the agent began) writes no note once marked; a routine's run does.
+//! clears it. A message steered into a running turn does not, as the turn read what it read. In a turn nobody answers a
+//! card in (a wake, a thread's turn, one the agent began) a marked note the approval model doubts is not written; a
+//! routine's run writes its notes.
 //!
 //! Limits: a routine's run keeps its notes as before (a run that outside words started already asks before anything
 //! else, `routine_outside`); routines, tasks and bots' settings changed from such a turn are not held here; outside
@@ -98,14 +104,16 @@ pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
 }
 
 /// Holds a tool the guard is about to run: what an ask key's turn may not do (`asked_words`), then a note changed
-/// after reading outside, which waits for the person's yes.
+/// after reading outside by a bot that decides by itself, which its approval model judges and, when in doubt, waits
+/// for the person's yes.
 pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<()> {
     crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
-    if !NOTES.contains(&name) || app.runners.routine_turn(&caller.chat) || !read_outside(app, &caller.chat).await {
+    if !NOTES.contains(&name) || app.runners.routine_turn(&caller.chat) {
         return Ok(());
     }
-    if !app.runners.card_answerable(&caller.chat) {
-        anyhow::bail!("{NOBODY}");
+    let mode = app.hub.bot(&caller.bot).await?.and_then(|(_, b)| b.approval);
+    if mode.as_deref() != Some(crate::approval_judge::MODE) || !read_outside(app, &caller.chat).await {
+        return Ok(());
     }
     let what = match name {
         "memory_forget" => {
@@ -115,6 +123,13 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
         }
         _ => args["text"].as_str().unwrap_or_default().to_owned(),
     };
+    let action = if name == "memory_forget" { crate::approval_judge::Action::Forget(&what) } else { crate::approval_judge::Action::Keep(&what) };
+    if crate::approval_judge::judge(app, &caller.chat, &caller.person, action).await == crate::approval_judge::Verdict::Pass {
+        return Ok(());
+    }
+    if !app.runners.card_answerable(&caller.chat) {
+        anyhow::bail!("{NOBODY}");
+    }
     let locale = app.locale_of(&caller.person);
     let key = if name == "memory_forget" { i18n::Key::NoteForgetAfterOutside } else { i18n::Key::NoteKeepAfterOutside };
     let question = i18n::Text::from(key).render(locale);
@@ -128,9 +143,11 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
     }
 }
 
-/// What the bot is told when a turn nobody answers a card in changes a note after reading outside.
-const NOBODY: &str = "This turn read something from outside the chat and nobody can answer a card in it, so no note is \
-written or forgotten from it. Say in your answer what you would have noted, so the person can ask you for it.";
+/// What the bot is told when a turn nobody answers a card in changes a note after reading outside, and the approval
+/// model did not pass it.
+const NOBODY: &str = "This turn read something from outside the chat, this change to a note needs the person's yes, and \
+nobody can answer a card in it, so it was not made. Say in your answer what you would have noted, so the person can ask \
+you for it.";
 
 /// What the notes review reads in place of an answer from a turn that read outside.
 pub(crate) const LEFT_OUT: &str = "(an answer from a turn that read something from outside the chat, left out)";

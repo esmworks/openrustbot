@@ -307,14 +307,14 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         return Err(bad(Key::ReviewerUnknown));
     }
     let new_doc = change.instructions_url.clone().filter(|u| !u.is_empty() && current.instructions_doc.as_ref().is_none_or(|d| d.url != *u));
-    if let Some(mode) = change.approval.as_deref() && !matches!(mode, "full" | "ask" | "plan") {
+    if let Some(mode) = change.approval.as_deref() && !matches!(mode, "full" | "ask" | "plan" | crate::approval_judge::MODE) {
         return Err(bad(Key::ApprovalBadMode));
     }
     // A plan to approve first is Claude's: the other agents have no plan to show.
     if change.approval.as_deref().or(current.approval.as_deref()) == Some("plan") && !matches!(engine.as_str(), "claude" | "script") {
         return Err(bad(Text::with(Key::ApprovalPlanClaudeOnly, [("engine", engine.clone())])));
     }
-    let asks = change.approval.as_deref().or(current.approval.as_deref()) == Some("ask");
+    let asks = crate::approval_judge::asks_first(change.approval.as_deref().or(current.approval.as_deref()));
     if asks && !crate::approvals::can_ask(&engine) {
         return Err(bad(Text::with(Key::ApprovalEngineCannotAsk, [("engine", engine.clone())])));
     }
@@ -331,7 +331,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
     let mut updated = app.hub.update_bot(&bot, &change).await?;
     crate::bot_pictures::face_changed(app, current.avatar.as_deref(), change.avatar.as_deref()).await;
     // Switched to full access, what the bot waits on would not be asked now.
-    if change.approval.as_deref() == Some("full") && matches!(current.approval.as_deref(), Some("ask" | "plan")) {
+    if change.approval.as_deref() == Some("full") && current.approval.is_some() {
         crate::approvals::allow_on_full_access(app, &bot).await;
     }
     // A document given is read at once, so the person sees what it says.

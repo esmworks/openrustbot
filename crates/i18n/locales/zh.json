@@ -306,7 +306,7 @@
   "approval_always": "始终允许",
   "approval_bad_rule": "“{rule}”不能作为规则：{why}",
   "approval_owner_only": "只有此对话的所属者才能回应审批。",
-  "approval_bad_mode": "审批模式为 full 或 ask。",
+  "approval_bad_mode": "审批模式为 full、ask、auto 或 plan。",
   "approval_engine_cannot_ask": "运行在 {engine} 上的机器人无法事先询问：该智能体自己决定大多数步骤。需要询问的机器人请使用 Claude、Codex 或 Codezal。",
   "approval_rule_shell": "按命令开头的几个词来允许命令，如 Bash(git status)；不能允许整个 shell",
   "approval_rule_empty": "规则是工具名称，或 Bash(命令词)",

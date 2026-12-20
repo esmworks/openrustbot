@@ -1,6 +1,6 @@
 //! What each bot did, and what let it: a line for every step that changes something (a read is left out), whether
-//! it went through without asking (full access, or one of the server's own tools), by an allow rule or on a person's
-//! yes, or was held by a person's no or a block rule. The owner reads it on the bot's page and takes it as CSV, to
+//! it went through without asking (full access, or one of the server's own tools), by an allow rule, by the approval
+//! model of a bot that decides by itself or on a person's yes, or was held by a person's no or a block rule. The owner reads it on the bot's page and takes it as CSV, to
 //! look back at what a bot did on its own. Kept ninety days.
 //!
 //! A bot that asks first is written down where its steps are decided (`approvals`); one with full access where its
@@ -28,6 +28,8 @@ pub enum How<'a> {
     /// A person's no, or nobody answered: who was asked.
     Refused(Option<&'a protocol::Person>),
     Blocked(&'a str),
+    /// The approval model of a bot that decides by itself let it through (`approval_judge`).
+    Judged,
 }
 
 impl How<'_> {
@@ -38,6 +40,7 @@ impl How<'_> {
             How::Answer(_) => "answer",
             How::Refused(_) => "refused",
             How::Blocked(_) => "blocked",
+            How::Judged => "judged",
         }
     }
     fn rule(&self) -> Option<&str> {

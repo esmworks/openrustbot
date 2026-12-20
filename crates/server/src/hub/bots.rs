@@ -405,7 +405,7 @@ pub(super) fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: b
         browser: (r.get::<i64, _>(at + 14) != 0).then_some(true),
         computer: (every_computer || r.get::<i64, _>(at + 15) != 0).then_some(true),
         computer_image: r.get::<Option<String>, _>(at + 16).filter(|i| !i.is_empty()),
-        approval: Some(r.get::<String, _>(at + 17)).filter(|a| a == "ask" || a == "plan"),
+        approval: Some(r.get::<String, _>(at + 17)).filter(|a| a == "ask" || a == "plan" || a == crate::approval_judge::MODE),
         allow_rules: serde_json::from_str(r.get::<&str, _>(at + 18)).unwrap_or_default(),
         ask_rules: serde_json::from_str(r.get::<&str, _>(at + 19)).unwrap_or_default(),
         project_dir: r.get::<Option<String>, _>(at + 20).filter(|d| !d.is_empty()),

@@ -306,7 +306,7 @@
   "approval_always": "Immer erlauben",
   "approval_bad_rule": "„{rule}“ kann keine Regel sein: {why}",
   "approval_owner_only": "Nur die Person, der dieser Chat gehört, beantwortet eine Genehmigung.",
-  "approval_bad_mode": "Der Genehmigungsmodus ist full oder ask.",
+  "approval_bad_mode": "Der Genehmigungsmodus ist full, ask, auto oder plan.",
   "approval_engine_cannot_ask": "Ein Bot auf {engine} kann nicht vorher fragen: Dieser Agent entscheidet die meisten seiner Schritte selbst. Verwende Claude, Codex oder Codezal für einen Bot, der fragt.",
   "approval_rule_shell": "erlaube einen Befehl anhand seiner ersten Wörter, wie Bash(git status); eine ganze Shell kann nicht erlaubt werden",
   "approval_rule_empty": "eine Regel ist ein Tool-Name oder Bash(Befehlswörter)",

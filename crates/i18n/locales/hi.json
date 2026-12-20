@@ -306,7 +306,7 @@
   "approval_always": "हमेशा अनुमति दें",
   "approval_bad_rule": "“{rule}” नियम नहीं हो सकता: {why}",
   "approval_owner_only": "अनुमति का जवाब केवल वही व्यक्ति दे सकता है जिसकी यह चैट है।",
-  "approval_bad_mode": "अनुमति मोड full या ask है।",
+  "approval_bad_mode": "अनुमति मोड full, ask, auto या plan है।",
   "approval_engine_cannot_ask": "{engine} पर चलने वाला बॉट पहले पूछ नहीं सकता: वह एजेंट अपने ज़्यादातर कदम खुद तय करता है। पूछने वाले बॉट के लिए Claude, Codex या Codezal इस्तेमाल करें।",
   "approval_rule_shell": "किसी कमांड को उसके पहले शब्दों से अनुमति दें, जैसे Bash(git status); पूरे शेल को अनुमति नहीं दी जा सकती",
   "approval_rule_empty": "नियम एक टूल का नाम होता है, या Bash(कमांड के शब्द)",

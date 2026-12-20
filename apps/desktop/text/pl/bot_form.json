@@ -24,6 +24,8 @@
   "bot_form_mode": "Tryb uprawnień",
   "bot_form_mode_ask": "Najpierw pytaj",
   "bot_form_mode_ask_hint": "Przed krokiem pokazuje kartę zatwierdzenia i czeka na twoją odpowiedź; reguły poniżej mówią, co wolno bez pytania. Zmiana działa od razu.",
+  "bot_form_mode_auto": "Decyduje sam",
+  "bot_form_mode_auto_hint": "Przed krokiem, który pokazałby kartę zgody, mały model czyta twoje własne wiadomości: krok, który wyraźnie robi to, o co prosisz, idzie dalej bez pytania, a przy wątpliwościach pojawia się karta z uzasadnieniem. Sprawdza też notatki zapisane po tym, jak bot przeczytał coś spoza czatu. Krok i twoje ostatnie wiadomości trafiają do Claude przez logowanie Claude tego serwera; każde sprawdzenie kosztuje mniej więcej tyle, co krótka wiadomość.",
   "bot_form_mode_full": "Pełny dostęp",
   "bot_form_mode_full_hint": "Działa bez pytania. Krok, o który reguła każe zawsze pytać, nadal czeka na ciebie.",
   "bot_form_mode_plan": "Najpierw plan",

@@ -939,7 +939,8 @@ public struct Bot: Codable, Sendable, Equatable {
     public var voice: String?
     /// The document its instructions come from; none when they are written on its page.
     public var instructionsDoc: InstructionsDoc?
-    /// `ask` when the bot asks its person before a step (an approval card); none when it has full access.
+    /// `ask` when the bot asks its person before a step (an approval card), `auto` when its approval model decides
+    /// first and asks only when in doubt, `plan` when it shows a plan first; none when it has full access.
     public var approval: String?
     /// What the bot does without asking in `ask` mode: tool names, and `Bash(command words)` for a command.
     public var allowRules: [String]?
@@ -3404,8 +3405,9 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     /// The address of a document its instructions come from (https); empty to write them on its page again. While
     /// one is given, the instructions are not changed otherwise.
     public var instructionsUrl: String?
-    /// `full` (the default) or `ask`: whether a step the agent wants leave for waits for its person's answer on a
-    /// card. The owner's alone.
+    /// `full` (the default), `ask`, `auto` or `plan`: whether a step the agent wants leave for waits for its person's
+    /// answer on a card, is first put to the approval model (`auto`), or only the plan is asked about. The owner's
+    /// alone.
     public var approval: String?
     /// Replaces the bot's allow rules. The owner's alone.
     public var allowRules: [String]?
