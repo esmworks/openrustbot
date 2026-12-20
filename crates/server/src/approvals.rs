@@ -451,7 +451,7 @@ fn allowed_by(allow: &[String], request: &PermissionRequest) -> Option<String> {
 /// for a bot outside its turns (a note's page) is held to this, so it opens no road the bot's own steps lack.
 pub async fn may_read_unasked(app: &App, bot: &str, url: &str) -> anyhow::Result<bool> {
     let Some((owner, current)) = app.hub.bot(bot).await? else { return Ok(false) };
-    if crate::lookalike::resembled(url, &[]).is_some() {
+    if crate::lookalike::resembled(url, &crate::vault_logins::sites(app, &owner).await?).is_some() {
         return Ok(false);
     }
     let request = PermissionRequest { tool: "WebFetch".into(), command: None, input: serde_json::json!({ "url": url }), ..Default::default() };
@@ -737,9 +737,10 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let imitates = if plan {
         None
     } else {
-        crate::lookalike::addresses(&request.tool, request.command.as_deref(), &request.input)
+        let known = crate::vault_logins::sites(app, owner).await?;
+        crate::lookalike::opened(&request.tool, request.command.as_deref(), &request.input)
             .into_iter()
-            .find_map(|a| crate::lookalike::resembled(&a, &[]).map(|site| (a, site)))
+            .find_map(|a| crate::lookalike::resembled(&a, &known).map(|site| (a, site)))
     };
     if !plan && !outside && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
         if !reads {

@@ -83,6 +83,11 @@ pub fn site_has(site: &str, host: &str) -> bool {
     host == site || (!is_ip(site) && host.ends_with(&format!(".{site}")))
 }
 
+/// The sites the person keeps a login for: a copy of one of them is where a bot would be led to type it.
+pub async fn sites(app: &App, owner: &str) -> anyhow::Result<Vec<String>> {
+    Ok(sqlx::query_scalar("SELECT DISTINCT site FROM vault_logins WHERE owner = ?").bind(owner).fetch_all(&app.hub.read).await?)
+}
+
 /// The person's logins for a page on `host`, the most particular site first.
 pub async fn for_host(app: &App, owner: &str, host: &str) -> anyhow::Result<Vec<VaultLogin>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM vault_logins WHERE owner = ?")).bind(owner).fetch_all(&app.hub.read).await?;
