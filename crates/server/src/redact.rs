@@ -15,8 +15,8 @@ fn shaped(word: &str) -> bool {
     ["sk-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"].iter().any(|p| word.starts_with(p)) || engine::output::looks_like_key(word)
 }
 
-/// Hides what looks like a secret in `text`: the given secrets, a token after `Bearer`, the value of a `NAME=value` or
-/// `--name=value` whose name says it is one, well-known key shapes, a password in a URL or in `--user`, the values of a
+/// Hides what looks like a secret in `text`: the given secrets, a token after `Bearer`, the value of a `NAME=value`,
+/// `name = value` or `--name=value` whose name says it is one (all of a quoted value), well-known key shapes, a password in a URL or in `--user`, the values of a
 /// URL's query and of compact JSON whose names say they are secret.
 pub fn redact(text: &str, secrets: &[String]) -> String {
     let mut text = text.to_owned();
@@ -28,6 +28,8 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
     let sshpass = text.contains("sshpass");
     let mut out = String::with_capacity(text.len());
     let mut mask_next = false;
+    // The quote a hidden value opened and has not closed yet: the words up to it are the value too.
+    let mut in_quote: Option<char> = None;
     let mut prev = String::new();
     let mut rest = text.as_str();
     while !rest.is_empty() {
@@ -43,6 +45,14 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
         let bare = token.trim_matches(|c| matches!(c, '"' | '\''));
         let lower = bare.to_lowercase();
         let before = std::mem::replace(&mut prev, lower.clone());
+        if let Some(q) = in_quote {
+            out.push_str(MASK);
+            if let Some(at) = token.find(q) {
+                out.push_str(token.get(at..).unwrap_or_default());
+                in_quote = None;
+            }
+            continue;
+        }
         if mask_next {
             // "Authorization: Bearer x": the scheme is kept and the token after it is the secret.
             if matches!(lower.as_str(), "bearer" | "basic" | "token" | "digest") {
@@ -52,6 +62,7 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
             mask_next = false;
             out.push_str(MASK);
             out.push_str(closing(token));
+            in_quote = unclosed(token);
             continue;
         }
         // A scheme word, a header that names a secret (`X-Api-Key:`), or a flag that does with its value apart
@@ -88,8 +99,29 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
             out.push_str(closing(token));
             continue;
         }
+        // `password = x` and `PASSWORD= x`, as code and config write it: the next word is the secret.
+        let lone = bare == "=" && named(&before);
+        let open = bare.strip_suffix('=').is_some_and(|n| !n.is_empty() && !n.contains('=') && !n.contains("://") && named(n));
+        if lone || open {
+            mask_next = true;
+            out.push_str(token);
+            continue;
+        }
+        // `password =x`.
+        if named(&before)
+            && let Some((head, value)) = token.split_once('=')
+            && head.chars().all(|c| matches!(c, '"' | '\''))
+            && !value.is_empty()
+            && !value.starts_with('=')
+        {
+            out.push_str(&format!("{head}={MASK}{}", closing(value)));
+            in_quote = unclosed(value);
+            continue;
+        }
         if let Some((name, _)) = bare.split_once('=').filter(|(n, v)| !v.is_empty() && !n.contains("://") && !n.contains('?') && named(n)) {
             out.push_str(&format!("{name}={MASK}"));
+            let value = token.split_once('=').map_or("", |(_, v)| v);
+            in_quote = unclosed(value).or_else(|| unclosed(token));
         } else if let Some(masked) = (bare.contains("://") || bare.contains('?')).then(|| in_url(token)).flatten() {
             out.push_str(&masked);
         } else if shaped(bare) {
@@ -101,6 +133,12 @@ pub fn redact(text: &str, secrets: &[String]) -> String {
         }
     }
     out
+}
+
+/// The quote `word` opens and does not close, when it starts with one: the value goes on past the space after it.
+fn unclosed(word: &str) -> Option<char> {
+    let q = word.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    (!word.get(1..).unwrap_or_default().contains(q)).then_some(q)
 }
 
 /// A closing quote or a comma after a secret, kept so the line still reads.
@@ -197,6 +235,21 @@ mod tests {
         }
         assert!(out.contains("admin:") && out.contains("-P 3306"), "{out}");
         assert!(out.contains("curl") && out.contains("ok"), "{out}");
+    }
+
+    #[test]
+    fn a_secret_set_with_spaces_or_quoted_with_spaces_is_hidden_too() {
+        let out = redact(
+            "echo 'DB_PASSWORD = \"s3cr3t\"' >> c.toml && api_key= k3y && token =t0k && export PASSWORD='two words' x \
+             && {\"password\": \"pa ss\"} && SECRET=\"a b c\" done && retries = 3",
+            &[],
+        );
+        for leak in ["s3cr3t", "k3y", "t0k", "two", "words", "pa ss", "ss\"", "a b", " c\""] {
+            assert!(!out.contains(leak), "{leak} leaked in {out}");
+        }
+        for kept in ["DB_PASSWORD =", ">> c.toml", "api_key=", "token =", "' x", "done", "retries = 3"] {
+            assert!(out.contains(kept), "{kept} lost in {out}");
+        }
     }
 
     #[test]
