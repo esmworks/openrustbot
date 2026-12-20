@@ -244,17 +244,22 @@ pub fn method_not_found(id: Value, method: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {method}") } })
 }
 
-/// The id of an option of a permission request of the wanted kind (`allow` or `reject`), the once-only one first:
-/// a rule an agent keeps ("always allow") would outlive the step it was given for.
+/// The id of an option of a permission request of the wanted kind (`allow` or `reject`), the once-only one first. A
+/// yes is only ever given once: a rule an agent keeps ("always allow") would let its later steps of that kind past the
+/// gate, so a request that offers no once-only yes gets none and is cancelled. A no may be kept, as it lets nothing
+/// through.
 pub fn pick_option(params: &Value, kind: &str) -> Option<String> {
     let options = params.get("options")?.as_array()?;
     let kind_of = |o: &Value| o.get("kind").and_then(Value::as_str).map(str::to_owned);
     let of_kind = |suffix: &str| options.iter().find(|o| kind_of(o).as_deref() == Some(&format!("{kind}_{suffix}")));
-    of_kind("once")
-        .or_else(|| of_kind("always"))
-        .or_else(|| options.iter().find(|o| kind_of(o).is_some_and(|k| k.starts_with(kind))))
-        .and_then(|o| o.get("optionId")?.as_str())
-        .map(str::to_owned)
+    let chosen = match kind {
+        "allow" => of_kind("once"),
+        _ => of_kind("once").or_else(|| of_kind("always")).or_else(|| options.iter().find(|o| kind_of(o).is_some_and(|k| k.starts_with(kind)))),
+    };
+    if chosen.is_none() && kind == "allow" {
+        tracing::warn!("the agent offers no once-only yes for this step; it is cancelled rather than allowed for good");
+    }
+    chosen.and_then(|o| o.get("optionId")?.as_str()).map(str::to_owned)
 }
 
 /// What a permission request asks, in the terms of a [`PermissionRequest`]: the tool by one name across engines,
@@ -690,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn a_permission_is_answered_with_the_once_only_option_of_the_wanted_kind() {
+    fn a_permission_is_answered_with_the_once_only_option_of_the_wanted_kind_and_never_a_kept_yes() {
         let params = json!({ "options": [
             { "optionId": "always", "kind": "allow_always" },
             { "optionId": "once", "kind": "allow_once" },
@@ -698,9 +703,11 @@ mod tests {
         ] });
         assert_eq!(pick_option(&params, "allow").as_deref(), Some("once"));
         assert_eq!(pick_option(&params, "reject").as_deref(), Some("no"));
-        let only_always = json!({ "options": [{ "optionId": "a", "kind": "allow_always" }] });
-        assert_eq!(pick_option(&only_always, "allow").as_deref(), Some("a"));
-        assert_eq!(pick_option(&only_always, "reject"), None);
+        // A yes the agent would keep is never given: the step is cancelled instead.
+        let only_always = json!({ "options": [{ "optionId": "a", "kind": "allow_always" }, { "optionId": "n", "kind": "reject_always" }] });
+        assert_eq!(pick_option(&only_always, "allow"), None);
+        assert_eq!(pick_option(&only_always, "reject").as_deref(), Some("n"), "a kept no lets nothing through");
+        assert_eq!(pick_option(&json!({ "options": [{ "optionId": "a", "kind": "allow_always" }] }), "reject"), None);
         assert_eq!(permission_answer(json!(1), None)["result"]["outcome"]["outcome"], "cancelled");
     }
 
