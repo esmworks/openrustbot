@@ -62,25 +62,39 @@ pub enum Outcome {
     Expired,
 }
 
-/// A waiting card's chat, and where its outcome goes.
-type Waiter = (String, watch::Sender<Option<Outcome>>);
+/// Who shows a card that waits. The server's own cards carry secrets and decisions meant for the server alone, so
+/// no bot may wait on them; approval cards also wait side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asker {
+    Bot,
+    Server,
+    Approval,
+}
+
+/// A waiting card's chat, whether the server asked it, and where its outcome goes.
+type Waiter = (String, bool, watch::Sender<Option<Outcome>>);
 
 /// The waiting cards, by id. In memory only; a restart ends every turn.
 #[derive(Default)]
 pub struct Waiters(std::sync::Mutex<HashMap<String, Waiter>>);
 
 impl Waiters {
-    pub(crate) fn open(&self, card: &str, chat: &str) {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(card.into(), (chat.into(), watch::channel(None).0));
+    pub(crate) fn open(&self, card: &str, chat: &str, by_server: bool) {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(card.into(), (chat.into(), by_server, watch::channel(None).0));
     }
 
     fn subscribe(&self, card: &str, chat: &str) -> Option<watch::Receiver<Option<Outcome>>> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card).filter(|(c, _)| c == chat).map(|(_, tx)| tx.subscribe())
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card).filter(|(c, ..)| c == chat).map(|(.., tx)| tx.subscribe())
+    }
+
+    /// Whether the server itself waits on the card: then its outcome, secrets included, is the server's alone.
+    fn by_server(&self, card: &str) -> bool {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card).is_some_and(|(_, by_server, _)| *by_server)
     }
 
     /// Gives the outcome to the bot; kept until it reads it or its turn ends.
     fn resolve(&self, card: &str, outcome: Outcome) {
-        if let Some((_, tx)) = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card) {
+        if let Some((.., tx)) = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card) {
             tx.send_replace(Some(outcome));
         }
     }
@@ -91,7 +105,7 @@ impl Waiters {
 
     /// The chat's turn ended: whoever still waits learns the card expired, and answers not read are dropped.
     pub(crate) fn expire_chat(&self, chat: &str) {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|_, (c, tx)| {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|_, (c, _, tx)| {
             if c != chat {
                 return true;
             }
@@ -143,6 +157,10 @@ pub fn question_spec(args: &Value) -> anyhow::Result<CardSpec> {
             None => format!("q{}", n + 1),
         };
         check_id(&id, &mut ids)?;
+        // The server tells its approval cards by this id; a bot's question with it would be answered as one.
+        if id == APPROVAL {
+            bail!("The id {APPROVAL:?} is kept for the server's own cards; choose another.");
+        }
         let question = text_arg(q, "question", "The question", QUESTION_MAX, true)?.unwrap_or_default();
         let detail = text_arg(q, "detail", "A question's detail", DETAIL_MAX, false)?;
         let raw = match &q["options"] {
@@ -480,7 +498,8 @@ pub async fn ask(app: &App, caller: &Caller, spec: CardSpec) -> anyhow::Result<S
 
 /// Waits for a card's outcome, at most [`Waits::each`].
 pub async fn wait(app: &App, caller: &Caller, id: &str) -> anyhow::Result<String> {
-    let Some(card) = app.hub.card(id).await?.filter(|c| c.chat == caller.chat) else {
+    // A card the server asked itself is not the bot's to wait on: its answer may hold a password or a decision.
+    let Some(card) = app.hub.card(id).await?.filter(|c| c.chat == caller.chat && !app.hub.cards.by_server(&c.id)) else {
         bail!("No card {id} in this chat.");
     };
     let Some(mut rx) = app.hub.cards.subscribe(id, &caller.chat) else {
@@ -550,7 +569,7 @@ pub(crate) async fn ask_here_within(app: &App, caller: &Caller, spec: CardSpec, 
     if !app.runners.card_answerable(&caller.chat) {
         bail!("No person reads this chat during this turn (a routine or a task started it), so nobody can answer.");
     }
-    let card = app.hub.add_card(&caller.chat, spec).await?;
+    let card = app.hub.add_server_card(&caller.chat, spec).await?;
     let Some(mut rx) = app.hub.cards.subscribe(&card.id, &caller.chat) else { return Ok(Outcome::Expired) };
     let outcome = match wait_within(app, &mut rx, limit).await? {
         Ok(Some(outcome)) => outcome,
@@ -653,7 +672,8 @@ pub async fn allow(app: &App, caller: &Caller, question: &str, detail: &str, alw
         questions: vec![CardQuestion {
             id: "allow".into(),
             question: question.chars().take(QUESTION_MAX).collect(),
-            detail: Some(detail.chars().take(DETAIL_MAX).collect::<String>()).filter(|d| !d.is_empty()),
+            // "Always" allows it for good, so a longer detail says how much it leaves out, as `confirm_always` does.
+            detail: Some(crate::approval_words::cut_told(detail, CONFIRM_DETAIL_MAX, locale)).filter(|d| !d.is_empty()),
             options: vec![option("once", Key::VaultAllowOnce), option("always", always), option("no", Key::VaultDeny)],
             multiple: false,
             secret: false,
@@ -741,13 +761,12 @@ pub async fn ask_login(app: &App, caller: &Caller, card: LoginCard, account: Opt
 }
 
 /// Waits for an approval card to be answered, at most [`Waits::approval`]; a card not answered by then is closed as
-/// expired. Its outcome goes to the caller here only.
+/// expired. Its outcome goes to the caller here only. The wait ends when the server stops, as [`wait_within`] says.
 pub async fn wait_approval(app: &App, card: &protocol::Card) -> anyhow::Result<Outcome> {
     let Some(mut rx) = app.hub.cards.subscribe(&card.id, &card.chat) else { return Ok(Outcome::Expired) };
-    let got = tokio::time::timeout(app.config.card_waits.approval, rx.wait_for(Option::is_some)).await.map(|r| r.map(|v| v.clone()));
-    let outcome = match got {
-        Ok(Ok(Some(outcome))) => outcome,
-        Ok(_) => Outcome::Expired,
+    let outcome = match wait_within(app, &mut rx, app.config.card_waits.approval).await? {
+        Ok(Some(outcome)) => outcome,
+        Ok(None) => Outcome::Expired,
         Err(_) => match app.hub.settle_card(&card.id, CardState::Expired, None).await? {
             Some(_) => Outcome::Expired,
             // The answer came just now.
@@ -902,6 +921,7 @@ mod tests {
             json!({ "questions": [{ "id": "../x", "question": "a" }] }),
             json!({ "questions": [{ "id": "a", "question": "a" }, { "id": "a", "question": "b" }] }),
             json!({ "questions": [{ "question": "a" }, { "question": "b", "secret": true }] }),
+            json!({ "questions": [{ "id": "approval", "question": "Do you approve?", "options": [{ "label": "Yes" }] }] }),
         ];
         for args in bad {
             assert!(question_spec(&args).is_err(), "{args}");

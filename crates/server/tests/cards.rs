@@ -139,6 +139,30 @@ async fn a_secret_goes_to_the_bot_and_is_never_saved() {
 }
 
 #[tokio::test]
+async fn a_bot_cannot_wait_on_a_card_the_server_asked_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (row, _, key) = running_turn(&s).await;
+    let mut feed = s.connect(None).await;
+    let caller = server::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() };
+    let app = s.app.clone();
+    let asked = tokio::spawn(async move { server::cards::ask_secret(&app, &caller, "Şifre?", "").await.unwrap() });
+    let card = asked_card(&mut feed).await;
+
+    // The secret is the server's alone: the bot is told no such card exists, while the server's wait goes on.
+    // Asked before the answer, so a call that could wait would still be waiting: refused, it comes back at once.
+    let peeked = tokio::time::timeout(std::time::Duration::from_secs(10), call_tool(&s, &key, "wait_for_card", json!({ "card": card.id })))
+        .await
+        .expect("the bot's call waited on the server's card")
+        .unwrap();
+    assert!(peeked["error"].as_str().is_some_and(|e| e.contains("No card")), "{peeked}");
+    let (status, body) = s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&answer(json!([{ "id": "secret", "values": ["S3cret"] }]))), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(asked.await.unwrap().as_deref(), Some("S3cret"));
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_long_wait_comes_back_until_the_card_is_answered_or_too_old() {
     let dir = tempfile::tempdir().unwrap();
     let waits = server::cards::Waits { each: std::time::Duration::from_millis(150), in_all: std::time::Duration::from_millis(1200), ..Default::default() };
