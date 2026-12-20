@@ -17,15 +17,17 @@ pub fn stamp() -> String {
 /// name it was shown under, if it was, and the copy's full path: a bot working in a project folder reaches its own
 /// folder by that.
 pub async fn hand_over(app: &App, caller: &Caller, name: &str, mime: &str, data: axum::body::Bytes) -> anyhow::Result<(Option<String>, String)> {
-    let dir = crate::project_dir::bot_dir(&app.config.data_dir, &caller.bot).join("attachments").join(&caller.person).join("made");
-    tokio::fs::create_dir_all(&dir).await?;
+    // Made as real folders, and the file made new: a link the agent put on the way is not written through.
+    let home = crate::project_dir::bot_dir(&app.config.data_dir, &caller.bot);
+    let dir = crate::files::real_folder(&home, &["attachments", &caller.person, "made"]).await?;
     let name = &free_name(&dir, name);
-    tokio::fs::write(dir.join(name), &data).await?;
+    let mut file = tokio::fs::OpenOptions::new().write(true).create_new(true).open(dir.join(name)).await?;
+    tokio::io::AsyncWriteExt::write_all(&mut file, &data).await?;
     let rel = dir.join(name).display().to_string();
     let info = match crate::files::save(app, &caller.person, name, Some(mime), axum::body::Body::from(data)).await {
         Ok(i) => i,
         // Kept in the folder, though not shown in the chat.
-        Err(crate::files::Refused::TooLarge | crate::files::Refused::Empty) => return Ok((None, rel)),
+        Err(crate::files::Refused::TooLarge | crate::files::Refused::Empty | crate::files::Refused::DayFull) => return Ok((None, rel)),
         Err(crate::files::Refused::BadName) => bail!("The file could not be named."),
         Err(crate::files::Refused::Other(e)) => return Err(e),
     };
@@ -40,7 +42,7 @@ fn free_name(dir: &std::path::Path, name: &str) -> String {
     let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
     let mut candidate = name.to_owned();
     let mut n = 2;
-    while dir.join(&candidate).exists() {
+    while dir.join(&candidate).symlink_metadata().is_ok() {
         candidate = format!("{stem}-{n}{ext}");
         n += 1;
     }
