@@ -175,6 +175,7 @@
   "chat_app_text_only": "Untuk saat ini hanya teks yang dibaca di sini; kirim file lewat aplikasi.",
   "chat_app_card_waiting": "{bot} menunggu jawaban Anda: {question} Tulis di sini, atau jawab di aplikasi.",
   "chat_app_failed": "Bot tidak bisa menyelesaikannya: {why}",
+  "chat_app_interrupted": "Server dimulai ulang saat bot sedang menjawab; jawabannya belum selesai.",
   "chat_app_file_too_large": "{name} terlalu besar untuk diterima di sini (paling banyak 25 MB, 10 file per pesan); kirim lewat aplikasi.",
   "chat_app_file_failed": "{name} tidak dapat diunduh; kirim lagi, atau lewat aplikasi.",
   "chat_app_file_in_app": "{name} ada di aplikasi; tidak dapat dikirim ke sini.",

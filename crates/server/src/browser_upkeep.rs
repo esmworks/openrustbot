@@ -110,7 +110,7 @@ fn linux_low(meminfo: &str) -> bool {
 /// The pages of a browser the server started besides the one the bot drives. One that a site opened in a step is
 /// closed at the end of the next, so a window that finishes its work and closes itself is given that long.
 pub struct Strays {
-    port: u16,
+    devtools: crate::browser_devtools::Devtools,
     driven: String,
     seen: HashSet<String>,
     /// Tabs the bot opened itself (`browser_tabs`), which stay.
@@ -118,9 +118,9 @@ pub struct Strays {
 }
 
 impl Strays {
-    /// For the browser listening on `port`, whose page `driven` (its DevTools address) the bot drives.
-    pub fn new(port: u16, driven: &str) -> Self {
-        Strays { port, driven: driven.rsplit('/').next().unwrap_or_default().to_owned(), seen: HashSet::new(), kept: HashSet::new() }
+    /// For the browser with `devtools`, whose page `driven` (its DevTools address or id) the bot drives.
+    pub(crate) fn new(devtools: crate::browser_devtools::Devtools, driven: &str) -> Self {
+        Strays { devtools, driven: driven.rsplit('/').next().unwrap_or_default().to_owned(), seen: HashSet::new(), kept: HashSet::new() }
     }
 
     /// The bot drives tab `target` now: that one stays, and the one it left is its own and stays too.
@@ -140,22 +140,10 @@ impl Strays {
 
     /// Closes the other pages seen at the last sweep and still open. A failure leaves them for the browser's own end.
     pub async fn sweep(&mut self, http: &reqwest::Client) {
-        let listed = async {
-            let r = http.get(format!("http://127.0.0.1:{}/json/list", self.port)).timeout(Duration::from_secs(5)).send().await?;
-            r.json::<serde_json::Value>().await
-        };
-        let Ok(targets) = listed.await else { return };
-        let others: HashSet<String> = targets
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|t| t["type"] == "page")
-            .filter_map(|t| t["id"].as_str())
-            .filter(|id| *id != self.driven && !self.kept.contains(*id))
-            .map(str::to_owned)
-            .collect();
+        let Ok(pages) = self.devtools.pages(http).await else { return };
+        let others: HashSet<String> = pages.into_iter().filter(|id| *id != self.driven && !self.kept.contains(id)).collect();
         for id in others.intersection(&self.seen) {
-            let _ = http.get(format!("http://127.0.0.1:{}/json/close/{id}", self.port)).timeout(Duration::from_secs(5)).send().await;
+            self.devtools.close(http, id).await;
         }
         self.seen = others.difference(&self.seen).cloned().collect();
     }
@@ -217,7 +205,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
         let http = reqwest::Client::new();
-        let mut strays = Strays::new(port, "ws://127.0.0.1:1/devtools/page/left");
+        let mut strays = Strays::new(crate::browser_devtools::Devtools::Port(port), "ws://127.0.0.1:1/devtools/page/left");
         strays.sweep(&http).await;
         assert!(state.lock().unwrap().1.is_empty(), "the step that opened it keeps it");
         // The bot opened one tab itself and went on in another; the one it left is its own too.

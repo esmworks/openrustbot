@@ -37,6 +37,8 @@ struct Fake {
     drafts: Vec<Value>,
     /// The id of the message the saved draft `d1` holds now; a save gives it a new one.
     draft_message: String,
+    /// The saved draft's words, when a test gives it others than the usual ones.
+    draft_text: Option<String>,
     drafts_sent: Vec<Value>,
     api_seen: Vec<(String, Option<String>)>,
     /// Labels changed on many mails at once, and filters added.
@@ -193,15 +195,28 @@ async fn gmail_draft(State(f): State<Shared>, axum::Json(v): axum::Json<Value>) 
 }
 
 async fn gmail_saved_draft(State(f): State<Shared>, Path(id): Path<String>) -> Response {
-    let message = f.lock().unwrap().draft_message.clone();
+    let (message, text) = {
+        let f = f.lock().unwrap();
+        (f.draft_message.clone(), f.draft_text.clone().unwrap_or_else(|| "Merhaba Ada, teklif ekte.".to_owned()))
+    };
     if id != "d1" || message.is_empty() {
         return (StatusCode::NOT_FOUND, axum::Json(json!({ "error": { "message": "Requested entity was not found." } }))).into_response();
     }
-    let body = base64::engine::general_purpose::URL_SAFE.encode("Merhaba Ada, teklif ekte.");
-    axum::Json(json!({ "id": "d1", "message": { "id": message, "payload": { "mimeType": "multipart/mixed",
+    let body = base64::engine::general_purpose::URL_SAFE.encode(text);
+    axum::Json(json!({ "id": "d1", "message": { "id": message, "threadId": "t5", "raw": draft_raw(), "payload": { "mimeType": "multipart/mixed",
         "headers": [{ "name": "To", "value": "ada@example.com" }, { "name": "Subject", "value": "Teklif" }],
         "parts": [{ "mimeType": "text/plain", "body": { "data": body } }, { "mimeType": "application/pdf", "filename": "teklif.pdf", "body": {} }] } } }))
     .into_response()
+}
+
+/// The draft as Gmail gives it raw: what a send of it carries.
+fn draft_raw() -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("To: ada@example.com\r\nSubject: Teklif\r\n\r\nMerhaba Ada, teklif ekte.\r\n")
+}
+
+/// A draft's send as the server makes it: the message it checked goes with it.
+fn draft_sent() -> Value {
+    json!({ "id": "d1", "message": { "raw": draft_raw(), "threadId": "t5" } })
 }
 
 async fn gmail_send_draft(State(f): State<Shared>, axum::Json(v): axum::Json<Value>) -> axum::Json<Value> {
@@ -931,7 +946,7 @@ async fn mail_goes_only_when_the_person_presses_send() {
     assert!(detail.contains("ada@example.com") && detail.contains("teklif.pdf") && detail.contains("Merhaba Ada, teklif ekte."), "{detail}");
     press(&s, &card, "confirm", "yes").await;
     assert_eq!(sent.await.unwrap()["status"], "sent");
-    assert_eq!(f.lock().unwrap().drafts_sent, vec![json!({ "id": "d1" })]);
+    assert_eq!(f.lock().unwrap().drafts_sent, vec![draft_sent()]);
     let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_draft", json!({ "draftId": "d1" }));
     let card = asked_card(&mut feed).await;
     f.lock().unwrap().draft_message = "dm2".into();
@@ -939,6 +954,16 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let got = sent.await.unwrap();
     assert!(got["status"] == "not sent" && got["note"].as_str().unwrap().contains("changed"), "{got}");
     assert_eq!(f.lock().unwrap().drafts_sent.len(), 1);
+    // A draft longer than a card shows whole is left for Gmail: no card, nothing sent.
+    {
+        let mut f = f.lock().unwrap();
+        f.draft_message = "dm3".into();
+        f.draft_text = Some("a".repeat(100_001));
+    }
+    let got = call_tool(&s, &key, "/mcp/c/gmail", "send_draft", json!({ "draftId": "d1" })).await.unwrap();
+    assert!(got["status"] == "not sent" && got["note"].as_str().unwrap().contains("longer than a card"), "{got}");
+    assert_eq!(f.lock().unwrap().drafts_sent.len(), 1);
+    f.lock().unwrap().draft_text = None;
     let got = call_tool(&s, &key, "/mcp/c/gmail", "send_draft", json!({ "draftId": "../messages" })).await.unwrap();
     assert!(got["error"].as_str().is_some_and(|e| e.contains("draft id")), "{got}");
 
@@ -1188,7 +1213,7 @@ async fn mail_goes_without_a_card_only_to_the_recipients_the_person_listed() {
     f.lock().unwrap().draft_message = "dm1".into();
     let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_draft", json!({ "draftId": "d1" })).await.unwrap();
     assert_eq!(got["status"], "sent", "{got}");
-    assert_eq!(f.lock().unwrap().drafts_sent, vec![json!({ "id": "d1" })]);
+    assert_eq!(f.lock().unwrap().drafts_sent, vec![draft_sent()]);
 
     // Taken off the list, it asks again.
     let (status, _) = s.http("PUT", "/api/mail", Some(&json!({ "recipients": [] }).to_string()), &[]).await;

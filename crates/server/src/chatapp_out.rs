@@ -3,7 +3,7 @@
 //!
 //! A chat's answers have one place to go: the paired account's direct message, for the link's own chat, or the
 //! channel conversation the chat was made for (a Slack thread, a Discord reply chain, a Teams group chat or channel
-//! thread). Each keeps the time of the last answer sent, so an answer goes once, also over a restart, and a later one
+//! thread). Each keeps a [`Mark`] of the answers sent, so an answer goes once, also over a restart, and a later one
 //! never passes an earlier one.
 
 use crate::App;
@@ -25,10 +25,31 @@ pub(crate) struct Route {
     pub channel: String,
     /// Slack: the thread the answers go in; Discord: the message they reply to. None in a direct message and on Teams.
     pub thread: Option<String>,
-    pub delivered_at: i64,
+    pub delivered: Mark,
     /// The channel conversation (channel, root), none for the direct message.
     pub place: Option<(String, String)>,
 }
+
+/// How far a place's answers went: the time of the last one sent, and the ids of those sent made in that same
+/// millisecond, space-separated. A time alone would hold back an answer made in the millisecond of one that went
+/// before it was saved: two bots answering at once, or a card's note and the turn's answer.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct Mark {
+    pub at: i64,
+    pub ids: String,
+}
+
+impl Mark {
+    /// Whether the bot message made at `at` with id `id` went already.
+    fn went(&self, at: i64, id: &str) -> bool {
+        at < self.at || (at == self.at && self.ids.split(' ').any(|sent| sent == id))
+    }
+}
+
+/// Moves a place's mark to a message sent, made at `?1` with id `?2`: it joins those of its millisecond, or starts a
+/// later one. SQLite reads every value of the row as it was before the update.
+const MOVE_MARK: &str = "delivered_ids = CASE WHEN delivered_at = ?1 THEN trim(delivered_ids || ' ' || ?2) WHEN delivered_at < ?1 THEN ?2 ELSE delivered_ids END,
+     delivered_at = MAX(delivered_at, ?1)";
 
 impl Route {
     fn locale(&self, app: &App) -> i18n::Locale {
@@ -38,18 +59,19 @@ impl Route {
 
 /// Where `chat`'s answers go, if a paired link writes into it.
 pub(crate) async fn route_of(app: &App, chat: &str) -> Option<Route> {
-    let direct: Option<(String, String)> = sqlx::query_as("SELECT bot, kind FROM chat_app_links WHERE chat = ? AND paired_user IS NOT NULL AND dm IS NOT NULL")
-        .bind(chat)
-        .fetch_optional(&app.hub.read)
-        .await
-        .ok()
-        .flatten();
-    if let Some((bot, kind)) = direct {
+    let direct: Option<(String, String, i64, String)> =
+        sqlx::query_as("SELECT bot, kind, delivered_at, delivered_ids FROM chat_app_links WHERE chat = ? AND paired_user IS NOT NULL AND dm IS NOT NULL")
+            .bind(chat)
+            .fetch_optional(&app.hub.read)
+            .await
+            .ok()
+            .flatten();
+    if let Some((bot, kind, at, ids)) = direct {
         let link = load(app, &bot, Kind::parse(&kind)?).await.ok().flatten()?;
-        return Some(Route { chat: chat.to_owned(), channel: link.dm.clone()?, thread: None, delivered_at: link.delivered_at, place: None, link });
+        return Some(Route { chat: chat.to_owned(), channel: link.dm.clone()?, thread: None, delivered: Mark { at, ids }, place: None, link });
     }
-    let place: (String, String, String, String, i64) = sqlx::query_as(
-        "SELECT c.bot, c.kind, c.channel, c.root, c.delivered_at FROM chat_app_channels c
+    let place: (String, String, String, String, i64, String) = sqlx::query_as(
+        "SELECT c.bot, c.kind, c.channel, c.root, c.delivered_at, c.delivered_ids FROM chat_app_channels c
          JOIN chat_app_links l ON l.bot = c.bot AND l.kind = c.kind
          WHERE c.chat = ? AND l.paired_user IS NOT NULL",
     )
@@ -58,10 +80,10 @@ pub(crate) async fn route_of(app: &App, chat: &str) -> Option<Route> {
     .await
     .ok()
     .flatten()?;
-    let (bot, kind, channel, root, delivered_at) = place;
+    let (bot, kind, channel, root, at, ids) = place;
     let link = load(app, &bot, Kind::parse(&kind)?).await.ok().flatten()?;
     let thread = (!root.is_empty()).then(|| root.clone());
-    Some(Route { chat: chat.to_owned(), channel: channel.clone(), thread, delivered_at, place: Some((channel, root)), link })
+    Some(Route { chat: chat.to_owned(), channel: channel.clone(), thread, delivered: Mark { at, ids }, place: Some((channel, root)), link })
 }
 
 /// The chat app a paired link writes into `chat` from, if one does: cards other than questions and forms do not show
@@ -202,13 +224,19 @@ pub(crate) fn answer_words(parts: &[Part]) -> String {
 
 /// A finished bot message of the route's chat, unless it went already; false when the platform did not take it.
 async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
-    if m.created_at <= route.delivered_at {
+    if route.delivered.went(m.created_at, &m.id) {
         return true;
     }
     let mut text = answer_words(&m.parts);
     let locale = route.locale(app);
-    if m.status == MessageStatus::Failed {
-        let why = Text::with(Key::ChatAppFailed, [("why", m.error.clone().unwrap_or_default())]).render(locale);
+    let why = match m.status {
+        MessageStatus::Failed => Some(Text::with(Key::ChatAppFailed, [("why", m.error.clone().unwrap_or_default())])),
+        // A restart cut it: the words written so far go, but not as if they were the whole answer.
+        MessageStatus::Interrupted => Some(Text::with(Key::ChatAppInterrupted, [])),
+        _ => None,
+    };
+    if let Some(why) = why {
+        let why = why.render(locale);
         text = if text.is_empty() { why } else { format!("{text}\n\n{why}") };
     }
     let link = &route.link;
@@ -249,24 +277,26 @@ async fn deliver_answer(app: &App, route: &Route, m: &ChatMessage) -> bool {
     if link.error.is_some() && !text.is_empty() {
         set_error(app, &link.bot, link.kind, None).await;
     }
-    mark_delivered(app, route, m.created_at).await;
+    mark_delivered(app, route, m).await;
     true
 }
 
-async fn mark_delivered(app: &App, route: &Route, at: i64) {
+async fn mark_delivered(app: &App, route: &Route, m: &ChatMessage) {
     let mut w = app.hub.writer().await;
     let done = match &route.place {
         None => {
-            sqlx::query("UPDATE chat_app_links SET delivered_at = MAX(delivered_at, ?) WHERE bot = ? AND kind = ?")
-                .bind(at)
+            sqlx::query(&format!("UPDATE chat_app_links SET {MOVE_MARK} WHERE bot = ?3 AND kind = ?4"))
+                .bind(m.created_at)
+                .bind(&m.id)
                 .bind(&route.link.bot)
                 .bind(route.link.kind.as_str())
                 .execute(&mut *w)
                 .await
         }
         Some((channel, root)) => {
-            sqlx::query("UPDATE chat_app_channels SET delivered_at = MAX(delivered_at, ?) WHERE bot = ? AND kind = ? AND channel = ? AND root = ?")
-                .bind(at)
+            sqlx::query(&format!("UPDATE chat_app_channels SET {MOVE_MARK} WHERE bot = ?3 AND kind = ?4 AND channel = ?5 AND root = ?6"))
+                .bind(m.created_at)
+                .bind(&m.id)
                 .bind(&route.link.bot)
                 .bind(route.link.kind.as_str())
                 .bind(channel)
@@ -283,13 +313,17 @@ async fn mark_delivered(app: &App, route: &Route, at: i64) {
 /// The chat's answers not sent yet, oldest first, read from the database; it stops at the first the platform does
 /// not take, so a later answer never passes an earlier one and the mark stays before what is missing.
 async fn flush(app: &App, route: Route) {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM messages WHERE chat = ? AND author_kind = 'bot' AND created_at > ? ORDER BY created_at")
-        .bind(&route.chat)
-        .bind(route.delivered_at)
-        .fetch_all(&app.hub.read)
-        .await
-        .unwrap_or_default();
-    for id in ids {
+    let after: Vec<(String, i64)> =
+        sqlx::query_as("SELECT id, created_at FROM messages WHERE chat = ? AND author_kind = 'bot' AND created_at >= ? ORDER BY created_at, id")
+            .bind(&route.chat)
+            .bind(route.delivered.at)
+            .fetch_all(&app.hub.read)
+            .await
+            .unwrap_or_default();
+    for (id, at) in after {
+        if route.delivered.went(at, &id) {
+            continue;
+        }
         let Ok(Some(m)) = app.hub.message(&id).await else { continue };
         // Read again for each: the mark moved with the one before.
         let Some(route) = route_of(app, &route.chat).await else { return };
@@ -306,7 +340,8 @@ pub(crate) async fn catch_up(app: &App) {
     let chats: Vec<String> = sqlx::query_scalar(
         "SELECT chat FROM chat_app_links WHERE chat IS NOT NULL AND paired_user IS NOT NULL
          UNION SELECT c.chat FROM chat_app_channels c
-         WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat = c.chat AND m.author_kind = 'bot' AND m.created_at > c.delivered_at)",
+         WHERE EXISTS (SELECT 1 FROM messages m WHERE m.chat = c.chat AND m.author_kind = 'bot' AND (m.created_at > c.delivered_at
+             OR (m.created_at = c.delivered_at AND instr(' ' || c.delivered_ids || ' ', ' ' || m.id || ' ') = 0)))",
     )
     .fetch_all(&app.hub.read)
     .await
@@ -320,7 +355,7 @@ pub(crate) async fn catch_up(app: &App) {
 
 #[cfg(test)]
 mod tests {
-    use super::answer_words;
+    use super::{Mark, answer_words};
     use protocol::{Part, ToolStatus};
 
     #[test]
@@ -333,5 +368,30 @@ mod tests {
         assert_eq!(answer_words(&[say("NO_REPLY\n")]), "", "a quiet answer is not sent");
         let answer = "Here is the plan.\n\n1. Book the room.\n2. Send the invite.";
         assert_eq!(answer_words(&[say(answer), step(), say("Saved to your notes.")]), format!("{answer}\n\nSaved to your notes."), "an answer before a closing step is kept");
+    }
+
+    #[test]
+    fn an_answer_made_in_the_millisecond_of_one_sent_still_goes() {
+        let mark = Mark { at: 1000, ids: "a b".into() };
+        assert!(mark.went(999, "z"), "an older answer went");
+        assert!(mark.went(1000, "a") && mark.went(1000, "b"), "those sent in its millisecond went");
+        assert!(!mark.went(1000, "c"), "another of that millisecond did not");
+        assert!(!mark.went(1000, "a b"), "ids are matched whole");
+        assert!(!mark.went(1001, "a"), "a later one did not");
+        assert!(!Mark::default().went(0, "a"), "nothing went yet");
+    }
+
+    #[tokio::test]
+    async fn a_mark_gathers_the_answers_of_its_millisecond_and_starts_again_at_a_later_one() {
+        let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE place (delivered_at INTEGER NOT NULL, delivered_ids TEXT NOT NULL DEFAULT '')").execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO place (delivered_at) VALUES (5)").execute(&db).await.unwrap();
+        let mut seen = vec![];
+        for (at, id) in [(5, "a"), (5, "b"), (4, "z"), (6, "c"), (6, "d")] {
+            sqlx::query(&format!("UPDATE place SET {}", super::MOVE_MARK)).bind(at).bind(id).execute(&db).await.unwrap();
+            seen.push(sqlx::query_as::<_, (i64, String)>("SELECT delivered_at, delivered_ids FROM place").fetch_one(&db).await.unwrap());
+        }
+        let want = [(5, "a"), (5, "a b"), (5, "a b"), (6, "c"), (6, "c d")].map(|(at, ids)| (at, ids.to_owned()));
+        assert_eq!(seen, want);
     }
 }
