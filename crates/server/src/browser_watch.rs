@@ -455,7 +455,12 @@ impl Watch {
             let own = peer.call("Target.getTargetInfo", json!({})).await.ok();
             let context = own.as_ref().and_then(|r| r.pointer("/targetInfo/browserContextId").and_then(Value::as_str)).map(str::to_owned);
             let r = peer.call("Target.getTargets", json!({})).await?;
-            let found = crate::browser_tabs::pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref());
+            let mut found = crate::browser_tabs::pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref());
+            // Not knowing the tab's context, the watcher of a bot in the app's engine would be shown every bot's tabs
+            // there: it is shown only the tab it watches.
+            if context.is_none() {
+                found.retain(|t| t.id == peer.at.1);
+            }
             let tabs = crate::browser_tabs::ordered(&mut self.tab_order, found);
             let history = peer.call("Page.getNavigationHistory", json!({})).await?;
             anyhow::Ok((tabs, history))

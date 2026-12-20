@@ -357,20 +357,35 @@ pub async fn mute(app: &App, caller: &Caller, bot: &str, until: Option<Option<i6
 
 /// `POST /api/push/test`: a notice to the person's phones; how many took it.
 pub async fn test(app: &App, caller: &Caller) -> Result<u32, Failure> {
-    let words = Text::from(Key::PushTestBody).render(app.locale_of(&caller.person.id));
-    let sent = notify(app, &caller.person.id, PushKind::Test, None, None, "OpenRustBot", &words).await.map_err(|why| bad(Text::Raw(why)))?;
+    let words = Said::Text(Key::PushTestBody.into());
+    let sent = notify(app, &caller.person.id, PushKind::Test, None, None, &Said::Plain("OpenRustBot".into()), &words).await.map_err(|why| bad(Text::Raw(why)))?;
     Ok(sent)
 }
 
 /// Sends one notice to a person's phones that want it; how many took it.
 /// Tells `person` that something waits for them outside their own chats; a notice that does not go is logged.
 pub async fn needs_you(app: &App, person: &str, title: &str, body: &str) {
-    if let Err(e) = notify(app, person, PushKind::NeedsYou, None, None, title, body).await {
+    if let Err(e) = notify(app, person, PushKind::NeedsYou, None, None, &Said::Plain(title.into()), &Said::Plain(body.into())).await {
         tracing::debug!("a notice did not go: {e}");
     }
 }
 
-async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot: Option<&str>, title: &str, body: &str) -> Result<u32, String> {
+/// What a notice says: words as they are (a bot's answer, its name), or a text put in each phone's own language.
+enum Said {
+    Plain(String),
+    Text(Text),
+}
+
+impl Said {
+    fn render(&self, locale: i18n::Locale) -> String {
+        match self {
+            Said::Plain(words) => words.clone(),
+            Said::Text(text) => text.render(locale),
+        }
+    }
+}
+
+async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot: Option<&str>, title: &Said, body: &Said) -> Result<u32, String> {
     let now = now_ms();
     if let Some(bot) = bot
         && matches!(kind, PushKind::Reply | PushKind::Error)
@@ -402,7 +417,7 @@ async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot
     if !ended.is_empty() {
         forget(app, &ended).await;
     }
-    let rows = sqlx::query(&format!("SELECT id, seal FROM push_devices WHERE person = ? AND level IN {wanted}"))
+    let rows = sqlx::query(&format!("SELECT id, seal, session FROM push_devices WHERE person = ? AND level IN {wanted}"))
         .bind(person)
         .fetch_all(&app.hub.read)
         .await
@@ -416,7 +431,10 @@ async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot
         let id: String = r.get(0);
         let key = app.secrets.open(&r.get::<Vec<u8>, _>(1), &bound(&id, person)).and_then(|k| B64.decode(k).ok()).and_then(|k| <[u8; 32]>::try_from(k).ok());
         if let Some(key) = key {
-            sealed.insert(id.clone(), seal(&key, title, body, chat));
+            // Each phone in the language it asks in; one that has not asked since, in the person's.
+            let session: Option<String> = r.get(2);
+            let locale = session.and_then(|s| crate::locales::of_device(app, &s)).unwrap_or_else(|| app.locale_of(person));
+            sealed.insert(id.clone(), seal(&key, &title.render(locale), &body.render(locale), chat));
         }
         devices.push(id);
     }
@@ -645,9 +663,9 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 _ => return,
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
-            let title = Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]).render(app.locale_of(&chat.owner));
+            let title = Said::Text(Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]));
             // Opened where it shows: a card asked between bots shows where the person reads.
-            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &question).await {
+            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &Said::Plain(question)).await {
                 tracing::debug!("a card's notice did not go: {e}");
             }
         }
@@ -685,16 +703,18 @@ async fn on_message(app: &App, m: &ChatMessage) {
         return;
     }
     let Ok(Some(chat)) = app.hub.chat(&m.chat).await else { return };
-    let locale = app.locale_of(&chat.owner);
     let body = match kind {
-        PushKind::Error => Text::with(Key::PushFailedBody, [("why", m.error.clone().unwrap_or_default())]).render(locale),
-        _ => words(&m.parts),
+        PushKind::Error => Said::Text(Text::with(Key::PushFailedBody, [("why", m.error.clone().unwrap_or_default())])),
+        _ => {
+            let words = words(&m.parts);
+            // An answer of only the quiet word is taken out of the chat (a routine's, a bot's to the person's emoji).
+            if words.is_empty() || words.trim() == crate::routines::QUIET {
+                return;
+            }
+            Said::Plain(words)
+        }
     };
-    // An answer of only the quiet word is taken out of the chat (a routine's, a bot's to the person's emoji).
-    if body.is_empty() || body.trim() == crate::routines::QUIET {
-        return;
-    }
-    if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), name, &body).await {
+    if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), &Said::Plain(name.clone()), &body).await {
         tracing::debug!("an answer's notice did not go: {e}");
     }
 }
@@ -703,8 +723,8 @@ async fn on_message(app: &App, m: &ChatMessage) {
 /// The notice holds only their own questions and the guest's name, nothing the model wrote.
 pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions: &str) {
     let Ok(Some(found)) = app.hub.chat(chat).await else { return };
-    let body = Text::with(Key::ReviewFlaggedBody, [("guest", guest.to_owned()), ("questions", questions.to_owned())]).render(app.locale_of(&found.owner));
-    if let Err(e) = notify(app, &found.owner, PushKind::NeedsYou, Some(chat), Some(&found.bot.id), &found.bot.name, &body).await {
+    let body = Said::Text(Text::with(Key::ReviewFlaggedBody, [("guest", guest.to_owned()), ("questions", questions.to_owned())]));
+    if let Err(e) = notify(app, &found.owner, PushKind::NeedsYou, Some(chat), Some(&found.bot.id), &Said::Plain(found.bot.name.clone()), &body).await {
         tracing::debug!("a review's notice did not go: {e}");
     }
 }
@@ -713,8 +733,8 @@ pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions
 /// is read only by someone who opens it.
 pub(crate) async fn routine_signed_out(app: &App, chat: &str, routine: &str) {
     let Ok(Some(found)) = app.hub.chat(chat).await else { return };
-    let body = Text::with(Key::PushRoutineSignedOutBody, [("name", routine.to_owned())]).render(app.locale_of(&found.owner));
-    if let Err(e) = notify(app, &found.owner, PushKind::Error, Some(chat), Some(&found.bot.id), &found.bot.name, &body).await {
+    let body = Said::Text(Text::with(Key::PushRoutineSignedOutBody, [("name", routine.to_owned())]));
+    if let Err(e) = notify(app, &found.owner, PushKind::Error, Some(chat), Some(&found.bot.id), &Said::Plain(found.bot.name.clone()), &body).await {
         tracing::debug!("a routine's notice did not go: {e}");
     }
 }

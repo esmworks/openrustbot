@@ -1831,16 +1831,21 @@ impl Hub {
     /// Shows a card in the chat's running turn, where the turn's parts have reached. A card that waits for an
     /// answer is refused while another waits in the chat.
     pub async fn add_card(&self, chat: &str, spec: protocol::CardSpec) -> anyhow::Result<protocol::Card> {
-        self.add_card_in(chat, spec, false).await
+        self.add_card_in(chat, spec, crate::cards::Asker::Bot).await
+    }
+
+    /// [`Hub::add_card`] for a card the server asks itself, whose outcome no bot may wait on.
+    pub(crate) async fn add_server_card(&self, chat: &str, spec: protocol::CardSpec) -> anyhow::Result<protocol::Card> {
+        self.add_card_in(chat, spec, crate::cards::Asker::Server).await
     }
 
     /// Shows an approval card. Several may wait at once (an agent may ask about steps side by side), and each is the
     /// agent's own request, so one waiting card does not refuse the next.
     pub async fn add_approval_card(&self, chat: &str, spec: protocol::CardSpec) -> anyhow::Result<protocol::Card> {
-        self.add_card_in(chat, spec, true).await
+        self.add_card_in(chat, spec, crate::cards::Asker::Approval).await
     }
 
-    async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, parallel: bool) -> anyhow::Result<protocol::Card> {
+    async fn add_card_in(&self, chat: &str, spec: protocol::CardSpec, by: crate::cards::Asker) -> anyhow::Result<protocol::Card> {
         use protocol::CardState;
         // Only a card that waits for the person goes where they read; one that only shows stays with its turn.
         let shown_in = if spec.shows_only() { None } else { self.card_place(chat) };
@@ -1851,7 +1856,7 @@ impl Hub {
         };
         // A status and a page are only shown; nothing waits for the person.
         let state = if spec.shows_only() { CardState::Shown } else { CardState::Pending };
-        if state == CardState::Pending && !parallel {
+        if state == CardState::Pending && by != crate::cards::Asker::Approval {
             let waiting: Option<String> = sqlx::query_scalar("SELECT id FROM cards WHERE chat = ? AND turn = ? AND state = 'pending'")
                 .bind(chat)
                 .bind(&l.turn)
@@ -1897,7 +1902,7 @@ impl Hub {
         l.saved_at = Instant::now();
         // Before anyone can see it, so an answer always finds the one waiting.
         if state == CardState::Pending {
-            self.cards.open(&card.id, chat);
+            self.cards.open(&card.id, chat, by != crate::cards::Asker::Bot);
         }
         let _ = self.tx.send(Arc::new(event));
         // Where it shows, as a message of the bot that asked, after the card so a client has the card it draws.

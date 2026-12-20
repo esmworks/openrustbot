@@ -364,10 +364,10 @@ pub struct App {
     pub chatapps: chatapp::ChatApps,
     /// The remote MCP connections' sessions and sign-ins under way.
     pub connections: connections::Connections,
-    /// The language each person's app last asked for, kept in `person_locales` too (`locales.rs`).
+    /// The language each person's device used last asked for, kept with the device's in `device_locales` (`locales.rs`).
     pub locales: std::sync::Mutex<std::collections::HashMap<String, i18n::Locale>>,
-    /// Which of those languages are written down, and whose write runs (`locales.rs`).
-    pub(crate) locale_writes: locales::Writes,
+    /// The language each of the people's devices asks in, which `locales` above follows (`locales.rs`).
+    pub(crate) device_locales: locales::Devices,
     /// Notices told already and the Live Activities followed.
     pub push: push::Push,
     /// The browsers bots have been given, running now.
@@ -452,7 +452,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     if threads > 0 {
         tracing::info!(threads, "marked threads left working as failed");
     }
-    let locales = locales::load(&hub).await?;
+    let (locales, device_locales) = locales::load(&hub).await?;
     let prices = prices::Prices::load(&config.data_dir);
     let connections = connections::Connections::new()?;
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
@@ -484,7 +484,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         whatsapp: Default::default(),
         chatapps: Default::default(),
         connections,
-        locale_writes: locales::Writes::new(locales.clone()),
+        device_locales,
         locales: std::sync::Mutex::new(locales),
         push: Default::default(),
         managers: Default::default(),
