@@ -115,6 +115,8 @@ pub struct ChatRow {
     pub engine: String,
     pub session_id: String,
     pub session_started: bool,
+    /// The bot is in the archive, which refuses new words to it; whether the chat itself is there is
+    /// [`Hub::chat_in_archive`].
     pub archived: bool,
     /// The chat's session was started again: its next turn first tells it what was said so far.
     pub handoff: bool,
@@ -499,12 +501,13 @@ impl Hub {
     }
 
     /// `person`'s main chat with `bot`: the first of their own, never one a routine runs in, a task is worked on in,
-    /// or another bot, a meeting or a thread opened. One they put in the archive is taken only when all are there.
+    /// or another bot, a meeting or a thread opened, and never a chat app guest's, which is made under the person's
+    /// name but where the bot talks with someone else. One they put in the archive is taken only when all are there.
     /// None when they have no chat of their own with it.
     pub async fn main_chat(&self, person: &str, bot: &str) -> anyhow::Result<Option<String>> {
         Ok(sqlx::query_scalar(
             "SELECT c.id FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.group_chat = 0
-               AND c.id NOT IN (SELECT chat FROM routines)
+               AND c.id NOT IN (SELECT chat FROM routines) AND c.id NOT IN (SELECT chat FROM guest_chats)
              ORDER BY c.archived_at IS NOT NULL, c.created_at, c.rowid
              LIMIT 1",
         )
@@ -512,6 +515,13 @@ impl Hub {
         .bind(bot)
         .fetch_optional(&self.read)
         .await?)
+    }
+
+    /// Whether the person put chat `id` in the archive, where they would not see what is written to it. False for a
+    /// chat that is gone.
+    pub async fn chat_in_archive(&self, id: &str) -> anyhow::Result<bool> {
+        let at: Option<Option<i64>> = sqlx::query_scalar("SELECT archived_at FROM chats WHERE id = ?").bind(id).fetch_optional(&self.read).await?;
+        Ok(at.flatten().is_some())
     }
 
     /// The chats "delete the other chats" removes from `person`'s chats with `bot`: all but its main chat, the first

@@ -54,10 +54,20 @@ fn missing<'a>(a: &[&'a str], b: &[&str]) -> Vec<&'a str> {
 }
 
 /// What was taken out and what was added, a piece a line, up to [`SHOWN`] characters; none when only the order
-/// changed or nothing was kept to compare with.
+/// changed or nothing was kept to compare with. `now` is compared as far as the last look was kept ([`kept`]): what
+/// lies past it was never kept, so it would all read as added.
 pub fn changes(before: Option<&str>, now: &str) -> Option<String> {
     let before = before?;
-    let (old, new) = (pieces(before), pieces(now));
+    let cut = now.chars().count() > KEPT;
+    let now = kept(now);
+    let (mut old, mut new) = (pieces(before), pieces(&now));
+    // A text cut where it was kept may end in part of a line, which a change before it moves: that part says nothing.
+    if before.chars().count() >= KEPT {
+        old.pop();
+    }
+    if cut {
+        new.pop();
+    }
     let (out, added) = (missing(&old, &new), missing(&new, &old));
     if out.is_empty() && added.is_empty() {
         return None;
@@ -102,6 +112,14 @@ mod tests {
         let long = |s: &str| format!("{} The sale ends {s}. {}", "Words. ".repeat(50), "More words here.");
         let said = changes(Some(&long("Friday")), &long("Sunday")).unwrap();
         assert_eq!(said, "Taken out:\n- The sale ends Friday.\nAdded:\n+ The sale ends Sunday.");
+    }
+
+    #[test]
+    fn a_page_longer_than_what_is_kept_tells_only_its_change() {
+        let page = |price: &str| format!("Fiyat: {price} TL\n{}", (0..3000).map(|i| format!("satır {i}\n")).collect::<String>());
+        let before = page("100");
+        assert!(before.chars().count() > KEPT);
+        assert_eq!(changes(Some(&kept(&before)), &page("90")).unwrap(), "Taken out:\n- Fiyat: 100 TL\nAdded:\n+ Fiyat: 90 TL");
     }
 
     #[test]

@@ -127,6 +127,40 @@ async fn rewinding_a_chat_takes_back_what_its_bot_did_to_routines() {
 }
 
 #[tokio::test]
+async fn a_rewind_takes_each_routine_back_to_how_it_was_even_when_the_bot_deleted_it_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let call = async |tool: &str, args: serde_json::Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
+        let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+        assert_eq!(status, 200, "{text}");
+        assert!(!text.contains("\"isError\":true"), "{text}");
+    };
+    let (_, body) = made(&s, &bot, "Eski", json!({})).await;
+    let old: Routine = serde_json::from_str(&body).unwrap();
+
+    let person = s.app.hub.person(&row.owner).await.unwrap().unwrap();
+    let asked = s.app.hub.add_person_message(&chat, &person, "n1", "Rutinleri düzenle").await.unwrap();
+    // One made and deleted again; one changed and then deleted.
+    call("routine_create", json!({ "name": "Geçici", "prompt": "Bak.", "schedule": { "type": "daily", "time": "10:00" }, "timezone": "UTC" })).await;
+    let made_id: String = sqlx::query_scalar("SELECT id FROM routines WHERE name = 'Geçici'").fetch_one(&s.app.hub.read).await.unwrap();
+    call("routine_delete", json!({ "id": made_id })).await;
+    call("routine_update", json!({ "id": old.id, "prompt": "Başka bak.", "name": "Eski değişti" })).await;
+    call("routine_delete", json!({ "id": old.id })).await;
+
+    let (status, body) = s.http("POST", &format!("/api/messages/{}/rewind", asked.message.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let names: Vec<(String, String)> = sqlx::query_as("SELECT name, prompt FROM routines WHERE bot = ? ORDER BY name").bind(&bot).fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(names, [("Eski".to_owned(), "Bak.".to_owned())], "as it was at the message, and nothing it made");
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_turn_changes WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
 async fn a_routine_without_times_may_not_watch_a_page_or_hold_checks_it_would_never_read() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

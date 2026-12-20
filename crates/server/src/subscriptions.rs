@@ -28,9 +28,14 @@ const CLAUDE_STATUS_KEPT: std::time::Duration = std::time::Duration::from_secs(6
 /// idle still asks now and then.
 const CLAUDE_STATUS_KEPT_BUSY: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// The sign-ins under way, by CLI, and Claude Code's last answer to whether it is signed in.
+/// The sign-ins under way, by CLI, Claude Code's last answer to whether it is signed in, and the CLIs whose ended
+/// sign-in was already counted: it is kept until it is closed, and the list is read every few seconds.
 #[derive(Default)]
-pub struct SignIns(tokio::sync::Mutex<HashMap<&'static str, SignIn>>, std::sync::Mutex<Option<(std::time::Instant, bool)>>);
+pub struct SignIns(
+    tokio::sync::Mutex<HashMap<&'static str, SignIn>>,
+    std::sync::Mutex<Option<(std::time::Instant, bool)>>,
+    std::sync::Mutex<std::collections::HashSet<&'static str>>,
+);
 
 /// Where a CLI is and where its login goes, as the engines run it.
 enum Cli {
@@ -134,12 +139,15 @@ fn shown(sign_in: &SignIn) -> protocol::subscription::SignIn {
 async fn subscription(app: &App, (id, name, cli_name): (&'static str, &'static str, &'static str)) -> Subscription {
     let cli = cli(app, id);
     let sign_in = app.sign_ins.0.lock().await.get(id).map(shown);
-    // A sign-in that ended changed the answer.
-    if id == "claude" && sign_in.as_ref().is_some_and(|s| matches!(s.state, SignInState::Done | SignInState::Failed)) {
-        app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    }
-    if sign_in.as_ref().is_some_and(|s| s.state == SignInState::Done) {
-        app.models.sign_in_finished(id).await;
+    // A sign-in that ended changed the answer, once: Claude Code is not started again at each look while it is shown.
+    let ended = sign_in.as_ref().is_some_and(|s| matches!(s.state, SignInState::Done | SignInState::Failed));
+    if ended && app.sign_ins.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(id) {
+        if id == "claude" {
+            app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        }
+        if sign_in.as_ref().is_some_and(|s| s.state == SignInState::Done) {
+            app.models.sign_in_finished(id).await;
+        }
     }
     let installed = !matches!(cli, Cli::Missing);
     let install_error = if installed { None } else { app.install_errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(id).cloned() };
@@ -190,7 +198,11 @@ pub async fn start_route(
         bad(Text::Raw(format!("{e:#}")))
     })?;
     tracing::info!(cli = k.2, "sign-in started");
-    app.sign_ins.0.lock().await.insert(k.0, sign_in);
+    {
+        let mut running = app.sign_ins.0.lock().await;
+        running.insert(k.0, sign_in);
+        app.sign_ins.2.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(k.0);
+    }
     app.models.sign_in_changed(k.0).await;
     Ok(Json(subscription(&app, k).await))
 }

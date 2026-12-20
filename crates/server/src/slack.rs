@@ -41,10 +41,18 @@ async fn call(app: &App, method: &str, token: &str, form: &[(&str, &str)]) -> Re
     })
 }
 
-/// Marks a Slack message a turn now answers with 👀, as a person sees their message was taken; the mark becomes ✅ or ❌
-/// when the answer comes. The app may lack the `reactions:write` permission, so the marks are a courtesy and their
-/// failure is only logged.
-pub(crate) async fn seen(app: &App, link: &Link, chat: &str, channel: &str, ts: &str) {
+/// A Slack message taken into a chat and marked as seen: where it is, and the nonce it was saved under.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Marked {
+    channel: String,
+    ts: String,
+    nonce: String,
+}
+
+/// Marks a Slack message taken into `chat` with 👀, as a person sees their message was taken; the mark becomes ✅ or ❌
+/// when a turn that took it answers. The app may lack the `reactions:write` permission, so the marks are a courtesy and
+/// their failure is only logged.
+pub(crate) async fn seen(app: &App, link: &Link, chat: &str, nonce: &str, channel: &str, ts: &str) {
     if link.kind != Kind::Slack {
         return;
     }
@@ -52,19 +60,77 @@ pub(crate) async fn seen(app: &App, link: &Link, chat: &str, channel: &str, ts: 
         tracing::debug!(bot = link.bot, "cannot mark a Slack message as seen: {e}");
         return;
     }
-    app.chatapps.reacted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned(), (channel.to_owned(), ts.to_owned()));
+    let marked = Marked { channel: channel.to_owned(), ts: ts.to_owned(), nonce: nonce.to_owned() };
+    let mut all = app.chatapps.reacted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let list = all.entry(chat.to_owned()).or_default();
+    // One sent into a running turn is answered with it, and no turn says it took it: the oldest go past a few.
+    if list.len() >= MARKED_MAX {
+        list.remove(0);
+    }
+    list.push(marked);
 }
 
-/// Turns the 👀 on the message `chat`'s turn answered into ✅, or ❌ when the turn failed.
-pub(crate) async fn answered(app: &App, chat: &str, failed: bool) {
-    let Some((channel, ts)) = app.chatapps.reacted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat) else { return };
+/// The most messages of a chat kept marked as seen.
+const MARKED_MAX: usize = 20;
+
+/// Turns the 👀 on the messages `turn` took into ✅, or ❌ when the turn failed. A message written while it ran waits for
+/// the turn that takes it: messages the person wrote one after another are answered together or one by one.
+pub(crate) async fn answered(app: &App, chat: &str, turn: Option<&str>, failed: bool) {
+    let Some(turn) = turn else { return };
+    let marked = app.chatapps.reacted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).cloned().unwrap_or_default();
+    if marked.is_empty() {
+        return;
+    }
+    let mut done = Vec::new();
+    for m in marked {
+        if took(app, chat, turn, &m.nonce).await {
+            done.push(m);
+        }
+    }
+    if done.is_empty() {
+        return;
+    }
+    {
+        let mut all = app.chatapps.reacted.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(list) = all.get_mut(chat) {
+            list.retain(|m| !done.contains(m));
+            if list.is_empty() {
+                all.remove(chat);
+            }
+        }
+    }
     let Some(route) = crate::chatapp_out::route_of(app, chat).await else { return };
     let token = &route.link.token;
-    let _ = call(app, "reactions.remove", token, &[("channel", &channel), ("timestamp", &ts), ("name", "eyes")]).await;
     let mark = if failed { "x" } else { "white_check_mark" };
-    if let Err(e) = call(app, "reactions.add", token, &[("channel", &channel), ("timestamp", &ts), ("name", mark)]).await {
-        tracing::debug!(bot = route.link.bot, "cannot mark a Slack message as answered: {e}");
+    for m in &done {
+        let _ = call(app, "reactions.remove", token, &[("channel", &m.channel), ("timestamp", &m.ts), ("name", "eyes")]).await;
+        if let Err(e) = call(app, "reactions.add", token, &[("channel", &m.channel), ("timestamp", &m.ts), ("name", mark)]).await {
+            tracing::debug!(bot = route.link.bot, "cannot mark a Slack message as answered: {e}");
+        }
     }
+}
+
+/// Whether `turn` of `chat` took the message saved under `nonce`: the newest message it took (`took_through`) is that
+/// one or one saved after it.
+async fn took(app: &App, chat: &str, turn: &str, nonce: &str) -> bool {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM turns t
+           JOIN messages asked ON asked.chat = t.chat AND asked.client_nonce = ?3
+           JOIN messages through ON through.id = t.took_through
+         WHERE t.id = ?1 AND t.chat = ?2
+           AND (through.created_at > asked.created_at OR (through.created_at = asked.created_at AND through.rowid >= asked.rowid))
+         LIMIT 1",
+    )
+    .bind(turn)
+    .bind(chat)
+    .bind(nonce)
+    .fetch_optional(&app.hub.read)
+    .await
+    .unwrap_or_else(|e| {
+        tracing::warn!(chat, "cannot read which messages a turn took: {e:#}");
+        None
+    })
+    .is_some()
 }
 
 /// While a turn answers in Slack, which has no "typing" sign for a bot, a line says the bot works, with a button that
@@ -232,25 +298,43 @@ const HEALTHY: std::time::Duration = std::time::Duration::from_secs(60);
 /// The longest wait, in seconds, between sockets that keep closing soon after they open.
 const SHORT_LIVED_MAX: u64 = 300;
 
+/// The most events read off the socket and waiting to be taken; past it one is left unacknowledged, for Slack to send
+/// again.
+const WAITING_MAX: usize = 256;
+/// The events of the last sockets remembered, so one Slack sends again while it waits to be taken is not taken twice.
+const EVENTS_KEPT: usize = 500;
+
 pub(crate) async fn run(app: Arc<App>, bot: String) {
     let mut stopping = app.stopping.subscribe();
     let mut backoff = 1;
+    // Events are taken one after another apart from the socket, which goes on reading and acknowledging: a message
+    // whose files take long to download holds up no other, and Slack does not send them all again.
+    let (work, inbox) = tokio::sync::mpsc::channel(WAITING_MAX);
+    let (done, mut acks) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(take_in_turn(app.clone(), inbox, done));
+    let mut events = std::collections::VecDeque::new();
+    let mut socket = 0;
     loop {
         if *stopping.borrow() {
             return;
         }
         let link = match load(&app, &bot, Kind::Slack).await {
-            Ok(Some(link)) => link,
+            Ok(Some(link)) => Arc::new(link),
             // Disconnected, or the bot deleted.
             Ok(None) => return,
+            // The database busy for a moment: read again, rather than stop listening until the server restarts.
             Err(e) => {
-                tracing::warn!(bot, "cannot read the Slack link: {e:#}");
-                set_error(&app, &bot, Kind::Slack, Some(&format!("{e:#}"))).await;
-                return;
+                tracing::warn!(bot, "cannot read the Slack link, reading again: {e:#}");
+                backoff = (backoff * 2).min(60);
+                if nap(&mut stopping, backoff).await {
+                    return;
+                }
+                continue;
             }
         };
+        socket += 1;
         let began = std::time::Instant::now();
-        let wait = match session(&app, &link, &mut stopping).await {
+        let wait = match session(&app, &link, Socket { id: socket, work: &work, acks: &mut acks, events: &mut events }, &mut stopping).await {
             // A socket that held for a while was healthy; one that closed soon after opening keeps being refused for
             // a reason that will not pass in a second (another instance on the same app, sending too fast), so the
             // waits grow instead of opening a socket every second.
@@ -281,19 +365,58 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
     }
 }
 
+/// What a socket shares with the listener: its number, where its events go to be taken, the acknowledgements of those
+/// taken, and the events of the last sockets.
+struct Socket<'a> {
+    id: u64,
+    work: &'a tokio::sync::mpsc::Sender<Taken>,
+    acks: &'a mut tokio::sync::mpsc::UnboundedReceiver<(u64, String)>,
+    events: &'a mut std::collections::VecDeque<String>,
+}
+
+/// An event read off a socket, to be taken: the socket's number and the envelope to acknowledge once it is.
+struct Taken {
+    socket: u64,
+    envelope: Option<String>,
+    event: Value,
+    link: Arc<Link>,
+    /// The app's own `bot_id`, when Slack said it: a post of the app's own is never offered to its routines.
+    own_app: Option<String>,
+}
+
 /// One socket, until Slack closes it or the server stops.
-async fn session(app: &Arc<App>, link: &Link, stopping: &mut tokio::sync::watch::Receiver<bool>) -> Result<(), CallError> {
+async fn session(app: &Arc<App>, link: &Arc<Link>, socket: Socket<'_>, stopping: &mut tokio::sync::watch::Receiver<bool>) -> Result<(), CallError> {
     let opened = call(app, "apps.connections.open", link.app_token.as_deref().unwrap_or_default(), &[]).await?;
     let url = opened.get("url").and_then(Value::as_str).ok_or_else(|| CallError::Other("Slack gave no socket address".into()))?;
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| CallError::Other(e.to_string()))?;
     let mut had_error = link.error.is_some();
-    // Slack sends a mention in a channel twice, as `app_mention` and as the channel's line: the second is left, so
-    // its files are not downloaded again (its nonce would start no second turn anyway).
-    let mut seen: std::collections::VecDeque<(String, String)> = std::collections::VecDeque::new();
+    let own_app = call(app, "auth.test", &link.token, &[]).await.ok().and_then(|v| v.get("bot_id").and_then(Value::as_str).map(str::to_owned));
     loop {
-        let frame = tokio::select! {
-            frame = tokio::time::timeout(IDLE, ws.next()) => frame,
+        enum Next {
+            Frame(Result<Option<Result<Message, tokio_tungstenite::tungstenite::Error>>, tokio::time::error::Elapsed>),
+            Taken(String),
+        }
+        let next = tokio::select! {
+            frame = tokio::time::timeout(IDLE, ws.next()) => Next::Frame(frame),
+            Some((from, envelope)) = socket.acks.recv() => {
+                // One read off an earlier socket is sent again on this one.
+                if from != socket.id {
+                    continue;
+                }
+                Next::Taken(envelope)
+            }
             _ = crate::stopped(stopping) => return Ok(()),
+        };
+        let frame = match next {
+            Next::Taken(envelope) => {
+                // Acknowledged once taken: an event cut short by a stop is sent again, and its nonce keeps it from
+                // starting a second turn.
+                if !ack(&mut ws, &envelope).await {
+                    return Ok(());
+                }
+                continue;
+            }
+            Next::Frame(frame) => frame,
         };
         let Ok(Some(Ok(frame))) = frame else { return Ok(()) };
         let text = match frame {
@@ -302,6 +425,7 @@ async fn session(app: &Arc<App>, link: &Link, stopping: &mut tokio::sync::watch:
             _ => continue,
         };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        let envelope = v.get("envelope_id").and_then(Value::as_str).map(str::to_owned);
         match v.get("type").and_then(Value::as_str) {
             Some("hello") => {
                 if had_error {
@@ -310,41 +434,82 @@ async fn session(app: &Arc<App>, link: &Link, stopping: &mut tokio::sync::watch:
                 }
             }
             Some("disconnect") => return Ok(()),
-            kind => {
-                if kind == Some("interactive") {
-                    pressed(app, link, v.get("payload").unwrap_or(&Value::Null)).await;
-                }
-                if kind == Some("events_api")
-                    && let Some(post) = channel_post(v.pointer("/payload/event").unwrap_or(&Value::Null), bot_user(link))
-                {
-                    offer_to_routines(app, link, &post).await;
-                }
-                if kind == Some("events_api")
-                    && let Some(r) = channel_reaction(v.pointer("/payload/event").unwrap_or(&Value::Null), bot_user(link))
-                {
-                    offer_reaction(app, link, &r).await;
-                }
-                if kind == Some("events_api")
-                    && let Some(heard) = heard(v.pointer("/payload/event").unwrap_or(&Value::Null), bot_user(link))
-                    && first_time(&mut seen, &heard)
-                    && let Err(e) = handle(app, &link.bot, Kind::Slack, &heard).await
-                {
-                    tracing::warn!(bot = link.bot, "cannot take a Slack message: {e:#}");
-                }
-                // Acknowledged once taken: an event cut short by a stop is sent again, and its nonce keeps it from
-                // starting a second turn.
-                if let Some(id) = v.get("envelope_id").and_then(Value::as_str) {
-                    let ack = serde_json::json!({ "envelope_id": id }).to_string();
-                    if ws.send(Message::text(ack)).await.is_err() {
+            Some("events_api" | "interactive") => {
+                // Sent again while it waited or after it was taken: it is acknowledged now and not taken again.
+                let event_id = v.pointer("/payload/event_id").and_then(Value::as_str).map(str::to_owned);
+                if event_id.as_ref().is_some_and(|id| socket.events.contains(id)) {
+                    if let Some(envelope) = &envelope
+                        && !ack(&mut ws, envelope).await
+                    {
                         return Ok(());
                     }
+                    continue;
+                }
+                match socket.work.try_send(Taken { socket: socket.id, envelope, event: v, link: link.clone(), own_app: own_app.clone() }) {
+                    Ok(()) => {
+                        if let Some(id) = event_id {
+                            if socket.events.len() >= EVENTS_KEPT {
+                                socket.events.pop_front();
+                            }
+                            socket.events.push_back(id);
+                        }
+                    }
+                    // Left unacknowledged: Slack sends it again.
+                    Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => tracing::warn!(bot = link.bot, "too many Slack events wait to be taken"),
+                    Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => return Ok(()),
+                }
+            }
+            _ => {
+                if let Some(envelope) = &envelope
+                    && !ack(&mut ws, envelope).await
+                {
+                    return Ok(());
                 }
             }
         }
     }
 }
 
-/// Whether this message was not taken yet in this socket's life; the last hundred are remembered.
+/// Tells Slack the envelope was taken; false when the socket is gone.
+async fn ack<S: futures_util::Sink<Message> + Unpin>(ws: &mut S, envelope: &str) -> bool {
+    ws.send(Message::text(serde_json::json!({ "envelope_id": envelope }).to_string())).await.is_ok()
+}
+
+/// Takes the events read off the sockets, one after another, and hands back the envelope of each once it is taken.
+async fn take_in_turn(app: Arc<App>, mut inbox: tokio::sync::mpsc::Receiver<Taken>, done: tokio::sync::mpsc::UnboundedSender<(u64, String)>) {
+    // Slack sends a mention in a channel twice, as `app_mention` and as the channel's line: the second is left, so
+    // its files are not downloaded again (its nonce would start no second turn anyway).
+    let mut seen: std::collections::VecDeque<(String, String)> = std::collections::VecDeque::new();
+    while let Some(t) = inbox.recv().await {
+        take(&app, &t.link, &t.event, t.own_app.as_deref(), &mut seen).await;
+        if let Some(envelope) = t.envelope {
+            let _ = done.send((t.socket, envelope));
+        }
+    }
+}
+
+/// One event: a press of a button, a channel's message or reaction for the routines, a message to the bot.
+async fn take(app: &Arc<App>, link: &Link, v: &Value, own_app: Option<&str>, seen: &mut std::collections::VecDeque<(String, String)>) {
+    if v.get("type").and_then(Value::as_str) == Some("interactive") {
+        pressed(app, link, v.get("payload").unwrap_or(&Value::Null)).await;
+        return;
+    }
+    let event = v.pointer("/payload/event").unwrap_or(&Value::Null);
+    if let Some(post) = channel_post(event, bot_user(link), own_app) {
+        offer_to_routines(app, link, &post).await;
+    }
+    if let Some(r) = channel_reaction(event, bot_user(link)) {
+        offer_reaction(app, link, &r).await;
+    }
+    if let Some(heard) = heard(event, bot_user(link))
+        && first_time(seen, &heard)
+        && let Err(e) = handle(app, &link.bot, Kind::Slack, &heard).await
+    {
+        tracing::warn!(bot = link.bot, "cannot take a Slack message: {e:#}");
+    }
+}
+
+/// Whether this message was not taken yet; the last hundred are remembered.
 fn first_time(seen: &mut std::collections::VecDeque<(String, String)>, heard: &Heard) -> bool {
     let key = (heard.channel.clone(), heard.id.clone());
     if seen.contains(&key) {
@@ -366,34 +531,60 @@ fn bot_user(link: &Link) -> &str {
 struct ChannelPost {
     channel: String,
     ts: String,
-    user: String,
+    /// The person or app user who wrote it; none for a post of an incoming webhook or a legacy integration, which
+    /// names itself in `name`.
+    user: Option<String>,
+    name: String,
     text: String,
     /// Another app wrote it, not a person.
     by_app: bool,
 }
 
 /// A top-level message of a channel the app is in (a reply in a thread only when it is also sent to the channel),
-/// from anyone but the app itself; other apps' messages count, as a routine may watch a channel they post in.
-fn channel_post(event: &Value, bot: &str) -> Option<ChannelPost> {
+/// from anyone but the app itself; other apps' messages count, as a routine may watch a channel they post in, those
+/// of an incoming webhook (`bot_message`, with no user) too.
+fn channel_post(event: &Value, bot: &str, own_app: Option<&str>) -> Option<ChannelPost> {
     if event["type"].as_str()? != "message" || !matches!(event["channel_type"].as_str(), Some("channel" | "group")) {
         return None;
     }
-    if !matches!(event["subtype"].as_str(), None | Some("file_share" | "thread_broadcast")) {
+    let subtype = event["subtype"].as_str();
+    if !matches!(subtype, None | Some("file_share" | "thread_broadcast" | "bot_message")) {
         return None;
     }
     let ts = event["ts"].as_str()?;
-    let alone = event["thread_ts"].as_str().is_none_or(|t| t == ts) || event["subtype"].as_str() == Some("thread_broadcast");
-    let user = event["user"].as_str()?;
-    if !alone || user == bot {
+    let alone = event["thread_ts"].as_str().is_none_or(|t| t == ts) || subtype == Some("thread_broadcast");
+    let user = event["user"].as_str();
+    if !alone || user == Some(bot) || (own_app.is_some() && event["bot_id"].as_str() == own_app) {
         return None;
     }
+    // A webhook's post names itself; one with neither a user nor an app is nobody's.
+    let name = match user {
+        Some(u) => u.to_owned(),
+        None => event["username"].as_str().filter(|n| !n.trim().is_empty()).or(event["bot_id"].as_str())?.to_owned(),
+    };
     Some(ChannelPost {
         channel: event["channel"].as_str()?.to_owned(),
         ts: ts.to_owned(),
-        user: user.to_owned(),
-        text: plain_text(event["text"].as_str().unwrap_or_default(), bot),
-        by_app: !event["bot_id"].is_null(),
+        user: user.map(str::to_owned),
+        name,
+        text: plain_text(&post_words(event), bot),
+        by_app: !event["bot_id"].is_null() || subtype == Some("bot_message"),
     })
+}
+
+/// A post's words: its text, else the fallback words of its attachments, where an app's alert often has them.
+fn post_words(event: &Value) -> String {
+    let text = event["text"].as_str().unwrap_or_default();
+    if !text.trim().is_empty() {
+        return text.to_owned();
+    }
+    event["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["fallback"].as_str().or(a["text"].as_str()).filter(|t| !t.trim().is_empty()))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Gives the message to the routines of the paired person that watch its channel; the sender is named only then.
@@ -407,7 +598,10 @@ async fn offer_to_routines(app: &Arc<App>, link: &Link, post: &ChannelPost) {
     if now.paired_user.is_none() {
         return;
     }
-    let from = user_name(app, &link.token, &post.user).await;
+    let from = match &post.user {
+        Some(user) => user_name(app, &link.token, user).await,
+        None => post.name.clone(),
+    };
     crate::routine_triggers::slack_message(app, &routines, &crate::routine_triggers::SlackPost { channel: &post.channel, ts: &post.ts, from: &from, text: &post.text, by_app: post.by_app }).await;
 }
 
@@ -514,24 +708,44 @@ fn heard(event: &Value, bot: &str) -> Option<Heard> {
 }
 
 /// The messages of a thread before `before`, oldest first, as (writer, words): what was said there before the bot was
-/// called into it. At most [`THREAD_BEFORE`].
+/// called into it. The last [`THREAD_BEFORE`] of them: Slack gives a thread from its start, page by page.
 pub(crate) async fn thread_before(app: &App, link: &Link, channel: &str, root: &str, before: &str) -> Vec<(String, String)> {
-    let limit = (THREAD_BEFORE + 1).to_string();
-    let got = match call(app, "conversations.replies", &link.token, &[("channel", channel), ("ts", root), ("latest", before), ("inclusive", "false"), ("limit", &limit)]).await {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::debug!(bot = link.bot, "cannot read a Slack thread: {e}");
-            return vec![];
+    let mut last: std::collections::VecDeque<Value> = std::collections::VecDeque::new();
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut cursor = String::new();
+    for _ in 0..THREAD_PAGES {
+        let mut form = vec![("channel", channel), ("ts", root), ("latest", before), ("inclusive", "false"), ("limit", THREAD_PAGE)];
+        if !cursor.is_empty() {
+            form.push(("cursor", &cursor));
         }
-    };
+        let got = match call(app, "conversations.replies", &link.token, &form).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::debug!(bot = link.bot, "cannot read a Slack thread: {e}");
+                break;
+            }
+        };
+        for m in got.get("messages").and_then(Value::as_array).into_iter().flatten() {
+            let (Some(ts), Some(text)) = (m.get("ts").and_then(Value::as_str), m.get("text").and_then(Value::as_str)) else { continue };
+            // The thread's first message may come again with each page.
+            if ts >= before || text.trim().is_empty() || !taken.insert(ts.to_owned()) {
+                continue;
+            }
+            if last.len() >= THREAD_BEFORE {
+                last.pop_front();
+            }
+            last.push_back(m.clone());
+        }
+        cursor = got.pointer("/response_metadata/next_cursor").and_then(Value::as_str).unwrap_or_default().to_owned();
+        if cursor.is_empty() {
+            break;
+        }
+    }
     let bot = bot_user(link);
     let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut out = Vec::new();
-    for m in got.get("messages").and_then(Value::as_array).into_iter().flatten() {
-        let (Some(ts), Some(text)) = (m.get("ts").and_then(Value::as_str), m.get("text").and_then(Value::as_str)) else { continue };
-        if ts >= before || text.trim().is_empty() {
-            continue;
-        }
+    for m in &last {
+        let text = m.get("text").and_then(Value::as_str).unwrap_or_default();
         let who = match m.get("user").and_then(Value::as_str) {
             Some(u) if u == bot => "the bot".to_owned(),
             Some(u) => match names.get(u) {
@@ -546,8 +760,7 @@ pub(crate) async fn thread_before(app: &App, link: &Link, channel: &str, root: &
         };
         out.push((who, plain_text(text, bot)));
     }
-    let skip = out.len().saturating_sub(THREAD_BEFORE);
-    out.split_off(skip)
+    out
 }
 
 /// The latest messages of a channel, oldest first, as (writer, words); the bot's own name their id, so it can change
@@ -591,6 +804,10 @@ fn said(m: &Value, bot: &str) -> Option<String> {
 
 /// Messages of a thread given to a bot called into it.
 const THREAD_BEFORE: usize = 20;
+/// The messages Slack is asked for at once, and the most pages read of a thread: a thread longer than that is read
+/// from its start up to there.
+const THREAD_PAGE: &str = "200";
+const THREAD_PAGES: usize = 10;
 
 /// A file shared in a message, unless it is one Slack does not hold (an external or deleted file).
 fn attachment(f: &Value) -> Option<Attachment> {

@@ -85,8 +85,9 @@ fn changes(prompt: &str, steps: &[RoutineStep], advice: &RoutineAdvice) -> Optio
     if advice.prompt.trim() != prompt.trim() {
         out.push(advice.prompt.trim().to_owned());
     }
+    // A step already as advised changes nothing: the person may have applied the advice since.
     for step in &advice.steps {
-        if let Some(n) = steps.iter().position(|s| s.id == step.id) {
+        if let Some(n) = steps.iter().position(|s| s.id == step.id && s.prompt.trim() != step.prompt.trim()) {
             out.push(format!("#{}: {}", n + 1, step.prompt.trim()));
         }
     }
@@ -112,5 +113,8 @@ mod tests {
             steps: vec![StepAdvice { id: "b".into(), prompt: "Sum it up in three lines.".into() }, StepAdvice { id: "gone".into(), prompt: "x".into() }],
         };
         assert_eq!(changes("Check the mail.", &steps, &new).as_deref(), Some("Check the mail since the last run.\n\n#2: Sum it up in three lines."));
+        // Once applied, it changes nothing.
+        let applied = [steps[0].clone(), RoutineStep { prompt: "Sum it up in three lines.".into(), ..steps[1].clone() }];
+        assert_eq!(changes("Check the mail since the last run.", &applied, &new), None);
     }
 }

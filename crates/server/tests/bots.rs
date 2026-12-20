@@ -191,6 +191,30 @@ async fn bots_writing_to_bots_stop_after_a_few_steps() {
 }
 
 #[tokio::test]
+async fn a_message_refused_before_it_goes_spends_none_of_the_turns_sends() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let owner = row.owner.clone();
+    let cem = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Cem".into(), ..Default::default() }, "script").await.unwrap().bot;
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: owner.clone() });
+
+    // Cem's turn there waits for this chat's answer, so this chat cannot ask it; each refusal points to bot_send.
+    let exchange = s.app.hub.exchange_chat(&owner, &cem, &bot(&s, &row.bot.id).await).await.unwrap();
+    let held = s.app.runners.wait_for(&exchange.id, &chat).unwrap();
+    for _ in 0..server::tools::SENDS_PER_TURN {
+        let (failed, said) = call(&s, &key, "bot_ask", json!({ "bot": "Cem", "message": "Hazır mı?" })).await;
+        assert!(failed && said.contains("waiting for your answer"), "{said}");
+    }
+    // None of them went, so the bot_send it was pointed to still goes.
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "Hazır olunca yaz.", "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    drop(held);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_message_that_wants_no_answer_is_answered_where_the_person_reads() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
