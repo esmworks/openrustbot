@@ -25,6 +25,5 @@ crates/server/src/browser.rs 1606
 crates/server/src/connections.rs 1074
 crates/server/src/hub.rs 2445
 crates/server/src/leafbot.rs 1015
-crates/server/src/routines.rs 2872
 crates/server/src/runner.rs 1556
 crates/server/src/tools.rs 1166
