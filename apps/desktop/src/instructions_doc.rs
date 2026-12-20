@@ -58,7 +58,7 @@ fn waiting(p: &Pal, f: &BotPanel, now: &str, pending: &str) -> El {
         let (mark, color) = if *change == Change::Added { ("+ ", p.success) } else { ("− ", p.danger) };
         lines = lines.child(text(format!("{mark}{line}")).key(format!("diff-{i}")).font(type_::LABEL).color(color).wrap());
     }
-    let expected = pending.to_owned();
+    let (expected, declined) = (pending.to_owned(), pending.to_owned());
     col()
         .key("instructions-doc-waiting")
         .w_full()
@@ -80,7 +80,7 @@ fn waiting(p: &Pal, f: &BotPanel, now: &str, pending: &str) -> El {
                 )
                 .child(
                     button(p, "instructions-doc-decline", t!("bot_form_instructions_doc_decline"), Variant::GhostMuted, None, !f.busy)
-                        .on_press(|s: &mut Host| s.decline_instructions()),
+                        .on_press(move |s: &mut Host| s.decline_instructions(declined.clone())),
                 ),
         )
 }
@@ -165,12 +165,12 @@ impl Host {
         });
     }
 
-    /// Turns the document's waiting text down.
-    pub(crate) fn decline_instructions(&mut self) {
+    /// Turns down the document's text the person saw.
+    pub(crate) fn decline_instructions(&mut self, expected: String) {
         let (api, bot) = (self.api.clone(), self.bot_panel.bot.clone());
         self.bot_panel.busy = true;
         self.spawn(async move {
-            Some(Incoming::Panel(match api.decline_instructions(&bot).await {
+            Some(Incoming::Panel(match api.decline_instructions(&bot, &expected).await {
                 Ok(bot) => Loaded::Saved(bot),
                 Err(e) => Loaded::Refused(t!("botpage_not_saved", error = format!("{e:#}")), None),
             }))

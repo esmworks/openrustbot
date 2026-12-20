@@ -67,7 +67,7 @@ async fn a_documents_changed_text_waits_for_a_yes_before_the_bot_follows_it() {
     *doc.lock().unwrap() = "Uzun yaz.".into();
     let (_, read) = post(&s, &bot, "check", None).await;
     assert_eq!(read.instructions_doc.unwrap().pending.as_deref(), Some("Uzun yaz."));
-    let (status, declined) = post(&s, &bot, "decline", None).await;
+    let (status, declined) = post(&s, &bot, "decline", Some(json!({ "expected": "Uzun yaz." }))).await;
     assert_eq!((status, declined.instructions.as_deref()), (200, Some("Kısa yaz.")));
     let (_, read) = post(&s, &bot, "check", None).await;
     assert_eq!(read.instructions_doc.unwrap().pending, None);
@@ -137,5 +137,31 @@ async fn a_read_that_ends_after_the_address_changed_keeps_nothing() {
     assert_eq!(pending, None, "nothing from the old document waits");
     let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE chat = ? AND author_kind = 'system'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(notes, 1, "told of the first reading only");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_text_that_came_while_the_person_looked_at_another_is_not_turned_down_unseen() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let doc = Arc::new(Mutex::new("Kısa yaz.".to_owned()));
+    let url = serve(doc.clone()).await;
+    assert_eq!(patch(&s, &bot, json!({ "instructionsUrl": url })).await.0, 200);
+
+    // The person looks at "Kısa yaz."; the document changes before they say no.
+    *doc.lock().unwrap() = "Uzun yaz.".into();
+    let (_, read) = post(&s, &bot, "check", None).await;
+    assert_eq!(read.instructions_doc.unwrap().pending.as_deref(), Some("Uzun yaz."));
+    assert_eq!(post(&s, &bot, "decline", Some(json!({ "expected": "Kısa yaz." }))).await.0, 409);
+    let (_, read) = post(&s, &bot, "check", None).await;
+    assert_eq!(read.instructions_doc.unwrap().pending.as_deref(), Some("Uzun yaz."), "the newer text is still asked about");
+
+    // An app made before the text was sent asks with no body, and is still heard.
+    let (status, _) = s.http("POST", &format!("/api/bots/{bot}/instructions/decline"), None, &[("Content-Type", "")]).await;
+    assert_eq!(status, 200);
+    let (_, read) = post(&s, &bot, "check", None).await;
+    assert_eq!(read.instructions_doc.unwrap().pending, None);
     s.shutdown().await;
 }
