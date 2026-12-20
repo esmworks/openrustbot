@@ -513,8 +513,8 @@ impl Codex {
                 crate::locked::file_change_reaches(&cwd, locked, &files, params["grantRoot"].as_str())
             }
             "item/commandExecution/requestApproval" => {
-                let command = params["command"].to_string();
-                locked.iter().any(|d| crate::locked::named_in(&cwd, d, &command))
+                let command = crate::locked::command_text(&params["command"]).unwrap_or_else(|| params["command"].to_string());
+                locked.iter().any(|d| crate::locked::command_names(&cwd, d, &command))
             }
             _ => false,
         }
