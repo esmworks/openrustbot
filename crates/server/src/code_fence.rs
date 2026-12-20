@@ -1,7 +1,7 @@
 //! Where a Markdown code block opens and closes, as Markdown has it for backticks: a run of three or more opens one,
-//! and only a run as long or longer, with nothing after it, closes it. Cutting an answer into pieces and showing it in
-//! a chat app read code blocks alike, so a Markdown example shown inside a four-backtick block, with ``` lines of its
-//! own, stays the block's text in each of them.
+//! and only a run as long or longer, with nothing after it, closes it. Cutting an answer into pieces, showing it in a
+//! chat app and saying it in a call read code blocks alike, so a Markdown example shown inside a four-backtick block,
+//! with ``` lines of its own, stays the block's text in each of them.
 
 /// A code block's opening fence.
 #[derive(Clone, Copy)]
