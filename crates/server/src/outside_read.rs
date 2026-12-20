@@ -5,8 +5,12 @@
 //! - a bot that decides by itself (`auto`) has its approval model judge the note on the person's own words
 //!   (`approval_judge`): a note it passes is kept; one it doubts, or any it could not judge, waits for the person's yes
 //!   on a card that shows it;
-//! - a bot that asks first, plans first or has full access keeps it as any other note: one that asks first is still
-//!   asked before every step a planted order would lead to, and one with full access takes its steps unasked anyway.
+//! - a bot that asks first or plans first always waits for that yes: the server's own tools (mail, messages,
+//!   routines) run without a card in those modes, so a planted order kept as a note could be followed unasked;
+//! - a bot with full access keeps it as any other note, as it takes every step unasked anyway.
+//!
+//! A note changed in place (`memory_write` with an id) is judged as the old text forgotten and the new one kept, so a
+//! limit the person set cannot be dropped by writing over it; its card shows both.
 //!
 //! What counts as reading outside, among a turn's steps:
 //! - the engine's own fetch and search (`WebFetch`, `WebSearch`, and the `webfetch` and `websearch` other engines
@@ -24,7 +28,7 @@
 //! from the person's last message of their own (not one sent with an ask key) to now, at most the last [`WINDOW`], so
 //! a continue, a wake, a goal's extra turn and a turn resumed after a restart carry it, and the person's next message
 //! clears it. A message steered into a running turn does not, as the turn read what it read. In a turn nobody answers a
-//! card in (a wake, a thread's turn, one the agent began) a marked note the approval model doubts is not written; a
+//! card in (a wake, a thread's turn, one the agent began) a marked note that needs the person's yes is not written; a
 //! routine's run writes its notes.
 //!
 //! Limits: a routine's run keeps its notes as before (a run that outside words started already asks before anything
@@ -104,27 +108,30 @@ pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
 }
 
 /// Holds a tool the guard is about to run: what an ask key's turn may not do (`asked_words`), then a note changed
-/// after reading outside by a bot that decides by itself, which its approval model judges and, when in doubt, waits
-/// for the person's yes.
+/// after reading outside by a bot that does not have full access, which waits for the person's yes (for a bot that
+/// decides by itself, only when its approval model doubts it).
 pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<()> {
     crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
     if !NOTES.contains(&name) || app.runners.routine_turn(&caller.chat) {
         return Ok(());
     }
     let mode = app.hub.bot(&caller.bot).await?.and_then(|(_, b)| b.approval);
-    if mode.as_deref() != Some(crate::approval_judge::MODE) || !read_outside(app, &caller.chat).await {
+    if mode.is_none() || !read_outside(app, &caller.chat).await {
         return Ok(());
     }
-    let what = match name {
-        "memory_forget" => {
-            let id = args["id"].as_str().unwrap_or_default();
-            let text: Option<String> = sqlx::query_scalar("SELECT text FROM notes WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await.ok().flatten();
-            text.unwrap_or_else(|| id.to_owned())
-        }
-        _ => args["text"].as_str().unwrap_or_default().to_owned(),
+    // The note as it is now: the one forgotten, or the one written over.
+    let id = args["id"].as_str().filter(|i| !i.is_empty());
+    let before: Option<String> = match id {
+        Some(id) => sqlx::query_scalar("SELECT text FROM notes WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await.ok().flatten(),
+        None => None,
     };
-    let action = if name == "memory_forget" { crate::approval_judge::Action::Forget(&what) } else { crate::approval_judge::Action::Keep(&what) };
-    if crate::approval_judge::judge(app, &caller.chat, &caller.person, action).await == crate::approval_judge::Verdict::Pass {
+    let text = args["text"].as_str().unwrap_or_default();
+    let what = match (name, &before) {
+        ("memory_forget", _) => before.clone().unwrap_or_else(|| id.unwrap_or_default().to_owned()),
+        (_, Some(old)) if old != text => format!("{old}\n→\n{text}"),
+        _ => text.to_owned(),
+    };
+    if mode.as_deref() == Some(crate::approval_judge::MODE) && passes(app, caller, name, before.as_deref(), text).await {
         return Ok(());
     }
     if !app.runners.card_answerable(&caller.chat) {
@@ -143,8 +150,23 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
     }
 }
 
-/// What the bot is told when a turn nobody answers a card in changes a note after reading outside, and the approval
-/// model did not pass it.
+/// Whether the approval model lets a note change through: a forget, a note written, or one written over, which must
+/// pass both as the old text forgotten and as the new one kept.
+async fn passes(app: &App, caller: &Caller, name: &str, before: Option<&str>, text: &str) -> bool {
+    use crate::approval_judge::{Action, Verdict, judge};
+    if name == "memory_forget" {
+        return judge(app, &caller.chat, &caller.person, Action::Forget(before.unwrap_or_default())).await == Verdict::Pass;
+    }
+    if let Some(old) = before.filter(|old| *old != text)
+        && judge(app, &caller.chat, &caller.person, Action::Forget(old)).await != Verdict::Pass
+    {
+        return false;
+    }
+    judge(app, &caller.chat, &caller.person, Action::Keep(text)).await == Verdict::Pass
+}
+
+/// What the bot is told when a turn nobody answers a card in changes a note after reading outside that needs the
+/// person's yes.
 const NOBODY: &str = "This turn read something from outside the chat, this change to a note needs the person's yes, and \
 nobody can answer a card in it, so it was not made. Say in your answer what you would have noted, so the person can ask \
 you for it.";

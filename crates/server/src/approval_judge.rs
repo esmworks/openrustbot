@@ -72,11 +72,14 @@ async fn look(app: &App, chat: &str, owner: &str, action: &Action<'_>) -> anyhow
     let words = app.hub.person_words(chat, owner, PERSON_MESSAGES).await?;
     let (system, user) = prompt(action, &words, app.locale_of(owner));
     let answer = match &app.config.engine {
-        crate::EngineChoice::Claude(config) => {
+        // The wait for a free place counts toward the same limit: a step never waits longer for the model.
+        crate::EngineChoice::Claude(config) => tokio::time::timeout(WAIT, async {
             let _turn = AT_ONCE.acquire().await?;
             let scratch = Scratch(app.config.data_dir.join("private").join(format!("judge-{}", uuid::Uuid::new_v4())));
-            engine::complete::claude(config, &scratch.0, "haiku", &system, &user, WAIT).await?
-        }
+            engine::complete::claude(config, &scratch.0, "haiku", &system, &user, WAIT).await
+        })
+        .await
+        .map_err(|_| anyhow::anyhow!("no answer within {}s", WAIT.as_secs()))??,
         crate::EngineChoice::Script => script(action),
     };
     if let Some(turn) = app.hub.running_turn(chat).await {
