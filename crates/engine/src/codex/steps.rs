@@ -29,8 +29,8 @@ impl Codex {
         }
         let result = match method {
             // A request that does not say its command cannot be checked, so it is not let through.
-            "item/commandExecution/requestApproval" if self.floor_only() => match params["command"].as_str() {
-                Some(command) if !crate::safety::catastrophic(command) => Ok(json!({ "decision": "accept" })),
+            "item/commandExecution/requestApproval" if self.floor_only() => match crate::locked::command_text(&params["command"]) {
+                Some(command) if !crate::safety::catastrophic(&command) => Ok(json!({ "decision": "accept" })),
                 Some(command) => {
                     tracing::warn!(command, "refused a command that is never run");
                     Ok(json!({ "decision": "decline" }))
@@ -138,7 +138,7 @@ impl Codex {
                 let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
                 files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
             }
-            "item/commandExecution/requestApproval" => params["command"].as_str().is_none_or(|c| data.closes_command(c)) || data.closes_input(&params["cwd"]),
+            "item/commandExecution/requestApproval" => crate::locked::command_text(&params["command"]).is_none_or(|c| data.closes_command(&c)) || data.closes_input(&params["cwd"]),
             _ => false,
         }
     }
@@ -156,8 +156,8 @@ impl Codex {
                 Some(files) => crate::locked::file_change_reaches(&cwd, locked, &files, params["grantRoot"].as_str()),
                 None => true,
             },
-            "item/commandExecution/requestApproval" => match params["command"].as_str() {
-                Some(command) => locked.iter().any(|d| crate::locked::named_in(&cwd, d, command)),
+            "item/commandExecution/requestApproval" => match crate::locked::command_text(&params["command"]) {
+                Some(command) => locked.iter().any(|d| crate::locked::command_names(&cwd, d, &command)),
                 None => true,
             },
             _ => false,

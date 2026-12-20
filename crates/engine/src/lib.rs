@@ -26,6 +26,7 @@ pub mod script;
 pub mod seatbelt;
 pub mod sign_in;
 pub mod skill_loads;
+pub mod step_paths;
 mod step_error;
 mod step_unread;
 pub use step_error::step_error;

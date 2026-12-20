@@ -551,18 +551,58 @@ impl Recorder {
         Recorder(file.map(|f| Arc::new(Mutex::new(f))))
     }
 
+    /// Records a line, with the keys it carries in headers taken out: a session's servers are reached with the chat's
+    /// own key, and a transcript is a file someone may share as a fixture.
     fn write(&self, dir: &str, line: &str) {
         if let Some(f) = &self.0 {
-            let entry = json!({ "dir": dir, "line": serde_json::from_str::<Value>(line).unwrap_or_else(|_| Value::String(line.into())) });
+            let mut line = serde_json::from_str::<Value>(line).unwrap_or_else(|_| Value::String(line.into()));
+            unkeyed(&mut line);
+            let entry = json!({ "dir": dir, "line": line });
             let _ = std::io::Write::write_all(&mut *f.lock().unwrap_or_else(std::sync::PoisonError::into_inner), format!("{entry}\n").as_bytes());
         }
     }
 }
 
+/// What a header that carries a key holds in a recorded line.
+const NOT_RECORDED: &str = "<not recorded>";
+
+/// `v` with the value of every header that carries a key replaced: a field named as one (`"Authorization": …`) or
+/// an entry that names one (`{"name": "Authorization", "value": …}`).
+fn unkeyed(v: &mut Value) {
+    let keyed = |name: &str| ["authorization", "x-api-key", "api-key", "proxy-authorization"].iter().any(|k| name.eq_ignore_ascii_case(k));
+    match v {
+        Value::Object(map) => {
+            if map.get("name").and_then(Value::as_str).is_some_and(keyed) && map.contains_key("value") {
+                map.insert("value".to_owned(), json!(NOT_RECORDED));
+            }
+            for (k, field) in map.iter_mut() {
+                if keyed(k) && field.is_string() {
+                    *field = json!(NOT_RECORDED);
+                } else {
+                    unkeyed(field);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(unkeyed),
+        _ => {}
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_line_keeps_no_key_from_its_headers() {
+        let mut line = json!({ "method": "session/new", "params": { "mcpServers": [
+            { "name": "openrustbot", "headers": [{ "name": "Authorization", "value": "Bearer chat-key" }] },
+            { "name": "other", "headers": { "x-api-key": "k2" } },
+        ] } });
+        unkeyed(&mut line);
+        let text = line.to_string();
+        assert!(!text.contains("chat-key") && !text.contains("k2"), "{text}");
+        assert_eq!(line["params"]["mcpServers"][0]["name"], "openrustbot");
+    }
 
     #[test]
     fn an_error_s_details_are_read_wherever_the_agent_puts_them() {
