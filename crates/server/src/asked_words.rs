@@ -93,19 +93,21 @@ pub(crate) fn not_sent_by_key_sql() -> String {
 }
 
 /// Whether any of the saved messages `taken` was sent through the ask route. Not knowing counts as yes: a change
-/// refused too many is better than one made from someone else's words.
+/// refused too many is better than one made from someone else's words. So does a message no longer found, as its nonce
+/// cannot be read.
 pub(crate) async fn among(app: &App, taken: &[String]) -> bool {
+    let taken: std::collections::BTreeSet<&str> = taken.iter().map(String::as_str).collect();
     if taken.is_empty() {
         return false;
     }
     let marks = vec!["?"; taken.len()].join(", ");
-    let sql = format!("SELECT 1 FROM messages WHERE id IN ({marks}) AND NOT {} LIMIT 1", not_sent_by_key_sql());
-    let mut query = sqlx::query_scalar::<_, i64>(&sql);
-    for id in taken {
-        query = query.bind(id);
+    let sql = format!("SELECT COUNT(*), COALESCE(SUM(NOT {}), 0) FROM messages WHERE id IN ({marks})", not_sent_by_key_sql());
+    let mut query = sqlx::query_as::<_, (i64, i64)>(&sql);
+    for id in &taken {
+        query = query.bind(*id);
     }
-    match query.fetch_optional(&app.hub.read).await {
-        Ok(found) => found.is_some(),
+    match query.fetch_one(&app.hub.read).await {
+        Ok((found, by_key)) => by_key > 0 || usize::try_from(found).map_or(true, |found| found < taken.len()),
         Err(e) => {
             tracing::warn!("cannot read whether an ask key sent the turn's words: {e:#}");
             true

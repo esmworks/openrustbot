@@ -341,7 +341,6 @@ async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc:
     if !paused && let Some(why) = crate::usage::reached(app, chat).await? {
         return Ok(format!("The bot cannot take this request: {}", why.render(i18n::Locale::En)));
     }
-    let before = app.hub.running_turn(&chat.id).await;
     let nonce = format!("{NONCE_PREFIX}{}", crate::new_id());
     let sent = app.hub.add_person_message_with(&chat.id, me, &nonce, &request, &[], None).await?;
     let _ = note.send(CallSays::Asked { request: request.clone(), message: sent.message.id.clone() });
@@ -352,7 +351,7 @@ async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc:
         let said = format!("{ASIDE}{request}");
         app.runners.send(chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
     }
-    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, sent.rev, before.as_deref())).await;
+    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, &sent.message.id)).await;
     let _ = note.send(CallSays::Answered { message: sent.message.id.clone() });
     let Ok(answered) = answered else {
         return Ok("The bot is still working on this. Its answer will be in the chat.".into());
