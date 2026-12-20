@@ -540,6 +540,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
             let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);
             let hushed = for_bot && !matches!(&answering, Origin::Bot(from) if matches!(from.reply, Reply::None));
+            if let Origin::Task(task) = &answering {
+                crate::tasks::turn_starts(&app, task, &chat.id).await;
+            }
             match start(&app, &chat, &mut driver, &text, for_bot, hushed, &taken).await {
                 Ok(()) => {
                     if let Some(looked) = looked
@@ -1120,7 +1123,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             }
         }
         Origin::Routine(run) => crate::routines::finished(app, &run, message.as_ref()).await,
-        Origin::Task(task) => crate::tasks::finished(app, &task, message.as_ref()).await,
+        Origin::Task(task) => crate::tasks::finished(app, &task, chat, message.as_ref()).await,
         Origin::Meeting(meeting) => crate::meetings::finished(app, &meeting, message.as_ref()).await,
         Origin::Trial(trial) => crate::routine_trials::trial_finished(app, &trial, message.as_ref()).await,
         Origin::Thread(thread, asked) => crate::threads::finished(app, &thread, asked, message.as_ref()).await,
