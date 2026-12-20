@@ -69,42 +69,46 @@ pub async fn get_settings(State(app): State<Arc<App>>, axum::Extension(me): axum
 
 pub async fn edit(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, b: Body<EditVoiceSettings>) -> Result<Json<VoiceSettings>, Failure> {
     let edit = body(b)?;
-    if let Some(m) = edit.transcription.as_deref().map(str::trim) {
-        if !m.is_empty() && transcription_model(m).is_none() {
-            return Err(bad(Key::VoiceTranscriptionModel));
-        }
-        sqlx::query("UPDATE people SET transcription = ? WHERE id = ?").bind(m).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    // Every field is checked before any is kept: a refused change keeps none of its fields, as the app then shows.
+    let transcription = edit.transcription.as_deref().map(str::trim);
+    if transcription.is_some_and(|m| !m.is_empty() && transcription_model(m).is_none()) {
+        return Err(bad(Key::VoiceTranscriptionModel));
     }
-    if let Some(m) = edit.speech.as_deref().map(str::trim) {
-        if !m.is_empty() && speech_model(m).is_none() {
-            return Err(bad(Key::VoiceSpeechModel));
-        }
-        sqlx::query("UPDATE people SET speech = ? WHERE id = ?").bind(m).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let speech = edit.speech.as_deref().map(str::trim);
+    if speech.is_some_and(|m| !m.is_empty() && speech_model(m).is_none()) {
+        return Err(bad(Key::VoiceSpeechModel));
     }
-    if let Some(v) = edit.speech_voice.as_deref().map(str::trim) {
-        if v.chars().count() > VOICE_MAX || v.chars().any(char::is_control) {
-            return Err(bad(Key::VoiceSpeechVoice));
-        }
-        sqlx::query("UPDATE people SET speech_voice = ? WHERE id = ?").bind(v).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let voice_ok = |v: &str| v.chars().count() <= VOICE_MAX && !v.chars().any(char::is_control);
+    let speech_voice = edit.speech_voice.as_deref().map(str::trim);
+    if speech_voice.is_some_and(|v| !voice_ok(v)) {
+        return Err(bad(Key::VoiceSpeechVoice));
     }
-    if let Some(l) = edit.dictation_language.as_deref().map(str::trim) {
-        let l = l.to_ascii_lowercase();
-        if !l.is_empty() && !is_language(&l) {
-            return Err(bad(Key::VoiceDictationLanguage));
-        }
-        sqlx::query("UPDATE people SET dictation_language = ? WHERE id = ?").bind(&l).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let dictation_language = edit.dictation_language.as_deref().map(|l| l.trim().to_ascii_lowercase());
+    if dictation_language.as_deref().is_some_and(|l| !l.is_empty() && !is_language(l)) {
+        return Err(bad(Key::VoiceDictationLanguage));
     }
-    if let Some(m) = edit.live.as_deref().map(str::trim) {
-        if !m.is_empty() && live_model(m).is_none() {
-            return Err(bad(Key::VoiceLiveModel));
-        }
-        sqlx::query("UPDATE people SET live_model = ? WHERE id = ?").bind(m).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let live = edit.live.as_deref().map(str::trim);
+    if live.is_some_and(|m| !m.is_empty() && live_model(m).is_none()) {
+        return Err(bad(Key::VoiceLiveModel));
     }
-    if let Some(v) = edit.live_voice.as_deref().map(str::trim) {
-        if v.chars().count() > VOICE_MAX || v.chars().any(char::is_control) {
-            return Err(bad(Key::VoiceSpeechVoice));
-        }
-        sqlx::query("UPDATE people SET live_voice = ? WHERE id = ?").bind(v).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let live_voice = edit.live_voice.as_deref().map(str::trim);
+    if live_voice.is_some_and(|v| !voice_ok(v)) {
+        return Err(bad(Key::VoiceSpeechVoice));
     }
+    // A field left out stays as it was.
+    sqlx::query(
+        "UPDATE people SET transcription = COALESCE(?, transcription), speech = COALESCE(?, speech), speech_voice = COALESCE(?, speech_voice),
+         dictation_language = COALESCE(?, dictation_language), live_model = COALESCE(?, live_model), live_voice = COALESCE(?, live_voice) WHERE id = ?",
+    )
+    .bind(transcription)
+    .bind(speech)
+    .bind(speech_voice)
+    .bind(dictation_language)
+    .bind(live)
+    .bind(live_voice)
+    .bind(&me.id)
+    .execute(&mut *app.hub.writer().await)
+    .await
+    .map_err(anyhow::Error::from)?;
     Ok(Json(read(&app, &me.id).await?))
 }

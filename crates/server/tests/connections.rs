@@ -1060,6 +1060,17 @@ async fn a_changed_vault_key_keeps_its_value_only_on_its_own_origin() {
     assert_eq!(status, 400);
     let (_, text) = s.http("GET", "/api/vault/keys", None, &[]).await;
     assert!(text.contains(&base) && !text.contains("elsewhere"), "{text}");
+
+    // A key this server can no longer open is not reused, but one typed again takes its place.
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE vault_keys SET secret = x'00' WHERE name = 'crm'").execute(&mut conn).await.unwrap();
+    let (status, _) = s.http("POST", "/api/vault/keys", Some(&put(&base, "", "")), &[]).await;
+    assert_eq!(status, 400);
+    let (status, text) = s.http("POST", "/api/vault/keys", Some(&put(&base, "sk-live-NEW-0043", "")), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    call_tool(&s, &key, "/mcp", "api_request", json!({ "key": "crm", "url": format!("{base}/api/echo") })).await.unwrap();
+    assert_eq!(f.lock().unwrap().api_seen.last().unwrap().1.as_deref(), Some("Bearer sk-live-NEW-0043"));
     s.shutdown().await;
 }
 
