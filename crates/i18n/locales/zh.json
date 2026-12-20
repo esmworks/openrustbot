@@ -175,6 +175,7 @@
   "chat_app_text_only": "目前这里只能读取文字；请在应用中发送文件。",
   "chat_app_card_waiting": "{bot} 在等你的回答：{question} 请在这里写下，或在应用中回答。",
   "chat_app_failed": "机器人未能完成：{why}",
+  "chat_app_interrupted": "机器人回答时服务器重新启动了；回答未完成。",
   "chat_app_file_too_large": "{name} 太大，这里无法接收（最多 25 MB，每条消息 10 个文件）；请在应用中发送。",
   "chat_app_file_failed": "无法下载 {name}；请重新发送，或在应用中发送。",
   "chat_app_file_in_app": "{name} 在应用中；无法发送到这里。",

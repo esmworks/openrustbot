@@ -175,6 +175,7 @@
   "chat_app_text_only": "Hiện ở đây chỉ đọc được chữ; hãy gửi tệp trong ứng dụng.",
   "chat_app_card_waiting": "{bot} đang chờ câu trả lời của bạn: {question} Hãy viết ở đây, hoặc trả lời trong ứng dụng.",
   "chat_app_failed": "Bot không thể hoàn thành: {why}",
+  "chat_app_interrupted": "Máy chủ đã khởi động lại khi bot đang trả lời; câu trả lời chưa hoàn tất.",
   "chat_app_file_too_large": "{name} quá lớn để nhận ở đây (tối đa 25 MB, 10 tệp mỗi tin nhắn); hãy gửi trong ứng dụng.",
   "chat_app_file_failed": "Không tải được {name}; hãy gửi lại, hoặc gửi trong ứng dụng.",
   "chat_app_file_in_app": "{name} có trong ứng dụng; không gửi được đến đây.",

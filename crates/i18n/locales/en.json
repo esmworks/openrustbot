@@ -204,6 +204,7 @@
   "whatsapp_talk_off": "Done: what you write here stays your own notes again. /bot and a bot's name starts again.",
   "whatsapp_talk_paused": "Messages came here faster than a person writes, as when another bot answers on this number, so passing them on is paused for ten minutes.",
   "chat_app_failed": "The bot could not finish: {why}",
+  "chat_app_interrupted": "The server restarted while the bot was answering; the answer was not finished.",
   "chat_app_file_too_large": "{name} is too large to take here (25 MB at most, 10 files a message); send it in the app.",
   "chat_app_file_failed": "{name} could not be downloaded; send it again, or in the app.",
   "chat_app_file_in_app": "{name} is in the app; it could not be sent here.",

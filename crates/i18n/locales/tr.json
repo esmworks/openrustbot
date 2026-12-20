@@ -204,6 +204,7 @@
   "whatsapp_talk_off": "Tamam: buraya yazdıklarınız yine yalnızca sizin notlarınız. Yeniden başlatmak için /bot ve bir botun adını yazın.",
   "whatsapp_talk_paused": "Buraya bir insanın yazabileceğinden hızlı mesaj geldi (bu numarada başka bir bot cevap veriyor olabilir); iletmek on dakikalığına durduruldu.",
   "chat_app_failed": "Bot işi bitiremedi: {why}",
+  "chat_app_interrupted": "Bot yanıt verirken sunucu yeniden başladı; yanıt tamamlanmadı.",
   "chat_app_file_too_large": "{name} burada alınamayacak kadar büyük (en çok 25 MB, mesaj başına 10 dosya); uygulamadan gönderin.",
   "chat_app_file_failed": "{name} indirilemedi; yeniden ya da uygulamadan gönderin.",
   "chat_app_file_in_app": "{name} uygulamada; buraya gönderilemedi.",
