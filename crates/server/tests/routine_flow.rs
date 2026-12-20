@@ -183,9 +183,18 @@ async fn a_call_can_be_posted_as_it_came_and_a_busy_routine_keeps_calls_in_line(
     let run: RoutineRun = serde_json::from_str(&body).unwrap();
     let run = ended(&s, &r.id, &run.id).await;
     assert_eq!(run.status, RunStatus::Done);
-    let said: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE text = 'Kargo yola çıktı' AND author_kind = 'bot'").fetch_one(&s.app.hub.read).await.unwrap();
+    let said: Vec<String> = sqlx::query_scalar("SELECT chat FROM messages WHERE text = 'Kargo yola çıktı' AND author_kind = 'bot'").fetch_all(&s.app.hub.read).await.unwrap();
     let turns: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_run_turns WHERE run = ?").bind(&run.id).fetch_one(&s.app.hub.read).await.unwrap();
-    assert_eq!((said, turns), (1, 0), "posted with no turn");
+    assert_eq!((said.len(), turns), (1, 0), "posted with no turn");
+    // Someone else's words: in the routine's own chat, not the main one the notes review reads, and with hidden text
+    // left out.
+    assert_eq!(said, std::slice::from_ref(&r.chat));
+    let (status, body) = s.http("POST", &hook, Some("Kargo\u{200b} geldi"), &[("Content-Type", "text/plain")]).await;
+    assert_eq!(status, 202, "{body}");
+    let run: RoutineRun = serde_json::from_str(&body).unwrap();
+    ended(&s, &r.id, &run.id).await;
+    let cleaned: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE text = 'Kargo geldi' AND chat = ?").bind(&r.chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(cleaned, 1);
 
     // While a run goes, calls wait in line and each runs after it, in order.
     let r = made(&s, &bot, "slow look", json!([]), json!({})).await;

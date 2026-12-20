@@ -2,6 +2,10 @@
 //! chat as its bot's message, with no AI and so no cost, for a sender whose words are already the message (a
 //! monitoring alert, a form's answer). The call is still recorded as a run, so the routine's history and health show
 //! it, and its answer goes to the routine's chat-app channel as a run's would.
+//!
+//! The words are someone else's, so they go into the routine's own chat, cleaned of hidden text, even where its runs
+//! write in the person's main chat: there they would stand as the bot's own words, which its later turns go on from
+//! and the notes review learns from (`memory_review` leaves a routine's own chat out).
 
 use protocol::{Routine, RoutineRun, RunOutcome, RunStatus};
 
@@ -24,10 +28,10 @@ pub(crate) async fn start(app: &App, owner: &str, routine: &Routine, given: Stri
 }
 
 pub async fn post(app: &App, routine: &Routine, given: &str) -> Result<RoutineRun, Error> {
-    let owner: String = sqlx::query_scalar("SELECT owner FROM routines WHERE id = ?").bind(&routine.id).fetch_one(&app.hub.read).await.map_err(anyhow::Error::from)?;
-    let chat = crate::run_place::chat_for_run(app, &owner, routine).await?;
+    let chat = routine.chat.clone();
     let Some((_, bot)) = app.hub.bot(&routine.bot).await? else { return Err(Error::Other(anyhow::anyhow!("the routine's bot is gone"))) };
-    let text = given.trim();
+    let cleaned = engine::unseen::clean(given);
+    let text = cleaned.trim();
     let text = if text.is_empty() { "(The call came with no words.)" } else { text };
     let said = app.hub.add_bot_message(&chat, &bot, text).await?;
     let now = crate::now_ms();
