@@ -53,19 +53,16 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
                 bail!("You have {TABS_MAX} tabs open; close one first.");
             }
             let id = create(s, app, bot).await?;
-            let shown = match &url {
-                Some(url) => {
-                    s.quiet().await?;
-                    let r = s.call("Page.navigate", json!({ "url": url })).await?;
-                    if let Some(e) = r.get("errorText").and_then(Value::as_str) {
-                        bail!("The tab was opened, but the page could not be: {e}");
-                    }
-                    s.settle(Duration::ZERO).await?
-                }
-                None => true,
+            // Opened as browser_open opens a page, so a failed load leaves a page to read and a site's own sign-in
+            // box is answered the same way.
+            let read = match &url {
+                Some(url) => crate::browser_tools::open_page(s, url)
+                    .await
+                    .map_err(|e| anyhow::anyhow!("The new tab was opened and you are on it. {e:#}"))?,
+                None => page(s, true).await?,
             };
             let number = tabs(s).await?.iter().position(|t| t.id == id).map_or(0, |i| i + 1);
-            Ok(format!("You are on the new tab {number} now.\n\n{}", page(s, shown).await?))
+            Ok(format!("You are on the new tab {number} now.\n\n{read}"))
         }
         "select" => {
             let all = tabs(s).await?;
@@ -87,6 +84,7 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
 /// Drives tab `tab` from now on, brought to the front.
 pub(crate) async fn select(s: &mut Session, app: &App, bot: &str, tab: &str) -> anyhow::Result<()> {
     if tab != s.target {
+        ours(s, tab).await?;
         let _ = s.call("Target.activateTarget", json!({ "targetId": tab })).await;
         s.drive(app, bot, tab).await?;
     }
@@ -95,7 +93,7 @@ pub(crate) async fn select(s: &mut Session, app: &App, bot: &str, tab: &str) -> 
 
 /// Closes tab `tab`; the bot drives another, or a new blank one when it was the last.
 pub(crate) async fn close(s: &mut Session, app: &App, bot: &str, tab: &str) -> anyhow::Result<()> {
-    let all = tabs(s).await?;
+    let all = ours(s, tab).await?;
     if tab == s.target {
         // Over the connection to another tab: the one closed takes its own connection with it.
         match all.iter().rev().find(|t| t.id != tab) {
@@ -140,6 +138,16 @@ async fn tabs(s: &mut Session) -> anyhow::Result<Vec<Tab>> {
     Ok(ordered(&mut s.tabs, found))
 }
 
+/// The bot's tabs, when `tab` is one of them: an id asked for from outside (the watcher's view) names no tab of
+/// another bot's in a browser that holds several.
+async fn ours(s: &mut Session, tab: &str) -> anyhow::Result<Vec<Tab>> {
+    let all = tabs(s).await?;
+    if !all.iter().any(|t| t.id == tab) {
+        bail!("That tab is not open in your browser; browser_tabs list gives the open ones.");
+    }
+    Ok(all)
+}
+
 /// The ids of the tabs open now.
 pub(crate) async fn open_ids(s: &mut Session) -> anyhow::Result<Vec<String>> {
     Ok(own_pages(s).await?.into_iter().map(|t| t.id).collect())
@@ -150,13 +158,18 @@ pub(crate) async fn open_ids(s: &mut Session) -> anyhow::Result<Vec<String>> {
 async fn own_pages(s: &mut Session) -> anyhow::Result<Vec<Tab>> {
     let own = s.call("Target.getTargetInfo", json!({})).await.ok();
     let context = own.as_ref().and_then(|r| r.pointer("/targetInfo/browserContextId").and_then(Value::as_str)).map(str::to_owned);
+    // Not knowing its own context, a bot in the app's engine would be shown every bot's tabs there.
+    if context.is_none() && s.engine.is_some() {
+        bail!("The browser did not say which of its tabs are yours; try again.");
+    }
     let r = s.call("Target.getTargets", json!({})).await?;
     Ok(pages_in(r.get("targetInfos").unwrap_or(&Value::Null), context.as_deref()))
 }
 
-/// The pages of `infos` in browser context `context`, or all of them when it is not known.
+/// The pages of `infos` in browser context `context`, or all of them when it is not known; a page that does not say
+/// its context is not taken for one in `context`.
 pub(crate) fn pages_in(infos: &Value, context: Option<&str>) -> Vec<Tab> {
-    let mine = |t: &&Value| context.is_none_or(|c| t["browserContextId"].as_str().is_none_or(|own| own == c));
+    let mine = |t: &&Value| context.is_none_or(|c| t["browserContextId"].as_str() == Some(c));
     let infos = Value::Array(infos.as_array().into_iter().flatten().filter(mine).cloned().collect());
     pages(&infos)
 }
@@ -280,5 +293,17 @@ mod tests {
         assert!(text.starts_with("2 tabs open:\n1. A — https://a.example/\n"), "{text}");
         assert!(text.contains("2. (no title) — about:blank (you are on this one)"), "{text}");
         assert!(pick(&found, Some(3)).unwrap_err().to_string().contains("There is no tab 3"));
+    }
+
+    #[test]
+    fn a_bot_sees_only_the_pages_of_its_own_context() {
+        let infos = json!([
+            { "type": "page", "targetId": "1", "url": "https://a.example/", "browserContextId": "mine" },
+            { "type": "page", "targetId": "2", "url": "https://b.example/", "browserContextId": "other" },
+            { "type": "page", "targetId": "3", "url": "https://c.example/" }
+        ]);
+        let ids = |v: Vec<Tab>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(pages_in(&infos, Some("mine"))), ["1"]);
+        assert_eq!(ids(pages_in(&infos, None)), ["1", "2", "3"]);
     }
 }

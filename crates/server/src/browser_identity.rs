@@ -11,8 +11,13 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 /// The version the browser at `binary` reports (`Google Chrome for Testing 159.0.8154.6` gives `159.0.8154.6`), or
-/// none when it says nothing usable (Chrome on Windows prints no version).
+/// none when it says nothing usable. Chrome on Windows prints no version and starts as a browser with a window
+/// instead, which may open in the person's own Chrome, so it is not asked there: the version is read from the started
+/// browser.
 pub(crate) async fn version_of(binary: &Path) -> Option<String> {
+    if cfg!(windows) {
+        return None;
+    }
     let mut command = tokio::process::Command::new(binary);
     command.arg("--version").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).kill_on_drop(true);
     let out = tokio::time::timeout(Duration::from_secs(10), command.output()).await.ok()?.ok()?;

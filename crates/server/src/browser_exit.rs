@@ -5,12 +5,14 @@
 //! one goes through the computer once it is there. The desktop app's own server needs none of this: it runs on the
 //! person's computer and its browser already leaves from home.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use anyhow::Context;
 
 use egress::Code;
-use egress::socks::{Ask, Door, NOT_ALLOWED, Pipe, TIMED_OUT, UNREACHABLE, Way};
+use egress::socks::{Ask, Door, NOT_ALLOWED, PeerAsk, Pipe, TIMED_OUT, UNREACHABLE, Way};
 
 use crate::App;
 use crate::exit_link::Exits;
@@ -25,8 +27,8 @@ const SOCKET: &str = "sock";
 /// the place its connections leave from, as a computer's (`computer::zone_for`): a page that compares the address's
 /// country with the browser's time zone would otherwise see two places. None on the desktop app's own server, whose
 /// browser leaves from the person's computer already. A browser on a server without a door would reach the server's
-/// own ports and network for the bot, so it is not started.
-pub(crate) async fn for_launch(app: &App, bot: &str, command: &mut tokio::process::Command) -> anyhow::Result<Option<Door>> {
+/// own ports and network for the bot, so it is not started. The browser is told it with [`Exit::started`].
+pub(crate) async fn for_launch(app: &App, bot: &str, command: &mut tokio::process::Command) -> anyhow::Result<Option<Exit>> {
     if app.config.local {
         return Ok(None);
     }
@@ -34,43 +36,53 @@ pub(crate) async fn for_launch(app: &App, bot: &str, command: &mut tokio::proces
     if let Some(owner) = &owner {
         command.env("TZ", crate::computer::zone_for(app, owner).await);
     }
-    let door = door(app.exits.clone(), owner.unwrap_or_default()).await.context("The browser has no way out to the web here, so it was not started.")?;
-    command.args(args(&door));
-    Ok(Some(door))
+    let exit = door(app.exits.clone(), owner.unwrap_or_default()).await.context("The browser has no way out to the web here, so it was not started.")?;
+    command.args(args(&exit.door));
+    Ok(Some(exit))
+}
+
+/// A browser's door, with the browser it was opened for. Its port is on the loopback, which every program on this
+/// machine can reach: only the connections that browser makes go through its owner's computer, and any other program's
+/// go out from here to the public web alone, as they could without the door. Closes when dropped.
+pub(crate) struct Exit {
+    pub(crate) door: Door,
+    /// The process group the browser leads (`engine::platform::own_group`); 0 until it is started.
+    browser: Arc<AtomicU32>,
+}
+
+impl Exit {
+    /// The browser the door is for has started as `pid`, the leader of its own process group: its connections, which
+    /// its network process makes, may go through the owner's computer from now on.
+    pub(crate) fn started(&self, pid: u32) {
+        self.browser.store(pid, Ordering::Relaxed);
+    }
 }
 
 /// The proxy for a browser of a bot of `owner`'s; none when no port could be had. Its connections go out as a
 /// computer's do (`public_ask`): a page the bot opens must not reach the server's own ports, the other bots' DevTools
 /// or the cloud's metadata service, which the server could reach for it.
-pub(crate) async fn door(exits: Arc<Exits>, owner: String) -> Option<Door> {
-    Door::open(public_ask(exits, owner)).await
+pub(crate) async fn door(exits: Arc<Exits>, owner: String) -> Option<Exit> {
+    let browser = Arc::new(AtomicU32::new(0));
+    let through_owner = public_ask(exits.clone(), owner);
+    let leader = browser.clone();
+    let ask: PeerAsk = Arc::new(move |peer, host, port| {
+        let (through_owner, exits, leader) = (through_owner.clone(), exits.clone(), leader.load(Ordering::Relaxed));
+        Box::pin(async move {
+            if leader != 0 && made_by_group(peer, leader).await {
+                through_owner(host, port).await
+            } else {
+                from_here(&exits, &host, port).await
+            }
+        })
+    });
+    let door = Door::open_for_peers(ask).await?;
+    Some(Exit { door, browser })
 }
 
 /// The proxy for the computer of a bot of `owner`'s that the server drives with Docker itself: a socket in `folder`,
 /// which is given to that computer alone (a port on Docker's shared network would be open to every bot's computer,
 /// and so to their owners' computers too). The computer reaches it from a port of its own (`orb-browser`). None when
 /// the socket could not be made: the computer's browser then goes out from here.
-/// Each connection of a bot's browser through `owner`'s computer while they offer one; otherwise from here, but only
-/// to the public web. The server would otherwise reach for the bot what its container cannot: the server's own port
-/// on the loopback, and anything else on this machine or its network.
-fn public_ask(exits: Arc<Exits>, owner: String) -> Ask {
-    Arc::new(move |host, port| {
-        let (exits, owner) = (exits.clone(), owner.clone());
-        Box::pin(async move {
-            match Way::of(exits.dial(&owner, &host, port).await.map(|s| Box::new(s) as Box<dyn Pipe>)) {
-                Way::Here if exits.reaches_this_machine() => Way::Here,
-                Way::Here => match egress::public::dial_any_port(&host, port).await {
-                    Ok(s) => Way::Through(Box::new(s)),
-                    Err((Code::Refused, _)) => Way::Failed(NOT_ALLOWED),
-                    Err((Code::Timeout, _)) => Way::Failed(TIMED_OUT),
-                    Err(_) => Way::Failed(UNREACHABLE),
-                },
-                way => way,
-            }
-        })
-    })
-}
-
 pub(crate) fn computer_door(exits: Arc<Exits>, owner: String, folder: &std::path::Path) -> Option<Door> {
     #[cfg(unix)]
     {
@@ -81,6 +93,89 @@ pub(crate) fn computer_door(exits: Arc<Exits>, owner: String, folder: &std::path
     {
         let _ = (exits, owner, folder);
         None
+    }
+}
+
+/// Each connection of a bot's browser through `owner`'s computer while they offer one; otherwise from here, but only
+/// to the public web. The server would otherwise reach for the bot what its container cannot: the server's own port
+/// on the loopback, and anything else on this machine or its network.
+fn public_ask(exits: Arc<Exits>, owner: String) -> Ask {
+    Arc::new(move |host, port| {
+        let (exits, owner) = (exits.clone(), owner.clone());
+        Box::pin(async move {
+            match Way::of(exits.dial(&owner, &host, port).await.map(|s| Box::new(s) as Box<dyn Pipe>)) {
+                Way::Here => from_here(&exits, &host, port).await,
+                way => way,
+            }
+        })
+    })
+}
+
+/// A connection to `host:port` from here, to the public web only.
+async fn from_here(exits: &Exits, host: &str, port: u16) -> Way {
+    if exits.reaches_this_machine() {
+        return Way::Here;
+    }
+    match egress::public::dial_any_port(host, port).await {
+        Ok(s) => Way::Through(Box::new(s)),
+        Err((Code::Refused, _)) => Way::Failed(NOT_ALLOWED),
+        Err((Code::Timeout, _)) => Way::Failed(TIMED_OUT),
+        Err(_) => Way::Failed(UNREACHABLE),
+    }
+}
+
+/// Whether the connection from `peer`, an address on the loopback, was made by a process of the group `leader` leads:
+/// the socket of that end is found by its address, and then among the open files of the group's processes. Where
+/// this cannot be told, it was not.
+async fn made_by_group(peer: SocketAddr, leader: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        tokio::task::spawn_blocking(move || linux::made_by_group(peer, leader)).await.unwrap_or(false)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (peer, leader);
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::net::{IpAddr, SocketAddr};
+
+    pub(super) fn made_by_group(peer: SocketAddr, leader: u32) -> bool {
+        let Some(inode) = socket_of(peer) else { return false };
+        let socket = format!("socket:[{inode}]");
+        let Ok(processes) = std::fs::read_dir("/proc") else { return false };
+        processes
+            .flatten()
+            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|pid| group_of(*pid) == Some(leader))
+            .any(|pid| holds(pid, &socket))
+    }
+
+    /// The inode of the TCP socket whose own end is `peer`, as the kernel lists it: the address as the four bytes it
+    /// keeps, read in this machine's order, and the port.
+    fn socket_of(peer: SocketAddr) -> Option<String> {
+        let IpAddr::V4(ip) = peer.ip() else { return None };
+        let local = format!("{:08X}:{:04X}", u32::from_ne_bytes(ip.octets()), peer.port());
+        let table = std::fs::read_to_string("/proc/net/tcp").ok()?;
+        table.lines().skip(1).find_map(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.nth(1)? == local).then_some(())?;
+            Some(fields.nth(7)?.to_owned())
+        }).filter(|inode| inode != "0")
+    }
+
+    /// The process group of `pid`: the third field after its name, which ends at the last parenthesis.
+    fn group_of(pid: u32) -> Option<u32> {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        stat.rsplit_once(')')?.1.split_whitespace().nth(2)?.parse().ok()
+    }
+
+    fn holds(pid: u32, socket: &str) -> bool {
+        let Ok(files) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return false };
+        files.flatten().any(|f| std::fs::read_link(f.path()).is_ok_and(|to| to.as_os_str() == socket))
     }
 }
 
@@ -161,14 +256,16 @@ mod tests {
     async fn without_the_owners_computer_the_browser_never_reaches_this_machine() {
         let port = echo_upper().await;
         let door = door(Arc::new(Exits::default()), "p1".into()).await.unwrap();
+        door.started(own_group());
+        let door = &door.door;
         for host in ["localhost", "127.0.0.1", "169.254.169.254", "10.0.0.1", "[::1]"] {
-            assert_eq!(hello_to(&door, host, port).await.0, NOT_ALLOWED, "{host}");
+            assert_eq!(hello_to(door, host, port).await.0, NOT_ALLOWED, "{host}");
         }
     }
 
     #[tokio::test]
     async fn the_browser_is_told_the_proxy_and_kept_to_it_for_the_loopback_and_webrtc() {
-        let door = door(Arc::new(Exits::default()), "p1".into()).await.unwrap();
+        let door = door(Arc::new(Exits::default()), "p1".into()).await.unwrap().door;
         let [proxy, loopback, webrtc] = args(&door);
         assert_eq!(proxy, format!("--proxy-server=socks5://127.0.0.1:{}", door.port));
         assert_eq!(loopback, "--proxy-bypass-list=<-loopback>");
@@ -203,18 +300,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_computers_socket_carries_its_owners_connections_through_their_computer() {
-        let owner = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let owner_port = owner.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            while let Ok((mut s, _)) = owner.accept().await {
-                let mut buf = [0u8; 5];
-                if s.read_exact(&mut buf).await.is_ok() {
-                    let _ = s.write_all(b"OWNER").await;
-                }
-            }
-        });
         let exits = Arc::new(Exits::default());
-        owners_computer(&exits, "p1", owner_port);
+        owners_computer(&exits, "p1", owners_end().await);
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("b1");
         let _door = computer_door(exits, "p1".into(), &folder).unwrap();
@@ -283,9 +370,14 @@ mod tests {
         assert_eq!(ask_socket(&offered, "127.0.0.1", server_port).await, NOT_ALLOWED);
     }
 
-    #[tokio::test]
-    async fn while_the_owner_offers_a_computer_the_browser_goes_out_from_there_and_another_persons_does_not() {
-        let here = echo_upper().await;
+    /// The process group this test runs in, as the browser's would be.
+    fn own_group() -> u32 {
+        let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+        stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().nth(2)?.parse().ok()).unwrap_or(0)
+    }
+
+    /// A process that answers "OWNER" to whatever it is sent: the far end through the owner's computer.
+    async fn owners_end() -> u16 {
         let owner = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let owner_port = owner.local_addr().unwrap().port();
         tokio::spawn(async move {
@@ -296,11 +388,33 @@ mod tests {
                 }
             }
         });
+        owner_port
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn while_the_owner_offers_a_computer_the_browser_goes_out_from_there_and_another_persons_does_not() {
+        let here = echo_upper().await;
         let exits = Arc::new(Exits::default());
-        owners_computer(&exits, "p1", owner_port);
+        owners_computer(&exits, "p1", owners_end().await);
         let mine = door(exits.clone(), "p1".into()).await.unwrap();
-        assert_eq!(hello(&mine, here).await, b"OWNER");
+        mine.started(own_group());
+        assert_eq!(hello(&mine.door, here).await, b"OWNER");
         let theirs = door(exits, "p2".into()).await.unwrap();
-        assert_eq!(hello_to(&theirs, "localhost", here).await.0, NOT_ALLOWED, "not through p1's computer, nor to this machine");
+        theirs.started(own_group());
+        assert_eq!(hello_to(&theirs.door, "localhost", here).await.0, NOT_ALLOWED, "not through p1's computer, nor to this machine");
+    }
+
+    /// The door's port is open to every program on this machine: one that is not the browser it was opened for does
+    /// not go out through the owner's computer, before the browser has started nor after.
+    #[tokio::test]
+    async fn another_program_here_does_not_go_out_through_the_owners_computer() {
+        let here = echo_upper().await;
+        let exits = Arc::new(Exits::default());
+        owners_computer(&exits, "p1", owners_end().await);
+        let mine = door(exits, "p1".into()).await.unwrap();
+        assert_eq!(hello_to(&mine.door, "localhost", here).await.0, NOT_ALLOWED, "before the browser has started");
+        mine.started(own_group().wrapping_add(1_000_000));
+        assert_eq!(hello_to(&mine.door, "localhost", here).await.0, NOT_ALLOWED, "from outside the browser's processes");
     }
 }

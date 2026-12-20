@@ -43,11 +43,18 @@ pub(crate) async fn note(s: &mut Session) -> String {
 /// Run in the page after a read: the boxes over it, at most MOST. A box is the outermost fixed layer, or dialog, at
 /// points across the screen that has something to press and is big enough to be in the way. A page's own header, menu
 /// or sidebar is not one: a bar across the top or a column down one side is there on every page with nothing to close.
+/// Nor is a fixed layer over the whole screen that holds the page's own parts (its main part, navigation or header):
+/// that is the page itself, which an app draws in a fixed root, and a box over the page is looked for inside it.
 const FIND: &str = r#"(() => {
   const W = innerWidth, H = innerHeight;
   const up = e => e.parentElement || (e.getRootNode && e.getRootNode().host) || null;
   const dialog = e => (e.tagName === 'DIALOG' && e.hasAttribute('open')) || ['dialog', 'alertdialog'].includes((e.getAttribute('role') || '').toLowerCase()) || e.getAttribute('aria-modal') === 'true';
   const within = (outer, inner) => { for (let c = inner; c; c = up(c)) if (c === outer) return true; return false; };
+  const page = e => {
+    if (dialog(e)) return false;
+    const r = e.getBoundingClientRect();
+    return r.width * r.height >= 0.9 * W * H && !!e.querySelector('main, [role=main], nav, [role=navigation], header, [role=banner]');
+  };
   const found = [];
   for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.1, 0.3, 0.5, 0.7, 0.9, 0.98]) {
     if (found.length === MOST) break;
@@ -56,7 +63,7 @@ const FIND: &str = r#"(() => {
     let layer = null;
     for (let c = hit; c; c = up(c)) {
       if (c === document.body || c === document.documentElement) break;
-      if (dialog(c) || getComputedStyle(c).position === 'fixed') layer = c;
+      if ((dialog(c) || getComputedStyle(c).position === 'fixed') && !page(c)) layer = c;
     }
     if (!layer || found.some(f => within(f, layer) || within(layer, f))) continue;
     const role = (layer.getAttribute('role') || '').toLowerCase();
