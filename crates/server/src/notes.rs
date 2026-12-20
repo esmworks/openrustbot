@@ -161,7 +161,7 @@ async fn essential_bytes(conn: &mut sqlx::SqliteConnection, owner: &str, scope: 
 /// Writes a note; the same text in the same scope is kept once. Returns the note and whether it is new. `expires_at`
 /// ends the note (Unix milliseconds). Writing the text of a note that has run out brings it back with the new end.
 pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essential: bool, origin: &str, expires_at: Option<i64>) -> Result<(Note, bool)> {
-    let text = clean(text)?;
+    let text = clean(&kept(text, origin))?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let same = sqlx::query(&format!("SELECT {COLUMNS} FROM notes WHERE owner = ? AND bot IS ? AND text = ?"))
@@ -274,7 +274,7 @@ pub async fn update_for_review(hub: &Hub, who: Reviewer<'_>, id: &str, text: &st
 }
 
 async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>, origin: &str, expires: Option<Option<i64>>, guard: Option<Reviewer<'_>>) -> Result<Note> {
-    let text = text.map(clean).transpose()?;
+    let text = text.map(|t| clean(&kept(t, origin))).transpose()?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let Some(row) = sqlx::query(&format!("SELECT owner, {COLUMNS} FROM notes WHERE id = ?")).bind(id).fetch_optional(&mut *tx).await? else {
@@ -417,6 +417,13 @@ pub async fn naming(read: &SqlitePool, person: &str, bot: &str, site: &str, limi
     .fetch_all(read)
     .await?;
     Ok(rows.iter().map(note_from).collect())
+}
+
+/// The words of a note as they are kept: what a bot or a review writes has what looks like a key, a token or a
+/// password hidden first. A bot that read a key in a file or a mail does not get to keep it, and a note is handed to
+/// every later turn. What the person writes themselves is theirs to keep.
+pub(crate) fn kept(text: &str, origin: &str) -> String {
+    if origin == "person" { text.to_owned() } else { engine::output::without_secrets(text) }
 }
 
 /// How long the uses of a note in a chat are kept: the chat's review reads them, and runs at least every few weeks.
@@ -584,6 +591,16 @@ fn render(notes: &[Note]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_bot_writes_keeps_no_key_but_the_person_s_own_words_stay() {
+        let said = "The deploy key is sk-ant-api03-abcdefghijklmnop and the DB password=hunter22";
+        let kept_by_bot = kept(said, "bot");
+        assert!(!kept_by_bot.contains("abcdefghijklmnop") && !kept_by_bot.contains("hunter22"), "{kept_by_bot}");
+        assert!(kept_by_bot.starts_with("The deploy key is"));
+        assert_eq!(kept(said, "person"), said);
+        assert_eq!(kept("Ada drinks tea.", "bot"), "Ada drinks tea.");
+    }
 
     #[test]
     fn long_words_also_match_by_their_stem() {
