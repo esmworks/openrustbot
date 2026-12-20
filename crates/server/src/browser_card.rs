@@ -135,8 +135,10 @@ struct FieldInfo {
     words: String,
     placeholder: String,
     max_length: i64,
-    action: String,
-    /// The form sends itself by GET, which puts what it holds in the address.
+    /// Where the form sends itself: its action, and that of each of its buttons that names its own (`formaction`),
+    /// one placed outside the form and joined to it by `form` included.
+    actions: Vec<String>,
+    /// The form, or one of its buttons, sends by GET, which puts what it holds in the address.
     by_get: bool,
 }
 
@@ -197,8 +199,8 @@ async fn field(s: &mut Session, n: u64, part: &str) -> anyhow::Result<(String, F
                 "functionDeclaration": "function () { const a = k => this.getAttribute(k) || ''; const labels = this.labels ? [...this.labels].map(l => l.textContent || '').join(' ') : ''; \
                     return { tag: this.tagName, kind: this.tagName === 'INPUT' ? a('type').toLowerCase() : '', role: a('role').toLowerCase(), autocomplete: a('autocomplete').toLowerCase(), \
                     words: [a('name'), a('id'), a('placeholder'), a('aria-label'), a('title'), labels].join(' '), placeholder: a('placeholder'), maxLength: this.maxLength || 0, \
-                    action: this.form ? this.form.action : '', \
-                    byGet: !!this.form && ((this.form.getAttribute('method') || '').toLowerCase() === 'get' || [...this.form.querySelectorAll('[formmethod]')].some(b => b.getAttribute('formmethod').toLowerCase() === 'get')) }; }"
+                    actions: this.form ? [this.form.action, ...[...this.form.elements].filter(e => e.hasAttribute('formaction')).map(e => e.formAction)] : [], \
+                    byGet: !!this.form && ((this.form.getAttribute('method') || '').toLowerCase() === 'get' || [...this.form.elements].some(e => (e.getAttribute('formmethod') || '').toLowerCase() === 'get')) }; }"
             }),
         )
         .await?;
@@ -212,7 +214,7 @@ async fn field(s: &mut Session, n: u64, part: &str) -> anyhow::Result<(String, F
         words: fold(&get("words")),
         placeholder: fold(&get("placeholder")),
         max_length: v.get("maxLength").and_then(Value::as_i64).unwrap_or(0),
-        action: get("action"),
+        actions: v.get("actions").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default(),
         by_get: v.get("byGet").and_then(Value::as_bool).unwrap_or(false),
     };
     if !names_part(part, &info) {
@@ -229,8 +231,8 @@ async fn field(s: &mut Session, n: u64, part: &str) -> anyhow::Result<(String, F
     if info.by_get && matches!(part, "number" | "cvc") {
         bail!("Field {n}'s form sends by GET, which would put the card in the page's address, so nothing was filled.");
     }
-    if !info.action.is_empty() && !info.action.to_ascii_lowercase().starts_with("javascript:") && !secure(&info.action) {
-        bail!("Field {n}'s form sends to {}, not over https, so nothing was filled.", info.action);
+    if let Some(action) = info.actions.iter().find(|a| !a.is_empty() && !a.to_ascii_lowercase().starts_with("javascript:") && !secure(a)) {
+        bail!("Field {n}'s form sends to {action}, not over https, so nothing was filled.");
     }
     Ok((handle, info))
 }
@@ -248,13 +250,16 @@ fn one_provider(s: &Session, given: &[(&str, u64)]) -> anyhow::Result<Option<Str
 }
 
 /// A card's expiry written as its field asks: in the form its placeholder shows (`MM/YY`, `MM / YYYY`, `MMYY`, an
-/// example such as `12/25`), else by the length the field takes (4 `MMYY`, 6 `MMYYYY`, 7 or more `MM/YYYY`).
+/// example such as `12/25`), else by the length the field takes (4 `MMYY`, 6 `MMYYYY`, 7 or more `MM/YYYY`). A
+/// placeholder of words ("Expiry date", "Son kullanma tarihi") shows no form, and the length decides.
 fn expiry_text(placeholder: &str, max_length: i64, mm: &str, yyyy: &str) -> String {
     let yy = &yyyy[yyyy.len().saturating_sub(2)..];
     let p = placeholder.trim();
+    // The letters a form is written with: month and year, as M and Y, or a language's own (AA, JJ).
+    let form = !p.is_empty() && p.chars().all(|c| "mayj0123456789/-. ".contains(c));
     let lettered = p.chars().any(|c| c.is_alphabetic());
     let digits = p.chars().filter(char::is_ascii_digit).count();
-    let (long, sep) = if lettered || digits >= 4 {
+    let (long, sep) = if form && (lettered || digits >= 4) {
         let sep: String = p.chars().skip_while(|c| c.is_alphanumeric()).take_while(|c| !c.is_alphanumeric()).collect();
         let year = p.chars().rev().take_while(|c| c.is_alphanumeric()).count();
         // A field written without a mark between (MMYY) has its year as what follows the month's two places.
@@ -370,7 +375,11 @@ async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
         if let Some(cvc) = &secret.cvc {
             s.hide.push((cvc.clone(), CARD_HIDDEN));
         }
-        let provider = one_provider(s, &given)?;
+        // The fields' frames are still those the person was shown; each field's frame is asked of the browser again
+        // as it is typed into.
+        if one_provider(s, &given)? != provider {
+            bail!("The card's fields are no longer in the frames the person was shown, so nothing was filled; read the page again.");
+        }
         for (part, n) in &given {
             let (handle, info) = field(s, *n, part).await?;
             if info.tag == "SELECT" {
@@ -389,10 +398,10 @@ async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
                 "cvc" => secret.cvc.clone().unwrap_or_default(),
                 _ => secret.holder.clone().unwrap_or_default(),
             };
-            type_into_provider(s, &handle, &value, &site).await?;
+            type_into_provider(s, &handle, &value, &site, provider.as_deref()).await?;
         }
         let parts: Vec<&str> = given.iter().map(|(p, _)| *p).collect();
-        let inside = provider.map(|p| format!(" (in a frame of {})", crate::browser_frames::site(&p))).unwrap_or_default();
+        let inside = provider.as_deref().map(|p| format!(" (in a frame of {})", crate::browser_frames::site(p))).unwrap_or_default();
         finish(s, false, format!("Filled {} on {site}{inside}: {}. Ask the person before you pay or place the order.", name_of(&c), parts.join(", "))).await
     })
     .await?;
@@ -439,6 +448,11 @@ mod tests {
         assert_eq!(e("", 7), "07/2031");
         assert_eq!(e("", 0), "07/31");
         assert_eq!(e("MM/YYYY", 5), "07/31");
+        // Words show no form: the field's length decides.
+        assert_eq!(e("Expiry date", 5), "07/31");
+        assert_eq!(e("Son kullanma tarihi", 0), "07/31");
+        assert_eq!(e("Expiration", 4), "0731");
+        assert_eq!(e("MM/JJ", 0), "07/31");
     }
 
     fn info(tag: &str, kind: &str, autocomplete: &str, words: &str) -> FieldInfo {
