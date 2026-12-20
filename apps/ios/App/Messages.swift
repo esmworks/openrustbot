@@ -181,7 +181,8 @@ struct PartsView: View {
 
     var body: some View {
         let keep = Focus.kept(parts, running: writing)
-        VStack(alignment: .leading, spacing: 8) {
+        // The parts stand close, as one sender's messages do in a chat.
+        VStack(alignment: .leading, spacing: 4) {
             // A running turn shows only what it is doing; its steps open once it has answered.
             if !showAll, !writing, Focus.hides(parts, running: writing) {
                 let title: LocalizedStringKey = open ? "Answer only" : "Whole conversation"
@@ -234,10 +235,12 @@ struct PartsView: View {
                     if let card = store.cards[c.id] {
                         CardView(card: card, api: api, store: store)
                     }
-                case .proof(let proof):
-                    ProofLine(proof: proof)
                 case .replies, .unknown:
                     // The phone does not offer a bot's quick answers yet; the person writes theirs.
+                    EmptyView()
+                case .proof:
+                    // What the turn did stays out of the chat: the answer says what matters, and a line of file
+                    // names under every bubble only made the chat busy.
                     EmptyView()
                 }
             }

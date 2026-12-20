@@ -16,6 +16,7 @@ enum Glyph: String, CaseIterable, Sendable {
     case chartColumn = "chart-column"
     case check = "check"
     case chevronDown = "chevron-down"
+    case chevronLeft = "chevron-left"
     case chevronRight = "chevron-right"
     case chevronUp = "chevron-up"
     case chevronsUpDown = "chevrons-up-down"
@@ -96,6 +97,7 @@ enum Glyph: String, CaseIterable, Sendable {
         case .chartColumn: ["M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3"]
         case .check: ["M20 6 9 17l-5-5"]
         case .chevronDown: ["m6 9 6 6 6-6"]
+        case .chevronLeft: ["m15 18-6-6 6-6"]
         case .chevronRight: ["m9 18 6-6-6-6"]
         case .chevronUp: ["m18 15-6-6-6 6"]
         case .chevronsUpDown: ["m7 15 5 5 5-5", "m7 9 5-5 5 5"]
