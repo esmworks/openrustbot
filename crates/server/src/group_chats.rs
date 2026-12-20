@@ -77,15 +77,22 @@ pub fn mentioned(text: &str, bots: &[(String, String)]) -> Vec<String> {
     scan(text, bots).0
 }
 
+/// A letter as names are compared: without regard to case, also for Turkish letters.
+fn fold(c: char) -> char {
+    match c {
+        'ı' | 'İ' | 'I' => 'i',
+        _ => c.to_lowercase().next().unwrap_or(c),
+    }
+}
+
+/// A bot's name as a mention reads it, so two names that read the same are one name.
+fn folded(name: &str) -> String {
+    name.trim().chars().map(fold).collect()
+}
+
 /// [`mentioned`], and whether `text` also asks every bot with `@everyone` or one of its other words. A bot's name wins
 /// over those words, so a bot called "Herkes" is still named.
 fn scan(text: &str, bots: &[(String, String)]) -> (Vec<String>, bool) {
-    fn fold(c: char) -> char {
-        match c {
-            'ı' | 'İ' | 'I' => 'i',
-            _ => c.to_lowercase().next().unwrap_or(c),
-        }
-    }
     fn word(c: char) -> bool {
         c.is_alphanumeric() || c == '_'
     }
@@ -168,7 +175,8 @@ async fn check(app: &App, owner: &str, bots: &[String], people: &[String]) -> Re
         let found = app.hub.bot(id).await?;
         match (found, app.hub.use_of(owner, id)) {
             (Some((_, b)), Some(_)) if b.archived != Some(true) => {
-                let name = b.name.trim().to_lowercase();
+                // Compared as a mention reads them: two names that read the same could not both be named.
+                let name = folded(&b.name);
                 if names.contains(&name) {
                     return Err(bad(Text::with(Key::GroupChatNameClash, [("name", b.name.trim().to_owned())])));
                 }
@@ -286,6 +294,8 @@ struct Turn {
     author: String,
     /// How it was asked: an open turn may stay quiet.
     ask: Ask,
+    /// Run again in a new session after its own could not go on, which happens once.
+    renewed: bool,
 }
 
 /// A bot's agent in the chat, kept between its turns.
@@ -297,19 +307,18 @@ struct Open<'a> {
 }
 
 struct Running {
-    bot: String,
-    depth: u32,
-    chain: String,
-    author: String,
+    turn: Turn,
     /// Text held back while it may still be [`QUIET`].
     held: String,
     /// Whether the turn's text is going out to the chat, so nothing more is held.
     shown: bool,
+    /// Why the turn failed, in the engine's words, when it did.
+    failed: Option<String>,
 }
 
 impl Running {
     fn of(turn: Turn) -> Self {
-        Running { bot: turn.bot, depth: turn.depth, chain: turn.chain, author: turn.author, held: String::new(), shown: false }
+        Running { turn, held: String::new(), shown: false, failed: None }
     }
 }
 
@@ -361,7 +370,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
                         }
-                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask }).await {
+                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false }).await {
                             break;
                         }
                     }
@@ -370,7 +379,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // What is stopped is not followed by the turns it would have started.
                     queue.clear();
                     crate::cards::skip_approvals(&app, &room.id).await;
-                    if let Some(r) = &running && let Some(o) = open.get_mut(&r.bot) && let Err(e) = o.driver.stop().await {
+                    if let Some(r) = &running && let Some(o) = open.get_mut(&r.turn.bot) && let Err(e) = o.driver.stop().await {
                         tracing::warn!(chat = room.id, "stop failed: {e:#}");
                     }
                 }
@@ -385,7 +394,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
             },
             event = next_event(&mut open, running.as_ref()), if running.is_some() => {
                 let Some(r) = running.as_mut() else { continue };
-                let Some(o) = open.get_mut(&r.bot) else { running = None; continue };
+                let Some(o) = open.get_mut(&r.turn.bot) else { running = None; continue };
                 let event = match event {
                     Some(event) => watch.pass(&app, &o.row, &mut o.driver, event).await,
                     None => None,
@@ -394,27 +403,38 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     Some(event) => hold(&app, &o.row, r, event).await,
                     None => None,
                 };
+                if let Some(engine::Event::Ended(engine::End::Failed(why))) = &event {
+                    r.failed = Some(why.clone());
+                }
                 if let Some(event) = event
                     && let Some(message) = crate::runner::apply(&app, &o.row, event).await
                 {
                     let Some(done) = running.take() else { continue };
-                    if let Some(message) = message
-                        && message.status == MessageStatus::Done
-                    {
-                        if !done.shown && is_quiet(&done.held) {
-                            // The bot let the message pass: its answer leaves the chat.
-                            match app.hub.delete_messages(&room.id, std::slice::from_ref(&message.id)).await {
-                                Ok(hashes) => {
-                                    if let Err(e) = crate::files::remove_unused(&app, hashes).await {
-                                        tracing::warn!(chat = room.id, "cannot remove a quiet answer's files: {e:#}");
+                    match message {
+                        Some(message) if message.status == MessageStatus::Done => {
+                            if !done.shown && is_quiet(&done.held) {
+                                // The bot let the message pass: its answer leaves the chat.
+                                match app.hub.delete_messages(&room.id, std::slice::from_ref(&message.id)).await {
+                                    Ok(hashes) => {
+                                        if let Err(e) = crate::files::remove_unused(&app, hashes).await {
+                                            tracing::warn!(chat = room.id, "cannot remove a quiet answer's files: {e:#}");
+                                        }
                                     }
+                                    Err(e) => tracing::error!(chat = room.id, "cannot take a quiet answer out of the chat: {e:#}"),
                                 }
-                                Err(e) => tracing::error!(chat = room.id, "cannot take a quiet answer out of the chat: {e:#}"),
+                            } else {
+                                spoke.insert(done.turn.chain.clone());
+                                hand_over(&app, &room, &done, &message, &mut queue, &mut said_limit).await;
                             }
-                        } else {
-                            spoke.insert(done.chain.clone());
-                            hand_over(&app, &room, &done, &message, &mut queue, &mut said_limit).await;
                         }
+                        Some(message) => {
+                            if let Some(trouble) = done.failed.as_deref().and_then(crate::turn_trouble::session_cannot_go_on)
+                                && let Some(again) = renew(&app, &room, done, &message, trouble).await
+                            {
+                                queue.push_front(again);
+                            }
+                        }
+                        None => {}
                     }
                 }
                 if !o.session_saved && o.driver.session_started() {
@@ -468,7 +488,7 @@ async fn hold(app: &App, row: &ChatRow, r: &mut Running, event: engine::Event) -
 
 /// The next event of the running turn's agent; never ready when nothing runs.
 async fn next_event(open: &mut HashMap<String, Open<'_>>, running: Option<&Running>) -> Option<engine::Event> {
-    match running.and_then(|r| open.get_mut(&r.bot)) {
+    match running.and_then(|r| open.get_mut(&r.turn.bot)) {
         Some(o) => o.driver.next_event().await,
         None => std::future::pending().await,
     }
@@ -497,13 +517,8 @@ fn text_of(m: &ChatMessage) -> String {
 
 /// After a bot's answer: the bots it names answer next, unless that is too many bots answering bots in a row.
 async fn hand_over(app: &App, room: &ChatRow, done: &Running, answer: &ChatMessage, queue: &mut VecDeque<Turn>, said_limit: &mut Option<String>) {
-    let bots = bots_of(app, &room.id).await;
-    let (named, everyone) = scan(&text_of(answer), &bots);
-    let named: Vec<String> = if everyone {
-        bots.into_iter().map(|(id, _)| id).filter(|b| *b != done.bot).collect()
-    } else {
-        named.into_iter().filter(|b| *b != done.bot).take(HANDOVERS_PER_ANSWER).collect()
-    };
+    let done = &done.turn;
+    let (named, everyone) = handed_to(&text_of(answer), &bots_of(app, &room.id).await, &done.bot);
     if named.is_empty() {
         return;
     }
@@ -527,10 +542,19 @@ async fn hand_over(app: &App, room: &ChatRow, done: &Running, answer: &ChatMessa
             continue;
         }
         let ask = if everyone { Ask::Everyone } else { Ask::Named };
-        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask }).await {
+        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false }).await {
             return;
         }
     }
+}
+
+/// The bots an answer of bot `from` hands over to, and whether it asked every bot: those it names, or the others for
+/// `@everyone`, at most [`HANDOVERS_PER_ANSWER`] either way. `@everyone` hands over as naming the others would, so to
+/// no more of them: an answer that only quotes a person's `@everyone` does not set every bot of the chat going.
+fn handed_to(text: &str, bots: &[(String, String)], from: &str) -> (Vec<String>, bool) {
+    let (named, everyone) = scan(text, bots);
+    let named = if everyone { bots.iter().map(|(id, _)| id.clone()).collect() } else { named };
+    (named.into_iter().filter(|b| b != from).take(HANDOVERS_PER_ANSWER).collect(), everyone)
 }
 
 /// Queues a turn unless [`QUEUE_MAX`] wait already; then the chat is told and `false` (the callers stop at the first,
@@ -550,6 +574,11 @@ async fn enqueue(app: &App, room: &ChatRow, queue: &mut VecDeque<Turn>, turn: Tu
 /// Starts the turn: reads the bot again (it may have changed), opens its agent if it is not open, tells it what it
 /// missed. When it cannot answer the chat is told why, and `Err` says so.
 async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open<'a>>, turn: &Turn) -> Result<(), String> {
+    // A turn that waited while the owner started the chat over answers what came before the note: it would carry the
+    // earlier talk into the new sessions, so it does not run.
+    if fresh(app, &room.id).await.is_some_and(|(_, at)| turn.message.created_at < at) {
+        return Err("the chat was started over after its message".into());
+    }
     let seats = app.hub.group_seats(&room.id).await.map_err(|e| format!("{e:#}"))?;
     let Some(seat) = seats.iter().find(|s| s.bot.id == turn.bot) else { return Err("the bot is no longer in the chat".into()) };
     let bot = &seat.bot;
@@ -560,6 +589,9 @@ async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open
         Some("is paused")
     } else if app.hub.use_of(&room.owner, &bot.id).is_none() {
         Some("is no longer shared with the owner of this chat")
+    } else if app.hub.use_of(&turn.author, &bot.id).is_none() {
+        // The person whose message began the run may have lost the bot while the turn waited.
+        Some("is no longer shared with the person who wrote")
     } else {
         None
     };
@@ -659,12 +691,16 @@ async fn prompt(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &T
             "{from} writes to the chat, naming no one (answer only if it concerns you or you have something to add that was not said yet; otherwise answer with only {QUIET}): {said}"
         ),
     });
-    Ok((out, upto))
+    // A line begins with a name a person chose, which `told` does not look at: what the files header would start is
+    // turned aside in the whole text.
+    Ok((engine::pictures::defused(&out), upto))
 }
 
 /// The chat as a session that remembers none of it is told, its own words marked.
 async fn recap(app: &App, chat: &str, bot: &str) -> Option<String> {
-    let said = app.hub.group_messages_after(chat, 0, 40).await.ok()?;
+    // Only what was said since the chat was last started over, as a session is told then.
+    let after = fresh(app, chat).await.map_or(0, |(rev, _)| rev);
+    let said = app.hub.group_messages_after(chat, after, 40).await.ok()?;
     let lines: Vec<String> = said
         .iter()
         .filter_map(|(_, m)| {
@@ -676,7 +712,67 @@ async fn recap(app: &App, chat: &str, bot: &str) -> Option<String> {
             (!text.trim().is_empty()).then(|| format!("{who}: {}", told(&text)))
         })
         .collect();
-    (!lines.is_empty()).then(|| lines.join("\n\n"))
+    (!lines.is_empty()).then(|| engine::pictures::defused(&lines.join("\n\n")))
+}
+
+/// The note the chat was last started over at, if it was: its change-log number and when it was written.
+async fn fresh(app: &App, chat: &str) -> Option<(u64, i64)> {
+    let found: Option<(i64, i64)> = sqlx::query_as("SELECT m.rev, m.created_at FROM chats c JOIN messages m ON m.id = c.fresh_from WHERE c.id = ?")
+        .bind(chat)
+        .fetch_optional(&app.hub.read)
+        .await
+        .map_err(|e| tracing::error!(chat, "cannot read where a group chat was started over: {e:#}"))
+        .ok()
+        .flatten();
+    found.map(|(rev, at)| (u64::try_from(rev).unwrap_or(0), at))
+}
+
+/// A bot's session in the chat that cannot go on (gone, or grown too long for its model) is replaced by a new one,
+/// told the chat since it was last started over, as far as a catch-up tells; else every later turn of the bot fails
+/// the same way. The chat is told. The turn comes back to run again once when it had done nothing but fail, its
+/// failed answer taken out.
+async fn renew(app: &App, room: &ChatRow, done: Running, failed: &ChatMessage, trouble: crate::turn_trouble::SessionTrouble) -> Option<Turn> {
+    let turn = done.turn;
+    // A turn already run again in a new session that fails the same way is left failed: its next session would too.
+    if turn.renewed {
+        return None;
+    }
+    let from = fresh(app, &room.id).await.map_or(0, |(rev, _)| rev);
+    let mut conn = app.hub.writer().await;
+    let renewed = sqlx::query("UPDATE group_chat_bots SET session_id = ?, session_started = 0, read_upto = ? WHERE chat = ? AND bot = ?")
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(i64::try_from(from).unwrap_or(0))
+        .bind(&room.id)
+        .bind(&turn.bot)
+        .execute(&mut *conn)
+        .await;
+    drop(conn);
+    if let Err(e) = renewed {
+        tracing::error!(chat = room.id, bot = turn.bot, "cannot give a bot of a group chat a new session: {e:#}");
+        return None;
+    }
+    let name = app.hub.bot(&turn.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
+    let key = match trouble {
+        crate::turn_trouble::SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
+        crate::turn_trouble::SessionTrouble::Full => i18n::Key::SessionRenewedFull,
+    };
+    let line = i18n::Text::with(key, [("bot", name)]).render(app.locale_of(&room.owner));
+    if let Err(e) = app.hub.add_system_message(&room.id, &line).await {
+        tracing::error!(chat = room.id, "cannot say that a bot's session was renewed: {e:#}");
+    }
+    if failed.parts.iter().any(|p| matches!(p, Part::Tool { .. })) {
+        // It acted before it failed: run again, it would act twice.
+        return None;
+    }
+    match app.hub.delete_messages(&room.id, std::slice::from_ref(&failed.id)).await {
+        Ok(hashes) => {
+            if let Err(e) = crate::files::remove_unused(app, hashes).await {
+                tracing::warn!(chat = room.id, "cannot remove a failed answer's files: {e:#}");
+            }
+        }
+        Err(e) => tracing::error!(chat = room.id, "cannot take a failed answer out of the chat: {e:#}"),
+    }
+    Some(Turn { renewed: true, ..turn })
 }
 
 #[cfg(test)]
@@ -724,6 +820,21 @@ mod tests {
         assert_eq!(addressed("@herkesin işi", &two)[0].1, Ask::Open);
         // A bot's name wins over the word for everyone.
         assert_eq!(addressed("@herkes bak", &bots(&["Ada", "Herkes"])), [("b1".to_owned(), Ask::Named)]);
+    }
+
+    #[test]
+    fn names_that_a_mention_reads_the_same_are_one_name() {
+        assert_eq!(folded(" Işık "), folded("işik"));
+        assert_eq!(folded("IŞIK"), folded("ışık"));
+        assert_ne!(folded("Ada"), folded("Adam"));
+    }
+
+    #[test]
+    fn an_answer_hands_over_to_two_bots_at_most_even_for_everyone() {
+        let b = bots(&["Ada", "Kodcu", "Işık", "Deniz"]);
+        assert_eq!(handed_to("@herkes bakın", &b, "b0"), (vec!["b1".to_owned(), "b2".to_owned()], true));
+        assert_eq!(handed_to("@Deniz @Işık @Kodcu", &b, "b0"), (vec!["b3".to_owned(), "b2".to_owned()], false));
+        assert_eq!(handed_to("@Ada kendine", &b, "b0"), (vec![], false));
     }
 
     #[test]

@@ -144,20 +144,32 @@ async fn a_value_with_shell_syntax_is_data_to_the_command_not_part_of_it() {
     let (hit, hit2, hit3) = (dir.path().join("hit1"), dir.path().join("hit2"), dir.path().join("hit3"));
     let payload = format!("$(touch {}); touch {} #`touch {}` \"'", hit.display(), hit2.display(), hit3.display());
     let settings = json!({ "inputs": [{ "name": "konu", "value": payload }] });
-    // The same input bare, in double quotes and in single quotes: each prints the value as it is, and runs nothing.
-    let steps = json!([
-        { "id": "bare", "kind": "command", "command": "printf %s {{konu}}" },
-        { "id": "double", "kind": "command", "command": "printf '%s' \"{{konu}}\"" },
-        { "id": "single", "kind": "command", "command": "printf 'a %s b' '{{konu}}'" }
-    ]);
-    let (_, run) = run_with(&s, &bot, "başla", settings, steps).await;
+    // Bare, the input is one word of data: the value is printed as it is, and runs nothing.
+    let steps = json!([{ "id": "bare", "kind": "command", "command": "printf %s {{konu}}" }]);
+    let (_, run) = run_with(&s, &bot, "başla", settings.clone(), steps).await;
     assert_eq!(run.status, RunStatus::Done, "{run:?}");
     assert_eq!(output(&run, 1), payload);
-    assert_eq!(output(&run, 2), payload);
-    assert_eq!(output(&run, 3), format!("a {payload} b"));
+    // In quotes the text may be read again as code (`sh -c '...'`, `ssh host '...'`), so such a value fails the step
+    // with how to write it, in double quotes and in single ones.
+    for command in ["printf '%s' \"{{konu}}\"", "printf 'a %s b' '{{konu}}'", "sh -c 'printf %s {{konu}}'"] {
+        let steps = json!([{ "id": "quoted", "kind": "command", "command": command }]);
+        let (_, run) = run_with(&s, &bot, "başla", settings.clone(), steps).await;
+        assert_eq!(run.status, RunStatus::Failed, "{command}: {run:?}");
+        assert!(reason(&run, 1).contains("outside the quotes"), "{command}: {:?}", reason(&run, 1));
+    }
     for f in [&hit, &hit2, &hit3] {
         assert!(!f.exists(), "{} was made: the value ran as a command", f.display());
     }
+    // A value with quotes and brackets but nothing that runs goes inside quotes as it is.
+    let plain = "Don't \"forget\" (Dec)";
+    let steps = json!([
+        { "id": "double", "kind": "command", "command": "printf '%s' \"{{konu}}\"" },
+        { "id": "single", "kind": "command", "command": "printf 'a %s b' '{{konu}}'" }
+    ]);
+    let (_, run) = run_with(&s, &bot, "başla", json!({ "inputs": [{ "name": "konu", "value": plain }] }), steps).await;
+    assert_eq!(run.status, RunStatus::Done, "{run:?}");
+    assert_eq!(output(&run, 1), plain);
+    assert_eq!(output(&run, 2), format!("a {plain} b"));
 
     // The variable itself is there for a command that wants it.
     let steps = json!([{ "id": "env", "kind": "command", "command": "printf %s \"$OPENRUSTBOT_INPUT_KONU\"" }]);

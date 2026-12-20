@@ -156,6 +156,7 @@ pub mod push;
 pub mod relay_host;
 pub mod routine_trials;
 pub mod reviewer;
+pub mod routine_holds;
 pub mod routine_tools;
 pub mod routine_ask;
 pub mod routine_calendar;

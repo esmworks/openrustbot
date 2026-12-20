@@ -335,9 +335,41 @@ async fn a_row_the_person_writes_starts_one_run_and_a_row_a_bot_writes_none() {
     patch(&second, json!(["Bal (kavanoz)", "yeni"])).await;
     assert_eq!(settled(&s, &r.id).await.len(), 2, "the same row does not run twice");
 
+    // Rows that come while a run goes wait in the routine's line: each starts its run in turn.
+    add(json!(["Ceviz", "yeni"])).await;
+    add(json!(["Badem", "yeni"])).await;
+    add(json!(["Fıstık", "yeni"])).await;
+    let mut all = Vec::new();
+    for _ in 0..1000 {
+        all = settled(&s, &r.id).await;
+        if all.len() >= 5 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(all.len(), 5, "no row is lost while the routine is busy");
+
+    // An old row's key stays as long as the row does: changed again after many weeks, it does not run again.
+    use sqlx::Connection;
+    let old = server::now_ms() - 400 * 86_400_000;
+    let mut db = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE routine_events SET at = ? WHERE routine = ?").bind(old).bind(&r.id).execute(&mut db).await.unwrap();
+    sqlx::query("INSERT INTO routine_events (routine, key, at) VALUES (?1, 'table:gone-row', ?2), (?1, 'teamsmsg:19:x:1', ?2), (?1, 'slackreact:C1:1:ok:U1', ?2), (?1, 'alert:sig:1', ?2), (?1, 'mend:t1', ?2), (?1, 'since:email', ?2)")
+        .bind(&r.id)
+        .bind(old)
+        .execute(&mut db)
+        .await
+        .unwrap();
+    server::routine_triggers::prune(&s.app, server::now_ms()).await;
+    let left: Vec<String> = sqlx::query_scalar("SELECT key FROM routine_events WHERE routine = ? ORDER BY key").bind(&r.id).fetch_all(&mut db).await.unwrap();
+    assert!(left.contains(&format!("table:{second}")) && left.contains(&"since:email".to_owned()), "{left:?}");
+    assert!(left.iter().all(|k| (k.starts_with("table:") && k != "table:gone-row") || k == "since:email"), "{left:?}");
+    patch(&second, json!(["Bal (büyük kavanoz)", "yeni"])).await;
+    assert_eq!(settled(&s, &r.id).await.len(), 5, "an old row does not run twice");
+
     // A bot writes its rows through its tools: no run, so it cannot start itself.
     tool(&s, &key, "row_add", json!({ "table": "Siparişler", "rows": [{ "Ürün": "Zeytin", "Durum": "yeni" }] })).await;
-    assert_eq!(settled(&s, &r.id).await.len(), 2);
+    assert_eq!(settled(&s, &r.id).await.len(), 5);
     s.shutdown().await;
 }
 

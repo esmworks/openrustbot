@@ -29,8 +29,14 @@ fn loosen(v: &mut Value) {
     {
         said.push(format!("Must match the pattern {p}."));
     }
-    if obj.get("format").and_then(Value::as_str).is_some_and(|f| f.trim().is_empty()) {
-        obj.remove("format");
+    // Google reads only these formats (a string's `enum` and `date-time`, a number's sizes) and has refused a request
+    // over any other, such as `uri` or `email`.
+    if let Some(Value::String(f)) = obj.get("format")
+        && !matches!(f.trim(), "enum" | "date-time" | "int32" | "int64" | "float" | "double")
+        && let Some(Value::String(f)) = obj.remove("format")
+        && !f.trim().is_empty()
+    {
+        said.push(format!("In the format {}.", f.trim()));
     }
 
     // A list of types: the one type with `nullable`, or no type when it allows several.
@@ -144,6 +150,7 @@ mod tests {
                 "either": { "type": ["string", "number"] },
                 "pair": { "type": "array", "items": [{ "type": "string" }, { "type": "number" }] },
                 "date": { "type": "string", "format": "" },
+                "site": { "type": "string", "format": "uri", "description": "Where." },
                 "nested": { "type": "object", "properties": { "tags": { "type": "array", "items": { "enum": [1, 2] } } } },
             },
             "required": ["name"],
@@ -162,6 +169,7 @@ mod tests {
         assert!(p["either"].get("type").is_none());
         assert_eq!(p["pair"]["items"], json!({}));
         assert_eq!(p["date"], json!({ "type": "string" }));
+        assert_eq!(p["site"], json!({ "type": "string", "description": "Where. In the format uri." }));
         assert!(p["nested"]["properties"]["tags"]["items"].get("enum").is_none());
         assert_eq!(got["required"], json!(["name"]));
     }

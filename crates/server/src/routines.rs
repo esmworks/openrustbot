@@ -924,6 +924,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     let old_model = routine.settings.model.clone();
     let old_look = routine.settings.report_only;
     let old_watch = (routine.settings.watch_url.clone(), routine.settings.watch_tool.clone());
+    let old_checks = routine.settings.checks.clone();
     let was_watching_mail = routine.enabled && routine.settings.email.is_some();
     let mut replan = change.schedule.is_some() || change.timezone.is_some() || change.enabled == Some(true) && !routine.enabled;
     if let Some(settings) = &change.settings {
@@ -989,6 +990,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
         // Another page or tool: what the old one read says nothing of it.
         sqlx::query("UPDATE routines SET watch_hash = NULL, watch_text = NULL WHERE id = ?").bind(&routine.id).execute(&mut *tx).await?;
     }
+    crate::routine_conditions::forget_changed(&mut tx, &routine.id, &old_checks, &routine.settings.checks).await?;
     let event = write_event(&mut tx, None, Some(owner), |rev| ServerMsg::Routine { rev, routine: Box::new(routine.clone()) }).await?;
     tx.commit().await?;
     drop(conn);

@@ -4,6 +4,8 @@
 //! Requests go through [`Outbound`]: only the server's owner reaches private addresses, and every hop of a redirect
 //! is checked again, as the client itself follows none. Only text is read, and only so much of it.
 
+use std::collections::HashMap;
+
 use protocol::RoutineInput;
 
 use crate::App;
@@ -71,10 +73,13 @@ const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "inpu
 /// An opening tag's attributes, in lower case: each name with its value, quoted or not, or an empty one.
 fn attributes(tag: &str) -> Vec<(&str, &str)> {
     let mut out = Vec::new();
-    let mut rest = tag.split_once(|c: char| c.is_whitespace()).map_or("", |(_, rest)| rest);
+    // The element's name ends at a space or a slash: a browser reads `<div/hidden>` as a div with `hidden`.
+    let mut rest = tag.find(|c: char| c.is_whitespace() || c == '/').map_or("", |at| &tag[at..]);
     loop {
         rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
-        let name_end = rest.find(|c: char| c.is_whitespace() || matches!(c, '=' | '/' | '>')).unwrap_or(rest.len());
+        // An `=` where a name should start is taken as its first letter, and what follows is read on, as a browser does.
+        let first = usize::from(rest.starts_with('='));
+        let name_end = rest[first..].find(|c: char| c.is_whitespace() || matches!(c, '=' | '/' | '>')).map_or(rest.len(), |n| n + first);
         if name_end == 0 {
             return out;
         }
@@ -124,16 +129,147 @@ fn hides(name: &str, tag: &str) -> bool {
 struct Hiding {
     kept: usize,
     name: String,
-    inside: Vec<String>,
+    inside: Open,
 }
 
 /// Elements a browser closes at the next of their kind beside them, without an end tag.
 const ENDS_AT_NEXT: &[&str] = &["p", "li", "dt", "dd", "tr", "td", "th", "option"];
 /// The blocks whose start closes a paragraph left open, as a browser reads it.
 const ENDS_A_P: &[&str] = &[
-    "address", "article", "aside", "blockquote", "details", "dialog", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3",
-    "h4", "h5", "h6", "header", "hgroup", "hr", "main", "menu", "nav", "ol", "pre", "section", "table", "ul",
+    "address", "article", "aside", "blockquote", "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
+    "h2", "h3", "h4", "h5", "h6", "header", "hgroup", "hr", "li", "main", "menu", "nav", "ol", "p", "pre", "section", "table", "ul",
 ];
+
+/// Whether `name` is a block a browser does not let the end tag of an element around it reach past (`<span><div>`
+/// leaves `</span>` passed over), unless that end tag is of a block too and the two are in the same scope.
+fn block(name: &str) -> bool {
+    ENDS_A_P.contains(&name)
+        || matches!(name, "td" | "th" | "tr" | "tbody" | "thead" | "tfoot" | "caption" | "center" | "summary" | "button" | "select" | "textarea" | "object" | "marquee")
+}
+
+/// The elements that the end tag of the block `name` does not reach past: what holds a scope of its own.
+fn scope(name: &str) -> &'static [&'static str] {
+    match name {
+        "p" => &["button", "table", "td", "th", "caption", "object", "marquee"],
+        "li" => &["ul", "ol", "table", "td", "th", "caption", "object", "marquee"],
+        "table" | "tbody" | "thead" | "tfoot" | "tr" => &["table"],
+        _ => &["table", "td", "th", "caption", "object", "marquee"],
+    }
+}
+
+/// The elements open, by name, and where each name and each block stands, so what an end tag reaches is known at once
+/// however many are open.
+#[derive(Default)]
+struct Open {
+    names: Vec<String>,
+    at: HashMap<String, Vec<usize>>,
+    blocks: Vec<usize>,
+}
+
+impl Open {
+    fn push(&mut self, name: &str) {
+        if block(name) {
+            self.blocks.push(self.names.len());
+        }
+        self.at.entry(name.to_owned()).or_default().push(self.names.len());
+        self.names.push(name.to_owned());
+    }
+
+    /// Whether nothing opened at `from` or after stops the end tag of `name` from reaching back past it.
+    fn reaches(&self, name: &str, from: usize) -> bool {
+        if block(name) {
+            scope(name).iter().all(|w| self.latest(w).is_none_or(|b| b < from))
+        } else {
+            self.blocks.last().is_none_or(|b| *b < from)
+        }
+    }
+
+    /// Whether the end tag of `name` closes an element open here, as a browser closes it.
+    fn closes(&self, name: &str) -> bool {
+        name != "br" && self.latest(name).is_some_and(|at| self.reaches(name, at + 1))
+    }
+
+    fn latest(&self, name: &str) -> Option<usize> {
+        self.at.get(name).and_then(|at| at.last().copied())
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.latest(name).is_some()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
+    /// Closes the latest `name` and what was opened inside it; whether one was open.
+    fn close(&mut self, name: &str) -> bool {
+        let Some(at) = self.latest(name) else { return false };
+        while self.names.len() > at {
+            if self.blocks.last() == Some(&(self.names.len() - 1)) {
+                self.blocks.pop();
+            }
+            if let Some(last) = self.names.pop()
+                && let Some(places) = self.at.get_mut(&last)
+            {
+                places.pop();
+            }
+        }
+        true
+    }
+
+    /// Closes the latest `name` unless one of `within` was opened after it.
+    fn close_within(&mut self, name: &str, within: &[&str]) {
+        if let Some(at) = self.latest(name)
+            && within.iter().all(|w| self.latest(w).is_none_or(|b| b < at))
+        {
+            self.close(name);
+        }
+    }
+
+    /// What the start of `name` closes without an end tag, as a browser closes it: a paragraph left open before a
+    /// block, and the one before of a kind that ends at the next beside it, inside the list or table holding both.
+    fn implied(&mut self, name: &str) {
+        if ENDS_A_P.contains(&name) {
+            self.close_within("p", scope("p"));
+        }
+        match name {
+            "li" => self.close_within("li", &["ul", "ol"]),
+            "dt" | "dd" => {
+                self.close_within("dt", &["dl"]);
+                self.close_within("dd", &["dl"]);
+            }
+            "td" | "th" => {
+                self.close_within("td", &["tr", "table"]);
+                self.close_within("th", &["tr", "table"]);
+            }
+            "tr" => self.close_within("tr", &["table"]),
+            "option" => self.close_within("option", &["select"]),
+            _ => {}
+        }
+    }
+}
+
+/// Where the tag at `at` ends: its `>`, and just after it. That is the first `>` outside an attribute's quoted value,
+/// as a browser reads it, or the page's end when there is none.
+fn tag_end(lower: &str, at: usize) -> (usize, usize) {
+    let bytes = lower.as_bytes();
+    let mut i = at + 1;
+    let mut value_next = false;
+    while let Some(&c) = bytes.get(i) {
+        match c {
+            b'>' => return (i, i + 1),
+            b'=' => value_next = true,
+            b'"' | b'\'' if value_next => {
+                i = lower.get(i + 1..).and_then(|rest| rest.find(char::from(c))).map_or(lower.len(), |n| i + 1 + n);
+                value_next = false;
+            }
+            c if c.is_ascii_whitespace() => {}
+            _ => value_next = false,
+        }
+        i += 1;
+    }
+    (lower.len(), lower.len())
+}
 
 /// A page's words: scripts, styles, what the page hides itself and markup left out, a line for each block, entities
 /// written out, and no characters that show as nothing.
@@ -146,6 +282,8 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
     let lower = html.to_ascii_lowercase();
     let mut hidden = 0;
     let mut hiding: Option<Hiding> = None;
+    // What holds the element being read, to know which end tags a hidden one ends at.
+    let mut open = Open::default();
     let mut out = String::with_capacity(html.len() / 2);
     let mut i = 0;
     let bytes = html.as_bytes();
@@ -156,15 +294,24 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
             i = next;
             continue;
         }
+        // A `<` that starts no tag (`a < b`, `x<5`) is a letter of the text, as a browser reads it.
+        if !bytes.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, b'/' | b'!' | b'?')) {
+            out.push('<');
+            i += 1;
+            continue;
+        }
         if lower[i..].starts_with("<!--") {
             i = lower[i..].find("-->").map_or(html.len(), |n| i + n + 3);
             continue;
         }
-        let end = lower[i..].find('>').map_or(html.len(), |n| i + n + 1);
-        let tag = lower[i + 1..end.saturating_sub(1).max(i + 1)].trim_start_matches('/');
+        let (gt, end) = tag_end(&lower, i);
+        let tag = lower[i + 1..gt].trim_start_matches('/');
         let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        let closing = lower[i..].starts_with("</");
+        // A slash before `>` closes only svg and math here; on any other element a browser pays it no heed.
+        let closed_foreign = tag.trim_end().ends_with('/') && matches!(name.as_str(), "svg" | "math");
         // What is inside these is not words of the page.
-        if !lower[i..].starts_with("</") && matches!(name.as_str(), "script" | "style" | "noscript" | "svg" | "template" | "head") {
+        if !closing && !closed_foreign && matches!(name.as_str(), "script" | "style" | "noscript" | "svg" | "template" | "head") {
             let close = format!("</{name}");
             i = lower[end..].find(&close).map_or(html.len(), |n| end + n);
             i = lower[i..].find('>').map_or(html.len(), |n| i + n + 1);
@@ -172,24 +319,30 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
         }
         // What the page hides is not what the person reads: its words are written as they come and taken back at its
         // end, which is found in the same pass, the way a browser finds it. The element ends at its end tag, at the end
-        // tag of what holds it, at the next of its kind for one that needs no end tag, or with the page.
-        let closing = lower[i..].starts_with("</");
-        let opens = !closing && !name.is_empty() && !VOID.contains(&name.as_str()) && !tag.trim_end().ends_with('/');
+        // tag of what holds it, at the next of its kind for one that needs no end tag, or with the page; any other end
+        // tag a browser passes over.
+        let opens = !closing && !name.is_empty() && !VOID.contains(&name.as_str()) && !closed_foreign;
         if let Some(h) = &mut hiding {
             let ended = if closing {
-                match h.inside.iter().rposition(|n| *n == name) {
-                    Some(at) => {
-                        h.inside.truncate(at);
-                        false
+                if h.inside.contains(&name) {
+                    if h.inside.closes(&name) {
+                        h.inside.close(&name);
                     }
-                    // Its own end tag, or the end tag of what holds it.
-                    None => !name.is_empty(),
+                    false
+                } else if name == "br" || !h.inside.reaches(&name, 0) {
+                    // `</br>` is a line break; a block opened inside stops the end tag here.
+                    false
+                } else if name == h.name {
+                    true
+                } else {
+                    // The end tag of what holds it, unless the hidden element itself stops that end tag.
+                    open.closes(&name) && if block(&name) { !scope(&name).contains(&h.name.as_str()) } else { !block(&h.name) }
                 }
             } else if (opens && h.inside.is_empty() && name == h.name && ENDS_AT_NEXT.contains(&name.as_str())) || (h.name == "p" && ENDS_A_P.contains(&name.as_str())) {
                 true
             } else {
                 if opens {
-                    h.inside.push(name.clone());
+                    h.inside.push(&name);
                 }
                 false
             };
@@ -207,10 +360,18 @@ pub fn page_text_counted(html: &str) -> (String, usize) {
                 continue;
             }
         }
-        if hiding.is_none() && opens && hides(&name, tag) {
-            hiding = Some(Hiding { kept: out.len(), name: name.clone(), inside: Vec::new() });
-            i = end;
-            continue;
+        if closing {
+            if open.closes(&name) {
+                open.close(&name);
+            }
+        } else if opens {
+            open.implied(&name);
+            if hides(&name, tag) {
+                hiding = Some(Hiding { kept: out.len(), name: name.clone(), inside: Open::default() });
+                i = end;
+                continue;
+            }
+            open.push(&name);
         }
         if matches!(
             name.as_str(),
@@ -250,8 +411,9 @@ pub fn read_alike(fingerprint: &str) -> bool {
     fingerprint.starts_with(READ_AS)
 }
 
-/// Changed when what [`read`] gives changes for the same page: since 2, what a page hides itself is left out.
-const READ_AS: &str = "2:";
+/// Changed when what [`read`] gives changes for the same page: since 2, what a page hides itself is left out; since 3,
+/// a `<` that starts no tag is kept as text and the page's tags are read as a browser reads them.
+const READ_AS: &str = "3:";
 
 /// The entities a page commonly has, written out.
 pub(crate) fn entities(text: &str) -> String {
@@ -392,11 +554,60 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_element_is_found_however_its_tag_is_written() {
+        // An end tag that closes nothing open is passed over, as a browser passes over it.
+        assert_eq!(page_text("<div hidden></x>secret</div>shown"), "shown");
+        assert_eq!(page_text("<div hidden></p></br>secret</div>shown"), "shown");
+        // A formatting element's end leaves a block it holds open; it does end a span.
+        assert_eq!(page_text("<b><div hidden>a</b>secret</div>shown"), "shown");
+        assert_eq!(page_text("<b><span hidden>secret</b>shown"), "shown");
+        // A block stops the end tag of a phrase element around it, the hidden one's own included.
+        assert_eq!(page_text("<span><div hidden></span>secret</div>shown"), "shown");
+        assert_eq!(page_text("<span hidden><div>a</span>secret</div></span>shown"), "shown");
+        assert_eq!(page_text("<div hidden><table><tr><td></div>secret</td></tr></table></div>shown"), "shown");
+        // A slash before `>` closes no element but svg and math.
+        assert_eq!(page_text("<span hidden/>secret</span>shown"), "shown");
+        assert_eq!(page_text("<div hidden><div/>a</div>secret</div>shown"), "shown");
+        // A `>` in a quoted value is not the tag's end.
+        assert_eq!(page_text("<div title=\"a>b\" hidden>secret</div>shown"), "shown");
+        assert_eq!(page_text("<p data-x='>' style=\"display:none\">secret</p>shown"), "shown");
+        // An `=` where a name starts, and a slash after the element's name, still let what follows be read.
+        assert_eq!(page_text("<p =x hidden>secret</p>shown"), "shown");
+        assert_eq!(page_text("<div/hidden>secret</div>shown"), "shown");
+    }
+
+    #[test]
+    fn a_less_than_sign_in_the_text_is_kept() {
+        assert_eq!(page_text("<p>Stok < 5 adet, x<5 ve 3 <= 4</p><b>indirim</b>"), "Stok < 5 adet, x<5 ve 3 <= 4\nindirim");
+        assert_eq!(page_text("a < b and nothing closes"), "a < b and nothing closes");
+        assert_eq!(page_text("<p>a &lt; b</p>"), "a < b");
+    }
+
+    #[test]
+    fn an_svg_closed_by_its_own_tag_hides_nothing_after_it() {
+        assert_eq!(page_text("<svg class=\"i\"/><p>Fiyat 42 TL</p>"), "Fiyat 42 TL");
+        assert_eq!(page_text("<svg><path d=\"M0\"/><text>icon</text></svg>after"), "after");
+    }
+
+    #[test]
+    fn what_holds_a_hidden_element_is_known_after_tags_a_browser_closes_itself() {
+        // The paragraph is closed by the div, so a later `</p>` holds nothing and ends nothing.
+        assert_eq!(page_text("<p>a<div><span hidden></p>secret</span></div>"), "a");
+        assert_eq!(page_text("<ul><li>a<li>b</ul><span hidden></li>secret</span>"), "a\nb");
+        // What holds it does end it.
+        assert_eq!(page_text("<ul><li>a<li><span hidden>secret</li>shown</ul>"), "a\nshown");
+        // A paragraph a button holds is not closed by a block outside it.
+        assert_eq!(page_text("<p>a<button><div>b</div><span hidden>c</p>shown</span></button>"), "a\nb");
+    }
+
+    #[test]
     fn hidden_tags_do_not_slow_reading_down() {
         let unclosed = format!("{}words", "<i hidden>".repeat(100_000));
         let siblings: String = (0..100_000).map(|n| format!("<x{n} hidden>a</x{n}>")).collect::<String>() + "words";
         let nested: String = (0..100_000).map(|n| format!("<x{n} hidden>")).collect::<String>() + "words";
-        for (html, words) in [(unclosed, ""), (siblings, "words"), (nested, "")] {
+        let stray = format!("{}<div hidden>{}secret</div>words", "<b>".repeat(100_000), "<i></x>".repeat(100_000));
+        let blocked = format!("<p><table>{}words", "<div>".repeat(100_000));
+        for (html, words) in [(unclosed, ""), (siblings, "words"), (nested, ""), (stray, "words"), (blocked, "words")] {
             let started = std::time::Instant::now();
             assert_eq!(page_text(&html), words);
             assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
