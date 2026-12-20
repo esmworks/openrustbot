@@ -91,6 +91,24 @@ async fn echo_api() -> SocketAddr {
     addr
 }
 
+/// A server's API that answers only once the request has ended: reads to the end, waits a little, sends it back.
+async fn answers_at_the_end() -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut tcp, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = vec![];
+                if tcp.read_to_end(&mut request).await.is_ok() {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    let _ = tcp.write_all(&request).await;
+                }
+            });
+        }
+    });
+    addr
+}
+
 struct TestGate {
     key: SigningKey,
     local: SocketAddr,
@@ -140,7 +158,12 @@ fn loopback() -> Options {
 }
 
 async fn server(url: &str) -> (Arc<TestGate>, watch::Sender<bool>) {
-    let gate = Arc::new(TestGate { key: SigningKey::from_bytes(&[3; 32]), local: echo_api().await, admitted: AtomicUsize::new(0) });
+    server_at(url, echo_api().await).await
+}
+
+/// A server at the relay whose streams go to the API at `local`.
+async fn server_at(url: &str, local: SocketAddr) -> (Arc<TestGate>, watch::Sender<bool>) {
+    let gate = Arc::new(TestGate { key: SigningKey::from_bytes(&[3; 32]), local, admitted: AtomicUsize::new(0) });
     let (stop_tx, stop) = watch::channel(false);
     tokio::spawn(host::serve(url.to_owned(), gate.clone(), loopback(), stop));
     // Lets the server say hello before the device asks for it.
@@ -183,6 +206,28 @@ async fn a_device_reaches_the_servers_api_through_the_relay() {
         let mut got = vec![0u8; line.len()];
         tokio::time::timeout(Duration::from_secs(10), tcp.read_exact(&mut got)).await.unwrap().unwrap();
         assert_eq!(got, line.as_bytes());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_connection_that_stops_writing_still_reads_the_whole_answer() {
+    let url = stand_in_relay().await;
+    let (gate, _stop) = server_at(&url, answers_at_the_end().await).await;
+    let device = SigningKey::from_bytes(&[9; 32]);
+    let tickets = Arc::new(TestTickets {
+        ticket: format!("good:{}", proof::thumbprint(&proof::public_key(&device))),
+        host_key: proof::public_key(&gate.key),
+    });
+    let tunnel = tokio::time::timeout(Duration::from_secs(30), client::connect(&url, device, "test", tickets, &loopback())).await.unwrap().unwrap();
+    for _ in 0..5 {
+        // The request, then the writing side shut, as a client that has said all it will: the answer still comes.
+        let body: Vec<u8> = (0..300 * 1024u32).map(|i| (i % 253) as u8).collect();
+        let mut tcp = tokio::net::TcpStream::connect(("127.0.0.1", tunnel.port)).await.unwrap();
+        tcp.write_all(&body).await.unwrap();
+        tcp.shutdown().await.unwrap();
+        let mut back = vec![];
+        tokio::time::timeout(Duration::from_secs(20), tcp.read_to_end(&mut back)).await.unwrap().unwrap();
+        assert!(back == body, "{} of {} bytes came back", back.len(), body.len());
     }
 }
 
