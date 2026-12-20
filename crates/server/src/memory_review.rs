@@ -48,7 +48,7 @@ repeated work.\n\
 Use the ids from the notes. When nothing is worth changing, answer {\"operations\": []}.";
 
 /// Counts a turn a person started in `chat`, and asks for a review when enough have passed. Only the person's own
-/// chats with a bot count: not a routine's, a task's, a meeting's, a thread's, another bot's, or a group's.
+/// chats with a bot count: not a routine's, a task's (see [`task_turn_ended`]), a meeting's, a thread's, another bot's, or a group's.
 pub async fn turn_ended(app: &App, chat: &ChatRow) {
     // A guest's words are not the owner's to remember.
     if chat.group || chat.guest.is_some() {
@@ -84,6 +84,35 @@ async fn count(app: &App, chat: &ChatRow) -> anyhow::Result<()> {
         app.memory_work.review_due(&chat.id);
     }
     Ok(())
+}
+
+/// After a turn in a board task's chat: when the person commented on the task since the chat was last gone over, the
+/// chat is gone over now. A comment that sends a bot back is most often a correction ("not like this, like that"),
+/// the thing most worth learning from, and a task's chat has too few of the person's turns for the count above to
+/// reach. The task's first line, its title shown as the person's, is no comment.
+pub async fn task_turn_ended(app: &App, chat: &str, message: Option<&protocol::ChatMessage>) {
+    if message.is_none_or(|m| m.status == protocol::MessageStatus::Failed) {
+        return;
+    }
+    match commented(app, chat).await {
+        Ok(true) => app.memory_work.review_due(chat),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(chat, "cannot tell whether a task's chat is due for a review: {e:#}"),
+    }
+}
+
+async fn commented(app: &App, chat: &str) -> anyhow::Result<bool> {
+    let new: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM messages m JOIN chats c ON c.id = m.chat JOIN people p ON p.id = c.owner JOIN bots b ON b.id = c.bot
+         WHERE m.chat = ? AND m.author_kind = 'person' AND c.task IS NOT NULL AND c.group_chat = 0 AND b.memory = 1
+           AND p.memory_review_every > 0
+           AND m.created_at > COALESCE((SELECT reviewed_until FROM memory_reviews WHERE chat = m.chat), 0)
+           AND m.id IS NOT (SELECT id FROM messages WHERE chat = m.chat AND author_kind = 'person' ORDER BY created_at, rowid LIMIT 1)",
+    )
+    .bind(chat)
+    .fetch_one(&app.hub.read)
+    .await?;
+    Ok(new > 0)
 }
 
 /// What a review reads of a chat.
