@@ -33,10 +33,12 @@
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
+pub use crate::step_paths::{allowed, changes_locked, reaches};
+pub(crate) use crate::step_paths::{inside, request_paths};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -321,6 +323,8 @@ impl Agent {
         self.forget_exited();
         if self.link.is_none() {
             self.link = Some(self.spawn()?);
+            // A new process signs in on its own: one that needs it is asked to, whatever an earlier one did.
+            self.authenticated = false;
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
             // No file system or terminal of the client's: the agent uses its own tools.
             let id = self.request(
@@ -858,109 +862,6 @@ impl Agent {
     }
 }
 
-/// Whether a permission request is for a step inside the bot's working folder or one of the `extra` folders it is
-/// given beside it. It is refused when any path it names is outside them, when it is a request to change the agent's mode, and when it is the agent's own
-/// outside-the-folder question (`external_directory`) with no path to show it is not. A request that names no path
-/// is a command or a tool of the agent's, which runs in the working folder: the one thing this cannot see is a
-/// command that names a path inside its own text.
-pub fn allowed(workdir: &Path, extra: &[PathBuf], params: &Value) -> bool {
-    let call = &params["toolCall"];
-    if call["kind"].as_str() == Some("switch_mode") {
-        return false;
-    }
-    let paths = request_paths(params);
-    if paths.is_empty() && params.to_string().contains("external_directory") {
-        return false;
-    }
-    paths.iter().all(|p| inside(workdir, workdir, p) || extra.iter().any(|dir| inside(workdir, dir, p)))
-}
-
-/// Whether a permission request of a chat that reaches the whole computer may be let through: anything but a change
-/// of the agent's mode and a path in the server's data outside the chat's own folders (see [`crate::reach`]).
-pub fn reaches(setup: &ChatSetup, params: &Value) -> bool {
-    params.pointer("/toolCall/kind").and_then(Value::as_str) != Some("switch_mode") && crate::reach::ServerData::of(setup).is_none_or(|data| !data.closes_request(params))
-}
-
-/// Whether a request would change something in a folder the person keeps as it is: any step but one that only
-/// looks, naming a path in such a folder (a command naming it by its place in the working folder too).
-pub fn changes_locked(workdir: &Path, locked: &[PathBuf], params: &Value) -> bool {
-    if locked.is_empty() || matches!(params.pointer("/toolCall/kind").and_then(Value::as_str), Some("read" | "search" | "fetch" | "think")) {
-        return false;
-    }
-    if request_paths(params).iter().any(|p| locked.iter().any(|dir| inside(workdir, dir, p))) {
-        return true;
-    }
-    locked.iter().any(|dir| crate::locked::request_names(workdir, dir, params))
-}
-
-/// The paths a permission request names: the tool call's locations, the path-like fields of its input, and any
-/// string anywhere in the request that is written as an absolute, home or parent path (an agent may put the paths it
-/// asks about in a pattern or a list).
-pub(crate) fn request_paths(params: &Value) -> Vec<String> {
-    let call = &params["toolCall"];
-    let mut out = vec![];
-    for l in call["locations"].as_array().into_iter().flatten() {
-        out.extend(l["path"].as_str().map(str::to_owned));
-    }
-    let input = &call["rawInput"];
-    for key in ["path", "filePath", "file_path", "filepath", "directory", "dir", "cwd", "workdir", "workingDirectory", "parentDir"] {
-        out.extend(input[key].as_str().filter(|p| !p.is_empty()).map(str::to_owned));
-    }
-    fn leaves(v: &Value, depth: usize, out: &mut Vec<String>) {
-        match v {
-            Value::String(s) if s.starts_with('/') || s.starts_with('~') || s.starts_with("../") || s == ".." => out.push(s.clone()),
-            Value::Array(a) if depth < 8 => a.iter().for_each(|x| leaves(x, depth + 1, out)),
-            Value::Object(m) if depth < 8 => m.values().for_each(|x| leaves(x, depth + 1, out)),
-            _ => {}
-        }
-    }
-    leaves(input, 0, &mut out);
-    for key in ["patterns", "paths", "metadata"] {
-        leaves(&params[key], 0, &mut out);
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-/// Whether `path` (relative to the working folder when it is not absolute) is `folder` or inside it, with
-/// `..` and links resolved as far as the path exists.
-pub(crate) fn inside(workdir: &Path, folder: &Path, path: &str) -> bool {
-    let base = resolve(folder);
-    let home = || crate::platform::home().unwrap_or_default();
-    let p = match path.strip_prefix('~') {
-        Some("") => home(),
-        Some(rest) if rest.starts_with('/') => home().join(&rest[1..]),
-        // `~name` is another user's home: not the folder.
-        Some(_) => return false,
-        None => PathBuf::from(path),
-    };
-    let full = if p.is_absolute() { p } else { workdir.join(p) };
-    resolve(&full).starts_with(base)
-}
-
-/// The path with `.` and `..` taken out and its links followed, in order: a link is followed before a `..` after it
-/// is applied, so `link/../x` is read where the link really goes (`ln -s / link` makes it `/x`), not as `x` beside it.
-pub(crate) fn resolve(path: &Path) -> PathBuf {
-    let mut real = PathBuf::new();
-    for c in path.components() {
-        match c {
-            Component::ParentDir => {
-                real.pop();
-            }
-            Component::CurDir => {}
-            other => {
-                real.push(other);
-                // A part that does not exist is no link, and is kept as written.
-                if let Ok(r) = real.canonicalize() {
-                    real = r;
-                }
-            }
-        }
-    }
-    real
-}
-
 /// The choices of a select option as (value, name), whether the agent lists them flat or in groups.
 fn values(option: &Value) -> Vec<(String, String)> {
     let mut out = vec![];
@@ -1051,6 +952,17 @@ async fn call(link: &mut Link, spec: &AgentSpec, method: &str, params: Value, de
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_route_a_pattern_or_a_command_is_no_place_but_a_path_from_the_root_is() {
+        let params = json!({ "toolCall": { "kind": "search", "rawInput": {
+            "pattern": "/api/v1/users", "path": ".", "command": "/usr/bin/python3 build.py", "also": ["/etc/hosts", "~/notes", "/zz-not-here/x"],
+        } } });
+        assert_eq!(request_paths(&params), [".", "/etc/hosts", "~/notes"]);
+        assert!(allowed(Path::new("/tmp/w"), &[], &json!({ "toolCall": { "kind": "search", "rawInput": { "pattern": "/api/v1/users", "path": "." } } })));
+        assert!(!allowed(Path::new("/tmp/w"), &[], &json!({ "toolCall": { "kind": "search", "rawInput": { "pattern": "/etc/*.conf" } } })));
+    }
 
     #[cfg(unix)]
     #[test]

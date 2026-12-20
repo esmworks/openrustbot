@@ -60,7 +60,7 @@ pub fn command_text(command: &serde_json::Value) -> Option<String> {
 /// `dir`'s place in `workdir`, when it is inside, and the full paths it goes by: as written, with links followed, and
 /// as its place in the working folder written.
 fn names(workdir: &Path, dir: &Path) -> (Option<std::path::PathBuf>, Vec<std::path::PathBuf>) {
-    let (real_work, real_dir) = (crate::agents::resolve(workdir), crate::agents::resolve(dir));
+    let (real_work, real_dir) = (crate::step_paths::resolve(workdir), crate::step_paths::resolve(dir));
     let rel = dir.strip_prefix(workdir).or_else(|_| real_dir.strip_prefix(&real_work)).ok().map(Path::to_path_buf);
     let mut fulls = vec![dir.to_path_buf(), real_dir.clone()];
     fulls.extend(rel.as_ref().map(|r| workdir.join(r)));
