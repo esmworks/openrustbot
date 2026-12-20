@@ -16,6 +16,7 @@
 //!
 //! **Tools without asking.** Threads run with the `workspace-write` sandbox on the bot's folder (network on) and
 //! approval policy `never`: what fits in the sandbox runs, what would need leaving it is refused by Codex itself.
+//! Folders the person keeps as they are stay read-only in that sandbox, through a permission profile of the thread's.
 //! A chat that reaches the whole computer ([`crate::reach`]) runs with no sandbox, and the steps Codex asks about
 //! (commands it does not know to be harmless, changes to files) are refused when they name the server's own data or
 //! are never run. Commands Codex knows only read (`cat`, `ls`) run unasked, as they read anywhere in its sandbox too.
@@ -35,7 +36,9 @@
 //! Codex names a thread itself. The chat keeps that name in its private folder and resumes the thread with it in
 //! the next process; a thread that is gone is started again.
 
-use crate::{ChatSetup, Decision, End, Event, MCP_TOOL_TIMEOUT, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
+mod steps;
+
+use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, ModelUsage, PASSED_ENV, Usage, write_private};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -211,6 +214,10 @@ pub(crate) struct Process {
     to_cli: mpsc::UnboundedSender<String>,
     pub(crate) lines: mpsc::Receiver<String>,
     stderr: Arc<Mutex<VecDeque<String>>>,
+    /// The home it runs in, and whether its login there is a copy rather than a link, so a login Codex renewed there
+    /// is moved back when it ends.
+    home: PathBuf,
+    copied_login: bool,
 }
 
 impl Codex {
@@ -323,6 +330,7 @@ impl Codex {
                             // The turn did not end after the stop: the process goes, and so does the turn.
                             Deadline::Stop => {
                                 self.close_process().await;
+                                self.spent_so_far();
                                 let end = match self.gave_up.take() {
                                     Some(why) => End::Failed(why),
                                     None => End::Stopped,
@@ -346,6 +354,8 @@ impl Codex {
                     tracing::warn!(?status, stderr = %crate::output::logged(&tail), "codex exited during a turn");
                     let signal = status.as_ref().ok().and_then(|s| s.as_ref().ok()).and_then(crate::output::signal_of);
                     let reason = crate::output::stopped_unexpectedly(&tail, signal);
+                    give_back_login(&self.config, &process);
+                    self.spent_so_far();
                     self.queue.push_back(Event::Ended(if self.stop_requested { End::Stopped } else { End::Failed(reason) }));
                 }
             }
@@ -370,160 +380,6 @@ impl Codex {
         }
     }
 
-    /// A request of the agent's. Every one is answered, so no turn waits on it; what asks for leaving the sandbox
-    /// or for a person is refused.
-    fn answer(&mut self, method: &str, id: Value, params: &Value) {
-        // A change in a folder the person keeps as it is goes no further, whoever would have let it through.
-        if self.changes_locked(method, params) {
-            tracing::info!(method, "codex asked to change a folder kept as it is; refused");
-            self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
-            return;
-        }
-        // A chat that reaches the whole computer is still kept from the server's own data (`crate::reach`).
-        if self.reaches_data(method, params) {
-            tracing::info!(method, "codex asked to reach the server's own data; refused");
-            self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
-            return;
-        }
-        if self.ask_gate(method, &id, params) {
-            return;
-        }
-        let result = match method {
-            "item/commandExecution/requestApproval" if self.floor_only() => {
-                let command = params["command"].as_str().unwrap_or_default();
-                if crate::safety::catastrophic(command) {
-                    tracing::warn!(command, "refused a command that is never run");
-                    Ok(json!({ "decision": "decline" }))
-                } else {
-                    Ok(json!({ "decision": "accept" }))
-                }
-            }
-            "item/fileChange/requestApproval" if self.floor_only() => Ok(json!({ "decision": "accept" })),
-            "item/commandExecution/requestApproval" => {
-                tracing::info!(command = %params["command"], "codex asked to run a command outside its sandbox; refused");
-                Ok(json!({ "decision": "decline" }))
-            }
-            "item/fileChange/requestApproval" => {
-                tracing::info!(root = %params["grantRoot"], "codex asked to change files outside its folder; refused");
-                Ok(json!({ "decision": "decline" }))
-            }
-            "item/permissions/requestApproval" => {
-                tracing::info!(reason = %params["reason"], "codex asked for more permissions; refused");
-                Ok(json!({ "permissions": {}, "scope": "turn" }))
-            }
-            // Codex's own question reaches no one here; each is answered with where to ask it so the person sees it.
-            "item/tool/requestUserInput" => Ok(unasked_questions(params)),
-            // A tool of the server's own asking whether it may run is answered yes; anything else a server asks
-            // is a form for a person.
-            "mcpServer/elicitation/request" => {
-                let ours = params["serverName"].as_str().is_some_and(|s| self.server_names().iter().any(|n| n == s));
-                let approval = params.pointer("/_meta/codex_approval_kind").and_then(Value::as_str) == Some("mcp_tool_call");
-                Ok(json!({ "action": if ours && approval { "accept" } else { "decline" } }))
-            }
-            "item/tool/call" => Ok(json!({ "success": false, "errorMessage": "This chat has no client tools." })),
-            "applyPatchApproval" | "execCommandApproval" => Ok(json!({ "decision": "denied" })),
-            _ => Err(json!({ "code": -32601, "message": format!("method not found: {method}") })),
-        };
-        let reply = match result {
-            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-            Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
-        };
-        self.send(reply);
-    }
-
-    /// With a gate, the requests that ask whether a step may run are its to decide, whenever it decides; the rest
-    /// are answered below as without one. Whether this was one of them.
-    /// Whether this bot's commands have nothing around them but the container or the whole computer and nobody to
-    /// ask: full access, no sandbox of Codex's own or one that reaches everywhere. Its commands are asked about so the
-    /// ones never run, and those naming the server's own data, can be refused (see the module).
-    fn floor_only(&self) -> bool {
-        (!self.config.own_sandbox || self.setup.whole_computer) && !self.setup.read_only && self.setup.permissions.is_none()
-    }
-
-    fn ask_gate(&mut self, method: &str, id: &Value, params: &Value) -> bool {
-        let (Some(gate), Some(process)) = (&self.setup.permissions, &self.process) else { return false };
-        // A bot that may only look, with no sandbox of Codex's own, is held only by these being refused: a person
-        // must not be able to let a command or a change through.
-        let step = matches!(method, "item/commandExecution/requestApproval" | "item/fileChange/requestApproval");
-        if step && self.setup.read_only && !self.config.own_sandbox {
-            return false;
-        }
-        let (request, accept): (PermissionRequest, fn(&Decision) -> Value) = match method {
-            "item/commandExecution/requestApproval" => (
-                PermissionRequest {
-                    tool: "Bash".into(),
-                    command: params["command"].as_str().map(str::to_owned),
-                    input: json!({ "cwd": params["cwd"] }),
-                    summary: params["reason"].as_str().map(str::to_owned),
-                },
-                |d| json!({ "decision": if *d == Decision::Allow { "accept" } else { "decline" } }),
-            ),
-            "item/fileChange/requestApproval" => {
-                let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
-                let summary = params["reason"].as_str().map(str::to_owned).or_else(|| params["grantRoot"].as_str().map(|r| format!("Write access to {r}")));
-                (
-                    PermissionRequest { tool: "Edit".into(), command: None, input: json!({ "paths": files }), summary },
-                    |d| json!({ "decision": if *d == Decision::Allow { "accept" } else { "decline" } }),
-                )
-            }
-            // One of the server's own tools is allowed as always; any other server's tool is the person's to allow.
-            "mcpServer/elicitation/request" if params.pointer("/_meta/codex_approval_kind").and_then(Value::as_str) == Some("mcp_tool_call") => {
-                let server = params["serverName"].as_str().unwrap_or("mcp");
-                if self.server_names().iter().any(|n| n == server) && server == crate::MCP_SERVER_NAME {
-                    return false;
-                }
-                let tool = params.pointer("/_meta/tool_name").and_then(Value::as_str).or_else(|| params.pointer("/_meta/tool").and_then(Value::as_str)).unwrap_or("tool");
-                let summary = params.get("message").and_then(Value::as_str).or_else(|| params.pointer("/_meta/tool_title").and_then(Value::as_str)).map(str::to_owned);
-                (
-                    PermissionRequest { tool: format!("mcp__{server}__{tool}"), command: None, input: params.pointer("/_meta/tool_params").cloned().unwrap_or_default(), summary },
-                    |d| json!({ "action": if *d == Decision::Allow { "accept" } else { "decline" } }),
-                )
-            }
-            _ => return false,
-        };
-        let id = id.clone();
-        answer_later(gate, request, process.to_cli.clone(), move |d| json!({ "jsonrpc": "2.0", "id": id, "result": accept(&d) }));
-        true
-    }
-
-    /// Whether a step of a chat that reaches the whole computer would reach the server's own data: a change to a
-    /// file there, or a command naming it.
-    fn reaches_data(&self, method: &str, params: &Value) -> bool {
-        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
-        match method {
-            "item/fileChange/requestApproval" => {
-                let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
-                let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
-                files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
-            }
-            "item/commandExecution/requestApproval" => data.closes_command(params["command"].as_str().unwrap_or_default()) || data.closes_input(&params["cwd"]),
-            _ => false,
-        }
-    }
-
-    fn changes_locked(&self, method: &str, params: &Value) -> bool {
-        let locked = &self.setup.locked_dirs;
-        if locked.is_empty() {
-            return false;
-        }
-        let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
-        match method {
-            "item/fileChange/requestApproval" => {
-                let files = params["itemId"].as_str().and_then(|i| self.edits.get(i)).cloned().unwrap_or_default();
-                crate::locked::file_change_reaches(&cwd, locked, &files, params["grantRoot"].as_str())
-            }
-            "item/commandExecution/requestApproval" => {
-                let command = crate::locked::command_text(&params["command"]).unwrap_or_else(|| params["command"].to_string());
-                locked.iter().any(|d| crate::locked::command_names(&cwd, d, &command))
-            }
-            _ => false,
-        }
-    }
-
-    fn server_names(&self) -> Vec<String> {
-        self.setup.mcp.iter().flat_map(|m| m.servers().into_iter().map(|(name, _)| name)).collect()
-    }
-
     /// What the running turn reports. Events of other turns (Codex repeats the last usage of a thread when it is
     /// resumed) are not this turn's.
     fn notification(&mut self, method: &str, p: &Value) {
@@ -533,6 +389,11 @@ impl Codex {
             if !windows.is_empty() {
                 self.queue.push_back(Event::Plan(windows));
             }
+            return;
+        }
+        // Told while the thread opens, before any turn: kept for the first one.
+        if method == "mcpServer/startupStatus/updated" {
+            self.tool_servers.heard(p);
             return;
         }
         if !matches!(self.phase, Phase::Ready { .. }) {
@@ -592,10 +453,6 @@ impl Codex {
             if self.turn.is_none() && p["threadId"].as_str() == self.thread.as_deref() {
                 self.turn_known(p.pointer("/turn/id").and_then(Value::as_str));
             }
-            return;
-        }
-        if method == "mcpServer/startupStatus/updated" {
-            self.tool_servers.heard(p);
             return;
         }
         let turn = p["turnId"].as_str().or_else(|| p.pointer("/turn/id").and_then(Value::as_str));
@@ -717,6 +574,13 @@ impl Codex {
         self.phase = Phase::Ready { start: None };
         self.deadline = None;
         self.queue.push_back(Event::Ended(end));
+    }
+
+    /// What a turn that ends without Codex ending it spent until then, so it is counted all the same.
+    fn spent_so_far(&mut self) {
+        if let Some(usage) = self.usage() {
+            self.queue.push_back(Event::Usage(usage));
+        }
     }
 
     /// The turn's tokens: what the thread's totals rose by. Codex counts cached input inside `inputTokens`; here it
@@ -870,16 +734,22 @@ impl Codex {
                 }),
             );
         }
+        // An agent that may only look cannot write even where the gate is not asked (a command Codex trusts).
+        let sandbox = if self.setup.read_only { "read-only" } else if self.setup.whole_computer && self.config.own_sandbox { "danger-full-access" } else { "workspace-write" };
         let mut params = json!({
             "cwd": cwd,
             // With a gate every step that is not known to be harmless is asked about (`untrusted`); without one nothing
             // is, and what would need leaving the sandbox is refused.
             "approvalPolicy": if self.setup.permissions.is_some() { "untrusted" } else { "never" },
-            // An agent that may only look cannot write even where the gate is not asked (a command Codex trusts).
-            "sandbox": if self.setup.read_only { "read-only" } else if self.setup.whole_computer && self.config.own_sandbox { "danger-full-access" } else { "workspace-write" },
+            "sandbox": sandbox,
             // The folders beside the working one are written in like it.
             "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
         });
+        // Steps Codex's sandbox lets through are never asked about, so a folder the person keeps as it is would be
+        // written in like the rest of the working folder: its sandbox is told to keep it read-only instead.
+        if sandbox == "workspace-write" && self.config.own_sandbox && !self.setup.locked_dirs.is_empty() {
+            self.keep_locked(&mut params);
+        }
         if let Some(text) = self.setup.instructions.as_deref().filter(|t| !t.trim().is_empty()) {
             put(&mut params, "developerInstructions", json!(text));
         }
@@ -938,6 +808,7 @@ impl Codex {
         let Ok(Some(status)) = process.child.try_wait() else { return };
         let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
         tracing::warn!(?status, stderr = %crate::output::logged(&tail), "codex exited between turns; starting it again");
+        give_back_login(&self.config, process);
         self.process = None;
         self.phase = Phase::Ready { start: None };
         self.carried = None;
@@ -981,7 +852,7 @@ impl Codex {
         self.deadline = None;
         self.carried = None;
         let Some(mut process) = self.process.take() else { return };
-        end_process(&mut process).await;
+        end_process(&self.config, &mut process).await;
     }
 
     fn send_turn(&mut self, text: &str) {
@@ -1046,7 +917,8 @@ impl Codex {
 /// Starts `codex app-server` with the given home and working folder, behind `walls` with its own home when given.
 /// The key, when given, is the only secret the process is given, in its environment.
 fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<&str>, walls: Option<(crate::walls::Walls, Option<PathBuf>)>) -> anyhow::Result<Process> {
-    crate::codex_home::prepare(config, home, walls.is_some() && crate::codex_home::login_hidden(config))?;
+    let copied_login = walls.is_some() && crate::codex_home::login_hidden(config);
+    crate::codex_home::prepare(config, home, copied_login)?;
     let mut cmd = match &walls {
         Some((w, _)) => crate::walls::command(&config.bin, w).map_err(|e| crate::cannot_start(&config.bin, e))?,
         None => crate::platform::command(config.bin.as_ref()),
@@ -1113,13 +985,23 @@ fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<
             t.push_back(line);
         }
     });
-    Ok(Process { child, to_cli, lines, stderr })
+    Ok(Process { child, to_cli, lines, stderr, home: home.to_owned(), copied_login })
 }
 
 /// Closes a process: its input first, then its process group, which also ends the commands it started.
-async fn end_process(process: &mut Process) {
+async fn end_process(config: &CodexConfig, process: &mut Process) {
     process.to_cli = mpsc::unbounded_channel().0;
     crate::platform::close_led(&mut process.child).await;
+    give_back_login(config, process);
+}
+
+/// Moves a login Codex renewed in an ended process's home back over the login. A renewal makes the token it
+/// replaced stale, so the other chats would otherwise go on with a login that no longer works until this one starts
+/// again.
+fn give_back_login(config: &CodexConfig, process: &Process) {
+    if let Err(e) = crate::codex_home::keep_renewed_login(config, &process.home, process.copied_login) {
+        tracing::warn!("cannot keep Codex's renewed login: {e:#}");
+    }
 }
 
 /// A model Codex offers.
@@ -1188,11 +1070,9 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
         }
     })
     .await;
-    end_process(&mut process).await;
-    // The caller removes this home; a login Codex renewed in it goes back first, or it would be lost with it.
-    if let Err(e) = crate::codex_home::keep_renewed_login(config, &scratch.join("codex-home"), false) {
-        tracing::warn!("cannot keep Codex's renewed login: {e:#}");
-    }
+    // The caller removes this home; a login Codex renewed in it goes back as the process ends, or it would be lost
+    // with it.
+    end_process(config, &mut process).await;
     read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
 }
 
@@ -1249,36 +1129,8 @@ fn put(params: &mut Value, key: &str, value: Value) {
     }
 }
 
-
-/// What a question Codex asks through its own tool is answered with: no one sees it here, so the answer says where to
-/// ask instead, the server's `ask_user` tool, which shows it to the person, or the answer itself.
-const UNASKED: &str = "No one sees this question here. Ask it with the ask_user tool of openrustbot if you have it, which shows it \
-to the person; otherwise ask it in your answer, or decide yourself and say what you chose.";
-
-fn unasked_questions(params: &Value) -> Value {
-    let answers: serde_json::Map<String, Value> = params
-        .get("questions")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|q| q.get("id").and_then(Value::as_str))
-        .map(|id| (id.to_owned(), json!({ "answers": [UNASKED] })))
-        .collect();
-    json!({ "answers": answers })
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn codex_s_own_questions_are_each_told_where_to_ask_instead() {
-        let params = json!({ "isBlocking": true, "itemId": "i", "threadId": "t", "turnId": "u",
-            "questions": [{ "id": "q1", "header": "H", "question": "Which?" }, { "id": "q2", "header": "H", "question": "Why?" }] });
-        let answer = super::unasked_questions(&params);
-        assert_eq!(answer["answers"]["q1"]["answers"][0], super::UNASKED);
-        assert_eq!(answer["answers"].as_object().unwrap().len(), 2);
-        assert_eq!(super::unasked_questions(&json!({})), json!({ "answers": {} }));
-    }
-
     use super::*;
 
     #[test]
@@ -1425,29 +1277,5 @@ mod tests {
         c.completed(&json!({ "id": "u", "status": "interrupted" }));
         let end = c.queue.drain(..).find_map(|e| if let Event::Ended(end) = e { Some(end) } else { None });
         assert!(matches!(&end, Some(End::Failed(why)) if why.contains("3 times")), "{end:?}");
-    }
-
-    #[test]
-    fn a_file_change_reaching_a_kept_folder_by_a_detour_or_a_wider_root_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
-        let work = dir.path().to_path_buf();
-        let docs = work.join("docs");
-        std::fs::create_dir_all(work.join("src")).unwrap();
-        std::fs::create_dir_all(&docs).unwrap();
-        let mut c = Codex::new(CodexConfig::default(), ChatSetup { workdir: work.clone(), locked_dirs: vec![docs.clone()], ..Default::default() });
-        let change = |c: &mut Codex, files: &[&str], root: Option<&str>| {
-            c.edits.insert("i".into(), files.iter().map(|f| (*f).to_owned()).collect());
-            let mut params = json!({ "itemId": "i", "cwd": work.display().to_string() });
-            if let Some(r) = root {
-                params["grantRoot"] = json!(r);
-            }
-            c.changes_locked("item/fileChange/requestApproval", &params)
-        };
-        assert!(change(&mut c, &["src/../docs/a.md"], None));
-        assert!(change(&mut c, &["docs/a.md"], None));
-        assert!(!change(&mut c, &["src/a.rs"], None));
-        assert!(change(&mut c, &["src/a.rs"], Some(&work.display().to_string())), "a root around the kept folder");
-        assert!(change(&mut c, &["src/a.rs"], Some(&docs.join("sub").display().to_string())), "a root inside it");
-        assert!(!change(&mut c, &["src/a.rs"], Some(&work.join("src").display().to_string())));
     }
 }
