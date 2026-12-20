@@ -197,6 +197,15 @@ impl Claude {
         }
     }
 
+    /// Reads the lines of a turn the agent started on its own that came before it was taken up, as `next_event`
+    /// does first: whoever reads further lines ahead of `next_event` reads these before them, so none is passed over
+    /// and the turn's events keep their order.
+    pub(crate) fn take_adopted(&mut self) {
+        while let Some(line) = self.between.adopted.pop_front() {
+            self.take_line(&line);
+        }
+    }
+
     fn adopt(&mut self) {
         tracing::info!("claude answers on its own between turns; taken as a turn");
         self.parser.begin_turn();
