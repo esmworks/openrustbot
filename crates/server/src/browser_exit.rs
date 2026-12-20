@@ -244,6 +244,8 @@ mod tests {
         (answer[1], back)
     }
 
+    // Only the test of the owner's computer, which runs on Linux alone, asks for an answer that must come.
+    #[cfg(target_os = "linux")]
     async fn hello(door: &Door, port: u16) -> Vec<u8> {
         let (code, back) = hello_to(door, "localhost", port).await;
         assert_eq!(code, egress::socks::OK);
