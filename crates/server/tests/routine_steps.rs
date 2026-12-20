@@ -291,6 +291,12 @@ async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checke
     let many: Vec<Value> = (0..11).map(|i| json!({ "id": format!("s{i}"), "kind": "command", "command": "true" })).collect();
     let (failed, said) = call("routine_update", json!({ "id": id, "steps": many })).await.unwrap();
     assert!(failed && said.contains("at most 10"), "{said}");
+    // What the settings reach, and a time zone the schedule cannot be planned in, are refused before the card too.
+    let check = json!([{ "kind": "command", "command": "test -s /tmp/yeni" }]);
+    let (failed, said) = call("routine_update", json!({ "id": id, "settings": { "email": { "own": true }, "checks": check } })).await.unwrap();
+    assert!(failed && said.contains("own address"), "{said}");
+    let (failed, said) = call("routine_update", json!({ "id": id, "timezone": "Mars/Olympus", "settings": { "checks": check } })).await.unwrap();
+    assert!(failed && said.contains("not a time zone"), "{said}");
     let long = json!([{ "id": "c", "kind": "command", "command": "x".repeat(601) }]);
     let (failed, said) = call("routine_update", json!({ "id": id, "steps": long })).await.unwrap();
     assert!(failed && said.contains("routine editor"), "{said}");

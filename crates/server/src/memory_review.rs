@@ -295,7 +295,7 @@ pub async fn review_chat(app: &App, chat_id: &str) -> anyhow::Result<usize> {
 
 /// Applies what the model asked, as far as the rules allow; an operation that breaks one is skipped, not the rest.
 async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[Option<Said>], removed: &[String]) -> usize {
-    let who = Reviewer { owner: &chat.owner, bot: &chat.bot.id, by: "review" };
+    let who = Reviewer { owner: &chat.owner, bot: &chat.bot.id, by: "review", seen: None };
     let mut changed = 0;
     let mut proposed = false;
     for op in operations.iter().take(MAX_OPERATIONS) {

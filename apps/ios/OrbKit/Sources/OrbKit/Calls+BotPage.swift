@@ -29,6 +29,10 @@ struct AcceptInstructions: Encodable {
     let expected: String
 }
 
+struct DeclineInstructions: Encodable {
+    let expected: String
+}
+
 /// What a bot's settings page asks of the server beyond the bot itself: its accounts and browser profile, its
 /// instructions document, its spending limits, the chat apps it answers through, its follow-ups and its tables.
 extension Api {
@@ -74,8 +78,9 @@ extension Api {
         try await call("POST", "/api/bots/\(bot)/instructions/accept", body: AcceptInstructions(expected: expected))
     }
 
-    public func declineInstructions(bot: String) async throws -> Bot {
-        try await call("POST", "/api/bots/\(bot)/instructions/decline", body: Optional<EditChat>.none)
+    /// Turns the document's waiting text, `expected`, down.
+    public func declineInstructions(bot: String, expected: String) async throws -> Bot {
+        try await call("POST", "/api/bots/\(bot)/instructions/decline", body: DeclineInstructions(expected: expected))
     }
 
     /// Deletes the bot's computer with its files; an empty one is made the next time it is used.

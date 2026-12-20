@@ -577,9 +577,9 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/bots/{bot}/instructions/accept"))).json(&body)).await
     }
 
-    /// Turns the document's waiting text down.
-    pub async fn decline_instructions(&self, bot: &str) -> anyhow::Result<protocol::Bot> {
-        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/instructions/decline")))).await
+    /// Turns the document's waiting text, `expected`, down.
+    pub async fn decline_instructions(&self, bot: &str, expected: &str) -> anyhow::Result<protocol::Bot> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/instructions/decline"))).json(&protocol::DeclineInstructions { expected: expected.into() })).await
     }
 
     /// Whether the server can run the browsers bots are given, and which program it would use.

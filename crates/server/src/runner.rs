@@ -523,6 +523,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 on = Some(want);
             }
             attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, on.clone());
+            attempt.message = taken.last().cloned();
             // An agent that cannot open the chat's session again starts a new one that has to be told the chat.
             if run_turn.is_none() && matches!(driver, Driver::Agent(_) | Driver::Codex(_) | Driver::Codezal(_)) && !driver.is_open() {
                 driver.set_recap(recap(&app, &chat.id, person, &plain, HANDOFF_MESSAGES).await);
@@ -616,6 +617,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         // Run again on another account, the turn is sent with them.
                         attempt.plain = format!("{}\n\n{text}", attempt.plain);
                         attempt.sent = format!("{}\n\n{text}", attempt.sent);
+                        attempt.message = Some(message.clone());
                         tracing::info!(chat = chat.id, message, "words sent into the running turn");
                     } else {
                         queued_ids.resize(queue.len(), None);

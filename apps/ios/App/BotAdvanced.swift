@@ -240,7 +240,7 @@ struct InstructionsDocSection: View {
                     RowDivider()
                     PageRow(label: String(localized: "Take the change"), symbol: .check) { act { try await api.acceptInstructions(bot: bot.id, expected: pending) } }
                     RowDivider()
-                    PageRow(label: String(localized: "Turn it down"), symbol: .x) { act { try await api.declineInstructions(bot: bot.id) } }
+                    PageRow(label: String(localized: "Turn it down"), symbol: .x) { act { try await api.declineInstructions(bot: bot.id, expected: pending) } }
                 }
             }
             if let problem { ProblemLine(text: problem) }

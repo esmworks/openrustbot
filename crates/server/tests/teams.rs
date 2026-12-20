@@ -118,7 +118,7 @@ async fn openid(State(fake): State<Shared>) -> Json<Value> {
 async fn keys(State(fake): State<Shared>) -> Json<Value> {
     fake.lock().unwrap().key_fetches += 1;
     let public = RsaPrivateKey::from_pkcs8_pem(KEY).unwrap().to_public_key();
-    Json(json!({ "keys": [ { "kty": "RSA", "kid": "k1", "n": B64.encode(public.n().to_bytes_be()), "e": B64.encode(public.e().to_bytes_be()) } ] }))
+    Json(json!({ "keys": [ { "kty": "RSA", "kid": "k1", "n": B64.encode(public.n().to_bytes_be()), "e": B64.encode(public.e().to_bytes_be()), "endorsements": ["msteams"] } ] }))
 }
 
 async fn token(State(fake): State<Shared>, Path(tenant): Path<String>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
@@ -387,8 +387,15 @@ async fn a_call_that_is_not_signed_for_this_bot_does_nothing() {
     // A good token for a bot that is not connected is refused too.
     assert_eq!(call(&s, "no-such-bot", Some(&good(&service)), &words("11")).await, 401);
 
-    // A message whose service address is not the token's is refused; nothing was read or answered.
+    // A message whose service address is not the token's is refused, as is a token that names no address, and one
+    // from another channel than the key speaks for; nothing was read or answered.
     assert_eq!(call(&s, &bot, Some(&good(&service)), &message("https://evil.example/", "12", ME, CONVERSATION, "evil 12")).await, 401);
+    let mut nowhere = claims(&service);
+    nowhere.as_object_mut().unwrap().remove("serviceurl");
+    assert_eq!(call(&s, &bot, Some(&jwt_with(KEY, "k1", &nowhere)), &words("14")).await, 401, "no service address");
+    let mut webchat = words("15");
+    webchat["channelId"] = json!("webchat");
+    assert_eq!(call(&s, &bot, Some(&good(&service)), &webchat).await, 401, "another channel");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(messages_with(&s, "evil").await, 0);
     assert_eq!(said(&fake, CONVERSATION).len(), said_before);
