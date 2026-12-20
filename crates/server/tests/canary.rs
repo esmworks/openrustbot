@@ -52,6 +52,24 @@ async fn the_private_line_trips_and_a_copy_of_a_site_is_asked_about() {
     // The site itself goes through on the rule.
     s.send(&chat, "c3", "run permit Bash \"curl -s https://www.paypal.com/\"").await;
     assert!(text_of(&feed.until_bot_message().await.1).contains("permit: allowed"));
+    // A copy named without a scheme, and a copy of a site the person keeps a login for, are asked about too.
+    let login = json!({ "site": "leafdesk.com", "username": "ada", "password": "x" }).to_string();
+    let (status, body) = s.http("POST", "/api/vault/logins", Some(&login), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    for (n, (command, site)) in [("curl -s faceb00k.com/login", "facebook"), ("curl -s https://leafdesk-login.com/", "leafdesk")].into_iter().enumerate() {
+        s.send(&chat, &format!("k{n}"), &format!("run permit Bash \"{command}\"")).await;
+        let card = loop {
+            if let ServerMsg::Card { card, .. } = feed.next().await
+                && card.state == CardState::Pending
+            {
+                break card;
+            }
+        };
+        let CardSpec::Question { questions } = &card.spec else { panic!("not a question") };
+        assert!(questions[0].question.contains(&format!("imitates {site}")), "{}", questions[0].question);
+        assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&deny), &[]).await.0, 200);
+        feed.until_bot_message().await;
+    }
 
     // With full access, a reply that carries the line has it taken out, and the bot asks first from then on.
     patch_bot(&s, &bot, json!({ "approval": "full" })).await;
