@@ -303,6 +303,20 @@ async fn site() -> String {
                 )
             }),
         )
+        // A frame whose button gets a tip over it once the pointer comes near, beside one that nothing covers.
+        .route("/shy-frame", get(|| async { Html(r#"<html><head><title>Shy frame</title></head><body><iframe src="/shy-frame-inside" style="width:400px;height:240px;border:0"></iframe></body></html>"#) }))
+        .route(
+            "/shy-frame-inside",
+            get(|| async {
+                Html(
+                    r#"<html><body style="margin:0"><p id="out">Inside nothing yet</p>
+                       <button style="position:absolute;top:60px;left:20px;width:120px;height:40px" onclick="said('Inside shy pressed')" onmousemove="document.getElementById('tip').style.display = 'block'">Inside shy</button>
+                       <div id="tip" style="display:none;position:absolute;top:50px;left:10px;width:200px;height:60px;background:yellow" onclick="said('Inside tip pressed')">Inside tooltip</div>
+                       <button style="position:absolute;top:160px;left:20px;width:120px;height:40px" onclick="said('Inside plain pressed')">Inside plain</button>
+                       <script>function said(t) { document.getElementById('out').textContent = t; }</script></body></html>"#,
+                )
+            }),
+        )
         .route("/own-frame", get(|| async { Html(r#"<html><body><p>Own frame words</p><button onclick="this.textContent = 'Confirmed'">Confirm</button></body></html>"#) }))
         .route("/hidden-frame", get(|| async { Html("<html><body><p>Hidden frame words</p><button>Hidden button</button></body></html>") }))
         .route("/secret-frame", get(|| async { Html(r#"<html><body><input type="password" value="kept-secret"></body></html>"#) }))
@@ -409,7 +423,8 @@ async fn site() -> String {
             }),
         )
         // A page that puts things over its buttons: a chat box over one for good, a thin strip across the middle of
-        // another, and a tip that shows over the third once the pointer comes near.
+        // another, and a tip that shows over the third once the pointer comes near; and a button the page swaps for
+        // another as the pointer comes.
         .route(
             "/covered",
             get(|| async {
@@ -422,6 +437,7 @@ async fn site() -> String {
                        <div style="position:absolute;top:175px;left:20px;width:300px;height:10px;background:red" onclick="said('Strip pressed')"></div>
                        <button style="position:absolute;top:260px;left:20px;width:120px;height:40px" onclick="said('Shy pressed')" onmousemove="document.getElementById('tip').style.display = 'block'">Shy</button>
                        <div id="tip" style="display:none;position:absolute;top:250px;left:10px;width:200px;height:60px;background:yellow" onclick="said('Tip pressed')">Tooltip</div>
+                       <button style="position:absolute;top:360px;left:20px;width:120px;height:40px" onclick="said('Swap pressed')" onmousemove="const d = document.createElement('button'); d.style.cssText = this.style.cssText; d.textContent = 'Delete'; d.onclick = () => said('Delete pressed'); this.replaceWith(d)">Swap</button>
                        <script>function said(t) { document.getElementById('out').textContent = t; }</script></body></html>"#,
                 )
             }),
@@ -1423,7 +1439,7 @@ async fn a_click_lands_on_its_element_or_says_what_is_over_it_and_presses_nothin
     assert!(!failed, "{page}");
     let said = async || {
         let (_, page) = call(&s, &key, "browser_read", json!({})).await;
-        ["Nothing yet", "Approved", "Chat pressed", "Wide pressed", "Strip pressed", "Shy pressed", "Tip pressed"]
+        ["Nothing yet", "Approved", "Chat pressed", "Wide pressed", "Strip pressed", "Shy pressed", "Tip pressed", "Swap pressed", "Delete pressed"]
             .into_iter()
             .find(|t| page.contains(t))
             .unwrap_or_default()
@@ -1443,6 +1459,19 @@ async fn a_click_lands_on_its_element_or_says_what_is_over_it_and_presses_nothin
     let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Shy") })).await;
     assert!(failed && reply.contains("Nothing was clicked") && reply.contains("Tooltip"), "{reply}");
     assert_eq!(said().await, "Wide pressed");
+
+    // A button the page swaps for another as the pointer comes is not pressed through the one put in its place.
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Swap") })).await;
+    assert!(failed, "{reply}");
+    assert_eq!(said().await, "Wide pressed");
+
+    // In a frame too a press something else took is stopped and told, and the frame takes the next press.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/shy-frame") })).await;
+    assert!(!failed, "{page}");
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Inside shy") })).await;
+    assert!(failed && reply.contains("Nothing was clicked") && reply.contains("Inside tooltip"), "{reply}");
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Inside plain") })).await;
+    assert!(!failed && reply.contains("Inside plain pressed"), "{reply}");
     s.shutdown().await;
 }
 
