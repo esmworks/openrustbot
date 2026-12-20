@@ -100,15 +100,27 @@ impl ChatApps {
     /// Slack's Web API, Discord's REST API or the Microsoft sign-in address Teams asks tokens from;
     /// `OPENRUSTBOT_SLACK_API`, `OPENRUSTBOT_DISCORD_API` and `OPENRUSTBOT_TEAMS_LOGIN` name others.
     pub(crate) fn base(&self, kind: Kind) -> String {
+        self.other_base(kind).unwrap_or_else(|| {
+            match kind {
+                Kind::Slack => "https://slack.com/api",
+                Kind::Discord => "https://discord.com/api/v10",
+                Kind::Teams => "https://login.microsoftonline.com",
+            }
+            .to_owned()
+        })
+    }
+
+    /// The address named in place of the platform's own ([`ChatApps::base`]), if one is.
+    pub(crate) fn other_base(&self, kind: Kind) -> Option<String> {
         if let Some(base) = self.apis.read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&kind).cloned() {
-            return base;
+            return Some(base);
         }
-        let (var, default) = match kind {
-            Kind::Slack => ("OPENRUSTBOT_SLACK_API", "https://slack.com/api"),
-            Kind::Discord => ("OPENRUSTBOT_DISCORD_API", "https://discord.com/api/v10"),
-            Kind::Teams => ("OPENRUSTBOT_TEAMS_LOGIN", "https://login.microsoftonline.com"),
+        let var = match kind {
+            Kind::Slack => "OPENRUSTBOT_SLACK_API",
+            Kind::Discord => "OPENRUSTBOT_DISCORD_API",
+            Kind::Teams => "OPENRUSTBOT_TEAMS_LOGIN",
         };
-        std::env::var(var).map(|b| b.trim_end_matches('/').to_owned()).unwrap_or_else(|_| default.to_owned())
+        std::env::var(var).ok().map(|b| b.trim_end_matches('/').to_owned())
     }
 
     pub(crate) fn stop_typing(&self, chat: &str) {
@@ -330,7 +342,11 @@ pub async fn connect(app: &Arc<App>, me: &Person, bot: &str, kind: Kind, given: 
     {
         let mut w = app.hub.writer().await;
         // Another app's channel conversations are not this one's: their answers would go to channels it is not in.
-        sqlx::query("DELETE FROM chat_app_channels WHERE bot = ? AND kind = ? AND NOT EXISTS (SELECT 1 FROM chat_app_links WHERE bot = ? AND kind = ? AND account_id = ?)")
+        // Nor are its guests: the owner let them talk with that app, and a person's id can be the same on another.
+        for table in ["chat_app_channels", "chat_app_guests"] {
+            sqlx::query(&format!(
+                "DELETE FROM {table} WHERE bot = ? AND kind = ? AND NOT EXISTS (SELECT 1 FROM chat_app_links WHERE bot = ? AND kind = ? AND account_id = ?)"
+            ))
             .bind(bot)
             .bind(kind.as_str())
             .bind(bot)
@@ -339,6 +355,7 @@ pub async fn connect(app: &Arc<App>, me: &Person, bot: &str, kind: Kind, given: 
             .execute(&mut *w)
             .await
             .map_err(anyhow::Error::from)?;
+        }
         sqlx::query(
             "INSERT INTO chat_app_links (bot, kind, token, app_token, account_id, name, person, pair_code, pair_until,
                                          delivered_at, created_at, tenant)
@@ -411,7 +428,12 @@ pub async fn disconnect(app: &App, bot: &str, kind: Kind) -> anyhow::Result<()> 
         app.chatapps.stop_typing(&chat);
     }
     let mut w = app.hub.writer().await;
-    sqlx::query("DELETE FROM chat_app_links WHERE bot = ? AND kind = ?").bind(bot).bind(kind.as_str()).execute(&mut *w).await?;
+    let mut tx = sqlx::Connection::begin(&mut *w).await?;
+    sqlx::query("DELETE FROM chat_app_links WHERE bot = ? AND kind = ?").bind(bot).bind(kind.as_str()).execute(&mut *tx).await?;
+    // Those the owner let talk with the bot go with the link: a disconnect is how the owner ends every talk there,
+    // and the next app connected asks again. Their chats stay the owner's to read, as `!remove` leaves them.
+    sqlx::query("DELETE FROM chat_app_guests WHERE bot = ? AND kind = ?").bind(bot).bind(kind.as_str()).execute(&mut *tx).await?;
+    tx.commit().await?;
     Ok(())
 }
 
