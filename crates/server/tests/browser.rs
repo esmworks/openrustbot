@@ -263,15 +263,22 @@ async fn site() -> String {
         .route("/files", get(|| async { Html(r#"<html><head><title>Files</title></head><body><a href="/report.csv">Report</a></body></html>"#) }))
         .route("/report.csv", get(|| async { ([("content-type", "text/csv"), ("content-disposition", "attachment; filename=\"report.csv\"")], "a,b\n1,2\n") }))
         // A checkout with its card fields in a frame of another site (localhost, against the page's 127.0.0.1), a
-        // frame of its own, and a frame a person cannot see.
+        // frame of its own, and frames a person cannot see: hidden, cut away, put off the page's edge, cut off by a
+        // box with no room, near see-through, and one holding a password.
         .route(
             "/framed",
             get(|| async {
                 Html(
-                    r#"<html><head><title>Framed</title></head><body><h1>Checkout</h1><div style="height:2500px">Scroll down to pay</div>
+                    r#"<html><head><title>Framed</title></head><body><h1>Checkout</h1>
+                       <iframe src="/hidden-frame?cut" style="width:300px;height:120px;clip-path:inset(50%)"></iframe>
+                       <div style="height:2500px">Scroll down to pay</div>
                        <iframe id="pay" style="width:420px;height:220px;border:4px solid #ccc;padding:6px"></iframe>
                        <iframe src="/own-frame" style="width:300px;height:120px"></iframe>
                        <iframe src="/hidden-frame" style="width:300px;height:120px;visibility:hidden"></iframe>
+                       <iframe src="/hidden-frame?off" style="position:absolute;left:-9999px;width:300px;height:120px"></iframe>
+                       <div style="height:0;overflow:hidden"><iframe src="/hidden-frame?boxed" style="width:300px;height:120px"></iframe></div>
+                       <iframe src="/hidden-frame?faint" style="width:300px;height:120px;opacity:0.02"></iframe>
+                       <iframe src="/secret-frame" style="width:300px;height:120px;visibility:hidden"></iframe>
                        <script>document.getElementById('pay').src = 'http://localhost:' + location.port + '/pay-frame';</script></body></html>"#,
                 )
             }),
@@ -282,7 +289,7 @@ async fn site() -> String {
                 Html(
                     r#"<html><body><p>Pay frame words</p><input autocomplete="cc-number" aria-label="Card number">
                        <input id="zip" aria-label="Postal code"><button onclick="document.getElementById('said').textContent = 'Card checked ' + document.getElementById('zip').value">Check card</button>
-                       <p id="said"></p></body></html>"#,
+                       <p id="said"></p><iframe srcdoc="<p>Written frame words</p>" style="width:200px;height:50px"></iframe></body></html>"#,
                 )
             }),
         )
@@ -298,6 +305,7 @@ async fn site() -> String {
         )
         .route("/own-frame", get(|| async { Html(r#"<html><body><p>Own frame words</p><button onclick="this.textContent = 'Confirmed'">Confirm</button></body></html>"#) }))
         .route("/hidden-frame", get(|| async { Html("<html><body><p>Hidden frame words</p><button>Hidden button</button></body></html>") }))
+        .route("/secret-frame", get(|| async { Html(r#"<html><body><input type="password" value="kept-secret"></body></html>"#) }))
         // A page whose picture is plainly told from another's, for the screen that follows the bot.
         .route(
             "/drawn-red",
@@ -617,6 +625,9 @@ async fn the_bot_works_the_frames_a_person_sees_on_a_page_whatever_their_site() 
     assert!(page.contains("[In a frame of localhost]\nPay frame words") && page.contains("Own frame words"), "{page}");
     assert!(!page.contains("Hidden frame words") && !page.contains("Hidden button"), "a frame out of sight is not read: {page}");
     assert!(page.lines().any(|l| l.contains("\"Card number\"") && l.contains("(in a frame of localhost)")), "{page}");
+    assert!(page.contains("[In a frame of localhost]\nWritten frame words"), "a document a frame wrote is told by that frame's site: {page}");
+    let (failed, said) = call(&s, &key, "browser_evaluate", json!({ "script": "1 + 1" })).await;
+    assert!(failed && said.contains("password or card number"), "a password in a frame out of sight is on the page all the same: {said}");
 
     let (failed, page) = call(&s, &key, "browser_type", json!({ "n": number_of(&page, "Postal code"), "text": "10115" })).await;
     assert!(!failed, "{page}");
