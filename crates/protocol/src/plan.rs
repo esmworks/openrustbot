@@ -132,6 +132,13 @@ impl PlanUsage {
         }
         self.at = at;
     }
+
+    /// Takes the whole set of windows an account reports when it is asked (not the few a turn tells): a window it no
+    /// longer reports is gone, as one with no reset time would otherwise stay with its old use for good.
+    pub fn take_whole(&mut self, windows: Vec<PlanWindow>, at: i64) {
+        self.windows.retain(|kept| windows.iter().any(|w| w.kind == kept.kind));
+        self.take(windows, at);
+    }
 }
 
 #[cfg(test)]
@@ -189,5 +196,12 @@ mod tests {
         plan.take(vec![w("five_hour", 0.2, 2), w("seven_day", 0.5, 40)], 5);
         assert_eq!(plan.windows.iter().map(|w| (w.kind.as_str(), w.percent())).collect::<Vec<_>>(), [("five_hour", 20), ("model:Fable", 20), ("seven_day", 50)]);
         assert_eq!(plan.at, 5);
+    }
+
+    #[test]
+    fn the_whole_report_of_an_account_drops_the_windows_it_no_longer_tells() {
+        let mut plan = PlanUsage { windows: vec![w("seven_day", 0.1, 40), PlanWindow { kind: "model:Claude Models".into(), label: None, used: Some(0.8), resets_at: None }], at: 1 };
+        plan.take_whole(vec![w("seven_day", 0.3, 40), w("five_hour", 0.2, 2)], 5);
+        assert_eq!(plan.windows.iter().map(|w| (w.kind.as_str(), w.percent())).collect::<Vec<_>>(), [("seven_day", 30), ("five_hour", 20)]);
     }
 }

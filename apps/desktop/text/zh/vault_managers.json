@@ -14,6 +14,7 @@
   "pm_problem_scope": "找不到保险库或文件夹",
   "pm_problem_no_cli": "服务器上没有安装命令行程序",
   "pm_problem_failed": "上次读取失败",
+  "pm_kind_other": "密码管理器",
   "pm_how_bitwarden": "输入 Bitwarden 账户设置中的 API 密钥（client_id、client_secret）和主密码。机器人只读取你指定的文件夹。服务器所在机器必须安装 bw 程序。",
   "pm_how_proton": "在 Proton Pass 中创建个人访问令牌，只授予机器人要用的保险库。服务器所在机器必须安装 pass-cli 程序。",
   "pm_token": "个人访问令牌",

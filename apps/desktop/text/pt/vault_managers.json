@@ -14,6 +14,7 @@
   "pm_problem_scope": "O cofre ou pasta não foi encontrado",
   "pm_problem_no_cli": "O programa de linha de comando não está instalado no servidor",
   "pm_problem_failed": "A última leitura falhou",
+  "pm_kind_other": "Gerenciador de senhas",
   "pm_how_bitwarden": "Informe a chave de API das configurações da sua conta Bitwarden (client_id, client_secret) e a senha mestra. Os bots leem só a pasta indicada. O programa bw precisa estar instalado onde o servidor roda.",
   "pm_how_proton": "Crie um token de acesso pessoal no Proton Pass e dê a ele só o cofre que os bots devem usar. O programa pass-cli precisa estar instalado onde o servidor roda.",
   "pm_token": "Token de acesso pessoal",
