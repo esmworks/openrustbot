@@ -8,7 +8,7 @@
 
 mod common;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use base64::Engine;
 use common::*;
@@ -40,10 +40,15 @@ async fn fake_google() -> (Shared, String) {
     let router = axum::Router::new()
         .route(
             "/gmail/messages",
-            get(|State(f): State<Shared>, h: axum::http::HeaderMap| async move {
+            get(|State(f): State<Shared>, h: axum::http::HeaderMap, Query(q): Query<std::collections::HashMap<String, String>>| async move {
                 bearer(&f, &h);
-                let ids: Vec<Value> = f.lock().unwrap().mail.iter().rev().map(|m| json!({ "id": m["id"] })).collect();
-                axum::Json(json!({ "messages": ids }))
+                // Newest first, a page at a time, as Gmail lists them.
+                let size: usize = q.get("maxResults").and_then(|m| m.parse().ok()).unwrap_or(100);
+                let from: usize = q.get("pageToken").and_then(|p| p.strip_prefix('p')).and_then(|p| p.parse().ok()).unwrap_or(0);
+                let all: Vec<Value> = f.lock().unwrap().mail.iter().rev().map(|m| json!({ "id": m["id"] })).collect();
+                let page: Vec<Value> = all.iter().skip(from).take(size).cloned().collect();
+                let next = (from + size < all.len()).then(|| format!("p{}", from + size));
+                axum::Json(json!({ "messages": page, "nextPageToken": next }))
             }),
         )
         .route(
@@ -197,6 +202,39 @@ async fn each_new_mail_that_passes_the_filter_starts_one_run_and_old_mail_none()
     server::routine_triggers::prune(&s.app, server::now_ms()).await;
     let left: Vec<String> = sqlx::query_scalar("SELECT key FROM routine_events WHERE routine = ? ORDER BY key").bind(&r.id).fetch_all(&s.app.hub.read).await.unwrap();
     assert!(!left.contains(&"mail:new1".to_owned()) && left.contains(&"since:email".to_owned()) && left.contains(&"mail:new3".to_owned()), "{left:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn more_new_mail_than_one_poll_reads_is_all_read_oldest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let bot = bot_of(&s).await;
+    let (google, base) = fake_google().await;
+    s.app.connections.set_gmail(server::connections::GmailAddresses {
+        mcp: format!("{base}/mcp"),
+        authorize: format!("{base}/authorize"),
+        token: format!("{base}/token"),
+        revoke: format!("{base}/revoke"),
+        api: format!("{base}/gmail"),
+    });
+    connect(&s, dir.path(), "gmail").await;
+    // A filter no mail passes, so no run keeps the routine busy: what is read is what is left seen.
+    let r = routine_of(&s, &bot, json!({ "email": { "filter": "subject~=hiçbiri" } })).await;
+    let now = server::now_ms();
+    // More than a page of the list, and more than one poll reads.
+    google.lock().unwrap().mail = (0..150).map(|n| message(&format!("m{n}"), now + 1000 + n, "a@example.com", &format!("Mail {n}"), "x")).collect();
+    let seen = || async {
+        let keys: Vec<String> = sqlx::query_scalar("SELECT key FROM routine_events WHERE routine = ? AND key LIKE 'mail:%'").bind(&r.id).fetch_all(&s.app.hub.read).await.unwrap();
+        keys
+    };
+    server::routine_mail::poll(&s.app, now + 10 * 60_000).await;
+    let first = seen().await;
+    assert!(first.len() < 150 && first.contains(&"mail:m0".to_owned()), "the oldest are read first: {first:?}");
+    for n in 0..10 {
+        server::routine_mail::poll(&s.app, now + (11 + n) * 60_000).await;
+    }
+    assert_eq!(seen().await.len(), 150, "every mail is read in the end, none passed over");
     s.shutdown().await;
 }
 

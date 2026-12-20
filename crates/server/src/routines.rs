@@ -824,17 +824,7 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
     let settings = checked_settings(&new.settings.clone().unwrap_or_default())?;
     checked_timed(&new.schedule, &settings)?;
     checked_look(bot, &settings, &steps)?;
-    for t in settings.table.iter().chain(&settings.check_table) {
-        crate::routine_triggers::check_table(app, owner, t).await?;
-    }
-    if let Some(w) = &settings.watch_tool {
-        crate::routine_checks::check_tool(app, owner, &bot.id, w).await?;
-    }
-    crate::routine_conditions::check_owned(app, owner, &bot.id, &settings.checks).await?;
-    crate::routine_mail::check_own(app, &bot.id, settings.email.as_ref()).await?;
-    if let Some(t) = &settings.whatsapp {
-        crate::routine_whatsapp::check(app, owner, t).await?;
-    }
+    checked_reach(app, owner, &bot.id, &settings, None).await?;
     let layout = checked_layout(new.layout.clone().unwrap_or_default())?;
     let notes = checked_notes(new.notes.clone().unwrap_or_default())?;
     let enabled = new.enabled.unwrap_or(true);
@@ -894,6 +884,31 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
     Ok(routine)
 }
 
+/// Refuses settings that reach what the owner or the bot may not use: a table, a tool, a check's place, the bot's
+/// mail address, a WhatsApp link. For a change, `before` is what the routine had: a table checked when it was chosen
+/// may be gone later, so only a new choice is checked again; a tool or a link may have been taken since, so they are
+/// checked on every change, and one the person unlinked does not stay watched.
+pub(crate) async fn checked_reach(app: &App, owner: &str, bot: &str, settings: &RoutineSettings, before: Option<&RoutineSettings>) -> Result<(), Error> {
+    let chosen = |now: &Option<protocol::TableTrigger>, was: Option<&Option<protocol::TableTrigger>>| now.clone().filter(|t| was.is_none_or(|w| w.as_ref() != Some(t)));
+    for t in [chosen(&settings.table, before.map(|b| &b.table)), chosen(&settings.check_table, before.map(|b| &b.check_table))].into_iter().flatten() {
+        crate::routine_triggers::check_table(app, owner, &t).await?;
+    }
+    if let Some(w) = &settings.watch_tool {
+        crate::routine_checks::check_tool(app, owner, bot, w).await?;
+    }
+    crate::routine_conditions::check_owned(app, owner, bot, &settings.checks).await?;
+    crate::routine_mail::check_own(app, bot, settings.email.as_ref()).await?;
+    if let Some(t) = &settings.whatsapp {
+        crate::routine_whatsapp::check(app, owner, t).await?;
+    }
+    Ok(())
+}
+
+/// Refuses a schedule that cannot be planned in `timezone` up to `ends_on`, as saving would.
+pub(crate) fn checked_plan(s: &Schedule, timezone: &str, ends_on: Option<&str>) -> Result<(), Error> {
+    plan(s, timezone, None, ends_on).map(|_| ())
+}
+
 /// Changes what is given; a new schedule, time zone or turning it on plans the next run again.
 pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRoutine) -> Result<Routine, Error> {
     if let Some(name) = &change.name {
@@ -909,29 +924,12 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     let old_model = routine.settings.model.clone();
     let old_look = routine.settings.report_only;
     let old_watch = (routine.settings.watch_url.clone(), routine.settings.watch_tool.clone());
-    let old_table = routine.settings.table.clone();
     let was_watching_mail = routine.enabled && routine.settings.email.is_some();
     let mut replan = change.schedule.is_some() || change.timezone.is_some() || change.enabled == Some(true) && !routine.enabled;
     if let Some(settings) = &change.settings {
         let settings = checked_settings(settings)?;
         replan |= settings.ends_on != routine.settings.ends_on;
-        // A table that was checked when it was chosen may be gone later; only a new choice is checked again.
-        if let Some(t) = settings.table.as_ref().filter(|t| old_table.as_ref() != Some(*t)) {
-            crate::routine_triggers::check_table(app, owner, t).await?;
-        }
-        if let Some(t) = settings.check_table.as_ref().filter(|t| routine.settings.check_table.as_ref() != Some(*t)) {
-            crate::routine_triggers::check_table(app, owner, t).await?;
-        }
-        // A tool may have been turned off or taken from the bot since; it is checked on every change.
-        if let Some(w) = &settings.watch_tool {
-            crate::routine_checks::check_tool(app, owner, &routine.bot, w).await?;
-        }
-        crate::routine_conditions::check_owned(app, owner, &routine.bot, &settings.checks).await?;
-        crate::routine_mail::check_own(app, &routine.bot, settings.email.as_ref()).await?;
-        // The link is checked again on every change: one the person unlinked must not stay watched.
-        if let Some(t) = &settings.whatsapp {
-            crate::routine_whatsapp::check(app, owner, t).await?;
-        }
+        checked_reach(app, owner, &routine.bot, &settings, Some(&routine.settings)).await?;
         routine.settings = settings;
     }
     if let Some(s) = &change.schedule {

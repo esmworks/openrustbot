@@ -21,6 +21,9 @@ pub const EVERY: i64 = 2 * 60_000;
 const OVERLAP: i64 = 5 * 60_000;
 /// The most mail one poll of one routine reads.
 const BATCH: usize = 30;
+/// The ids one page of Gmail's list gives, and the most pages one poll asks for.
+const PAGE: usize = 100;
+const PAGES_MAX: usize = 10;
 const ONE_POLL: Duration = Duration::from_secs(60);
 
 /// A message as the filter and the run read it.
@@ -201,13 +204,27 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
     };
     let api = app.connections.gmail().api;
     let client = app.connections.outbound.client(crate::connections::private_allowed(app, owner));
-    let list_url = format!("{api}/messages?labelIds=INBOX&maxResults={BATCH}&q=after:{}", since / 1000);
-    let listed = gmail(client, &token, reqwest::Method::GET, &list_url, None).await?;
-    let ids: Vec<&str> = listed.get("messages").and_then(Value::as_array).map(|m| m.iter().filter_map(|x| x["id"].as_str()).collect()).unwrap_or_default();
+    // Gmail lists the newest first, a page at a time: every page is asked for, so the oldest new mail is read first
+    // and none is passed over when more came than one poll reads.
+    let mut ids: Vec<String> = vec![];
+    let mut page: Option<String> = None;
+    let mut all_listed = false;
+    for _ in 0..PAGES_MAX {
+        let token_part = page.as_deref().map(|p| format!("&pageToken={p}")).unwrap_or_default();
+        let list_url = format!("{api}/messages?labelIds=INBOX&maxResults={PAGE}&q=after:{}{token_part}", since / 1000);
+        let listed = gmail(client, &token, reqwest::Method::GET, &list_url, None).await?;
+        ids.extend(listed.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x["id"].as_str()).map(str::to_owned));
+        page = listed.get("nextPageToken").and_then(Value::as_str).filter(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))).map(str::to_owned);
+        if page.is_none() {
+            all_listed = true;
+            break;
+        }
+    }
     let filter = routine.settings.email.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
-    let mut later = false;
-    // Gmail lists the newest first; the oldest is read first.
-    for id in ids.into_iter().rev() {
+    // What is left for a later poll keeps the point mail counts from where it is.
+    let mut later = !all_listed;
+    let mut read_now = 0;
+    for id in ids.iter().rev() {
         if !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
             continue;
         }
@@ -215,6 +232,11 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
         if triggers::seen(app, &routine.id, &key).await {
             continue;
         }
+        if read_now == BATCH {
+            later = true;
+            break;
+        }
+        read_now += 1;
         let message = gmail(client, &token, reqwest::Method::GET, &format!("{api}/messages/{id}?format=full"), None).await?;
         let mail = read(&message);
         // Older than the trigger: what was in the inbox before it was turned on stays unread by it.

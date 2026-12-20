@@ -98,9 +98,10 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .bind(m.at)
         .execute(&mut *w)
         .await?;
-        sqlx::query(
-            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        let kept_at = kept_now(&mut w, link, &m.chat).await?;
+        let kept = sqlx::query(
+            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime, kept_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(link)
         .bind(&m.chat)
@@ -114,10 +115,15 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .bind(&m.quoted)
         .bind(&file_name)
         .bind(&file_mime)
+        .bind(kept_at)
         .execute(&mut *w)
         .await?
         .rows_affected()
-            > 0
+            > 0;
+        if kept {
+            mark_kept(&mut w, link, &m.chat, kept_at).await?;
+        }
+        kept
     };
     // A second copy of a message kept already brings nothing new.
     if !kept {
@@ -278,17 +284,35 @@ pub async fn latest(app: &App, link: &str, chat: &str, limit: i64) -> anyhow::Re
     Ok(rows.into_iter().map(from_kept).collect())
 }
 
-/// The messages of a chat that came after `after` (Unix milliseconds) and up to `until`, oldest first.
-pub async fn between(app: &App, link: &str, chat: &str, after: i64, until: i64, limit: i64) -> anyhow::Result<Vec<Kept>> {
-    let rows: Vec<KeptColumns> = sqlx::query_as(&format!("{KEPT} WHERE link = ? AND chat = ? AND at > ? AND at <= ? ORDER BY at, rowid LIMIT ?"))
-        .bind(link)
-        .bind(chat)
-        .bind(after)
-        .bind(until)
-        .bind(limit)
-        .fetch_all(&app.hub.read)
-        .await?;
-    Ok(rows.into_iter().map(from_kept).collect())
+/// When a message of `chat` kept now is kept: the server's time, and later than every message of the chat kept
+/// before it, so what came after a message is told by this time even when two come in one millisecond.
+pub(super) async fn kept_now(w: &mut sqlx::SqliteConnection, link: &str, chat: &str) -> anyhow::Result<i64> {
+    let last: Option<i64> = sqlx::query_scalar("SELECT kept_at FROM whatsapp_chats WHERE link = ? AND chat = ?").bind(link).bind(chat).fetch_optional(&mut *w).await?.flatten();
+    Ok(crate::now_ms().max(last.map_or(0, |l| l + 1)))
+}
+
+/// Notes that a message of `chat` was kept at `kept_at`.
+pub(super) async fn mark_kept(w: &mut sqlx::SqliteConnection, link: &str, chat: &str, kept_at: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE whatsapp_chats SET kept_at = MAX(COALESCE(kept_at, 0), ?) WHERE link = ? AND chat = ?").bind(kept_at).bind(link).bind(chat).execute(&mut *w).await?;
+    Ok(())
+}
+
+/// The messages of a chat kept after `after` and up to `until` (the server's Unix milliseconds of [`kept_now`]), each
+/// with when it was kept, in the order they were kept.
+pub async fn kept_between(app: &App, link: &str, chat: &str, after: i64, until: i64, limit: i64) -> anyhow::Result<Vec<(i64, Kept)>> {
+    type Row = (i64, String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT kept_at, chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error FROM whatsapp_messages
+         WHERE link = ? AND chat = ? AND kept_at > ? AND kept_at <= ? ORDER BY kept_at, rowid LIMIT ?",
+    )
+    .bind(link)
+    .bind(chat)
+    .bind(after)
+    .bind(until)
+    .bind(limit)
+    .fetch_all(&app.hub.read)
+    .await?;
+    Ok(rows.into_iter().map(|(kept_at, c, i, s, n, me, at, t, w, fname, f, fe)| (kept_at, from_kept((c, i, s, n, me, at, t, w, fname, f, fe)))).collect())
 }
 
 /// A message as a line a bot reads: when, who, what, and the file with it.
