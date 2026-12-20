@@ -529,10 +529,14 @@ async fn poll(app: Arc<App>, bot: String) {
             Ok(Some(link)) => link,
             // Disconnected, or the bot deleted.
             Ok(None) => return,
+            // The database busy for a moment: read again, rather than stop listening until the server restarts.
             Err(e) => {
-                tracing::warn!(bot, "cannot read the Telegram link: {e:#}");
-                set(&app, &bot, "error", Some(&format!("{e:#}"))).await;
-                return;
+                tracing::warn!(bot, "cannot read the Telegram link, reading again: {e:#}");
+                backoff = (backoff * 2).min(60);
+                if crate::chatapp::nap(&mut stopping, backoff).await {
+                    return;
+                }
+                continue;
             }
         };
         let client = Client::new(&app, &link.token);

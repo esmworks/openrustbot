@@ -97,7 +97,7 @@ pub(crate) async fn in_channel(app: &Arc<App>, link: &Link, heard: &Heard, place
         aside.push_str(&said_before(&before));
     }
     match crate::api::deliver_with(app, &person, &chat, &nonce, text, files, None, Some(&aside)).await {
-        Ok(_) => crate::slack::seen(app, link, &chat.id, &heard.channel, &heard.id).await,
+        Ok(_) => crate::slack::seen(app, link, &chat.id, &nonce, &heard.channel, &heard.id).await,
         Err(crate::api::Failure(_, _, why)) => say(why).await,
     }
     Ok(())
