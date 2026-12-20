@@ -2,8 +2,14 @@
 //! the owner's computer when they offer it, or out from here as before. The browser in a bot's computer gets one from
 //! the computer service; the headless browser a remote server starts for a bot gets one from the server itself. Both
 //! only ask where a connection goes; what to do with the answer is the same and lives here.
+//!
+//! A connection that goes out from here never reaches this machine itself (its loopback, an address of its own): the
+//! browser asking sits in a sandbox or container kept off this machine's own services, and the proxy runs beside them.
+//! A connection that breaks on the way is reset for the browser too, not ended, so it does not take a response cut
+//! short for a whole one.
 
 use std::future::Future;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,7 +41,7 @@ pub enum Way {
     /// Through the owner's computer, on this pipe.
     Through(Box<dyn Pipe>),
     /// From here: the owner offers no computer, or it will not carry this connection (a port or address it does not
-    /// serve, which this side may still reach as it always could).
+    /// serve, which this side may still reach as it always could). Never to this machine itself.
     Here,
     /// The owner's computer tried and could not connect; that answer is the browser's.
     Failed(u8),
@@ -93,7 +99,7 @@ impl Door {
                 };
                 let ask = ask.clone();
                 let ask: Ask = Arc::new(move |host, port| ask(peer, host, port));
-                tokio::spawn(async move { carry(client, &ask).await });
+                tokio::spawn(async move { carry(client, &ask, reset_tcp).await });
             }
         });
         Some(Door { port, task })
@@ -113,7 +119,8 @@ impl Door {
                     continue;
                 };
                 let ask = ask.clone();
-                tokio::spawn(async move { carry(client, &ask).await });
+                // A Unix socket has no reset to send: the connection is only closed.
+                tokio::spawn(async move { carry(client, &ask, |_| {}).await });
             }
         });
         Some(Door { port: 0, task })
@@ -184,35 +191,63 @@ async fn greet<S: AsyncReadExt + AsyncWriteExt + Unpin>(s: &mut S) -> std::io::R
     Ok(Some((host, port)))
 }
 
-async fn carry<C: AsyncRead + AsyncWrite + Unpin>(mut client: C, ask: &Ask) {
+/// Makes closing a browser's connection a reset, for a connection that broke on the way.
+fn reset_tcp(client: &TcpStream) {
+    let _ = client.set_zero_linger();
+}
+
+/// Whether `ip` is this machine: its loopback, the unspecified address that stands for it, or an address of its own,
+/// which a socket can be bound to.
+fn this_machine(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    ip.is_loopback() || ip.is_unspecified() || std::net::UdpSocket::bind(SocketAddr::new(ip, 0)).is_ok()
+}
+
+/// A connection to `host:port` from here, to the addresses its name was found at, never to this machine; the SOCKS5
+/// reply for the browser when there is none.
+async fn from_here(host: &str, port: u16) -> Result<TcpStream, u8> {
+    let found: Vec<SocketAddr> = match tokio::time::timeout(CONNECT, tokio::net::lookup_host((host, port))).await {
+        Ok(Ok(found)) => found.collect(),
+        Ok(Err(_)) => return Err(UNREACHABLE),
+        Err(_) => return Err(TIMED_OUT),
+    };
+    if found.is_empty() {
+        return Err(UNREACHABLE);
+    }
+    // A name that answers with this machine among other addresses could be steered to it.
+    if found.iter().any(|a| this_machine(a.ip())) {
+        return Err(NOT_ALLOWED);
+    }
+    match tokio::time::timeout(CONNECT, TcpStream::connect(found.as_slice())).await {
+        Ok(Ok(up)) => Ok(up),
+        Ok(Err(e)) => Err(match e.kind() {
+            std::io::ErrorKind::ConnectionRefused => REFUSED,
+            std::io::ErrorKind::TimedOut => TIMED_OUT,
+            _ => UNREACHABLE,
+        }),
+        Err(_) => Err(TIMED_OUT),
+    }
+}
+
+/// Serves one browser connection; `reset` makes closing `client` a reset when the connection broke on the way.
+async fn carry<C: AsyncRead + AsyncWrite + Unpin>(mut client: C, ask: &Ask, reset: fn(&C)) {
     let Ok(Ok(Some((host, port)))) = tokio::time::timeout(HANDSHAKE, greet(&mut client)).await else { return };
-    match ask(host.clone(), port).await {
-        Way::Through(mut up) => {
-            if client.write_all(&reply(OK)).await.is_ok() {
-                let _ = tokio::io::copy_bidirectional(&mut client, &mut up).await;
-            }
-        }
+    let mut up: Box<dyn Pipe> = match ask(host.clone(), port).await {
+        Way::Through(up) => up,
         Way::Failed(code) => {
             let _ = client.write_all(&reply(code)).await;
+            return;
         }
-        Way::Here => match tokio::time::timeout(CONNECT, TcpStream::connect((host.as_str(), port))).await {
-            Ok(Ok(mut up)) => {
-                if client.write_all(&reply(OK)).await.is_ok() {
-                    let _ = tokio::io::copy_bidirectional(&mut client, &mut up).await;
-                }
-            }
-            Ok(Err(e)) => {
-                let code = match e.kind() {
-                    std::io::ErrorKind::ConnectionRefused => REFUSED,
-                    std::io::ErrorKind::TimedOut => TIMED_OUT,
-                    _ => UNREACHABLE,
-                };
+        Way::Here => match from_here(&host, port).await {
+            Ok(up) => Box::new(up),
+            Err(code) => {
                 let _ = client.write_all(&reply(code)).await;
-            }
-            Err(_) => {
-                let _ = client.write_all(&reply(TIMED_OUT)).await;
+                return;
             }
         },
+    };
+    if client.write_all(&reply(OK)).await.is_ok() && tokio::io::copy_bidirectional(&mut client, &mut up).await.is_err() {
+        reset(&client);
     }
 }
 
@@ -269,10 +304,62 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn here_connects_from_this_machine() {
+    async fn here_never_reaches_this_machine() {
         let port = echo_upper().await;
         let door = Door::open(ask(|| Way::Here)).await.unwrap();
-        assert_eq!(hello(door.port, "localhost", port).await, (OK, b"HELLO".to_vec()));
+        for host in ["localhost", "127.0.0.1", "0.0.0.0", "::1"] {
+            assert_eq!(hello(door.port, host, port).await, (NOT_ALLOWED, vec![]), "{host}");
+        }
+        assert_eq!(hello(door.port, "nowhere.invalid", port).await, (UNREACHABLE, vec![]));
+    }
+
+    #[test]
+    fn this_machine_is_its_loopback_and_its_own_addresses_and_no_other() {
+        for text in ["127.0.0.1", "127.3.2.1", "::1", "::ffff:127.0.0.1", "0.0.0.0", "::"] {
+            assert!(this_machine(text.parse().unwrap()), "{text}");
+        }
+        assert!(!this_machine("8.8.8.8".parse().unwrap()));
+        assert!(!this_machine("2606:4700::1111".parse().unwrap()));
+    }
+
+    /// A way through that breaks as soon as it is read.
+    struct Broken;
+
+    impl AsyncRead for Broken {
+        fn poll_read(self: Pin<&mut Self>, _: &mut std::task::Context<'_>, _: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Err(std::io::ErrorKind::ConnectionReset.into()))
+        }
+    }
+
+    impl AsyncWrite for Broken {
+        fn poll_write(self: Pin<&mut Self>, _: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
+            std::task::Poll::Ready(Ok(buf.len()))
+        }
+        fn poll_flush(self: Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_way_through_that_breaks_resets_the_browsers_connection() {
+        let door = Door::open(ask(|| Way::Through(Box::new(Broken)))).await.unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
+        s.write_all(&[5, 1, 0]).await.unwrap();
+        let mut greeting = [0u8; 2];
+        s.read_exact(&mut greeting).await.unwrap();
+        let mut asked = vec![5, 1, 0, 3, 11];
+        asked.extend_from_slice(b"example.com");
+        asked.extend_from_slice(&443u16.to_be_bytes());
+        s.write_all(&asked).await.unwrap();
+        let mut answer = [0u8; 10];
+        s.read_exact(&mut answer).await.unwrap();
+        assert_eq!(answer[1], OK);
+        let mut rest = Vec::new();
+        let read = s.read_to_end(&mut rest).await;
+        assert_eq!(read.map_err(|e| e.kind()), Err(std::io::ErrorKind::ConnectionReset), "a break is not an end");
     }
 
     #[tokio::test]
@@ -306,7 +393,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("socks-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sock");
-        let _door = Door::open_unix(&path, ask(|| Way::Here)).unwrap();
+        let to_echo: Ask = Arc::new(move |_, _| Box::pin(async move { Way::Through(Box::new(TcpStream::connect(("127.0.0.1", port)).await.unwrap())) }));
+        let _door = Door::open_unix(&path, to_echo).unwrap();
         // As the computer's socat does: the browser's bytes, unchanged, on the socket.
         let mut s = tokio::net::UnixStream::connect(&path).await.unwrap();
         s.write_all(&[5, 1, 0]).await.unwrap();

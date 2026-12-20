@@ -84,7 +84,7 @@ async fn ask_server(server: &Path, name: &str, host: &str, port: u16) -> Way {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egress::socks::OK;
+    use egress::socks::{NOT_ALLOWED, OK};
     use tokio::net::{TcpListener, TcpStream, UnixListener};
 
     async fn echo_upper() -> u16 {
@@ -102,8 +102,9 @@ mod tests {
         port
     }
 
-    /// Connects through the door to `port` on this machine, by name, and sends `hello`.
-    async fn through(door: &Door, port: u16) -> Vec<u8> {
+    /// Connects through the door to `port` on this machine, by name, and sends `hello`: the reply code, and what came
+    /// back when it is [`OK`].
+    async fn through(door: &Door, port: u16) -> (u8, Vec<u8>) {
         let mut s = TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
         s.write_all(&[5, 1, 0]).await.unwrap();
         let mut greeting = [0u8; 2];
@@ -116,18 +117,22 @@ mod tests {
         s.write_all(&ask).await.unwrap();
         let mut answer = [0u8; 10];
         s.read_exact(&mut answer).await.unwrap();
-        assert_eq!(answer[1], OK);
+        if answer[1] != OK {
+            return (answer[1], vec![]);
+        }
         s.write_all(b"hello").await.unwrap();
         let mut back = vec![0u8; 5];
         s.read_exact(&mut back).await.unwrap();
-        back
+        (OK, back)
     }
 
+    // A connection that leaves from here never reaches this machine: the sandbox is kept off its services, the
+    // server's loopback port among them, and the door runs beside them. A site here is so refused, not connected to.
     #[tokio::test]
-    async fn without_the_server_a_connection_leaves_from_here() {
+    async fn without_the_server_a_connection_leaves_from_here_but_never_to_this_machine() {
         let port = echo_upper().await;
         let door = door("openrustbot-b", Some(PathBuf::from("/nonexistent/egress"))).await.unwrap();
-        assert_eq!(through(&door, port).await, b"HELLO");
+        assert_eq!(through(&door, port).await, (NOT_ALLOWED, vec![]));
     }
 
     #[tokio::test]
@@ -154,11 +159,11 @@ mod tests {
             s.write_all(b"OWNER").await.unwrap();
         });
         let door = door("openrustbot-b", Some(path)).await.unwrap();
-        assert_eq!(through(&door, 9).await, b"OWNER");
+        assert_eq!(through(&door, 9).await, (OK, b"OWNER".to_vec()));
     }
 
     #[tokio::test]
-    async fn a_server_without_the_owners_computer_sends_it_out_from_here() {
+    async fn a_server_without_the_owners_computer_sends_it_out_from_here_but_never_to_this_machine() {
         let port = echo_upper().await;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("egress");
@@ -169,7 +174,7 @@ mod tests {
             }
         });
         let door = door("openrustbot-b", Some(path)).await.unwrap();
-        assert_eq!(through(&door, port).await, b"HELLO");
+        assert_eq!(through(&door, port).await, (NOT_ALLOWED, vec![]));
     }
 
     /// The server's answer becomes the computer's zone only when it is a zone's name; no server, no zone.
