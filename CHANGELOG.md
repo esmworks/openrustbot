@@ -6,6 +6,31 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.60.0 — 2026-12-21
+
+### Added
+
+- A new approval mode, "auto": a bot decides by itself and puts a step to Claude's small model, which reads only the
+  person's own words; the card asks only when the model doubts the step, and with its reason. Two-person steps,
+  lookalike sites, plans and the owner's always-ask rules always ask. The desktop and phone pickers offer it.
+- In a group chat a reply to a bot's message goes to that bot, and after a bot asks something it answers the person's
+  next words first.
+
+### Changed
+
+- After a bot read a page or a mail, routines, follow-ups, waits, task changes and a bot's settings it sets up go by
+  its approval setting like its notes do; a change a card or the approval model would see only in part is refused.
+- A bot's settings open as a short page of groups; each part has a page of its own laid out as rows in cards, and a
+  bot's notes have their own page.
+- The chat is spaced by who speaks: close within one sender's run, wider where the sender changes, and a day and time
+  line after fifteen quiet minutes, on the desktop and the phone. A reply after one that ended well follows with no
+  "new reply" line.
+- The phone shows working sub-agents in one card as the desktop does; neither app draws a file line under replies.
+
+### Fixed
+
+- Commands in the bots' computers on a server can no longer reach private networks or a cloud's metadata address.
+
 ## 0.59.0 — 2026-12-20
 
 ### Added
