@@ -123,9 +123,37 @@ pub fn get(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<Option<prot
     Ok(Some(protocol::SkillText { name: folder, description, body }))
 }
 
+/// Holds every write to a skill folder in turn, so what was read before a write is still so when it lands.
+fn writes() -> std::sync::MutexGuard<'static, ()> {
+    static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    WRITES.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Writes the skill in both places, each in one rename, so a CLI never reads half of it. Other files in its folder
 /// are kept.
 pub fn put(data_dir: &Path, bot: &str, name: &str, description: &str, body: &str) -> anyhow::Result<()> {
+    let _one = writes();
+    write(data_dir, bot, name, description, body)
+}
+
+/// Asks `refuse` and, unless it gives a reason, writes the skill, with no other skill write in between: a check of
+/// the skill as it is now cannot be undone by a write that lands while it runs. The reason given, if any.
+pub fn put_unless<R>(
+    data_dir: &Path,
+    bot: &str,
+    name: &str,
+    description: &str,
+    body: &str,
+    refuse: impl FnOnce() -> anyhow::Result<Option<R>>,
+) -> anyhow::Result<Option<R>> {
+    let _one = writes();
+    if let Some(reason) = refuse()? {
+        return Ok(Some(reason));
+    }
+    write(data_dir, bot, name, description, body).map(|()| None)
+}
+
+fn write(data_dir: &Path, bot: &str, name: &str, description: &str, body: &str) -> anyhow::Result<()> {
     let text = text(name, description, body);
     for place in PLACES {
         let to = path(data_dir, bot, place, name);
@@ -141,6 +169,7 @@ pub fn put(data_dir: &Path, bot: &str, name: &str, description: &str, body: &str
 /// Removes the skill's folder from both places; whether there was one.
 pub fn remove(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<bool> {
     let Some(folder) = folder_name(name).filter(|f| f == name) else { return Ok(false) };
+    let _one = writes();
     let mut found = false;
     for place in PLACES {
         let dir = data_dir.join("workspaces").join(bot).join(place).join("skills").join(&folder);
@@ -185,5 +214,27 @@ mod tests {
         assert!(t.contains("description: \"- Use when"), "{t}");
         assert_eq!(parse(&t).map(|p| p.1), Some(tricky.to_owned()));
         assert_eq!(parse("no header"), None);
+    }
+
+    #[test]
+    fn a_write_that_lands_while_a_check_runs_waits_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().to_owned();
+        put(&data, "bot", "rapor", "Eski", "eski").unwrap();
+        std::thread::scope(|scope| {
+            let refused = put_unless(&data, "bot", "rapor", "Yeni", "yeni", || {
+                // Another write that starts during the check is held until this one is done.
+                let late = scope.spawn(|| put(&data, "bot", "rapor", "Araya giren", "araya").unwrap());
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                assert!(!late.is_finished());
+                Ok(None::<&str>)
+            })
+            .unwrap();
+            assert!(refused.is_none());
+        });
+        assert_eq!(get(&data, "bot", "rapor").unwrap().map(|s| s.description).as_deref(), Some("Araya giren"));
+        let refused = put_unless(&data, "bot", "rapor", "Yok", "yok", || Ok(Some("changed"))).unwrap();
+        assert_eq!(refused, Some("changed"));
+        assert_eq!(get(&data, "bot", "rapor").unwrap().map(|s| s.description).as_deref(), Some("Araya giren"));
     }
 }
