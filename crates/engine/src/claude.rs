@@ -12,6 +12,7 @@
 //! computer ([`crate::reach`]) has the file tools go anywhere but the server's data, which the driver refuses, and
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
+mod settings;
 mod unasked;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
@@ -44,16 +45,6 @@ pub struct ClaudeConfig {
     pub sandbox: Option<Sandbox>,
 }
 
-/// What the sandbox keeps from a chat's commands.
-struct Walls {
-    /// Folders they may not read.
-    hidden: Vec<PathBuf>,
-    /// Files and folders inside those they may read all the same, besides the chat's own folders.
-    readable: Vec<PathBuf>,
-    /// They write anywhere but the hidden folders, rather than only in the chat's own (the whole computer).
-    anywhere: bool,
-}
-
 /// What the sandbox hides from the agent's commands besides the home and the CLI's own folder.
 #[derive(Debug, Clone, Default)]
 pub struct Sandbox {
@@ -76,6 +67,8 @@ pub struct Claude {
     /// The next turn starts without planning first, as one that answers another bot: no person is there to
     /// approve a plan, and the asking bot waits for an answer.
     plain_next: bool,
+    /// The running turn is one of those, so a process started again for it is told so too.
+    plain_turn: bool,
     /// When a turn told to stop has had time enough to end; after it, its process is ended.
     stop_by: Option<tokio::time::Instant>,
     /// What the CLI wrote while no turn ran (see [`unasked`]).
@@ -95,6 +88,9 @@ pub(crate) struct Process {
     to_cli: mpsc::UnboundedSender<String>,
     pub(crate) lines: mpsc::Receiver<String>,
     stderr: Arc<Mutex<VecDeque<String>>>,
+    /// The settings it was started with. The walls around a chat that reaches the whole computer are drawn around
+    /// what the server's data holds at the start, so the process is started again when that changes.
+    settings: Value,
 }
 
 pub use crate::claude_models::ClaudeModel;
@@ -113,6 +109,7 @@ impl Claude {
             turn_text: String::new(),
             resent: false,
             plain_next: false,
+            plain_turn: false,
             stop_by: None,
             between: Default::default(),
             background: false,
@@ -146,13 +143,16 @@ impl Claude {
 
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
-        if std::mem::take(&mut self.respawn) && !self.background {
+        // Work the agent left running in the background would end with the process: it is started again at the
+        // first turn that comes after that work.
+        if (self.respawn || self.walls_moved()) && !self.background {
             self.close().await;
         }
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
             self.parser.new_process();
+            self.respawn = false;
         }
         if let Some(process) = self.process.as_mut() {
             // Output written while no turn ran and not taken up as a turn of its own would otherwise be read as
@@ -167,10 +167,16 @@ impl Claude {
         self.stop_by = None;
         self.turn_text = text.to_owned();
         self.resent = false;
+        self.plain_turn = std::mem::take(&mut self.plain_next);
         self.plan_again();
-        self.plain_next = false;
         self.send(user_line(text, &self.setup.workdir));
         Ok(())
+    }
+
+    /// Whether the settings the process was started with are no longer those of the chat.
+    fn walls_moved(&self) -> bool {
+        let Some(process) = &self.process else { return false };
+        process.settings != settings::settings_for(&self.setup, settings::walls(&self.config, &self.setup).as_ref())
     }
 
     pub async fn next_event(&mut self) -> Option<Event> {
@@ -221,6 +227,10 @@ impl Claude {
                             Ok(p) => {
                                 self.process = Some(p);
                                 self.parser.new_process();
+                                // Words steered into the turn are in its text now; the new process never saw
+                                // them go, so none of its results waits for them.
+                                self.parser.steers.clear();
+                                self.plan_again();
                                 let text = self.turn_text.clone();
                                 self.send(user_line(&text, &self.setup.workdir));
                             }
@@ -379,7 +389,7 @@ impl Claude {
     fn plan_again(&mut self) {
         if self.setup.plan_first {
             let id = format!("plan-{}", self.parser.turns);
-            let mode = if self.plain_next { "default" } else { "plan" };
+            let mode = if self.plain_turn { "default" } else { "plan" };
             self.send(json!({ "type": "control_request", "request_id": id, "request": { "subtype": "set_permission_mode", "mode": mode } }));
         }
     }
@@ -389,25 +399,14 @@ impl Claude {
         self.plain_next = true;
     }
 
-    /// What the sandbox hides from the chat's commands, or `None` when they run without it: the home, which holds
-    /// the person's keys and sign-ins, the CLI's own folder, wherever it is, and the server's own.
-    fn walls(&self) -> Option<Walls> {
-        let sandbox = self.config.sandbox.as_ref()?;
-        // The whole computer: only the server's own data is kept from them; the home and the CLI's folder are the
-        // owner's, as the bot is.
-        if self.setup.whole_computer {
-            return Some(Walls { hidden: sandbox.hidden.clone(), readable: vec![], anywhere: true });
-        }
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        // Git stops at a settings file it may not read; these hold the person's name for commits and their aliases.
-        let git = home.iter().flat_map(|h| [h.join(".gitconfig"), h.join(".config").join("git")]).collect();
-        let hidden = home.into_iter().chain(self.config.config_dir.clone()).chain(sandbox.hidden.iter().cloned()).collect();
-        Some(Walls { hidden, readable: git, anywhere: false })
-    }
-
     fn spawn(&self) -> anyhow::Result<Process> {
+        let walls = settings::walls(&self.config, &self.setup);
+        if walls.is_some() {
+            settings::check_project(&self.setup)?;
+        }
+        let settings_value = settings::settings_for(&self.setup, walls.as_ref());
         let settings = self.setup.private_dir.join("claude-settings.json");
-        write_private(&settings, &settings_for(&self.setup, self.walls().as_ref()).to_string())?;
+        write_private(&settings, &settings_value.to_string())?;
         let mut args: Vec<String> = [
             "-p",
             "--input-format",
@@ -538,7 +537,7 @@ impl Claude {
                 .to_string()
                 + "\n",
         );
-        Ok(Process { child, to_cli, lines, stderr })
+        Ok(Process { child, to_cli, lines, stderr, settings: settings_value })
     }
 }
 
@@ -1090,66 +1089,6 @@ fn ask(v: &Value) -> Option<Output> {
 /// The tool Claude Code shows its plan with, asking to carry it out.
 pub const PLAN_TOOL: &str = "ExitPlanMode";
 
-/// The tools Claude Code asks about in its default mode, which a project's own allow rules could let through unasked.
-const ASKED_TOOLS: &[&str] = &["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"];
-
-/// The CLI's settings for a chat.
-///
-/// The CLI reads the working folder's own `.claude/settings.json` too, for a project's skills and instructions. Its
-/// hooks would run commands outside the sandbox that no one was asked about, and a bot could write one into its own
-/// folder, so hooks are off. Every command is asked about whatever those settings allow, so the driver sees each one
-/// (to refuse what is never run) and a bot that asks first is decided by its own rules; such a bot is asked about all
-/// the steps the CLI asks about.
-///
-/// The file tools stay in the working folders. With `walls` (see [`Sandbox`]), commands run in the sandbox: they may
-/// not read the hidden folders, their own folders are opened again, they write only there, and a command may not ask
-/// to leave the sandbox.
-fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
-    let mut settings = serde_json::Map::new();
-    settings.insert("disableClaudeAiConnectors".to_owned(), json!(true));
-    settings.insert("disableAllHooks".to_owned(), json!(true));
-    let ask: &[&str] = if setup.permissions.is_some() { ASKED_TOOLS } else { &["Bash"] };
-    // The whole computer: the file tools go outside the working folders, asking the driver, which refuses the
-    // server's own data.
-    let kept = !setup.whole_computer;
-    settings.insert(
-        "permissions".to_owned(),
-        json!({ "ask": ask, "deny": crate::locked::claude_rules(&setup.locked_dirs), "blockReadsOutsideWorkingDirectories": kept, "blockWritesOutsideWorkingDirectories": kept }),
-    );
-    if let Some(walls) = walls {
-        // As the server sees them: the CLI runs in the working folder, where a relative path would mean another place.
-        let own: Vec<String> = std::iter::once(&setup.workdir)
-            .chain(&setup.extra_dirs)
-            .map(|d| std::path::absolute(d).unwrap_or_else(|_| d.clone()).display().to_string())
-            .collect();
-        let readable: Vec<String> = own.iter().cloned().chain(walls.readable.iter().map(|d| d.display().to_string())).collect();
-        let hidden: Vec<String> = walls.hidden.iter().map(|d| d.display().to_string()).collect();
-        let mut locked: Vec<String> = setup.locked_dirs.iter().map(|d| d.display().to_string()).collect();
-        let mut writable = own.clone();
-        if walls.anywhere {
-            // A closed folder outweighs an open one inside it, so the hidden folders are closed to writes around
-            // the chat's own.
-            writable.push("/".to_owned());
-            let open: Vec<PathBuf> = std::iter::once(&setup.workdir).chain(&setup.extra_dirs).cloned().collect();
-            locked.extend(walls.hidden.iter().flat_map(|h| crate::reach::closed_around(h, &open)).map(|d| d.display().to_string()));
-        }
-        settings.insert(
-            "sandbox".to_owned(),
-            json!({
-                "enabled": true,
-                "failIfUnavailable": true,
-                "autoAllowBashIfSandboxed": false,
-                "allowUnsandboxedCommands": false,
-                "filesystem": { "denyRead": hidden, "allowRead": readable, "allowWrite": writable, "denyWrite": locked },
-            }),
-        );
-    }
-    if let Some(advisor) = setup.advisor_model.as_deref().filter(|a| !a.is_empty()) {
-        settings.insert("advisorModel".to_owned(), json!(advisor));
-    }
-    Value::Object(settings)
-}
-
 /// The kind of trouble an answer's `error` names.
 fn named_trouble(error: &str) -> Option<crate::trouble::Kind> {
     use crate::trouble::Kind;
@@ -1165,6 +1104,7 @@ fn named_trouble(error: &str) -> Option<crate::trouble::Kind> {
 
 #[cfg(test)]
 mod tests {
+    use super::settings::{ASKED_TOOLS, Walls, settings_for};
     use super::*;
 
     #[test]
@@ -1549,7 +1489,7 @@ mod tests {
         let setup = ChatSetup { workdir: "/p".into(), locked_dirs: vec!["/p/vendor".into()], ..Default::default() };
         let walls = Walls { hidden: vec![], readable: vec![], anywhere: false };
         let s = settings_for(&setup, Some(&walls));
-        assert_eq!(s["permissions"]["deny"], json!(["Edit(//p/vendor/**)"]));
+        assert_eq!(s["permissions"]["deny"], json!(["Edit(//p/vendor/**)", "Edit(//p/.claude/settings.json)"]));
         assert_eq!(s["sandbox"]["filesystem"]["denyWrite"], json!(["/p/vendor"]));
         assert_eq!(settings_for(&setup, None)["permissions"]["deny"], json!(["Edit(//p/vendor/**)"]), "without the sandbox too");
     }
