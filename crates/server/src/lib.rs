@@ -50,6 +50,7 @@ mod bot_managing;
 mod bot_read;
 mod memory_meaning;
 mod memory_recall;
+pub mod memory_quiet;
 mod memory_review;
 pub mod memory_settings;
 pub mod profile;

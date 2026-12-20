@@ -1,5 +1,5 @@
-//! A bot going over a chat to keep its notes: after every few turns a person started, a small model reads what was
-//! said since the last review and the bot's notes, and answers with what to write, change or forget. Remembering
+//! A bot going over a chat to keep its notes: after every few turns a person started, or once a chat with a few of
+//! them went quiet (`memory_quiet.rs`), a small model reads what was said since the last review and the bot's notes, and answers with what to write, change or forget. Remembering
 //! only what the bot itself wrote keeps the person in charge: a review never changes or forgets a note the person
 //! wrote or pinned, and never pins one.
 //!

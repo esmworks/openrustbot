@@ -53,6 +53,9 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
                 return;
             }
             wait = EVERY;
+            if let Err(e) = crate::memory_quiet::queue_quiet(&app).await {
+                tracing::warn!("cannot look for chats that went quiet: {e:#}");
+            }
             for chat in app.memory_work.take_reviews() {
                 let app = app.clone();
                 tokio::spawn(async move {

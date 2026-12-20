@@ -360,3 +360,37 @@ async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_
     assert_eq!(person, ["Ada lives in Izmir."], "only the fact quoted from the person's own line");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_short_chat_that_went_quiet_is_learned_from_without_reaching_the_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_key, chat, bot) = agent(&s).await;
+    let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 40 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut feed = s.connect(None).await;
+    let turns = server::memory_quiet::TURNS;
+    for n in 0..turns {
+        let text = if n == 0 { format!("memory-op: {}", json!({ "op": "write", "about": "bot", "text": "Invoices go to the finance folder." })) } else { format!("just talking {n}") };
+        s.send(&chat, &format!("q{n}"), &text).await;
+        feed.until_bot_message().await;
+    }
+    // Still being talked in: not yet.
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE messages SET created_at = created_at - ? WHERE chat = ?").bind(server::memory_quiet::QUIET_MS + 1).bind(&chat).execute(&mut conn).await.unwrap();
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 1);
+    // Asked once: its turns are counted again from nought.
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    let mut texts = vec![];
+    for _ in 0..100 {
+        texts = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes.into_iter().map(|n| n.text).collect::<Vec<_>>();
+        if !texts.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(texts, ["Invoices go to the finance folder."]);
+    s.shutdown().await;
+}
