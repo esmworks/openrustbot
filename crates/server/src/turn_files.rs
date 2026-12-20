@@ -7,7 +7,7 @@
 //! Without git on the computer nothing is kept, and a rewind takes back only the messages, as before. What the
 //! server itself writes in the folder (mail, files the person sent, files made for them) is left out: it is not the
 //! turn's to take back. A turn another turn of the bot ran beside is not undone either, as what each did cannot be
-//! told apart; its files are said to be kept.
+//! told apart, nor one another bot working in the same folder ran beside; its files are said to be kept.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -264,10 +264,10 @@ pub async fn ended(app: &App, chat: &str, turn: &str) {
 pub async fn changed_by(app: &App, turn: &str) -> Option<Vec<String>> {
     let (folder, start, end): (String, String, String) =
         sqlx::query_as("SELECT folder, start_commit, end_commit FROM turn_files WHERE turn = ? AND end_commit IS NOT NULL").bind(turn).fetch_optional(&app.hub.read).await.ok()??;
-    if ran_beside(app, turn).await {
+    let folder = PathBuf::from(folder);
+    if ran_beside(app, turn).await || other_bot_beside(app, turn, &folder).await {
         return None;
     }
-    let folder = PathBuf::from(folder);
     let repo = repo_of(app, &folder);
     let paths = changed(&repo, &folder, &start, &end).await.ok()?;
     Some(paths.into_iter().filter(|p| folder.join(p).is_file()).collect())
@@ -348,6 +348,27 @@ pub(crate) async fn ran_beside(app: &App, turn: &str) -> bool {
     found.map_or(true, |f| f.is_some())
 }
 
+/// Whether a turn of another bot that works in the same folder (a project folder bots share) ran while `turn` did; one
+/// that cannot be told counts as one.
+async fn other_bot_beside(app: &App, turn: &str, folder: &Path) -> bool {
+    let found: Result<Vec<String>, _> = sqlx::query_scalar(
+        "SELECT DISTINCT o.chat FROM turns o JOIN turns t ON t.id = ? WHERE o.bot != t.bot
+           AND o.started_at < COALESCE(t.ended_at, 9223372036854775807) AND COALESCE(o.ended_at, 9223372036854775807) > t.started_at LIMIT 500",
+    )
+    .bind(turn)
+    .fetch_all(&app.hub.read)
+    .await;
+    let Ok(chats) = found else { return true };
+    for chat in chats {
+        match app.hub.chat(&chat).await {
+            Ok(Some(row)) if folder_of(app, &row).as_deref() == Some(folder) => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
 /// The object a path has in a commit, or none.
 async fn object(repo: &Path, folder: &Path, commit: &str, path: &str) -> Option<String> {
     let out = run({
@@ -405,12 +426,18 @@ pub async fn rewind(app: &App, chat: &str, since: i64) -> Vec<RewoundFile> {
     };
     let mut out: Vec<RewoundFile> = Vec::new();
     for (turn, folder, start, end) in rows {
+        // Past the most one rewind puts back, the turns left keep their looks, so a rewind to an earlier message can
+        // still put their files back.
+        if out.len() >= FILES_MAX {
+            tracing::warn!(chat, turn, "a rewind put back as many files as it may; older turns' files stay as they are");
+            break;
+        }
         let Some(end) = end else { continue };
         let folder = PathBuf::from(folder);
         let repo = repo_of(app, &folder);
         let lock = lock_of(&repo);
         let _held = lock.lock().await;
-        let beside = ran_beside(app, &turn).await;
+        let beside = ran_beside(app, &turn).await || other_bot_beside(app, &turn, &folder).await;
         let paths = match changed(&repo, &folder, &start, &end).await {
             Ok(p) => p,
             Err(e) => {
@@ -418,8 +445,11 @@ pub async fn rewind(app: &App, chat: &str, since: i64) -> Vec<RewoundFile> {
                 continue;
             }
         };
-        for path in paths {
+        let mut paths = paths.into_iter();
+        while let Some(path) = paths.next() {
+            // The rest of the turn's files are said to stay as they are, and the turn keeps its looks.
             if out.len() >= FILES_MAX {
+                out.extend(std::iter::once(path).chain(paths.by_ref()).map(|path| RewoundFile { path, how: "kept".into() }));
                 break;
             }
             let (was, left) = (object(&repo, &folder, &start, &path).await, object(&repo, &folder, &end, &path).await);
@@ -451,6 +481,10 @@ pub async fn rewind(app: &App, chat: &str, since: i64) -> Vec<RewoundFile> {
                 },
             };
             out.push(RewoundFile { path, how: how.into() });
+        }
+        if out.len() > FILES_MAX {
+            tracing::warn!(chat, turn, "a rewind put back as many files as it may; the turn's other files stay as they are");
+            break;
         }
         let _ = sqlx::query("DELETE FROM turn_files WHERE turn = ?").bind(&turn).execute(&mut *app.hub.writer().await).await;
         drop_refs(&repo, &folder, &turn).await;
