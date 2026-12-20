@@ -940,7 +940,8 @@ struct DayLine: View {
             .font(.system(size: 12))
             .foregroundStyle(Palette.mutedText)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+            // Closer to the message it dates than to the one before it.
+            .padding(.top, 8)
             .accessibilityAddTraits(.isHeader)
     }
 }
