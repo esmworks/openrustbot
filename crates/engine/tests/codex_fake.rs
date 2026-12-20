@@ -23,6 +23,8 @@ id_of() { printf '%s' "$1" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p
 while IFS= read -r line; do
   printf '%s\n' "$line" >> "$LOG"
   id=$(id_of "$line")
+  prof=''
+  case "$line" in *'"default_permissions":"openrustbot"'*) [ -f "$CODEX_HOME/no-profiles" ] || prof=',"activePermissionProfile":{"id":"openrustbot","extends":":workspace"}' ;; esac
   case "$line" in
     *'"method":"initialize"'*)
       out '{"method":"remoteControl/status/changed","params":{"status":"disabled"}}'
@@ -37,12 +39,12 @@ while IFS= read -r line; do
         out '{"method":"mcpServer/startupStatus/updated","params":{"threadId":null,"name":"notion","status":"failed","error":"401"}}'
       fi
       out '{"method":"thread/status/changed","params":{"threadId":"th-1","status":{"type":"idle"}}}'
-      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}' ;;
+      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}' ;;
     *'"method":"thread/resume"'*)
       if [ -f "$CODEX_HOME/resume-fails" ]; then
         out '{"id":'$id',"error":{"code":-32600,"message":"failed to load rollout: database is locked"}}'
       elif [ -f "$CODEX_HOME/thread-ok" ] && case "$line" in *'"threadId":"th-1"'*) true;; *) false;; esac; then
-        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}'
+        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}'
       else
         out '{"id":'$id',"error":{"code":-32600,"message":"no rollout found for thread id"}}'
       fi ;;
@@ -504,6 +506,17 @@ async fn a_folder_kept_as_it_is_is_only_read_in_codexs_own_sandbox() {
     assert!(started.contains(r#""extends":":workspace""#) && started.contains(r#""network":{"enabled":true}"#), "{started}");
     assert!(started.contains(&format!(r#""{}":"read""#, docs.display())) && started.contains(&format!(r#""{}":"write""#, shared.display())), "{started}");
     codex.close().await;
+
+    // A Codex that does not report the profile as the thread's would let the bot write in the folder: not used.
+    let mut old = self::rig();
+    old.setup.locked_dirs = vec![old.setup.workdir.join("docs")];
+    let home = old.setup.private_dir.join("codex-home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("no-profiles"), "").unwrap();
+    let mut codex = old.driver();
+    let events = turn(&mut codex, "hello").await;
+    assert!(matches!(events.last(), Some(Event::Ended(End::Failed(why))) if why.contains("update Codex")), "{events:?}");
+    assert_eq!(old.log().matches("turn/start").count(), 0, "no turn ran");
 }
 
 #[tokio::test]

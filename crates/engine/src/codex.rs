@@ -652,9 +652,11 @@ impl Codex {
                     }
                     // Any other trouble may pass: the thread is kept for the next turn, as a new one would start
                     // without anything the chat said to Codex before.
-                    Some(e) if resuming => return self.fail_setup(&format!("Codex could not open the chat's thread: {}", error_text(e))).await,
                     Some(e) => return self.fail_setup(&format!("Codex could not open the chat's thread: {}", error_text(e))).await,
                     None => {}
+                }
+                if let Some(why) = self.profile_not_taken(v) {
+                    return self.fail_setup(why).await;
                 }
                 let Some(thread) = v.pointer("/result/thread/id").and_then(Value::as_str) else {
                     return self.fail_setup("Codex opened a thread without an id.").await;
@@ -745,11 +747,8 @@ impl Codex {
             // The folders beside the working one are written in like it.
             "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
         });
-        // Steps Codex's sandbox lets through are never asked about, so a folder the person keeps as it is would be
-        // written in like the rest of the working folder: its sandbox is told to keep it read-only instead.
-        if sandbox == "workspace-write" && self.config.own_sandbox && !self.setup.locked_dirs.is_empty() {
-            self.keep_locked(&mut params);
-        }
+        // A folder the person keeps as it is would be written in like the rest; Codex's sandbox keeps it read-only.
+        self.keep_locked(&mut params);
         if let Some(text) = self.setup.instructions.as_deref().filter(|t| !t.trim().is_empty()) {
             put(&mut params, "developerInstructions", json!(text));
         }
