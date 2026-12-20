@@ -130,11 +130,32 @@ fn remove_dir(app: &App, id: &str) {
     let _ = std::fs::remove_dir_all(app.config.data_dir.join(DIR).join(id));
 }
 
-/// The row's program, made once and kept.
+/// Whether the manager is still connected: a read that began before it was removed must not bring it back.
+async fn connected(app: &App, id: &str) -> bool {
+    matches!(sqlx::query_scalar::<_, i64>("SELECT 1 FROM password_managers WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await, Ok(Some(_)))
+}
+
+/// After a read of manager `id`: when it was removed meanwhile, what the read put back (its program, its list, the
+/// sign-in state its program wrote again) is taken away once more. Whether it is still connected.
+async fn still_connected(app: &App, id: &str) -> bool {
+    if connected(app, id).await {
+        return true;
+    }
+    app.managers.forget(id).await;
+    remove_dir(app, id);
+    false
+}
+
+/// The row's program, made once and kept. Made under the lock that keeps it: two reads at once share one program, as
+/// its commands share one state folder and must run one at a time.
 async fn driver(app: &App, r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Arc<Driver>> {
     let v = view(r);
-    if let Some(d) = app.managers.drivers.lock().await.get(&v.id) {
+    let mut drivers = app.managers.drivers.lock().await;
+    if let Some(d) = drivers.get(&v.id) {
         return Ok(d.clone());
+    }
+    if !connected(app, &v.id).await {
+        anyhow::bail!("password manager {} is no longer connected", v.id);
     }
     let owner: String = r.get("owner");
     let sealed: Vec<u8> = r.get("secret");
@@ -142,7 +163,7 @@ async fn driver(app: &App, r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<Arc<Dr
     let secret: Secret = serde_json::from_str(&plain)?;
     let setup = Setup { kind: v.kind, secret, scope: v.scope.clone(), server: v.server.clone(), state_dir: state_dir(app, &v.id)?, program: app.managers.program(v.kind) };
     let d = Arc::new(Driver::new(setup));
-    app.managers.drivers.lock().await.insert(v.id, d.clone());
+    drivers.insert(v.id, d.clone());
     Ok(d)
 }
 
@@ -168,7 +189,11 @@ async fn entries(app: &App, r: &sqlx::sqlite::SqliteRow, fresh: bool) -> Result<
         tracing::error!("{e:#}");
         PasswordManagerProblem::Failed
     })?;
-    match d.entries().await {
+    let read = d.entries().await;
+    if !still_connected(app, &id).await {
+        return Err(PasswordManagerProblem::Failed);
+    }
+    match read {
         Ok(list) => {
             app.managers.lists.lock().await.insert(id.clone(), (Instant::now(), list.clone()));
             note(app, &id, None, Some(list.len())).await;
@@ -243,6 +268,8 @@ pub async fn for_host(app: &App, owner: &str, host: &str) -> Vec<Opened> {
                 Ok(_) => continue,
                 Err(Failed { problem, detail }) => {
                     tracing::info!("a login of password manager {} could not be read ({}): {detail}", v.id, problem_str(problem));
+                    // The kept list named a login the manager no longer gives (moved, deleted): read anew next time.
+                    app.managers.lists.lock().await.remove(&v.id);
                     continue;
                 }
             };
@@ -261,8 +288,26 @@ pub async fn for_host(app: &App, owner: &str, host: &str) -> Vec<Opened> {
                 totp,
             });
         }
+        if !still_connected(app, &v.id).await {
+            out.retain(|o| !o.view.id.starts_with(&format!("{ID_PREFIX}{}:", v.id)));
+        }
     }
     out
+}
+
+/// Whether `url`'s host is reached on the public internet alone. The manager's own program looks the name up itself,
+/// past the server's guard that refuses private addresses, so the name is looked up here first: an address that
+/// spells no private address but leads to one (a name of the local network) is refused like one that does.
+async fn resolves_public(url: &reqwest::Url) -> bool {
+    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else { return false };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    match tokio::net::lookup_host((host, port)).await {
+        Ok(addrs) => {
+            let addrs: Vec<_> = addrs.collect();
+            !addrs.is_empty() && addrs.iter().all(|a| crate::outbound::is_public(a.ip()))
+        }
+        Err(_) => false,
+    }
 }
 
 /// The person's password managers whose last read failed, by kind: their logins were not looked at.
@@ -349,6 +394,17 @@ fn given(app: &App, owner: &str, new: &NewPasswordManager) -> Result<(Secret, St
 async fn add(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, b: Body<NewPasswordManager>) -> Result<Json<PasswordManager>, Failure> {
     let new = body(b)?;
     let (secret, scope, server) = given(&app, &me.id, &new).map_err(crate::api::bad)?;
+    if let Some(s) = &server
+        && !crate::connections::private_allowed(&app, &me.id)
+    {
+        let public = match s.parse::<reqwest::Url>() {
+            Ok(url) => resolves_public(&url).await,
+            Err(_) => false,
+        };
+        if !public {
+            return Err(crate::api::bad(Key::PasswordManagerServer));
+        }
+    }
     let kind = kind_str(new.kind);
     let taken: Option<String> = sqlx::query_scalar("SELECT id FROM password_managers WHERE owner = ? AND kind = ? AND scope = ?").bind(&me.id).bind(kind).bind(&scope).fetch_optional(&app.hub.read).await.map_err(anyhow::Error::from)?;
     if taken.is_some() {
@@ -431,5 +487,12 @@ mod tests {
         assert_eq!(fits(&[("http://ornek.com".to_owned(), false)], "ornek.com", false), None);
         assert_eq!(fits(&[("http://127.0.0.1:8080".to_owned(), false)], "127.0.0.1", true).as_deref(), Some("127.0.0.1"));
         assert_eq!(fits(&[("ornek.com".to_owned(), false)], "ornek.com", false).as_deref(), Some("ornek.com"));
+    }
+
+    #[tokio::test]
+    async fn a_manager_server_whose_name_leads_to_a_private_address_is_not_public() {
+        for private in ["https://localhost", "https://127.0.0.1:8443", "https://[::1]"] {
+            assert!(!resolves_public(&private.parse().unwrap()).await, "{private}");
+        }
     }
 }
