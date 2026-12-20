@@ -37,6 +37,8 @@ struct Fake {
     drafts: Vec<Value>,
     /// The id of the message the saved draft `d1` holds now; a save gives it a new one.
     draft_message: String,
+    /// The saved draft's words, when a test gives it others than the usual ones.
+    draft_text: Option<String>,
     drafts_sent: Vec<Value>,
     api_seen: Vec<(String, Option<String>)>,
     /// Labels changed on many mails at once, and filters added.
@@ -193,11 +195,14 @@ async fn gmail_draft(State(f): State<Shared>, axum::Json(v): axum::Json<Value>) 
 }
 
 async fn gmail_saved_draft(State(f): State<Shared>, Path(id): Path<String>) -> Response {
-    let message = f.lock().unwrap().draft_message.clone();
+    let (message, text) = {
+        let f = f.lock().unwrap();
+        (f.draft_message.clone(), f.draft_text.clone().unwrap_or_else(|| "Merhaba Ada, teklif ekte.".to_owned()))
+    };
     if id != "d1" || message.is_empty() {
         return (StatusCode::NOT_FOUND, axum::Json(json!({ "error": { "message": "Requested entity was not found." } }))).into_response();
     }
-    let body = base64::engine::general_purpose::URL_SAFE.encode("Merhaba Ada, teklif ekte.");
+    let body = base64::engine::general_purpose::URL_SAFE.encode(text);
     axum::Json(json!({ "id": "d1", "message": { "id": message, "threadId": "t5", "raw": draft_raw(), "payload": { "mimeType": "multipart/mixed",
         "headers": [{ "name": "To", "value": "ada@example.com" }, { "name": "Subject", "value": "Teklif" }],
         "parts": [{ "mimeType": "text/plain", "body": { "data": body } }, { "mimeType": "application/pdf", "filename": "teklif.pdf", "body": {} }] } } }))
@@ -949,6 +954,16 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let got = sent.await.unwrap();
     assert!(got["status"] == "not sent" && got["note"].as_str().unwrap().contains("changed"), "{got}");
     assert_eq!(f.lock().unwrap().drafts_sent.len(), 1);
+    // A draft longer than a card shows whole is left for Gmail: no card, nothing sent.
+    {
+        let mut f = f.lock().unwrap();
+        f.draft_message = "dm3".into();
+        f.draft_text = Some("a".repeat(100_001));
+    }
+    let got = call_tool(&s, &key, "/mcp/c/gmail", "send_draft", json!({ "draftId": "d1" })).await.unwrap();
+    assert!(got["status"] == "not sent" && got["note"].as_str().unwrap().contains("longer than a card"), "{got}");
+    assert_eq!(f.lock().unwrap().drafts_sent.len(), 1);
+    f.lock().unwrap().draft_text = None;
     let got = call_tool(&s, &key, "/mcp/c/gmail", "send_draft", json!({ "draftId": "../messages" })).await.unwrap();
     assert!(got["error"].as_str().is_some_and(|e| e.contains("draft id")), "{got}");
 
