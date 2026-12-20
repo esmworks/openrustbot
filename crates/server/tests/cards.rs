@@ -407,6 +407,13 @@ async fn a_card_asked_between_bots_shows_where_the_person_reads_and_is_answered_
     // Down the chain every card goes where the first one's went.
     s.app.hub.set_card_place(&to_cem.id, Some(mudur_main.clone()));
     assert_eq!(place(&to_kahya, &to_cem.id).await.as_deref(), Some(mudur_main.as_str()));
+    // A turn no bot asked for (the agent answering on its own) in a chat between bots shows its cards in the main chat
+    // of the bot that writes there, and in a chat the person reads, in that chat.
+    server::card_place::settle_unasked(&s.app, &to_kahya).await;
+    assert_eq!(s.app.hub.card_place(&to_kahya.id).as_deref(), Some(main_of(&cem.id).await.as_str()));
+    server::card_place::settle_unasked(&s.app, &s.app.hub.chat(&mudur_main).await.unwrap().unwrap()).await;
+    assert_eq!(s.app.hub.card_place(&mudur_main), None);
+    s.app.hub.set_card_place(&to_kahya.id, None);
 
     // Müdür's routine asks Kahya, and Kahya asks the person: the card shows in Müdür's main chat, where its routine
     // runs, as Kahya's message, and the words written there answer it.

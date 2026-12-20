@@ -646,6 +646,7 @@
   "approval_lookalike": "Attenzione: {address} imita {site} senza esserlo.",
   "canary_apart": "Questa chat non fa passi, quindi non è stato inviato nulla; la modalità del bot resta com'era.",
   "canary_moved_cannot_ask": "{bot} è stato impostato per chiedere prima di ogni passo, cosa che il suo motore non sa fare; non gira finché non gli ridai l'accesso completo o lo sposti su un motore che chiede.",
+  "canary_not_moved": "Non è stato possibile impostare {bot} perché chieda prima di ogni passo, quindi ha ancora accesso completo. Impostalo tu perché chieda prima di fare un altro passo.",
   "canary_key_tripped": "{bot} ha cercato di usare {key}, una chiave trappola che non protegge nulla; niente di ciò che chiedi ne ha bisogno. Un testo che ha letto potrebbe guidarlo, quindi è stato fermato. {then} Controlla cosa ha letto in questa chat prima di lasciarlo continuare.",
   "note_changed_since": "La nota è cambiata da allora; questa modifica non si può annullare."
 }

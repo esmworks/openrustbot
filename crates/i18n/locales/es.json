@@ -646,6 +646,7 @@
   "approval_lookalike": "Cuidado: {address} imita a {site} sin serlo.",
   "canary_apart": "Este chat no da pasos, así que no se envió nada fuera; el modo del bot sigue igual.",
   "canary_moved_cannot_ask": "{bot} pasó a preguntar antes de cada paso, algo que su motor no puede hacer; no se ejecuta hasta que le devuelvas el acceso total o lo pases a un motor que pregunte.",
+  "canary_not_moved": "No se pudo configurar {bot} para que pregunte antes de cada paso, así que sigue teniendo acceso completo. Configúralo tú para que pregunte antes de que dé otro paso.",
   "canary_key_tripped": "{bot} intentó usar {key}, una clave trampa que no protege nada; nada de lo que pides la necesita. Un texto que leyó puede estar guiándolo, así que se detuvo. {then} Revisa lo que leyó en este chat antes de dejarlo seguir.",
   "note_changed_since": "La nota cambió desde entonces; este cambio no se puede deshacer."
 }

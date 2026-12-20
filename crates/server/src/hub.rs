@@ -1743,6 +1743,17 @@ impl Hub {
         })
     }
 
+    /// Rewrites the words of `chat`'s turn under way: its text, its thoughts and its steps' titles.
+    pub async fn rewrite_live(&self, chat: &str, change: impl Fn(&str) -> String) {
+        if let Some(live) = self.inner.lock().await.live.get_mut(chat) {
+            for part in &mut live.parts {
+                if let Part::Text { text } | Part::Thought { text, .. } | Part::Tool { title: Some(text), .. } = part {
+                    *text = change(text);
+                }
+            }
+        }
+    }
+
     pub async fn end_turn(&self, chat: &str, end: &End) -> anyhow::Result<Option<ChatMessage>> {
         let mut inner = self.inner.lock().await;
         let Some(live) = inner.live.remove(chat) else { return Ok(None) };
