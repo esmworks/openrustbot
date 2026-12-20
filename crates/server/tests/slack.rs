@@ -78,7 +78,7 @@ fn answer(fake: Shared, method: String, headers: HeaderMap, form: HashMap<String
         return Json(json!({ "ok": false, "error": "invalid_auth" }));
     }
     Json(match method.as_str() {
-        "auth.test" => json!({ "ok": true, "user_id": "U_BOT", "user": "openrustbot", "team": "Acme", "team_id": "T1" }),
+        "auth.test" => json!({ "ok": true, "user_id": "U_BOT", "bot_id": "B_OWN", "user": "openrustbot", "team": "Acme", "team_id": "T1" }),
         "apps.connections.open" => {
             f.sockets_opened += 1;
             json!({ "ok": true, "url": f.socket_url })
@@ -99,6 +99,17 @@ fn answer(fake: Shared, method: String, headers: HeaderMap, form: HashMap<String
             { "ts": "30.2", "user": "U_BOT", "text": "Noted." },
             { "ts": "30.1", "user": "U_ADA", "text": "Deploy at five" },
         ] }),
+        // A long thread comes page by page from its start, its first message on each page.
+        "conversations.replies" if form["ts"] == "50.00" => {
+            let root = json!({ "ts": "50.00", "user": "U_ADA", "text": "A long talk starts" });
+            if form.get("cursor").map(String::as_str) == Some("page2") {
+                json!({ "ok": true, "messages": [root, { "ts": "50.50", "user": "U_ADA", "text": "the latest point" }] })
+            } else {
+                let mut messages = vec![root];
+                messages.extend((1..=25).map(|i| json!({ "ts": format!("50.{i:02}"), "user": "U_ADA", "text": format!("old-{i:02}") })));
+                json!({ "ok": true, "messages": messages, "has_more": true, "response_metadata": { "next_cursor": "page2" } })
+            }
+        }
         "conversations.replies" => json!({ "ok": true, "messages": [
             { "ts": form["ts"].clone(), "user": "U_ADA", "text": "The build is red since noon" },
             { "ts": "19.5", "user": "U_BOT", "text": "An earlier answer" },
@@ -579,6 +590,29 @@ async fn a_message_in_a_watched_channel_starts_one_run_unless_it_is_the_apps_own
     assert_eq!(runs.len(), 1, "{text}");
     let given: String = sqlx::query_scalar("SELECT given FROM routine_runs WHERE routine = ?").bind(&routine.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert!(given.contains("Yeni sipariş geldi") && given.contains("Ada L") && given.contains("C0WATCH01"), "{given}");
+
+    // An incoming webhook's post has no user and names itself; the app's own post as a bot message starts nothing.
+    {
+        let mut f = fake.lock().unwrap();
+        let hook = json!({ "type": "message", "subtype": "bot_message", "channel_type": "channel", "channel": "C0WATCH01", "ts": "25.0",
+            "bot_id": "B_HOOK", "username": "Uyarılar", "text": "", "attachments": [{ "fallback": "Yeni sipariş: 42" }] });
+        f.queue.push_back(event("w7", hook));
+        let own = json!({ "type": "message", "subtype": "bot_message", "channel_type": "channel", "channel": "C0WATCH01", "ts": "26.0",
+            "bot_id": "B_OWN", "text": "sipariş özeti" });
+        f.queue.push_back(event("w8", own));
+    }
+    let mut all = Vec::new();
+    for _ in 0..400 {
+        all = sqlx::query_scalar::<_, String>("SELECT given FROM routine_runs WHERE routine = ? ORDER BY started_at").bind(&routine.id).fetch_all(&s.app.hub.read).await.unwrap();
+        if all.len() >= 2 && fake.lock().unwrap().acks.iter().any(|a| a == "w8") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let all: Vec<String> = sqlx::query_scalar("SELECT given FROM routine_runs WHERE routine = ? ORDER BY started_at").bind(&routine.id).fetch_all(&s.app.hub.read).await.unwrap_or(all);
+    assert_eq!(all.len(), 2, "{all:?}");
+    assert!(all[1].contains("Yeni sipariş: 42") && all[1].contains("Uyarılar"), "{all:?}");
     s.shutdown().await;
 }
 
@@ -633,6 +667,47 @@ async fn a_working_line_shows_while_the_bot_works_and_its_button_stops_it() {
     assert!(!s.app.hub.running(&chat).await, "the turn stopped");
     assert!(!said(&fake, MY_DM).iter().any(|w| w.contains("You wrote: slowest")), "{:?}", said(&fake, MY_DM));
     s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_bot_called_into_a_long_thread_reads_its_last_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    let mention = json!({ "type": "app_mention", "user": ME, "channel": "C1", "ts": "50.99", "thread_ts": "50.00", "text": "<@U_BOT> where are we?" });
+    fake.lock().unwrap().queue.push_back(event("t1", mention));
+    until_in_thread(&fake, "C1", "50.00", "where are we").await;
+    let answer = in_thread(&fake, "C1", "50.00").into_iter().find(|w| w.starts_with("You wrote")).unwrap();
+    assert!(answer.contains("the latest point") && answer.contains("old-25"), "{answer}");
+    assert!(!answer.contains("old-01") && !answer.contains("A long talk starts"), "only the last twenty: {answer}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_written_while_the_bot_answers_is_marked_answered_by_its_own_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    fake.lock().unwrap().queue.push_back(dm("m1", "60.1", ME, MY_DM, "slow one two three four five six"));
+    until_any_mark(&fake, "60.1", "+eyes").await;
+    fake.lock().unwrap().queue.push_back(dm("m2", "60.2", ME, MY_DM, "second"));
+    until_said(&fake, MY_DM, "You wrote: second").await;
+    until_any_mark(&fake, "60.2", "+white_check_mark").await;
+    until_any_mark(&fake, "60.1", "+white_check_mark").await;
+    let marks = |ts: &str| fake.lock().unwrap().reactions.iter().filter(|(t, _)| t == ts).map(|(_, m)| m.clone()).collect::<Vec<_>>();
+    assert_eq!(marks("60.1"), ["+eyes", "-eyes", "+white_check_mark"]);
+    assert_eq!(marks("60.2"), ["+eyes", "-eyes", "+white_check_mark"]);
+    s.shutdown().await;
+}
+
+async fn until_any_mark(fake: &Shared, ts: &str, mark: &str) {
+    for _ in 0..400 {
+        if fake.lock().unwrap().reactions.iter().any(|(t, m)| t == ts && m == mark) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("{ts} was never marked {mark}: {:?}", fake.lock().unwrap().reactions);
 }
 
 #[tokio::test]

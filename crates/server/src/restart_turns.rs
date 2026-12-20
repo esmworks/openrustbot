@@ -15,7 +15,7 @@ use crate::App;
 use crate::hub::ChatRow;
 use engine::{Driver, End, Event};
 use std::collections::HashSet;
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 /// Engines that report a step as it begins, before it runs: Claude Code as the model starts writing the call, Codex as
 /// the item starts. An agent over ACP may tell of a step only once it is over.
@@ -140,7 +140,7 @@ pub async fn resume(app: Arc<App>) {
             continue;
         }
         if asked {
-            app.runners.last_asked.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone());
+            app.runners.mark_asked(&id);
         }
         tracing::info!(chat = id, turn, "going on with a turn the restart cut");
         app.runners.send(&chat, crate::runner::Command::Continue).await;

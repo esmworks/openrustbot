@@ -121,7 +121,7 @@ pub(crate) async fn on_event(app: &Arc<App>, msg: &ServerMsg) {
             // Also for a chat the link has left (`!new` during a turn).
             app.chatapps.stop_typing(&message.chat);
             crate::slack::done_working(app, &message.chat).await;
-            crate::slack::answered(app, &message.chat, message.status == MessageStatus::Failed).await;
+            crate::slack::answered(app, &message.chat, message.turn.as_deref(), message.status == MessageStatus::Failed).await;
             if let Some(route) = route_of(app, &message.chat).await {
                 flush(app, route).await;
             }

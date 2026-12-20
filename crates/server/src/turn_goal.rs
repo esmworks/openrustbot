@@ -127,7 +127,8 @@ fn check(v: &Value) -> anyhow::Result<ProofCheck> {
 /// As a turn ends: the chat's goal, held against what the turn did, for the line under its answer. A bot that ends
 /// done with a check open is woken once more, with the mark of the words that led to the turn (`asked_words`).
 pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofItem]) -> Option<ProofGoal> {
-    let person = app.runners.started_by_person(chat);
+    // A turn going on with one that was cut off or ran out of steps is still the goal's work.
+    let person = app.runners.new_work_by_person(chat);
     let now = crate::now_ms();
     let (checks, set_at) = {
         let mut goals = goals();

@@ -31,7 +31,7 @@ done
 const CLAUDE: &str = r#"#!/bin/sh
 dir="${CLAUDE_CONFIG_DIR:?}"
 case "$1 $2" in
-  "auth status") if [ -f "$dir/signed-in" ]; then echo '{"loggedIn":true}'; else echo '{"loggedIn":false}'; fi ;;
+  "auth status") echo asked >> "$dir/asked"; if [ -f "$dir/signed-in" ]; then echo '{"loggedIn":true}'; else echo '{"loggedIn":false}'; fi ;;
   "auth login")
     printf 'If the browser did not open, visit:\nhttps://claude.ai/oauth/authorize?x=1\nPaste code here if prompted > '
     read code
@@ -120,6 +120,13 @@ async fn the_owner_signs_codex_in_with_a_device_code_and_claude_with_a_pasted_co
     let claude = ended(&s, "claude").await;
     assert_eq!(claude.sign_in.unwrap().state, SignInState::Done);
     assert!(claude.signed_in);
+    // While the ended sign-in is shown, the list is read again and again: Claude Code is asked once, not each time.
+    let asked = || std::fs::read_to_string(claude_dir.join("asked")).unwrap_or_default().lines().count();
+    let before = asked();
+    for _ in 0..3 {
+        assert!(one(&s, "claude").await.signed_in);
+    }
+    assert_eq!(asked(), before, "the answer is kept while the ended sign-in is shown");
     let (status, body) = s.http("POST", "/api/subscriptions/claude/code", Some(r#"{"code":"again"}"#), &[]).await;
     assert_eq!(status, 400, "a finished sign-in takes no code: {body}");
 
