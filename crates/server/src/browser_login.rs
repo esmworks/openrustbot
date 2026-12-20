@@ -468,6 +468,19 @@ async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, prov
     if !secure(&url) || !site_has(site, &host) {
         bail!("The page moved to {url} before anything was typed, so nothing was.");
     }
+    frame_allows(s, field, site, provider).await?;
+    // The text goes wherever the focus is when it comes, which the page's script can move: to the field checked, or
+    // nowhere.
+    if !holds_focus(s, field).await? {
+        bail!("The page moved the focus away from the field, so nothing was typed.");
+    }
+    s.call("Input.insertText", json!({ "text": text })).await?;
+    Ok(())
+}
+
+/// Refuses `field` when it is in a frame that is not on https, or not on `site` (at the provider's origin instead
+/// when `provider` is given); a field of the tab's own document passes. Where the frame is is asked of the browser now.
+pub(crate) async fn frame_allows(s: &mut Session, field: &str, site: &str, provider: Option<Option<&str>>) -> anyhow::Result<()> {
     if let Some(frame) = s.objects.get(field).cloned() {
         let at = crate::browser_frames::url_now(s, &frame).await;
         let parsed = url::Url::parse(&at).ok();
@@ -482,12 +495,6 @@ async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, prov
             bail!("The field's frame is at {at}, not a page this may be typed into over https, so nothing was typed.");
         }
     }
-    // The text goes wherever the focus is when it comes, which the page's script can move: to the field checked, or
-    // nowhere.
-    if !holds_focus(s, field).await? {
-        bail!("The page moved the focus away from the field, so nothing was typed.");
-    }
-    s.call("Input.insertText", json!({ "text": text })).await?;
     Ok(())
 }
 
