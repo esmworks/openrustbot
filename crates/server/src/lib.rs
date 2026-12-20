@@ -578,6 +578,7 @@ pub async fn serve_on(
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
+    tokio::spawn(contact_details::seal_plain_notes(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
     let relay = relay_host::spawn(app.clone());
