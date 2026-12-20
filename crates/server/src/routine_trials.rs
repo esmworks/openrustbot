@@ -54,6 +54,9 @@ pub async fn is_trial_chat(app: &App, chat: &str) -> bool {
     sqlx::query_scalar::<_, i64>("SELECT 1 FROM routines WHERE trial_chat = ?").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten().is_some()
 }
 
+/// Held while a trial is claimed, with its chat.
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Trials kept of a routine, and the most listed.
 const TRIALS_KEPT: i64 = 20;
 const TRIALS_LISTED: i64 = 10;
@@ -201,20 +204,12 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         _ => routine.prompt.clone(),
     };
     let person = app.hub.person(owner).await?.ok_or_else(|| anyhow::anyhow!("the routine's person is gone"))?;
+    // Trials start one at a time: of two started at once, the one refused must neither make the trial chat anew (the
+    // running trial's chat would no longer be held to looking) nor touch its session.
+    let starting = STARTING.lock().await;
     let chat = trial_chat(app, owner, routine).await?;
     let id = new_id();
-    {
-        // Refused before the chat's session is touched: a trial that runs keeps its own.
-        let running: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM routine_trials WHERE routine = ? AND status = 'running'").bind(&routine.id).fetch_optional(&app.hub.read).await?;
-        if running.is_some() {
-            return Err(Error::Refused(Key::RoutineTrialRunning.into()));
-        }
-    }
-    // Each trial starts its bot afresh, so what an earlier rehearsal or advice said does not lean on this one.
-    app.hub.fresh_session(&chat.id).await?;
-    let chat = app.hub.chat(&chat.id).await?.ok_or_else(|| anyhow::anyhow!("the trial's chat is gone"))?;
-    app.runners.reload(&chat).await;
+    // The trial is claimed before the chat's session is touched: a trial that runs keeps its session.
     {
         let mut conn = app.hub.writer().await;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
@@ -244,11 +239,13 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
         .await?;
         tx.commit().await?;
     }
-    // The agent starts again on the model the trial asked for, which it reads as it starts.
-    if model.is_some() {
-        app.runners.reload(&chat).await;
-    }
+    drop(starting);
     let started = async {
+        // Each trial starts its bot afresh, so what an earlier rehearsal or advice said does not lean on this one; the
+        // agent starts again on the model the trial asked for, which it reads as it starts.
+        app.hub.fresh_session(&chat.id).await?;
+        let chat = app.hub.chat(&chat.id).await?.ok_or_else(|| anyhow::anyhow!("the trial's chat is gone"))?;
+        app.runners.reload(&chat).await;
         let (shown, prompt) = match start.kind {
             TrialKind::Advice => (Text::from(Key::RoutineAdviceAsked).render(app.locale_of(owner)), advice_words(app, routine).await?),
             _ => {
