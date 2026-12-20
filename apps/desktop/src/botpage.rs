@@ -3,6 +3,7 @@
 //! A change waits for Save (or Create), so a half-written instruction never reaches the bot.
 
 pub(crate) mod layout;
+pub(crate) mod parts;
 pub(crate) mod picture;
 
 use crate::panels::{self, BotPanel, Loaded, Screen};
@@ -13,7 +14,6 @@ use protocol::{Bot, ShareLevel};
 use rune::tok::type_;
 use rune::{Color, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{SegmentedControl, Select, SelectAppearance};
-use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 const PAGE_W: f32 = 672.0;
@@ -468,47 +468,6 @@ pub(crate) fn section_title(p: &Pal, key: &str, words: &str) -> El {
     el().key(key.to_owned()).pt(8.0).child(text(words.to_owned()).font(TextStyle::new(16.0, 600.0)).color(p.text))
 }
 
-/// The bot's daily and monthly spending limits, with what it spent today and this month, in all its chats. A
-/// section of its own, titled like the routines and the notes under it.
-fn limits(p: &Pal, f: &BotPanel, l: &protocol::Limits) -> El {
-    let today = match l.today.limit_usd {
-        Some(limit) => t!("botpage_spent_today_limit", spent = crate::usage::dollars(l.today.cost_usd), limit = crate::usage::dollars(limit)),
-        None => t!("botpage_spent_today", spent = crate::usage::dollars(l.today.cost_usd)),
-    };
-    let month = match l.month.limit_usd {
-        Some(limit) => t!("botpage_spent_month_limit", spent = crate::usage::dollars(l.month.cost_usd), limit = crate::usage::dollars(limit)),
-        None => t!("botpage_spent_month", spent = crate::usage::dollars(l.month.cost_usd)),
-    };
-    col()
-    .key("limits")
-    .w_full()
-    .gap(6.0)
-    .child(section_title(p, "t-limits", t!("botpage_limits")))
-    .child(
-        text(t!("botpage_limits_hint"))
-            .font(type_::LABEL)
-            .color(p.muted)
-            .wrap(),
-    )
-    .child(text(format!("{today} · {month}")).font(type_::LABEL).color(p.muted))
-    .child(
-        row()
-            .key("limit-fields")
-            .w_full()
-            .gap(8.0)
-            .child(el().key("limit-day").grow(1.0).child(panels::field(p, "limit-day", t!("botpage_limit_day"), &f.limit_day, false, |s| &mut s.bot_panel.limit_day)))
-            .child(el().key("limit-month").grow(1.0).child(panels::field(p, "limit-month", t!("botpage_limit_month"), &f.limit_month, false, |s| &mut s.bot_panel.limit_month)))
-            .child(el().key("limit-turn").grow(1.0).child(panels::field(p, "limit-turn", t!("botpage_limit_turn"), &f.limit_turn, false, |s| &mut s.bot_panel.limit_turn)))
-            .child(
-                el().key("limit-save").self_end().child(
-                    session_view::dock::button(p, "limit-save", t!("botpage_save"), session_view::dock::Variant::Neutral, None, true)
-                        .on_press(|s: &mut Host| s.save_bot_limits()),
-                ),
-            ),
-    )
-    .child(text(t!("botpage_limit_turn_hint")).font(type_::LABEL).color(p.muted).wrap())
-}
-
 /// A field's label, and under it whatever the field is.
 pub(crate) fn labelled(p: &Pal, key: &str, label: &str, hint: Option<&str>) -> El {
     let mut c = col()
@@ -744,101 +703,6 @@ fn place(s: &Host, p: &Pal, f: &BotPanel) -> El {
     let mut trigger = el();
     ui::mount(p, |k, layer| trigger = select.build(k, layer));
     labelled(p, "place", t!("botpage_place"), None).w(0.0).grow(1.0).min_w(0.0).child(trigger)
-}
-
-/// Who else may use the bot: everyone first, then each person, who either follows everyone or has a level of
-/// their own.
-fn shares(s: &Host, p: &Pal) -> El {
-    let me = s.me.as_ref().map(|m| m.id.as_str());
-    let owner_id = s.store.bots().iter().find(|b| b.id == s.bot_panel.bot).and_then(|b| b.owner.as_deref()).or(me);
-    let owner = s
-        .people
-        .iter()
-        .find(|x| Some(x.id.as_str()) == owner_id)
-        .map(|x| x.name.clone())
-        .or_else(|| s.me.as_ref().map(|m| m.name.clone()))
-        .unwrap_or_default();
-    let others: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| Some(x.id.as_str()) != me).collect();
-    let mut list = col().key("shares").w_full().radius(16.0).border(1.0, p.border);
-    list = list.child(share_row(s, p, None, t!("botpage_everyone"), None));
-    for x in &others {
-        list = list.child(el().key(format!("share-rule-{}", x.id)).w_full().h(1.0).fill(p.border));
-        list = list.child(share_row(s, p, Some(x.id.clone()), &x.name, Some(person_face(p, &x.name))));
-    }
-    let mut out = col()
-        .key("sharing")
-        .w_full()
-        .gap(8.0)
-        .child(text(t!("botpage_sharing")).font(TextStyle::new(16.0, 600.0)).color(p.text))
-        .child(
-            text(t!("botpage_sharing_hint", owner = owner))
-            .font(type_::LABEL)
-            .color(p.muted)
-            .wrap(),
-        )
-        .child(list);
-    if others.is_empty() {
-        out =
-            out.child(panels::faint(p, t!("botpage_no_people")));
-    }
-    out
-}
-
-/// One row of the share list: who, and a list of what they may do.
-fn share_row(s: &Host, p: &Pal, person: Option<String>, name: &str, face: Option<El>) -> El {
-    let key = person.clone().unwrap_or_else(|| "all".into());
-    let levels: [(&str, Option<ShareLevel>); 3] = if person.is_none() {
-        [(t!("botpage_level_none"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
-    } else {
-        [(t!("botpage_level_same"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
-    };
-    let level = s.share_level(person.as_deref());
-    let current = levels.iter().find(|(_, l)| *l == level).map_or(levels[0].0, |(w, _)| *w);
-    let options: Vec<String> = levels.iter().map(|(w, _)| (*w).to_owned()).collect();
-    let open = s.bot_panel.share_open.as_deref() == Some(key.as_str());
-    let (toggle_key, who) = (key.clone(), person.clone());
-    let select = Select::new(format!("share-{key}"), &options)
-        .label(t!("botpage_share_label", name = name))
-        .current(Some(current))
-        .width(176.0)
-        .menu_width(176.0)
-        .open(open)
-        .on_toggle(move |s: &mut Host| {
-            let now = s.bot_panel.share_open.as_deref() == Some(toggle_key.as_str());
-            s.bot_panel.share_open = (!now).then(|| toggle_key.clone());
-        })
-        .on_close(|s: &mut Host| s.bot_panel.share_open = None)
-        .on_choose(move |s: &mut Host, chosen: &str, _: &mut Tx| {
-            s.bot_panel.share_open = None;
-            let want = levels.iter().find(|(w, _)| *w == chosen).and_then(|(_, l)| *l);
-            s.set_share(who.clone(), want);
-        });
-    let mut trigger = el();
-    ui::mount(p, |k, layer| trigger = select.build(k, layer));
-    row()
-        .key(format!("share-row-{key}"))
-        .w_full()
-        .min_h(52.0)
-        .px(16.0)
-        .py(8.0)
-        .gap(12.0)
-        .center_y()
-        .children(face)
-        .child(text(name.to_owned()).color(p.text).truncate().grow(1.0).min_w(0.0))
-        .child(trigger)
-}
-
-/// A person's initials in a small circle.
-fn person_face(p: &Pal, name: &str) -> El {
-    let initials: String =
-        name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
-    el().key("person-face")
-        .w(28.0)
-        .h(28.0)
-        .radius(14.0)
-        .fill(p.layer3)
-        .center()
-        .child(text(initials).font(TextStyle::new(11.0, 600.0)).color(p.text))
 }
 
 /// Which approval list a rule belongs to.
@@ -1103,76 +967,6 @@ mod tests {
         f = BotPanel::default();
         assert_eq!(avatar_value(&f), "");
     }
-}
-
-fn follow_up_time(ms: i64) -> String {
-    let t = rune::LocalTime::at(ms);
-    format!("{:02}.{:02}.{} {:02}:{:02}", t.day, t.month, t.year, t.hour, t.minute)
-}
-
-/// When a follow-up comes up: its time, or for one that waits for something, what it waits for, how often it is
-/// looked at and until when, with the trouble of its last look.
-fn follow_up_when(f: &protocol::FollowUp) -> String {
-    let Some(w) = &f.watch else { return follow_up_time(f.due_at) };
-    let what = match (w.kind, &w.holds) {
-        (protocol::WatchKind::File, _) => t!("botpage_watch_file", file = w.target.clone()),
-        (protocol::WatchKind::Page, Some(h)) => t!("botpage_watch_page_holds", page = w.target.clone(), words = h.replace('\n', "; ")),
-        (protocol::WatchKind::Page, None) => t!("botpage_watch_page", page = w.target.clone()),
-        // A kind a newer server knows: what it watches, without saying for what.
-        (protocol::WatchKind::Unknown, _) => w.target.clone(),
-    };
-    let mut out = format!("{what} · {}", t!("botpage_watch_every", minutes = w.every_minutes, until = follow_up_time(f.due_at)));
-    if let Some(trouble) = &w.trouble {
-        out = format!("{out} · {}", t!("botpage_watch_trouble", why = trouble.clone()));
-    }
-    out
-}
-
-/// What the bot keeps for itself to come back to: each wakes it once, in the chat it was set in, at its time. The
-/// person can drop one. They are not routines and are not among them.
-fn follow_ups(p: &Pal, list: &[protocol::FollowUp]) -> El {
-    let mut c = col()
-        .key("follow-ups")
-        .w_full()
-        .gap(8.0)
-        .child(section_title(p, "t-follow-ups", t!("botpage_follow_ups")))
-        .child(
-            text(t!("botpage_follow_ups_hint"))
-                .font(type_::LABEL)
-                .color(p.muted)
-                .wrap(),
-        );
-    if list.is_empty() {
-        return c.child(panels::faint(p, t!("botpage_no_follow_ups")));
-    }
-    for f in list {
-        let id = f.id.clone();
-        c = c.child(
-            row()
-                .key(format!("follow-up-{}", f.id))
-                .w_full()
-                .gap(10.0)
-                .px(12.0)
-                .py(10.0)
-                .radius(12.0)
-                .border(1.0, p.border_muted)
-                .center_y()
-                .child(
-                    col()
-                        .key(format!("follow-up-words-{}", f.id))
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text(f.note.clone()).color(p.text).wrap())
-                        .child(text(follow_up_when(f)).font(type_::LABEL).color(p.muted).wrap()),
-                )
-                .child(
-                    button(p, &format!("follow-up-drop-{}", f.id), t!("botpage_drop"), Variant::Neutral, None, true)
-                        .on_press(move |s: &mut Host| s.drop_follow_up(id.clone())),
-                ),
-        );
-    }
-    c
 }
 
 impl Host {

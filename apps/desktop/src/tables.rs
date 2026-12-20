@@ -9,7 +9,6 @@ use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-use crate::botpage::section_title;
 use crate::panels::{self, BotPanel, Loaded};
 use crate::text::{plural, t};
 use crate::ui::{Ask, YesFor};
@@ -286,53 +285,34 @@ fn shown(kind: ColumnKind, cell: &str) -> String {
     }
 }
 
+/// The bot's tables as rows of one card, each opening its rows under it.
 pub(crate) fn section(p: &Pal, f: &BotPanel, list: &[BotTable]) -> El {
-    let mut c = col().key("tables").w_full().gap(8.0).child(section_title(p, "t-tables", t!("tables_title"))).child(
-        text(t!("tables_hint"))
-            .font(type_::LABEL)
-            .color(p.muted)
-            .wrap(),
-    );
     if list.is_empty() {
-        return c.child(panels::faint(p, t!("tables_none")));
+        return crate::settings::card(p, "tables", None, None, vec![crate::settings::empty(p, "tables-none", t!("tables_none"))]);
     }
+    let mut rows = Vec::new();
     for t in list {
         let open = f.table_open.as_ref().filter(|o| o.id == t.id);
         let id = t.id.clone();
         let columns: Vec<&str> = t.columns.iter().map(|c| c.name.as_str()).collect();
-        c = c.child(
+        let state = text(if open.is_some() { t!("tables_close") } else { t!("tables_open") }).font(type_::LABEL).color(p.muted);
+        let glyph = icon(&shell::CHEVRON_DOWN, 16.0).color(p.muted).rotate(if open.is_some() { std::f32::consts::PI } else { 0.0 });
+        let head = crate::settings::item(p, &format!("table-head-{}", t.id), None, t.name.clone(), Some(plural!("tables_head", t.rows, columns = columns.join(", "))), vec![
+            state, glyph,
+        ])
+        .role("button")
+        .label(t.name.clone())
+        .hover(p.layer2)
+        .on_press(move |s: &mut Host| s.toggle_table(&id));
+        rows.push(
             col()
                 .key(format!("table-{}", t.id))
                 .w_full()
-                .gap(8.0)
-                .px(12.0)
-                .py(10.0)
-                .radius(12.0)
-                .border(1.0, if open.is_some() { p.border } else { p.border_muted })
-                .child(
-                    row()
-                        .key(format!("table-head-{}", t.id))
-                        .w_full()
-                        .gap(10.0)
-                        .center_y()
-                        .role("button")
-                        .label(t.name.clone())
-                        .child(
-                            col()
-                                .key(format!("table-words-{}", t.id))
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .gap(2.0)
-                                .child(text(t.name.clone()).font(TextStyle::new(14.0, 600.0)).color(p.text).truncate())
-                                .child(text(plural!("tables_head", t.rows, columns = columns.join(", "))).font(type_::LABEL).color(p.muted).truncate()),
-                        )
-                        .child(text(if open.is_some() { t!("tables_close") } else { t!("tables_open") }).font(type_::LABEL).color(p.muted))
-                        .on_press(move |s: &mut Host| s.toggle_table(&id)),
-                )
-                .children(open.map(|o| grid(p, t, o))),
+                .child(head)
+                .children(open.map(|o| el().key(format!("table-body-{}", t.id)).w_full().px(16.0).pb(14.0).child(grid(p, t, o)))),
         );
     }
-    c
+    crate::settings::card(p, "tables", None, None, rows)
 }
 
 /// The rows of a table, or the ones holding `query` when it has words.

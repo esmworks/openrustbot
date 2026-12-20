@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "Bu adrese gelen posta, botun okuması için gelen kutusunda bekler; kendi başına hiçbir şey başlatmaz. Bir kez verilen ad bu botta kalır.",
+  "bot_mail_name": "Adres",
   "bot_mail_none": "Henüz adres yok.",
   "bot_mail_placeholder": "ad",
   "bot_mail_title": "E-posta adresi",

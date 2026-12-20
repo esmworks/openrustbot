@@ -2,7 +2,7 @@
 //! each row opening its part on a page of its own. Every part laid out on one page made it long and hard to find a
 //! way around. A new bot is still one form, since everything it needs is written before it exists.
 
-use super::{face_card, filled, follow_ups, input, labelled, limits, note, page, place, round, section_title, shares};
+use super::{face_card, filled, input, labelled, note, page, parts, place, round, section_title};
 use crate::panels::BotPanel;
 use crate::text::t;
 use crate::{Host, shell};
@@ -35,6 +35,41 @@ impl Part {
     /// A part whose changes wait for the page's save, so its own page carries the save as well.
     fn saved_with_page(self) -> bool {
         matches!(self, Part::Look | Part::Instructions | Part::Model | Part::Voice | Part::Advanced)
+    }
+
+    /// The part's name, as its row in the groups and its page's title say it.
+    fn title(self) -> &'static str {
+        match self {
+            Part::Look => t!("botpage_look"),
+            Part::Instructions => t!("botpage_instructions"),
+            Part::Model => t!("botpage_model"),
+            Part::Voice => t!("bot_form_voice"),
+            Part::Notes => t!("botpage_notes"),
+            Part::Tables => t!("tables_title"),
+            Part::FollowUps => t!("botpage_follow_ups"),
+            Part::Mail => t!("bot_mail_title"),
+            Part::ChatApps => t!("chatapps_title"),
+            Part::Sharing => t!("botpage_sharing"),
+            Part::Advanced => t!("botpage_advanced"),
+            Part::Limits => t!("botpage_limits"),
+            Part::SecondYes => t!("second_title"),
+            Part::Reviews => t!("reviews_title"),
+        }
+    }
+
+    /// What the part is for, under its page's title; a part whose cards say it themselves has none.
+    fn hint(self) -> Option<&'static str> {
+        match self {
+            Part::Voice => Some(t!("bot_form_voice_hint")),
+            Part::Tables => Some(t!("tables_hint")),
+            Part::FollowUps => Some(t!("botpage_follow_ups_hint")),
+            Part::Mail => Some(t!("bot_mail_hint")),
+            Part::ChatApps => Some(t!("chatapps_hint")),
+            Part::Limits => Some(t!("botpage_limits_hint")),
+            Part::SecondYes => Some(t!("second_hint")),
+            Part::Reviews => Some(t!("reviews_hint")),
+            _ => None,
+        }
     }
 }
 
@@ -75,9 +110,18 @@ pub(super) fn view(
     if let Some(part) = open
         && let Some(body) = part_body(s, p, bot, mine, part)
     {
-        let header = part_header(p, heading, if part.saved_with_page() { save() } else { None });
+        let save = match part {
+            Part::Limits => Some(parts::limits_save(p)),
+            _ if part.saved_with_page() => save(),
+            _ => None,
+        };
+        let header = part_header(p, heading, save);
+        let mut top = col().key("part-top").w_full().gap(4.0).child(section_title(p, "part-title", part.title()));
+        if let Some(hint) = part.hint() {
+            top = top.child(text(hint).font(type_::LABEL).color(p.muted).wrap());
+        }
         // A stage of its own, so the part opens at its top and the settings keep where they were scrolled.
-        return page(s, p, header, body).key("bot-part-stage");
+        return page(s, p, header, [vec![top], body].concat()).key("bot-part-stage");
     }
     let mut sections = Vec::new();
     if !editable {
@@ -141,43 +185,29 @@ fn description(p: &Pal, f: &BotPanel) -> El {
     )
 }
 
-fn instructions(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> El {
-    match bot.filter(|b| b.instructions_doc.is_some()) {
-        Some(b) => crate::instructions_doc::from_doc(p, b.instructions.as_deref().unwrap_or("")),
-        None => labelled(p, "instructions", t!("botpage_instructions"), None).child(input(
-            p,
-            "bot-instructions",
-            t!("botpage_instructions"),
-            t!("botpage_instructions_placeholder"),
-            &f.instructions,
-            true,
-            |s| &mut s.bot_panel.instructions,
-        )),
-    }
-}
-
-/// Which engine and model it runs on, how hard it thinks, and the accounts it uses.
-fn model(s: &Host, p: &Pal, f: &BotPanel, mine: bool, creating: bool) -> Vec<El> {
-    let mut out = vec![crate::bot_form::engine_and_model(s, p, f, creating)];
-    out.extend(crate::bot_form::effort(s, p, f));
-    if mine && !creating {
-        out.extend(crate::accounts::bot_picker(s, p, f));
-    }
-    out
+fn instructions(p: &Pal, f: &BotPanel) -> El {
+    labelled(p, "instructions", t!("botpage_instructions"), None).child(input(
+        p,
+        "bot-instructions",
+        t!("botpage_instructions"),
+        t!("botpage_instructions_placeholder"),
+        &f.instructions,
+        true,
+        |s| &mut s.bot_panel.instructions,
+    ))
 }
 
 fn advanced(s: &Host, p: &Pal, f: &BotPanel, b: &Bot) -> Vec<El> {
     let profile = crate::browser_profiles::bot_picker(p, f, crate::bot_form::PICK_W);
     let here = s.open == crate::servers::Open::Here;
-    let mut out = vec![section_title(p, "t-advanced", t!("botpage_advanced"))];
-    out.extend(crate::bot_form::advanced_page(p, f, b, s.now_ms, profile, here));
-    out
+    crate::bot_form::advanced_page(p, f, b, profile, here)
 }
 
 /// A new bot's page: everything it is made with, on one page.
 fn new_bot_form(s: &Host, p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
-    let mut out = vec![face_card(p, f), name_place(s, p, f, mine), description(p, f), instructions(p, f, None)];
-    out.extend(model(s, p, f, mine, true));
+    let mut out = vec![face_card(p, f), name_place(s, p, f, mine), description(p, f), instructions(p, f)];
+    out.push(crate::bot_form::engine_and_model(s, p, f, true));
+    out.extend(crate::bot_form::effort(s, p, f));
     out.extend(crate::bot_form::voice(p, f));
     if mine {
         out.push(crate::bot_form::advanced(p, f));
@@ -185,25 +215,25 @@ fn new_bot_form(s: &Host, p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
     out
 }
 
-/// A part's page, or none when the bot has no such part (any more).
+/// A part's cards, under the title its page gives it, or none when the bot has no such part (any more).
 fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Option<Vec<El>> {
     let f = &s.bot_panel;
     let one = |e: El| Some(vec![e]);
     match part {
-        Part::Look => Some(vec![section_title(p, "t-look", t!("botpage_look")), face_card(p, f)]),
-        Part::Instructions => one(instructions(p, f, bot)),
-        Part::Model => Some([vec![section_title(p, "t-model", t!("botpage_model"))], model(s, p, f, mine, false)].concat()),
-        Part::Voice => crate::bot_form::voice(p, f).and_then(one),
-        Part::Notes => crate::settings::note_rows::bot_card(p, f).map(|c| vec![section_title(p, "t-notes", t!("botpage_notes")), c]),
+        Part::Look => one(face_card(p, f)),
+        Part::Instructions => Some(parts::instructions(p, f, bot, s.now_ms)),
+        Part::Model => Some(parts::model(s, p, f, mine)),
+        Part::Voice => parts::voice(p, f),
+        Part::Notes => crate::settings::note_rows::bot_card(p, f).and_then(one),
         Part::Tables => f.tables.as_deref().map(|list| vec![crate::tables::section(p, f, list)]),
-        Part::FollowUps => f.follow_ups.as_deref().map(|list| vec![follow_ups(p, list)]),
+        Part::FollowUps => f.follow_ups.as_deref().map(|list| parts::follow_ups(p, list)),
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),
         Part::ChatApps => crate::chatapps::list(p, f).and_then(one),
-        Part::Sharing => mine.then(|| vec![shares(s, p)]),
+        Part::Sharing => mine.then(|| parts::shares(s, p)),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
-        Part::Limits => f.limits.as_ref().map(|l| vec![limits(p, f, l)]),
+        Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
         Part::SecondYes => crate::second_yes::section(p, f).and_then(one),
-        Part::Reviews => crate::conversation_reviews::section(p, f).and_then(one),
+        Part::Reviews => crate::conversation_reviews::section(p, f),
     }
 }
 
@@ -233,25 +263,25 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
         filled(&f.model.text).unwrap_or_else(|| t!("botpage_engine_default").to_owned())
     );
     let work = [
-        (Part::Instructions, t!("botpage_instructions"), &shell::SCROLL_TEXT, None),
-        (Part::Model, t!("botpage_model"), &shell::CPU, Some(model)),
-        (Part::Voice, t!("bot_form_voice"), &shell::VOLUME, None),
+        (Part::Instructions, Part::Instructions.title(), &shell::SCROLL_TEXT, None),
+        (Part::Model, Part::Model.title(), &shell::CPU, Some(model)),
+        (Part::Voice, Part::Voice.title(), &shell::VOLUME, None),
     ];
     let keeps = [
-        (Part::Notes, t!("botpage_notes"), &shell::STICKY_NOTE, count(f.notes.as_ref().map(|n| n.notes.len()))),
-        (Part::Tables, t!("tables_title"), &shell::LAYOUT_GRID, count(f.tables.as_ref().map(Vec::len))),
-        (Part::FollowUps, t!("botpage_follow_ups"), &shell::CLOCK, count(f.follow_ups.as_ref().map(Vec::len))),
-        (Part::Mail, t!("bot_mail_title"), &shell::MAIL_OPEN, None),
+        (Part::Notes, Part::Notes.title(), &shell::STICKY_NOTE, count(f.notes.as_ref().map(|n| n.notes.len()))),
+        (Part::Tables, Part::Tables.title(), &shell::LAYOUT_GRID, count(f.tables.as_ref().map(Vec::len))),
+        (Part::FollowUps, Part::FollowUps.title(), &shell::CLOCK, count(f.follow_ups.as_ref().map(Vec::len))),
+        (Part::Mail, Part::Mail.title(), &shell::MAIL_OPEN, None),
     ];
     let reach = [
-        (Part::ChatApps, t!("chatapps_title"), &shell::MESSAGE_SQUARE_TEXT, None),
-        (Part::Sharing, t!("botpage_sharing"), &shell::USERS, None),
+        (Part::ChatApps, Part::ChatApps.title(), &shell::MESSAGE_SQUARE_TEXT, None),
+        (Part::Sharing, Part::Sharing.title(), &shell::USERS, None),
     ];
     let rules = [
-        (Part::Advanced, t!("botpage_advanced"), &shell::SLIDERS, None),
-        (Part::Limits, t!("botpage_limits"), &shell::CREDIT_CARD, None),
-        (Part::SecondYes, t!("second_title"), &shell::SHIELD_CHECK, None),
-        (Part::Reviews, t!("reviews_title"), &shell::HISTORY, None),
+        (Part::Advanced, Part::Advanced.title(), &shell::SLIDERS, None),
+        (Part::Limits, Part::Limits.title(), &shell::CREDIT_CARD, None),
+        (Part::SecondYes, Part::SecondYes.title(), &shell::SHIELD_CHECK, None),
+        (Part::Reviews, Part::Reviews.title(), &shell::HISTORY, None),
     ];
     let mut out = Vec::new();
     for (key, title, list) in [

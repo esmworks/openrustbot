@@ -9,7 +9,6 @@ use rune::{El, TextStyle, col, el, icon, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-use crate::botpage::section_title;
 use crate::{Host, shell};
 use crate::panels::{self, BotPanel, ChatAppPanel, Loaded};
 use crate::text::t;
@@ -154,7 +153,8 @@ fn state(link: Option<(bool, bool)>) -> State {
     }
 }
 
-/// The chat apps the owner can reach the bot from, a row each; none until the server has said what is connected.
+/// The chat apps the owner can reach the bot from, a row each of one card; none until the server has said what is
+/// connected.
 pub fn list(p: &Pal, f: &BotPanel) -> Option<El> {
     let mut rows: Vec<El> = vec![];
     if let Some(link) = &f.telegram {
@@ -170,15 +170,7 @@ pub fn list(p: &Pal, f: &BotPanel) -> Option<El> {
     if rows.is_empty() {
         return None;
     }
-    Some(
-        col()
-            .key("chat-apps")
-            .w_full()
-            .gap(8.0)
-            .child(section_title(p, "t-chat-apps", t!("chatapps_title")))
-            .child(text(t!("chatapps_hint")).font(type_::LABEL).color(p.muted).wrap())
-            .children(rows),
-    )
+    Some(crate::settings::card(p, "chat-apps", None, None, rows))
 }
 
 /// One app's row: its name and where it stands, and pressed, what sets it up under it.
@@ -195,8 +187,12 @@ fn app_row(p: &Pal, f: &BotPanel, key: &'static str, name: &str, at: State, body
         .role("button")
         .label(name.to_owned())
         .w_full()
+        .min_h(56.0)
+        .px(16.0)
+        .py(12.0)
         .gap(12.0)
         .center_y()
+        .hover(p.layer2)
         .child(text(name.to_owned()).font(TextStyle::new(14.0, 500.0)).color(p.text).grow(1.0))
         .child(text(status).key(format!("{key}-state")).font(type_::LABEL).color(color))
         .child(icon(&shell::CHEVRON_DOWN, 16.0).color(p.muted).rotate(if open { std::f32::consts::PI } else { 0.0 }))
@@ -204,9 +200,9 @@ fn app_row(p: &Pal, f: &BotPanel, key: &'static str, name: &str, at: State, body
             let panel = &mut s.bot_panel;
             panel.chat_app_open = if panel.chat_app_open == Some(key) { None } else { Some(key) };
         });
-    let mut card = col().key(format!("{key}-card")).w_full().px(16.0).py(12.0).gap(12.0).radius(16.0).fill(shell::soft(p)).child(head);
+    let mut card = col().key(format!("{key}-card")).w_full().child(head);
     if open {
-        card = card.child(el().key(format!("{key}-body")).w_full().child(body()));
+        card = card.child(el().key(format!("{key}-body")).w_full().px(16.0).pb(16.0).child(body()));
     }
     card
 }

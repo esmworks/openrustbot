@@ -4,11 +4,12 @@
 
 use protocol::{BotReview, ConversationReview, ReviewCheck, ReviewField};
 use rune::tok::type_;
-use rune::{El, TextEdit, col, row, text};
+use rune::{El, TextEdit, el, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-use crate::botpage::{input, labelled, section_title};
+use crate::botpage::input;
+use crate::settings::{card, empty, item};
 use crate::panels::{BotPanel, Loaded};
 use crate::text::t;
 use crate::{Host, shell};
@@ -34,127 +35,98 @@ fn answer_words(answer: &str) -> &'static str {
     }
 }
 
-pub(crate) fn section(p: &Pal, f: &BotPanel) -> Option<El> {
+pub(crate) fn section(p: &Pal, f: &BotPanel) -> Option<Vec<El>> {
     let r = &f.reviews;
     let asked = r.asked.as_ref()?;
     if !has_guests(f) && asked.checks.is_empty() && asked.fields.is_empty() && r.looks.is_empty() {
         return None;
     }
-    let mut questions = col().key("review-checks").w_full().gap(0.0).radius(16.0).fill(shell::soft(p));
+    let mut questions: Vec<El> = Vec::new();
     for c in &asked.checks {
         let (flip, gone) = (c.id.clone(), c.id.clone());
-        questions = questions.child(
-            row()
-                .key(format!("review-check-{}", c.id))
-                .w_full()
-                .min_h(44.0)
-                .px(16.0)
-                .py(6.0)
-                .gap(12.0)
-                .center_y()
-                .child(text(c.question.clone()).color(p.text).wrap().grow(1.0).min_w(0.0))
-                .child(
-                    row()
-                        .key(format!("review-notify-{}", c.id))
-                        .role("switch")
-                        .label(t!("reviews_notify").to_owned())
-                        .gap(8.0)
-                        .center_y()
-                        .child(text(t!("reviews_notify")).font(type_::LABEL).color(p.muted))
-                        .child(shell::switch(p, &format!("review-notify-switch-{}", c.id), c.notify))
-                        .on_press(move |s: &mut Host| s.change_review(|a| a.checks.iter_mut().filter(|c| c.id == flip).for_each(|c| c.notify = !c.notify))),
-                )
-                .child(
-                    button(p, &format!("review-check-drop-{}", c.id), t!("botpage_rule_remove"), Variant::Neutral, None, true)
-                        .on_press(move |s: &mut Host| s.change_review(|a| a.checks.retain(|c| c.id != gone))),
-                ),
-        );
+        let notify = row()
+            .key(format!("review-notify-{}", c.id))
+            .role("switch")
+            .label(t!("reviews_notify").to_owned())
+            .gap(8.0)
+            .center_y()
+            .child(text(t!("reviews_notify")).font(type_::LABEL).color(p.muted))
+            .child(shell::switch(p, &format!("review-notify-switch-{}", c.id), c.notify))
+            .on_press(move |s: &mut Host| s.change_review(|a| a.checks.iter_mut().filter(|c| c.id == flip).for_each(|c| c.notify = !c.notify)));
+        let drop = button(p, &format!("review-check-drop-{}", c.id), t!("botpage_rule_remove"), Variant::Neutral, None, true)
+            .on_press(move |s: &mut Host| s.change_review(|a| a.checks.retain(|c| c.id != gone)));
+        questions.push(item(p, &format!("review-check-{}", c.id), None, c.question.clone(), None, vec![notify, drop]));
     }
     if asked.checks.is_empty() {
-        questions = questions.child(row().key("review-checks-empty").w_full().px(16.0).py(12.0).child(text(t!("reviews_no_questions")).font(type_::LABEL).color(p.muted)));
+        questions.push(empty(p, "review-checks-empty", t!("reviews_no_questions")));
     }
-    let add_question = row()
-        .key("review-check-add")
-        .w_full()
-        .gap(8.0)
-        .items_start()
-        .child(input(p, "review-question", t!("reviews_questions"), t!("reviews_question_placeholder"), &r.question, false, |s| &mut s.bot_panel.reviews.question).w(0.0).grow(1.0).min_w(0.0))
-        .child(button(p, "review-check-add-button", t!("botpage_rule_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| {
+    let add_question = adding(
+        "review-check-add",
+        input(p, "review-question", t!("reviews_questions"), t!("reviews_question_placeholder"), &r.question, false, |s| &mut s.bot_panel.reviews.question),
+        button(p, "review-check-add-button", t!("botpage_rule_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| {
             let question = s.bot_panel.reviews.question.text.clone();
             s.bot_panel.reviews.question = TextEdit::new("");
             if !question.trim().is_empty() {
                 s.change_review(move |a| a.checks.push(ReviewCheck { id: String::new(), question, notify: false }));
             }
-        }));
+        }),
+    );
+    questions.push(add_question);
 
-    let mut fields = col().key("review-fields").w_full().gap(0.0).radius(16.0).fill(shell::soft(p));
+    let mut fields: Vec<El> = Vec::new();
     for fd in &asked.fields {
         let gone = fd.id.clone();
-        fields = fields.child(
-            row()
-                .key(format!("review-field-{}", fd.id))
-                .w_full()
-                .min_h(44.0)
-                .px(16.0)
-                .py(6.0)
-                .gap(12.0)
-                .center_y()
-                .child(text(fd.name.clone()).color(p.text).truncate().grow(1.0).min_w(0.0))
-                .child(
-                    button(p, &format!("review-field-drop-{}", fd.id), t!("botpage_rule_remove"), Variant::Neutral, None, true)
-                        .on_press(move |s: &mut Host| s.change_review(|a| a.fields.retain(|f| f.id != gone))),
-                ),
-        );
+        fields.push(item(p, &format!("review-field-{}", fd.id), None, fd.name.clone(), None, vec![
+            button(p, &format!("review-field-drop-{}", fd.id), t!("botpage_rule_remove"), Variant::Neutral, None, true)
+                .on_press(move |s: &mut Host| s.change_review(|a| a.fields.retain(|f| f.id != gone))),
+        ]));
     }
     if asked.fields.is_empty() {
-        fields = fields.child(row().key("review-fields-empty").w_full().px(16.0).py(12.0).child(text(t!("reviews_no_fields")).font(type_::LABEL).color(p.muted)));
+        fields.push(empty(p, "review-fields-empty", t!("reviews_no_fields")));
     }
-    let add_field = row()
-        .key("review-field-add")
-        .w_full()
-        .gap(8.0)
-        .items_start()
-        .child(input(p, "review-field", t!("reviews_fields"), t!("reviews_field_placeholder"), &r.field, false, |s| &mut s.bot_panel.reviews.field).w(0.0).grow(1.0).min_w(0.0))
-        .child(button(p, "review-field-add-button", t!("botpage_rule_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| {
+    fields.push(adding(
+        "review-field-add",
+        input(p, "review-field", t!("reviews_fields"), t!("reviews_field_placeholder"), &r.field, false, |s| &mut s.bot_panel.reviews.field),
+        button(p, "review-field-add-button", t!("botpage_rule_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| {
             let name = s.bot_panel.reviews.field.text.clone();
             s.bot_panel.reviews.field = TextEdit::new("");
             if !name.trim().is_empty() {
                 s.change_review(move |a| a.fields.push(ReviewField { id: String::new(), name, hint: String::new() }));
             }
-        }));
+        }),
+    ));
 
-    let mut c = col()
-        .key("conversation-reviews")
-        .w_full()
-        .gap(8.0)
-        .child(section_title(p, "t-conversation-reviews", t!("reviews_title")))
-        .child(text(t!("reviews_hint")).font(type_::LABEL).color(p.muted).wrap())
-        .child(labelled(p, "review-checks-box", t!("reviews_questions"), Some(t!("reviews_questions_hint"))).child(questions).child(add_question))
-        .child(labelled(p, "review-fields-box", t!("reviews_fields"), Some(t!("reviews_fields_hint"))).child(fields).child(add_field));
+    let mut out = vec![
+        card(p, "review-checks-box", Some(t!("reviews_questions")), Some(t!("reviews_questions_hint").to_owned()), questions),
+        card(p, "review-fields-box", Some(t!("reviews_fields")), Some(t!("reviews_fields_hint").to_owned()), fields),
+    ];
     if !r.looks.is_empty() {
-        let mut list = col().key("review-looks").w_full().gap(6.0).child(text(t!("reviews_latest")).font(rune::TextStyle::new(13.0, 500.0)).color(p.text));
+        let mut looks: Vec<El> = Vec::new();
         for l in &r.looks {
             let mut lines: Vec<String> = l.checks.iter().map(|c| format!("{}: {}", c.question, answer_words(&c.answer))).collect();
             lines.extend(l.fields.iter().filter(|v| !v.value.is_empty()).map(|v| format!("{}: {}", v.name, v.value)));
             let head = format!("{} · {}", l.guest.clone().unwrap_or_default(), crate::routine::when_words(l.through_at));
-            list = list.child(
-                col()
-                    .key(format!("review-look-{}", l.id))
-                    .w_full()
-                    .gap(2.0)
-                    .px(12.0)
-                    .py(8.0)
-                    .radius(12.0)
-                    .border(1.0, if l.flagged { p.accent } else { p.border_muted })
-                    .child(text(head).font(type_::LABEL).color(p.muted).truncate())
-                    .child(text(lines.join("\n")).color(p.text).wrap()),
-            );
+            // A look that told the owner is marked where the eye starts the row.
+            let mark = el().key("flag").w(8.0).h(8.0).radius(4.0).fill(if l.flagged { p.accent } else { p.border_muted });
+            looks.push(item(p, &format!("review-look-{}", l.id), Some(mark), lines.join("\n"), Some(head), vec![]));
         }
         let bot = f.bot.clone();
-        list = list.child(button(p, "review-looks-csv", t!("reviews_csv"), Variant::Ghost, None, true).on_press(move |s: &mut Host| s.export_reviews(&bot)));
-        c = c.child(list);
+        looks.push(
+            row()
+                .key("review-looks-foot")
+                .w_full()
+                .px(16.0)
+                .py(10.0)
+                .child(button(p, "review-looks-csv", t!("reviews_csv"), Variant::Ghost, None, true).on_press(move |s: &mut Host| s.export_reviews(&bot))),
+        );
+        out.push(card(p, "review-looks", Some(t!("reviews_latest")), None, looks));
     }
-    Some(c)
+    Some(out)
+}
+
+/// The last row of a list: a field for a new entry and the button that adds it.
+fn adding(key: &str, field: El, add: El) -> El {
+    row().key(key.to_owned()).w_full().px(16.0).py(12.0).gap(8.0).center_y().child(field.w(0.0).grow(1.0).min_w(0.0)).child(add)
 }
 
 impl Host {

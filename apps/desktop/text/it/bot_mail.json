@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "La posta a questo indirizzo attende nella casella del bot finché non la legge; da sola non avvia nulla. Un nome dato resta a questo bot.",
+  "bot_mail_name": "Indirizzo",
   "bot_mail_none": "Nessun indirizzo ancora.",
   "bot_mail_placeholder": "nome",
   "bot_mail_title": "Indirizzo email",

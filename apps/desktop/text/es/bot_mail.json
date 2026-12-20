@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "El correo a esta dirección espera en la bandeja del bot hasta que lo lea; no inicia nada por sí solo. Un nombre dado se queda con este bot.",
+  "bot_mail_name": "Dirección",
   "bot_mail_none": "Aún no tiene dirección.",
   "bot_mail_placeholder": "nombre",
   "bot_mail_title": "Dirección de correo",

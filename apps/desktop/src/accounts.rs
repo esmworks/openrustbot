@@ -9,7 +9,7 @@ use crate::panels::{self, BotPanel, Loaded};
 use crate::settings::{card, empty, inline_field, item};
 use crate::text::t;
 use crate::ui::{Ask, YesFor};
-use crate::{Host, botpage};
+use crate::Host;
 use protocol::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, NewAiAccount};
 use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use rune_kit::{Select, SelectAppearance};
@@ -18,7 +18,6 @@ use session_view::palette::Pal;
 
 /// How many backups a bot has at most.
 const MAX_BACKUPS: usize = 5;
-const FIELD_W: f32 = 624.0;
 
 /// The settings section's state.
 #[derive(Default)]
@@ -147,13 +146,15 @@ fn choices(list: &[AiAccount]) -> Vec<(String, String)> {
     out
 }
 
-/// A Claude bot's account and its backups; nothing for another engine, or while the server has only its own sign-in.
-pub fn bot_picker(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
+/// A Claude bot's account as a row, and a card of the accounts it falls back to in order, each with a way to take
+/// it off and a picker to add another; nothing for another engine, or while the server has only its own sign-in.
+pub fn bot_rows(s: &Host, p: &Pal, f: &BotPanel) -> Option<(El, El)> {
     let claude = matches!(f.engine.as_deref(), None | Some("claude"));
     let list = s.settings.accounts.list.as_ref().filter(|l| l.len() >= 2)?;
     if !claude {
         return None;
     }
+    let width = crate::bot_form::PICK_W;
     let all = choices(list);
     let own = f.accounts.account.clone().unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
     let name = |id: &str| all.iter().find(|(i, _)| i == id).map_or_else(|| id.to_owned(), |(_, n)| n.clone());
@@ -163,8 +164,8 @@ pub fn bot_picker(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
         .label(t!("bot_accounts_label"))
         .current(Some(name(&own).as_str()))
         .appearance(SelectAppearance::Field)
-        .width(FIELD_W)
-        .menu_width(FIELD_W)
+        .width(width)
+        .menu_width(width)
         .open(f.accounts.account_open)
         .on_toggle(|s: &mut Host| s.bot_panel.accounts.account_open = !s.bot_panel.accounts.account_open)
         .on_close(|s: &mut Host| s.bot_panel.accounts.account_open = false)
@@ -177,23 +178,17 @@ pub fn bot_picker(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
             let own = id.unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
             a.backups.retain(|b| *b != own);
         });
-    let mut out = botpage::labelled(p, "accounts", t!("bot_accounts_label"), Some(t!("bot_accounts_hint"))).child(mounted(p, account));
+    let account = item(p, "accounts", None, t!("bot_accounts_label"), Some(t!("bot_accounts_hint").to_owned()), vec![mounted(p, account)]);
 
-    let mut backups = col().key("backups").w_full().gap(6.0).child(text(t!("bot_accounts_backups")).color(p.text));
+    let mut rows: Vec<El> = Vec::new();
     for (i, b) in f.accounts.backups.iter().enumerate() {
-        backups = backups.child(
-            row()
-                .key(format!("backup-{i}"))
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(text(format!("{}. {}", i + 1, name(b))).color(p.text).grow(1.0))
-                .child(button(p, &format!("backup-remove-{i}"), t!("bot_accounts_remove"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| {
-                    if i < s.bot_panel.accounts.backups.len() {
-                        s.bot_panel.accounts.backups.remove(i);
-                    }
-                })),
-        );
+        rows.push(item(p, &format!("backup-{i}"), None, format!("{}. {}", i + 1, name(b)), None, vec![
+            button(p, &format!("backup-remove-{i}"), t!("bot_accounts_remove"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
+                if i < s.bot_panel.accounts.backups.len() {
+                    s.bot_panel.accounts.backups.remove(i);
+                }
+            }),
+        ]));
     }
     let free: Vec<(String, String)> = all.iter().filter(|(id, _)| *id != own && !f.accounts.backups.contains(id)).cloned().collect();
     if f.accounts.backups.len() < MAX_BACKUPS && !free.is_empty() {
@@ -202,8 +197,8 @@ pub fn bot_picker(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
             .label(t!("bot_accounts_add"))
             .current(None)
             .appearance(SelectAppearance::Field)
-            .width(FIELD_W)
-            .menu_width(FIELD_W)
+            .width(width)
+            .menu_width(width)
             .open(f.accounts.backup_open)
             .on_toggle(|s: &mut Host| s.bot_panel.accounts.backup_open = !s.bot_panel.accounts.backup_open)
             .on_close(|s: &mut Host| s.bot_panel.accounts.backup_open = false)
@@ -213,10 +208,10 @@ pub fn bot_picker(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
                     s.bot_panel.accounts.backups.push(id.clone());
                 }
             });
-        backups = backups.child(mounted(p, add));
+        rows.push(item(p, "backup-add", None, t!("bot_accounts_add"), None, vec![mounted(p, add)]));
     }
-    out = out.child(backups).child(text(t!("bot_accounts_backups_hint")).font(rune::tok::type_::LABEL).color(p.muted).wrap());
-    Some(out)
+    let backups = card(p, "backups", Some(t!("bot_accounts_backups")), Some(t!("bot_accounts_backups_hint").to_owned()), rows);
+    Some((account, backups))
 }
 
 impl Host {

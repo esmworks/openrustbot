@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "Poczta na ten adres czeka w skrzynce bota, aż ją przeczyta; sama niczego nie uruchamia. Raz nadana nazwa zostaje przy tym bocie.",
+  "bot_mail_name": "Adres",
   "bot_mail_none": "Brak adresu.",
   "bot_mail_placeholder": "nazwa",
   "bot_mail_title": "Adres e-mail",

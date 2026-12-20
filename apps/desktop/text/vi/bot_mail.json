@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "Thư gửi tới địa chỉ này chờ trong hộp thư của bot cho đến khi bot đọc; tự nó không khởi động gì. Tên đã cấp sẽ ở lại với bot này.",
+  "bot_mail_name": "Địa chỉ",
   "bot_mail_none": "Chưa có địa chỉ.",
   "bot_mail_placeholder": "tên",
   "bot_mail_title": "Địa chỉ thư",

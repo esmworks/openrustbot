@@ -3,13 +3,11 @@
 //! gives the bot its name before the `@` on the bot's page, where how much of its mail is unread is shown.
 
 use protocol::{BotMailbox, MailRelay, MailSecret};
-use rune::tok::type_;
-use rune::{El, TextEdit, Tx, col, row, text};
+use rune::{El, TextEdit, Tx, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 use crate::Host;
-use crate::botpage::section_title;
 use crate::panels::{BotPanel, Loaded};
 use crate::settings::{card, inline_field, item};
 use crate::text::{plural, t};
@@ -59,25 +57,15 @@ pub(crate) fn section(p: &Pal, f: &BotPanel) -> Option<El> {
         None => t!("bot_mail_none").into(),
     };
     let save = button(p, "bot-mail-save", t!("mail_relay_save"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.save_bot_mail_name());
-    Some(
-        col()
-            .key("bot-mail")
-            .w_full()
-            .gap(8.0)
-            .child(section_title(p, "t-bot-mail", t!("bot_mail_title")))
-            .child(text(t!("bot_mail_hint")).font(type_::LABEL).color(p.muted).wrap())
-            .child(text(status).color(p.text).truncate())
-            .child(
-                row()
-                    .key("bot-mail-name")
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(inline_field(p, "bot-mail-name-field", t!("bot_mail_placeholder"), &f.mail_name, |s| &mut s.bot_panel.mail_name, |s| s.save_bot_mail_name()))
-                    .child(text(format!("@{domain}")).color(p.muted))
-                    .child(save),
-            ),
-    )
+    // The name it is given, beside the domain it is under; the address it has now, and its unread, under the name.
+    let name = row()
+        .key("bot-mail-name")
+        .w(crate::bot_form::PICK_W + 120.0)
+        .gap(8.0)
+        .center_y()
+        .child(inline_field(p, "bot-mail-name-field", t!("bot_mail_placeholder"), &f.mail_name, |s| &mut s.bot_panel.mail_name, |s| s.save_bot_mail_name()))
+        .child(text(format!("@{domain}")).color(p.muted));
+    Some(card(p, "bot-mail", None, None, vec![item(p, "bot-mail-address", None, t!("bot_mail_name"), Some(status), vec![name, save])]))
 }
 
 impl Host {

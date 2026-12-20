@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "发到此地址的邮件会在机器人的收件箱中等待它读取；邮件本身不会启动任何事情。名称一经分配就一直属于此机器人。",
+  "bot_mail_name": "地址",
   "bot_mail_none": "还没有地址。",
   "bot_mail_placeholder": "名称",
   "bot_mail_title": "邮件地址",

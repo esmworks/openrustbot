@@ -3,51 +3,37 @@
 
 use protocol::{SecondRules, SecondYes};
 use rune::tok::type_;
-use rune::{El, TextEdit, col, row, spacer, text};
+use rune::{El, TextEdit, col, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 use crate::Host;
-use crate::botpage::section_title;
-use crate::panels::{self, BotPanel, Loaded};
+use crate::panels::{BotPanel, Loaded};
 use crate::settings::inline_field;
 use crate::text::t;
 
 /// The bot's list on its page.
 pub(crate) fn section(p: &Pal, f: &BotPanel) -> Option<El> {
     let list = f.second.as_ref()?;
-    let mut c = col()
-        .key("second-rules")
-        .w_full()
-        .gap(8.0)
-        .child(section_title(p, "t-second-rules", t!("second_title")))
-        .child(text(t!("second_hint")).font(type_::LABEL).color(p.muted).wrap());
-    if list.approvers.is_empty() {
-        c = c.child(panels::faint(p, t!("second_nobody")));
+    // Who may give the second yes heads the card; with nobody to give it, that is all there is to say.
+    let mut rows: Vec<El> = Vec::new();
+    let who = if list.approvers.is_empty() {
+        rows.push(crate::settings::empty(p, "second-nobody", t!("second_nobody")));
+        None
     } else {
         let names = list.approvers.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
-        c = c.child(text(t!("second_who", names = names)).font(type_::LABEL).color(p.muted).wrap());
-    }
+        Some(t!("second_who", names = names))
+    };
     for (i, rule) in list.rules.iter().enumerate() {
         let gone = rule.clone();
-        c = c.child(
-            row()
-                .key(format!("second-rule-{i}"))
-                .w_full()
-                .gap(8.0)
-                .px(12.0)
-                .py(6.0)
-                .radius(12.0)
-                .border(1.0, p.border_muted)
-                .center_y()
-                .child(text(rule.clone()).color(p.text).truncate().shrink().min_w(0.0))
-                .child(spacer())
-                .child(button(p, &format!("second-rule-drop-{i}"), t!("second_remove"), Variant::Ghost, None, true).on_press(move |s: &mut Host| s.change_second_rules(&gone, false))),
-        );
+        rows.push(crate::settings::item(p, &format!("second-rule-{i}"), None, rule.clone(), None, vec![
+            button(p, &format!("second-rule-drop-{i}"), t!("second_remove"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.change_second_rules(&gone, false)),
+        ]));
     }
     if !list.approvers.is_empty() {
         let add = button(p, "second-rule-add", t!("second_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.add_second_rule());
-        c = c.child(
+        rows.push(crate::botpage::parts::block(
+            "second-rule-new",
             row()
                 .key("second-rule-new")
                 .w_full()
@@ -55,9 +41,9 @@ pub(crate) fn section(p: &Pal, f: &BotPanel) -> Option<El> {
                 .center_y()
                 .child(inline_field(p, "second-rule-field", t!("second_placeholder"), &f.second_rule, |s| &mut s.bot_panel.second_rule, |s| s.add_second_rule()))
                 .child(add),
-        );
+        ));
     }
-    Some(c)
+    Some(crate::settings::card(p, "second-rules", None, who, rows))
 }
 
 /// The steps waiting for the person's second yes, on the day page; none when nothing waits.

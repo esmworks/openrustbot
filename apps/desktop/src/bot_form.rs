@@ -6,6 +6,7 @@
 //! something to leave half-saved behind the Save button. On a bot still to be made it goes with the rest, right after
 //! the bot is made, since the server makes a bot with full access.
 
+use crate::botpage::parts::{block, switch_row};
 use crate::botpage::{Rules, input, labelled};
 use crate::models::{CLAUDE, CODEX};
 use crate::panels::{BotPanel, Loaded};
@@ -151,6 +152,13 @@ fn connection_hint(engine: Option<&str>) -> &'static str {
 
 /// The models `source` lists, the connection's default first; a model written before that the list lacks stays.
 fn model_list(s: &Host, p: &Pal, f: &BotPanel, source: &str) -> El {
+    let (select, hint) = model_select(s, p, f, source, HALF_W);
+    labelled(p, "model", t!("botpage_model"), None).child(select).child(text(hint).font(type_::LABEL).color(p.muted).wrap())
+}
+
+/// The picker of the models `source` lists at `width`, and what is said under it: that the list is being read, why
+/// it could not be, or what picking one does.
+fn model_select(s: &Host, p: &Pal, f: &BotPanel, source: &str, width: f32) -> (El, String) {
     let list = s.model_lists.get(source).and_then(|l| l.as_ref());
     let mut choices: Vec<(String, String)> = vec![(String::new(), t!("botpage_engine_default").to_owned())];
     choices.extend(list.into_iter().flat_map(|l| &l.models).filter(|m| !m.id.is_empty()).map(|m| (m.id.clone(), m.name.clone())));
@@ -164,8 +172,8 @@ fn model_list(s: &Host, p: &Pal, f: &BotPanel, source: &str) -> El {
         .label(t!("botpage_model"))
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(HALF_W)
-        .menu_width(HALF_W)
+        .width(width)
+        .menu_width(width)
         .open(f.model_open)
         .on_toggle(|s: &mut Host| s.bot_panel.model_open = !s.bot_panel.model_open)
         .on_close(|s: &mut Host| s.bot_panel.model_open = false)
@@ -179,17 +187,45 @@ fn model_list(s: &Host, p: &Pal, f: &BotPanel, source: &str) -> El {
                 s.bot_panel.effort = None;
             }
         });
-    let mut out = labelled(p, "model", t!("botpage_model"), None).child(mounted(p, select));
     let hint = match list {
         None => t!("bot_form_models_reading").to_owned(),
         Some(l) => l.error.clone().unwrap_or_else(|| t!("botpage_model_hint").to_owned()),
     };
-    out = out.child(text(hint).font(type_::LABEL).color(p.muted).wrap());
-    out
+    (mounted(p, select), hint)
+}
+
+/// An existing bot's engine, model and effort as rows, each control on the right: the engine is fixed once it is
+/// made, so it is said, not picked.
+pub(crate) fn model_rows(s: &Host, p: &Pal, f: &BotPanel) -> Vec<El> {
+    let engine = f.engine.as_deref();
+    let mut rows = vec![crate::settings::item(
+        p,
+        "engine",
+        None,
+        t!("botpage_engine"),
+        Some(connection_hint(engine).to_owned()),
+        vec![crate::settings::value(p, engine_name(engine))],
+    )];
+    let (control, hint) = match model_source(engine) {
+        Some(source) => model_select(s, p, f, source, PICK_W),
+        None => (
+            crate::botpage::parts::row_field(p, "bot-model", t!("botpage_model"), t!("botpage_engine_default"), &f.model, |s| &mut s.bot_panel.model),
+            if engine == Some("codezal") { t!("botpage_model_hint_codezal") } else { t!("botpage_model_hint") }.to_owned(),
+        ),
+    };
+    rows.push(crate::settings::item(p, "model", None, t!("botpage_model"), Some(hint), vec![control]));
+    rows.extend(effort_select(s, p, f, PICK_W).map(|select| crate::settings::item(p, "effort", None, t!("bot_form_effort"), None, vec![select])));
+    rows
 }
 
 /// How hard the model thinks; nothing when the model picked takes no effort.
 pub(crate) fn effort(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
+    let select = effort_select(s, p, f, FULL_W)?;
+    Some(labelled(p, "effort", t!("bot_form_effort"), None).child(select))
+}
+
+/// The effort picker at `width`; none when the model picked takes no effort.
+fn effort_select(s: &Host, p: &Pal, f: &BotPanel, width: f32) -> Option<El> {
     let takes = efforts_for(s, f);
     if takes.is_empty() {
         return None;
@@ -205,8 +241,8 @@ pub(crate) fn effort(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
         .label(t!("bot_form_effort"))
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(FULL_W)
-        .menu_width(FULL_W)
+        .width(width)
+        .menu_width(width)
         .open(f.effort_open)
         .on_toggle(|s: &mut Host| s.bot_panel.effort_open = !s.bot_panel.effort_open)
         .on_close(|s: &mut Host| s.bot_panel.effort_open = false)
@@ -214,12 +250,21 @@ pub(crate) fn effort(s: &Host, p: &Pal, f: &BotPanel) -> Option<El> {
             s.bot_panel.effort_open = false;
             s.bot_panel.effort = choices.iter().find(|(_, name)| *name == chosen).and_then(|(e, _)| e.map(str::to_owned));
         });
-    Some(labelled(p, "effort", t!("bot_form_effort"), None).child(mounted(p, select)))
+    Some(mounted(p, select))
 }
 
 /// The voice the bot's replies are read aloud in, from this computer's, and a button to hear it; nothing where this
 /// computer names no voices.
 pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
+    let (select, listen) = voice_controls(p, f, FULL_W - 120.0)?;
+    Some(
+        labelled(p, "voice", t!("bot_form_voice"), Some(t!("bot_form_voice_hint")))
+            .child(row().key("voice-row").w_full().gap(8.0).center_y().child(select).child(listen)),
+    )
+}
+
+/// The voice picker at `width` and the button that reads a sample in it; none where this computer names no voices.
+pub(crate) fn voice_controls(p: &Pal, f: &BotPanel, width: f32) -> Option<(El, El)> {
     let installed = crate::actions::voices();
     if installed.is_empty() {
         return None;
@@ -242,8 +287,8 @@ pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
         .label(t!("bot_form_voice"))
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(FULL_W - 120.0)
-        .menu_width(FULL_W - 120.0)
+        .width(width)
+        .menu_width(width)
         .open(f.voice_open)
         .on_toggle(|s: &mut Host| s.bot_panel.voice_open = !s.bot_panel.voice_open)
         .on_close(|s: &mut Host| s.bot_panel.voice_open = false)
@@ -266,10 +311,7 @@ pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
             tx.instant();
         },
     );
-    Some(
-        labelled(p, "voice", t!("bot_form_voice"), Some(t!("bot_form_voice_hint")))
-            .child(row().key("voice-row").w_full().gap(8.0).center_y().child(mounted(p, select)).child(listen)),
-    )
+    Some((mounted(p, select), listen))
 }
 
 /// Settings most bots leave alone, folded away until asked for.
@@ -314,7 +356,7 @@ fn advanced_body(p: &Pal, f: &BotPanel) -> El {
 /// An existing bot's advanced settings on their own page, in groups: what it may do, the rules it asks by, the
 /// folders it reaches, and its computer and browser. Each setting is a row with its control on the right, so the
 /// page reads down one edge instead of across fields of every width.
-pub(crate) fn advanced_page(p: &Pal, f: &BotPanel, b: &Bot, now: i64, browser_profile: Option<El>, here: bool) -> Vec<El> {
+pub(crate) fn advanced_page(p: &Pal, f: &BotPanel, b: &Bot, browser_profile: Option<El>, here: bool) -> Vec<El> {
     let bot = Some(b);
     let mut access: Vec<El> = Vec::new();
     if let Some((select, hint)) = approval_select(p, f, bot, PICK_W) {
@@ -364,26 +406,11 @@ pub(crate) fn advanced_page(p: &Pal, f: &BotPanel, b: &Bot, now: i64, browser_pr
         vec![button(p, "computer-reset-button", t!("bot_form_computer_reset_button"), Variant::Neutral, None, !f.busy).on_press(|s: &mut Host| s.ask_reset_computer())],
     ));
     out.push(crate::settings::card(p, "advanced-computer", Some(t!("bot_form_group_computer")), None, computer));
-    // An instructions document is shown only for a bot that was given one before, so it can still be changed and its
-    // new text still be taken.
-    if b.instructions_doc.is_some() {
-        out.push(crate::settings::card(p, "advanced-doc", None, None, vec![block("doc", crate::instructions_doc::field(p, f, bot, now))]));
-    }
     out
 }
 
 /// The width of a picker on the right of a row.
 pub(crate) const PICK_W: f32 = 220.0;
-
-/// A setting that is a switch, as a row of a card; a press anywhere on it flips the switch.
-fn switch_row(p: &Pal, key: &str, title: &str, hint: &str, on: bool) -> El {
-    crate::settings::item(p, key, None, title, Some(hint.to_owned()), vec![shell::switch(p, &format!("{key}-switch"), on)]).role("switch").label(title.to_owned())
-}
-
-/// A setting with more than one control, as a block of a card.
-fn block(key: &str, inner: El) -> El {
-    el().key(format!("{key}-block")).w_full().px(16.0).py(14.0).child(inner)
-}
 
 /// Whether the bot works on its own or asks before a step, with what that means; nothing on an engine that cannot
 /// ask.

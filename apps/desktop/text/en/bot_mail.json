@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "Mail to this address waits in the bot's inbox for it to read; it starts nothing on its own. A name once given stays this bot's.",
+  "bot_mail_name": "Address",
   "bot_mail_none": "No address yet.",
   "bot_mail_placeholder": "name",
   "bot_mail_title": "Mail address",

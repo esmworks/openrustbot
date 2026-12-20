@@ -1,5 +1,6 @@
 {
   "bot_mail_hint": "Surel ke alamat ini menunggu di kotak masuk bot sampai dibaca; surel tidak memulai apa pun sendiri. Nama yang pernah diberikan tetap milik bot ini.",
+  "bot_mail_name": "Alamat",
   "bot_mail_none": "Belum ada alamat.",
   "bot_mail_placeholder": "nama",
   "bot_mail_title": "Alamat surel",
