@@ -3,11 +3,13 @@
 //! run of its routines (or of the one routine named) is told of its open waits, with the request each serves, so the
 //! run can finish that work and close the wait with `close_wait`. A closed wait is gone. A bot shared with several
 //! people keeps each person's waits apart: a wait is seen, listed and closed only for the person whose request it
-//! serves, and told only to that person's routines.
+//! serves, and told only to that person's routines. A wait holds the person's own words, so it is told only to a run
+//! whose answer the person alone reads, in their chat (see [`answer_stays_with_person`]).
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
 use anyhow::{Context, bail};
+use protocol::{Routine, RoutineSettings, RoutineStep};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -57,11 +59,18 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             let note = args.get("note").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).context("say in note what you wait for")?;
             let note: String = note.chars().take(NOTE_MAX).collect();
             let routine = args.get("routine").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty());
+            // A wait no run is ever told of would stay open for nothing, the bot taking its work as in hand.
+            let theirs: Vec<Routine> = crate::routines::list(app, &caller.person).await?.into_iter().filter(|r| r.bot == caller.bot).collect();
             if let Some(r) = routine {
-                let of: Option<(String, String)> = sqlx::query_as("SELECT bot, owner FROM routines WHERE id = ?").bind(r).fetch_optional(&app.hub.read).await?;
-                if of.as_ref().is_none_or(|(bot, owner)| *bot != caller.bot || *owner != caller.person) {
-                    bail!("{r} is not one of your routines");
+                let Some(named) = theirs.iter().find(|t| t.id == r) else { bail!("{r} is not one of your routines") };
+                if !answer_stays_with_person(&named.settings, &named.steps) {
+                    bail!("{r} sends its answer on to others or into a step, so its runs are not told of waits; name a routine whose answer only the person reads");
                 }
+            } else if !theirs.iter().any(|t| answer_stays_with_person(&t.settings, &t.steps)) {
+                bail!(
+                    "no routine of this person's on this bot would be told of the wait, as waits are told only to runs whose answer only \
+                     the person reads; say so to the person instead of opening one"
+                );
             }
             let open: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_waits WHERE bot = ? AND person = ?")
                 .bind(&caller.bot)
@@ -134,9 +143,20 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     }
 }
 
-/// What a run of `routine` of `bot` is told of the open waits it sees (the bot's, for the routine's owner), marking
-/// them seen; none without any.
-pub async fn for_run(app: &App, bot: &str, routine: &str) -> anyhow::Result<Option<String>> {
+/// Whether a routine's answer is read by the person alone, in their chat: not sent on to a channel, not written to
+/// WhatsApp, not carried into the next run's words and not the input of a step, any of which would carry what the run
+/// was told to others or back to the bot.
+pub(crate) fn answer_stays_with_person(settings: &RoutineSettings, steps: &[RoutineStep]) -> bool {
+    steps.is_empty() && !settings.carry_report && settings.send_to.is_none() && settings.whatsapp.is_none()
+}
+
+/// What a run of `routine` is told of the open waits it sees (its bot's, for its owner), marking them seen; none
+/// without any, or when its answer does not stay with the person.
+pub async fn for_run(app: &App, routine: &Routine) -> anyhow::Result<Option<String>> {
+    if !answer_stays_with_person(&routine.settings, &routine.steps) {
+        return Ok(None);
+    }
+    let (bot, routine) = (routine.bot.as_str(), routine.id.as_str());
     let rows = sqlx::query(
         "SELECT id, note, request FROM bot_waits
           WHERE bot = ? AND person = (SELECT owner FROM routines WHERE id = ?) AND (routine IS NULL OR routine = ?)

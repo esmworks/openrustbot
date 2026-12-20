@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Tautan berhenti: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp tidak lagi menerima versi OpenRustBot ini. Perbarui OpenRustBot lalu tautkan lagi.",
   "whatsapp_error_replaced": "Akun dibuka di tempat lain, jadi tautan berhenti. Tautkan lagi untuk memakainya di sini.",
+  "whatsapp_error_other_account": "Ponsel menautkan akun WhatsApp lain, bukan akun tautan ini, jadi akun itu dilepas lagi. Untuk memakai akun itu, tambahkan sebagai tautan baru.",
   "whatsapp_error_unreachable": "WhatsApp tidak dapat dijangkau. Periksa internet lalu coba lagi.",
   "whatsapp_group": "Grup",
   "whatsapp_group_unnamed": "Grup tanpa nama",
