@@ -252,7 +252,7 @@ async fn talk(app: &Arc<App>, link: &Link, heard: &Heard, name: &str) -> anyhow:
     let aside = format!("[Written by {name}, a guest your owner allowed, on {}.]\n\n", link.kind.label());
     let text = engine::pictures::defused(text);
     match crate::api::deliver_with(app, &person, &chat, &nonce, &text, vec![], None, Some(&aside)).await {
-        Ok(_) => crate::slack::seen(app, link, &chat.id, &heard.channel, &heard.id).await,
+        Ok(_) => crate::slack::seen(app, link, &chat.id, &nonce, &heard.channel, &heard.id).await,
         // The reason is the owner's (their limits, a paused bot): the guest is told only that it did not go.
         Err(crate::api::Failure(..)) => say(Key::ChatAppGuestNotNow.into()).await,
     }
