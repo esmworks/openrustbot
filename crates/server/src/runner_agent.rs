@@ -80,7 +80,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     };
     // A bot set to ask first on an engine that cannot (it was moved there some other way) does not run with full
     // access behind the person's back.
-    if chat.bot.approval.as_deref() == Some("ask") && !crate::approvals::can_ask(&chat.engine) {
+    if crate::approval_judge::asks_first(chat.bot.approval.as_deref()) && !crate::approvals::can_ask(&chat.engine) {
         return (Driver::Unavailable(format!("This bot asks first, and {} cannot: switch it to Claude, Codex or Codezal, or give it full access.", chat.engine)), None);
     }
     // Steps that need two people are asked whatever the mode; full access asks only on an engine that can be given a
@@ -129,7 +129,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         if chat.guest.is_some() {
             return Some(engine::Gate(Arc::new(crate::chatapp_guests::NoSteps)));
         }
-        (matches!(chat.bot.approval.as_deref(), Some("ask" | "plan")) || look.is_some() || outside || second).then(|| {
+        (chat.bot.approval.is_some() || look.is_some() || outside || second).then(|| {
             let app = app.runners.app().map(|a| Arc::downgrade(&a)).unwrap_or_default();
             crate::approvals::Gate::for_engine(app, &chat.id, &chat.bot.id, &chat.owner, secrets)
         })

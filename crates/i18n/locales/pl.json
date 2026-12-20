@@ -306,7 +306,7 @@
   "approval_always": "Zawsze zezwalaj",
   "approval_bad_rule": "„{rule}” nie może być regułą: {why}",
   "approval_owner_only": "Tylko osoba, do której należy ten czat, odpowiada na prośby o zgodę.",
-  "approval_bad_mode": "Tryb zgody to full lub ask.",
+  "approval_bad_mode": "Tryb zgody to full, ask, auto lub plan.",
   "approval_engine_cannot_ask": "Bot na {engine} nie może pytać z góry: ten agent sam decyduje o większości swoich kroków. Dla bota, który pyta, użyj Claude, Codex lub Codezal.",
   "approval_rule_shell": "zezwól na polecenie według jego pierwszych słów, np. Bash(git status); nie można zezwolić na całą powłokę",
   "approval_rule_empty": "reguła to nazwa narzędzia albo Bash(słowa polecenia)",

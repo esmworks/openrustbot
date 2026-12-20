@@ -306,7 +306,7 @@
   "approval_always": "Selalu izinkan",
   "approval_bad_rule": "“{rule}” tidak bisa menjadi aturan: {why}",
   "approval_owner_only": "Hanya orang pemilik obrolan ini yang bisa menjawab persetujuan.",
-  "approval_bad_mode": "Mode persetujuan adalah full atau ask.",
+  "approval_bad_mode": "Mode persetujuan adalah full, ask, auto, atau plan.",
   "approval_engine_cannot_ask": "Bot di {engine} tidak bisa bertanya dulu: agen itu memutuskan sebagian besar langkahnya sendiri. Gunakan Claude, Codex atau Codezal untuk bot yang bertanya.",
   "approval_rule_shell": "izinkan perintah dari kata pertamanya, seperti Bash(git status); shell utuh tidak bisa diizinkan",
   "approval_rule_empty": "aturan berupa nama alat, atau Bash(kata perintah)",

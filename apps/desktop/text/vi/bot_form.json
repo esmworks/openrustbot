@@ -24,6 +24,8 @@
   "bot_form_mode": "Chế độ quyền",
   "bot_form_mode_ask": "Hỏi trước",
   "bot_form_mode_ask_hint": "Hiện thẻ phê duyệt trước mỗi bước và chờ câu trả lời của bạn; các quy tắc bên dưới nói bot được làm gì mà không cần hỏi. Thay đổi có hiệu lực ngay.",
+  "bot_form_mode_auto": "Tự quyết định",
+  "bot_form_mode_auto_hint": "Trước một bước lẽ ra sẽ hiện thẻ phê duyệt, một mô hình nhỏ đọc chính tin nhắn của bạn: bước nào rõ ràng làm đúng điều bạn yêu cầu thì đi tiếp mà không hỏi, còn bước nó nghi ngờ sẽ hiện thẻ kèm lý do. Nó cũng kiểm tra ghi chú được viết sau khi bot đọc thứ gì đó từ ngoài cuộc trò chuyện. Bước và các tin nhắn gần nhất của bạn được gửi tới Claude qua đăng nhập Claude của máy chủ này; mỗi lần xem tốn khoảng bằng một tin nhắn ngắn.",
   "bot_form_mode_full": "Toàn quyền truy cập",
   "bot_form_mode_full_hint": "Làm việc mà không hỏi. Bước nào có quy tắc luôn phải hỏi vẫn chờ bạn.",
   "bot_form_mode_plan": "Lập kế hoạch trước",

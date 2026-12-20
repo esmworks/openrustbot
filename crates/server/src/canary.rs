@@ -288,7 +288,7 @@ fn fields(input: &serde_json::Value, out: &mut Vec<String>) {
 }
 
 /// What follows a tripped wire, apart from refusing the step or stopping the turn (the caller does that): the bot is
-/// moved to asking first if it had full access, the chat is told, and its owner gets a notice. Nothing here holds
+/// moved to asking first if it had full access or decided by itself, the chat is told, and its owner gets a notice. Nothing here holds
 /// the text that tripped it.
 pub async fn trip(app: &App, chat: &str, bot: &str, what: Tripped<'_>) {
     let Ok(Some((owner, current))) = app.hub.bot(bot).await else { return };
@@ -297,7 +297,9 @@ pub async fn trip(app: &App, chat: &str, bot: &str, what: Tripped<'_>) {
     // chats go on as they were.
     let row = app.hub.chat(chat).await.ok().flatten();
     let apart = row.as_ref().is_some_and(|r| r.group || r.guest.is_some());
-    let mut moved = current.approval.is_none() && !apart;
+    // A bot that decides by itself is moved too: its approval model reads only the person's words, so it cannot tell
+    // that what the bot read is steering it.
+    let mut moved = matches!(current.approval.as_deref(), None | Some(crate::approval_judge::MODE)) && !apart;
     // A bot that could not be moved still has full access, and the person is told so, not that it asks first.
     let mut stuck = false;
     if moved {

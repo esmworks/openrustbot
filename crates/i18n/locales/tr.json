@@ -408,7 +408,7 @@
   "approval_always": "Her zaman izin ver",
   "approval_bad_rule": "“{rule}” bir kural olamaz: {why}",
   "approval_owner_only": "Bir onayı yalnızca bu sohbetin sahibi yanıtlar.",
-  "approval_bad_mode": "Onay kipi full, ask ya da plan olur.",
+  "approval_bad_mode": "Onay kipi full, ask, auto ya da plan olur.",
   "approval_engine_cannot_ask": "{engine} motorundaki bir bot önce soramaz: o ajan adımlarının çoğuna kendisi karar veriyor. Soran bir bot için Claude, Codex ya da Codezal kullan.",
   "approval_rule_shell": "komut ilk sözcükleriyle, Bash(git status) gibi izin verilir; kabuğun kendisine izin verilemez",
   "approval_rule_empty": "kural bir araç adı ya da Bash(komut sözcükleri) olur",

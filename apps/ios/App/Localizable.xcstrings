@@ -102377,6 +102377,184 @@
           }
         }
       }
+    },
+    "Decide by itself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kendisi karar versin"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يقرر بنفسه"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selbst entscheiden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decidir por sí mismo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décider seul"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खुद तय करे"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putuskan sendiri"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decide da solo"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decyduje sam"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decidir sozinho"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Решает сам"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вирішує сам"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tự quyết định"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自行决定"
+          }
+        }
+      }
+    },
+    "Before a step that would show an approval card, a small model reads your own messages: a step that plainly does what you asked goes on without asking, and one it doubts shows the card with its reason. It also checks a note written after the bot read something from outside the chat. The step and your last messages go to Claude on this server's Claude sign-in; each look costs about as much as a short message." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onay kartı gerekecek bir adımdan önce küçük bir model sizin mesajlarınızı okur: istediğinizi açıkça yapan adım sormadan geçer, emin olmadığı adım için gerekçesiyle kart gösterilir. Bot sohbet dışından bir şey okuduktan sonra yazılan notları da o inceler. Adım ve son mesajlarınız bu sunucunun Claude girişiyle Claude'a gider; her bakış kısa bir mesaj kadar tutar."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قبل خطوة كانت ستعرض بطاقة موافقة، يقرأ نموذج صغير رسائلك أنت: الخطوة التي تفعل بوضوح ما طلبته تمضي دون سؤال، والخطوة التي يشك فيها تعرض البطاقة مع سببه. ويفحص أيضًا الملاحظات المكتوبة بعد أن قرأ البوت شيئًا من خارج المحادثة. تذهب الخطوة ورسائلك الأخيرة إلى Claude عبر تسجيل دخول Claude في هذا الخادم؛ وكل فحص يكلف تقريبًا ما تكلفه رسالة قصيرة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor einem Schritt, der eine Freigabekarte zeigen würde, liest ein kleines Modell deine eigenen Nachrichten: Ein Schritt, der klar tut, worum du gebeten hast, läuft ohne Nachfrage weiter; bei Zweifeln erscheint die Karte mit seiner Begründung. Es prüft auch Notizen, die nach dem Lesen von etwas außerhalb des Chats geschrieben werden. Der Schritt und deine letzten Nachrichten gehen über die Claude-Anmeldung dieses Servers an Claude; jeder Blick kostet etwa so viel wie eine kurze Nachricht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de un paso que mostraría una tarjeta de aprobación, un modelo pequeño lee tus propios mensajes: un paso que hace claramente lo que pediste sigue sin preguntar, y uno del que duda muestra la tarjeta con su motivo. También revisa las notas escritas después de que el bot leyera algo de fuera del chat. El paso y tus últimos mensajes van a Claude con el inicio de sesión de Claude de este servidor; cada revisión cuesta más o menos lo que un mensaje corto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant une étape qui afficherait une carte d’approbation, un petit modèle lit tes propres messages : une étape qui fait clairement ce que tu as demandé continue sans demander, et une étape dont il doute affiche la carte avec sa raison. Il vérifie aussi les notes écrites après que le bot a lu quelque chose hors du chat. L’étape et tes derniers messages vont à Claude via la connexion Claude de ce serveur ; chaque examen coûte à peu près un court message."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जिस कदम पर अनुमति कार्ड दिखता, उससे पहले एक छोटा मॉडल आपके अपने संदेश पढ़ता है: जो कदम साफ़ तौर पर वही करता है जो आपने माँगा, वह बिना पूछे चलता है, और जिस पर उसे संदेह हो उसके लिए कारण के साथ कार्ड दिखता है। चैट के बाहर से कुछ पढ़ने के बाद लिखे गए नोट भी वही जाँचता है। कदम और आपके आख़िरी संदेश इस सर्वर के Claude साइन-इन से Claude को जाते हैं; हर जाँच की लागत लगभग एक छोटे संदेश जितनी होती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sebelum langkah yang akan menampilkan kartu persetujuan, model kecil membaca pesan Anda sendiri: langkah yang jelas melakukan yang Anda minta berjalan tanpa bertanya, dan langkah yang diragukannya menampilkan kartu beserta alasannya. Model ini juga memeriksa catatan yang ditulis setelah bot membaca sesuatu dari luar obrolan. Langkah dan pesan terakhir Anda dikirim ke Claude lewat login Claude server ini; setiap pemeriksaan biayanya kira-kira sebesar pesan pendek."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima di un passo che mostrerebbe una scheda di approvazione, un piccolo modello legge i tuoi messaggi: un passo che fa chiaramente ciò che hai chiesto prosegue senza chiedere, e uno su cui ha dubbi mostra la scheda con il motivo. Controlla anche le note scritte dopo che il bot ha letto qualcosa fuori dalla chat. Il passo e i tuoi ultimi messaggi vanno a Claude con l’accesso Claude di questo server; ogni controllo costa circa quanto un breve messaggio."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przed krokiem, który pokazałby kartę zgody, mały model czyta twoje własne wiadomości: krok, który wyraźnie robi to, o co prosisz, idzie dalej bez pytania, a przy wątpliwościach pojawia się karta z uzasadnieniem. Sprawdza też notatki zapisane po tym, jak bot przeczytał coś spoza czatu. Krok i twoje ostatnie wiadomości trafiają do Claude przez logowanie Claude tego serwera; każde sprawdzenie kosztuje mniej więcej tyle, co krótka wiadomość."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de um passo que mostraria um cartão de aprovação, um modelo pequeno lê as suas próprias mensagens: um passo que faz claramente o que você pediu segue sem perguntar, e um do qual duvida mostra o cartão com o motivo. Ele também verifica as notas escritas depois que o bot leu algo de fora do chat. O passo e as suas últimas mensagens vão para o Claude pelo login Claude deste servidor; cada verificação custa mais ou menos uma mensagem curta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед шагом, для которого была бы показана карточка разрешения, небольшая модель читает ваши собственные сообщения: шаг, который явно делает то, о чём вы просили, проходит без вопроса, а при сомнении показывается карточка с причиной. Она также проверяет заметки, записанные после того, как бот прочитал что-то вне чата. Шаг и ваши последние сообщения уходят в Claude через вход Claude этого сервера; каждая проверка стоит примерно как короткое сообщение."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед кроком, для якого була б показана картка дозволу, невелика модель читає ваші власні повідомлення: крок, що явно робить те, про що ви просили, проходить без запитання, а за сумніву показується картка з причиною. Вона також перевіряє нотатки, записані після того, як бот прочитав щось поза чатом. Крок і ваші останні повідомлення йдуть до Claude через вхід Claude цього сервера; кожна перевірка коштує приблизно як коротке повідомлення."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trước một bước lẽ ra sẽ hiện thẻ phê duyệt, một mô hình nhỏ đọc chính tin nhắn của bạn: bước nào rõ ràng làm đúng điều bạn yêu cầu thì đi tiếp mà không hỏi, còn bước nó nghi ngờ sẽ hiện thẻ kèm lý do. Nó cũng kiểm tra ghi chú được viết sau khi bot đọc thứ gì đó từ ngoài cuộc trò chuyện. Bước và các tin nhắn gần nhất của bạn được gửi tới Claude qua đăng nhập Claude của máy chủ này; mỗi lần xem tốn khoảng bằng một tin nhắn ngắn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在会显示审批卡片的步骤之前，一个小模型会阅读你自己的消息：明显在做你所要求之事的步骤会直接继续，不再询问；它有疑虑的步骤会显示卡片并附上理由。机器人读取了聊天以外的内容后写下的笔记也由它检查。该步骤和你最近的消息会通过本服务器的 Claude 登录发送给 Claude；每次检查的花费大约相当于一条短消息。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

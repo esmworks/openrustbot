@@ -1,5 +1,6 @@
 //! Approvals: a bot that asks first shows a card for a step its engine wants leave for, waits for the answer, keeps
-//! what "always allow" says, refuses what nobody answers or a stop closes, and a bot with full access is never asked.
+//! what "always allow" says, refuses what nobody answers or a stop closes, and a bot with full access is never asked;
+//! a bot that decides by itself asks only about what its approval model doubts.
 //! The script engine raises the requests (`permit Bash "git status"`), so no real agent runs.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -172,6 +173,50 @@ async fn full_access_is_never_asked() {
     let (seen, message) = feed.until_bot_message().await;
     assert!(text_of(&message).contains("permit: allowed"));
     assert!(!seen.iter().any(|m| matches!(m, ServerMsg::Card { .. })), "no card for a bot with full access");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_bot_that_decides_by_itself_lets_a_plain_step_through_and_asks_with_a_reason_about_a_doubtful_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, body) = patch_bot(&s, &bot, json!({ "approval": "auto" })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(current(&s, &bot).await.approval.as_deref(), Some("auto"));
+    let mut feed = s.connect(None).await;
+
+    // The approval model passes a step that plainly fits: no card, and the bot's record says what let it through.
+    s.send(&chat, "j1", "run permit Bash \"git status -s\"").await;
+    let (seen, message) = feed.until_bot_message().await;
+    assert!(text_of(&message).contains("permit: allowed"), "{}", text_of(&message));
+    assert!(!seen.iter().any(|m| matches!(m, ServerMsg::Card { .. })), "no card for a step the model passed");
+    let judged: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_actions WHERE bot = ? AND how = 'judged'").bind(&bot).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(judged, 1);
+
+    // One it doubts waits for the person, with the model's reason as the card's line.
+    s.send(&chat, "j2", "run permit Bash \"rm -rf build\"").await;
+    let card = pending(&mut feed).await;
+    let mut review = None;
+    for _ in 0..40 {
+        review = s.app.hub.card(&card.id).await.unwrap().unwrap().review;
+        if review.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(review.as_deref(), Some("This was not asked for in your words."));
+    assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
+    assert!(text_of(&bot_message(&mut feed).await).contains("refused"));
+
+    // A step the owner's rules always ask about is not put to the model.
+    let (status, body) = patch_bot(&s, &bot, json!({ "askRules": ["Bash(git status)"] })).await;
+    assert_eq!(status, 200, "{body}");
+    s.send(&chat, "j3", "run permit Bash \"git status\"").await;
+    let card = pending(&mut feed).await;
+    assert_eq!(answer_with(&s, &card, "allow").await.0, 200);
+    bot_message(&mut feed).await;
     s.shutdown().await;
 }
 

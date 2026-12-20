@@ -306,7 +306,7 @@
   "approval_always": "Завжди дозволяти",
   "approval_bad_rule": "«{rule}» не може бути правилом: {why}",
   "approval_owner_only": "На запит дозволу відповідає лише той, кому належить цей чат.",
-  "approval_bad_mode": "Режим дозволів — full або ask.",
+  "approval_bad_mode": "Режим дозволів — full, ask, auto або plan.",
   "approval_engine_cannot_ask": "Бот на {engine} не може спитати наперед: цей агент сам вирішує більшість своїх кроків. Для бота, який питає, використовуйте Claude, Codex або Codezal.",
   "approval_rule_shell": "дозвольте команду за її першими словами, як-от Bash(git status); увесь шелл дозволити не можна",
   "approval_rule_empty": "правило — це назва інструмента або Bash(слова команди)",

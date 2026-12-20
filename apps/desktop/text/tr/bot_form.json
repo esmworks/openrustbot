@@ -24,6 +24,8 @@
   "bot_form_mode": "İzin kipi",
   "bot_form_mode_ask": "Önce sor",
   "bot_form_mode_ask_hint": "Bir adımdan önce onay kartı gösterir ve cevabınızı bekler; aşağıdaki kurallar neyi sormadan yapabileceğini söyler. Değişiklik hemen uygulanır.",
+  "bot_form_mode_auto": "Kendisi karar versin",
+  "bot_form_mode_auto_hint": "Onay kartı gerekecek bir adımdan önce küçük bir model sizin mesajlarınızı okur: istediğinizi açıkça yapan adım sormadan geçer, emin olmadığı adım için gerekçesiyle kart gösterilir. Bot sohbet dışından bir şey okuduktan sonra yazılan notları da o inceler. Adım ve son mesajlarınız bu sunucunun Claude girişiyle Claude'a gider; her bakış kısa bir mesaj kadar tutar.",
   "bot_form_mode_full": "Tam yetki",
   "bot_form_mode_full_hint": "Sormadan çalışır. \"Her zaman sor\" kurallarına uyan bir adım yine sizi bekler. Kendi sohbetlerinizde, klasörleriyle sınırlamadıysanız bilgisayarın her yerine erişir.",
   "bot_form_folder_only": "Yalnızca kendi klasörleri",

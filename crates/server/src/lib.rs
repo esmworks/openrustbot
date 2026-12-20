@@ -8,6 +8,7 @@ mod answer_pieces;
 mod code_fence;
 pub mod api;
 pub mod api_documents;
+pub mod approval_judge;
 pub mod approval_words;
 pub mod approvals;
 pub mod redact;

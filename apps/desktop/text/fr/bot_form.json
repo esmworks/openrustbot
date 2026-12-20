@@ -24,6 +24,8 @@
   "bot_form_mode": "Mode d’autorisation",
   "bot_form_mode_ask": "Demander d’abord",
   "bot_form_mode_ask_hint": "Affiche une carte d’approbation avant une étape et attend votre réponse ; les règles ci-dessous disent ce qu’il peut faire sans demander. Une modification s’applique tout de suite.",
+  "bot_form_mode_auto": "Décider seul",
+  "bot_form_mode_auto_hint": "Avant une étape qui afficherait une carte d’approbation, un petit modèle lit tes propres messages : une étape qui fait clairement ce que tu as demandé continue sans demander, et une étape dont il doute affiche la carte avec sa raison. Il vérifie aussi les notes écrites après que le bot a lu quelque chose hors du chat. L’étape et tes derniers messages vont à Claude via la connexion Claude de ce serveur ; chaque examen coûte à peu près un court message.",
   "bot_form_mode_full": "Accès complet",
   "bot_form_mode_full_hint": "Travaille sans demander. Une étape pour laquelle une règle impose de toujours demander vous attend quand même.",
   "bot_form_mode_plan": "Planifier d’abord",

@@ -29,6 +29,12 @@ pub fn spent_on(turn: &str) -> f64 {
     SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(turn).copied().unwrap_or(0.0)
 }
 
+/// Counts what a second model's look cost toward `turn`'s limit: this reviewer's, or the approval model's
+/// (`approval_judge`).
+pub(crate) fn spend(turn: &str, cost: f64) {
+    *SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(turn.to_owned()).or_default() += cost;
+}
+
 /// Forgets what was counted for `turn`, once it has ended.
 pub fn forget(turn: &str) {
     SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(turn);
@@ -82,7 +88,7 @@ async fn look(app: &App, chat: &str, turn: &str, card: &str, step: Step, locale:
     // On the card's turn, even if it ended meanwhile; and toward its limit while it runs.
     crate::usage::record_in(app, &row, turn, &answer.usage).await?;
     if app.hub.running_turn(chat).await.as_deref() == Some(turn) {
-        *SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(turn.to_owned()).or_default() += crate::turn_limit::cost(app, &row.engine, &answer.usage);
+        spend(turn, crate::turn_limit::cost(app, &row.engine, &answer.usage));
     }
     if let Some(note) = parse(&answer.text) {
         app.hub.set_card_review(card, &note).await?;
@@ -138,11 +144,11 @@ fn prompt(step: &Step, request: &str, locale: Locale) -> (String, String) {
 }
 
 /// Keeps the text from closing or opening a tag of its own inside the data it hands over.
-fn data(s: &str) -> String {
+pub(crate) fn data(s: &str) -> String {
     s.replace('<', "\\u003c")
 }
 
-fn cut(s: &str, max: usize) -> String {
+pub(crate) fn cut(s: &str, max: usize) -> String {
     let s = s.trim();
     if s.chars().count() <= max { s.to_owned() } else { format!("{}…", s.chars().take(max - 1).collect::<String>()) }
 }
@@ -161,7 +167,7 @@ fn parse(text: &str) -> Option<String> {
     (!note.is_empty()).then(|| cut(&note, NOTE_MAX))
 }
 
-fn language(locale: Locale) -> &'static str {
+pub(crate) fn language(locale: Locale) -> &'static str {
     match locale {
         Locale::En => "English",
         Locale::Tr => "Turkish",

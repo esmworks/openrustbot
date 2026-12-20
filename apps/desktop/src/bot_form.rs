@@ -22,6 +22,8 @@ use session_view::palette::Pal;
 /// A list as wide as half the page's column, and one as wide as all of it.
 const HALF_W: f32 = 304.0;
 const FULL_W: f32 = 624.0;
+/// The approval setting of a bot whose approval model decides before a card asks.
+const AUTO: &str = "auto";
 
 /// The engines every server offers a new bot; none is the server's default.
 fn engines() -> [(&'static str, Option<&'static str>); 4] {
@@ -336,7 +338,7 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, brows
             switch_card(p, "folder-only", t!("bot_form_folder_only"), t!("bot_form_folder_only_hint"), None, on).on_press(move |s: &mut Host| s.set_folder_only(!on)),
         );
     }
-    if let Some(bot) = bot.filter(|b| b.approval.as_deref() == Some("ask")) {
+    if let Some(bot) = bot.filter(|b| matches!(b.approval.as_deref(), Some("ask" | AUTO))) {
         out = out
             .child(rule_list(p, "allow", t!("botpage_allow_title"), t!("botpage_allow_hint"), &bot.allow_rules, &f.allow_rule, |s| &mut s.bot_panel.allow_rule, Rules::Allow))
             .child(rule_list(p, "ask", t!("botpage_ask_title"), t!("botpage_ask_hint"), &bot.ask_rules, &f.ask_rule, |s| &mut s.bot_panel.ask_rule, Rules::Ask))
@@ -371,14 +373,13 @@ fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
     let mode: &'static str = match bot {
         Some(b) => match b.approval.as_deref() {
             Some("ask") => "ask",
+            Some(AUTO) => AUTO,
             Some("plan") => "plan",
             _ => "full",
         },
-        None if f.plan_first => "plan",
-        None if f.ask_first => "ask",
-        None => "full",
+        None => f.first.unwrap_or("full"),
     };
-    let mut modes = vec![("full", t!("bot_form_mode_full")), ("ask", t!("bot_form_mode_ask"))];
+    let mut modes = vec![("full", t!("bot_form_mode_full")), ("ask", t!("bot_form_mode_ask")), (AUTO, t!("bot_form_mode_auto"))];
     if can_plan(f.engine.as_deref()) || mode == "plan" {
         modes.push(("plan", t!("bot_form_mode_plan")));
     }
@@ -402,12 +403,12 @@ fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
                     s.set_approval(picked);
                 }
             } else {
-                s.bot_panel.ask_first = picked == "ask";
-                s.bot_panel.plan_first = picked == "plan";
+                s.bot_panel.first = (picked != "full").then_some(picked);
             }
         });
     let hint = match mode {
         "ask" => t!("bot_form_mode_ask_hint"),
+        AUTO => t!("bot_form_mode_auto_hint"),
         "plan" => t!("bot_form_mode_plan_hint"),
         _ => t!("bot_form_mode_full_hint"),
     };
@@ -422,7 +423,7 @@ fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
 /// Who looks at a step while its approval card waits; offered while the bot asks first, the only time a card waits,
 /// and kept in sight while one is set, so it can be turned off before it starts again with asking.
 fn reviewer(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
-    let asking = bot.map_or(f.ask_first || f.plan_first, |b| matches!(b.approval.as_deref(), Some("ask" | "plan")));
+    let asking = bot.map_or(matches!(f.first, Some("ask" | "plan")), |b| matches!(b.approval.as_deref(), Some("ask" | "plan")));
     if !asking && f.reviewer.is_none() {
         return None;
     }
@@ -526,10 +527,10 @@ fn rule_list(p: &Pal, key: &str, title: &str, hint: &str, rules: &[String], edit
 pub(crate) fn after_making(f: &BotPanel) -> Vec<protocol::UpdateBot> {
     let image = f.computer_image.text.trim();
     let asking = protocol::UpdateBot {
-        approval: if f.plan_first && can_plan(f.engine.as_deref()) {
-            Some("plan".to_owned())
-        } else {
-            (f.ask_first && can_ask(f.engine.as_deref())).then(|| "ask".to_owned())
+        approval: match f.first {
+            Some("plan") if can_plan(f.engine.as_deref()) => Some("plan".to_owned()),
+            Some(mode @ ("ask" | AUTO)) if can_ask(f.engine.as_deref()) => Some(mode.to_owned()),
+            _ => None,
         },
         ..Default::default()
     };
@@ -562,11 +563,11 @@ impl Host {
         }
         self.bot_panel.model = TextEdit::new("");
         self.bot_panel.effort = None;
-        if !can_ask(engine.as_deref()) {
-            self.bot_panel.ask_first = false;
+        if !can_ask(engine.as_deref()) && matches!(self.bot_panel.first, Some("ask" | AUTO)) {
+            self.bot_panel.first = None;
         }
-        if !can_plan(engine.as_deref()) {
-            self.bot_panel.plan_first = false;
+        if !can_plan(engine.as_deref()) && self.bot_panel.first == Some("plan") {
+            self.bot_panel.first = None;
         }
         self.bot_panel.engine = engine;
         self.read_form_models();
@@ -638,7 +639,7 @@ mod tests {
     fn asking_first_goes_alone_before_the_rest_of_what_a_new_bot_is_given() {
         let f = BotPanel {
             effort: Some("high".into()),
-            ask_first: true,
+            first: Some("ask"),
             browser: true,
             computer_image: TextEdit::new(" ubuntu:24.04 "),
             ..Default::default()
@@ -652,6 +653,8 @@ mod tests {
         assert_eq!((rest.browser, rest.computer), (Some(true), None));
         assert_eq!(rest.computer_image.as_deref(), Some("ubuntu:24.04"));
         assert_eq!(rest.project_dir, None);
+        let f = BotPanel { first: Some(AUTO), engine: Some("claude".into()), ..Default::default() };
+        assert_eq!(after_making(&f)[0], protocol::UpdateBot { approval: Some(AUTO.into()), ..Default::default() });
     }
 
     #[test]
@@ -665,7 +668,7 @@ mod tests {
 
     #[test]
     fn asking_first_is_not_sent_for_an_engine_that_cannot_ask() {
-        let f = BotPanel { ask_first: true, engine: Some("codezal".into()), ..Default::default() };
+        let f = BotPanel { first: Some("ask"), engine: Some("gemini".into()), ..Default::default() };
         assert!(after_making(&f).is_empty());
         assert!(can_ask(None) && can_ask(Some("codex")) && can_ask(Some("codezal")) && !can_ask(Some("gemini")));
     }

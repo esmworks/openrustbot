@@ -1338,7 +1338,7 @@ pub(crate) fn save_ends_later(app: &App) {
 /// asks first, and the plan itself, are written down where they are decided. A guest's chat takes no step, and a
 /// chat that may only look takes none of its own.
 async fn note_free_step(app: &App, row: &ChatRow, step: &str, tool: &str) {
-    let decided = row.bot.approval.as_deref() == Some("ask") || tool == engine::claude::PLAN_TOOL;
+    let decided = crate::approval_judge::asks_first(row.bot.approval.as_deref()) || tool == engine::claude::PLAN_TOOL;
     if decided || row.guest.is_some() || crate::approvals::only_reads(tool) {
         return;
     }

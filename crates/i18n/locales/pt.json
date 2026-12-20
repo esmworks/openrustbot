@@ -306,7 +306,7 @@
   "approval_always": "Sempre permitir",
   "approval_bad_rule": "“{rule}” não pode ser uma regra: {why}",
   "approval_owner_only": "Somente a pessoa a quem este chat pertence responde a uma aprovação.",
-  "approval_bad_mode": "O modo de aprovação é full ou ask.",
+  "approval_bad_mode": "O modo de aprovação é full, ask, auto ou plan.",
   "approval_engine_cannot_ask": "Um bot em {engine} não pode perguntar antes: esse agente decide a maior parte dos passos sozinho. Use Claude, Codex ou Codezal para um bot que pergunta.",
   "approval_rule_shell": "permita um comando pelas primeiras palavras, como Bash(git status); um shell inteiro não pode ser permitido",
   "approval_rule_empty": "uma regra é o nome de uma ferramenta ou Bash(palavras do comando)",

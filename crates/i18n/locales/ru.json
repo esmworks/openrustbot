@@ -306,7 +306,7 @@
   "approval_always": "Всегда разрешать",
   "approval_bad_rule": "«{rule}» не может быть правилом: {why}",
   "approval_owner_only": "Только тот, кому принадлежит этот чат, отвечает на запрос разрешения.",
-  "approval_bad_mode": "Режим разрешений — full или ask.",
+  "approval_bad_mode": "Режим разрешений — full, ask, auto или plan.",
   "approval_engine_cannot_ask": "Бот на {engine} не может спрашивать заранее: этот агент сам решает большинство своих шагов. Для бота, который спрашивает, используйте Claude, Codex или Codezal.",
   "approval_rule_shell": "разрешите команду по первым словам, например Bash(git status); оболочку целиком разрешить нельзя",
   "approval_rule_empty": "правило — это имя инструмента или Bash(слова команды)",

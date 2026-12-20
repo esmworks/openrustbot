@@ -74,7 +74,8 @@ pub struct Bot {
     /// The document its instructions come from; none when they are written on its page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions_doc: Option<InstructionsDoc>,
-    /// `ask` when the bot asks its person before a step (an approval card); none when it has full access.
+    /// `ask` when the bot asks its person before a step (an approval card), `auto` when its approval model decides
+    /// first and asks only when in doubt, `plan` when it shows a plan first; none when it has full access.
     #[serde(default)]
     pub approval: Option<String>,
     /// What the bot does without asking in `ask` mode: tool names, and `Bash(command words)` for a command.
@@ -325,8 +326,9 @@ pub struct UpdateBot {
     /// one is given, the instructions are not changed otherwise.
     #[serde(default)]
     pub instructions_url: Option<String>,
-    /// `full` (the default) or `ask`: whether a step the agent wants leave for waits for its person's answer on a
-    /// card. The owner's alone.
+    /// `full` (the default), `ask`, `auto` or `plan`: whether a step the agent wants leave for waits for its person's
+    /// answer on a card, is first put to the approval model (`auto`), or only the plan is asked about. The owner's
+    /// alone.
     #[serde(default)]
     pub approval: Option<String>,
     /// Replaces the bot's allow rules. The owner's alone.

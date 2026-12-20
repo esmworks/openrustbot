@@ -14,6 +14,22 @@ impl Hub {
         Ok(parts.map(|p| plain_text(&serde_json::from_str::<Vec<Part>>(&p).unwrap_or_default())).unwrap_or_default())
     }
 
+    /// The words of `person`'s last `n` messages of their own in `chat`, oldest first: none sent with an ask key, whose
+    /// words are someone else's (`asked_words`).
+    pub async fn person_words(&self, chat: &str, person: &str, n: i64) -> anyhow::Result<Vec<String>> {
+        let kept = crate::asked_words::not_sent_by_key_sql();
+        let rows: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT parts FROM messages WHERE chat = ? AND author_kind = 'person' AND author_id = ? AND {kept}
+             ORDER BY created_at DESC, rowid DESC LIMIT ?",
+        ))
+        .bind(chat)
+        .bind(person)
+        .bind(n)
+        .fetch_all(&self.read)
+        .await?;
+        Ok(rows.iter().rev().map(|p| plain_text(&serde_json::from_str::<Vec<Part>>(p).unwrap_or_default())).filter(|t| !t.trim().is_empty()).collect())
+    }
+
     /// Whether a file still has these bytes.
     pub async fn file_bytes_used(&self, sha256: &str) -> anyhow::Result<bool> {
         // EXISTS stops at the first row; a count reads every file with these bytes.

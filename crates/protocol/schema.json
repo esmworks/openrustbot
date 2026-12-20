@@ -1385,7 +1385,7 @@
             "string",
             "null"
           ],
-          "description": "`ask` when the bot asks its person before a step (an approval card); none when it has full access.",
+          "description": "`ask` when the bot asks its person before a step (an approval card), `auto` when its approval model decides\nfirst and asks only when in doubt, `plan` when it shows a plan first; none when it has full access.",
           "default": null
         },
         "allowRules": {
@@ -5008,7 +5008,7 @@
             "string",
             "null"
           ],
-          "description": "`full` (the default) or `ask`: whether a step the agent wants leave for waits for its person's answer on a\ncard. The owner's alone.",
+          "description": "`full` (the default), `ask`, `auto` or `plan`: whether a step the agent wants leave for waits for its person's\nanswer on a card, is first put to the approval model (`auto`), or only the plan is asked about. The owner's\nalone.",
           "default": null
         },
         "allowRules": {

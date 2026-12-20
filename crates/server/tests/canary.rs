@@ -84,6 +84,11 @@ async fn the_private_line_trips_and_a_copy_of_a_site_is_asked_about() {
     let reply = feed.until_bot_message().await.1;
     let saved: String = sqlx::query_scalar("SELECT text FROM messages WHERE id = ?").bind(&reply.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert!(!server::canary::carries(&token, &saved) && saved.contains("[…]"), "{saved}");
+    // A bot that decides by itself is moved to asking first as well: its approval model cannot see what steers it.
+    patch_bot(&s, &bot, json!({ "approval": "auto" })).await;
+    s.send(&chat, "c6", &format!("say back {token} please")).await;
+    feed.until_bot_message().await;
+    assert_eq!(s.app.hub.bot(&bot).await.unwrap().unwrap().1.approval.as_deref(), Some("ask"));
     s.shutdown().await;
 }
 
