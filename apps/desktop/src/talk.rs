@@ -244,7 +244,9 @@ fn live_rows(store: &ChatStore, chat: &str, tail: &Tail, notes: &[String], open:
 }
 
 /// The line over a bot's message: its bot's name where that is not plain from the chat (in a group, between two bots,
-/// or another bot's words in this bot's chat), else whether it continues a cut answer or is a new reply after one.
+/// or another bot's words in this bot's chat), else whether it continues a cut answer or is a new reply after one that
+/// failed or was stopped, so that one's error stays under it. After a reply that ended well the next one follows with
+/// no line, as one sender's messages do in a chat: a "new reply" over each of them only made the chat busy.
 /// The chat's own bot needs no name over its every answer.
 fn label(rows: &mut Vec<Message>, row: Option<&protocol::Chat>, many_bots: bool, id: &str, bot: &str, name: &str, after: Option<MessageStatus>) {
     let named = match row {
@@ -257,8 +259,8 @@ fn label(rows: &mut Vec<Message>, row: Option<&protocol::Chat>, many_bots: bool,
     } else {
         match after {
             Some(MessageStatus::Interrupted) => t!("main_notice_continued").to_owned(),
-            Some(_) => t!("main_notice_new_reply").to_owned(),
-            None => return,
+            Some(MessageStatus::Failed | MessageStatus::Stopped) => t!("main_notice_new_reply").to_owned(),
+            Some(_) | None => return,
         }
     };
     rows.push(Message::Notice(Notice { id: format!("from-{id}"), kind: NoticeKind::Text(words) }));
