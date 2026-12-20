@@ -159,7 +159,8 @@ mod linux {
     }
 
     /// The inode of the TCP socket whose own end is `peer`, as the kernel lists it: the address as the four bytes it
-    /// keeps, read in this machine's order, and the port.
+    /// keeps, read in this machine's order, and the port. An earlier connection from the same port that has closed
+    /// can still be listed, waiting out its time with no inode, before or after the open one: it is passed over.
     fn socket_of(peer: SocketAddr) -> Option<String> {
         let IpAddr::V4(ip) = peer.ip() else { return None };
         let local = format!("{:08X}:{:04X}", u32::from_ne_bytes(ip.octets()), peer.port());
@@ -167,8 +168,8 @@ mod linux {
         table.lines().skip(1).find_map(|line| {
             let mut fields = line.split_whitespace();
             (fields.nth(1)? == local).then_some(())?;
-            Some(fields.nth(7)?.to_owned())
-        }).filter(|inode| inode != "0")
+            fields.nth(7).filter(|inode| *inode != "0").map(str::to_owned)
+        })
     }
 
     /// The process group of `pid`: the third field after its name, which ends at the last parenthesis.
