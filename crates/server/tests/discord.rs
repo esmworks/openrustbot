@@ -44,6 +44,12 @@ struct Fake {
     base: String,
     /// `PATCH` and `DELETE` of a message: its id, and the new content when changed.
     changed: Vec<(String, Option<String>)>,
+    /// This many gateway sockets are refused before they open again.
+    refused_sockets: u32,
+    /// The heartbeats the gateway had heard when a slow file's download began and when it ended.
+    beats_while_slow: Vec<usize>,
+    /// `GET /guilds/{id}/roles` calls.
+    role_reads: u32,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -116,8 +122,38 @@ async fn post_typing(State(fake): State<Shared>, Path(channel): Path<String>) ->
     StatusCode::NO_CONTENT
 }
 
-async fn gateway(State(fake): State<Shared>, upgrade: WebSocketUpgrade) -> impl IntoResponse {
-    upgrade.on_upgrade(move |ws| serve_gateway(fake, ws))
+async fn gateway(State(fake): State<Shared>, upgrade: WebSocketUpgrade) -> axum::response::Response {
+    {
+        let mut f = fake.lock().unwrap();
+        if f.refused_sockets > 0 {
+            f.refused_sockets -= 1;
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+    }
+    upgrade.on_upgrade(move |ws| serve_gateway(fake, ws)).into_response()
+}
+
+fn beats(fake: &Shared) -> usize {
+    fake.lock().unwrap().received.iter().filter(|v| v["op"] == 1).count()
+}
+
+/// A file that takes a while to download.
+async fn slow_cdn(State(fake): State<Shared>, Path(name): Path<String>) -> Vec<u8> {
+    let at_start = beats(&fake);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let at_end = beats(&fake);
+    fake.lock().unwrap().beats_while_slow = vec![at_start, at_end];
+    format!("the words of {name}").into_bytes()
+}
+
+/// The server's roles: the bot's own, named as it and tagged with its id, and another.
+async fn guild_roles(State(fake): State<Shared>) -> Json<Value> {
+    fake.lock().unwrap().role_reads += 1;
+    Json(json!([
+        { "id": "1001", "name": "@everyone" },
+        { "id": "777", "name": "openrustbot", "managed": true, "tags": { "bot_id": "4242" } },
+        { "id": "778", "name": "mods" },
+    ]))
 }
 
 async fn serve_gateway(fake: Shared, mut ws: WebSocket) {
@@ -183,6 +219,8 @@ async fn fake_discord() -> (String, Shared) {
         .route("/channels/{id}/messages/{msg}", get(one_message).patch(one_message).delete(one_message))
         .route("/channels/{id}", get(get_channel))
         .route("/cdn/{name}", get(cdn))
+        .route("/slowcdn/{name}", get(slow_cdn))
+        .route("/guilds/{id}/roles", get(guild_roles))
         .route("/gw/", get(gateway))
         .with_state(fake.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -580,5 +618,71 @@ async fn a_bot_changes_and_takes_back_only_its_own_discord_messages() {
     let (failed, said) = call("chat_app_delete", json!({ "app": "discord", "channel": MY_DM, "message": "1" })).await;
     assert!(!failed, "{said}");
     assert_eq!(fake.lock().unwrap().changed, [("1".to_owned(), Some("Rapor bitti".to_owned())), ("1".to_owned(), None)]);
+    s.shutdown().await;
+}
+
+fn count(fake: &Shared, op: i64) -> usize {
+    fake.lock().unwrap().received.iter().filter(|v| v["op"] == op).count()
+}
+
+#[tokio::test]
+async fn a_session_discord_cannot_be_reached_for_a_moment_is_resumed_with_what_came_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    assert_eq!(count(&fake, 2), 1);
+    // Discord asks for a reconnect, and the next socket cannot be opened.
+    {
+        let mut f = fake.lock().unwrap();
+        f.refused_sockets = 1;
+        f.queue.push_back(json!({ "op": 7, "d": null }));
+        f.queue.push_back(dispatch("310", ME, MY_DM, "sent while away"));
+    }
+    until_said(&fake, MY_DM, "You wrote: sent while away").await;
+    assert_eq!(fake.lock().unwrap().refused_sockets, 0, "a socket was refused");
+    assert_eq!(count(&fake, 2), 1, "no new session was identified");
+    assert_eq!(count(&fake, 6), 1, "the session was resumed");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_heartbeat_goes_on_while_a_messages_files_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    let base = fake.lock().unwrap().base.clone();
+    let mut slow = dispatch("320", ME, MY_DM, "what is in this?");
+    slow["d"]["attachments"] = json!([{ "id": "a2", "filename": "big.txt", "content_type": "text/plain", "size": 21, "url": format!("{base}/slowcdn/big.txt") }]);
+    fake.lock().unwrap().queue.push_back(slow);
+    until_said(&fake, MY_DM, "You wrote: what is in this?").await;
+    let seen = fake.lock().unwrap().beats_while_slow.clone();
+    // The gateway asks for a beat every 150 ms; the download takes 1.5 s.
+    assert!(seen[1] >= seen[0] + 3, "heartbeats while the file downloaded: {seen:?}");
+    assert_eq!(count(&fake, 6), 0, "the session was not dropped");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_server_message_that_mentions_the_bots_role_calls_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    let in_server = |id: &str, text: &str, role: &str| {
+        let mut m = dispatch(id, ME, "5100", text);
+        m["d"]["guild_id"] = json!("1001");
+        m["d"]["mention_roles"] = json!([role]);
+        m
+    };
+    {
+        let mut f = fake.lock().unwrap();
+        f.queue.push_back(in_server("700", "<@&778> mods, a word", "778"));
+        f.queue.push_back(in_server("701", "<@&777> what time is it?", "777"));
+    }
+    until_said(&fake, "5100", "what time is it?").await;
+    let posts = said(&fake, "5100");
+    assert!(posts.iter().all(|w| !w.contains("<@&") && !w.contains("mods, a word")), "{posts:?}");
+    let read: Vec<String> = sqlx::query_scalar("SELECT text FROM messages WHERE author_kind = 'person' AND (text LIKE '%a word%' OR text LIKE '%what time%')").fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(read, ["what time is it?"]);
+    assert_eq!(fake.lock().unwrap().role_reads, 1, "the server's roles are read once");
     s.shutdown().await;
 }
