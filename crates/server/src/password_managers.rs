@@ -90,7 +90,7 @@ fn problem_str(p: PasswordManagerProblem) -> &'static str {
         PasswordManagerProblem::Auth => "auth",
         PasswordManagerProblem::Scope => "scope",
         PasswordManagerProblem::NoCli => "noCli",
-        PasswordManagerProblem::Failed => "failed",
+        PasswordManagerProblem::Failed | PasswordManagerProblem::Unknown => "failed",
     }
 }
 
@@ -336,7 +336,7 @@ fn problem_key(p: PasswordManagerProblem) -> Key {
         PasswordManagerProblem::Auth => Key::PasswordManagerAuth,
         PasswordManagerProblem::Scope => Key::PasswordManagerScope,
         PasswordManagerProblem::NoCli => Key::PasswordManagerNoCli,
-        PasswordManagerProblem::Failed => Key::PasswordManagerFailed,
+        PasswordManagerProblem::Failed | PasswordManagerProblem::Unknown => Key::PasswordManagerFailed,
     }
 }
 
@@ -361,6 +361,8 @@ fn given(app: &App, owner: &str, new: &NewPasswordManager) -> Result<(Secret, St
         return Err(Key::PasswordManagerScope.into());
     }
     match new.kind {
+        // A kind this server does not know (sent by a newer app) has nothing here to read it with.
+        PasswordManagerKind::Unknown => Err(Key::PasswordManagerFields.into()),
         PasswordManagerKind::Bitwarden => {
             let (Some(client_id), Some(client_secret)) = (word(&new.client_id), word(&new.client_secret)) else { return Err(Key::PasswordManagerFields.into()) };
             // A master password is kept as typed: spaces at its ends may be part of it.

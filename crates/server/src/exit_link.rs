@@ -16,8 +16,7 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
-use egress::{Code, Mux};
-use tokio::io::DuplexStream;
+use egress::{Code, Conn, Mux};
 use tokio::sync::oneshot;
 
 use crate::App;
@@ -106,7 +105,7 @@ impl Exits {
     }
 
     /// A connection to `host:port` through `person`'s computer; [`Code::Unavailable`] when they offer none.
-    pub async fn dial(&self, person: &str, host: &str, port: u16) -> Result<DuplexStream, Code> {
+    pub async fn dial(&self, person: &str, host: &str, port: u16) -> Result<Conn, Code> {
         let mux = self.links.lock().unwrap_or_else(PoisonError::into_inner).get(person).map(|l| l.mux.clone());
         match mux {
             Some(mux) => mux.open(host, port).await,

@@ -8150,7 +8150,8 @@ public struct WhatsAppStatus: Codable, Sendable, Equatable {
     }
 }
 
-/// Where a link stands.
+/// Where a link stands. Each of these enums reads a value a newer server sends as `Unknown`, so an older app still
+/// shows the rest of the answer.
 public enum WhatsAppState: Codable, Sendable, Equatable {
     case connected
     case off

@@ -14,6 +14,7 @@
   "pm_problem_scope": "Le coffre ou dossier est introuvable",
   "pm_problem_no_cli": "Le programme en ligne de commande n’est pas installé sur le serveur",
   "pm_problem_failed": "La dernière lecture a échoué",
+  "pm_kind_other": "Gestionnaire de mots de passe",
   "pm_how_bitwarden": "Saisis la clé d’API des réglages de ton compte Bitwarden (client_id, client_secret) et le mot de passe principal. Les bots ne lisent que le dossier indiqué. Le programme bw doit être installé là où tourne le serveur.",
   "pm_how_proton": "Crée un jeton d’accès personnel dans Proton Pass et donne-lui seulement le coffre que les bots doivent utiliser. Le programme pass-cli doit être installé là où tourne le serveur.",
   "pm_token": "Jeton d’accès personnel",

@@ -628,6 +628,7 @@
   "whatsapp_no_link": "Böyle bir WhatsApp bağlantısı yok.",
   "whatsapp_too_many": "En fazla {max} WhatsApp hesabı bağlanabilir.",
   "whatsapp_chat": "Sohbeti ülke koduyla bir numara (örneğin +90 532 123 45 67) ya da bir grup adresi olarak yazın.",
+  "whatsapp_setting": "Bu uygulama, sunucunun tanımadığı bir WhatsApp ayarı gönderdi. Uygulamayı güncelleyip yeniden deneyin.",
   "whatsapp_no_draft": "Bekleyen böyle bir taslak yok.",
   "whatsapp_not_sent": "Mesaj gitmedi: {why}. Taslak olarak bekliyor.",
   "whatsapp_send_confirm": "{bot} bu WhatsApp mesajını {account} hesabından {chat} kişisine göndermek istiyor.",

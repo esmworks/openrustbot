@@ -159,45 +159,58 @@ pub fn logged(lines: &[String]) -> String {
     without_secrets(&lines.join("\n"))
 }
 
-/// `line` with what looks like an API key, a bearer token or a `key=` value replaced by stars.
+/// `line` with what looks like an API key, a bearer token or a `key=` value replaced by stars. Words are told apart by
+/// any white space, which is kept as it was: a value set off by a tab is hidden as one set off by a space.
 fn hide_secrets(line: &str) -> String {
-    let mut words: Vec<String> = vec![];
+    let mut out = String::with_capacity(line.len());
     let mut hide_next = false;
-    for word in line.split(' ') {
-        let lower = word.to_ascii_lowercase();
-        if hide_next {
-            // `Authorization: Bearer <token>`: the scheme stays, the token after it is hidden.
-            if ["bearer", "basic", "token", "digest"].contains(&lower.as_str()) {
-                words.push(word.to_owned());
-                continue;
+    for piece in line.split_inclusive(char::is_whitespace) {
+        let word = piece.trim_end_matches(char::is_whitespace);
+        let space = &piece[word.len()..];
+        if !word.is_empty() {
+            let lower = word.to_ascii_lowercase();
+            if hide_next {
+                // `Authorization: Bearer <token>`: the scheme stays, the token after it is hidden.
+                if ["bearer", "basic", "token", "digest"].contains(&lower.as_str()) {
+                    out.push_str(word);
+                } else {
+                    hide_next = false;
+                    out.push_str("***");
+                }
+            } else if lower == "bearer" || lower == "authorization:" || names_secret(&lower) {
+                // `password: <value>`, `x-api-key: <key>`: the name stays, the value in the next word is hidden.
+                hide_next = true;
+                out.push_str(word);
+            } else if let Some((start, end)) = url_password(word) {
+                // `https://user:password@host`: the password goes, the address stays readable.
+                out.push_str(&format!("{}***{}", &word[..start], &word[end..]));
+            } else if let Some(at) = secret_value_at(&lower) {
+                out.push_str(&format!("{}***", &word[..at]));
+            } else if looks_like_key(word) {
+                out.push_str("***");
+            } else {
+                out.push_str(word);
             }
-            hide_next = false;
-            words.push("***".into());
-            continue;
         }
-        if lower == "bearer" || lower == "authorization:" {
-            hide_next = true;
-            words.push(word.to_owned());
-        } else if let Some((start, end)) = url_password(word) {
-            // `https://user:password@host`: the password goes, the address stays readable.
-            words.push(format!("{}***{}", &word[..start], &word[end..]));
-        } else if let Some(at) = secret_value_at(&lower) {
-            words.push(format!("{}***", &word[..at]));
-        } else if looks_like_key(word) {
-            words.push("***".into());
-        } else {
-            words.push(word.to_owned());
-        }
+        out.push_str(space);
     }
-    words.join(" ")
+    out
 }
+
+/// The names whose value follows them, glued (`token=…`) or as the next word (`password: …`).
+const SECRET_NAMES: [&str; 15] = [
+    "api_key=", "apikey=", "api-key=", "key=", "token=", "secret=", "password=", "passwd=",
+    "api_key:", "apikey:", "api-key:", "token:", "secret:", "password:", "passwd:",
+];
 
 /// Where the value starts in `key=…`, `token=…`, `password:…` and the like.
 fn secret_value_at(lower: &str) -> Option<usize> {
-    ["api_key=", "apikey=", "key=", "token=", "secret=", "password=", "api_key:", "token:", "password:"]
-        .iter()
-        .find_map(|name| lower.find(name).map(|i| i + name.len()))
-        .filter(|&at| at < lower.len())
+    SECRET_NAMES.iter().find_map(|name| lower.find(name).map(|i| i + name.len())).filter(|&at| at < lower.len())
+}
+
+/// Whether `lower` ends with the name of a secret, so its value is the next word.
+fn names_secret(lower: &str) -> bool {
+    SECRET_NAMES.iter().any(|name| lower.ends_with(name))
 }
 
 /// Where the password is in a URL's `user:password@`, as byte offsets of `word`.
@@ -349,5 +362,14 @@ mod tests {
         let said = without_secrets("Request failed: 401\nAuthorization: Bearer abc.def\nused sk-ant-api03-0123456789abcdef");
         assert_eq!(said, "Request failed: 401\nAuthorization: Bearer ***\nused ***");
         assert_eq!(logged(&lines(&["token=xyz123 rejected"])), "token=*** rejected");
+    }
+
+    #[test]
+    fn a_value_set_off_from_its_name_by_a_space_or_a_tab_is_hidden_too() {
+        assert_eq!(without_secrets("Login failed for user ada, password: hunter2secret"), "Login failed for user ada, password: ***");
+        assert_eq!(without_secrets("sent x-api-key: abc123def456 to the API"), "sent x-api-key: *** to the API");
+        assert_eq!(without_secrets("token:\tabc123\tand Authorization:\tBearer\tzyx987"), "token:\t***\tand Authorization:\tBearer\t***");
+        assert_eq!(without_secrets("api-key=abc123 and  two  spaces"), "api-key=*** and  two  spaces");
+        assert_eq!(without_secrets("ends with password:"), "ends with password:");
     }
 }

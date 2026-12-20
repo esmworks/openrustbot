@@ -628,6 +628,7 @@
   "whatsapp_no_link": "There is no such WhatsApp link.",
   "whatsapp_too_many": "At most {max} WhatsApp accounts can be linked.",
   "whatsapp_chat": "Write the chat as a number with its country code, like +90 532 123 45 67, or a group's address.",
+  "whatsapp_setting": "This app sent a WhatsApp setting this server does not know. Update the app and try again.",
   "whatsapp_no_draft": "There is no such draft waiting.",
   "whatsapp_not_sent": "The message did not go: {why}. It waits as a draft.",
   "whatsapp_send_confirm": "{bot} wants to send this WhatsApp message from {account} to {chat}.",

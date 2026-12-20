@@ -33,8 +33,10 @@ pub struct Managers {
 
 fn name_of(kind: PasswordManagerKind) -> &'static str {
     match kind {
+        PasswordManagerKind::Bitwarden => "Bitwarden",
         PasswordManagerKind::ProtonPass => "Proton Pass",
-        _ => "Bitwarden",
+        // A kind a newer server knows: named by what it is, not taken for one of these.
+        PasswordManagerKind::Unknown => t!("pm_kind_other"),
     }
 }
 
@@ -96,7 +98,7 @@ fn row_of(s: &Host, p: &Pal, m: &PasswordManager) -> El {
         PasswordManagerProblem::Auth => t!("pm_problem_auth"),
         PasswordManagerProblem::Scope => t!("pm_problem_scope"),
         PasswordManagerProblem::NoCli => t!("pm_problem_no_cli"),
-        PasswordManagerProblem::Failed => t!("pm_problem_failed"),
+        PasswordManagerProblem::Failed | PasswordManagerProblem::Unknown => t!("pm_problem_failed"),
     };
     col().key(format!("pm-{}-wrap", m.id)).w_full().child(line).child(
         el().key("pm-problem").w_full().px(16.0).pb(12.0).child(text(words.to_owned()).font(type_::LABEL).color(p.danger).wrap()),

@@ -31,6 +31,7 @@ fn reads_words(r: WhatsAppReads) -> &'static str {
         WhatsAppReads::None => t!("whatsapp_reads_none"),
         WhatsAppReads::All => t!("whatsapp_reads_all"),
         WhatsAppReads::Chosen => t!("whatsapp_reads_chosen"),
+        WhatsAppReads::Unknown => t!("whatsapp_reads_unknown"),
     }
 }
 
@@ -75,12 +76,14 @@ fn reading(s: &Host, p: &Pal, reads: WhatsAppReads) -> Vec<El> {
         WhatsAppReads::None => t!("whatsapp_reads_none_hint"),
         WhatsAppReads::All => t!("whatsapp_reads_all_hint"),
         WhatsAppReads::Chosen => t!("whatsapp_reads_chosen_hint"),
+        WhatsAppReads::Unknown => t!("whatsapp_reads_unknown_hint"),
     };
     let mut rows = vec![
         heading(p, "whatsapp-chats-head", t!("whatsapp_chats_title"), t!("whatsapp_chats_hint")),
         item(p, "whatsapp-reads-row", None, t!("whatsapp_reads_label"), Some(hint.into()), vec![pick]),
     ];
-    if reads != WhatsAppReads::None {
+    // A choice this app does not know offers no rule: which one it would set is not known.
+    if matches!(reads, WhatsAppReads::All | WhatsAppReads::Chosen) {
         let (label, rule) = if reads == WhatsAppReads::All { (t!("whatsapp_number_skip"), WhatsAppRule::Skip) } else { (t!("whatsapp_number_read"), WhatsAppRule::Read) };
         let add = button(p, "whatsapp-number-add", label, Variant::Neutral, None, !f.busy).on_press(move |s: &mut Host| s.set_whatsapp_number(rule));
         let submit: fn(&mut Host) = if reads == WhatsAppReads::All { |s| s.set_whatsapp_number(WhatsAppRule::Skip) } else { |s| s.set_whatsapp_number(WhatsAppRule::Read) };

@@ -14,6 +14,7 @@
   "pm_problem_scope": "Không tìm thấy kho hoặc thư mục",
   "pm_problem_no_cli": "Chương trình dòng lệnh chưa được cài trên máy chủ",
   "pm_problem_failed": "Lần đọc gần nhất thất bại",
+  "pm_kind_other": "Trình quản lý mật khẩu",
   "pm_how_bitwarden": "Nhập khóa API từ cài đặt tài khoản Bitwarden (client_id, client_secret) và mật khẩu chính. Bot chỉ đọc thư mục bạn nêu. Chương trình bw phải được cài nơi máy chủ chạy.",
   "pm_how_proton": "Tạo mã truy cập cá nhân trong Proton Pass và chỉ cho nó kho mà bot dùng. Chương trình pass-cli phải được cài nơi máy chủ chạy.",
   "pm_token": "Mã truy cập cá nhân",

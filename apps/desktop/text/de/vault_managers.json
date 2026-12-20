@@ -14,6 +14,7 @@
   "pm_problem_scope": "Der Tresor oder Ordner wurde nicht gefunden",
   "pm_problem_no_cli": "Das Kommandozeilenprogramm ist auf dem Server nicht installiert",
   "pm_problem_failed": "Das letzte Lesen ist fehlgeschlagen",
+  "pm_kind_other": "Passwort-Manager",
   "pm_how_bitwarden": "Gib den API-Schlüssel aus deinen Bitwarden-Kontoeinstellungen (client_id, client_secret) und das Master-Passwort ein. Bots lesen nur den genannten Ordner. Das Programm bw muss dort installiert sein, wo der Server läuft.",
   "pm_how_proton": "Erstelle in Proton Pass ein persönliches Zugriffstoken und gib ihm nur den Tresor, den Bots nutzen sollen. Das Programm pass-cli muss dort installiert sein, wo der Server läuft.",
   "pm_token": "Persönliches Zugriffstoken",
