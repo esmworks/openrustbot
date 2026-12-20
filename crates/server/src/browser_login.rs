@@ -402,18 +402,21 @@ async fn type_code(s: &mut Session, field: &str, code: &str, site: &str) -> anyh
 
 /// Types `text` into `field`, after making sure once more that the page is still on `site`.
 pub(crate) async fn type_into(s: &mut Session, field: &str, text: &str, site: &str) -> anyhow::Result<()> {
-    type_checked(s, field, text, site, true).await
+    type_checked(s, field, text, site, None).await
 }
 
-/// [`type_into`] where the field may be in a frame of another site, over https: a payment provider's card fields are
-/// on its own site, in a frame of the shop's page.
-pub(crate) async fn type_into_provider(s: &mut Session, field: &str, text: &str, site: &str) -> anyhow::Result<()> {
-    type_checked(s, field, text, site, false).await
+/// [`type_into`] where the field may be in a frame of a payment provider's site, over https: its card fields are on
+/// its own site, in a frame of the shop's page. `provider` is the origin of the frames the person was shown, none when
+/// the fields were all of the page itself; a field's frame anywhere else gets nothing, so a frame that moved while the
+/// person was asked is not given the card.
+pub(crate) async fn type_into_provider(s: &mut Session, field: &str, text: &str, site: &str, provider: Option<&str>) -> anyhow::Result<()> {
+    type_checked(s, field, text, site, Some(provider)).await
 }
 
-/// Types `text` into `field` when the page is still on `site` over https; a field in a frame also needs the frame
-/// on https, and on `site` too when `frame_of_site`. Where both are is asked of the browser just before typing.
-async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, frame_of_site: bool) -> anyhow::Result<()> {
+/// Types `text` into `field` when the page is still on `site` over https. A field in a frame also needs the frame on
+/// https, and on `site` too, or at the provider's origin when `provider` is given. Where both are is asked of the
+/// browser just before typing.
+async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, provider: Option<Option<&str>>) -> anyhow::Result<()> {
     s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": "function () { this.scrollIntoView({ block: 'center' }); this.focus(); if (typeof this.select === 'function') this.select(); }" })).await?;
     let (url, host) = here(s).await?;
     if !secure(&url) || !site_has(site, &host) {
@@ -421,8 +424,14 @@ async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, fram
     }
     if let Some(frame) = s.objects.get(field).cloned() {
         let at = crate::browser_frames::url_now(s, &frame).await;
-        let frame_host = url::Url::parse(&at).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
-        if !secure(&at) || (frame_of_site && !site_has(site, &frame_host)) {
+        let parsed = url::Url::parse(&at).ok();
+        let frame_host = parsed.as_ref().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
+        let origin = parsed.map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+        let fits = match provider {
+            None => site_has(site, &frame_host),
+            Some(shown) => shown == Some(origin.as_str()),
+        };
+        if !secure(&at) || !fits {
             let at = if at.is_empty() { "nowhere".to_owned() } else { at };
             bail!("The field's frame is at {at}, not a page this may be typed into over https, so nothing was typed.");
         }

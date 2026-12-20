@@ -127,10 +127,12 @@ impl Look {
 pub(crate) fn state(look: &Look) -> Wall {
     let has = |m: &str| look.has(m);
     let brief = look.brief();
-    if look.block_page_words || look.refused_with_reference || (look.blocked_title && brief) {
+    if look.block_page_words {
         return Wall::Blocked;
     }
-    // A challenge a person answers; a puzzle always is one, a widget only while it has no token.
+    // A challenge a person answers; a puzzle always is one, a widget only while it has no token. Read before the words
+    // of a refusal: a check's own page may be titled "Are you a robot?" or carry an incident id, and it is still
+    // passed, or handed to the person, rather than given up.
     if look.puzzle || (brief && look.puzzle_words) || has("hold") || has("holdFrame") {
         return Wall::Check;
     }
@@ -142,6 +144,9 @@ pub(crate) fn state(look: &Look) -> Wall {
             || ((has("tickBox") || has("tickBoxField")) && !has("tickToken")))
     {
         return Wall::Check;
+    }
+    if look.refused_with_reference || (look.blocked_title && brief) {
+        return Wall::Blocked;
     }
     if has("waiting") || has("waitingPage") || (brief && (has("waitingBox") || look.waiting_words)) {
         return Wall::Checking;
@@ -242,7 +247,19 @@ pub(crate) struct Outcome {
 /// Waits out what the page put in front of the bot, as far as the browser may go by itself: an interstitial that
 /// clears, a vendor's box that passes on its own, one click on its checkbox, one press on a vendor's held-down control,
 /// and a wait for each. Every decision is made on a fresh look: a waiting page may turn into a box while it is waited.
-pub(crate) async fn wait_out(s: &mut Session) -> anyhow::Result<Outcome> {
+/// A page that cannot be looked at reads as clear, and the bot reads what is there: a failed look does not cost it the
+/// page.
+pub(crate) async fn wait_out(s: &mut Session) -> Outcome {
+    match waited_out(s).await {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            tracing::debug!("a bot check could not be looked at: {e:#}");
+            Outcome { now: Wall::Clear, was: Wall::Clear, held: s.wall.held, mark: "generic", waited: s.wall.waited }
+        }
+    }
+}
+
+async fn waited_out(s: &mut Session) -> anyhow::Result<Outcome> {
     let mut look = look_at(s).await?;
     if s.wall.doc != look.doc {
         s.wall = Spent { doc: look.doc.clone(), pointer: s.wall.pointer, ..Spent::default() };
@@ -457,8 +474,10 @@ async fn click(s: &mut Session, at: Point) -> anyhow::Result<()> {
     mouse(s, "mouseMoved", at, 0).await?;
     s.wall.pointer = Some(at);
     mouse(s, "mousePressed", at, 1).await?;
-    s.pump(Duration::from_millis(rand::random_range(PRESS_MS))).await?;
-    mouse(s, "mouseReleased", at, 0).await
+    // Let go whatever the wait did, or the button stays down for the bot's next steps.
+    let pressed = s.pump(Duration::from_millis(rand::random_range(PRESS_MS))).await;
+    let released = mouse(s, "mouseReleased", at, 0).await;
+    pressed.and(released)
 }
 
 /// Presses a vendor's held-down control and keeps it down for the whole cap, unless the page moves first; then gives
@@ -472,6 +491,16 @@ async fn press_and_hold(s: &mut Session, at: Point) -> anyhow::Result<()> {
     s.wall.pointer = Some(at);
     s.pump(Duration::from_millis(60)).await?;
     mouse(s, "mousePressed", at, 1).await?;
+    // Let go whatever the hold met, or the button stays down for the bot's next steps.
+    let held = hold_down(s).await;
+    let released = mouse(s, "mouseReleased", at, 0).await;
+    held.and(released)?;
+    wait_while(s, Wall::Check, AFTER_HOLD, false).await?;
+    Ok(())
+}
+
+/// Keeps the pressed control down for the whole cap, unless the page moves first.
+async fn hold_down(s: &mut Session) -> anyhow::Result<()> {
     let held = Instant::now();
     while held.elapsed() < HOLD {
         s.pump(HOLD_STEP).await?;
@@ -479,8 +508,6 @@ async fn press_and_hold(s: &mut Session, at: Point) -> anyhow::Result<()> {
             break;
         }
     }
-    mouse(s, "mouseReleased", at, 0).await?;
-    wait_while(s, Wall::Check, AFTER_HOLD, false).await?;
     Ok(())
 }
 
@@ -559,6 +586,11 @@ mod tests {
         assert_eq!(state(&Look { block_page_words: true, ..Look::default() }), Wall::Blocked);
         assert_eq!(state(&Look { blocked_title: true, text_len: 200, ..Look::default() }), Wall::Blocked);
         assert_eq!(state(&Look { status: Some(429), text_len: 100, ..Look::default() }), Wall::Blocked);
+        // A check's own page titled as a refusal, or with an incident id, is still a check.
+        assert_eq!(state(&Look { blocked_title: true, text_len: 200, markers: vec!["hold".into()], ..Look::default() }), Wall::Check);
+        assert_eq!(state(&Look { refused_with_reference: true, text_len: 300, markers: vec!["puzzleDocument".into()], ..Look::default() }), Wall::Check);
+        assert_eq!(state(&Look { refused_with_reference: true, text_len: 300, ..Look::default() }), Wall::Blocked);
+        assert_eq!(state(&Look { block_page_words: true, markers: vec!["blockPage".into(), "tickBox".into()], ..Look::default() }), Wall::Blocked);
         // A check comes with a 403 too, and is tried before it is called a refusal.
         assert_eq!(state(&Look { status: Some(403), text_len: 100, markers: vec!["tickBox".into()], ..Look::default() }), Wall::Check);
         assert_eq!(state(&look(&[], 100)), Wall::Clear);

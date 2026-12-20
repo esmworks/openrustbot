@@ -32,6 +32,12 @@ async fn site(seen: Seen) -> String {
     let app = axum::Router::new()
         .route("/", get(|| async { Html(CHECKOUT) }))
         .route("/by-get", get(|| async { Html(CHECKOUT.replace("method=\"post\"", "method=\"get\"")) }))
+        // A form sent over https whose button sends it elsewhere over plain http, and one a button outside it sends by GET.
+        .route("/http-button", get(|| async { Html(CHECKOUT.replace("<button>Pay</button>", "<button formaction=\"http://shop.example/pay\">Pay</button>")) }))
+        .route(
+            "/get-button",
+            get(|| async { Html(CHECKOUT.replace("<form action", "<form id=\"f\" action").replace("</form>", "</form><button form=\"f\" formmethod=\"get\">Pay now</button>")) }),
+        )
         // A hosted checkout: the card fields are in a frame of the provider's own site (localhost, against the shop's
         // 127.0.0.1).
         .route(
@@ -220,6 +226,12 @@ async fn a_bot_fills_the_persons_card_only_where_they_allowed_it_and_never_reads
     let (_, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/by-get") })).await.unwrap();
     let (failed, said) = call(&s, &key, "browser_fill_card", json!({ "card": "4242", "number": number_of(&page, "Card number") })).await.unwrap();
     assert!(failed && said.contains("sends by GET"), "{said}");
+    // So would a button that sends it by GET from outside the form, and one that sends it elsewhere without https.
+    for (path, why) in [("get-button", "sends by GET"), ("http-button", "sends to http://shop.example/pay, not over https")] {
+        let (_, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/{path}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_fill_card", json!({ "card": "4242", "number": number_of(&page, "Card number") })).await.unwrap();
+        assert!(failed && said.contains(why), "{path}: {said}");
+    }
     call(&s, &key, "browser_open", json!({ "url": base })).await.unwrap();
 
     // A refusal the bot reports shows on the card, with the page's own site.
