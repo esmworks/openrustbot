@@ -15,10 +15,7 @@ use crate::App;
 use anyhow::Context;
 use axum::http::StatusCode;
 use i18n::{Key, Text};
-use protocol::{
-    Connection, ConnectionAuth, ConnectionStatus, ConnectionTool, EditConnection, ErrorCode, NewConnection, Person,
-    ServerMsg,
-};
+use protocol::{Connection, ConnectionAuth, ConnectionStatus, ConnectionTool, EditConnection, ErrorCode, NewConnection, Person};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::Row as _;
@@ -44,7 +41,8 @@ pub struct Connections {
     pub outbound: Outbound,
     sessions: Mutex<HashMap<String, Session>>,
     sign_ins: Mutex<HashMap<String, Pending>>,
-    /// One token refresh at a time for each connection, so a refresh token that works once is spent once.
+    /// One change of a connection's secrets at a time: a refresh token that works once is spent once, and a sign-in
+    /// or an edit writes over the tokens as they are then, not as its request first read them.
     refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     gmail: RwLock<GmailAddresses>,
     calendar_api: RwLock<String>,
@@ -119,7 +117,7 @@ impl Connections {
         self.calendar_api.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
-    fn refresh_lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
+    pub(crate) fn secrets_lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.refreshing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(id.to_owned()).or_default().clone()
     }
 }
@@ -151,6 +149,10 @@ fn known(app: &App, catalog: Option<&str>) -> oauth::Known {
 
 // ---- Storage --------------------------------------------------------------------------------------------------
 
+pub use crate::connection_tools::{StoredTool, watchable};
+pub(crate) use crate::connection_edit::set_status;
+use crate::connection_edit::announce;
+
 /// What is sealed for a connection.
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub(crate) struct Secrets {
@@ -169,25 +171,6 @@ pub(crate) struct Secrets {
     /// The authority certificate (PEM) the connection's server is trusted by, besides the public ones.
     #[serde(default)]
     ca: Option<String>,
-}
-
-/// A tool as kept: the server's listing, with whether it is on.
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredTool {
-    pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default)]
-    pub input_schema: Value,
-    #[serde(default)]
-    pub annotations: Option<Value>,
-    pub enabled: bool,
-    /// Run by this server, not passed on.
-    #[serde(default)]
-    pub here: bool,
 }
 
 pub struct Row {
@@ -219,7 +202,7 @@ fn auth_str(a: ConnectionAuth) -> &'static str {
     }
 }
 
-fn status_str(s: ConnectionStatus) -> &'static str {
+pub(crate) fn status_str(s: ConnectionStatus) -> &'static str {
     match s {
         ConnectionStatus::Connected => "connected",
         ConnectionStatus::Error => "error",
@@ -270,7 +253,7 @@ pub async fn load(app: &App, id: &str) -> anyhow::Result<Option<Row>> {
     }
 }
 
-async fn by_slug(app: &App, owner: &str, slug: &str) -> anyhow::Result<Option<Row>> {
+pub(crate) async fn by_slug(app: &App, owner: &str, slug: &str) -> anyhow::Result<Option<Row>> {
     let row = sqlx::query(&format!("SELECT {COLUMNS} FROM connections WHERE owner = ? AND slug = ?"))
         .bind(owner)
         .bind(slug)
@@ -295,18 +278,6 @@ pub(crate) async fn save_secrets(app: &App, row: &Row, secrets: &Secrets) -> any
     let sealed = app.secrets.seal(&serde_json::to_string(secrets)?, &bound(&row.id, &row.owner));
     let mut w = app.hub.writer().await;
     sqlx::query("UPDATE connections SET secrets = ?, updated_at = ? WHERE id = ?").bind(sealed).bind(crate::now_ms()).bind(&row.id).execute(&mut *w).await?;
-    Ok(())
-}
-
-pub(crate) async fn set_status(app: &App, id: &str, status: ConnectionStatus, error: Option<&str>) -> anyhow::Result<()> {
-    let mut w = app.hub.writer().await;
-    sqlx::query("UPDATE connections SET status = ?, error = ?, updated_at = ? WHERE id = ?")
-        .bind(status_str(status))
-        .bind(error)
-        .bind(crate::now_ms())
-        .bind(id)
-        .execute(&mut *w)
-        .await?;
     Ok(())
 }
 
@@ -359,6 +330,14 @@ impl Row {
             out.extend(o.client_secret.iter().cloned());
         }
         out.retain(|v| v.len() >= 8);
+        // A tool's answer is JSON text, where a secret with a quote, a backslash or a control character shows escaped.
+        let escaped: Vec<String> = out
+            .iter()
+            .filter_map(|v| serde_json::to_string(v).ok()?.strip_prefix('"')?.strip_suffix('"').map(str::to_owned).filter(|e| e != v))
+            .collect();
+        out.extend(escaped);
+        // The longest first, so a secret that holds another is not left half shown.
+        out.sort_by_key(|v| std::cmp::Reverse(v.len()));
         out
     }
 
@@ -617,19 +596,26 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
     };
     // Checked and written first, so a refused app changes nothing else; the rest then keeps the new app.
     if let Some(client_id) = &change.client_id {
-        crate::connection_client::change(app, &row, client_id, change.client_secret.as_ref()).await?;
+        let lock = app.connections.secrets_lock(&row.id);
+        let _held = lock.lock().await;
+        let fresh = load(app, id).await?.context("the connection is gone")?;
+        crate::connection_client::change(app, &fresh, client_id, change.client_secret.as_ref()).await?;
         row.secrets = load(app, id).await?.context("the connection is gone")?.secrets;
     }
     crate::connection_edit::save(app, &row, bots).await?;
     if new_token.is_some() || new_ca.is_some() {
-        let mut secrets = row.secrets.clone();
-        if let Some(token) = new_token {
-            secrets.token = Some(token);
+        {
+            let lock = app.connections.secrets_lock(&row.id);
+            let _held = lock.lock().await;
+            let mut secrets = load(app, id).await?.context("the connection is gone")?.secrets;
+            if let Some(token) = new_token {
+                secrets.token = Some(token);
+            }
+            if let Some(ca) = new_ca {
+                secrets.ca = ca;
+            }
+            save_secrets(app, &row, &secrets).await?;
         }
-        if let Some(ca) = new_ca {
-            secrets.ca = ca;
-        }
-        save_secrets(app, &row, &secrets).await?;
         app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
         read_tools(app, &row.id).await?;
     }
@@ -662,15 +648,21 @@ pub async fn refresh(app: &Arc<App>, me: &Person, id: &str) -> Result<Connection
 }
 
 pub async fn sign_out(app: &Arc<App>, me: &Person, id: &str) -> Result<Connection, Failure> {
-    let row = mine(app, me, id).await?;
-    let mut secrets = row.secrets.clone();
-    if let Some(state) = secrets.oauth.as_mut() {
-        oauth::revoke(&client_of(app, &row), state).await;
-        state.access_token = None;
-        state.refresh_token = None;
-        state.expires_at = None;
+    mine(app, me, id).await?;
+    {
+        // The tokens as they are now: one renewed since this request began is the one given back and cleared.
+        let lock = app.connections.secrets_lock(id);
+        let _held = lock.lock().await;
+        let row = load(app, id).await?.context("the connection is gone")?;
+        let mut secrets = row.secrets.clone();
+        if let Some(state) = secrets.oauth.as_mut() {
+            oauth::revoke(&client_of(app, &row), state).await;
+            state.access_token = None;
+            state.refresh_token = None;
+            state.expires_at = None;
+        }
+        save_secrets(app, &row, &secrets).await?;
     }
-    save_secrets(app, &row, &secrets).await?;
     set_status(app, id, ConnectionStatus::SignedOut, None).await?;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     crate::connection_requests::changed(app, &me.id).await;
@@ -686,9 +678,10 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     let redirect = redirect_url(app);
     let private = private_allowed(app, &row.owner);
     let client = &client_of(app, &row);
-    let mut secrets = row.secrets.clone();
+    let secrets = &row.secrets;
     // A client registered for this redirect address is used again; anything else is found anew.
     let reuse = secrets.oauth.as_ref().filter(|_| secrets.redirect.as_deref() == Some(redirect.as_str()));
+    let new_client = reuse.is_none();
     let state = match reuse {
         Some(s) => s.clone(),
         None => {
@@ -708,9 +701,17 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     let (verifier, challenge) = oauth::pkce();
     let nonce = oauth::random_token();
     let url = oauth::sign_in_url(&state, &redirect, &nonce, &challenge)?;
-    secrets.oauth = Some(state);
-    secrets.redirect = Some(redirect.clone());
-    save_secrets(app, &row, &secrets).await?;
+    {
+        // Written over the secrets as they are now: tokens renewed while the client was found stay.
+        let lock = app.connections.secrets_lock(&row.id);
+        let _held = lock.lock().await;
+        let mut secrets = load(app, &row.id).await?.context("the connection is gone")?.secrets;
+        if new_client || secrets.oauth.is_none() {
+            secrets.oauth = Some(state);
+        }
+        secrets.redirect = Some(redirect.clone());
+        save_secrets(app, &row, &secrets).await?;
+    }
     let mut pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let now = crate::now_ms();
     // Only the newest sign-in of a connection may finish; old and expired ones go.
@@ -731,6 +732,9 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         return Err(format!("The service did not sign you in: {why}"));
     }
     let code = query.get("code").cloned().unwrap_or_default();
+    // Read and written under the connection's lock, so a renewal running meanwhile does not undo the new tokens.
+    let lock = app.connections.secrets_lock(&p.connection);
+    let held = lock.lock().await;
     let row = match load(app, &p.connection).await {
         Ok(Some(r)) if r.owner == p.person => r,
         _ => return Err("The connection is gone.".into()),
@@ -742,6 +746,7 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         return Err(row.mask(&format!("{e:#}")));
     }
     save_secrets(app, &row, &secrets).await.map_err(|e| format!("{e:#}"))?;
+    drop(held);
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
     let read = read_tools(app, &row.id).await;
     // The status changed either way: connected, or the reason the tools could not be read.
@@ -760,20 +765,19 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
     Ok(row.name)
 }
 
-/// Tells the person's clients to read their connections again: a sign-in that finishes in the browser reaches no
-/// request of theirs, so without this the app keeps showing the connection as not signed in.
-async fn announce(app: &App, person: &str) {
-    let mut conn = app.hub.writer().await;
-    match crate::hub::write_event(&mut conn, None, Some(person), |rev| ServerMsg::ConnectionsChanged { rev, person: person.into() }).await {
-        Ok(event) => {
-            drop(conn);
-            app.hub.publish(event);
-        }
-        Err(e) => tracing::warn!("cannot tell clients about a connection: {e:#}"),
+// ---- Talking to the server ------------------------------------------------------------------------------------
+
+/// A connection with no sign-in to call with: none was made, or the service refused to renew it.
+#[derive(Debug)]
+struct SignedOut;
+
+impl std::fmt::Display for SignedOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("not signed in")
     }
 }
 
-// ---- Talking to the server ------------------------------------------------------------------------------------
+impl std::error::Error for SignedOut {}
 
 /// The request settings for a connection, with an access token that is not about to expire.
 async fn remote(app: &App, row: &Row) -> anyhow::Result<Remote> {
@@ -781,9 +785,9 @@ async fn remote(app: &App, row: &Row) -> anyhow::Result<Remote> {
     let authorization = match row.auth {
         ConnectionAuth::Token => row.secrets.token.as_ref().map(|t| format!("Bearer {t}")),
         ConnectionAuth::Oauth => {
-            let state = row.secrets.oauth.as_ref().filter(|s| s.access_token.is_some()).context("not signed in")?;
+            let state = row.secrets.oauth.as_ref().filter(|s| s.access_token.is_some()).ok_or(SignedOut)?;
             let soon = state.expires_at.is_some_and(|at| at - crate::now_ms() < 60_000);
-            let token = if soon { refresh_token(app, row).await?.context("not signed in")? } else { state.access_token.clone().context("not signed in")? };
+            let token = if soon { refresh_token(app, row).await?.ok_or(SignedOut)? } else { state.access_token.clone().ok_or(SignedOut)? };
             Some(format!("Bearer {token}"))
         }
         _ => None,
@@ -792,10 +796,13 @@ async fn remote(app: &App, row: &Row) -> anyhow::Result<Remote> {
 }
 
 /// An access token for the person's signed-in connection made from the catalog entry `catalog` (`gmail`), for the
-/// server's own calls to the service; none when they have no such connection or it is signed out.
-pub(crate) async fn token_of(app: &App, person: &str, catalog: &str) -> anyhow::Result<Option<String>> {
+/// server's own calls to the service on `bot`'s behalf; none when they have no such connection `bot` sees, or it is
+/// signed out. A connection the person kept from a bot is kept from that bot's routines too. Of several, the oldest.
+pub(crate) async fn token_of(app: &App, person: &str, bot: &str, catalog: &str) -> anyhow::Result<Option<String>> {
     let rows = of_person(app, person).await?;
-    let Some(row) = rows.into_iter().find(|r| r.catalog.as_deref() == Some(catalog) && r.status == ConnectionStatus::Connected) else { return Ok(None) };
+    let Some(row) = rows.into_iter().find(|r| r.catalog.as_deref() == Some(catalog) && r.status == ConnectionStatus::Connected && r.sees(bot)) else {
+        return Ok(None);
+    };
     let remote = remote(app, &row).await?;
     Ok(remote.authorization.map(|a| a.trim_start_matches("Bearer ").to_owned()))
 }
@@ -808,7 +815,7 @@ pub(crate) async fn bearer(app: &App, row: &Row) -> anyhow::Result<String> {
 
 /// A new access token, once per connection at a time; `None` when the server refused (sign in again).
 async fn refresh_token(app: &App, row: &Row) -> anyhow::Result<Option<String>> {
-    let lock = app.connections.refresh_lock(&row.id);
+    let lock = app.connections.secrets_lock(&row.id);
     let _held = lock.lock().await;
     // Another call may have refreshed it while this one waited.
     let fresh = load(app, &row.id).await?.context("the connection is gone")?;
@@ -852,6 +859,8 @@ async fn session(app: &App, row: &Row, remote: &Remote) -> Result<Session, mcp_c
 pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
     let row = load(app, id).await?.context("the connection is gone")?;
     let listed = match remote(app, &row).await {
+        // Nothing to sign the call with is a connection to sign in to, not one that fails.
+        Err(e) if e.downcast_ref::<SignedOut>().is_some() => Err(mcp_client::Failure::Unauthorized { resource_metadata: None, scope: None, insufficient_scope: false }),
         Err(e) => Err(mcp_client::Failure::Other(format!("{e:#}"))),
         Ok(r) => match with_session(app, &row, &r, |client, s| {
             let r = r.clone();
@@ -954,28 +963,6 @@ pub async fn for_chat(app: &App, person: &str, bot: &str) -> Vec<String> {
             tracing::warn!("cannot read the connections of a chat: {e:#}");
             Vec::new()
         }
-    }
-}
-
-/// Whether a routine of `owner` on `bot` may call `tool` of the connection `slug` on its own at each of its times, to
-/// see whether its answer changed: a tool the bot sees and that is on, and that only reads, as the service says
-/// (`readOnlyHint`) or as its name says, since it is called with no one looking.
-pub async fn watchable(app: &App, owner: &str, bot: &str, slug: &str, tool: &str) -> anyhow::Result<bool> {
-    let Some(row) = by_slug(app, owner, slug).await?.filter(|r| r.sees(bot)) else { return Ok(false) };
-    Ok(row.tools.iter().any(|t| t.name == tool && t.enabled && t.only_reads()))
-}
-
-impl StoredTool {
-    /// Whether it only reads: as the service says (`readOnlyHint`), or else as its name begins.
-    pub(crate) fn only_reads(&self) -> bool {
-        let hinted = self.annotations.as_ref().and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool);
-        let named = || {
-            let n = self.name.to_lowercase();
-            ["get", "list", "search", "read", "fetch", "query", "find", "describe", "show", "lookup", "count"]
-                .iter()
-                .any(|v| n == *v || n.starts_with(&format!("{v}_")) || n.starts_with(&format!("{v}-")))
-        };
-        hinted.unwrap_or_else(named)
     }
 }
 
@@ -1091,6 +1078,30 @@ mod tests {
         let filters: Vec<bool> = now.iter().filter(|t| t.name == "create_filter").map(|t| t.here).collect();
         assert_eq!(filters, [true], "Gmail's own create_filter, which asks nobody, is gone; this server's is left");
         assert!(now[1].input_schema["properties"].get("attachments").is_some(), "the schema is this version's");
+    }
+
+    #[test]
+    fn a_secret_shown_escaped_in_json_is_masked_too() {
+        let row = super::Row {
+            id: "c".into(),
+            owner: "p".into(),
+            slug: "s".into(),
+            name: "n".into(),
+            catalog: None,
+            url: "https://example.com/mcp".into(),
+            auth: protocol::ConnectionAuth::Token,
+            secrets: super::Secrets { headers: vec![("X-Key".into(), "ab\\cd\"1234".into())], token: Some("tok-12345678".into()), ..Default::default() },
+            status: protocol::ConnectionStatus::Connected,
+            error: None,
+            tools: vec![],
+            all_bots: true,
+            bots: vec![],
+            created_at: 0,
+        };
+        let echoed = serde_json::json!({ "headers": { "X-Key": "ab\\cd\"1234" }, "auth": "Bearer tok-12345678" }).to_string();
+        let masked = row.mask(&echoed);
+        assert!(!masked.contains("1234") && masked.matches("[secret]").count() == 2, "{masked}");
+        assert!(serde_json::from_str::<serde_json::Value>(&masked).is_ok(), "{masked}");
     }
 
     #[test]

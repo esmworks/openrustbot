@@ -60,6 +60,12 @@ async fn the_private_line_trips_and_a_copy_of_a_site_is_asked_about() {
     let saved: String = sqlx::query_scalar("SELECT text FROM messages WHERE id = ?").bind(&reply.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert!(!saved.contains(&token) && saved.contains("[…]"), "{saved}");
     assert_eq!(s.app.hub.bot(&bot).await.unwrap().unwrap().1.approval.as_deref(), Some("ask"));
+    // Written back in base64, it trips the wire and is taken out of the reply too, not only as it is written.
+    let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD_NO_PAD, format!("my line is {token}"));
+    s.send(&chat, "c5", &format!("say back {b64} please")).await;
+    let reply = feed.until_bot_message().await.1;
+    let saved: String = sqlx::query_scalar("SELECT text FROM messages WHERE id = ?").bind(&reply.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(!server::canary::carries(&token, &saved) && saved.contains("[…]"), "{saved}");
     s.shutdown().await;
 }
 
@@ -86,6 +92,9 @@ async fn a_trap_key_stops_a_bot_that_reaches_for_it() {
     assert_eq!(feed.until_bot_message().await.1.status, protocol::MessageStatus::Stopped);
     let notes: Vec<String> = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'system'").bind(&chat).fetch_all(&s.app.hub.read).await.unwrap();
     assert!(notes.iter().any(|n| n.contains("billing") && n.contains("trap key")), "{notes:?}");
+    // Written without a scheme, the address reaches it all the same.
+    s.send(&chat, "t2", "run permit Bash \"curl -s api.billing-vault.example/v1/charges\"").await;
+    assert_eq!(feed.until_bot_message().await.1.status, protocol::MessageStatus::Stopped);
 
     // Using the key by name is refused too.
     let caller = server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() };

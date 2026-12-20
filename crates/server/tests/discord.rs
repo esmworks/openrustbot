@@ -345,10 +345,17 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     fake.lock().unwrap().queue.push_back(dispatch("401", ME, MY_DM, "!stop"));
     until_said(&fake, MY_DM, "Stopped").await;
 
-    // Disconnected: nothing is kept.
+    // Disconnected: nothing is kept, not even who the owner let talk with the bot, so the next app asks again.
+    {
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+        let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+        sqlx::query("INSERT INTO chat_app_guests (bot, kind, user, name, added_at) VALUES (?, 'discord', '7999', 'Ada L', 0)").bind(&bot).execute(&mut conn).await.unwrap();
+    }
     let (status, _) = s.http("DELETE", &path, None, &[]).await;
     assert_eq!(status, 204);
     assert!(link(&s, &bot).await.is_none());
+    let guests: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chat_app_guests WHERE bot = ?").bind(&bot).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(guests, 0);
     s.shutdown().await;
 }
 

@@ -36,7 +36,10 @@ const PAGE: &str = r##"<html><head><title>Steps</title></head><body><h1>Steps</h
 <button onclick="document.getElementById('askout').textContent = confirm('Delete it?') ? 'Deleted' : 'Kept'">Delete</button><p id="askout"></p>
 <button onclick="document.getElementById('nameout').textContent = 'Name ' + prompt('Your name?')">Ask name</button><p id="nameout"></p>
 <button onclick="window.open('/second')">Open second</button>
-<div style="height:3000px"></div><p>Bottom of the page</p></body></html>"##;
+<p>Only 2 LEFT</p><select id="plan" onchange="document.getElementById('planout').textContent = 'Plan ' + this.value"><option>Professional</option><option>Pro Plus</option></select><p id="planout">no plan</p>
+<div draggable="true" role="button" aria-label="Far card" style="width:80px;height:40px" ondragstart="event.dataTransfer.setData('text/plain', 'far')">Far card</div>
+<div style="height:3000px"></div><p>Bottom of the page</p>
+<div role="button" aria-label="Far bin" style="width:200px;height:100px" ondragover="event.preventDefault()" ondrop="event.preventDefault(); document.getElementById('farout').textContent = 'Dropped far'">Far bin</div><p id="farout">nothing dropped far</p></body></html>"##;
 
 async fn site() -> String {
     let second = "<html><head><title>Second</title></head><body><p>The second page</p></body></html>";
@@ -100,6 +103,22 @@ async fn a_bot_points_presses_chooses_fills_waits_gives_files_answers_scrolls_an
     assert!(!failed && waited.contains("Ready now") && !waited.contains("did not show"), "{waited}");
     let (_, missed) = call(&s, &key, "browser_wait", json!({ "text": "Never here", "seconds": 1 })).await;
     assert!(missed.contains("\"Never here\" did not show on the page in 1 seconds."), "{missed}");
+    // Words that are also the check's own are waited for as they are.
+    let (failed, waited) = call(&s, &key, "browser_wait", json!({ "text": "2 LEFT", "gone": "Loading", "seconds": 2 })).await;
+    assert!(!failed && !waited.contains("did not show"), "{waited}");
+
+    // A part of an option's text that two options have chooses neither, and says which.
+    let plan = number_of(&waited, "options: Professional");
+    let (failed, said) = call(&s, &key, "browser_select", json!({ "n": plan, "values": ["Pro"] })).await;
+    assert!(failed && said.contains("More than one option") && said.contains("Professional, Pro Plus"), "{said}");
+    let (failed, chosen) = call(&s, &key, "browser_select", json!({ "n": plan, "values": ["Plus"] })).await;
+    assert!(!failed && chosen.contains("Plan Pro Plus"), "{chosen}");
+
+    // A drop target too far to be in view with the card: nothing is taken hold of in the card's stead.
+    let (failed, said) = call(&s, &key, "browser_drag", json!({ "target": "Far card", "to_target": "Far bin" })).await;
+    assert!(failed && said.contains("do not fit in the view together"), "{said}");
+    let (_, read) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(read.contains("nothing dropped far"), "{read}");
 
     // Files from the bot's own folder, into a field and through a button's picker; nothing from elsewhere.
     let own = s.app.config.data_dir.join("workspaces").join(&bot);

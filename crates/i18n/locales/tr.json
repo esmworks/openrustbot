@@ -691,6 +691,7 @@
   "approval_lookalike": "Dikkat: {address}, {site} sitesini taklit ediyor ama o değil.",
   "canary_apart": "Bu sohbet adım atmaz, bu yüzden dışarı hiçbir şey gitmedi; botun modu olduğu gibi kaldı.",
   "canary_moved_cannot_ask": "{bot} her adımdan önce soracak şekilde ayarlandı; motoru bunu yapamadığı için ona yeniden tam erişim verene ya da soran bir motora taşıyana kadar çalışmaz.",
+  "canary_not_moved": "{bot} her adımdan önce sormaya alınamadı, bu yüzden hâlâ tam yetkisi var. Başka bir adım atmadan önce onu kendin sormaya al.",
   "canary_key_tripped": "{bot}, hiçbir şeyi korumayan tuzak anahtar {key} ile işlem yapmaya çalıştı; sizin istediğiniz hiçbir iş buna gerek duymaz. Okuduğu bir metin onu yönlendiriyor olabilir, bu yüzden durduruldu. {then} Devam etmesine izin vermeden önce bu sohbette ne okuduğuna bakın.",
   "note_changed_since": "Not o zamandan beri değişti; bu değişiklik geri alınamaz.",
   "weeks_range": "Birkaç haftada bir, {min} ile {max} hafta arasıdır.",

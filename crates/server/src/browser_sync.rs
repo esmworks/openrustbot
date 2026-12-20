@@ -43,6 +43,8 @@ struct Jar {
     /// browser not seen in its session yet (started again, or since the server started) only adds what the jar does
     /// not hold: what it lacks may be what it lost, not what was signed out of.
     seen: HashMap<String, (u64, Cookies)>,
+    /// Its profile was deleted: a step that took the jar before is not to write it back.
+    forgotten: bool,
 }
 
 /// The jars of the profiles in use, loaded when first needed.
@@ -54,6 +56,23 @@ pub struct Jars {
 impl Jars {
     async fn jar(&self, name: &str) -> Arc<Mutex<Jar>> {
         self.jars.lock().await.entry(name.to_owned()).or_default().clone()
+    }
+
+    /// Forgets jar `name`, kept at `path`. A step bringing a browser into step with it holds its lock: the file goes
+    /// once that step is done, and a step that took the jar but has not begun finds it forgotten.
+    async fn forget(&self, name: &str, path: Option<PathBuf>) {
+        let jar = self.jars.lock().await.remove(name);
+        let mut held = match &jar {
+            Some(jar) => Some(jar.lock().await),
+            None => None,
+        };
+        if let Some(jar) = held.as_mut() {
+            jar.forgotten = true;
+        }
+        if let Some(path) = path {
+            let _ = std::fs::remove_file(path);
+        }
+        drop(held);
     }
 }
 
@@ -91,10 +110,7 @@ fn save(app: &App, name: &str, stored: &Stored) -> anyhow::Result<()> {
 
 /// Forgets jar `name`: a profile deleted.
 pub async fn forget(app: &App, name: &str) {
-    app.jars.jars.lock().await.remove(name);
-    if let Some(path) = file(app, name) {
-        let _ = std::fs::remove_file(path);
-    }
+    app.jars.forget(name, file(app, name)).await;
 }
 
 /// What tells two cookies apart: a browser keeps one per name, domain, path and partition.
@@ -164,7 +180,8 @@ fn expires(c: &Value) -> Option<f64> {
 
 /// Takes into the jar what a browser that held `before` when last seen in its session, and `now` now, changed; true
 /// when the jar changed. A browser seen before gives what it set or changed, and what it dropped is dropped from the
-/// jar too, unless another bot has since set it anew, and remembered as signed out of. A browser not seen in its
+/// jar too, unless another bot has since set it anew (another value; the same one sent again with a later expiry is
+/// the same sign-in), and remembered as signed out of. A browser not seen in its
 /// session only adds what the jar lacks and was not signed out of: what it is missing may be what it lost, and what it
 /// holds that was signed out of is what it was closed with.
 fn take(jar: &mut Stored, before: Option<&Cookies>, now: &Cookies, at: f64) -> bool {
@@ -177,7 +194,7 @@ fn take(jar: &mut Stored, before: Option<&Cookies>, now: &Cookies, at: f64) -> b
                 changed = true;
             }
             for (k, was) in before.iter().filter(|(k, _)| !now.contains_key(*k)) {
-                if jar.cookies.get(k) == Some(was) {
+                if jar.cookies.get(k).is_some_and(|held| value(held) == value(was)) {
                     jar.cookies.remove(k);
                     let until = expires(was).unwrap_or(f64::MAX).min(at + GONE_FOR);
                     jar.gone.insert(k.clone(), (value(was).to_owned(), until as i64));
@@ -207,6 +224,9 @@ pub async fn sync(app: &App, bot: &str, s: &mut Session) -> anyhow::Result<()> {
     let Some(name) = crate::browser_profiles::place_of(app, bot).await.jar else { return Ok(()) };
     let jar = app.jars.jar(&name).await;
     let mut jar = jar.lock().await;
+    if jar.forgotten {
+        return Ok(());
+    }
     if !jar.loaded {
         jar.stored = load(app, &name);
         jar.loaded = true;
@@ -276,7 +296,7 @@ async fn after_hand_back(app: &App, bot: &str) {
         return;
     }
     // A session brings the browser into step as it is made and once more as it is left.
-    if let Err(e) = crate::browser::with_page(app, bot, async |_| Ok(())).await {
+    if let Err(e) = crate::browser::with_page_aside(app, bot, async |_| Ok(())).await {
         tracing::warn!(bot, "the browser's sign-ins could not be brought into step after the person's turn: {e:#}");
     }
 }
@@ -323,6 +343,30 @@ mod tests {
         let mut shared = stored(std::slice::from_ref(&s2));
         assert!(!take(&mut shared, Some(&jar(&[s1])), &jar(&[]), 1.0));
         assert_eq!(shared.cookies, jar(&[s2]));
+    }
+
+    #[test]
+    fn a_sign_out_reaches_the_jar_though_another_browser_has_since_had_the_cookie_sent_again() {
+        let sent = |expires: f64| normal(&json!({ "name": "sid", "value": "abc", "domain": ".example.com", "path": "/", "expires": expires }), 0.0).unwrap();
+        let (first, again) = (sent(1000.0), sent(2000.0));
+        // Another bot's browser was sent the same sign-in with a later expiry; this one signs out of it.
+        let mut shared = stored(std::slice::from_ref(&again));
+        assert!(take(&mut shared, Some(&jar(std::slice::from_ref(&first))), &jar(&[]), 1.0));
+        assert!(shared.cookies.is_empty(), "{:?}", shared.cookies);
+        assert!(shared.gone.contains_key(&first.0));
+    }
+
+    #[tokio::test]
+    async fn a_jar_forgotten_while_a_step_holds_it_is_not_written_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("p-x.json");
+        std::fs::write(&path, "{}").unwrap();
+        let jars = Jars::default();
+        let taken = jars.jar("p-x").await;
+        jars.forget("p-x", Some(path.clone())).await;
+        assert!(taken.lock().await.forgotten, "a step that took the jar before finds it forgotten");
+        assert!(!path.exists());
+        assert!(!jars.jar("p-x").await.lock().await.forgotten, "a jar of that name made later is a new one");
     }
 
     #[test]

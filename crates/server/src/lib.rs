@@ -83,6 +83,7 @@ mod connection_client;
 mod connection_edit;
 mod connection_files;
 mod connection_requests;
+mod connection_tools;
 pub mod connections;
 pub mod contact_details;
 pub mod conversation_reviews;
@@ -584,7 +585,7 @@ pub async fn serve_on(
     let whatsapp = whatsapp::spawn(app.clone());
     let chatapps = chatapp::spawn(app.clone());
     let notices = push::spawn(app.clone());
-    let reaper = browser::spawn_reaper(app.clone());
+    let reaper = browser_upkeep::spawn_reaper(app.clone());
     let computer_reaper = computer::spawn_reaper(app.clone());
     let exit_door = exit_link::spawn_computer_door(app.clone());
     let hand_back = browser_sync::spawn_hand_back(app.clone());

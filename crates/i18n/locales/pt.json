@@ -645,6 +645,7 @@
   "approval_lookalike": "Cuidado: {address} imita {site} sem ser.",
   "canary_apart": "Esta conversa não dá passos, então nada foi enviado; o modo do bot continua como estava.",
   "canary_moved_cannot_ask": "{bot} passou a perguntar antes de cada passo, o que o motor dele não consegue; ele não roda até você devolver o acesso total ou movê-lo para um motor que pergunta.",
+  "canary_not_moved": "Não foi possível configurar {bot} para perguntar antes de cada passo, por isso continua com acesso total. Configure-o você mesmo para perguntar antes que dê outro passo.",
   "canary_key_tripped": "{bot} tentou usar {key}, uma chave-armadilha que não protege nada; nada do que você pede precisa dela. Um texto que leu pode estar guiando-o, por isso foi parado. {then} Veja o que ele leu nesta conversa antes de deixá-lo continuar.",
   "note_changed_since": "A nota mudou desde então; esta alteração não pode ser desfeita."
 }
