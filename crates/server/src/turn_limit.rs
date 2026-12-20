@@ -29,6 +29,13 @@ pub struct Watch {
     cut: Option<String>,
     /// The last turn that ended did so at its limit.
     last_cut: bool,
+    /// The turn being kept to its limit, and what its earlier runs spent. A turn that moves to another account, to the
+    /// fallback model or to a new session is run again by an engine that counts from nothing, so what the runs before
+    /// it spent (the reviewer's looks at their steps included) is carried, or each run could spend the whole limit.
+    turn: Option<String>,
+    carried: f64,
+    /// What the run going on now has spent, as its engine last told.
+    run: f64,
 }
 
 impl Watch {
@@ -42,8 +49,11 @@ impl Watch {
     pub async fn pass(&mut self, app: &App, row: &ChatRow, driver: &mut Driver, event: Event) -> Option<Event> {
         match event {
             Event::Spent(usage) => {
+                let turn = app.hub.running_turn(&row.id).await;
+                self.follow(turn.as_deref());
+                self.run = cost(app, &row.engine, &usage);
                 if self.cut.is_none()
-                    && let Some(why) = over(app, row, &usage).await
+                    && let Some(why) = over(app, row, turn.as_deref(), self.carried + self.run).await
                 {
                     tracing::info!(chat = row.id, "a turn reached its bot's limit");
                     crate::cards::skip_approvals(app, &row.id).await;
@@ -55,9 +65,14 @@ impl Watch {
                 None
             }
             Event::Ended(end) => {
-                if let Some(turn) = app.hub.running_turn(&row.id).await {
-                    crate::reviewer::forget(&turn);
+                // One run ended; the turn may go on in another, which is counted on from here.
+                let turn = app.hub.running_turn(&row.id).await;
+                self.follow(turn.as_deref());
+                if let Some(turn) = &turn {
+                    self.carried += self.run + crate::reviewer::spent_on(turn);
+                    crate::reviewer::forget(turn);
                 }
+                self.run = 0.0;
                 let cut = self.cut.take();
                 self.last_cut = cut.is_some();
                 Some(Event::Ended(match cut {
@@ -68,11 +83,20 @@ impl Watch {
             other => Some(other),
         }
     }
+
+    /// Starts counting anew when the chat's running turn is another than the one counted.
+    fn follow(&mut self, turn: Option<&str>) {
+        if self.turn.as_deref() != turn {
+            self.turn = turn.map(str::to_owned);
+            self.carried = 0.0;
+            self.run = 0.0;
+        }
+    }
 }
 
-/// Why the turn must stop, written once in English like the other reasons a turn fails; none while it is within
-/// its limit.
-async fn over(app: &App, row: &ChatRow, usage: &Usage) -> Option<String> {
+/// Why the turn must stop, having spent `runs` in its runs so far, written once in English like the other reasons a
+/// turn fails; none while it is within its limit.
+async fn over(app: &App, row: &ChatRow, turn: Option<&str>, runs: f64) -> Option<String> {
     let limit = match of_bot(app, &row.bot.id).await {
         Ok(limit) => limit?,
         Err(e) => {
@@ -80,12 +104,8 @@ async fn over(app: &App, row: &ChatRow, usage: &Usage) -> Option<String> {
             return None;
         }
     };
-    // The reviewer's looks at the turn's steps count too.
-    let reviewed = match app.hub.running_turn(&row.id).await {
-        Some(turn) => crate::reviewer::spent_on(&turn),
-        None => 0.0,
-    };
-    let spent = cost(app, &row.engine, usage) + reviewed;
+    // The reviewer's looks at this run's steps count too.
+    let spent = runs + turn.map_or(0.0, crate::reviewer::spent_on);
     (spent >= limit).then(|| {
         let values = [("bot", row.bot.name.trim().to_owned()), ("spent", crate::usage::dollars(spent)), ("limit", crate::usage::dollars(limit))];
         Text::with(Key::LimitBotTurn, values).render(i18n::Locale::En)

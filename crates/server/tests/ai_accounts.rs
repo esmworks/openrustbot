@@ -257,6 +257,25 @@ async fn a_limited_turn_that_acted_carries_on_on_the_next_account_and_is_never_r
 }
 
 #[tokio::test]
+async fn a_turn_run_again_on_the_backup_counts_what_it_spent_before_against_its_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (chat, bot) = claude_bot(&s).await;
+    let backup = add(&s, "Backup A", "token", "tok-a").await;
+    assert_eq!(set_bot(&s, &bot, json!({ "backupAccounts": [backup.id] })).await.0, 200);
+    let (status, body) = s.http("PUT", &format!("/api/bots/{bot}/limits"), Some(&json!({ "turnLimitUsd": 0.5 }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let mut feed = s.connect(None).await;
+
+    // Each run spends $0.40, within the limit alone; the run on the backup carries on the turn's count, not a new one.
+    s.send(&chat, "n1", "which account spending 0.4 limit-on:default").await;
+    let m = answer(&mut feed, &chat).await;
+    assert_eq!(m.status, MessageStatus::Failed, "{m:?}");
+    assert!(m.error.as_deref().unwrap_or_default().contains("reached its limit of $0.50 a turn ($0.80 spent)"), "{m:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_failure_that_echoes_an_added_accounts_secret_is_shown_without_it() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
