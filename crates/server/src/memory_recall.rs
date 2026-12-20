@@ -9,7 +9,8 @@
 //! many notes; a note must share two words of some length with the message, or one long one ([`relevant`]).
 //!
 //! A note handed to a session is in that session's conversation from then on, so it is not handed again until the
-//! session is new or was summed up (`turn_context::forget`). Group and guest chats get none: the notes are the
+//! session is new or was summed up (`turn_context::forget`). It counts as handed once the turn is sent, even when the
+//! agent then could not start it: `memory_search` still finds it. Group and guest chats get none: the notes are the
 //! person's own.
 
 use crate::App;
@@ -21,6 +22,8 @@ const POOL: i64 = 12;
 /// Notes handed with one turn, and the characters of them.
 const MAX_NOTES: usize = 3;
 const MAX_CHARS: usize = 1_500;
+/// The words of a message the search is asked with.
+const QUERY_WORDS: usize = 40;
 /// The shortest word that counts, and the length from which one shared word is enough.
 const SHORTEST: usize = 5;
 const LONG: usize = 7;
@@ -56,9 +59,13 @@ pub async fn with(app: &App, chat: &ChatRow, asked: bool, plain: &str, text: Str
 }
 
 async fn found(app: &App, chat: &ChatRow, plain: &str) -> anyhow::Result<Option<String>> {
-    if words(plain).is_empty() {
+    // A pasted log is searched by its first words only, so a long message does not make a search of hundreds of words.
+    let asked: Vec<String> = words(plain).into_iter().take(QUERY_WORDS).collect();
+    if asked.is_empty() {
         return Ok(None);
     }
+    let plain = asked.join(" ");
+    let plain = plain.as_str();
     let on: Option<i64> = sqlx::query_scalar("SELECT memory FROM bots WHERE id = ?").bind(&chat.bot.id).fetch_optional(&app.hub.read).await?;
     if on != Some(1) {
         return Ok(None);
@@ -71,7 +78,7 @@ async fn found(app: &App, chat: &ChatRow, plain: &str) -> anyhow::Result<Option<
         return Ok(None);
     }
     let ids: Vec<&str> = picked.iter().map(|n| n.id.as_str()).collect();
-    crate::notes::mark_used(&app.hub, &ids).await?;
+    crate::notes::mark_used(&app.hub, &ids, Some(&chat.id)).await?;
     let mut all = before;
     all.extend(ids.iter().map(|id| (*id).to_owned()));
     let saved = format!("{}\n{}", chat.session_id, all.join("\n"));

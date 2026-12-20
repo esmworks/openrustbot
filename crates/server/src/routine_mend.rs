@@ -1,20 +1,24 @@
 //! A routine that keeps failing asks its own bot how to mend it. When the person is told a routine failed its last
 //! runs (`routine_health::tell_if_failing`, at most once a week), the same advice the person can ask for on the
-//! routine's page (`routine_trials`) is started by itself; once the bot answers, its suggestion is written in the chat
-//! the person was told in, with the whole new instructions, so the person reads it where they read the failure.
+//! routine's page (`routine_trials`) is started by itself; once the bot answers, the person is told in the same chat
+//! that a suggestion is ready.
 //!
-//! What a run learned from failing is only proposed: the routine stays as it is until the person applies it, there or
-//! by asking the bot. The advice reads the runs' outputs, which may hold text from outside (a mail, a page), so it is
-//! never applied unasked. It is not started for a bot that cannot be held to looking, a paused one, or one whose
-//! routine was given advice in the last week.
+//! The suggestion's words are not written in the chat: the advice reads the runs' outputs, which may hold text from
+//! outside (a mail, a page), and the chat is what the notes review learns from. The bot finds them with the routine
+//! (`routine_read`, [`pending`]) when the person asks to see or apply them, and the routine stays as it is until the
+//! person does. Advice is not started for a bot that cannot be held to looking, a paused one, or a routine that was
+//! given advice in the last week.
 
 use crate::App;
 use protocol::{Routine, RoutineAdvice, RoutineStep, RoutineTrial, StartTrial, TrialKind, TrialStatus};
 
 /// What marks a trial as started here, so its end is told in the chat.
 const MARK: &str = "mend:";
+const DAY: i64 = 86_400_000;
 /// How long after one advice on a routine another is started by itself.
-const AGAIN_AFTER: i64 = 7 * 86_400_000;
+const AGAIN_AFTER: i64 = 7 * DAY;
+/// How long a suggestion not applied is shown with the routine.
+const SHOWN_FOR: i64 = 14 * DAY;
 
 /// After the person was told `routine` keeps failing: asks its bot for advice, unless that is not to be done now.
 pub(crate) async fn ask(app: &App, owner: &str, routine: &Routine) {
@@ -37,7 +41,7 @@ pub(crate) async fn ask(app: &App, owner: &str, routine: &Routine) {
     }
 }
 
-/// After a trial ended: one started here and answered with advice is told in the routine's chat.
+/// After a trial ended: one started here and answered with advice that changes something is told in the chat.
 pub(crate) async fn trial_ended(app: &App, trial: &RoutineTrial) {
     if crate::routine_triggers::noted(app, &trial.routine, &format!("{MARK}{}", trial.id)).await.is_none() {
         return;
@@ -45,17 +49,33 @@ pub(crate) async fn trial_ended(app: &App, trial: &RoutineTrial) {
     let (TrialStatus::Done, Some(advice)) = (trial.status, &trial.advice) else { return };
     let said = async {
         let (owner, routine) = crate::routines::get(app, &trial.routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
-        let Some(changes) = changes(&routine.prompt, &routine.steps, advice) else { return anyhow::Ok(()) };
+        if changes(&routine.prompt, &routine.steps, advice).is_none() {
+            return anyhow::Ok(());
+        }
         let (_, bot) = app.hub.bot(&routine.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
         let chat = crate::run_place::chat_for_run(app, &owner, &routine).await?;
-        let text = i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone()), ("why", advice.why.clone()), ("changes", changes)])
-            .render(app.locale_of(&owner));
+        let text = i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone())]).render(app.locale_of(&owner));
         app.hub.add_bot_message(&chat, &bot, &text).await?;
         Ok(())
     };
     if let Err(e) = said.await {
         tracing::warn!(trial = trial.id, "cannot tell the advice for a failing routine: {e:#}");
     }
+}
+
+/// The latest suggestion for `routine` that is not in it yet, as `routine_read` tells the bot; empty without one.
+pub(crate) async fn pending(app: &App, routine: &Routine) -> anyhow::Result<String> {
+    let now = crate::now_ms();
+    let trials = crate::routine_trials::trials(app, &routine.id).await?;
+    let latest = trials.iter().find(|t| t.kind == TrialKind::Advice && t.status == TrialStatus::Done && now - t.started_at < SHOWN_FOR);
+    let Some((advice, changes)) = latest.and_then(|t| t.advice.as_ref()).and_then(|a| Some((a, changes(&routine.prompt, &routine.steps, a)?))) else {
+        return Ok(String::new());
+    };
+    Ok(format!(
+        "\nA suggestion from its last runs, not applied (show it when the person asks; apply it with routine_update only \
+         when they ask you to): {}\nIts new instructions:\n{changes}",
+        advice.why.trim()
+    ))
 }
 
 /// The new instructions the advice gives, as the person reads them: the routine's own, then each changed bot step by

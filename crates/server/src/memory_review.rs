@@ -45,7 +45,7 @@ When the conversation shows that one of its skills is wrong or out of date (the 
 task), you may instead propose its new text with the same op, the skill's name and \"update\": true, giving the whole \
 new description, steps, pitfalls and check. The person decides whether the bot gets it; propose at most one, and only for real, \
 repeated work.\n\
-A note marked used was given to the bot or found by it while this conversation went on, and the skills between \
+A note marked used was given to the bot or found by it in this conversation, and the skills between \
 <skills_used> tags are those it loaded here. When the person corrected work the bot did following one of them, that \
 note or skill is what to mend: update or forget the note, or propose the skill's new text. When the work went well, \
 leave them as they are.\n\
@@ -166,6 +166,14 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     };
     let (mut out, mut until, mut chars, mut messages) = (String::new(), 0, 0, vec![]);
     let from = rows.first().map_or(0, |r| r.get::<i64, _>("created_at"));
+    // A board task's chat opens with the task's title shown as the person's, which a bot may have written: no line.
+    let opening: Option<String> = sqlx::query_scalar(
+        "SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat WHERE m.chat = ? AND c.task IS NOT NULL AND m.author_kind = 'person'
+         ORDER BY m.created_at, m.rowid LIMIT 1",
+    )
+    .bind(chat)
+    .fetch_optional(&app.hub.read)
+    .await?;
     // From a bot's answer whose turn read something from outside up to the person's next message, the bot's answers
     // may quote that text, so they are left out (`outside_read`).
     let mut outside = false;
@@ -173,7 +181,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         let by_bot = r.get::<String, _>("author_kind") == "bot";
         outside = by_bot && (outside || crate::outside_read::parts_read_outside(&r.get::<String, _>("parts")));
         // A message with no words (a fetch alone) still sets the mark above, but is no line of its own.
-        if r.get::<String, _>("text").is_empty() {
+        if r.get::<String, _>("text").is_empty() || opening.as_deref() == Some(r.get::<&str, _>("id")) {
             continue;
         }
         let text: String = if outside { crate::outside_read::LEFT_OUT.to_owned() } else { r.get::<String, _>("text").chars().take(MESSAGE_CHARS).collect() };
@@ -191,12 +199,11 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
 }
 
 /// The notes the bot sees for the person, with their ids and who wrote them, as lines of data; `used` marks those the
-/// bot was given or found since `since`, the start of the span read.
-async fn notes_text(app: &App, owner: &str, bot: &str, since: i64) -> anyhow::Result<String> {
+/// bot was given or found in `chat` since `since`, the start of the span read.
+async fn notes_text(app: &App, owner: &str, bot: &str, chat: &str, since: i64) -> anyhow::Result<String> {
     let now = crate::now_ms();
-    let used: Vec<String> = sqlx::query_scalar("SELECT id FROM notes WHERE owner = ? AND (bot = ? OR bot IS NULL) AND used_at >= ?")
-        .bind(owner)
-        .bind(bot)
+    let used: Vec<String> = sqlx::query_scalar("SELECT DISTINCT note FROM note_uses WHERE chat = ? AND at >= ?")
+        .bind(chat)
         .bind(since)
         .fetch_all(&app.hub.read)
         .await?;
@@ -222,7 +229,7 @@ pub async fn review_chat(app: &App, chat_id: &str) -> anyhow::Result<usize> {
         return Ok(0);
     }
     let Some(Span { text: said, from, until, messages }) = span(app, chat_id).await? else { return Ok(0) };
-    let notes = notes_text(app, &chat.owner, &chat.bot.id, from).await?;
+    let notes = notes_text(app, &chat.owner, &chat.bot.id, chat_id, from).await?;
     // The skills the bot loaded while the span was written, so one whose work the person corrected can be mended.
     let used: Vec<String> = sqlx::query_scalar("SELECT DISTINCT skill FROM skill_loads WHERE chat = ? AND at >= ? ORDER BY skill")
         .bind(chat_id)

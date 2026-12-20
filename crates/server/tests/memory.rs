@@ -307,8 +307,8 @@ async fn a_review_runs_with_the_notes_given_and_the_skills_loaded_in_its_chat() 
     // both ends with its note written.
     let loaded: Option<String> = sqlx::query_scalar("SELECT chat FROM skill_loads WHERE skill = 'pdf'").fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(loaded.as_deref(), Some(chat.as_str()));
-    let used: Option<i64> = sqlx::query_scalar("SELECT used_at FROM notes WHERE id = ?").bind(&note.id).fetch_one(&s.app.hub.read).await.unwrap();
-    assert!(used.is_some());
+    let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM note_uses WHERE note = ? AND chat = ?").bind(&note.id).bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(used, 1, "handed once, in this chat");
     let mut written = false;
     for _ in 0..100 {
         written = notes_of(&s, &format!("/api/bots/{bot}/notes")).await.notes.iter().any(|n| n.text == "Dana's invoices are numbered by year.");
