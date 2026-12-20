@@ -220,7 +220,7 @@ impl Drop for Doing<'_> {
 }
 
 /// Opens `url` in the bot's browser and reads it.
-async fn open_page(s: &mut Session, url: &str) -> anyhow::Result<String> {
+pub(crate) async fn open_page(s: &mut Session, url: &str) -> anyhow::Result<String> {
     s.quiet().await?;
     let r = s.call("Page.navigate", json!({ "url": url })).await?;
     if let Some(e) = r.get("errorText").and_then(Value::as_str) {
@@ -279,8 +279,11 @@ fn mask(mut text: String, hidden: &[String]) -> String {
         }
         let form: String = url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
         let path = form.replace('+', "%20");
-        for written in [value.clone(), form, path] {
-            if text.contains(&written) {
+        // The page reader gives a field's value with its spaces run together and cut at 200 characters.
+        let read = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        let read_cut: String = read.chars().take(200).collect();
+        for written in [value.clone(), form, path, read, read_cut] {
+            if written.chars().count() >= 4 && text.contains(&written) {
                 text = text.replace(&written, HIDDEN);
             }
         }
@@ -293,18 +296,30 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
     if !enabled(app, &caller.bot).await {
         bail!("This bot is gone.");
     }
-    let bot = caller.bot.as_str();
-    // While the person has the computer, the bot waits; a step chosen on the page before is not taken on what may be
-    // another page now, and the bot reads the page afresh instead.
-    if crate::computer::browser_link::on_desktop(app, bot).await && app.computers.wait_hand_back(app, bot).await? {
-        let now = with_page(app, bot, async |s| {
-            s.seen = None;
-            page(s, true).await
-        })
-        .await?;
+    if let Some(now) = handed_back(app, &caller.bot).await? {
         let skipped = if name == "browser_read" { "" } else { " Your step was not taken, since the page may have changed; here it is as it is now." };
         return Ok(format!("The person had control of your computer and has handed it back.{skipped}\n\n{now}"));
     }
+    act(app, caller, name, args).await
+}
+
+/// While the person has the computer, the bot waits; a step chosen on the page before is not taken on what may be
+/// another page now, and the bot reads the page afresh instead: the page as it is now, when the bot waited.
+async fn handed_back(app: &App, bot: &str) -> anyhow::Result<Option<String>> {
+    if !(crate::computer::browser_link::on_desktop(app, bot).await && app.computers.wait_hand_back(app, bot).await?) {
+        return Ok(None);
+    }
+    let now = with_page(app, bot, async |s| {
+        s.seen = None;
+        page(s, true).await
+    })
+    .await?;
+    Ok(Some(now))
+}
+
+/// Takes step `name` on the page, the person having handed the computer back.
+async fn act(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
+    let bot = caller.bot.as_str();
     // An element named by its words is found among those the last read numbered; one named by a CSS selector is found
     // in the page and numbered if the read left it out.
     let resolved;
@@ -439,16 +454,21 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
                     bail!("Step {} names {tool:?}, which is not one of: {}.", i + 1, SEQUENCE_TOOLS.join(", "));
                 }
                 let given = step.get("args").cloned().unwrap_or_else(|| json!({}));
-                match Box::pin(run(app, caller, &format!("browser_{tool}"), &numbers_read(&given))).await {
+                let done = match i {
+                    0 => String::new(),
+                    1 => " Step 1 was taken.".to_owned(),
+                    _ => format!(" Steps 1 to {i} were taken."),
+                };
+                // The person may take the computer between two steps; the rest were chosen on the page before.
+                if let Some(now) = handed_back(app, bot).await? {
+                    return Ok(format!(
+                        "The person had control of your computer and has handed it back. Step {} ({tool}) and those after it were not taken, since the page may have changed.{done} Here it is as it is now.\n\n{now}",
+                        i + 1
+                    ));
+                }
+                match Box::pin(act(app, caller, &format!("browser_{tool}"), &numbers_read(&given))).await {
                     Ok(page) => last = page,
-                    Err(e) => {
-                        let done = match i {
-                            0 => String::new(),
-                            1 => " Step 1 was taken.".to_owned(),
-                            _ => format!(" Steps 1 to {i} were taken."),
-                        };
-                        bail!("Step {} ({tool}) failed: {e:#}.{done} Read the page with browser_read before going on.", i + 1);
-                    }
+                    Err(e) => bail!("Step {} ({tool}) failed: {e:#}.{done} Read the page with browser_read before going on.", i + 1),
                 }
             }
             Ok(format!("All {} steps were taken. The page after the last one:\n\n{last}", steps.len()))
@@ -462,7 +482,7 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
             let quoted = serde_json::to_string(script)?;
             with_page(app, bot, async |s| {
                 let secret = format!(
-                    "[...document.querySelectorAll('input')].some(e => e.value && (e.type === 'password' || {}(e)))",
+                    "{ALL_FIELDS}.some(e => e.tagName === 'INPUT' && e.value && (e.type === 'password' || {}(e)))",
                     crate::browser::CARD_FIELD
                 );
                 if crate::browser_frames::eval_everywhere(s, &secret).await?.iter().any(|v| v == "true") {
@@ -709,14 +729,14 @@ pub(crate) fn gone(n: u64) -> String {
 async fn shows_hidden(s: &mut Session, hidden: &[String]) -> anyhow::Result<bool> {
     // A card's number or security code in a field that does not cover it, whoever typed it, in the page or in a frame
     // a person sees there (a payment provider's card fields are in one).
-    let card = crate::browser_frames::eval_everywhere(s, &format!("[...document.querySelectorAll('input')].some(e => e.type !== 'password' && e.value && {}(e))", crate::browser::CARD_FIELD)).await?;
+    let card = crate::browser_frames::eval_everywhere(s, &format!("{ALL_FIELDS}.some(e => e.tagName === 'INPUT' && e.type !== 'password' && e.value && {}(e))", crate::browser::CARD_FIELD)).await?;
     if card.iter().any(|c| c == "true") {
         return Ok(true);
     }
     if hidden.is_empty() {
         return Ok(false);
     }
-    let each = crate::browser_frames::eval_everywhere(s, "JSON.stringify([document.body ? document.body.innerText : '', ...[...document.querySelectorAll('input, textarea')].filter(e => e.type !== 'password').map(e => e.value)])").await?;
+    let each = crate::browser_frames::eval_everywhere(s, &format!("JSON.stringify([document.body ? document.body.innerText : '', ...{ALL_FIELDS}.filter(e => e.type !== 'password').map(e => e.value)])")).await?;
     let mut shown: Vec<String> = vec![];
     let mut fields: Vec<String> = vec![];
     for one in each {
@@ -737,6 +757,10 @@ async fn shows_hidden(s: &mut Session, hidden: &[String]) -> anyhow::Result<bool
         }
     }))
 }
+
+/// The document's inputs and text boxes, with those inside the open shadow roots of its parts (a web component's
+/// sign-in or card field), which a query of the document does not reach.
+const ALL_FIELDS: &str = "(() => { const out = []; const walk = r => { for (const e of r.querySelectorAll('*')) { if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') out.push(e); if (e.shadowRoot) walk(e.shadowRoot); } }; walk(document); return out; })()";
 
 /// Whether a hidden value is a card's number, which pages show in groups of digits.
 fn card_number(v: &str) -> bool {
@@ -825,6 +849,15 @@ mod tests {
         let hidden = vec!["p@ss word/1".to_owned(), "123".to_owned()];
         let text = "Typed p@ss word/1. URL: https://x.test/?pw=p%40ss+word%2F1&q=p%40ss%20word%2F1 code 123".to_owned();
         assert_eq!(mask(text, &hidden), "Typed ••••••. URL: https://x.test/?pw=••••••&q=•••••• code 123");
+    }
+
+    #[test]
+    fn a_value_is_hidden_as_the_page_reader_gives_it_spaces_run_together_and_cut() {
+        let long = format!("s{}", "x".repeat(249));
+        let hidden = vec!["two  spaces here".to_owned(), long.clone()];
+        let shown: String = long.chars().take(200).collect();
+        let text = format!("[1] input (text) value=\"two spaces here\"\n[2] textarea value=\"{shown}\"");
+        assert_eq!(mask(text, &hidden), "[1] input (text) value=\"••••••\"\n[2] textarea value=\"••••••\"");
     }
 
     #[test]
