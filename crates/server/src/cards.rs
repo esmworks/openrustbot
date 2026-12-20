@@ -569,7 +569,7 @@ pub(crate) async fn ask_here_within(app: &App, caller: &Caller, spec: CardSpec, 
     if !app.runners.card_answerable(&caller.chat) {
         bail!("No person reads this chat during this turn (a routine or a task started it), so nobody can answer.");
     }
-    let card = app.hub.add_server_card(&caller.chat, spec).await?;
+    let card = app.hub.add_card_in(&caller.chat, spec, Asker::Server).await?;
     let Some(mut rx) = app.hub.cards.subscribe(&card.id, &caller.chat) else { return Ok(Outcome::Expired) };
     let outcome = match wait_within(app, &mut rx, limit).await? {
         Ok(Some(outcome)) => outcome,
