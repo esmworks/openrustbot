@@ -100,6 +100,9 @@ async fn the_bots_on_a_profile_share_their_sign_ins_and_a_bot_of_its_own_keeps_n
     assert_eq!(status, 200, "{body}");
     let profile: protocol::BrowserProfile = serde_json::from_str(&body).unwrap();
     assert_eq!(patch_bot(&s, &second, json!({ "browserProfile": profile.id })).await.0, 200);
+    assert_eq!(title(&call(&s, b, "browser_open", json!({ "url": format!("{base}/signin") })).await), "Signed in");
+    let folder = dir.path().join("browsers").join(format!("{second}-p-{}", profile.id));
+    assert!(folder.is_dir(), "the bot's browser keeps its sign-ins on the profile in a folder of its own");
     assert_eq!(patch_bot(&s, &first, json!({ "browserProfile": "no-such-profile" })).await.0, 400);
     let (status, _) = s.http("PATCH", &format!("/api/browser-profiles/{}", profile.id), Some(&json!({ "name": "Client B" }).to_string()), &[]).await;
     assert_eq!(status, 200);
@@ -107,6 +110,7 @@ async fn the_bots_on_a_profile_share_their_sign_ins_and_a_bot_of_its_own_keeps_n
     assert_eq!(serde_json::from_str::<Vec<protocol::BrowserProfile>>(&body).unwrap(), vec![protocol::BrowserProfile { id: profile.id.clone(), name: "Client B".into() }]);
     let (status, _) = s.http("DELETE", &format!("/api/browser-profiles/{}", profile.id), None, &[]).await;
     assert_eq!(status, 204);
+    assert!(!folder.exists(), "the sign-ins its browser kept go with the profile");
     let (_, body) = s.http("GET", "/api/state", None, &[]).await;
     let state: protocol::ServerState = serde_json::from_str(&body).unwrap();
     assert_eq!(state.bots.iter().find(|x| x.id == second).unwrap().browser_profile, None);

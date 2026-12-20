@@ -684,8 +684,20 @@ async fn the_owner_takes_over_the_headless_browser_and_the_bot_waits_for_them() 
         for bytes in input {
             tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
         }
-        // The page shows what was typed before the form is sent; Enter goes last, once the person has looked.
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        // The page shows what was typed before the form is sent; Enter goes last, once the person has looked. The
+        // picture still follows the page after all that input: pictures the browser sent meanwhile were not lost.
+        let typed = tokio::time::Instant::now() + std::time::Duration::from_millis(300);
+        let mut drawn = 0;
+        while drawn < 2 {
+            let msg = tokio::time::timeout(std::time::Duration::from_secs(10), rx.next()).await.expect("the picture goes on after the person's input").unwrap().unwrap();
+            let tungstenite::Message::Binary(data) = msg else { continue };
+            let (events, out) = viewer.push(&data).unwrap();
+            if !out.is_empty() {
+                tx.send(tungstenite::Message::Binary(out.into())).await.unwrap();
+            }
+            drawn += events.iter().filter(|e| matches!(e, client::rfb::Event::Drawn)).count();
+        }
+        tokio::time::sleep_until(typed).await;
         for bytes in tap(0xff0d) {
             tx.send(tungstenite::Message::Binary(bytes.into())).await.unwrap();
         }

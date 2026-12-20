@@ -94,7 +94,7 @@ fn push(to: &mut VecDeque<(bool, String)>, bad: bool, line: String) {
 }
 
 /// An address without what follows `?` or `#`, which often carries a sign-in or a person's own words.
-fn short_url(url: &str) -> String {
+pub(crate) fn short_url(url: &str) -> String {
     match url.find(['?', '#']) {
         Some(at) => format!("{}?…", url.get(..at).unwrap_or_default()),
         None => url.to_owned(),

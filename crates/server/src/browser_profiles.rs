@@ -147,7 +147,22 @@ pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): 
         app.browsers.close(bot).await;
     }
     crate::browser_sync::forget(&app, &format!("p-{id}")).await;
+    remove_folders(&app, &id).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes the browser folders of profile `id` (`browser::profile_dir`), of every bot that was ever on it, not only
+/// those on it now: a browser keeps what sites remember in its folder too.
+async fn remove_folders(app: &App, id: &str) {
+    let end = format!("-p-{id}");
+    let Ok(mut all) = tokio::fs::read_dir(app.config.data_dir.join("browsers")).await else { return };
+    while let Ok(Some(folder)) = all.next_entry().await {
+        if folder.file_name().to_str().is_some_and(|n| n.ends_with(&end))
+            && let Err(e) = tokio::fs::remove_dir_all(folder.path()).await
+        {
+            tracing::warn!(profile = id, "a browser folder of a deleted profile stays: {e}");
+        }
+    }
 }
 
 #[cfg(test)]

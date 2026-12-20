@@ -231,6 +231,9 @@ pub(crate) struct Session {
     pub(crate) hide: Vec<(String, Duration)>,
     /// Where the bot's browser keeps them past the step (`Slot::hidden`).
     kept: Hidden,
+    /// Pictures of the page that came while a call waited, which the browser sends no more of until each is
+    /// acknowledged: [`Session::next_event`] gives them first (`browser_screen`).
+    pub(crate) frames: std::collections::VecDeque<Value>,
     /// The tab driven, by its DevTools id, and the tabs in the order the bot was shown them (`browser_tabs`).
     pub(crate) target: String,
     pub(crate) tabs: Vec<String>,
@@ -308,6 +311,7 @@ impl Session {
             chooser: None,
             hide: vec![],
             kept: Hidden::default(),
+            frames: Default::default(),
             devtools,
             exit: None,
             tabs: vec![target.clone()],
@@ -553,6 +557,7 @@ impl Session {
                     return Ok(v.get("result").cloned().unwrap_or(Value::Null));
                 }
                 Some(_) if self.broken => bail!("The page crashed in the browser while {method} ran."),
+                Some(v) if v.get("method").and_then(Value::as_str) == Some("Page.screencastFrame") => self.frames.push_back(v),
                 Some(_) => {}
             }
         }
@@ -600,6 +605,9 @@ impl Session {
     /// The next event the page sends before `end`, after the session has taken note of it; none when `end` comes
     /// first. For a step that waits on events of its own, such as pictures of the page (`browser_screen`).
     pub(crate) async fn next_event(&mut self, end: tokio::time::Instant) -> anyhow::Result<Option<Value>> {
+        if let Some(frame) = self.frames.pop_front() {
+            return Ok(Some(frame));
+        }
         self.recv(end.into_std()).await
     }
 

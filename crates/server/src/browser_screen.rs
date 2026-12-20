@@ -142,6 +142,7 @@ async fn serve(s: &mut Session, mut socket: WebSocket) -> anyhow::Result<()> {
         }
     };
     let _ = s.call("Page.stopScreencast", json!({})).await;
+    s.frames.clear();
     ended
 }
 
