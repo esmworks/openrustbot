@@ -357,6 +357,9 @@ pub fn view(s: &Host, p: &Pal) -> El {
     if !creating && bot.is_none() {
         return page(s, p, header(p, t!("botpage_bot").into(), None, None), vec![panels::faint(p, t!("botpage_bot_gone"))]);
     }
+    if let Some(notes) = crate::settings::note_rows::bot_page(s, p).filter(|_| !creating) {
+        return notes;
+    }
     let me = s.me.as_ref().map(|m| m.id.as_str());
     let mine = bot.is_none_or(|b| b.owner.as_deref().is_none_or(|o| Some(o) == me));
     let editable = mine
@@ -467,7 +470,7 @@ pub fn view(s: &Host, p: &Pal) -> El {
     // The routines are in the side panel beside the chat; the page keeps what is not there.
     if !creating {
         if let Some(n) = &f.notes {
-            sections.push(crate::settings::note_rows::bot_section(s, p, &f.bot, n));
+            sections.push(crate::settings::note_rows::bot_section(p, &f.bot, n));
         }
         if let Some(list) = &f.follow_ups {
             sections.push(follow_ups(p, list));

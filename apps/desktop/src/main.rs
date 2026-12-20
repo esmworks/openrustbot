@@ -410,8 +410,8 @@ struct Host {
     started_ms: i64,
     /// The open bot's library, for its panel.
     shelf: library::Shelf,
-    /// The bot whose page shows all its notes, each whole; another bot's page shows the first few.
-    notes_all: Option<String>,
+    /// The bot whose notes are open on a page of their own, in place of its settings.
+    notes_open: Option<String>,
     /// The bot whose panel was last filled.
     panel_asked: Option<String>,
     /// The menu a right press on the list opened.
@@ -636,7 +636,7 @@ impl Host {
             seen: Default::default(),
             started_ms: now_ms(),
             shelf: Default::default(),
-            notes_all: None,
+            notes_open: None,
             panel_asked: None,
             menu: None,
             drop_at: None,
