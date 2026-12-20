@@ -34,7 +34,7 @@ use crate::hub::write_event;
 use crate::notes::Error;
 use crate::schedule;
 use crate::{new_id, now_ms};
-use protocol::{EditRoutine, NewRoutine, Routine, RoutineInput, RoutineVersion, Schedule, ServerMsg};
+use protocol::{EditRoutine, NewRoutine, Routine, RoutineInput, RoutineSettings, RoutineVersion, Schedule, ServerMsg};
 use sqlx::Row;
 use crate::routine_waits::end_held;
 
