@@ -195,6 +195,15 @@ async fn bots_read_open_and_change_tasks_and_a_task_opened_from_a_task_waits() {
     assert!(failed && said.contains("no task"), "{said}");
     let (failed, said) = call(&chat, "task_update", json!({ "task": "#2", "status": "later" })).await;
     assert!(failed && said.contains("not a status"), "{said}");
+
+    // An edit that is refused saves its comment neither, so the bot's retry does not show it twice.
+    let long = "x".repeat(server::tasks::TITLE_MAX + 1);
+    let (failed, said) = call(&chat, "task_update", json!({ "task": "#2", "title": long, "comment": "Başlığı düzelttim" })).await;
+    assert!(failed, "{said}");
+    let (failed, said) = call(&chat, "task_update", json!({ "task": "#2", "title": "Sonra bak", "comment": "Başlığı düzelttim" })).await;
+    assert!(!failed, "{said}");
+    let second = tasks(&s, None).await.into_iter().find(|t| t.number == 2).unwrap();
+    assert_eq!(second.comments.iter().filter(|c| c.text == "Başlığı düzelttim").count(), 1, "{:?}", second.comments);
     s.shutdown().await;
 }
 

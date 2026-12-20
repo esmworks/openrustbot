@@ -198,6 +198,17 @@ pub async fn create(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>,
 
 /// Changes a task. A bot newly given an open task, an open task moved into progress, or a closed task opened
 /// again for its bot, starts the bot on it, unless `start` is false.
+/// Refuses `change` as [`edit`] would, before anything is written: a caller that writes something with the edit (a
+/// comment) checks first, so a refused edit leaves nothing behind for a retry to repeat.
+pub async fn check_edit(app: &App, owner: &str, change: &EditTask) -> Result<(), Error> {
+    change.title.as_deref().map(checked_title).transpose()?;
+    change.description.as_deref().map(checked_text).transpose()?;
+    if let Some(b) = change.bot.as_deref().filter(|b| !b.is_empty()) {
+        checked_bot(app, owner, b).await?;
+    }
+    Ok(())
+}
+
 pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bool) -> Result<Task, Error> {
     let before = get(app, owner, id).await?.ok_or_else(|| Error::Refused(Key::NoSuchTask.into()))?;
     let title = change.title.as_deref().map(checked_title).transpose()?;
