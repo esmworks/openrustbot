@@ -97,10 +97,12 @@ pub async fn record(app: &App, step: Step<'_>) {
 }
 
 /// The words of a step written down when it started, once the engine gave its title.
-pub async fn titled(app: &App, chat: &str, step: &str, title: &str) {
+pub async fn titled(app: &App, row: &crate::hub::ChatRow, step: &str, title: &str) {
+    // A title is the agent's own words, which may hold a key it was given: one of its own is hidden by its value,
+    // whatever it looks like, as a failed turn's words are (`agent_secrets`).
+    let what = cut(&crate::agent_secrets::hidden_in(app, row, title).await);
+    let chat = row.id.as_str();
     let mut w = app.hub.writer().await;
-    // A title is the agent's own words, which may hold a key it was given.
-    let what = cut(&engine::output::without_secrets(title));
     let result = sqlx::query("UPDATE bot_actions SET what = ? WHERE chat = ? AND step = ? AND what IS NULL").bind(what).bind(chat).bind(step).execute(&mut *w).await;
     if let Err(e) = result {
         tracing::warn!(chat, "cannot write a step's title: {e}");

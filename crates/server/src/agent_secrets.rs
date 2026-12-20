@@ -11,7 +11,8 @@ use crate::hub::ChatRow;
 /// Codezal bot. (Connections never reach the agent: their tokens stay with the server, which calls them for it.)
 pub async fn given(app: &App, chat: &ChatRow) -> Vec<String> {
     let mut out = app.mcp_keys.of_chat(&chat.id);
-    if chat.engine == "claude" {
+    // Where the commands a bot runs could read them, added accounts are not used, so no agent holds one.
+    if chat.engine == "claude" && crate::ai_accounts::secrets_hidden(app) {
         for account in crate::ai_accounts::list(app).await.unwrap_or_default() {
             if let Some((_, credential)) = crate::ai_accounts::credential(app, &account.id).await {
                 out.push(credential.secret);

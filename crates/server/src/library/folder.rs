@@ -53,8 +53,9 @@ impl Sight {
         }
         match parts {
             [] | ["threads"] => true,
-            // The files people sent are listed from their messages; the home is the tools' caches.
-            ["attachments", ..] | ["home", ..] => false,
+            // The files people sent are listed from their messages; the home is the tools' caches; what a person's
+            // connections answered is theirs (`big_results`).
+            ["attachments", ..] | ["home", ..] | [crate::big_results::FOLDER, ..] => false,
             ["threads", _, "tool-results", ..] => false,
             ["threads", chat, ..] if self.mine.contains(*chat) => true,
             ["threads", chat, ..] if self.others.contains(*chat) => false,
@@ -239,6 +240,7 @@ mod tests {
             assert!(s.shows(&["threads", "c-mine", "rapor.pdf"]));
             assert!(!s.shows(&["threads", "c-other", "rapor.pdf"]));
             assert!(!s.shows(&["threads", "c-mine", "tool-results", "x.txt"]));
+            assert!(!s.shows(&["mcp-results", "p-someone", "gmail.search.1.x.txt"]), "a person's connection answers");
             assert!(!s.shows(&["attachments", "me", "f1", "a.png"]));
             assert!(!s.shows(&["home", ".cache", "x"]));
             assert!(!s.shows(&["threads", "c-mine", "app", "node_modules", "x.js"]));

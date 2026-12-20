@@ -1237,7 +1237,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 app.runners.stop(chat).await;
             }
             let title = &crate::canary::scrub(title);
-            crate::bot_actions::titled(app, chat, id, title).await;
+            crate::bot_actions::titled(app, row, id, title).await;
             app.hub.tool_title(chat, id, title).await
         }
         // Kept on the step, and told with the `ToolEnded` that follows.

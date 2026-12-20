@@ -29,7 +29,7 @@ const LOOK_MAX: Duration = Duration::from_secs(30);
 /// The most files one rewind puts back.
 const FILES_MAX: usize = 500;
 /// What is never kept, beside what the folder's `.gitignore` leaves out.
-const LEFT_OUT: &str = ".git/\nnode_modules/\ntarget/\n.venv/\nvenv/\n__pycache__/\n.next/\n.cache/\n.DS_Store\n/mail/\n/attachments/\n";
+const LEFT_OUT: &str = ".git/\nnode_modules/\ntarget/\n.venv/\nvenv/\n__pycache__/\n.next/\n.cache/\n.DS_Store\n/mail/\n/attachments/\n/mcp-results/\n";
 
 /// Whether git can be run here, asked once. A Mac without its developer tools has a `git` that asks to install
 /// them in a window each time it runs, so there it counts only once the tools are in.
