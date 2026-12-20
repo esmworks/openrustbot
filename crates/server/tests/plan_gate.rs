@@ -26,7 +26,7 @@ async fn claude_chat(s: &Server, backup: Option<&str>) -> server::hub::ChatRow {
 
 fn fill(s: &Server, account: &str, used: f64, resets_in: i64) {
     let window = engine::plan::PlanWindow { kind: "five_hour".into(), label: None, used: Some(used), resets_at: Some(server::now_ms() + resets_in) };
-    s.app.plan.take(&s.app, account, vec![window]);
+    s.app.plan.take(&s.app, account, vec![window], false);
 }
 
 async fn parked(s: &Server, chat: &str) -> i64 {

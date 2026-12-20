@@ -14,6 +14,7 @@
   "pm_problem_scope": "Nie znaleziono sejfu ani folderu",
   "pm_problem_no_cli": "Program wiersza poleceń nie jest zainstalowany na serwerze",
   "pm_problem_failed": "Ostatni odczyt się nie udał",
+  "pm_kind_other": "Menedżer haseł",
   "pm_how_bitwarden": "Wpisz klucz API z ustawień konta Bitwarden (client_id, client_secret) i hasło główne. Boty czytają tylko podany folder. Program bw musi być zainstalowany tam, gdzie działa serwer.",
   "pm_how_proton": "Utwórz w Proton Pass osobisty token dostępu i daj mu tylko sejf, którego mają używać boty. Program pass-cli musi być zainstalowany tam, gdzie działa serwer.",
   "pm_token": "Osobisty token dostępu",

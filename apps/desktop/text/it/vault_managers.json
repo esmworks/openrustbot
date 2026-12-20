@@ -14,6 +14,7 @@
   "pm_problem_scope": "Cassaforte o cartella non trovata",
   "pm_problem_no_cli": "Il programma da riga di comando non è installato sul server",
   "pm_problem_failed": "L’ultima lettura non è riuscita",
+  "pm_kind_other": "Gestore di password",
   "pm_how_bitwarden": "Inserisci la chiave API dalle impostazioni del tuo account Bitwarden (client_id, client_secret) e la password principale. I bot leggono solo la cartella indicata. Il programma bw deve essere installato dove gira il server.",
   "pm_how_proton": "Crea un token di accesso personale in Proton Pass e dagli solo la cassaforte che i bot devono usare. Il programma pass-cli deve essere installato dove gira il server.",
   "pm_token": "Token di accesso personale",

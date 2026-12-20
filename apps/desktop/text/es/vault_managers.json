@@ -14,6 +14,7 @@
   "pm_problem_scope": "No se encontró la bóveda o carpeta",
   "pm_problem_no_cli": "El programa de línea de comandos no está instalado en el servidor",
   "pm_problem_failed": "La última lectura falló",
+  "pm_kind_other": "Gestor de contraseñas",
   "pm_how_bitwarden": "Introduce la clave de API de los ajustes de tu cuenta de Bitwarden (client_id, client_secret) y la contraseña maestra. Los bots leen solo la carpeta que indiques. El programa bw debe estar instalado donde corre el servidor.",
   "pm_how_proton": "Crea un token de acceso personal en Proton Pass y dale solo la bóveda que deben usar los bots. El programa pass-cli debe estar instalado donde corre el servidor.",
   "pm_token": "Token de acceso personal",

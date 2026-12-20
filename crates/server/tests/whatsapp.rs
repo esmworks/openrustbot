@@ -9,7 +9,7 @@ mod common;
 
 use async_trait::async_trait;
 use common::*;
-use protocol::{WhatsAppChats, WhatsAppDrafts, WhatsAppLinks, WhatsAppState, WhatsAppStatus};
+use protocol::{WhatsAppChats, WhatsAppDrafts, WhatsAppLinks, WhatsAppReads, WhatsAppState, WhatsAppStatus};
 use serde_json::{Value, json};
 use server::whatsapp::{Event, Incoming, Library, Session};
 use std::path::{Path, PathBuf};
@@ -521,6 +521,24 @@ async fn a_number_without_its_country_code_is_refused() {
     assert!(body.contains("country code"), "{body}");
     assert!(fake.started().is_empty());
     assert!(links(&s).await.is_empty());
+    s.shutdown().await;
+}
+
+/// A setting a newer app knows and this server does not is refused, and what the link reads stays as it was.
+#[tokio::test]
+async fn a_setting_this_server_does_not_know_is_refused_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let id = connected(&s, &fake).await;
+    set_reads(&s, &id, "chosen").await;
+    let (code, body) = s.http("PATCH", &format!("/api/whatsapp/links/{id}"), Some(&json!({ "reads": "some_new" }).to_string()), &[]).await;
+    assert_eq!(code, 400, "{body}");
+    assert!(body.contains("Update the app"), "{body}");
+    assert_eq!(status(&s).await.reads, WhatsAppReads::Chosen);
+    let (code, body) = set_rule(&s, &id, "905321234567", Some("mute")).await;
+    assert_eq!(code, 400, "{body}");
+    assert!(chats(&s, &id).await.chats.iter().all(|c| c.rule.is_none()), "no rule was kept");
     s.shutdown().await;
 }
 

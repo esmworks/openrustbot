@@ -10,7 +10,6 @@ apps/browser-engine/src/extensions/rpc.rs 1244
 apps/browser-engine/src/frame_authority.rs 1211
 apps/browser-engine/src/handlers.rs 1473
 apps/browser-engine/src/prompts.rs 1144
-apps/desktop/src/main.rs 2903
 apps/desktop/src/panels.rs 1200
 apps/desktop/src/routine.rs 1716
 apps/desktop/src/settings.rs 1106
