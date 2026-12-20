@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Die Verbindung wurde beendet: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp akzeptiert diese Version von OpenRustBot nicht mehr. Aktualisiere OpenRustBot und verknüpfe neu.",
   "whatsapp_error_replaced": "Das Konto wurde an einem anderen Ort geöffnet, daher wurde die Verbindung beendet. Verknüpfe neu, um es hier zu nutzen.",
+  "whatsapp_error_other_account": "Das Telefon hat ein anderes WhatsApp-Konto als das dieser Verbindung verknüpft, daher wurde es wieder entfernt. Um dieses Konto zu nutzen, füge es als neue Verbindung hinzu.",
   "whatsapp_error_unreachable": "WhatsApp war nicht erreichbar. Prüfe die Internetverbindung und versuche es erneut.",
   "whatsapp_group": "Gruppe",
   "whatsapp_group_unnamed": "Gruppe ohne Namen",

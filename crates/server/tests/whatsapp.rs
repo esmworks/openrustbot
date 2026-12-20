@@ -40,6 +40,8 @@ struct Fake {
     asked: Vec<String>,
     /// WhatsApp refuses every message sent while this is set.
     refuse: bool,
+    /// The account a device that comes in is, when not the one every test has.
+    number: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -66,7 +68,8 @@ impl Library for FakeLibrary {
 #[async_trait]
 impl Session for FakeSession {
     fn me(&self) -> (Option<String>, Option<String>) {
-        (Some("905321234567".into()), Some("Ada".into()))
+        let number = self.0.lock().unwrap().number.clone();
+        (Some(number.unwrap_or_else(|| "905321234567".into())), Some("Ada".into()))
     }
 
     async fn groups(&self) -> anyhow::Result<Vec<(String, Option<String>)>> {
@@ -295,6 +298,43 @@ async fn a_new_device_that_comes_in_replaces_the_one_before() {
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_new_device_of_another_account_is_taken_off_and_the_link_keeps_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    link(&s, None).await;
+    fake.tell(Event::Connected);
+    status_when(&s, |st| st.state == WhatsAppState::Connected).await;
+    let first = fake.started()[0].0.clone();
+    relink(&s, None).await;
+    let second = fake.started()[1].0.clone();
+    fake.0.lock().unwrap().number = Some("905559876543".into());
+    fake.tell(Event::Connected);
+    // The working device starts again, and the new one goes from the phone and from the folder.
+    started(&fake, 3).await;
+    assert_eq!(fake.started()[2], (first.clone(), None));
+    assert_eq!(fake.0.lock().unwrap().logged_out, 1);
+    assert!(!second.exists() && first.exists());
+    fake.0.lock().unwrap().number = None;
+    fake.tell(Event::Connected);
+    let back = status_when(&s, |st| st.state == WhatsAppState::Connected).await;
+    assert_eq!(back.number.as_deref(), Some("905321234567"));
+    assert_eq!(files(first.parent().unwrap()), files_of(&first));
+
+    // With no working device to go back to, the link says why.
+    fake.tell(Event::LoggedOut);
+    status_when(&s, |st| st.state == WhatsAppState::Error).await;
+    relink(&s, None).await;
+    fake.0.lock().unwrap().number = Some("905559876543".into());
+    fake.tell(Event::Connected);
+    let refused = status_when(&s, |st| st.state == WhatsAppState::Error).await;
+    assert_eq!(refused.error.as_deref(), Some("otherAccount"));
+    assert_eq!(refused.number.as_deref(), Some("905321234567"));
+    assert_eq!(fake.0.lock().unwrap().logged_out, 2);
+    s.shutdown().await;
+}
+
 /// Waits until the fake has started `n` devices.
 async fn started(fake: &FakeLibrary, n: usize) {
     for _ in 0..100 {
@@ -395,6 +435,10 @@ async fn a_pairing_code_outlives_the_qr_codes_on_its_connection() {
     assert_eq!(fake.started().len(), 1);
     fake.tell(Event::PairCodeGone);
     status_when(&s, |st| st.pair_code.is_none()).await;
+    // A new connection for new QR codes asks for a pairing code again.
+    fake.tell(Event::QrsUsedUp { closed: true });
+    started(&fake, 2).await;
+    assert_eq!(fake.started()[1].1.as_deref(), Some("905321234567"));
     s.shutdown().await;
 }
 

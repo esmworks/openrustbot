@@ -25,6 +25,7 @@
   "whatsapp_error_other": "A conexão parou: {{reason}}",
   "whatsapp_error_outdated": "O WhatsApp não aceita mais esta versão do OpenRustBot. Atualize o OpenRustBot e conecte de novo.",
   "whatsapp_error_replaced": "A conta foi aberta em outro lugar, por isso a conexão parou. Conecte de novo para usá-la aqui.",
+  "whatsapp_error_other_account": "O telefone conectou outra conta do WhatsApp diferente da desta conexão, por isso ela foi removida. Para usar essa conta, adicione-a como uma nova conexão.",
   "whatsapp_error_unreachable": "Não foi possível alcançar o WhatsApp. Verifique a internet e tente de novo.",
   "whatsapp_group": "Grupo",
   "whatsapp_group_unnamed": "Grupo sem nome",

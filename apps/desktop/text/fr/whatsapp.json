@@ -25,6 +25,7 @@
   "whatsapp_error_other": "Le lien s’est arrêté : {{reason}}",
   "whatsapp_error_outdated": "WhatsApp n’accepte plus cette version de OpenRustBot. Mettez OpenRustBot à jour puis associez à nouveau.",
   "whatsapp_error_replaced": "Le compte a été ouvert ailleurs, le lien s’est donc arrêté. Associez à nouveau pour l’utiliser ici.",
+  "whatsapp_error_other_account": "Le téléphone a associé un autre compte WhatsApp que celui de ce lien, il a donc été retiré. Pour utiliser ce compte, ajoutez-le comme nouveau lien.",
   "whatsapp_error_unreachable": "WhatsApp est injoignable. Vérifiez la connexion internet et réessayez.",
   "whatsapp_group": "Groupe",
   "whatsapp_group_unnamed": "Groupe sans nom",

@@ -220,12 +220,7 @@ pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: 
 /// only by the person, in their chat. A step after it would take the offer as its input, and an answer sent to a
 /// channel, to WhatsApp or carried into the next run's words would carry it to others or back to the bot.
 fn may_offer(settings: &RoutineSettings, steps: &[RoutineStep]) -> bool {
-    steps.is_empty()
-        && !settings.report_only
-        && !settings.carry_report
-        && settings.send_to.is_none()
-        && settings.whatsapp.is_none()
-        && !settings.checks.iter().any(|c| c.kind == CheckKind::Command)
+    crate::waits::answer_stays_with_person(settings, steps) && !settings.report_only && !settings.checks.iter().any(|c| c.kind == CheckKind::Command)
 }
 
 #[cfg(test)]

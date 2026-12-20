@@ -60,7 +60,7 @@ pub struct WhatsAppStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Why the link stopped or did not finish: `expired`, `loggedOut`, `unreachable`, `banned`, `outdated`,
-    /// `replaced` or `failed`; none while it works.
+    /// `replaced`, `otherAccount` (the phone linked another account than the link's) or `failed`; none while it works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(default)]

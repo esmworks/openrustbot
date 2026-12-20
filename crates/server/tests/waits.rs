@@ -55,8 +55,26 @@ async fn a_wait_is_told_to_the_routine_runs_until_the_bot_closes_it() {
             (v.pointer("/result/isError").and_then(Value::as_bool).unwrap_or(false), v.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or_default().to_owned())
         }
     };
+    let (failed, why) = call("await_event", json!({ "note": "x" })).await;
+    assert!(failed && why.contains("no routine"), "with no routine to tell, no wait is opened: {why}");
+    let made = |name: &str, settings: Value| {
+        let body = json!({ "name": name, "prompt": "Look at what is going on.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings }).to_string();
+        let (s, path) = (&s, format!("/api/bots/{}/routines", row.bot.id));
+        async move {
+            let (status, made) = s.http("POST", &path, Some(&body), &[]).await;
+            assert_eq!(status, 200, "{made}");
+            serde_json::from_str::<Routine>(&made).unwrap()
+        }
+    };
+    // A run whose answer goes on into the next run's words would carry the person's request there.
+    let carried = made("Carry", json!({ "carryReport": true })).await;
+    let (failed, why) = call("await_event", json!({ "note": "x" })).await;
+    assert!(failed && why.contains("no routine"), "{why}");
+    let routine = made("Check", json!({})).await;
     let (failed, why) = call("await_event", json!({ "note": "x", "routine": "not-mine" })).await;
     assert!(failed && why.contains("not one of your routines"), "{why}");
+    let (failed, why) = call("await_event", json!({ "note": "x", "routine": carried.id })).await;
+    assert!(failed && why.contains("not told of waits"), "{why}");
     let (failed, opened) = call("await_event", json!({ "note": "the deploy to finish, then check the site answers" })).await;
     assert!(!failed, "{opened}");
     let (_, listed) = call("list_waits", json!({})).await;
@@ -75,13 +93,12 @@ async fn a_wait_is_told_to_the_routine_runs_until_the_bot_closes_it() {
         }
     };
     assert_eq!(as_other("list_waits", json!({})).await, "You have no open waits.");
+    assert!(as_other("await_event", json!({ "note": "x" })).await.contains("no routine"), "someone with no routine here opens none");
     as_other("close_wait", json!({ "wait": wait })).await;
     assert!(call("list_waits", json!({})).await.1.contains(&wait), "the owner's wait stays");
 
-    let body = json!({ "name": "Check", "prompt": "Look at what is going on.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC" }).to_string();
-    let (status, made) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&body), &[]).await;
-    assert_eq!(status, 200, "{made}");
-    let routine: Routine = serde_json::from_str(&made).unwrap();
+    let said = run_once(&s, &carried.id).await;
+    assert!(!said.iter().any(|t| t.contains("<wait id=")), "a run whose answer is carried on is not told: {said:?}");
     let said = run_once(&s, &routine.id).await;
     let told = said.last().unwrap();
     assert!(told.contains(&format!("<wait id=\"{wait}\">")) && told.contains("Waiting for: the deploy to finish"), "{told}");
