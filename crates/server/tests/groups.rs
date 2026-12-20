@@ -155,6 +155,54 @@ async fn named_bots_answer_and_a_message_naming_none_is_offered_to_every_bot() {
 }
 
 #[tokio::test]
+async fn a_reply_goes_to_the_bot_replied_to_and_a_bots_question_has_it_answer_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let owner = owner_id(&s).await;
+    let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    let mut feed = s.connect(None).await;
+
+    // Kodcu, second in the chat's order, asks; the person's next words, naming nobody, go to Kodcu first and bound to
+    // answer, then to Ada, who may still add something.
+    say(&s, None, &chat.id, "q1", "@Kodcu say \"Hangi gün?\"").await;
+    let question = answer(&mut feed, &chat.id).await;
+    assert_eq!(text_of(&question), "Hangi gün?");
+    say(&s, None, &chat.id, "q2", "recall").await;
+    let first = answer(&mut feed, &chat.id).await;
+    assert_eq!(bot_name(&first), "Kodcu");
+    assert!(text_of(&first).ends_with("Owner writes to you: recall"), "{}", text_of(&first));
+    let second = answer(&mut feed, &chat.id).await;
+    assert_eq!(bot_name(&second), "Ada");
+    assert!(text_of(&second).contains("naming no one"), "{}", text_of(&second));
+
+    // A reply to Kodcu's question goes to Kodcu alone, which is told what it answers.
+    let reply = |nonce: &str, text: &str, to: &str| json!({ "clientNonce": nonce, "text": text, "replyTo": to }).to_string();
+    let path = format!("/api/chats/{}/messages", chat.id);
+    assert_eq!(s.http("POST", &path, Some(&reply("r1", "recall", &question.id)), &[]).await.0, 200);
+    let only = answer(&mut feed, &chat.id).await;
+    assert_eq!(bot_name(&only), "Kodcu");
+    assert!(text_of(&only).ends_with("Owner writes to you, replying to your message \"Hangi gün?\": recall"), "{}", text_of(&only));
+    let rest = quiet(&mut feed, &chat.id).await;
+    assert!(rest.iter().all(|m| !matches!(m.author, Author::Bot { .. })), "only Kodcu answers: {rest:?}");
+    let saved = s.app.hub.group_messages_after(&chat.id, 0, 100).await.unwrap();
+    let kept = saved.iter().find(|(_, m)| m.client_nonce.as_deref() == Some("r1")).map(|(_, m)| m.reply_to.clone());
+    assert_eq!(kept.flatten().map(|q| q.id), Some(question.id.clone()), "the reply is kept with the message");
+
+    // A name wins over the reply, and the named bot is told whose message was replied to.
+    assert_eq!(s.http("POST", &path, Some(&reply("r2", "@Ada recall", &question.id)), &[]).await.0, 200);
+    let named = answer(&mut feed, &chat.id).await;
+    assert_eq!(bot_name(&named), "Ada");
+    assert!(text_of(&named).contains("writes to you, replying to Kodcu's message \"Hangi gün?\""), "{}", text_of(&named));
+    let _ = quiet(&mut feed, &chat.id).await;
+
+    // Only a bot's message of this chat can be replied to.
+    let mine = saved.iter().find(|(_, m)| m.client_nonce.as_deref() == Some("q2")).map(|(_, m)| m.id.clone()).unwrap();
+    assert_eq!(s.http("POST", &path, Some(&reply("r3", "selam", &mine)), &[]).await.0, 400);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_bot_that_cannot_answer_does_not_hold_up_the_next_one() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

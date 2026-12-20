@@ -18,7 +18,7 @@ pub(super) async fn send_message(
     }
     let chat = member_chat(&app, &me, &chat).await?;
     if chat.group {
-        return crate::group_chats::deliver(&app, &me, &chat, &body.client_nonce, text, !body.files.is_empty()).await.map(Json);
+        return crate::group_chats::deliver(&app, &me, &chat, &body.client_nonce, text, !body.files.is_empty(), body.reply_to.as_deref()).await.map(Json);
     }
     let chat = writable_chat(&app, &me, &chat.id).await?;
     // Only the sender's own files go with a message.
