@@ -718,6 +718,7 @@
   "plan_holds_work": "{bot} için yapay zekâ planı neredeyse doldu; kendiliğinden sürdüreceği iş bekliyor ve plan sıfırlanınca, yaklaşık {when} sonra sürecek. Hemen sürmesi için ona yaz.",
   "note_keep_after_outside": "Bu not kaydedilsin mi? Bu tur sohbetin dışından bir şey okudu; notu o istemiş olabilir.",
   "note_forget_after_outside": "Bu not unutulsun mu? Bu tur sohbetin dışından bir şey okudu; bunu o istemiş olabilir.",
+  "lasting_after_outside": "Bu yapılsın mı? Bu tur sohbetin dışından bir şey okudu; bunu o istemiş olabilir. Bu değişiklik sonradan, kimse sohbete bakmazken iş görür.",
   "routine_alert_repeats": "{routine} bir gün içinde aynı uyarıyı {count} kez aldı: {what}\nBir gün geçene kadar bunun için yeniden uyanmıyorum; aradaki her çağrı Rutinler'deki geçmişinde bir satır olarak duruyor.",
   "routine_trial_step": "Bu adım rutinin bot adımlarından biri değil.",
   "routine_trial_replay": "Bu çalışma bu rutine ait değil.",

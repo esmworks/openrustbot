@@ -25,8 +25,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM debian:bookworm-slim
 ARG DEBIAN_FRONTEND=noninteractive
 # The desktop's packages (see crates/server/computer-image/Dockerfile for why each is there), then bubblewrap for the
-# sandboxes, passt (pasta) for each sandbox's own network, iproute2 for a sandbox to see its network come, and tini to
-# reap what the sandboxes leave.
+# sandboxes, passt (pasta) for each sandbox's own network, iproute2 for a sandbox to see its network come, nftables for
+# the filter that keeps those networks off private addresses (docker/computer-entry.sh), and tini to reap what the
+# sandboxes leave.
 RUN printf 'path-include /usr/share/locale/tr/*\n' > /etc/dpkg/dpkg.cfg.d/zz-orb-locales \
  && apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
@@ -44,7 +45,7 @@ RUN printf 'path-include /usr/share/locale/tr/*\n' > /etc/dpkg/dpkg.cfg.d/zz-orb
     libreoffice-calc libreoffice-writer libreoffice-impress libreoffice-gtk3 libreoffice-l10n-tr \
     python3 python3-openpyxl python3-docx xdotool scrot socat git openssh-client postgresql-client \
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
-    bubblewrap passt iproute2 tini \
+    bubblewrap passt iproute2 nftables tini \
  && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/google-chrome.* \
  && printf 'tr_TR.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n' >> /etc/locale.gen && locale-gen \
  && dbus-uuidgen --ensure=/etc/machine-id
@@ -60,14 +61,17 @@ COPY --from=build /usr/local/bin/openrustbot-computer /usr/local/bin/openrustbot
 # installed from the script alone has no copy of the repository, and these stay the ones this image was tried with.
 # load-on-host.sh puts the AppArmor profile on a Dokploy host, which has no installer (see compose.dokploy.yaml).
 COPY docker/seccomp.json docker/apparmor/openrustbot-userns docker/apparmor/load-on-host.sh /opt/orb/host/
+COPY --chmod=0755 docker/computer-entry.sh /usr/local/bin/orb-computer-entry
 # The service runs as the same user id as the server, so the socket in their shared folder is theirs alone. Its own
 # folders start owned by it, and so do the volumes made from them.
 RUN useradd --uid 1000 --user-group --home-dir /data --no-create-home --shell /usr/sbin/nologin orb \
  && install -d -o orb -g orb -m 0700 /data /run/orb-computer
 ENV ORB_COMPUTER_DATA=/data \
     OPENRUSTBOT_COMPUTER_SOCKET=/run/orb-computer/sock
-USER orb
+# It starts as root only to put the network filter on, then runs as orb with no capability (orb-computer-entry).
+USER root
 VOLUME ["/data"]
 STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=30s --timeout=5s CMD ["/bin/sh", "-c", "test -S /run/orb-computer/sock"]
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/openrustbot-computer", "serve"]
+# As orb: the socket's folder is orb's alone, and root here has no capability to look into it.
+HEALTHCHECK --interval=30s --timeout=5s CMD ["setpriv", "--reuid=orb", "--regid=orb", "--clear-groups", "test", "-S", "/run/orb-computer/sock"]
+ENTRYPOINT ["/usr/local/bin/orb-computer-entry"]

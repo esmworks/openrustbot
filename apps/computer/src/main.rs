@@ -4,6 +4,7 @@
 mod args;
 mod client;
 mod exit;
+mod fence;
 mod sandbox;
 mod service;
 mod wire;
@@ -14,6 +15,10 @@ fn main() {
     let mut all = std::env::args();
     let called = all.next().unwrap_or_default();
     let rest: Vec<String> = all.collect();
+    // Before the runtime: it runs as root at the container's start, and only to put the filter on (`fence`).
+    if rest.first().map(String::as_str) == Some("fence") {
+        std::process::exit(fence::run(rest.get(1..).unwrap_or_default()));
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
         Ok(runtime) => runtime,
         Err(e) => {
@@ -40,7 +45,7 @@ fn main() {
     } else if let Some(("docker", docker_args)) = rest.split_first().map(|(first, others)| (first.as_str(), others)) {
         runtime.block_on(client::run(docker_args.to_vec()))
     } else {
-        eprintln!("usage: openrustbot-computer serve | openrustbot-computer docker <docker arguments> | orb-docker <docker arguments>");
+        eprintln!("usage: openrustbot-computer serve | openrustbot-computer fence [--systemd] | openrustbot-computer docker <docker arguments> | orb-docker <docker arguments>");
         2
     };
     std::process::exit(code);

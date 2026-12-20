@@ -885,6 +885,15 @@ EOF
       printf 'ORB_COMPUTER_MAX=%s\n' "$(get_env ORB_COMPUTER_MAX)"
     } >"$DIR/computer.env"
     chmod 0644 "$DIR/computer.env"
+    # The filter that keeps the bots' computers off private networks, this machine's own included (see
+    # apps/computer/src/fence.rs): systemd keeps it on every process of the service, the sandboxes too. A release
+    # from before the filter cannot print it; the computers then run as they did, and the next update brings it.
+    local fence
+    if ! fence=$("$DIR/current/openrustbot-computer" fence --systemd 2>/dev/null); then
+      fence=
+      warn "Bu sürümde bot bilgisayarlarının ağ süzgeci yok; bilgisayarlar özel ağlara ulaşabilir. Sonraki güncelleme getirir." \
+        "This release has no network filter for the bots' computers; they can reach private networks until the next update."
+    fi
     # Its socket folder is shared with the server's group: the server reaches the service's socket there and opens
     # its own door beside it. Kept across restarts of the service, so the server's door stays where it was made.
     cat >/etc/systemd/system/openrustbot-computer.service <<EOF
@@ -920,6 +929,7 @@ CapabilityBoundingSet=
 RestrictSUIDSGID=yes
 LockPersonality=yes
 $apparmor_line
+$fence
 
 [Install]
 WantedBy=multi-user.target
