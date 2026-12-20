@@ -1,6 +1,6 @@
 //! A person's payment cards in the vault: what `browser_fill_card` types into a checkout page on a site the person
-//! agreed to. The number, security code, name on the card and agreed sites are sealed, each bound to the row, so a copy
-//! of the database alone shows none of them and none opens in another row.
+//! agreed to. The number, security code, name on the card, agreed sites and note are sealed, each bound to the row, so a
+//! copy of the database alone shows none of them and none opens in another row.
 
 use crate::App;
 use crate::api::Failure;
@@ -14,7 +14,7 @@ const LABEL_MAX: usize = 100;
 const NOTE_MAX: usize = 500;
 const HOLDER_MAX: usize = 100;
 
-fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
+pub(crate) fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
     format!("payment-card:{field}:{id}:{owner}").into_bytes()
 }
 
@@ -34,7 +34,7 @@ pub struct Open {
     pub secret: Secret,
 }
 
-const COLUMNS: &str = "id, owner, label, brand, last4, exp_month, exp_year, secret, has_cvc, sites, note, problem, created_at, last_used_at";
+const COLUMNS: &str = "id, owner, label, brand, last4, exp_month, exp_year, secret, has_cvc, sites, note, typeof(note) AS note_kind, problem, created_at, last_used_at";
 
 fn brand_name(b: CardBrand) -> &'static str {
     match b {
@@ -57,6 +57,7 @@ fn view(app: &App, r: &sqlx::sqlite::SqliteRow) -> Open {
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     let brand = serde_json::from_value(serde_json::Value::String(r.get("brand"))).unwrap_or_default();
+    let note = crate::vault_notes::open(app, r, &bound("note", &id, &owner));
     let card = PaymentCard {
         id,
         label: r.get("label"),
@@ -66,7 +67,7 @@ fn view(app: &App, r: &sqlx::sqlite::SqliteRow) -> Open {
         exp_year: r.get::<i64, _>("exp_year").try_into().unwrap_or_default(),
         has_cvc: r.get("has_cvc"),
         holder: secret.holder.clone(),
-        note: r.get("note"),
+        note,
         sites,
         problem: r.get::<Option<String>, _>("problem").and_then(|p| serde_json::from_str(&p).ok()),
         created_at: r.get("created_at"),
@@ -201,6 +202,7 @@ async fn put(app: &App, owner: &str, new: &NewPaymentCard) -> Result<PaymentCard
             (uuid::Uuid::now_v7().to_string(), Secret { number, cvc: cvc.map(str::to_owned), holder: holder.flatten() }, vec![], None)
         }
     };
+    let note = note.map(|n| app.secrets.seal(&n, &bound("note", &id, owner)));
     if secret.number.is_empty() {
         // The kept values did not open for this row: they are not sealed again under it.
         return Err(Key::PaymentCardNotFound.into());
