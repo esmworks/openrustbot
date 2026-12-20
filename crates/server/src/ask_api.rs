@@ -157,19 +157,20 @@ pub(crate) async fn ask_bot(app: &App, me: &Person, bot: &str, body: &Ask) -> Re
     if text.is_empty() || text.chars().count() > TEXT_MAX {
         return Err(bad(i18n::Text::with(Key::AskTextNeeded, [("max", TEXT_MAX.to_string())])));
     }
+    let no_such_bot = || Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into());
     if app.hub.use_of(&me.id, bot).is_none() {
-        return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchBot.into()));
+        return Err(no_such_bot());
+    }
+    let Some((_, found)) = app.hub.bot(bot).await? else { return Err(no_such_bot()) };
+    // Refused before a chat is made for it: delivering would refuse it too, and leave the new chat empty.
+    if found.archived == Some(true) {
+        return Err(bad(Key::BotArchived));
     }
     let chat = match app.hub.main_chat(&me.id, bot).await? {
         Some(id) => id,
-        None => {
-            let name = app.hub.bot(bot).await?.map(|(_, b)| b.name).unwrap_or_default();
-            app.hub.create_chat(&me.id, bot, &name).await?.id
-        }
+        None => app.hub.create_chat(&me.id, bot, &found.name).await?.id,
     };
     let chat = crate::api::visible_chat(app, me, &chat).await?;
-    // A turn already going answers what came before; the answer looked for is from a turn after it.
-    let before = app.hub.running_turn(&chat.id).await;
     let nonce = match body.nonce.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
         Some(n) if n.len() <= 100 => format!("{NONCE_PREFIX}{n}"),
         Some(_) => return Err(Failure(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, i18n::Text::Raw("A nonce is 100 characters at most.".into()))),
@@ -177,7 +178,7 @@ pub(crate) async fn ask_bot(app: &App, me: &Person, bot: &str, body: &Ask) -> Re
     };
     let sent = crate::api::deliver(app, me, &chat, &nonce, text, vec![], None).await?;
     let wait = Duration::from_secs(u64::from(body.wait.unwrap_or(WAIT).clamp(1, WAIT_MAX)));
-    let answered = tokio::time::timeout(wait, answer_after(app, &chat.id, sent.rev, before.as_deref())).await;
+    let answered = tokio::time::timeout(wait, answer_after(app, &chat.id, &sent.message.id)).await;
     let (done, status, answer) = match answered {
         Ok(Ok(Some((status, words)))) => (true, Some(status), Some(words)),
         Ok(Err(e)) => return Err(e.into()),
@@ -186,35 +187,65 @@ pub(crate) async fn ask_bot(app: &App, me: &Person, bot: &str, body: &Ask) -> Re
     Ok(Asked { chat: chat.id, message: sent.message.id, done, status, answer })
 }
 
-/// The bot's answer in `chat` after the message at `rev`: the words of the first turn that started after it and has
-/// ended, with how it ended. Looks until it finds one; the caller bounds the wait.
-pub(crate) async fn answer_after(app: &App, chat: &str, rev: u64, before: Option<&str>) -> anyhow::Result<Option<(MessageStatus, String)>> {
+/// The bot's answer to `message` of `chat`: the words of the turn that took it, once that turn has ended, with how it
+/// ended. Looks until it finds one; the caller bounds the wait.
+///
+/// The turn is the one that took the message, not the first one after it: a routine's run or a follow-up may start in
+/// the chat before it, and a turn already going when the message came (a retry of a question being answered) may be
+/// the one answering it. Words sent with an ask key are never steered into a turn (`api::deliver_with`), so a turn takes
+/// them as it starts, and they are answered in it with those that waited with them.
+pub(crate) async fn answer_after(app: &App, chat: &str, message: &str) -> anyhow::Result<Option<(MessageStatus, String)>> {
     loop {
-        let after = app.hub.group_messages_after(chat, rev, 200).await?;
-        let mut turn = None;
-        let mut words = Vec::new();
-        let mut status = MessageStatus::Done;
-        for (_, m) in &after {
-            if !matches!(m.author, Author::Bot { .. }) || m.event.is_some() {
-                continue;
-            }
-            let Some(t) = m.turn.as_deref().filter(|t| Some(*t) != before) else { continue };
-            if turn.is_none() {
-                turn = Some(t.to_owned());
-            }
-            if turn.as_deref() == Some(t) {
-                let said = crate::runner::answer_text(m);
-                if !said.trim().is_empty() {
-                    words.push(said);
-                }
-                status = m.status;
-            }
-        }
-        if let Some(t) = turn
-            && app.hub.running_turn(chat).await.as_deref() != Some(t.as_str())
+        if let Some((turn, status)) = turn_that_took(app, chat, message).await?
+            && status != "running"
         {
-            return Ok(Some((status, words.join("\n\n"))));
+            return Ok(Some(answer_of(app, chat, &turn, &status).await?));
         }
         tokio::time::sleep(LOOK_EVERY).await;
     }
+}
+
+/// The first turn of `chat` that took `message`, with its status: one whose newest message taken (`took_through`) is
+/// that message or one saved after it.
+async fn turn_that_took(app: &App, chat: &str, message: &str) -> anyhow::Result<Option<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT t.id, t.status FROM turns t
+           JOIN messages asked ON asked.id = ?1
+           JOIN messages through ON through.id = t.took_through
+         WHERE t.chat = ?2
+           AND (through.created_at > asked.created_at OR (through.created_at = asked.created_at AND through.rowid >= asked.rowid))
+         ORDER BY t.started_at, t.rowid
+         LIMIT 1",
+    )
+    .bind(message)
+    .bind(chat)
+    .fetch_optional(&app.hub.read)
+    .await?)
+}
+
+/// What the ended `turn` of `chat` said, and how it ended: its status as the turn saved it (`status`).
+async fn answer_of(app: &App, chat: &str, turn: &str, status: &str) -> anyhow::Result<(MessageStatus, String)> {
+    // The turn's own messages, however many the chat has after them.
+    let payloads: Vec<String> = sqlx::query_scalar(
+        "SELECT e.payload FROM messages m JOIN events e ON e.rev = m.rev WHERE m.chat = ? AND m.turn = ? AND m.author_kind = 'bot' ORDER BY m.rev",
+    )
+    .bind(chat)
+    .bind(turn)
+    .fetch_all(&app.hub.read)
+    .await?;
+    let mut words = Vec::new();
+    let mut last = None;
+    for payload in payloads {
+        let protocol::ServerMsg::Message { message: m, .. } = serde_json::from_str(&payload)? else { continue };
+        if !matches!(m.author, Author::Bot { .. }) || m.event.is_some() {
+            continue;
+        }
+        let said = crate::runner::answer_text(&m);
+        if !said.trim().is_empty() {
+            words.push(said);
+        }
+        last = Some(m.status);
+    }
+    let status = serde_json::from_value(serde_json::Value::String(status.to_owned())).ok().or(last).unwrap_or(MessageStatus::Done);
+    Ok((status, words.join("\n\n")))
 }

@@ -352,3 +352,63 @@ async fn a_scripts_words_held_while_the_bot_was_paused_stay_its_own() {
     s.app.runners.stop(&chat).await;
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_question_asked_again_with_its_nonce_while_it_is_answered_gets_that_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (_, body) = s.http("POST", "/api/ask-keys", Some(&json!({ "name": "Retry" }).to_string()), &[]).await;
+    let made: MadeAskKey = serde_json::from_str(&body).unwrap();
+    let auth = format!("Bearer {}", made.secret);
+    let ask = |wait: u32| json!({ "text": "slowest say \"sonra\"", "wait": wait, "nonce": "job-1" }).to_string();
+
+    let (status, body) = s.http("POST", &format!("/api/ask/{bot}"), Some(&ask(1)), &[("Authorization", &auth)]).await;
+    assert_eq!(status, 200, "{body}");
+    let first: Asked = serde_json::from_str(&body).unwrap();
+    assert!(!first.done, "{first:?}");
+    assert!(s.app.hub.running_turn(&chat).await.is_some(), "the turn answering it still runs");
+
+    // The retry comes while that turn runs: it is the one answering, not one to wait past.
+    let (status, body) = s.http("POST", &format!("/api/ask/{bot}"), Some(&ask(60)), &[("Authorization", &auth)]).await;
+    assert_eq!(status, 200, "{body}");
+    let again: Asked = serde_json::from_str(&body).unwrap();
+    assert!(again.done, "{again:?}");
+    assert_eq!(again.answer.as_deref(), Some("sonra"));
+    assert_eq!(again.message, first.message, "the retry saved nothing new");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_archived_bot_is_not_asked_and_gets_no_chat_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (status, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Arşiv" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let made: protocol::Created = serde_json::from_str(&body).unwrap();
+    let bot = made.bot.id;
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "archived": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    // The person has no chat with it left, so asking it would make one.
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("DELETE FROM chats WHERE bot = ?").bind(&bot).execute(&mut conn).await.unwrap();
+
+    let (_, body) = s.http("POST", "/api/ask-keys", Some(&json!({ "name": "Old script" }).to_string()), &[]).await;
+    let key: MadeAskKey = serde_json::from_str(&body).unwrap();
+    let auth = format!("Bearer {}", key.secret);
+    let (status, body) = s.http("POST", &format!("/api/ask/{bot}"), Some(&json!({ "text": "hi", "wait": 5 }).to_string()), &[("Authorization", &auth)]).await;
+    assert_eq!(status, 400, "{body}");
+    let chats: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chats WHERE bot = ?").bind(&bot).fetch_one(&mut conn).await.unwrap();
+    assert_eq!(chats, 0, "no chat is left behind");
+
+    // Over MCP its id finds it no more than its name does.
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "bot_ask", "arguments": { "bot": bot, "message": "hi", "wait_seconds": 5 } } }).to_string();
+    let (status, body) = s.http("POST", "/api/ask-mcp", Some(&body), &[("Authorization", &auth)]).await;
+    assert_eq!(status, 200, "{body}");
+    let answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(answer["result"]["isError"], true, "{answer}");
+    assert!(answer["result"]["content"][0]["text"].as_str().unwrap().starts_with("There is no bot"), "{answer}");
+    s.shutdown().await;
+}
