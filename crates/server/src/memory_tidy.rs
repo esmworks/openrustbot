@@ -147,11 +147,13 @@ async fn stamp(app: &App, set: &Set, at: i64) -> anyhow::Result<()> {
 }
 
 /// The chat whose bot is asked, and whose usage carries the cost: the person's latest own chat with the set's bot,
-/// or for the person's own notes, with any bot that keeps notes. None when there is no such chat.
+/// or for the person's own notes, with a bot of their own that keeps notes. A bot someone shared with them runs on its
+/// owner's key, and its owner's provider would be sent every note the person's own bots keep about them. None when
+/// there is no such chat.
 async fn asking_chat(app: &App, set: &Set) -> anyhow::Result<Option<ChatRow>> {
     let id: Option<String> = sqlx::query_scalar(
         "SELECT c.id FROM chats c JOIN bots b ON b.id = c.bot
-          WHERE c.owner = ? AND (? = '' OR c.bot = ?) AND b.memory = 1 AND c.group_chat = 0 AND c.routine IS NULL
+          WHERE c.owner = ? AND ((? = '' AND b.owner = c.owner) OR c.bot = ?) AND b.memory = 1 AND c.group_chat = 0 AND c.routine IS NULL
             AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL
             AND c.id NOT IN (SELECT chat FROM guest_chats)
           ORDER BY c.created_at DESC LIMIT 1",
@@ -181,7 +183,7 @@ async fn tidy(app: &App, set: &Set) -> anyhow::Result<Option<Tidied>> {
         .await?
         .into_iter()
         .collect();
-    let (mut text, mut chars, mut changeable) = (String::new(), 0, HashSet::new());
+    let (mut text, mut chars, mut changeable) = (String::new(), 0, HashMap::new());
     for n in &live {
         let words: String = n.text.replace('\n', " ").chars().take(NOTE_CHARS).collect();
         let last = used.get(&n.id).copied().flatten().map(|at| format!(" used={}", day(at))).unwrap_or_default();
@@ -193,7 +195,7 @@ async fn tidy(app: &App, set: &Set) -> anyhow::Result<Option<Tidied>> {
         text.push_str(&line);
         // A note cut short is not changed: its new words would drop what the model never saw.
         if n.origin == "bot" && !n.essential && n.text.chars().count() <= NOTE_CHARS {
-            changeable.insert(n.id.clone());
+            changeable.insert(n.id.clone(), n.text.clone());
         }
     }
     if changeable.is_empty() {
@@ -216,8 +218,10 @@ fn day(ms: i64) -> String {
 }
 
 /// Applies what the model asked, as far as the rules allow; an operation that breaks one is skipped, not the rest.
-async fn apply(app: &App, chat: &ChatRow, owner: &str, changeable: &HashSet<String>, budget: usize, operations: &[Value]) -> Tidied {
-    let who = || Reviewer { owner, bot: &chat.bot.id, by: "tidy" };
+/// `changeable` holds the notes it may touch, each with the text the model read: the model takes minutes, and a note a
+/// chat changed meanwhile is left as it now is.
+async fn apply(app: &App, chat: &ChatRow, owner: &str, changeable: &HashMap<String, String>, budget: usize, operations: &[Value]) -> Tidied {
+    let who = || Reviewer { owner, bot: &chat.bot.id, by: "tidy", seen: Some(changeable) };
     let mut done = Tidied::default();
     let mut deleted = 0;
     let mut touched: HashSet<String> = HashSet::new();
@@ -228,7 +232,7 @@ async fn apply(app: &App, chat: &ChatRow, owner: &str, changeable: &HashSet<Stri
                 let ids: Vec<String> = op.get("ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
                 let unique: HashSet<&String> = ids.iter().collect();
                 let Some(text) = text else { continue };
-                if ids.len() < 2 || unique.len() != ids.len() || ids.iter().any(|id| !changeable.contains(id) || touched.contains(id)) || deleted + ids.len() - 1 > budget {
+                if ids.len() < 2 || unique.len() != ids.len() || ids.iter().any(|id| !changeable.contains_key(id) || touched.contains(id)) || deleted + ids.len() - 1 > budget {
                     continue;
                 }
                 let Some((keep, rest)) = ids.split_first() else { continue };
@@ -245,7 +249,7 @@ async fn apply(app: &App, chat: &ChatRow, owner: &str, changeable: &HashSet<Stri
             }
             Some("update") => {
                 let (Some(id), Some(text)) = (op.get("id").and_then(Value::as_str), text) else { continue };
-                if !changeable.contains(id) || touched.contains(id) {
+                if !changeable.contains_key(id) || touched.contains(id) {
                     continue;
                 }
                 if notes::update_for_review(&app.hub, who(), id, text).await.is_ok() {
@@ -255,7 +259,7 @@ async fn apply(app: &App, chat: &ChatRow, owner: &str, changeable: &HashSet<Stri
             }
             Some("forget") => {
                 let Some(id) = op.get("id").and_then(Value::as_str) else { continue };
-                if !changeable.contains(id) || touched.contains(id) || deleted >= budget {
+                if !changeable.contains_key(id) || touched.contains(id) || deleted >= budget {
                     continue;
                 }
                 if let Ok(Some(_)) = notes::delete_for_review(&app.hub, who(), id).await {

@@ -259,12 +259,19 @@ pub struct Reviewer<'a> {
     pub bot: &'a str,
     /// Who the note's history names: `review` or `tidy`.
     pub by: &'a str,
+    /// The text each note had when the model read it, when the model took long enough for a note to change meanwhile:
+    /// one changed since, or not read, is left as it is, so newer words are never put back to what the model saw.
+    pub seen: Option<&'a std::collections::HashMap<String, String>>,
 }
 
 impl Reviewer<'_> {
     /// Whether a review may change or forget this note, read at the moment of the change.
     fn may(&self, owner: &str, note: &Note) -> bool {
-        owner == self.owner && note.bot.as_deref().is_none_or(|b| b == self.bot) && note.origin == "bot" && !note.essential
+        owner == self.owner
+            && note.bot.as_deref().is_none_or(|b| b == self.bot)
+            && note.origin == "bot"
+            && !note.essential
+            && self.seen.is_none_or(|seen| seen.get(&note.id) == Some(&note.text))
     }
 }
 
