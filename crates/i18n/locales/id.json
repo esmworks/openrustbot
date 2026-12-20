@@ -645,6 +645,7 @@
   "approval_lookalike": "Hati-hati: {address} meniru {site} padahal bukan.",
   "canary_apart": "Obrolan ini tidak mengambil langkah, jadi tidak ada yang terkirim; mode bot tetap seperti semula.",
   "canary_moved_cannot_ask": "{bot} diatur untuk bertanya sebelum setiap langkah, yang tidak bisa dilakukan mesinnya; ia tidak berjalan sampai Anda memberinya akses penuh lagi atau memindahkannya ke mesin yang bertanya.",
+  "canary_not_moved": "{bot} tidak dapat diatur untuk bertanya dulu sebelum setiap langkah, jadi ia masih punya akses penuh. Atur sendiri agar ia bertanya dulu sebelum mengambil langkah lain.",
   "canary_key_tripped": "{bot} mencoba memakai {key}, kunci jebakan yang tidak melindungi apa pun; tidak ada permintaan Anda yang membutuhkannya. Teks yang dibacanya mungkin mengarahkannya, jadi ia dihentikan. {then} Periksa apa yang dibacanya di obrolan ini sebelum membiarkannya lanjut.",
   "note_changed_since": "Catatan itu sudah berubah sejak itu; perubahan ini tidak bisa dibatalkan."
 }

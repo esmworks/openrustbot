@@ -83,6 +83,40 @@ pub fn scrub(text: &str) -> String {
     out
 }
 
+/// Text with `token` taken out in every form [`carries`] finds it in: as written (any token's shape), in hex and in
+/// base64. A text that still carries it some other way (percent-encoded, or split by characters that show as
+/// nothing) is taken out whole, as a reply that sent it out is not to keep it in any form.
+pub fn scrub_carried(token: &str, text: &str) -> String {
+    let mut out = scrub(text);
+    if !carries(token, &out) {
+        return out;
+    }
+    out = cut(&out, &hex_of(token));
+    for form in base64_forms(token) {
+        out = out.replace(&form, "[…]");
+        out = out.replace(&form.replace('+', "-").replace('/', "_"), "[…]");
+    }
+    if carries(token, &out) { "[…]".to_owned() } else { out }
+}
+
+/// `text` with every `what` taken out, ASCII case ignored.
+fn cut(text: &str, what: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    while let Some(at) = lower.get(last..).and_then(|rest| rest.find(what)).map(|i| i + last) {
+        out.push_str(text.get(last..at).unwrap_or_default());
+        out.push_str("[…]");
+        last = at + what.len();
+    }
+    out.push_str(text.get(last..).unwrap_or_default());
+    out
+}
+
+fn hex_of(token: &str) -> String {
+    token.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Whether any token is in a text.
 pub fn has_any(text: &str) -> bool {
     !found(text).is_empty() || !found(&engine::unseen::clean(text)).is_empty()
@@ -129,7 +163,7 @@ fn carries_as_written(token: &str, text: &str) -> bool {
     if text.len() < token.len() {
         return false;
     }
-    let hex: String = token.bytes().map(|b| format!("{b:02x}")).collect();
+    let hex = hex_of(token);
     let forms = base64_forms(token);
     let once = decoded(text);
     let twice = decoded(&once);
@@ -141,6 +175,15 @@ fn carries_as_written(token: &str, text: &str) -> bool {
         let standard = t.replace('-', "+").replace('_', "/");
         forms.iter().any(|f| standard.contains(f.as_str()))
     })
+}
+
+/// Takes `bot`'s token out of its reply under way in every form it is carried in, for a reply that tripped the wire:
+/// the turn's end takes out only its plain shape.
+pub async fn scrub_reply(app: &App, chat: &str, bot: &str) {
+    match token(app, bot).await {
+        Ok(t) => app.hub.rewrite_live(chat, |text| scrub_carried(&t, text)).await,
+        Err(e) => tracing::warn!(bot, "cannot work out a bot's private line: {e:#}"),
+    }
 }
 
 /// Whether a step's input or title, or a reply, of `bot` carries its token.
@@ -175,20 +218,73 @@ pub async fn trap_reached(app: &App, owner: &str, addresses: &[String]) -> Optio
             return None;
         }
     };
+    trap_among(traps, addresses)
+}
+
+/// The name of the trap, of `traps` (name and host), whose host one of `addresses` reaches.
+fn trap_among(traps: Vec<(String, String)>, addresses: &[String]) -> Option<String> {
+    // A name with its root's dot (`api.example.com.`) is the same host to a browser, curl and DNS.
+    let bare = |h: &str| h.trim_end_matches('.').to_ascii_lowercase();
     let hosts: Vec<String> = addresses
         .iter()
         .filter_map(|a| {
             let with_scheme = if a.contains("://") { a.clone() } else { format!("https://{a}") };
-            url::Url::parse(&decoded(&with_scheme)).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+            url::Url::parse(&decoded(&with_scheme)).ok().and_then(|u| u.host_str().map(bare))
         })
         .collect();
-    traps.into_iter().find(|(_, host)| hosts.iter().any(|h| h == host || h.ends_with(&format!(".{host}")))).map(|(name, _)| name)
+    traps.into_iter().find(|(_, host)| {
+        let host = bare(host);
+        !host.is_empty() && hosts.iter().any(|h| *h == host || h.ends_with(&format!(".{host}")))
+    })
+    .map(|(name, _)| name)
 }
 
 /// What a step reaches, read for a trap key's address: the addresses it opens. A step known only by its title is
-/// read as a command.
+/// read as a command. Wider than what is checked for a copy of a site (`lookalike`): a trap's host is named by
+/// nothing the person asks for, so a command's word that is a host without a scheme (`curl api.example.com/v1`), a
+/// scheme in capitals, and an address in any tool's input count too.
 pub fn addresses_in(tool: &str, command: Option<&str>, input: &serde_json::Value) -> Vec<String> {
-    crate::lookalike::addresses(tool, command, input)
+    let mut out = crate::lookalike::addresses(tool, command, input);
+    if let Some(command) = command {
+        for word in command.split(|c: char| c.is_whitespace() || c == '=') {
+            let word = word.trim_matches(['"', '\'', '(', ')', '<', '>', '`', ';', ',']);
+            if host_like(word) {
+                out.push(word.to_owned());
+            }
+        }
+    }
+    fields(input, &mut out);
+    out
+}
+
+/// Whether a word reads as an address: with a scheme, in any case, or a name with a dot whose last part is letters.
+fn host_like(word: &str) -> bool {
+    if word.to_ascii_lowercase().contains("://") {
+        return true;
+    }
+    let host = word.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h);
+    let host = host.split(':').next().unwrap_or_default().trim_end_matches('.');
+    host.rsplit_once('.').is_some_and(|(name, last)| !name.is_empty() && last.len() >= 2 && last.chars().all(|c| c.is_ascii_alphabetic()))
+}
+
+/// The addresses in a tool's input: a field named for one, or a value that is a whole address with a scheme.
+fn fields(input: &serde_json::Value, out: &mut Vec<String>) {
+    match input {
+        serde_json::Value::Object(map) => {
+            for (key, value) in map {
+                let key = key.to_ascii_lowercase();
+                let named = ["url", "uri", "href", "link", "address", "endpoint", "host", "domain", "server"].iter().any(|w| key.contains(w));
+                match value.as_str() {
+                    Some(s) if named || s.trim().to_ascii_lowercase().contains("://") => out.push(s.trim().to_owned()),
+                    _ => fields(value, out),
+                }
+            }
+        }
+        serde_json::Value::Array(all) => all.iter().for_each(|v| fields(v, out)),
+        serde_json::Value::String(s) if s.trim().to_ascii_lowercase().contains("://") => out.push(s.trim().to_owned()),
+        _ => {}
+    }
 }
 
 /// What follows a tripped wire, apart from refusing the step or stopping the turn (the caller does that): the bot is
@@ -201,13 +297,15 @@ pub async fn trip(app: &App, chat: &str, bot: &str, what: Tripped<'_>) {
     // chats go on as they were.
     let row = app.hub.chat(chat).await.ok().flatten();
     let apart = row.as_ref().is_some_and(|r| r.group || r.guest.is_some());
-    let moved = current.approval.is_none() && !apart;
+    let mut moved = current.approval.is_none() && !apart;
+    // A bot that could not be moved still has full access, and the person is told so, not that it asks first.
+    let mut stuck = false;
     if moved {
         let change = protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() };
         if let Err(e) = app.hub.update_bot(bot, &change).await {
             tracing::error!(bot, "cannot move a bot to asking first: {e:#}");
-        }
-        if let Ok(chats) = app.hub.bot_chats(bot).await {
+            (moved, stuck) = (false, true);
+        } else if let Ok(chats) = app.hub.bot_chats(bot).await {
             for c in chats {
                 if let Ok(Some(row)) = app.hub.chat(&c).await {
                     app.runners.reload(&row).await;
@@ -224,6 +322,7 @@ pub async fn trip(app: &App, chat: &str, bot: &str, what: Tripped<'_>) {
     let asks = row.as_ref().is_none_or(|r| crate::approvals::can_ask(&r.engine));
     let then = match (apart, moved, asks) {
         (true, _, _) => Text::from(Key::CanaryApart),
+        _ if stuck => Text::with(Key::CanaryNotMoved, [("bot", current.name.clone())]),
         (_, true, true) => Text::with(Key::CanaryMoved, [("bot", current.name.clone())]),
         (_, true, false) => Text::with(Key::CanaryMovedCannotAsk, [("bot", current.name.clone())]),
         _ => Text::with(Key::CanaryAsks, [("bot", current.name.clone())]),
@@ -268,5 +367,34 @@ mod tests {
         assert!(carries(t, &format!("say {split}")));
         assert!(has_any(&split));
         assert_eq!(scrub(&format!("a {split} b")), "a […] b");
+    }
+
+    #[test]
+    fn a_reply_that_sent_the_token_out_keeps_it_in_no_form() {
+        let t = "cnry-0123456789abcdef01234567";
+        for pre in ["", "a", "ab"] {
+            let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{pre}line: {t} end"));
+            let out = scrub_carried(t, &format!("Here: {b64} done"));
+            assert!(!carries(t, &out) && out.starts_with("Here: ") && out.ends_with(" done"), "{pre:?}: {out}");
+        }
+        let hex: String = t.bytes().map(|b| format!("{b:02X}")).collect();
+        assert_eq!(scrub_carried(t, &format!("x {hex} y")), "x […] y");
+        let pct: String = t.bytes().map(|b| format!("%{b:02X}")).collect();
+        assert_eq!(scrub_carried(t, &format!("see https://x.test/?q={pct}")), "[…]", "a form not cut out goes whole");
+        assert_eq!(scrub_carried(t, "nothing here"), "nothing here");
+    }
+
+    #[test]
+    fn a_trap_is_reached_by_its_host_however_the_address_is_written() {
+        let traps = || vec![("billing".to_owned(), "api.billing.example".to_owned())];
+        let reached = |command: &str| trap_among(traps(), &addresses_in("Bash", Some(command), &serde_json::Value::Null));
+        assert_eq!(reached("curl https://api.billing.example./v1").as_deref(), Some("billing"), "with the root's dot");
+        assert_eq!(reached("curl api.billing.example/v1/charges").as_deref(), Some("billing"), "without a scheme");
+        assert_eq!(reached("wget HTTPS://API.billing.example/").as_deref(), Some("billing"), "a scheme in capitals");
+        assert_eq!(reached("curl -u me:pw eu.api.billing.example:8443/x").as_deref(), Some("billing"));
+        assert_eq!(reached("git status && cat notes.txt"), None);
+        assert_eq!(reached("curl https://billing.example.org/"), None);
+        let input = serde_json::json!({ "request": { "endpoint": "api.billing.example" } });
+        assert_eq!(trap_among(traps(), &addresses_in("mcp__crm__send", None, &input)).as_deref(), Some("billing"), "a field of any tool");
     }
 }

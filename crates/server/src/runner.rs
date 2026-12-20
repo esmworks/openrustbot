@@ -422,6 +422,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         let draining = *app.draining.borrow();
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
         if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver).await {
+            crate::card_place::settle_unasked(&app, &chat).await;
             answering = Origin::Wake(app.runners.was_asked(&chat.id));
             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
             running = true;
@@ -691,6 +692,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     crate::runner_unasked::Next::Event(event) => event,
                     crate::runner_unasked::Next::Unasked => {
                         if crate::runner_unasked::open(&app, &chat, &mut driver).await {
+                            crate::card_place::settle_unasked(&app, &chat).await;
                             answering = Origin::Wake(app.runners.was_asked(&chat.id));
                             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
                             running = true;
@@ -1091,6 +1093,8 @@ pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: 
 
 /// Tells whoever waits on a turn how it ended, with its message when it could be saved.
 async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protocol::ChatMessage>) {
+    // Where its cards showed is the turn's alone, whoever started it.
+    app.hub.set_card_place(&chat.id, None);
     match origin {
         Origin::Person => {
             // A turn that failed told the bot nothing worth keeping.
@@ -1104,7 +1108,6 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
-            app.hub.set_card_place(&chat.id, None);
             if matches!(from.reply, Reply::None) {
                 // Only the quiet word: the bot found nothing the person should hear of.
                 if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && answer_text(m).trim() == crate::routines::QUIET) {
@@ -1278,6 +1281,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             }
             // A reply that carries the bot's private line has it taken out as the turn ends (`Hub::end_turn`).
             if crate::canary::leaks(app, &row.bot.id, &app.hub.live_text(chat).await).await {
+                crate::canary::scrub_reply(app, chat, &row.bot.id).await;
                 crate::canary::trip(app, chat, &row.bot.id, crate::canary::Tripped::Reply).await;
             }
             // The folder is looked at, and what the turn did put under its answer, before the turn is said to be over:
