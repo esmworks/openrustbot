@@ -8,6 +8,10 @@
 //! whole written. Nothing secret is given: no tokens, pairing codes, webhook addresses or account credentials. Text
 //! waiting from the document the instructions come from is only said to wait, as it is not the bot's until the person
 //! takes it.
+//!
+//! What the bot's page shows its owner alone (where it works and is reached, its routines) is left out for another
+//! person's bot, and in a chat where someone other than the person writes (a group chat, a guest's chat), as the bot
+//! may repeat there what it reads.
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
@@ -43,21 +47,24 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if bot.id != me.id {
         crate::bot_managing::may_reach_others(app, caller).await?;
     }
-    setup(app, caller, &bot).await
+    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
+    let others_here = chat.group || chat.guest.is_some();
+    setup(app, caller, &bot, others_here).await
 }
 
 fn or_default<'a>(value: Option<&'a str>, default: &'a str) -> &'a str {
     value.map(str::trim).filter(|v| !v.is_empty()).unwrap_or(default)
 }
 
-async fn setup(app: &App, caller: &Caller, bot: &Bot) -> anyhow::Result<String> {
+/// The setup as given in a chat where others write too (`others_here`) or not.
+async fn setup(app: &App, caller: &Caller, bot: &Bot, others_here: bool) -> anyhow::Result<String> {
     let mut out = vec![heading(caller, bot)];
     out.push(format!("Description: {}", or_default(bot.description.as_deref(), "none")));
     out.extend(runs_on(app, caller, bot).await);
     out.extend(asking(bot));
-    out.extend(given(app, caller, bot).await);
+    out.extend(given(app, caller, bot, others_here).await);
     out.push(skills(app, bot).await?);
-    out.push(routines(app, caller, bot).await?);
+    out.push(if others_here { "Routines: not shown in a chat where others write.".to_owned() } else { routines(app, caller, bot).await? });
     out.push(instructions(bot));
     Ok(out.join("\n"))
 }
@@ -99,8 +106,17 @@ async fn runs_on(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
 
 
 fn asking(bot: &Bot) -> Vec<String> {
-    if bot.approval.as_deref() != Some("ask") {
-        return vec!["Asks first: no; it has full access and takes its steps without asking the person.".into()];
+    match bot.approval.as_deref() {
+        Some("ask") => {}
+        // Only the plan is asked about (`approvals::decide`): once the person approves it, the steps go on unasked.
+        Some("plan") => {
+            return vec![
+                "Asks first: about its plan; it shows the person its plan on a card, and once they approve it, it takes \
+                 the plan's steps without asking."
+                    .into(),
+            ];
+        }
+        _ => return vec!["Asks first: no; it has full access and takes its steps without asking the person.".into()],
     }
     let mut lines = vec!["Asks first: yes; it asks the person on a card before a step that changes something.".to_owned()];
     for (what, rules) in [
@@ -115,7 +131,7 @@ fn asking(bot: &Bot) -> Vec<String> {
     lines
 }
 
-async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
+async fn given(app: &App, caller: &Caller, bot: &Bot, others_here: bool) -> Vec<String> {
     let mut lines = vec![];
     let browser = if bot.browser != Some(true) {
         "off".to_owned()
@@ -133,10 +149,10 @@ async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
         (true, None) => "on".to_owned(),
     };
     lines.push(format!("Computer: {computer}."));
-    if let Some(dir) = bot.project_dir.as_deref().filter(|d| !d.is_empty()) {
+    if let Some(dir) = bot.project_dir.as_deref().filter(|d| !d.is_empty() && !others_here) {
         lines.push(format!("Works in the folder {dir}."));
     }
-    if !bot.locked_dirs.is_empty() {
+    if !bot.locked_dirs.is_empty() && !others_here {
         lines.push(format!("Reads but changes nothing in: {}.", bot.locked_dirs.join(", ")));
     }
     lines.push(
@@ -144,7 +160,7 @@ async fn given(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
             .to_owned(),
     );
     // Where the bot is reached is its owner's alone, as its page shows it only to them.
-    if bot.owner.as_deref().is_some_and(|o| o != caller.person) {
+    if others_here || bot.owner.as_deref().is_some_and(|o| o != caller.person) {
         lines.push(format!("Connections it can use: {}.", connections_of(app, caller, bot).await));
         return lines;
     }
@@ -218,6 +234,16 @@ fn instructions(bot: &Bot) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bot_that_plans_first_is_said_to_ask_about_its_plan() {
+        let bot = Bot { approval: Some("plan".into()), allow_rules: vec!["Bash(ls:*)".into()], ..Default::default() };
+        let said = asking(&bot).join("\n");
+        assert!(said.starts_with("Asks first: about its plan") && !said.contains("full access"), "{said}");
+        let bot = Bot { approval: Some("ask".into()), allow_rules: vec!["Bash(ls:*)".into()], ..Default::default() };
+        assert!(asking(&bot).join("\n").contains("Does without asking: Bash(ls:*)."));
+        assert!(asking(&Bot::default())[0].contains("full access"));
+    }
 
     #[test]
     fn instructions_are_given_whole() {

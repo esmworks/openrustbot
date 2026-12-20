@@ -647,3 +647,40 @@ async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
     assert!(failed && said.contains("runs a script"), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn in_a_chat_others_write_in_a_bot_reads_none_of_what_only_its_owner_sees() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (owner, me) = (row.owner.clone(), row.bot.clone());
+    let work = dir.path().join("defter");
+    std::fs::create_dir_all(&work).unwrap();
+    let folder = protocol::UpdateBot { project_dir: Some(work.display().to_string()), ..Default::default() };
+    s.app.hub.update_bot(&me.id, &folder).await.unwrap();
+    let routine: protocol::NewRoutine = serde_json::from_value(json!({
+        "name": "Sabah", "prompt": "Günü özetle.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul"
+    }))
+    .unwrap();
+    server::routines::create(&s.app, &owner, &me, &routine).await.unwrap();
+
+    // In the person's own chat the bot reads where it works and its routines.
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: me.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "me" })).await;
+    assert!(!failed && said.contains("Works in the folder") && said.contains("- Sabah (id") && said.contains("Chat apps:"), "{said}");
+
+    // In a group chat, where others write and may ask it, it does not.
+    let group = s.app.hub.create_chat(&owner, &me.id, "Ekip").await.unwrap();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE chats SET group_chat = 1 WHERE id = ?").bind(&group.id).execute(&mut conn).await.unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: group.id.clone(), bot: me.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &key, "bot_read", json!({ "bot": "me" })).await;
+    assert!(!failed, "{said}");
+    for hidden in ["Works in the folder", "defter", "Sabah", "Chat apps:", "Mail address"] {
+        assert!(!said.contains(hidden), "{hidden} is in {said}");
+    }
+    assert!(said.contains("Routines: not shown") && said.contains("Runs on: engine"), "{said}");
+    s.shutdown().await;
+}
