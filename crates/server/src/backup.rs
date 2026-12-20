@@ -74,6 +74,9 @@ pub enum Seal {
 pub struct Summary {
     pub files: usize,
     pub bytes: u64,
+    /// Files left out, or packed while they changed, in words for the person: a server that runs keeps writing, and
+    /// a backup that stopped at one such file would leave none at all.
+    pub notes: Vec<String>,
 }
 
 /// Writes the data folder to `out`. `out` must not exist yet and must lie outside the data folder, because the
@@ -222,47 +225,16 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
     let gz = flate2::write::GzEncoder::new(sink, flate2::Compression::default());
     let mut tar = tar::Builder::new(gz);
     tar.follow_symlinks(false);
-    let mut files = Vec::new();
-    let mut bytes = 0;
+    let mut packed = Packed::default();
 
-    let mut add_file = |tar: &mut tar::Builder<_>, source: &Path, rel: &str| -> anyhow::Result<()> {
-        let meta = std::fs::symlink_metadata(source)?;
-        let mode = engine::platform::mode(&meta);
-        let mut header = tar::Header::new_gnu();
-        header.set_mode(mode);
-        header.set_mtime(engine::platform::mtime(&meta).max(0) as u64);
-        if meta.file_type().is_symlink() {
-            let target = std::fs::read_link(source)?;
-            let text = target.to_str().context("a link target is not UTF-8")?.to_owned();
-            header.set_entry_type(tar::EntryType::Symlink);
-            header.set_size(0);
-            tar.append_link(&mut header, format!("data/{rel}"), &target)?;
-            files.push(FileEntry {
-                path: rel.to_owned(),
-                size: text.len() as u64,
-                sha256: hex(&Sha256::digest(text.as_bytes())),
-                mode,
-                link: Some(text),
-            });
-            return Ok(());
-        }
-        // The size is taken from the open file, and the bytes are hashed as they are packed, so a file that grows
-        // while it is read is packed and hashed at one length.
-        let file = std::fs::File::open(source)?;
-        let size = file.metadata()?.len();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_size(size);
-        let mut reader = HashingReader { inner: file.take(size), hash: Sha256::new(), read: 0 };
-        tar.append_data(&mut header, format!("data/{rel}"), &mut reader)?;
-        ensure!(reader.read == size, "{rel} shrank while it was read");
-        files.push(FileEntry { path: rel.to_owned(), size, sha256: hex(&reader.hash.finalize()), mode, link: None });
-        bytes += size;
-        Ok(())
-    };
-
-    add_file(&mut tar, db_copy, DB)?;
+    add_file(&mut tar, &mut packed, db_copy, DB)?;
+    ensure!(packed.files.iter().any(|f| f.path == DB), "the database snapshot is missing");
     for entry in walk(data_dir)? {
-        let rel = entry.strip_prefix(data_dir)?.to_str().context("a file name is not UTF-8")?.to_owned();
+        // The archive names every file with `/`, on Windows too, as `tar` writes it and `unpack` reads it back.
+        let Some(rel) = archive_path(entry.strip_prefix(data_dir)?) else {
+            packed.notes.push(format!("{} is left out: its name is not UTF-8", entry.display()));
+            continue;
+        };
         // The installed CLIs are downloaded again when the server starts, for the machine it starts on.
         let half_written = Path::new(&rel).starts_with("files") && Path::new(&rel).file_name().is_some_and(|n| n.to_string_lossy().starts_with(crate::files::UPLOAD_PREFIX));
         // Where the server serves now says nothing about the restored one.
@@ -270,9 +242,16 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
         if is_live_db_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving {
             continue;
         }
-        let kind = std::fs::symlink_metadata(&entry)?.file_type();
+        let kind = match std::fs::symlink_metadata(&entry) {
+            Ok(meta) => meta.file_type(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                packed.notes.push(removed(&rel));
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
         if kind.is_file() || kind.is_symlink() {
-            add_file(&mut tar, &entry, &rel)?;
+            add_file(&mut tar, &mut packed, &entry, &rel)?;
         }
     }
 
@@ -282,7 +261,7 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
         migrations: crate::db::MIGRATOR.migrations.len(),
         server_version: env!("CARGO_PKG_VERSION").into(),
         created_at: crate::now_ms(),
-        files,
+        files: packed.files,
     };
     let json = serde_json::to_vec_pretty(&manifest)?;
     let mut header = tar::Header::new_gnu();
@@ -292,7 +271,100 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
     tar.append_data(&mut header, "MANIFEST.json", json.as_slice())?;
     let gz = tar.into_inner()?;
     let sink = gz.finish()?;
-    Ok((Summary { files: manifest.files.len(), bytes }, sink))
+    Ok((Summary { files: manifest.files.len(), bytes: packed.bytes, notes: packed.notes }, sink))
+}
+
+/// What `pack` has written so far.
+#[derive(Default)]
+struct Packed {
+    files: Vec<FileEntry>,
+    bytes: u64,
+    notes: Vec<String>,
+}
+
+/// Adds one file or link. One that is gone by the time it is read (the server deleted it after `walk` listed it) is
+/// left out and noted rather than ending the backup.
+fn add_file<W: Write>(tar: &mut tar::Builder<W>, packed: &mut Packed, source: &Path, rel: &str) -> anyhow::Result<()> {
+    let meta = match std::fs::symlink_metadata(source) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            packed.notes.push(removed(rel));
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let mode = engine::platform::mode(&meta);
+    let mut header = tar::Header::new_gnu();
+    header.set_mode(mode);
+    header.set_mtime(engine::platform::mtime(&meta).max(0) as u64);
+    if meta.file_type().is_symlink() {
+        let target = match std::fs::read_link(source) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                packed.notes.push(removed(rel));
+                return Ok(());
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let Some(text) = target.to_str().map(str::to_owned) else {
+            packed.notes.push(format!("{rel} is left out: the link's target is not UTF-8"));
+            return Ok(());
+        };
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        tar.append_link(&mut header, format!("data/{rel}"), &target)?;
+        packed.files.push(FileEntry {
+            path: rel.to_owned(),
+            size: text.len() as u64,
+            sha256: hex(&Sha256::digest(text.as_bytes())),
+            mode,
+            link: Some(text),
+        });
+        return Ok(());
+    }
+    let file = match std::fs::File::open(source) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            packed.notes.push(removed(rel));
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
+    // The size is taken from the open file, and the bytes are hashed as they are packed, so a file that grows while
+    // it is read is packed and hashed at one length. The header holds that length before the bytes follow, so a file
+    // cut shorter meanwhile has its missing end packed as zeros, which keeps the archive whole; it is noted.
+    let size = file.metadata()?.len();
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_size(size);
+    let mut from_file = Counted { inner: file.take(size), read: 0 };
+    let sha256 = {
+        let mut reader = HashingReader { inner: (&mut from_file).chain(io::repeat(0)).take(size), hash: Sha256::new(), read: 0 };
+        tar.append_data(&mut header, format!("data/{rel}"), &mut reader)?;
+        ensure!(reader.read == size, "{rel} was packed at {} bytes, not {size}", reader.read);
+        hex(&reader.hash.finalize())
+    };
+    if from_file.read < size {
+        packed.notes.push(format!("{rel} shrank while it was read; its last {} bytes are zeros in the backup", size - from_file.read));
+    }
+    packed.files.push(FileEntry { path: rel.to_owned(), size, sha256, mode, link: None });
+    packed.bytes += size;
+    Ok(())
+}
+
+fn removed(rel: &str) -> String {
+    format!("{rel} is left out: it was removed while the backup was taken")
+}
+
+/// `rel` as the archive names it: its parts joined by `/` on every system. None when a part is not UTF-8.
+fn archive_path(rel: &Path) -> Option<String> {
+    let parts = rel
+        .components()
+        .map(|c| match c {
+            Component::Normal(part) => part.to_str(),
+            _ => None,
+        })
+        .collect::<Option<Vec<&str>>>()?;
+    Some(parts.join("/"))
 }
 
 /// The database and its WAL files; the snapshot stands in for them.
@@ -305,7 +377,13 @@ fn walk(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_owned()];
     while let Some(d) = stack.pop() {
-        let mut entries: Vec<_> = std::fs::read_dir(&d)?.collect::<Result<_, _>>()?;
+        // A folder the server removed after it was listed (a deleted chat's) has nothing left to pack.
+        let listing = match std::fs::read_dir(&d) {
+            Ok(l) => l,
+            Err(e) if e.kind() == io::ErrorKind::NotFound && d != dir => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let mut entries: Vec<_> = listing.collect::<Result<_, _>>()?;
         entries.sort_by_key(|e| e.file_name());
         for e in entries.into_iter().rev() {
             let kind = e.file_type()?;
@@ -430,6 +508,20 @@ fn make_parents(target: &Path, rel: &Path) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Counts the bytes that came from the file itself, before any zeros that stand in for its missing end.
+struct Counted<R> {
+    inner: R,
+    read: u64,
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.read += n as u64;
+        Ok(n)
+    }
 }
 
 struct HashingReader<R> {
@@ -612,4 +704,36 @@ fn read_full(r: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archive_paths_are_joined_with_slashes_on_every_system() {
+        let rel: PathBuf = ["private", "chat-1", "notes.md"].iter().collect();
+        assert_eq!(archive_path(&rel).as_deref(), Some("private/chat-1/notes.md"));
+    }
+
+    #[test]
+    fn a_file_gone_before_it_is_read_is_left_out_and_noted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut packed = Packed::default();
+        add_file(&mut tar, &mut packed, &dir.path().join("deleted.txt"), "workspaces/b1/deleted.txt").unwrap();
+        assert!(packed.files.is_empty());
+        assert_eq!(packed.notes.len(), 1);
+        assert!(packed.notes[0].starts_with("workspaces/b1/deleted.txt"), "{:?}", packed.notes);
+    }
+
+    #[test]
+    fn walk_lists_the_files_and_needs_its_root() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a")).unwrap();
+        std::fs::write(dir.path().join("a/x"), "x").unwrap();
+        // Only a folder below the root may be gone: a missing root is no backup at all.
+        assert!(walk(&dir.path().join("missing")).is_err());
+        assert_eq!(walk(dir.path()).unwrap(), vec![dir.path().join("a/x")]);
+    }
 }

@@ -646,6 +646,7 @@ pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure
         let mut w = app.hub.writer().await;
         sqlx::query("DELETE FROM connections WHERE id = ?").bind(id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    crate::big_results::forget(app, &me.id, &row.slug).await;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     crate::connection_requests::changed(app, &me.id).await;
     Ok(())

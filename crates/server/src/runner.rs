@@ -197,7 +197,7 @@ pub struct Runners {
     pub(crate) idle: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
-    /// Chats whose words handed over without their messages (`api::hand_held_words`) include some sent with an ask key.
+    /// Chats whose words handed over without their messages (`bot_chats_follow::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Chats whose last turn words sent with an ask key started or led to, for what runs after it (`asked_words`).
     pub(crate) last_asked: std::sync::Mutex<std::collections::HashSet<String>>,
@@ -1237,7 +1237,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
                 app.runners.stop(chat).await;
             }
             let title = &crate::canary::scrub(title);
-            crate::bot_actions::titled(app, chat, id, title).await;
+            crate::bot_actions::titled(app, row, id, title).await;
             app.hub.tool_title(chat, id, title).await
         }
         // Kept on the step, and told with the `ToolEnded` that follows.

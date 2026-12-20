@@ -7,9 +7,12 @@
 
 use std::sync::Arc;
 
+use anyhow::Context;
+
 use egress::Code;
 use egress::socks::{Ask, Door, NOT_ALLOWED, Pipe, TIMED_OUT, UNREACHABLE, Way};
 
+use crate::App;
 use crate::exit_link::Exits;
 
 /// Where the computer's socket folder is inside a computer the server drives with Docker itself.
@@ -18,33 +21,44 @@ pub(crate) const COMPUTER_FOLDER: &str = "/run/orb-exit";
 pub(crate) const COMPUTER_SOCKET_ENV: &str = "ORB_EXIT_SOCKET";
 const SOCKET: &str = "sock";
 
-/// Each connection through `owner`'s computer while they offer one, from here otherwise.
-fn ask(exits: Arc<Exits>, owner: String) -> Ask {
-    Arc::new(move |host, port| {
-        let (exits, owner) = (exits.clone(), owner.clone());
-        Box::pin(async move { Way::of(exits.dial(&owner, &host, port).await.map(|s| Box::new(s) as Box<dyn Pipe>)) })
-    })
+/// The door the headless browser the server starts for `bot` goes out through, given to `command` with the clock of
+/// the place its connections leave from, as a computer's (`computer::zone_for`): a page that compares the address's
+/// country with the browser's time zone would otherwise see two places. None on the desktop app's own server, whose
+/// browser leaves from the person's computer already. A browser on a server without a door would reach the server's
+/// own ports and network for the bot, so it is not started.
+pub(crate) async fn for_launch(app: &App, bot: &str, command: &mut tokio::process::Command) -> anyhow::Result<Option<Door>> {
+    if app.config.local {
+        return Ok(None);
+    }
+    let owner = app.hub.bot_owner(bot);
+    if let Some(owner) = &owner {
+        command.env("TZ", crate::computer::zone_for(app, owner).await);
+    }
+    let door = door(app.exits.clone(), owner.unwrap_or_default()).await.context("The browser has no way out to the web here, so it was not started.")?;
+    command.args(args(&door));
+    Ok(Some(door))
 }
 
-/// The proxy for a browser of a bot of `owner`'s; none when no port could be had, and the browser then goes out from
-/// here directly.
+/// The proxy for a browser of a bot of `owner`'s; none when no port could be had. Its connections go out as a
+/// computer's do (`public_ask`): a page the bot opens must not reach the server's own ports, the other bots' DevTools
+/// or the cloud's metadata service, which the server could reach for it.
 pub(crate) async fn door(exits: Arc<Exits>, owner: String) -> Option<Door> {
-    Door::open(ask(exits, owner)).await
+    Door::open(public_ask(exits, owner)).await
 }
 
 /// The proxy for the computer of a bot of `owner`'s that the server drives with Docker itself: a socket in `folder`,
 /// which is given to that computer alone (a port on Docker's shared network would be open to every bot's computer,
 /// and so to their owners' computers too). The computer reaches it from a port of its own (`orb-browser`). None when
 /// the socket could not be made: the computer's browser then goes out from here.
-/// Each connection of a computer's browser through `owner`'s computer while they offer one; otherwise from here, but
-/// only to the public web. The server would otherwise reach for the bot what its container cannot: the server's own
-/// port on the loopback, and anything else on this machine or its network.
-#[cfg_attr(not(unix), allow(dead_code))]
-fn computer_ask(exits: Arc<Exits>, owner: String) -> Ask {
+/// Each connection of a bot's browser through `owner`'s computer while they offer one; otherwise from here, but only
+/// to the public web. The server would otherwise reach for the bot what its container cannot: the server's own port
+/// on the loopback, and anything else on this machine or its network.
+fn public_ask(exits: Arc<Exits>, owner: String) -> Ask {
     Arc::new(move |host, port| {
         let (exits, owner) = (exits.clone(), owner.clone());
         Box::pin(async move {
             match Way::of(exits.dial(&owner, &host, port).await.map(|s| Box::new(s) as Box<dyn Pipe>)) {
+                Way::Here if exits.reaches_this_machine() => Way::Here,
                 Way::Here => match egress::public::dial_any_port(&host, port).await {
                     Ok(s) => Way::Through(Box::new(s)),
                     Err((Code::Refused, _)) => Way::Failed(NOT_ALLOWED),
@@ -61,7 +75,7 @@ pub(crate) fn computer_door(exits: Arc<Exits>, owner: String, folder: &std::path
     #[cfg(unix)]
     {
         std::fs::create_dir_all(folder).ok()?;
-        Door::open_unix(&folder.join(SOCKET), computer_ask(exits, owner))
+        Door::open_unix(&folder.join(SOCKET), public_ask(exits, owner))
     }
     #[cfg(not(unix))]
     {
@@ -80,10 +94,15 @@ pub(crate) fn computer_args(folder: &std::path::Path) -> [String; 4] {
     ]
 }
 
-/// What the browser is started with to use `door`: every connection through it, and WebRTC kept to it too, or a page
-/// would still see the server's address over UDP.
-pub(crate) fn args(door: &Door) -> [String; 2] {
-    [format!("--proxy-server={}", door.address()), "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned()]
+/// What the browser is started with to use `door`: every connection through it, the loopback's too (Chromium sends
+/// those past a proxy unless told, and the door is what refuses them), and WebRTC kept to it, or a page would still
+/// see the server's address over UDP.
+pub(crate) fn args(door: &Door) -> [String; 3] {
+    [
+        format!("--proxy-server={}", door.address()),
+        "--proxy-bypass-list=<-loopback>".to_owned(),
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned(),
+    ]
 }
 
 #[cfg(test)]
@@ -108,37 +127,51 @@ mod tests {
         port
     }
 
-    /// Asks the proxy on `door` for `localhost:port` by name, as Chromium does, sends `hello` and returns the answer.
-    async fn hello(door: &Door, port: u16) -> Vec<u8> {
+    /// Asks the proxy on `door` for `host:port` by name, as Chromium does, and gives the SOCKS reply code with the
+    /// answer to `hello` when the connection was made.
+    async fn hello_to(door: &Door, host: &str, port: u16) -> (u8, Vec<u8>) {
         let mut s = TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
         s.write_all(&[5, 1, 0]).await.unwrap();
         let mut greeting = [0u8; 2];
         s.read_exact(&mut greeting).await.unwrap();
-        let mut ask = vec![5, 1, 0, 3, 9];
-        ask.extend_from_slice(b"localhost");
+        let mut ask = vec![5, 1, 0, 3, host.len() as u8];
+        ask.extend_from_slice(host.as_bytes());
         ask.extend_from_slice(&port.to_be_bytes());
         s.write_all(&ask).await.unwrap();
         let mut answer = [0u8; 10];
         s.read_exact(&mut answer).await.unwrap();
-        assert_eq!(answer[1], egress::socks::OK);
+        if answer[1] != egress::socks::OK {
+            return (answer[1], vec![]);
+        }
         s.write_all(b"hello").await.unwrap();
         let mut back = vec![0u8; 5];
         s.read_exact(&mut back).await.unwrap();
+        (answer[1], back)
+    }
+
+    async fn hello(door: &Door, port: u16) -> Vec<u8> {
+        let (code, back) = hello_to(door, "localhost", port).await;
+        assert_eq!(code, egress::socks::OK);
         back
     }
 
+    /// A page the bot opens cannot reach the server's own port, nor anything else on this machine or its network,
+    /// while its owner offers no computer.
     #[tokio::test]
-    async fn without_the_owners_computer_the_browser_goes_out_from_here() {
+    async fn without_the_owners_computer_the_browser_never_reaches_this_machine() {
         let port = echo_upper().await;
         let door = door(Arc::new(Exits::default()), "p1".into()).await.unwrap();
-        assert_eq!(hello(&door, port).await, b"HELLO");
+        for host in ["localhost", "127.0.0.1", "169.254.169.254", "10.0.0.1", "[::1]"] {
+            assert_eq!(hello_to(&door, host, port).await.0, NOT_ALLOWED, "{host}");
+        }
     }
 
     #[tokio::test]
-    async fn the_browser_is_told_the_proxy_and_kept_to_it_for_webrtc() {
+    async fn the_browser_is_told_the_proxy_and_kept_to_it_for_the_loopback_and_webrtc() {
         let door = door(Arc::new(Exits::default()), "p1".into()).await.unwrap();
-        let [proxy, webrtc] = args(&door);
+        let [proxy, loopback, webrtc] = args(&door);
         assert_eq!(proxy, format!("--proxy-server=socks5://127.0.0.1:{}", door.port));
+        assert_eq!(loopback, "--proxy-bypass-list=<-loopback>");
         assert_eq!(webrtc, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
     }
 
@@ -268,6 +301,6 @@ mod tests {
         let mine = door(exits.clone(), "p1".into()).await.unwrap();
         assert_eq!(hello(&mine, here).await, b"OWNER");
         let theirs = door(exits, "p2".into()).await.unwrap();
-        assert_eq!(hello(&theirs, here).await, b"HELLO");
+        assert_eq!(hello_to(&theirs, "localhost", here).await.0, NOT_ALLOWED, "not through p1's computer, nor to this machine");
     }
 }

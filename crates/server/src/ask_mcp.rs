@@ -116,14 +116,16 @@ async fn bot_ask(app: &App, me: &Person, args: &Value) -> Result<String, String>
     let named = args.get("bot").and_then(Value::as_str).map(str::trim).filter(|b| !b.is_empty()).ok_or("bot is needed")?;
     let message = args.get("message").and_then(Value::as_str).ok_or("message is needed")?;
     let bots = app.hub.bots(&me.id).await.map_err(|e| format!("{e:#}"))?;
-    let found: Vec<&protocol::Bot> = match bots.iter().find(|b| b.id == named) {
+    // An archived bot takes no work, by its id as by its name, as `bots_list` does not show it.
+    let open = || bots.iter().filter(|b| b.archived != Some(true));
+    let found: Vec<&protocol::Bot> = match open().find(|b| b.id == named) {
         Some(b) => vec![b],
-        None => bots.iter().filter(|b| b.archived != Some(true) && b.name.to_lowercase() == named.to_lowercase()).collect(),
+        None => open().filter(|b| b.name.to_lowercase() == named.to_lowercase()).collect(),
     };
     let bot = match found.as_slice() {
         [b] => *b,
         [] => {
-            let near = crate::near_names::did_you_mean(named, bots.iter().filter(|b| b.archived != Some(true)).map(|b| b.name.as_str()));
+            let near = crate::near_names::did_you_mean(named, open().map(|b| b.name.as_str()));
             return Err(format!("There is no bot {named};{near} bots_list shows them."));
         }
         _ => return Err(format!("More than one bot is called {named}; give its id from bots_list.")),

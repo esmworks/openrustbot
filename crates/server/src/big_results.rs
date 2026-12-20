@@ -1,22 +1,28 @@
 //! A connection's tool answer too long to put in the bot's context whole. A remote MCP server may answer with
 //! megabytes (a whole table, a long log, every mail of a search); the agent CLI then fills its context with it, or
 //! cuts it without saying so, and the turn goes on without knowing what it missed. Past [`LIMIT`] the text is written
-//! whole to a file in the folder where the chat's files are handed to the agent (`mcp-results/`), and the answer
-//! carries its start and the file's path, so the bot reads the rest in parts with its own file tools. Pictures and
-//! other parts that are not text stay in the answer as they are.
+//! whole to a file in the folder where the chat's files are handed to the agent (`mcp-results/<person>/`), and the
+//! answer carries its start and the file's path, so the bot reads the rest in parts with its own file tools. The text
+//! of resources the answer holds, and structured content the text does not already carry, are measured and moved with
+//! it; pictures and other parts that are not text stay in the answer as they are. What a connection answered is its
+//! person's: each person's answers are kept apart, left out of the library and of what a rewind takes back, removed
+//! with the connection, and kept a week at most.
 
 use crate::App;
 use crate::mcp::Caller;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The longest text, in bytes, an answer keeps in itself.
 pub const LIMIT: usize = 50 * 1024;
 /// What of a long answer stays in it, in bytes.
 pub const SHOWN: usize = 4 * 1024;
-const FOLDER: &str = "mcp-results";
-/// Files kept in the folder; the oldest go first.
+/// The folder in a bot's folder, also left out by `turn_files` and `library::folder`.
+pub const FOLDER: &str = "mcp-results";
+/// Files kept in a person's folder; the oldest go first.
 const KEPT: usize = 50;
+/// How long a file is kept.
+const KEEP: std::time::Duration = std::time::Duration::from_secs(7 * 86_400);
 
 /// `result` as the agent gets it: as it came, or with its text in a file when it is longer than [`LIMIT`].
 pub async fn spill(app: &App, caller: &Caller, slug: &str, tool: &str, result: Value) -> Value {
@@ -33,51 +39,112 @@ pub async fn spill(app: &App, caller: &Caller, slug: &str, tool: &str, result: V
     }
 }
 
-/// The text of `result`'s text parts, joined, when it is longer than [`LIMIT`].
+/// The text a content part carries that goes to the file: a text part's, or an embedded resource's with its address.
+fn part_text(part: &Value) -> Option<String> {
+    match part.get("type").and_then(Value::as_str)? {
+        "text" => part.get("text")?.as_str().map(str::to_owned),
+        "resource" => {
+            let text = part.pointer("/resource/text")?.as_str()?;
+            Some(match part.pointer("/resource/uri").and_then(Value::as_str) {
+                Some(uri) => format!("[{uri}]\n{text}"),
+                None => text.to_owned(),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// What of `result` goes to the file, joined, when it is longer than [`LIMIT`]: its text parts, the text of the
+/// resources it holds, and its structured content when that is longer than the text. A server that gives both often
+/// gives the same data twice, the text for clients without structured content, so it is counted once.
 fn long_text(result: &Value) -> Option<String> {
-    let parts = result.get("content")?.as_array()?;
-    let text: Vec<&str> = parts.iter().filter(|p| p.get("type").and_then(Value::as_str) == Some("text")).filter_map(|p| p.get("text")?.as_str()).collect();
-    let len: usize = text.iter().map(|t| t.len()).sum();
-    (len > LIMIT).then(|| text.join("\n"))
+    let parts = result.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let mut texts: Vec<String> = parts.iter().filter_map(part_text).collect();
+    let text_len: usize = texts.iter().map(String::len).sum();
+    let structured = result.get("structuredContent").map(|s| serde_json::to_string_pretty(s).unwrap_or_default()).filter(|s| s.len() > text_len);
+    let len = text_len + structured.as_ref().map_or(0, String::len);
+    if len <= LIMIT {
+        return None;
+    }
+    texts.extend(structured);
+    Some(texts.join("\n"))
 }
 
 async fn write(app: &App, caller: &Caller, slug: &str, tool: &str, text: &str) -> anyhow::Result<PathBuf> {
     use anyhow::Context;
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
     let (home, working) = crate::project_dir::attachments_home(&app.config.data_dir, &chat);
-    let dir = home.join(FOLDER);
+    // A bot's folder may be shared by everyone who uses the bot, and a connection is its person's: each person's
+    // answers go in a folder of their own, as the files they send do (`files::copy_for_agent`).
+    let rel_dir = PathBuf::from(FOLDER).join(plain(&caller.person));
+    let dir = home.join(&rel_dir);
     tokio::fs::create_dir_all(&dir).await?;
-    let rel = PathBuf::from(FOLDER).join(format!("{}-{}-{}-{}.txt", plain(slug), plain(tool), crate::now_ms(), crate::new_id()));
+    let name = format!("{}.{}.{}.{}.txt", plain(slug), plain(tool), crate::now_ms(), crate::new_id());
+    let rel = rel_dir.join(&name);
     tokio::fs::write(home.join(&rel), text).await?;
-    prune(&dir).await;
+    prune(&dir, &name).await;
+    remove_loose(&home.join(FOLDER)).await;
     // Said as the files handed to the agent are (`files::hand_to_agent`): from its working folder when it works there,
     // which holds wherever that folder is for the agent, as on a computer of its own.
     Ok(if working { rel } else { home.join(rel) })
 }
 
-/// A name's letters, digits, dashes and underscores, so a server's tool name cannot lead out of the folder.
+/// A name's letters, digits, dashes and underscores, so a server's tool name cannot lead out of the folder. A dot is
+/// never kept, so it parts the pieces of a file's name without doubt.
 fn plain(name: &str) -> String {
     let kept: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).take(60).collect();
     if kept.is_empty() { "tool".into() } else { kept }
 }
 
-/// Removes the oldest files past [`KEPT`], so a bot that reads large answers all day does not fill the disk.
-async fn prune(dir: &std::path::Path) {
+/// Removes the files older than [`KEEP`], then the oldest past [`KEPT`], so a bot that reads large answers all day
+/// does not fill the disk; never `written`, the file just written, which the answer points to.
+async fn prune(dir: &Path, written: &str) {
     let Ok(mut read) = tokio::fs::read_dir(dir).await else { return };
     let mut files = vec![];
     while let Ok(Some(entry)) = read.next_entry().await {
+        if entry.file_name() == written {
+            continue;
+        }
         if let Ok(meta) = entry.metadata().await
             && meta.is_file()
         {
-            files.push((meta.modified().ok(), entry.path()));
+            let modified = meta.modified().ok();
+            if modified.and_then(|m| m.elapsed().ok()).is_some_and(|age| age > KEEP) {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            } else {
+                files.push((modified, entry.path()));
+            }
         }
     }
-    if files.len() <= KEPT {
-        return;
-    }
+    // The file just written is one of those kept.
+    let too_many = (files.len() + 1).saturating_sub(KEPT);
     files.sort();
-    for (_, path) in files.iter().take(files.len() - KEPT) {
+    for (_, path) in files.iter().take(too_many) {
         let _ = tokio::fs::remove_file(path).await;
+    }
+}
+
+/// Removes the files written straight into the folder, before each person's answers had a folder of their own.
+async fn remove_loose(dir: &Path) {
+    let Ok(mut read) = tokio::fs::read_dir(dir).await else { return };
+    while let Ok(Some(entry)) = read.next_entry().await {
+        if entry.file_type().await.is_ok_and(|t| t.is_file()) {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+}
+
+/// Removes what connection `slug` of `person` answered, from every bot's folder: the connection is gone.
+pub async fn forget(app: &App, person: &str, slug: &str) {
+    let prefix = format!("{}.", plain(slug));
+    let Ok(mut bots) = tokio::fs::read_dir(app.config.data_dir.join("workspaces")).await else { return };
+    while let Ok(Some(bot)) = bots.next_entry().await {
+        let Ok(mut read) = tokio::fs::read_dir(bot.path().join(FOLDER).join(plain(person))).await else { continue };
+        while let Ok(Some(entry)) = read.next_entry().await {
+            if entry.file_name().to_str().is_some_and(|n| n.starts_with(&prefix)) {
+                let _ = tokio::fs::remove_file(entry.path()).await;
+            }
+        }
     }
 }
 
@@ -90,7 +157,7 @@ fn replaced(mut result: Value, text: &str, path: &std::path::Path) -> Value {
         path.display()
     );
     let mut parts: Vec<Value> = result.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
-    parts.retain(|p| p.get("type").and_then(Value::as_str) != Some("text"));
+    parts.retain(|p| part_text(p).is_none());
     parts.insert(0, json!({ "type": "text", "text": note }));
     if let Some(obj) = result.as_object_mut() {
         obj.insert("content".into(), Value::Array(parts));
@@ -127,6 +194,42 @@ mod tests {
         assert!(said.len() < SHOWN + 400);
         assert_eq!(parts[1]["type"], "image");
         assert!(out.get("structuredContent").is_none());
+    }
+
+    #[test]
+    fn resources_and_structured_content_count_and_go_to_the_file() {
+        let resource = json!({ "content": [
+            { "type": "text", "text": "a log:" },
+            { "type": "resource", "resource": { "uri": "file:///log", "text": "l".repeat(LIMIT) } },
+        ] });
+        let text = long_text(&resource).unwrap();
+        assert!(text.starts_with("a log:\n[file:///log]\nlll"), "{text:.40}");
+        let out = replaced(resource, &text, std::path::Path::new("x.txt"));
+        assert_eq!(out["content"].as_array().unwrap().len(), 1, "the resource's text went to the file");
+
+        let rows: Vec<u32> = (0..20_000).collect();
+        let structured = json!({ "content": [{ "type": "text", "text": "20000 rows" }], "structuredContent": { "rows": rows } });
+        let text = long_text(&structured).unwrap();
+        assert!(text.starts_with("20000 rows\n{"), "the rows are in the file");
+        // The same data as text and as structure is counted once.
+        let twice = json!({ "content": [{ "type": "text", "text": "x".repeat(LIMIT / 2 + 100) }], "structuredContent": { "x": "x".repeat(LIMIT / 2) } });
+        assert!(long_text(&twice).is_none());
+    }
+
+    #[tokio::test]
+    async fn pruning_drops_old_and_extra_files_but_never_the_one_just_written() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..KEPT + 3 {
+            std::fs::write(dir.path().join(format!("s.t.{i:03}.x.txt")), "a").unwrap();
+        }
+        let old = dir.path().join("s.t.old.x.txt");
+        std::fs::write(&old, "a").unwrap();
+        let week_ago = std::time::SystemTime::now() - KEEP - std::time::Duration::from_secs(60);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(week_ago).unwrap();
+        prune(dir.path(), "s.t.000.x.txt").await;
+        assert!(!old.exists(), "older than a week");
+        assert!(dir.path().join("s.t.000.x.txt").exists(), "the file just written stays");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), KEPT);
     }
 
     #[test]

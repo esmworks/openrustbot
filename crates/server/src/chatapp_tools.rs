@@ -163,8 +163,22 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 bail!("A post is {POST_MAX} characters at most.");
             }
             let (link, spot) = place(app, caller, args).await?;
-            let ids = post_in(app, &link, &spot.channel, text).await.map_err(|e| anyhow::anyhow!("{} did not take it: {e}", spot.kind.label()))?;
-            Ok(match ids.as_slice() {
+            let label = spot.kind.label();
+            let mut went = Went::default();
+            if let Err(e) = post_in(app, &link, &spot.channel, text, &mut went).await {
+                if went.pieces == 0 {
+                    bail!("{label} did not take it: {e}");
+                }
+                // Said, so the post is not made again from its start and its first messages shown twice.
+                let ids = if went.ids.is_empty() { String::new() } else { format!(" ({})", went.ids.join(", ")) };
+                bail!(
+                    "{label} took the first {} of the {} messages the post was cut into{ids}, then did not take the rest: {e}. Those are in {} already; do not post them again.",
+                    went.pieces,
+                    went.of,
+                    spot.name
+                );
+            }
+            Ok(match went.ids.as_slice() {
                 [] => format!("Posted to {} on {}.", spot.name, spot.kind.label()),
                 [one] => format!("Posted to {} on {} (message {one}).", spot.name, spot.kind.label()),
                 many => format!("Posted to {} on {} in {} messages ({}).", spot.name, spot.kind.label(), many.len(), many.join(", ")),
@@ -224,17 +238,28 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     }
 }
 
-/// Words to a place, in pieces the platform takes, giving the id of each piece the platform names.
-async fn post_in(app: &App, link: &Link, channel: &str, text: &str) -> Result<Vec<String>, crate::chatapp::CallError> {
+/// What of a post went: how many pieces of how many, and the id of each the platform names.
+#[derive(Default)]
+struct Went {
+    pieces: usize,
+    of: usize,
+    ids: Vec<String>,
+}
+
+/// Words to a place, in pieces the platform takes. `went` keeps what went as it goes, so a post cut off part way
+/// still says which of its messages are in the place.
+async fn post_in(app: &App, link: &Link, channel: &str, text: &str, went: &mut Went) -> Result<(), crate::chatapp::CallError> {
     use crate::chatapp::patient;
-    let mut ids = Vec::new();
-    for piece in crate::answer_pieces::pieces(text, link.kind.chunk()) {
+    let pieces = crate::answer_pieces::pieces(text, link.kind.chunk());
+    went.of = pieces.len();
+    for piece in &pieces {
         let id = match link.kind {
-            Kind::Slack => patient(|| crate::slack::post(app, &link.token, channel, None, &piece)).await?,
-            Kind::Discord => patient(|| crate::discord::post(app, &link.token, channel, None, &piece)).await?,
-            Kind::Teams => patient(|| crate::teams::say(app, link, channel, &piece)).await.map(|()| None)?,
+            Kind::Slack => patient(|| crate::slack::post(app, &link.token, channel, None, piece)).await?,
+            Kind::Discord => patient(|| crate::discord::post(app, &link.token, channel, None, piece)).await?,
+            Kind::Teams => patient(|| crate::teams::say(app, link, channel, piece)).await.map(|()| None)?,
         };
-        ids.extend(id);
+        went.ids.extend(id);
+        went.pieces += 1;
     }
-    Ok(ids)
+    Ok(())
 }

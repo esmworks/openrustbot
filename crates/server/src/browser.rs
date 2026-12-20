@@ -228,8 +228,10 @@ pub(crate) struct Session {
     port: Option<u16>,
     /// The proxy the browser a server elsewhere started goes out through (`browser_exit`); it closes with the session.
     exit: Option<egress::socks::Door>,
-    /// Values typed in this step that the bot must not read back, and for how long (`browser_login`).
+    /// Values typed in this step that the bot must not read back, and for how long (`Session::hide_value`).
     pub(crate) hide: Vec<(String, Duration)>,
+    /// Where the bot's browser keeps them past the step (`Slot::hidden`).
+    kept: Hidden,
     /// The tab driven, by its DevTools id, and the tabs in the order the bot was shown them (`browser_tabs`).
     pub(crate) target: String,
     pub(crate) tabs: Vec<String>,
@@ -279,6 +281,12 @@ pub(crate) struct Session {
 static SESSIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Session {
+    /// Keeps `value` from the bot for `span`, with the bot's browser at once: a step cut short still hides what it typed.
+    pub(crate) fn hide_value(&mut self, value: String, span: Duration) {
+        self.kept.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((value.clone(), Instant::now() + span));
+        self.hide.push((value, span));
+    }
+
     pub(crate) fn new(local: Option<(Child, u32)>, ws: Socket, strays: Option<crate::browser_upkeep::Strays>, port: Option<u16>, page: &str) -> Session {
         let target = page.rsplit('/').next().unwrap_or_default().to_owned();
         Session {
@@ -300,6 +308,7 @@ impl Session {
             watcher: None,
             chooser: None,
             hide: vec![],
+            kept: Hidden::default(),
             port,
             exit: None,
             tabs: vec![target.clone()],
@@ -817,18 +826,7 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
         command.arg(format!("--user-agent={}", crate::browser_identity::user_agent(version)));
     }
     command.arg(format!("--user-data-dir={}", profile.display()));
-    let exit = match app.hub.bot_owner(bot) {
-        Some(owner) if !app.config.local => {
-            // The clock of the place its connections leave from, as a computer's (`computer::zone_for`): a page that
-            // compares the address's country with the browser's time zone would otherwise see two places.
-            command.env("TZ", crate::computer::zone_for(app, &owner).await);
-            crate::browser_exit::door(app.exits.clone(), owner).await
-        }
-        _ => None,
-    };
-    if let Some(exit) = &exit {
-        command.args(crate::browser_exit::args(exit));
-    }
+    let exit = crate::browser_exit::for_launch(app, bot, &mut command).await?;
     if !sandboxed(running_as_root(), std::env::var(SANDBOX_ENV).ok().as_deref()) {
         command.args(["--no-sandbox", "--disable-dev-shm-usage"]);
     }
@@ -920,8 +918,11 @@ struct Slot {
     session: Option<Session>,
     /// What the bot typed from the vault and must not read back, till when: kept here rather than with the session,
     /// since the page that shows it may outlive the session (the computer's browser does).
-    hidden: Vec<(String, Instant)>,
+    hidden: Hidden,
 }
+
+/// Values the bot must not read back, each till when.
+pub(crate) type Hidden = Arc<std::sync::Mutex<Vec<(String, Instant)>>>;
 
 /// The browsers running now, one per bot at most, the headless shell they run in here, and the bots that moved to
 /// their computer's Chrome.
@@ -1038,10 +1039,10 @@ impl Browsers {
         let slot = self.slots.lock().await.get(bot).cloned();
         match slot {
             Some(slot) => {
-                let mut slot = slot.lock().await;
-                let now = Instant::now();
-                slot.hidden.retain(|(_, until)| *until > now);
-                slot.hidden.iter().map(|(v, _)| v.clone()).collect()
+                let hidden = slot.lock().await.hidden.clone();
+                let mut hidden = hidden.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                hidden.retain(|(_, until)| *until > Instant::now());
+                hidden.iter().map(|(v, _)| v.clone()).collect()
             }
             None => vec![],
         }
@@ -1168,7 +1169,9 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
             Place::Here => launch(app, bot).await?,
         });
     }
+    let kept = slot.hidden.clone();
     let Some(session) = slot.session.as_mut() else { bail!("The browser did not start.") };
+    session.kept = kept;
     session.watcher = Some(app.browsers.seen_of(bot));
     app.browsers.show(bot, session.shown());
     session.last_used = Instant::now();
@@ -1180,8 +1183,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     }
     let done = work(session).await;
     crate::browser_downloads::settle(session).await;
-    let now = Instant::now();
-    let typed: Vec<_> = session.hide.drain(..).map(|(v, span)| (v, now + span)).collect();
+    session.hide.clear();
     // A step that failed part way still stops watching the page's requests.
     session.unwatch().await;
     if !session.broken
@@ -1193,8 +1195,6 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
         strays.sweep(&app.http).await;
     }
     session.last_used = Instant::now();
-    slot.hidden.retain(|(_, until)| *until > now);
-    slot.hidden.extend(typed);
     let Some(session) = slot.session.as_mut() else { bail!("The browser session was lost.") };
     if session.broken
         && let Some(dead) = slot.session.take()
@@ -1247,13 +1247,13 @@ const READ: &str = r#"(() => {
   const numbered = globalThis.orbNumbered = [];
   const clean = (t, max = 120) => (t || '').replace(/\s+/g, ' ').trim().slice(0, max);
   // Whether an element is out of sight for a person: itself or an element around it is hidden, inert, kept from
-  // screen readers or see-through. Asked once per element.
+  // screen readers, see-through, clipped away or shrunk to a point. Asked once per element.
   const hiddenOf = new Map();
   const hidden = e => {
     if (!e || e === document.documentElement || e === document.body) return false;
     if (hiddenOf.has(e)) return hiddenOf.get(e);
     let h = e.hidden || e.inert || e.getAttribute('aria-hidden') === 'true' || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName);
-    if (!h) { const s = getComputedStyle(e); h = s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse' || s.opacity === '0' || s.contentVisibility === 'hidden'; }
+    if (!h) { const s = getComputedStyle(e); h = s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse' || s.opacity === '0' || s.contentVisibility === 'hidden' || /^inset\((50|100)%\)$/.test(s.clipPath) || (s.position === 'absolute' || s.position === 'fixed') && /^rect\(0px,? 0px,? 0px,? 0px\)$/.test(s.clip) || s.display !== 'contents' && s.overflow !== 'visible' && (r => r.width <= 1 && r.height <= 1)(e.getBoundingClientRect()); }
     h = h || hidden(e.parentElement || (e.getRootNode && e.getRootNode().host) || null);
     hiddenOf.set(e, h);
     return h;
@@ -1314,8 +1314,8 @@ const READ: &str = r#"(() => {
     numbered[item.n] = e;
     elements.push(item);
   }
-  // The words a person can see: text in hidden, inert or see-through parts, or with no place on the page, is left
-  // out, so a page cannot slip the bot words the person never sees. A new line starts where a new block does.
+  // The words a person can see: text hidden, inert, see-through, of no size or where no scroll of the page brings
+  // it is left out, so a page cannot slip the bot words the person never sees. A new line starts where a block does.
   const blockOf = new Map();
   const block = e => {
     let at = e;
@@ -1343,7 +1343,7 @@ const READ: &str = r#"(() => {
       const words = node.data.replace(/\s+/g, ' ');
       if (!words.trim() || hidden(node.parentElement)) continue;
       range.selectNodeContents(node);
-      if (range.getClientRects().length === 0) continue;
+      if (![...range.getClientRects()].some(r => r.width > 0 && r.height > 0 && r.right + scrollX > 0 && r.bottom + scrollY > 0)) continue;
       const b = block(node.parentElement);
       if (b !== last || node.parentElement.tagName === 'BR') { if (line.trim()) lines.push(line.trim()); line = ''; last = b; }
       line += words;

@@ -9,7 +9,7 @@
 //! reason there is no way through the person's computer, upon which the service connects from itself.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -53,6 +53,8 @@ struct Link {
 pub struct Exits {
     links: Mutex<HashMap<String, Link>>,
     next: AtomicU64,
+    /// Lets connections made from here reach this machine: for tests, whose sites are on the loopback.
+    this_machine: AtomicBool,
 }
 
 impl Exits {
@@ -73,6 +75,17 @@ impl Exits {
     pub(crate) fn attach_for_tests(&self, person: &str, mux: Mux) {
         let (stop, _) = oneshot::channel();
         self.attach(person, mux, stop, None);
+    }
+
+    /// Lets the bots' browsers reach this machine and its network from here, which a server never does: for tests,
+    /// which serve their sites on the loopback.
+    pub fn reach_this_machine_for_tests(&self) {
+        self.this_machine.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether connections made from here may reach this machine and its network (`reach_this_machine_for_tests`).
+    pub(crate) fn reaches_this_machine(&self) -> bool {
+        self.this_machine.load(Ordering::Relaxed)
     }
 
     fn detach(&self, person: &str, id: u64) {

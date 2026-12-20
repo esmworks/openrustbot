@@ -228,6 +228,20 @@ async fn a_bot_sees_the_apps_other_bots_made_and_gives_them_icons_but_not_their_
     // What the app keeps stays with the bot that made it.
     let why = refused(&s, &helper, "app_data", json!({ "app": "Hesap Makinesi" })).await;
     assert!(why.contains("You have no app"), "{why}");
+
+    // Two of the helper's own by that name are the helper's to tell apart: the icon is not given to the other bot's
+    // app instead.
+    let own = dir.path().join("workspaces").join(&other.bot.id);
+    std::fs::create_dir_all(&own).unwrap();
+    for file in ["bir.html", "iki.html"] {
+        std::fs::write(own.join(file), "<p>x</p>").unwrap();
+        ok(&s, &helper, "app_save", json!({ "path": file, "name": "Hesap Makinesi" })).await;
+    }
+    let redrawn = drawn.replace("#3a6ea5", "#a53a3a");
+    let why = refused(&s, &helper, "app_icon", json!({ "app": "Hesap Makinesi", "icon": redrawn })).await;
+    assert!(why.contains("Several of your apps"), "{why}");
+    let kept = saved(&s).await.apps.into_iter().find(|a| a.bot.as_deref() == Some(row.bot.id.as_str())).unwrap();
+    assert!(kept.icon.as_deref().is_some_and(|i| i.contains("#3a6ea5")), "{:?}", kept.icon);
     s.shutdown().await;
 }
 

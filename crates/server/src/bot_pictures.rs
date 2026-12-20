@@ -25,6 +25,10 @@ pub const PREFIX: &str = "picture:";
 const SIDE: u32 = 256;
 /// The largest picture taken, decoded, before it is made small.
 const GIVEN_MAX: usize = 4 << 20;
+/// The widest and tallest picture decoded, and the most memory its pixels may take: a few kilobytes of a picture can
+/// claim tens of thousands of pixels a side, and would otherwise be given hundreds of megabytes. A phone's photo fits.
+const SIDE_MAX: u32 = 8192;
+const PIXELS_BYTES_MAX: u64 = 96 << 20;
 /// The longest description a picture is drawn from.
 const DESCRIPTION_MAX: usize = 1000;
 /// A picture kept this recently is not removed as unused: it may be about to be given to its bot.
@@ -42,7 +46,13 @@ fn kept(bytes: &[u8]) -> Result<Vec<u8>, Key> {
     if bytes.len() > GIVEN_MAX {
         return Err(Key::BotPictureBad);
     }
-    let img = image::load_from_memory(bytes).map_err(|_| Key::BotPictureBad)?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(SIDE_MAX);
+    limits.max_image_height = Some(SIDE_MAX);
+    limits.max_alloc = Some(PIXELS_BYTES_MAX);
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|_| Key::BotPictureBad)?;
+    reader.limits(limits);
+    let img = reader.decode().map_err(|_| Key::BotPictureBad)?;
     let img = img.resize_to_fill(SIDE, SIDE, image::imageops::FilterType::Lanczos3);
     let mut png = std::io::Cursor::new(vec![]);
     img.write_to(&mut png, image::ImageFormat::Png).map_err(|_| Key::BotPictureBad)?;
@@ -192,6 +202,38 @@ mod tests {
         assert_eq!(decoded(&url).map(|b| kept(&b).is_ok()), Ok(true));
         let big = format!("data:image/png;base64,{}", "A".repeat(GIVEN_MAX / 3 * 4 + 8));
         assert_eq!(decoded(&big), Err(Key::BotPictureBad), "a huge text is refused before it is decoded");
+    }
+
+    #[test]
+    fn a_small_file_that_claims_a_huge_picture_is_refused_before_it_is_decoded() {
+        // Wider than allowed: refused by its header.
+        let side = SIDE_MAX + 1;
+        let mut wide = vec![];
+        {
+            let mut encoder = png::Encoder::new(&mut wide, side, 1);
+            encoder.set_color(png::ColorType::Grayscale);
+            encoder.write_header().unwrap().write_image_data(&vec![0; side as usize]).unwrap();
+        }
+        assert_eq!(kept(&wide), Err(Key::BotPictureBad));
+        // Within the sides, pixels that would take more memory than allowed are refused too.
+        let tall = 1600;
+        assert!(u64::from(SIDE_MAX) * u64::from(tall) * 8 > PIXELS_BYTES_MAX);
+        let mut heavy = vec![];
+        {
+            let mut encoder = png::Encoder::new(&mut heavy, SIDE_MAX, tall);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Sixteen);
+            encoder.set_compression(png::Compression::Fast);
+            let mut writer = encoder.write_header().unwrap();
+            let mut stream = writer.stream_writer().unwrap();
+            let row = vec![0u8; SIDE_MAX as usize * 8];
+            for _ in 0..tall {
+                std::io::Write::write_all(&mut stream, &row).unwrap();
+            }
+            stream.finish().unwrap();
+        }
+        assert!(heavy.len() < GIVEN_MAX, "the file itself is small");
+        assert_eq!(kept(&heavy), Err(Key::BotPictureBad));
     }
 
     #[test]

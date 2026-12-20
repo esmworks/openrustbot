@@ -103,16 +103,43 @@ async fn page_file(app: &App, caller: &Caller, path: &str) -> anyhow::Result<(St
     if !html {
         bail!("A page is one .html file, with its CSS and JavaScript inside it.");
     }
-    let meta = tokio::fs::metadata(&full).await?;
-    if !meta.is_file() {
+    if !tokio::fs::metadata(&full).await?.is_file() {
         bail!("{path} is not a file.");
     }
-    if meta.len() > PAGE_MAX {
-        bail!("The page is larger than {} MB; make it smaller.", PAGE_MAX >> 20);
-    }
-    let text = tokio::fs::read_to_string(&full).await.context("The page is not UTF-8 text.")?;
+    let text = tokio::task::spawn_blocking({
+        let (root, full) = (root.clone(), full.clone());
+        move || read_inside(&root, &full)
+    })
+    .await??;
     let rel = full.strip_prefix(&root).unwrap_or(&full).to_string_lossy().replace('\\', "/");
     Ok((rel, text))
+}
+
+/// The page at `full`, read through one handle, and only when that handle is still the file inside `root`: the bot
+/// may change its folder while the page is read, and a link put in place of a file or a folder on the way would
+/// otherwise have a file from outside read as its page.
+fn read_inside(root: &Path, full: &Path) -> anyhow::Result<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(full)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        bail!("The page is not a file.");
+    }
+    let mut bytes = Vec::new();
+    // Read to one byte past the limit, so a file that grows after it was looked at is still refused.
+    (&file).take(PAGE_MAX + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > PAGE_MAX {
+        bail!("The page is larger than {} MB; make it smaller.", PAGE_MAX >> 20);
+    }
+    let now = std::fs::canonicalize(full).ok().filter(|now| now.starts_with(root));
+    let same = match (same_file::Handle::from_file(file), now.map(same_file::Handle::from_path)) {
+        (Ok(read), Some(Ok(there))) => read == there,
+        _ => false,
+    };
+    if !same {
+        bail!("The page changed in your folder while it was read; show it again.");
+    }
+    String::from_utf8(bytes).context("The page is not UTF-8 text.")
 }
 
 /// The name a page goes by when none is given: its file's, without the extension.
@@ -199,9 +226,7 @@ fn folded(name: &str) -> String {
 /// One of the person's apps the caller's bot made, by its name or its file.
 async fn own_app(app: &App, caller: &Caller, want: &str) -> anyhow::Result<(PageApp, String)> {
     let want = want.trim();
-    let rows = sqlx::query(&format!("SELECT {COLS}, a.path FROM apps a WHERE a.owner = ? AND a.bot = ?")).bind(&caller.person).bind(&caller.bot).fetch_all(&app.hub.read).await?;
-    let name = folded(want);
-    let rows: Vec<_> = rows.iter().filter(|r| folded(&r.get::<String, _>(2)) == name || r.get::<String, _>(PATH_COL) == want || r.get::<String, _>(0) == want).collect();
+    let rows = own_apps(app, caller, want).await?;
     match rows.as_slice() {
         [one] => Ok((page_app(one), one.get(PATH_COL))),
         [] => bail!("You have no app {want}; apps_list shows yours."),
@@ -209,20 +234,32 @@ async fn own_app(app: &App, caller: &Caller, want: &str) -> anyhow::Result<(Page
     }
 }
 
+/// The caller's bot's apps that go by `want`: its name, its file or its id.
+async fn own_apps(app: &App, caller: &Caller, want: &str) -> anyhow::Result<Vec<sqlx::sqlite::SqliteRow>> {
+    let rows = sqlx::query(&format!("SELECT {COLS}, a.path FROM apps a WHERE a.owner = ? AND a.bot = ?")).bind(&caller.person).bind(&caller.bot).fetch_all(&app.hub.read).await?;
+    Ok(going_by(rows, want))
+}
+
+/// The rows (read with [`COLS`] and the path) of apps that go by `want`.
+fn going_by(rows: Vec<sqlx::sqlite::SqliteRow>, want: &str) -> Vec<sqlx::sqlite::SqliteRow> {
+    let name = folded(want);
+    rows.into_iter().filter(|r| folded(&r.get::<String, _>(2)) == name || r.get::<String, _>(PATH_COL) == want || r.get::<String, _>(0) == want).collect()
+}
+
 /// One of the person's apps a bot may give an icon: its own page, or one another of the person's bots made that the
-/// person keeps among their apps. The bot's own wins when both go by the name.
+/// person keeps among their apps. The bot's own wins when both go by the name; several of its own by the name are a
+/// question for the bot, not a reason to look among the others.
 async fn icon_app(app: &App, caller: &Caller, want: &str) -> anyhow::Result<PageApp> {
-    if let Ok((own, _)) = own_app(app, caller, want).await {
-        return Ok(own);
-    }
     let want = want.trim();
+    if !own_apps(app, caller, want).await?.is_empty() {
+        return Ok(own_app(app, caller, want).await?.0);
+    }
     let rows = sqlx::query(&format!("SELECT {COLS}, a.path FROM apps a WHERE a.owner = ? AND a.bot != ? AND a.saved_at IS NOT NULL"))
         .bind(&caller.person)
         .bind(&caller.bot)
         .fetch_all(&app.hub.read)
         .await?;
-    let name = folded(want);
-    let rows: Vec<_> = rows.iter().filter(|r| folded(&r.get::<String, _>(2)) == name || r.get::<String, _>(PATH_COL) == want || r.get::<String, _>(0) == want).collect();
+    let rows = going_by(rows, want);
     match rows.as_slice() {
         [one] => Ok(page_app(one)),
         [] => bail!("The person has no app {want}; apps_list shows theirs."),
@@ -592,7 +629,8 @@ state:{get:async(k)=>{const v=store.getItem(k);return v===null?null:lbParse(v)},
 data:{tables:()=>T.tables(),rows:(t)=>T.rows(t),row:(t,id)=>T.rows(t).then((r)=>r.find((x)=>x.id===String(id))||null),add:(t,rows)=>Promise.all(lbList(rows).map((v)=>T.addRow(t,v).then((id)=>({id,values:v})))),update:(t,id,v)=>T.updateRow(t,id,v).then(()=>({id:String(id),values:v})),remove:(t,ids)=>Promise.all(lbList(ids).map((id)=>T.deleteRow(t,id))).then((r)=>({removed:r.length})),define:lbNo('Making a table'),query:lbNo('data.query')},
 connectors:{list:async()=>[],call:lbNo('Calling a connected app')},bot:{tell:(t)=>T.tell(t)}};"#;
 
-/// The page with the helper first: right after `<head>`, else after `<html>`, else at the very start.
+/// The page with the helper first: right after `<head>`, else after `<html>`, else after the doctype, else at the very
+/// start.
 fn with_helper(page: &str, helper: &str) -> String {
     // Comments are blanked, at the same length, so a `<head>` written in one is not taken for the page's.
     let mut lower = page.to_ascii_lowercase().into_bytes();
@@ -616,7 +654,9 @@ fn with_helper(page: &str, helper: &str) -> String {
         }
         None
     };
-    match after("<head").or_else(|| after("<html")) {
+    // A page without either still starts with its doctype, if it has one: anything before it opens the page in quirks
+    // mode.
+    match after("<head").or_else(|| after("<html")).or_else(|| after("<!doctype")) {
         Some(at) => format!("{}{helper}{}", &page[..at], &page[at..]),
         None => format!("{helper}{page}"),
     }
@@ -659,7 +699,14 @@ pub async fn serve_page(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath
                 }
             };
             let Some((id, page, updated, bot)) = found else { return plain(StatusCode::NOT_FOUND, "This page is not here any more.") };
-            let kept: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM app_state WHERE app = ?").bind(&id).fetch_all(&app.hub.read).await.unwrap_or_default();
+            // Not opened without what it keeps: a page that found nothing would write its first values over the kept ones.
+            let kept: Vec<(String, String)> = match sqlx::query_as("SELECT key, value FROM app_state WHERE app = ?").bind(&id).fetch_all(&app.hub.read).await {
+                Ok(kept) => kept,
+                Err(e) => {
+                    tracing::error!("cannot read what a page keeps: {e}");
+                    return plain(StatusCode::INTERNAL_SERVER_ERROR, "The page cannot be read now.");
+                }
+            };
             // The box asks the page's bot; a page whose bot was deleted has none to ask.
             let bot = match bot {
                 Some(bot) => app.hub.bot(&bot).await.ok().flatten().map(|(_, b)| b.name),
@@ -814,6 +861,25 @@ mod tests {
         assert_eq!(with_helper("<HTML><header>x</header>", "<H>"), "<HTML><H><header>x</header>");
         assert_eq!(with_helper("<p>bare</p>", "<H>"), "<H><p>bare</p>");
         assert_eq!(with_helper("<head\n data-x>y", "<H>"), "<head\n data-x><H>y");
+        // Without either, after the doctype: before it the page would open in quirks mode.
+        assert_eq!(with_helper("<!DOCTYPE html><title>x</title><p>y</p>", "<H>"), "<!DOCTYPE html><H><title>x</title><p>y</p>");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_page_is_read_only_while_it_is_the_file_in_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("bot");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("page.html"), "<p>mine</p>").unwrap();
+        std::fs::write(dir.path().join("secret.txt"), "not the bot's").unwrap();
+        let root = std::fs::canonicalize(&root).unwrap();
+        assert_eq!(read_inside(&root, &root.join("page.html")).unwrap(), "<p>mine</p>");
+        // The file was looked at inside the folder, then a link to one outside it took its place.
+        std::fs::remove_file(root.join("page.html")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("secret.txt"), root.join("page.html")).unwrap();
+        let why = read_inside(&root, &root.join("page.html")).unwrap_err().to_string();
+        assert!(why.contains("changed in your folder"), "{why}");
     }
 
     #[test]

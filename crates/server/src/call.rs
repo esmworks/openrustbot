@@ -341,7 +341,6 @@ async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc:
     if !paused && let Some(why) = crate::usage::reached(app, chat).await? {
         return Ok(format!("The bot cannot take this request: {}", why.render(i18n::Locale::En)));
     }
-    let before = app.hub.running_turn(&chat.id).await;
     let nonce = format!("{NONCE_PREFIX}{}", crate::new_id());
     let sent = app.hub.add_person_message_with(&chat.id, me, &nonce, &request, &[], None).await?;
     let _ = note.send(CallSays::Asked { request: request.clone(), message: sent.message.id.clone() });
@@ -352,7 +351,7 @@ async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc:
         let said = format!("{ASIDE}{request}");
         app.runners.send(chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
     }
-    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, sent.rev, before.as_deref())).await;
+    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, &sent.message.id)).await;
     let _ = note.send(CallSays::Answered { message: sent.message.id.clone() });
     let Ok(answered) = answered else {
         return Ok("The bot is still working on this. Its answer will be in the chat.".into());
@@ -378,17 +377,22 @@ const WAITS_ON_SCREEN: &str = "The bot waits for the person to answer a question
 /// of a long answer with a word that the rest is in the chat.
 pub(crate) fn spoken(text: &str) -> String {
     let mut out = String::new();
-    let mut code = false;
+    // A code block is not said, whatever it holds: a Markdown example's own ``` lines do not end it.
+    let mut code: Option<crate::code_fence::Fence> = None;
     for line in text.lines() {
         let line = line.trim();
-        if line.starts_with("```") {
-            if !code {
-                out.push_str("(There is code here; it is in the chat.)\n");
+        if let Some(open) = code {
+            if open.closed_by(line) {
+                code = None;
             }
-            code = !code;
             continue;
         }
-        if code || line.is_empty() || line.chars().all(|c| matches!(c, '-' | '|' | ':' | ' ' | '*' | '_')) {
+        if let Some(open) = crate::code_fence::Fence::opened_by(line) {
+            out.push_str("(There is code here; it is in the chat.)\n");
+            code = Some(open);
+            continue;
+        }
+        if line.is_empty() || line.chars().all(|c| matches!(c, '-' | '|' | ':' | ' ' | '*' | '_')) {
             continue;
         }
         // A table's row is said as its cells, one after another.
@@ -463,6 +467,12 @@ mod tests {
         let answer = "## Today\n\n- **Two** meetings, see [the calendar](https://cal.example/x).\n\n```rust\nfn x() {}\n```\n| a | b |\n|---|---|\nMore at https://example.com now.";
         let said = spoken(answer);
         assert_eq!(said, "Today\nTwo meetings, see the calendar.\n(There is code here; it is in the chat.)\na, b\nMore at a link now.");
+    }
+
+    #[test]
+    fn code_inside_a_longer_fence_is_not_said() {
+        let answer = "Write it so:\n````md\n```rust\nfn secret() {}\n```\nmore code\n````\nThat is all.";
+        assert_eq!(spoken(answer), "Write it so:\n(There is code here; it is in the chat.)\nThat is all.");
     }
 
     #[test]

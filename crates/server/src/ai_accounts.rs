@@ -133,7 +133,7 @@ pub async fn list_route(State(app): State<Arc<App>>) -> Result<Json<Vec<AiAccoun
 /// Whether the commands a Claude bot runs are kept from the CLI's login secrets. An added account's secret is given to
 /// the CLI in its environment; where the CLI cannot strip it from the commands it starts (no bubblewrap in a
 /// container), anyone chatting with the bot could have it printed, so added accounts are neither made nor used there.
-fn secrets_hidden(app: &App) -> bool {
+pub(crate) fn secrets_hidden(app: &App) -> bool {
     match &app.config.engine {
         crate::EngineChoice::Claude(config) => config.scrub_env,
         crate::EngineChoice::Script => true,

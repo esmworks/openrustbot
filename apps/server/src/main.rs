@@ -251,6 +251,9 @@ async fn main() -> anyhow::Result<()> {
             };
             let summary = server::backup::backup(&data_dir, &out, seal).await?;
             println!("wrote {} ({} files, {} bytes before compression)", out.display(), summary.files, summary.bytes);
+            for note in &summary.notes {
+                eprintln!("warning: {note}");
+            }
             Ok(())
         }
         Some(Command::Verify { archive, password }) => {
