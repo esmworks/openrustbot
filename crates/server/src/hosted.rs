@@ -357,10 +357,11 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
                 .map_err(anyhow::Error::from)?;
             id
         } else {
+            // The person an invite named, unless they were taken off since: an invite made before cannot bring them back.
             let mut bound = None;
             if let Some(p) = claims.person.as_deref() {
                 let done = sqlx::query(
-                    "UPDATE people SET account = ?, member = ?, role = ?, removed_at = NULL WHERE id = ? AND account IS NULL AND role != 'owner'",
+                    "UPDATE people SET account = ?, member = ?, role = ? WHERE id = ? AND account IS NULL AND role != 'owner' AND removed_at IS NULL",
                 )
                 .bind(&claims.sub)
                 .bind(&claims.mid)
@@ -496,9 +497,28 @@ pub async fn revoke_invite(app: &App, caller: &Caller, id: &str) -> Result<(), F
     Ok(())
 }
 
+/// Takes back the invites the account keeps for `person` on this server.
+async fn revoke_invites_of(app: &App, caller: &Caller, person: &str) -> Result<(), Failure> {
+    let kept = invites(app, caller).await?;
+    for invite in kept.invites.iter().filter(|i| i.person.as_deref() == Some(person)) {
+        revoke_invite(app, caller, &invite.id).await?;
+    }
+    Ok(())
+}
+
 /// Whether `id` can be an invite's id: letters, digits, `-` and `_` only, so it stays one part of an address.
 fn invite_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+/// An account's id as one part of the account service's address, called with the owner's token: escaped, so a `/`
+/// in it reaches no other address, and never `.` or `..`, which an address takes as a step up.
+fn segment(account: &str) -> Result<String, Failure> {
+    if account.is_empty() || account == "." || account == ".." {
+        return Err(bad(Key::PersonHasNoAccount));
+    }
+    const KEPT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
+    Ok(percent_encoding::utf8_percent_encode(account, KEPT).to_string())
 }
 
 /// The account of someone the owner or an admin may change: not the owner, and not an admin unless the owner asks.
@@ -540,7 +560,7 @@ pub async fn set_role(app: &App, caller: &Caller, person: &str, given: &EditMemb
     let account = changeable(app, caller, person).await?;
     let response = app
         .http
-        .patch(format!("{service}/v1/host/members/{account}"))
+        .patch(format!("{service}/v1/host/members/{}", segment(&account)?))
         .bearer_auth(&token)
         .json(&serde_json::json!({ "role": role_text(given.role) }))
         .send()
@@ -561,9 +581,14 @@ pub async fn set_role(app: &App, caller: &Caller, person: &str, given: &EditMemb
 /// Takes someone off the server on the account, then signs them out here; what is theirs stays. Someone with no
 /// account is only on this server, so the account is not asked.
 pub async fn remove(app: &App, caller: &Caller, person: &str) -> Result<(), Failure> {
-    if let Some(account) = managed(app, caller, person).await? {
+    let account = managed(app, caller, person).await?;
+    // An invite made for them before is taken back too, so it cannot bring them in again.
+    if host_call(app, caller).await.is_ok() {
+        revoke_invites_of(app, caller, person).await?;
+    }
+    if let Some(account) = account {
         let (service, token) = host_call(app, caller).await?;
-        let response = app.http.delete(format!("{service}/v1/host/members/{account}")).bearer_auth(&token).send().await.map_err(unreachable)?;
+        let response = app.http.delete(format!("{service}/v1/host/members/{}", segment(&account)?)).bearer_auth(&token).send().await.map_err(unreachable)?;
         if !response.status().is_success() && response.status() != StatusCode::NOT_FOUND {
             return Err(refused(response).await);
         }
@@ -599,6 +624,13 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_account_id_stays_one_part_of_an_address() {
+        assert_eq!(segment("acc-123_x.y").ok().as_deref(), Some("acc-123_x.y"));
+        assert_eq!(segment("../invites/x").ok().as_deref(), Some("..%2Finvites%2Fx"));
+        assert!(segment("..").is_err() && segment(".").is_err() && segment("").is_err());
+    }
 
     #[test]
     fn install_codes_are_told_from_link_tokens() {
