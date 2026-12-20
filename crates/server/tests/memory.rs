@@ -330,6 +330,10 @@ async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_
     let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Reports go out on Mondays." })).await;
     let (status, _) = s.http("DELETE", &format!("/api/notes/{}", id_in(&said)), None, &[]).await;
     assert_eq!(status, 204);
+    // Facts about the person a review wrote before: one changed with no words of theirs, one with them.
+    let owner = s.app.owner.id.clone();
+    let (tea, _) = server::notes::create(&s.app.hub, &owner, server::notes::Scope::Person, "Ada drinks tea.", false, "bot", None).await.unwrap();
+    let (city, _) = server::notes::create(&s.app.hub, &owner, server::notes::Scope::Person, "Ada works in Bursa.", false, "bot", None).await.unwrap();
     let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "reviewEvery": 10 }).to_string()), &[]).await;
     assert_eq!(status, 200, "{body}");
     let op = |v: Value| format!("memory-op: {v}");
@@ -339,6 +343,8 @@ async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_
         op(json!({ "op": "write", "about": "person", "text": "Ada has a cat.", "from": 3, "quote": "a dog" })),
         op(json!({ "op": "write", "about": "person", "text": "Ada lives in Izmir.", "from": 7, "quote": "Ada lives in Izmir" })),
         op(json!({ "op": "write", "about": "bot", "text": "Reports go out on Fridays." })),
+        op(json!({ "op": "update", "id": tea.id, "text": "Ada drinks coffee." })),
+        op(json!({ "op": "update", "id": city.id, "text": "Ada works in Ankara.", "from": 13, "quote": "Ada works in Ankara" })),
     ];
     let mut feed = s.connect(None).await;
     for n in 0..10 {
@@ -356,8 +362,21 @@ async fn a_review_writes_back_nothing_the_person_removed_and_no_fact_about_them_
     }
     let texts: Vec<&str> = mine.iter().map(|n| n.text.as_str()).collect();
     assert_eq!(texts, ["Reports go out on Fridays."], "the removed one is not back");
-    let person: Vec<String> = notes_of(&s, "/api/notes").await.notes.into_iter().map(|n| n.text).collect();
-    assert_eq!(person, ["Ada lives in Izmir."], "only the fact quoted from the person's own line");
+    // The review's last operation changes a note about the person; wait for it.
+    let mut person: Vec<String> = vec![];
+    for _ in 0..100 {
+        person = notes_of(&s, "/api/notes").await.notes.into_iter().map(|n| n.text).collect();
+        if person.iter().any(|t| t == "Ada works in Ankara.") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    person.sort();
+    assert_eq!(
+        person,
+        ["Ada drinks tea.", "Ada lives in Izmir.", "Ada works in Ankara."],
+        "only facts quoted from the person's own lines, written or changed"
+    );
     s.shutdown().await;
 }
 

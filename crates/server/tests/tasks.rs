@@ -284,5 +284,8 @@ async fn the_person_s_comment_on_a_task_is_learned_from_once_the_bot_answered_it
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(learned, "the review of the task's chat wrote the note");
+    // The comment is kept as asked for, so a review that fails is not asked again after every turn.
+    let asked: i64 = sqlx::query_scalar("SELECT asked_until FROM memory_reviews WHERE chat = ?").bind(&worked_in).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(asked > 0);
     s.shutdown().await;
 }

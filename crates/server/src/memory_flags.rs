@@ -174,7 +174,7 @@ async fn own_open(app: &App, owner: &str, id: &str) -> Result<(String, Option<St
         .fetch_optional(&app.hub.read)
         .await
         .map_err(anyhow::Error::from)?;
-    row.ok_or_else(|| Failure(StatusCode::NOT_FOUND, protocol::ErrorCode::NotFound, i18n::Key::NoSuchNote.into()))
+    row.ok_or_else(gone)
 }
 
 /// `POST /api/memory-flags/{id}/answer`: the answer becomes a note about the bot's work, or the flagged note's words.
@@ -187,15 +187,22 @@ pub(crate) async fn post_answer(
     let answer = body(b)?;
     let (bot, note) = own_open(&app, &me.id, &id).await?;
     let text = answer.text.trim();
-    match note {
-        Some(n) if notes::get(&app.hub.read, &n).await?.is_some_and(|(owner, _)| owner == me.id) => {
-            notes::update(&app.hub, &n, Some(text), None, "person", None).await?;
-        }
-        _ => {
-            notes::create(&app.hub, &me.id, Scope::Bot(&bot), text, false, "person", None).await?;
-        }
+    // Closed before the note is written, in one write that only an open flag passes: an answer sent twice at once
+    // writes one note.
+    if !close(&app, &id, "answered").await? {
+        return Err(gone());
     }
-    close(&app, &id, "answered").await?;
+    let written = match note {
+        Some(n) if notes::get(&app.hub.read, &n).await?.is_some_and(|(owner, _)| owner == me.id) => {
+            notes::update(&app.hub, &n, Some(text), None, "person", None).await.map(|_| ())
+        }
+        _ => notes::create(&app.hub, &me.id, Scope::Bot(&bot), text, false, "person", None).await.map(|_| ()),
+    };
+    if let Err(e) = written {
+        // An answer that could not be kept (empty, too long) leaves the flag open to be answered again.
+        reopen(&app, &id).await?;
+        return Err(e.into());
+    }
     app.memory_work.notes_changed();
     Ok(StatusCode::NO_CONTENT)
 }
@@ -203,12 +210,25 @@ pub(crate) async fn post_answer(
 /// `POST /api/memory-flags/{id}/dismiss`.
 pub(crate) async fn post_dismiss(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     own_open(&app, &me.id, &id).await?;
-    close(&app, &id, "dismissed").await?;
+    if !close(&app, &id, "dismissed").await? {
+        return Err(gone());
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn close(app: &App, id: &str, state: &str) -> anyhow::Result<()> {
+fn gone() -> Failure {
+    Failure(StatusCode::NOT_FOUND, protocol::ErrorCode::NotFound, i18n::Key::NoSuchNote.into())
+}
+
+/// Closes an open flag; whether it was open.
+async fn close(app: &App, id: &str, state: &str) -> anyhow::Result<bool> {
     let mut conn = app.hub.writer().await;
-    sqlx::query("UPDATE memory_flags SET state = ?, last_at = ? WHERE id = ?").bind(state).bind(crate::now_ms()).bind(id).execute(&mut *conn).await?;
+    let done = sqlx::query("UPDATE memory_flags SET state = ?, last_at = ? WHERE id = ? AND state = 'open'").bind(state).bind(crate::now_ms()).bind(id).execute(&mut *conn).await?;
+    Ok(done.rows_affected() > 0)
+}
+
+async fn reopen(app: &App, id: &str) -> anyhow::Result<()> {
+    let mut conn = app.hub.writer().await;
+    sqlx::query("UPDATE memory_flags SET state = 'open' WHERE id = ? AND state = 'answered'").bind(id).execute(&mut *conn).await?;
     Ok(())
 }
