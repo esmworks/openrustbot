@@ -7,7 +7,7 @@
 //!
 //! Text with the word `think` starts with a thought, `blank` with one without words, as Claude Code gives them; `tool` adds one tool call; `fail` ends the turn failed; `hush` answers only `NO_REPLY`, as a
 //! routine's bot with nothing to report; a request for a meeting's minutes (it asks for "only a JSON object") is answered with
-//! fixed minutes, and a request for advice on a routine (it asks for "one JSON object and nothing else") with fixed advice, unless it holds `[plain]`, which is answered as any text is, so the fallback for an answer without JSON can be tried; `slow` writes slowly, `slowest` takes minutes. A turn that ends reports one
+//! fixed minutes, and a request for advice on a routine (it asks for "one JSON object and nothing else") with fixed advice (which ends well even when the runs it reads failed), unless it holds `[plain]`, which is answered as any text is, so the fallback for an answer without JSON can be tried; `slow` writes slowly, `slowest` takes minutes. A turn that ends reports one
 //! token per character and costs a cent, or what follows `spend ` (`spend 2.5`). `permit Bash "git status"` (or `permit Edit
 //! "src/a.rs"`, or `permit mcp__pay__refund {"amount": 20}` with the tool's input as JSON) asks the chat's permission gate for that step mid-turn and writes back what it decided; without a gate
 //! the step is allowed, as an agent with full access would have it. `spending 0.5` tells halfway that the turn has spent
@@ -184,7 +184,7 @@ impl Script {
             End::Failed("No conversation found with session ID: script".into())
         } else if let Some((_, said)) = text.split_once("fail-saying:") {
             End::Failed(said.trim().to_owned())
-        } else if text.contains("fail") {
+        } else if text.contains("fail") && answer != ADVICE {
             End::Failed("The script was asked to fail.".into())
         } else {
             End::Done

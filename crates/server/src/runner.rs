@@ -508,7 +508,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let text = if was_cut && plain != CONTINUE_PROMPT { format!("{}\n\n{text}", crate::cut_turn::CUT_NOTE) } else { text };
             // The person's profile and notes, when the session has not seen them as they are now.
             let context = if run_turn.is_none() { crate::turn_context::unsent(&app, &chat).await } else { None };
-            let text = crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text);
+            let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other, which the CLI reads from the same folder.
             if let Some(want) = account_now(&app, &chat)
@@ -782,7 +782,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             driver.set_person(attempt.person);
                             let context = crate::turn_context::unsent(&app, &chat).await;
                             let text = with_handoff(&app, &chat.id, attempt.person, &attempt.plain).await;
-                            let text = crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text);
+                            let text = crate::memory_recall::with(&app, &chat, attempt.person, &attempt.plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
                             let key = match trouble {
                                 crate::turn_trouble::SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
                                 crate::turn_trouble::SessionTrouble::Full => i18n::Key::SessionRenewedFull,

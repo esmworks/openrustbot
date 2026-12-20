@@ -254,12 +254,13 @@ pub async fn record_skill(app: &App, chat: &ChatRow, skill: &str, path: Option<&
     candidates.extend(roots.iter().map(|r| r.join(".claude").join("skills").join(short).join("SKILL.md")));
     let tokens = candidates.iter().find_map(|c| std::fs::metadata(c).ok().filter(|m| m.is_file())).map(|m| m.len().div_ceil(4) as i64);
     let mut w = app.hub.writer().await;
-    sqlx::query("INSERT INTO skill_loads (at, bot, person, skill, tokens) VALUES (?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO skill_loads (at, bot, person, skill, tokens, chat) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(crate::now_ms())
         .bind(&chat.bot.id)
         .bind(&chat.owner)
         .bind(skill)
         .bind(tokens)
+        .bind(&chat.id)
         .execute(&mut *w)
         .await?;
     Ok(())

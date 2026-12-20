@@ -419,8 +419,11 @@ pub async fn naming(read: &SqlitePool, person: &str, bot: &str, site: &str, limi
     Ok(rows.iter().map(note_from).collect())
 }
 
-/// Records that a search returned these notes.
-pub async fn mark_used(hub: &Hub, ids: &[&str]) -> anyhow::Result<()> {
+/// How long the uses of a note in a chat are kept: the chat's review reads them, and runs at least every few weeks.
+const USES_KEPT: i64 = 30 * 86_400_000;
+
+/// Records that a search returned these notes, or that they were handed to the bot, in `chat` when there is one.
+pub async fn mark_used(hub: &Hub, ids: &[&str], chat: Option<&str>) -> anyhow::Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
@@ -429,7 +432,17 @@ pub async fn mark_used(hub: &Hub, ids: &[&str]) -> anyhow::Result<()> {
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     for id in ids {
         sqlx::query("UPDATE notes SET used_at = ? WHERE id = ?").bind(now).bind(id).execute(&mut *tx).await?;
+        if let Some(chat) = chat {
+            sqlx::query("INSERT INTO note_uses (note, chat, at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM chats WHERE id = ?)")
+                .bind(id)
+                .bind(chat)
+                .bind(now)
+                .bind(chat)
+                .execute(&mut *tx)
+                .await?;
+        }
     }
+    sqlx::query("DELETE FROM note_uses WHERE at < ?").bind(now - USES_KEPT).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
