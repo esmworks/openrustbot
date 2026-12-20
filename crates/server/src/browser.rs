@@ -1356,7 +1356,7 @@ const READ: &str = r#"(() => {
 
 pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String> {
     // A bot check is waited out, and passed where a hand would pass it, before the page is read.
-    let wall = crate::browser_check::wait_out(s).await?;
+    let wall = crate::browser_check::wait_out(s).await;
     let read = read_page(s).await?;
     // After a step on the same long page, only what changed of its text is given; a read, an open and a new page
     // give it all.
