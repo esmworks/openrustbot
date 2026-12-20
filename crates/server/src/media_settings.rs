@@ -49,11 +49,15 @@ pub async fn read(app: &App, person: &str) -> anyhow::Result<MediaSettings> {
 }
 
 /// The provider and model id of a saved `provider/model`, when the provider makes `kind`. A model id goes into the
-/// provider's address for Gemini, so it is only the characters a model id is made of.
+/// provider's address for Gemini, so it is only the characters a model id is made of, and none of its parts is empty
+/// or a dot or two: those would take the request to another path than the model's.
 pub fn chosen(kind: Media, model: &str) -> Option<(&'static str, &str)> {
     let (provider, id) = model.split_once('/')?;
     let provider = kind.providers().iter().copied().find(|p| *p == provider)?;
-    let fits = !id.is_empty() && id.len() <= 200 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/'));
+    let fits = !id.is_empty()
+        && id.len() <= 200
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/'))
+        && id.split('/').all(|part| !matches!(part, "" | "." | ".."));
     fits.then_some((provider, id))
 }
 
@@ -110,6 +114,10 @@ mod tests {
         assert_eq!(chosen(Media::Image, "deepseek/anything"), None);
         assert_eq!(chosen(Media::Image, "gemini/a b?c"), None, "a model id is not a path or a query");
         assert_eq!(chosen(Media::Image, "openai/"), None);
+        assert_eq!(chosen(Media::Image, "gemini/../../v1beta/cachedContents/x"), None, "a model id stays under models/");
+        assert_eq!(chosen(Media::Image, "gemini/a//b"), None);
+        assert_eq!(chosen(Media::Image, "gemini/./x"), None);
+        assert_eq!(chosen(Media::Image, "gemini/tunedModels/my-model"), Some(("gemini", "tunedModels/my-model")));
     }
 
     #[test]
