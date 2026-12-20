@@ -39,7 +39,7 @@ async fn in_engine(app: &App, bot: &str) -> anyhow::Result<Session> {
             return Err(e);
         }
     };
-    let mut session = Session::new(None, ws, None, Some(opened.port), &page);
+    let mut session = Session::new(None, ws, None, Some(crate::browser_devtools::Devtools::Port(opened.port)), &page);
     session.engine = Some(Tabs { context, tabs: vec![(opened.target, opened.tab)] });
     match session.prepare().await {
         Ok(()) => Ok(session),

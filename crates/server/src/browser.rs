@@ -14,7 +14,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::Message;
@@ -224,14 +223,17 @@ pub(crate) struct Session {
     tabs_before: Option<Vec<String>>,
     /// The file picker a click opened while the step catches it (`browser_upload`): its field's node.
     pub(crate) chooser: Option<i64>,
-    /// Where the browser the server started listens; none for the one on the bot's computer.
-    port: Option<u16>,
+    /// The DevTools of the browser the server started, or of the app's engine; none for the one on the bot's computer.
+    devtools: Option<crate::browser_devtools::Devtools>,
     /// The proxy the browser a server elsewhere started goes out through (`browser_exit`); it closes with the session.
     exit: Option<crate::browser_exit::Exit>,
     /// Values typed in this step that the bot must not read back, and for how long (`Session::hide_value`).
     pub(crate) hide: Vec<(String, Duration)>,
     /// Where the bot's browser keeps them past the step (`Slot::hidden`).
     kept: Hidden,
+    /// Pictures of the page that came while a call waited, which the browser sends no more of until each is
+    /// acknowledged: [`Session::next_event`] gives them first (`browser_screen`).
+    pub(crate) frames: std::collections::VecDeque<Value>,
     /// The tab driven, by its DevTools id, and the tabs in the order the bot was shown them (`browser_tabs`).
     pub(crate) target: String,
     pub(crate) tabs: Vec<String>,
@@ -287,7 +289,7 @@ impl Session {
         self.hide.push((value, span));
     }
 
-    pub(crate) fn new(local: Option<(Child, u32)>, ws: Socket, strays: Option<crate::browser_upkeep::Strays>, port: Option<u16>, page: &str) -> Session {
+    pub(crate) fn new(local: Option<(Child, u32)>, ws: Socket, strays: Option<crate::browser_upkeep::Strays>, devtools: Option<crate::browser_devtools::Devtools>, page: &str) -> Session {
         let target = page.rsplit('/').next().unwrap_or_default().to_owned();
         Session {
             local,
@@ -309,7 +311,8 @@ impl Session {
             chooser: None,
             hide: vec![],
             kept: Hidden::default(),
-            port,
+            frames: Default::default(),
+            devtools,
             exit: None,
             tabs: vec![target.clone()],
             engine: None,
@@ -367,12 +370,14 @@ impl Session {
 
     /// Drives tab `target` from now on: the connection goes to it, and the old one is dropped (its tab stays open).
     pub(crate) async fn drive(&mut self, app: &App, bot: &str, target: &str) -> anyhow::Result<()> {
-        let wire: Box<dyn Wire> = match self.port {
-            Some(port) => Box::new(tokio::net::TcpStream::connect(("127.0.0.1", port)).await?),
-            None => Box::new(crate::computer::browser_link::pipe(app, bot)?),
+        let ws = match &self.devtools {
+            Some(devtools) => tokio::time::timeout(START, devtools.open(target)).await.context("The tab did not answer")??,
+            None => {
+                let wire: Box<dyn Wire> = Box::new(crate::computer::browser_link::pipe(app, bot)?);
+                let url = format!("ws://127.0.0.1:{}/devtools/page/{target}", crate::computer::browser_link::PORT);
+                tokio::time::timeout(START, tokio_tungstenite::client_async(url.as_str(), wire)).await.context("The tab did not answer")??.0
+            }
         };
-        let url = format!("ws://127.0.0.1:{}/devtools/page/{target}", self.port.unwrap_or(crate::computer::browser_link::PORT));
-        let (ws, _) = tokio::time::timeout(START, tokio_tungstenite::client_async(url.as_str(), wire)).await.context("The tab did not answer")??;
         // The old connection goes with what it watched; its tab may be closed already, so nothing is asked over it.
         self.step = None;
         let _ = tokio::time::timeout(Duration::from_secs(2), self.ws.close(None)).await;
@@ -552,6 +557,7 @@ impl Session {
                     return Ok(v.get("result").cloned().unwrap_or(Value::Null));
                 }
                 Some(_) if self.broken => bail!("The page crashed in the browser while {method} ran."),
+                Some(v) if v.get("method").and_then(Value::as_str) == Some("Page.screencastFrame") => self.frames.push_back(v),
                 Some(_) => {}
             }
         }
@@ -599,6 +605,9 @@ impl Session {
     /// The next event the page sends before `end`, after the session has taken note of it; none when `end` comes
     /// first. For a step that waits on events of its own, such as pictures of the page (`browser_screen`).
     pub(crate) async fn next_event(&mut self, end: tokio::time::Instant) -> anyhow::Result<Option<Value>> {
+        if let Some(frame) = self.frames.pop_front() {
+            return Ok(Some(frame));
+        }
         self.recv(end.into_std()).await
     }
 
@@ -691,9 +700,9 @@ impl Session {
         self.broken
     }
 
-    /// The port of the browser the server started and the tab the bot drives in it; none on the computer's Chrome.
-    pub(crate) fn shown(&self) -> Option<(u16, String)> {
-        self.port.map(|port| (port, self.target.clone()))
+    /// The DevTools of the browser the server started and the tab the bot drives in it; none on the computer's Chrome.
+    pub(crate) fn shown(&self) -> Option<(crate::browser_devtools::Devtools, String)> {
+        self.devtools.clone().map(|devtools| (devtools, self.target.clone()))
     }
 
     pub(crate) fn desktop(&self) -> bool {
@@ -804,7 +813,9 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     if !shell {
         command.arg("--headless");
     }
-    command.args(["--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--mute-audio", "--hide-scrollbars", "--remote-debugging-port=0"]);
+    command.args(["--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--mute-audio", "--hide-scrollbars"]);
+    // DevTools on a pipe only the server holds: a port would let any process here drive the browser and read its sign-ins.
+    let given = crate::browser_devtools::give(&mut command)?;
     // A frame of another site runs apart from the page, as in every desktop Chrome: a site's frame cannot reach into
     // another's memory, and a page's frames are reached the same way whichever browser was found (`browser_frames`).
     command.arg("--site-per-process");
@@ -835,15 +846,17 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     engine::platform::own_group(command.kill_on_drop(true));
     let mut child = command.spawn().with_context(|| format!("Cannot start {}", binary.display()))?;
     let pid = child.id().context("The browser ended at once.")?;
-    let (ws, port, page) = match connect(app, &mut child).await {
+    // The server's copies of the browser's ends of its pipe go, so the pipe ends when the browser does.
+    drop(command);
+    let (ws, devtools, page) = match crate::browser_devtools::connect(app, &mut child, given).await {
         Ok(found) => found,
         Err(e) => {
             stop(&mut child, pid).await;
             return Err(e);
         }
     };
-    let strays = app.config.local.then(|| crate::browser_upkeep::Strays::new(port, &page));
-    let mut session = Session::new(Some((child, pid)), ws, strays, Some(port), &page);
+    let strays = app.config.local.then(|| crate::browser_upkeep::Strays::new(devtools.clone(), &page));
+    let mut session = Session::new(Some((child, pid)), ws, strays, Some(devtools), &page);
     session.exit = exit.inspect(|e| e.started(pid));
     match crate::browser_downloads::Downloads::new(app.config.data_dir.join("browser-downloads").join(bot)).await {
         Ok(d) => session.downloads = Some(d),
@@ -861,39 +874,6 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
             Err(e)
         }
     }
-}
-
-/// Waits for the browser to say where it listens, and connects to its page; gives the port and the page's address too.
-async fn connect(app: &App, child: &mut Child) -> anyhow::Result<(Socket, u16, String)> {
-    let stderr = child.stderr.take().context("no browser output")?;
-    let mut lines = BufReader::new(stderr).lines();
-    let mut seen = vec![];
-    let announced = tokio::time::timeout(START, async {
-        while let Some(line) = lines.next_line().await? {
-            if let Some(at) = line.find("DevTools listening on ") {
-                return anyhow::Ok(Some(line[at + "DevTools listening on ".len()..].trim().to_owned()));
-            }
-            if seen.len() < 5 {
-                seen.push(line);
-            }
-        }
-        anyhow::Ok(None)
-    })
-    .await;
-    // What the browser writes after that is read and dropped, so a full pipe never stops it.
-    tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
-    let endpoint = match announced {
-        Ok(Ok(Some(url))) => url,
-        Ok(Ok(None)) => bail!("The browser ended before it was ready: {}", seen.join(" | ")),
-        Ok(Err(e)) => bail!("Cannot read the browser's output: {e}"),
-        Err(_) => bail!("The browser was not ready in {} seconds: {}", START.as_secs(), seen.join(" | ")),
-    };
-    let port = url::Url::parse(&endpoint).ok().and_then(|u| u.port()).context("The browser gave no port")?;
-    let targets: Value = app.http.get(format!("http://127.0.0.1:{port}/json/list")).send().await?.json().await?;
-    let page = targets.as_array().and_then(|t| t.iter().find(|t| t["type"] == "page")).and_then(|t| t["webSocketDebuggerUrl"].as_str()).context("The browser has no page")?.to_owned();
-    let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
-    let (ws, _) = tokio::time::timeout(START, tokio_tungstenite::client_async(page.as_str(), Box::new(tcp) as Box<dyn Wire>)).await.context("The page did not answer")??;
-    Ok((ws, port, page))
 }
 
 /// Connects to the Chrome on the bot's computer. Its window is the person's to size; files it is asked to keep go to
@@ -943,8 +923,8 @@ pub struct Browsers {
 /// A bot's browser as its watcher follows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Seen {
-    /// The port of the browser the server started and the tab the bot drives; none while no such browser runs.
-    pub at: Option<(u16, String)>,
+    /// The DevTools of the browser the server started and the tab the bot drives; none while no such browser runs.
+    pub at: Option<(crate::browser_devtools::Devtools, String)>,
     /// The bot's browser tool running now.
     pub doing: Option<String>,
     /// Where the bot's mouse is on the page, in its CSS pixels.
@@ -1010,7 +990,7 @@ impl Browsers {
     }
 
     /// The bot's browser shows its page at `at` now, or runs no more.
-    pub(crate) fn show(&self, bot: &str, at: Option<(u16, String)>) {
+    pub(crate) fn show(&self, bot: &str, at: Option<(crate::browser_devtools::Devtools, String)>) {
         self.seen_of(bot).send_if_modified(|s| {
             let changed = s.at != at;
             s.at = at;

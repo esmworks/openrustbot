@@ -78,7 +78,8 @@ impl StepRequests {
                 let document = p["type"] == "Document" && top(p);
                 self.open.insert(id.to_owned(), document);
                 self.changed = now;
-                let url: String = p.pointer("/request/url").and_then(Value::as_str).unwrap_or_default().chars().take(200).collect();
+                // Without its query, which often carries a sign-in, as the request log names it.
+                let url: String = crate::browser_log::short_url(p.pointer("/request/url").and_then(Value::as_str).unwrap_or_default()).chars().take(200).collect();
                 self.asked.insert(id.to_owned(), format!("{} {url}", p.pointer("/request/method").and_then(Value::as_str).unwrap_or("GET")));
             }
             Some("Network.responseReceived") => {
@@ -236,7 +237,7 @@ mod tests {
         let t0 = Instant::now();
         let mut r = StepRequests::new("top".into(), t0);
         let asked = |id: &str, kind: &str, method: &str, url: &str| ev("Network.requestWillBeSent", json!({ "requestId": id, "type": kind, "frameId": "top", "request": { "method": method, "url": url } }));
-        r.note(&asked("1", "Fetch", "POST", "https://x.test/api/save"), t0);
+        r.note(&asked("1", "Fetch", "POST", "https://x.test/api/save?token=secret"), t0);
         r.note(&ev("Network.responseReceived", json!({ "requestId": "1", "response": { "status": 500 } })), t0);
         r.note(&asked("2", "XHR", "GET", "https://x.test/api/list"), t0);
         r.note(&ev("Network.loadingFailed", json!({ "requestId": "2", "errorText": "net::ERR_CONNECTION_REFUSED", "canceled": false })), t0);
@@ -248,7 +249,7 @@ mod tests {
         r.note(&ev("Network.responseReceived", json!({ "requestId": "6", "response": { "status": 401, "headers": { "WWW-Authenticate": "Basic realm=\"admin\"" } } })), t0);
         r.note(&asked("5", "Fetch", "GET", "https://x.test/api/ok"), t0);
         r.note(&ev("Network.responseReceived", json!({ "requestId": "5", "response": { "status": 200 } })), t0);
-        assert_eq!(r.failed[..2], ["POST https://x.test/api/save: answered 500", "GET https://x.test/api/list: net::ERR_CONNECTION_REFUSED"]);
+        assert_eq!(r.failed[..2], ["POST https://x.test/api/save?…: answered 500", "GET https://x.test/api/list: net::ERR_CONNECTION_REFUSED"]);
         assert!(r.failed[2].starts_with("GET https://x.test/admin: answered 401; the site asks for a username and password"), "{:?}", r.failed);
         assert_eq!(r.failed.len(), 3);
         assert_eq!(r.wait(t0, Duration::ZERO, t0 + Duration::from_secs(5)), Wait::Requests);
