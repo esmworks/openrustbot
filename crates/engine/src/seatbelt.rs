@@ -18,15 +18,22 @@ const SANDBOXES_ITSELF: [&str; 1] = ["gemini"];
 
 /// Files and folders of the home folder a program changes to run something later, or to log in elsewhere: closed
 /// even though the dot folders are open.
-const HOME_CLOSED: [&str; 11] = [
+const HOME_CLOSED: [&str; 18] = [
     ".ssh",
     ".zshrc",
     ".zshenv",
     ".zprofile",
     ".zlogin",
+    ".zlogout",
     ".bashrc",
     ".bash_profile",
+    ".bash_login",
+    ".bash_logout",
     ".profile",
+    ".cshrc",
+    ".tcshrc",
+    ".config/fish",
+    ".local/bin",
     ".gitconfig",
     ".config/git",
     "Library/LaunchAgents",
@@ -52,31 +59,46 @@ fn regex_escaped(s: &str) -> String {
     out
 }
 
+/// The folders above `paths`, up to but not counting the root. The sandbox matches a rule by the path a thing has
+/// when it is used, so renaming one of these would carry a folder closed by its path out from under its rule; a rule
+/// on each of them (`literal`, which leaves what is inside them as it is) keeps them where they are.
+pub(crate) fn above(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = paths.iter().flat_map(|p| p.ancestors().skip(1)).filter(|a| a.parent().is_some()).map(Path::to_path_buf).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The profile: writes only under `open`, `work` and, with `home`, its dot folders and `Library`; never under
-/// `closed`, except in `work`; never under `locked`.
+/// `closed`, except in `work`; never under `locked` or the home's files that run something later, even in `work`;
+/// and the folders above the closed and locked ones are not moved or removed.
 pub fn profile(open: &[PathBuf], work: &[PathBuf], closed: &[PathBuf], locked: &[PathBuf], home: Option<&Path>) -> String {
     let subpaths = |ps: &[PathBuf]| ps.iter().map(|p| format!("(subpath {})", quoted(&real(p)))).collect::<Vec<_>>().join("\n  ");
     let mut allow: Vec<String> = open.iter().chain(work).map(|p| format!("(subpath {})", quoted(&real(p)))).collect();
     allow.extend(["(literal \"/dev/null\")", "(literal \"/dev/zero\")", "(literal \"/dev/tty\")", "(literal \"/dev/ptmx\")", "(regex #\"^/dev/fd/\")", "(regex #\"^/dev/ttys\")"].map(str::to_owned));
-    let mut deny: Vec<String> = closed.iter().map(|p| format!("(subpath {})", quoted(&real(p)))).collect();
+    let mut kept: Vec<PathBuf> = locked.iter().map(|p| real(p)).collect();
     if let Some(home) = home {
         let home = real(home);
         allow.push(format!("(regex #\"^{}/\\.\")", regex_escaped(&home.to_string_lossy())));
         allow.push(format!("(subpath {})", quoted(&home.join("Library"))));
-        deny.extend(HOME_CLOSED.iter().map(|c| format!("(subpath {})", quoted(&home.join(c)))));
+        kept.extend(HOME_CLOSED.iter().map(|c| home.join(c)));
     }
     let mut out = String::from("(version 1)\n(allow default)\n(deny file-write*)\n");
     out.push_str(&format!("(allow file-write*\n  {})\n", allow.join("\n  ")));
-    if !deny.is_empty() {
+    if !closed.is_empty() {
         // The last rule that matches decides, so these close what the rules before them open.
-        out.push_str(&format!("(deny file-write*\n  {})\n", deny.join("\n  ")));
+        out.push_str(&format!("(deny file-write*\n  {})\n", subpaths(closed)));
     }
     if !work.is_empty() {
         // The folders the agent works in may lie inside a closed one (the server's data folder).
         out.push_str(&format!("(allow file-write*\n  {})\n", subpaths(work)));
     }
-    if !locked.is_empty() {
-        out.push_str(&format!("(deny file-write*\n  {})\n", subpaths(locked)));
+    let real_closed: Vec<PathBuf> = closed.iter().map(|p| real(p)).collect();
+    let mut last: Vec<String> = kept.iter().map(|p| format!("(subpath {})", quoted(p))).collect();
+    last.extend(above(&[real_closed, kept].concat()).iter().map(|p| format!("(literal {})", quoted(p))));
+    if !last.is_empty() {
+        // After the work folders, so a working folder that is the home, or holds a kept folder, opens none of them.
+        out.push_str(&format!("(deny file-write*\n  {})\n", last.join("\n  ")));
     }
     out
 }
@@ -102,6 +124,31 @@ pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup) -> (PathB
     let mut wrapped = vec!["-p".to_owned(), profile(&open, &work, &closed, &setup.locked_dirs, home.as_deref()), bin.to_string_lossy().into_owned()];
     wrapped.extend(plain.1);
     (PathBuf::from(SANDBOX_EXEC), wrapped)
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    #[test]
+    fn the_folders_above_a_closed_one_are_kept_where_they_are_but_not_what_is_in_them() {
+        let above_data = above(&[PathBuf::from("/Users/a/Library/Application Support/orb")]);
+        let want: Vec<PathBuf> = ["/Users", "/Users/a", "/Users/a/Library", "/Users/a/Library/Application Support"].map(PathBuf::from).to_vec();
+        assert_eq!(above_data, want, "every folder above it but the root");
+        let p = profile(&[], &[], &[PathBuf::from("/nonexistent/data")], &[], None);
+        assert!(p.contains("(literal \"/nonexistent\")") && !p.contains("(literal \"/\")"), "{p}");
+    }
+
+    #[test]
+    fn a_working_folder_that_is_the_home_does_not_open_its_start_files() {
+        let home = PathBuf::from("/nonexistent/home");
+        let p = profile(&[], std::slice::from_ref(&home), &[], &[], Some(&home));
+        let (work, ssh) = (p.rfind("(allow file-write*\n  (subpath \"/nonexistent/home\")").unwrap(), p.rfind("(subpath \"/nonexistent/home/.ssh\")").unwrap());
+        assert!(work < ssh, "the closed files come after the working folder: {p}");
+        for start in [".zlogout", ".bash_login", ".config/fish", ".local/bin"] {
+            assert!(p.contains(&format!("(subpath \"/nonexistent/home/{start}\")")), "{start}: {p}");
+        }
+    }
 }
 
 #[cfg(all(test, target_os = "macos"))]

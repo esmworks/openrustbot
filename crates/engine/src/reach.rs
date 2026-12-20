@@ -57,8 +57,8 @@ impl ServerData {
 
     /// Whether a command names a path the chat is kept from: the data folder written out (quoted or with `\ ` where
     /// it has a space, from the root or the home), other than one of the chat's own folders in it, or any absolute,
-    /// home or parent path word that leads into it. A path the command builds as it runs is not seen; where there is
-    /// a sandbox, it keeps the data from the commands too.
+    /// home or path word with a `..` in it (`../x`, `sub/../../x`) that leads into it. A path the command builds as
+    /// it runs is not seen; where there is a sandbox, it keeps the data from the commands too.
     pub fn closes_command(&self, command: &str) -> bool {
         // As the shell reads it: the quotes and the escaped spaces gone.
         let text: String = command.replace("\\ ", " ").chars().filter(|c| !matches!(c, '"' | '\'')).collect();
@@ -68,11 +68,14 @@ impl ServerData {
             let ends = |s: &str| s.chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || ";|&<>()`,".contains(c));
             ends(rest) && !open.iter().any(|rel| rest.strip_prefix('/').and_then(|r| r.strip_prefix(rel.as_str())).is_some_and(ends))
         };
-        let named = data_forms(&self.data).iter().any(|form| text.match_indices(form.as_str()).any(|(at, _)| past(&text[at + form.len()..])));
+        // Where the name starts a path, not in the middle of a longer one (`./data/x` or `/srv/data/x` when the
+        // folder is `/data`).
+        let starts = |at: usize| text.get(..at).and_then(|before| before.chars().next_back()).is_none_or(|c| !(c.is_alphanumeric() || "._-".contains(c)));
+        let named = data_forms(&self.data).iter().any(|form| text.match_indices(form.as_str()).any(|(at, _)| starts(at) && past(text.get(at + form.len()..).unwrap_or_default())));
         named
             || text
                 .split(|c: char| c.is_whitespace() || "=;|&<>()`,".contains(c))
-                .filter(|w| w.starts_with('/') || w.starts_with('~') || w.starts_with("../") || *w == "..")
+                .filter(|w| w.starts_with('/') || w.starts_with('~') || w.split('/').any(|part| part == ".."))
                 .any(|w| self.closes(w))
     }
 
@@ -194,6 +197,18 @@ mod tests {
         assert!(!closed.closes_command(&format!("ls {}", p("data/workspaces/b"))), "its own folder named in a command");
         assert!(closed.closes_command(&format!("ls {}", p("data"))), "the data folder itself");
         assert!(!closed.closes_command(&format!("ls {}2/a", p("data"))), "a folder beside it whose name begins the same");
+    }
+
+    #[test]
+    fn a_data_folder_is_named_only_where_a_path_starts_and_a_climb_through_dots_is_followed() {
+        let setup = ChatSetup { workdir: "/data/workspaces/b".into(), server_dir: "/data".into(), whole_computer: true, ..Default::default() };
+        let closed = ServerData::of(&setup).unwrap();
+        for open in ["python train.py --input ./data/train.csv", "ls /srv/project/data/x", "cat my-data/x", "ls sub/../notes"] {
+            assert!(!closed.closes_command(open), "{open}");
+        }
+        for shut in ["cat sub/../../../openrustbot.sqlite", "ls --dir=/data/private", "cat //data/access-key", "cd /tmp; ls /data"] {
+            assert!(closed.closes_command(shut), "{shut}");
+        }
     }
 
     #[test]
