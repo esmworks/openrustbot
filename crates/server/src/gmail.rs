@@ -38,9 +38,8 @@ pub fn left_out(name: &str) -> bool {
     RUN_HERE.contains(&name) || tools().iter().any(|t| t.name == name)
 }
 
+/// The longest body a mail has here; a card shows it whole, so a draft longer than this is sent from Gmail instead.
 const BODY_MAX: usize = 100_000;
-/// What of a draft's text the card shows: enough to read the mail, not a whole newsletter.
-const DRAFT_SHOWN: usize = 6000;
 const RECIPIENTS_MAX: usize = 50;
 /// Files one mail carries, and their bytes together: under Gmail's own limit, with room for the encoding.
 const FILES_MAX: usize = 10;
@@ -535,9 +534,15 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
     if let Some(recipients) = shown.recipients()
         && unasked(app, caller, row, &recipients).await?
     {
-        let v = gmail(client, token, reqwest::Method::POST, &format!("{api}/drafts/send"), Some(json!({ "id": id }))).await?;
+        let Some(v) = send_shown(client, &api, token, id, &shown).await? else {
+            return Ok(not_sent("The draft changed while it was being sent. Call send_draft again."));
+        };
         crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
         return Ok(sent_unasked(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") })));
+    }
+    // The card shows the whole of what goes, as send_message's does; a draft longer than that is sent from Gmail.
+    if shown.text.chars().count() > BODY_MAX || shown.plain.as_ref().is_some_and(|p| p.chars().count() > BODY_MAX) {
+        return Ok(not_sent("The draft is longer than a card can show; the person can send it from Gmail."));
     }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
@@ -548,11 +553,9 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
     };
     match answer {
         Confirmed::Yes => {
-            let now = gmail(client, token, reqwest::Method::GET, &format!("{api}/drafts/{id}?format=minimal"), None).await?;
-            if now.pointer("/message/id").and_then(Value::as_str) != Some(shown.message.as_str()) {
+            let Some(v) = send_shown(client, &api, token, id, &shown).await? else {
                 return Ok(not_sent("The draft changed after the person saw it. Call send_draft again so they see it as it is now."));
-            }
-            let v = gmail(client, token, reqwest::Method::POST, &format!("{api}/drafts/send"), Some(json!({ "id": id }))).await?;
+            };
             crate::turn_proof::mail_sent(app, &caller.chat, &shown.recipients().unwrap_or_default()).await;
             Ok(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }).to_string())
         }
@@ -562,6 +565,22 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
             "The person wrote in the chat instead of pressing Send: {words:?}. Words in the chat do not send mail; if they want it sent, call send_draft again for a new card."
         ))),
     }
+}
+
+/// Sends draft `id` as the message `shown` was read from, or nothing when the draft holds another one now. The message
+/// itself goes with the send, so a save after this check replaces the draft with what was checked rather than going
+/// out unseen, as sending the draft by its id alone would.
+async fn send_shown(client: &reqwest::Client, api: &str, token: &str, id: &str, shown: &Draft) -> anyhow::Result<Option<Value>> {
+    let now = gmail(client, token, reqwest::Method::GET, &format!("{api}/drafts/{id}?format=raw"), None).await?;
+    if now.pointer("/message/id").and_then(Value::as_str) != Some(shown.message.as_str()) {
+        return Ok(None);
+    }
+    let raw = now.pointer("/message/raw").and_then(Value::as_str).context("Gmail gave a draft that cannot be read")?;
+    let mut message = json!({ "raw": raw });
+    if let (Some(t), Some(fields)) = (now.pointer("/message/threadId").and_then(Value::as_str), message.as_object_mut()) {
+        fields.insert("threadId".into(), json!(t));
+    }
+    gmail(client, token, reqwest::Method::POST, &format!("{api}/drafts/send"), Some(json!({ "id": id, "message": message }))).await.map(Some)
 }
 
 /// A draft as the card shows it. Gmail gives a draft's message a new id whenever the draft is saved, so the id says
@@ -626,16 +645,8 @@ impl Draft {
         if !self.attachments.is_empty() {
             out.push(format!("{}: {}", Text::from(Key::MailAttachments).render(locale), self.attachments.join(", ")));
         }
-        let mut text: String = self.text.chars().take(DRAFT_SHOWN).collect();
-        if self.text.chars().count() > DRAFT_SHOWN {
-            text.push_str(" …");
-        }
-        let mut shown = format!("{}\n\n{text}", out.join("\n"));
+        let mut shown = format!("{}\n\n{}", out.join("\n"), self.text);
         if let Some(plain) = &self.plain {
-            let mut plain: String = plain.chars().take(DRAFT_SHOWN).collect();
-            if self.plain.as_ref().is_some_and(|p| p.chars().count() > DRAFT_SHOWN) {
-                plain.push_str(" …");
-            }
             shown.push_str(&format!("\n\n{}:\n{plain}", Text::from(Key::MailPlainDiffers).render(locale)));
         }
         shown

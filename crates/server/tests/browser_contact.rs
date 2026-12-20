@@ -181,3 +181,31 @@ async fn a_bot_fills_the_persons_contact_details_only_where_they_allowed_it() {
     assert_eq!(left, 0);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_record_s_note_is_sealed_and_an_older_plain_one_is_sealed_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let record = json!({ "label": "Ev", "parts": { "givenName": "Ada" }, "note": "door code 4411" });
+    let (status, text) = s.http("POST", "/api/vault/contacts", Some(&record.to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["note"], "door code 4411", "{text}");
+    let kept: Vec<Vec<u8>> = sqlx::query_scalar("SELECT note FROM contact_details").fetch_all(&s.app.hub.read).await.unwrap();
+    assert!(kept.iter().all(|n| !String::from_utf8_lossy(n).contains("4411")), "the note is kept in the clear");
+
+    // A note an older server kept in plain text still reads, and is sealed by the pass the server runs at its start.
+    let id = saved["id"].as_str().unwrap().to_owned();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE contact_details SET note = 'ring twice' WHERE id = ?").bind(&id).execute(&mut conn).await.unwrap();
+    drop(conn);
+    let (_, listed) = s.http("GET", "/api/vault/contacts", None, &[]).await;
+    assert!(listed.contains("\"note\":\"ring twice\""), "{listed}");
+    server::vault_notes::seal_plain(s.app.clone()).await;
+    let kind: String = sqlx::query_scalar("SELECT typeof(note) FROM contact_details").fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(kind, "blob");
+    let (_, listed) = s.http("GET", "/api/vault/contacts", None, &[]).await;
+    assert!(listed.contains("\"note\":\"ring twice\""), "{listed}");
+    s.shutdown().await;
+}

@@ -777,12 +777,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
             }
         }
     }
-    for sha in hashes {
-        if !app.hub.file_bytes_used(&sha).await? {
-            crate::files::remove_bytes(app, &sha).await;
-        }
-    }
-    Ok(())
+    crate::files::remove_unused(app, hashes).await
 }
 
 async fn create_chat(
@@ -1431,6 +1426,11 @@ async fn upload_file(
         )),
         Err(crate::files::Refused::BadName) => Err(bad(Key::FileName)),
         Err(crate::files::Refused::Empty) => Err(bad(Key::FileEmpty)),
+        Err(crate::files::Refused::DayFull) => Err(Failure(
+            StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::BadRequest,
+            Text::with(Key::FileDayFull, [("gb", (crate::files::DAY_BYTES >> 30).to_string())]),
+        )),
         Err(crate::files::Refused::Other(e)) => Err(e.into()),
     }
 }
@@ -2016,11 +2016,13 @@ async fn routine_hook(
     let bytes = axum::body::to_bytes(body, limit)
         .await
         .map_err(|_| Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::HookTooLong, [("max", crate::routines::GIVEN_MAX.to_string())])))?;
-    if let Some(secret) = routine.settings.hook_secret.as_deref()
-        && !crate::hook_signature::holds(secret, &headers, &bytes, crate::now_ms() / 1000)
-    {
-        return Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::HookSignature.into()));
-    }
+    let proof = match routine.settings.hook_secret.as_deref() {
+        Some(secret) => match crate::hook_signature::holds(secret, &headers, &bytes, crate::now_ms() / 1000) {
+            Some(proof) => Some(proof),
+            None => return Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::HookSignature.into())),
+        },
+        None => None,
+    };
     // GitHub's first call to a new address only checks it is there; it starts nothing.
     if headers.get("x-github-event").is_some_and(|e| e == "ping") {
         return Ok((StatusCode::OK, Json(serde_json::json!({ "pong": true }))).into_response());
@@ -2028,7 +2030,8 @@ async fn routine_hook(
     let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
     // A delivery sent again (the sender did not hear the first answer) is answered as taken, and not run twice; one
     // that was not taken is forgotten again below, so the sender's next try of it runs.
-    let delivery = crate::hook_signature::delivery(&headers, &bytes);
+    // A signed call is told apart by what its sender signed, which someone sending it again cannot change.
+    let delivery = crate::hook_signature::delivery_of(proof.as_ref(), &headers, &bytes);
     if let Some(delivery) = &delivery
         && !HOOK_DELIVERIES.first(&routine.id, delivery, crate::now_ms())
     {

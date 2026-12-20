@@ -269,7 +269,8 @@ async fn new_chat(app: &App, link: &Link, channel: &str, name: &str) -> anyhow::
         sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, ?)").bind(&made.id).bind(name).execute(&mut *tx).await?;
         sqlx::query(
             "INSERT INTO chat_app_channels (bot, kind, channel, root, chat, name, delivered_at, created_at) VALUES (?, ?, ?, '', ?, ?, ?, ?)
-             ON CONFLICT (bot, kind, channel, root) DO UPDATE SET chat = excluded.chat, name = excluded.name, delivered_at = excluded.delivered_at",
+             ON CONFLICT (bot, kind, channel, root) DO UPDATE SET chat = excluded.chat, name = excluded.name, delivered_at = excluded.delivered_at,
+                 delivered_ids = ''",
         )
         .bind(&link.bot)
         .bind(link.kind.as_str())

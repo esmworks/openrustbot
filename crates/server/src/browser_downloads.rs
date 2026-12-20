@@ -197,6 +197,7 @@ async fn hand_over(app: &App, caller: &Caller, path: &Path, name: &str) -> anyho
         Err(crate::files::Refused::TooLarge) => anyhow::bail!("it is larger than {} MB", crate::files::MAX_BYTES >> 20),
         Err(crate::files::Refused::BadName) => anyhow::bail!("its name cannot be used"),
         Err(crate::files::Refused::Empty) => anyhow::bail!("it is empty"),
+        Err(crate::files::Refused::DayFull) => anyhow::bail!("the person's files reached the {} GB kept in one day", crate::files::DAY_BYTES >> 30),
         Err(crate::files::Refused::Other(e)) => return Err(e),
     };
     let (_, bot) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;

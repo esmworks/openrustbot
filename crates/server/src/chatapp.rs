@@ -185,7 +185,6 @@ pub(crate) struct Link {
     pub pair_until: Option<i64>,
     pub chat: Option<String>,
     pub dm: Option<String>,
-    pub delivered_at: i64,
     pub error: Option<String>,
 }
 
@@ -214,7 +213,7 @@ fn bound(bot: &str, kind: Kind, what: &str) -> Vec<u8> {
 pub(crate) async fn load(app: &App, bot: &str, kind: Kind) -> anyhow::Result<Option<Link>> {
     let row = sqlx::query(
         "SELECT bot, token, app_token, account_id, tenant, service_url, name, person, paired_user, paired_name,
-                pair_code, pair_until, chat, dm, delivered_at, error
+                pair_code, pair_until, chat, dm, error
          FROM chat_app_links
          WHERE bot = ? AND kind = ? AND person IN (SELECT id FROM people WHERE removed_at IS NULL)",
     )
@@ -247,7 +246,6 @@ pub(crate) async fn load(app: &App, bot: &str, kind: Kind) -> anyhow::Result<Opt
         pair_until: r.get("pair_until"),
         chat: r.get("chat"),
         dm: r.get("dm"),
-        delivered_at: r.get("delivered_at"),
         error: r.get("error"),
     }))
 }
@@ -372,6 +370,7 @@ pub async fn connect(app: &Arc<App>, me: &Person, bot: &str, kind: Kind, given: 
                  dm = CASE WHEN account_id = excluded.account_id THEN dm END,
                  chat = CASE WHEN account_id = excluded.account_id THEN chat END,
                  delivered_at = CASE WHEN account_id = excluded.account_id THEN delivered_at ELSE excluded.delivered_at END,
+                 delivered_ids = CASE WHEN account_id = excluded.account_id THEN delivered_ids ELSE '' END,
                  account_id = excluded.account_id",
         )
         .bind(bot)
@@ -658,7 +657,11 @@ async fn new_chat(app: &App, link: &Link) -> anyhow::Result<crate::hub::ChatRow>
     let made = app.hub.create_chat(&link.person, &link.bot, link.kind.label()).await?;
     {
         let mut w = app.hub.writer().await;
-        sqlx::query("UPDATE chat_app_links SET chat = ?, delivered_at = MAX(delivered_at, ?) WHERE bot = ? AND kind = ?")
+        // The ids sent are of the old chat's answers; a mark moved on starts with none.
+        sqlx::query(
+            "UPDATE chat_app_links SET chat = ?1, delivered_ids = CASE WHEN ?2 > delivered_at THEN '' ELSE delivered_ids END,
+             delivered_at = MAX(delivered_at, ?2) WHERE bot = ?3 AND kind = ?4",
+        )
             .bind(&made.id)
             .bind(crate::now_ms())
             .bind(&link.bot)

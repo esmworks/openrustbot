@@ -176,7 +176,8 @@ async fn new_chat(app: &App, link: &Link, heard: &Heard, place: &Place) -> anyho
         let mut w = app.hub.writer().await;
         sqlx::query(
             "INSERT INTO chat_app_channels (bot, kind, channel, root, chat, name, delivered_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
-             ON CONFLICT(bot, kind, channel, root) DO UPDATE SET chat = excluded.chat, name = excluded.name, delivered_at = excluded.delivered_at",
+             ON CONFLICT(bot, kind, channel, root) DO UPDATE SET chat = excluded.chat, name = excluded.name, delivered_at = excluded.delivered_at,
+                 delivered_ids = ''",
         )
         .bind(&link.bot)
         .bind(link.kind.as_str())
@@ -284,6 +285,7 @@ pub(crate) async fn save(app: &App, owner: &str, name: &str, mime: Option<&str>,
         Err(crate::files::Refused::TooLarge) => return Err(Fetched::TooLarge),
         Err(crate::files::Refused::BadName) => return Err(Fetched::Failed("no file name".into())),
         Err(crate::files::Refused::Empty) => return Err(Fetched::Failed("the file is empty".into())),
+        Err(crate::files::Refused::DayFull) => return Err(Fetched::Failed(format!("the files kept today reached {} GB", crate::files::DAY_BYTES >> 30))),
         Err(crate::files::Refused::Other(e)) => return Err(Fetched::Failed(format!("{e:#}"))),
     };
     match crate::files::get(app, owner, &info.id).await {

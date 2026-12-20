@@ -833,6 +833,7 @@ async fn show_screenshot(app: &App, caller: &Caller, png: Vec<u8>) -> anyhow::Re
         Err(crate::files::Refused::TooLarge) => bail!("The picture is too large to keep."),
         Err(crate::files::Refused::BadName) => bail!("The picture could not be named."),
         Err(crate::files::Refused::Empty) => bail!("The picture is empty."),
+        Err(crate::files::Refused::DayFull) => bail!("The person's files reached the {} GB kept in one day; try again tomorrow.", crate::files::DAY_BYTES >> 30),
         Err(crate::files::Refused::Other(e)) => return Err(e),
     };
     let (_, bot) = app.hub.bot(&caller.bot).await?.context("this bot is gone")?;

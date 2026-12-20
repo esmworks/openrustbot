@@ -211,3 +211,63 @@ async fn the_api_answers_gzipped_to_an_app_that_asks_and_a_file_stays_as_it_is()
     assert_eq!(res.bytes().await.unwrap().len(), 2000);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn files_never_sent_go_after_a_week_and_one_day_keeps_at_most_its_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let s = Server::start(&data).await;
+    let chat = s.chat().await;
+    let (_, body) = upload(&s, KEY, "sent.txt", "text/plain", b"sent".to_vec()).await;
+    let sent: FileInfo = serde_json::from_str(&body).unwrap();
+    let (_, body) = upload(&s, KEY, "unsent.txt", "text/plain", b"unsent".to_vec()).await;
+    let unsent: FileInfo = serde_json::from_str(&body).unwrap();
+    let send = format!(r#"{{"clientNonce":"n1","text":"x","files":["{}"]}}"#, sent.id);
+    assert_eq!(s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&send), &[]).await.0, 200);
+
+    let now = server::now_ms();
+    assert_eq!(server::files::remove_unsent(&s.app, now).await.unwrap(), 0, "a file uploaded today may still be sent");
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE files SET created_at = ?").bind(now - 8 * 86_400_000).execute(&mut conn).await.unwrap();
+    assert_eq!(server::files::remove_unsent(&s.app, now).await.unwrap(), 1);
+    let get = |id: String| {
+        let url = format!("http://127.0.0.1:{}/api/files/{id}", s.addr.port());
+        async move { reqwest::Client::new().get(url).bearer_auth(KEY).send().await.unwrap().status().as_u16() }
+    };
+    assert_eq!(get(sent.id.clone()).await, 200, "a file a message carries stays");
+    assert_eq!(get(unsent.id.clone()).await, 404);
+    let sha: String = sha2::Sha256::digest(b"unsent").iter().map(|b| format!("{b:02x}")).collect();
+    assert!(!data.join("files").join(sha).exists(), "its bytes go with it");
+
+    // What one person keeps in a day has a limit.
+    sqlx::query("INSERT INTO files (id, owner, sha256, name, mime, size, created_at) VALUES ('f-big', ?, 'x', 'big.bin', 'application/octet-stream', ?, ?)")
+        .bind(&s.app.owner.id)
+        .bind(server::files::DAY_BYTES as i64)
+        .bind(now)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let (status, body) = upload(&s, KEY, "more.txt", "text/plain", b"more".to_vec()).await;
+    assert_eq!(status, 429, "{body}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_name_long_in_bytes_is_shortened_so_the_agent_gets_its_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let s = Server::start(&data).await;
+    let chat = s.chat().await;
+    let long = format!("{}.txt", "ç".repeat(190));
+    let (status, body) = upload(&s, KEY, &long, "text/plain", b"x".to_vec()).await;
+    assert_eq!(status, 200, "{body}");
+    let file: FileInfo = serde_json::from_str(&body).unwrap();
+    assert!(file.name.len() <= 240 && file.name.ends_with(".txt") && file.name.starts_with("çç"), "{}", file.name);
+    let mut feed = s.connect(None).await;
+    let send = format!(r#"{{"clientNonce":"n1","text":"Bak","files":["{}"]}}"#, file.id);
+    let (status, body) = s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&send), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    feed.until_bot_message().await;
+    s.shutdown().await;
+}

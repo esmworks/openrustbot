@@ -237,6 +237,7 @@ async fn send_file(app: &App, caller: &Caller, path: &str) -> anyhow::Result<Str
         Err(crate::files::Refused::TooLarge) => bail!("The file is too large to send."),
         Err(crate::files::Refused::BadName) => bail!("The file's name cannot be used."),
         Err(crate::files::Refused::Empty) => bail!("The file is empty."),
+        Err(crate::files::Refused::DayFull) => bail!("The person's files reached the {} GB kept in one day; try again tomorrow.", crate::files::DAY_BYTES >> 30),
         Err(crate::files::Refused::Other(e)) => return Err(e),
     };
     let (_, bot) = app

@@ -1,6 +1,6 @@
 //! A person's contact details in the vault: what `browser_fill_contact` types into a form (a delivery address, a
-//! sign-up) on a site the person agreed to. The parts and the agreed sites are sealed, each bound to the row, so a copy
-//! of the database alone shows neither and neither opens in another row.
+//! sign-up) on a site the person agreed to. The parts, the agreed sites and the note are sealed, each bound to the row,
+//! so a copy of the database alone shows none of them and none opens in another row.
 
 use crate::api::Failure;
 use crate::App;
@@ -19,11 +19,11 @@ const PLACE_MAX: usize = 100;
 /// How many addresses, and numbers, a record keeps.
 const MANY_MAX: usize = 10;
 
-fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
+pub(crate) fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
     format!("contact:{field}:{id}:{owner}").into_bytes()
 }
 
-const COLUMNS: &str = "id, owner, label, secret, sites, note, created_at, last_used_at";
+const COLUMNS: &str = "id, owner, label, secret, sites, note, typeof(note) AS note_kind, created_at, last_used_at";
 
 /// A row opened: a part that does not open for this row shows empty, and no site is taken as agreed to.
 fn view(app: &App, r: &sqlx::sqlite::SqliteRow) -> ContactDetails {
@@ -34,7 +34,8 @@ fn view(app: &App, r: &sqlx::sqlite::SqliteRow) -> ContactDetails {
         .and_then(|s| app.secrets.open(&s, &bound("sites", &id, &owner)))
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    ContactDetails { id, label: r.get("label"), parts, note: r.get("note"), sites, created_at: r.get("created_at"), last_used_at: r.get("last_used_at") }
+    let note = crate::vault_notes::open(app, r, &bound("note", &id, &owner));
+    ContactDetails { id, label: r.get("label"), parts, note, sites, created_at: r.get("created_at"), last_used_at: r.get("last_used_at") }
 }
 
 /// What a record is called to the person and the bot: its label, else the name in it.
@@ -89,6 +90,13 @@ async fn row(app: &App, owner: &str, id: &str) -> anyhow::Result<Option<ContactD
     Ok(r.map(|r| view(app, &r)))
 }
 
+/// [`row`] read on the writer: a change worked out from it and written before the writer is let go meets no other
+/// change in between, so an "always" given on a site and a site the person removed never write over each other.
+async fn row_on(app: &App, w: &mut sqlx::SqliteConnection, owner: &str, id: &str) -> anyhow::Result<Option<ContactDetails>> {
+    let r = sqlx::query(&format!("SELECT {COLUMNS} FROM contact_details WHERE id = ? AND owner = ?")).bind(id).bind(owner).fetch_optional(&mut *w).await?;
+    Ok(r.map(|r| view(app, &r)))
+}
+
 /// The person's records, oldest first, opened for the server's own use.
 pub async fn of(app: &App, owner: &str) -> anyhow::Result<Vec<ContactDetails>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM contact_details WHERE owner = ? ORDER BY created_at")).bind(owner).fetch_all(&app.hub.read).await?;
@@ -105,8 +113,9 @@ async fn put(app: &App, owner: &str, new: &NewContactDetails) -> Result<ContactD
         return Err(Key::ContactEmpty.into());
     }
     let note = new.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(|n| n.chars().take(NOTE_MAX).collect::<String>());
+    let mut w = app.hub.writer().await;
     let before = match &new.id {
-        Some(id) => match row(app, owner, id).await {
+        Some(id) => match row_on(app, &mut w, owner, id).await {
             Ok(Some(c)) => Some(c),
             Ok(None) => return Err(Key::ContactNotFound.into()),
             Err(e) => return Err(internal(e)),
@@ -117,8 +126,8 @@ async fn put(app: &App, owner: &str, new: &NewContactDetails) -> Result<ContactD
     let sites: Vec<String> = before.as_ref().map(|c| c.sites.iter().filter(|s| !new.forget_sites.contains(s)).cloned().collect()).unwrap_or_default();
     let secret = app.secrets.seal(&serde_json::to_string(&parts).unwrap_or_default(), &bound("parts", &id, owner));
     let sealed_sites = app.secrets.seal(&serde_json::to_string(&sites).unwrap_or_default(), &bound("sites", &id, owner));
+    let note = note.map(|n| app.secrets.seal(&n, &bound("note", &id, owner)));
     let now = crate::now_ms();
-    let mut w = app.hub.writer().await;
     let done = match before {
         Some(_) => sqlx::query("UPDATE contact_details SET label = ?, secret = ?, sites = ?, note = ? WHERE id = ? AND owner = ?")
             .bind(label)
@@ -152,14 +161,14 @@ fn internal(e: anyhow::Error) -> Text {
 
 /// Lets a record be filled on `site` from now on without asking.
 pub async fn allow_site(app: &App, owner: &str, id: &str, site: &str) -> anyhow::Result<()> {
-    let Some(c) = row(app, owner, id).await? else { return Ok(()) };
+    let mut w = app.hub.writer().await;
+    let Some(c) = row_on(app, &mut w, owner, id).await? else { return Ok(()) };
     let mut sites = c.sites;
     if !sites.iter().any(|s| s == site) {
         sites.push(site.to_owned());
         sites.sort();
     }
     let sealed = app.secrets.seal(&serde_json::to_string(&sites)?, &bound("sites", id, owner));
-    let mut w = app.hub.writer().await;
     sqlx::query("UPDATE contact_details SET sites = ? WHERE id = ? AND owner = ?").bind(sealed).bind(id).bind(owner).execute(&mut *w).await?;
     Ok(())
 }

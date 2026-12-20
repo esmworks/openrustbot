@@ -169,6 +169,34 @@ pub fn own_group(command: &mut tokio::process::Command) -> &mut tokio::process::
     command
 }
 
+/// Gives the program `command` starts each of `fds` at the number paired with it, open across its start: as
+/// `--remote-debugging-pipe` asks of a browser, which reads its DevTools on 3 and writes on 4. The descriptors are
+/// the program's alone; the server's own copies close when `command` is dropped.
+#[cfg(unix)]
+pub fn pass_fds<const N: usize>(command: &mut tokio::process::Command, fds: [(std::os::fd::OwnedFd, i32); N]) -> &mut tokio::process::Command {
+    use std::os::fd::AsRawFd;
+    // SAFETY: between fork and exec only `fcntl` and `dup2` run, on descriptors the closure owns; neither allocates
+    // nor locks.
+    unsafe {
+        command.pre_exec(move || {
+            // Each is first moved above the numbers asked for, so putting one in place cannot close another.
+            let mut high = [-1; N];
+            for (h, (fd, _)) in high.iter_mut().zip(fds.iter()) {
+                *h = libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10);
+                if *h < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            for (h, (_, at)) in high.iter().zip(fds.iter()) {
+                if libc::dup2(*h, *at) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
 /// Ends a process and the processes it started at once: its process group on Unix, its process tree on Windows.
 pub fn kill_group(pid: u32) {
     #[cfg(unix)]
