@@ -84,7 +84,7 @@ pub(super) fn view(
         sections.push(note(p, "note-readonly", t!("botpage_readonly")));
     }
     if creating {
-        sections.extend(new_bot_form(s, p, f, bot, mine));
+        sections.extend(new_bot_form(s, p, f, mine));
     } else {
         sections.push(identity(s, p, f, mine));
         sections.extend(groups(p, f, mine));
@@ -166,28 +166,21 @@ fn model(s: &Host, p: &Pal, f: &BotPanel, mine: bool, creating: bool) -> Vec<El>
     out
 }
 
-fn advanced(s: &Host, p: &Pal, f: &BotPanel, bot: Option<&Bot>, creating: bool) -> El {
-    let profile = crate::browser_profiles::bot_picker(p, f).filter(|_| !creating);
+fn advanced(s: &Host, p: &Pal, f: &BotPanel, b: &Bot) -> Vec<El> {
+    let profile = crate::browser_profiles::bot_picker(p, f, crate::bot_form::PICK_W);
     let here = s.open == crate::servers::Open::Here;
-    if creating {
-        return crate::bot_form::advanced(p, f, bot, s.now_ms, profile, here);
-    }
-    col()
-        .key("advanced-part")
-        .w_full()
-        .gap(12.0)
-        .child(section_title(p, "t-advanced", t!("botpage_advanced")))
-        .child(text(t!("bot_form_advanced_hint")).font(type_::LABEL).color(p.muted).wrap())
-        .child(crate::bot_form::advanced_body(p, f, bot, s.now_ms, profile, here))
+    let mut out = vec![section_title(p, "t-advanced", t!("botpage_advanced"))];
+    out.extend(crate::bot_form::advanced_page(p, f, b, s.now_ms, profile, here));
+    out
 }
 
 /// A new bot's page: everything it is made with, on one page.
-fn new_bot_form(s: &Host, p: &Pal, f: &BotPanel, bot: Option<&Bot>, mine: bool) -> Vec<El> {
+fn new_bot_form(s: &Host, p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
     let mut out = vec![face_card(p, f), name_place(s, p, f, mine), description(p, f), instructions(p, f, None)];
     out.extend(model(s, p, f, mine, true));
     out.extend(crate::bot_form::voice(p, f));
     if mine {
-        out.push(advanced(s, p, f, bot, true));
+        out.push(crate::bot_form::advanced(p, f));
     }
     out
 }
@@ -207,7 +200,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),
         Part::ChatApps => crate::chatapps::list(p, f).and_then(one),
         Part::Sharing => mine.then(|| vec![shares(s, p)]),
-        Part::Advanced => mine.then(|| vec![advanced(s, p, f, bot, false)]),
+        Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
         Part::Limits => f.limits.as_ref().map(|l| vec![limits(p, f, l)]),
         Part::SecondYes => crate::second_yes::section(p, f).and_then(one),
         Part::Reviews => crate::conversation_reviews::section(p, f).and_then(one),

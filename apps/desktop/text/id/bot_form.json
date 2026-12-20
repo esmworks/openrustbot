@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "Suara yang dipakai Baca nyaring untuk balasan bot ini di komputer ini. Komputer yang tidak memilikinya membaca dengan suaranya sendiri untuk bahasa aplikasi.",
   "bot_form_voice_listen": "Dengarkan",
   "bot_form_voice_missing": "tidak ada di komputer ini",
-  "bot_form_voice_sample": "Halo, beginilah suara saya."
+  "bot_form_voice_sample": "Halo, beginilah suara saya.",
+  "bot_form_group_access": "Akses",
+  "bot_form_group_rules": "Aturan persetujuan",
+  "bot_form_group_folders": "Folder",
+  "bot_form_group_computer": "Komputer dan browser",
+  "bot_form_computer_reset_hint": "Komputer dihapus beserta filenya dan dibuat ulang saat bot memakainya lagi.",
+  "bot_form_computer_reset_button": "Atur ulang"
 }

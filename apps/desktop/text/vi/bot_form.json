@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "Giọng mà tính năng Đọc to dùng cho câu trả lời của bot này trên máy tính này. Máy tính không có giọng đó sẽ đọc bằng giọng riêng cho ngôn ngữ của ứng dụng.",
   "bot_form_voice_listen": "Nghe thử",
   "bot_form_voice_missing": "không có trên máy tính này",
-  "bot_form_voice_sample": "Xin chào, đây là giọng của tôi."
+  "bot_form_voice_sample": "Xin chào, đây là giọng của tôi.",
+  "bot_form_group_access": "Quyền truy cập",
+  "bot_form_group_rules": "Quy tắc phê duyệt",
+  "bot_form_group_folders": "Thư mục",
+  "bot_form_group_computer": "Máy tính và trình duyệt",
+  "bot_form_computer_reset_hint": "Máy tính bị xóa cùng các tệp và được tạo lại vào lần tới bot dùng nó.",
+  "bot_form_computer_reset_button": "Đặt lại"
 }

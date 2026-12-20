@@ -4,7 +4,6 @@
 //! deleted from the same place; a deleted one's bots go back to the shared profile.
 
 use crate::bot_form::mounted;
-use crate::botpage::labelled;
 use crate::panels::{BotPanel, Loaded};
 use crate::text::t;
 use crate::ui::{Ask, NameFor, YesFor};
@@ -15,7 +14,6 @@ use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-const FIELD_W: f32 = 624.0;
 
 /// What the list offers, in order: the shared profile (none), the bot's own, the named ones, and a new one.
 #[derive(Clone)]
@@ -48,8 +46,9 @@ pub fn change(f: &BotPanel, bot: &protocol::Bot) -> Option<String> {
     (f.browser_profile != bot.browser_profile).then(|| f.browser_profile.clone().unwrap_or_default())
 }
 
-/// The picker, with the named profile picked renamed or deleted under it; nothing until the list is read.
-pub fn bot_picker(p: &Pal, f: &BotPanel) -> Option<El> {
+/// The picker as a row of the bot's settings, `width` wide, with the named profile picked renamed or deleted beside
+/// it; nothing until the list is read.
+pub fn bot_picker(p: &Pal, f: &BotPanel, width: f32) -> Option<El> {
     let list = f.browser_profiles.as_ref()?;
     let all = choices(list);
     let current = all
@@ -66,8 +65,8 @@ pub fn bot_picker(p: &Pal, f: &BotPanel) -> Option<El> {
         .label(t!("browser_profile_label"))
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
-        .width(FIELD_W)
-        .menu_width(FIELD_W)
+        .width(width)
+        .menu_width(width)
         .open(f.browser_profile_open)
         .on_toggle(|s: &mut Host| s.bot_panel.browser_profile_open = !s.bot_panel.browser_profile_open)
         .on_close(|s: &mut Host| s.bot_panel.browser_profile_open = false)
@@ -81,13 +80,13 @@ pub fn bot_picker(p: &Pal, f: &BotPanel) -> Option<El> {
                 None => {}
             }
         });
-    let mut out = labelled(p, "browser-profile", t!("browser_profile_label"), Some(t!("browser_profile_hint"))).child(mounted(p, select));
+    let mut controls = Vec::new();
     if let Some(named) = list.iter().find(|x| f.browser_profile.as_deref() == Some(x.id.as_str())) {
         let (rename, delete) = (named.clone(), named.clone());
-        out = out.child(
+        controls.push(
             row()
                 .key("browser-profile-actions")
-                .gap(8.0)
+                .gap(4.0)
                 .child(button(p, "browser-profile-rename", t!("browser_profile_rename"), Variant::Ghost, None, true).on_press(
                     move |s: &mut Host, tx: &mut Tx| s.ask_name(t!("browser_profile_rename_title"), &rename.name, NameFor::RenameBrowserProfile(rename.id.clone()), tx),
                 ))
@@ -101,7 +100,9 @@ pub fn bot_picker(p: &Pal, f: &BotPanel) -> Option<El> {
                 })),
         );
     }
-    Some(out)
+    controls.push(mounted(p, select));
+    let hint = Some(t!("browser_profile_hint").to_owned());
+    Some(crate::settings::item(p, "browser-profile", None, t!("browser_profile_label"), hint, controls))
 }
 
 impl Host {

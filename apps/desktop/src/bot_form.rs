@@ -272,39 +272,9 @@ pub(crate) fn voice(p: &Pal, f: &BotPanel) -> Option<El> {
     )
 }
 
-/// A card with a setting's name, what it means and its switch; a press anywhere on it flips the switch.
-fn switch_card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, rune::Color)>, on: bool) -> El {
-    card(p, key, title, hint, status).role("switch").child(shell::switch(p, &format!("{key}-switch"), on))
-}
-
-/// A card that only tells: what the bot has and whether it works here.
-fn card(p: &Pal, key: &str, title: &str, hint: &str, status: Option<(String, rune::Color)>) -> El {
-    let mut words = col()
-        .key(format!("{key}-words"))
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(text(title.to_owned()).font(TextStyle::new(14.0, 500.0)).color(p.text))
-        .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).wrap());
-    if let Some((line, color)) = status.filter(|(l, _)| !l.is_empty()) {
-        words = words.child(text(line).key(format!("{key}-status")).font(type_::LABEL).color(color).wrap());
-    }
-    row()
-        .key(format!("{key}-row"))
-        .label(title.to_owned())
-        .w_full()
-        .px(16.0)
-        .py(12.0)
-        .gap(16.0)
-        .radius(16.0)
-        .center_y()
-        .fill(shell::soft(p))
-        .child(words)
-}
-
 /// Settings most bots leave alone, folded away until asked for.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, browser_profile: Option<El>, here: bool) -> El {
+pub(crate) fn advanced(p: &Pal, f: &BotPanel) -> El {
     let toggle = row()
         .key("advanced-toggle")
         .role("button")
@@ -328,51 +298,102 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, brows
     if !f.advanced {
         return out;
     }
-    out.child(advanced_body(p, f, bot, now, browser_profile, here))
+    out.child(advanced_body(p, f))
 }
 
-/// The advanced settings themselves: under a new bot's toggle, and on an existing bot's page of its own.
-pub(crate) fn advanced_body(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, browser_profile: Option<El>, here: bool) -> El {
+/// The advanced settings a new bot is made with: whether it asks first, and who looks at what it asks. The rest is
+/// set once it exists.
+fn advanced_body(p: &Pal, f: &BotPanel) -> El {
     let mut out = col().key("advanced-body").w_full().gap(12.0);
-    if let Some(mode) = approval(p, f, bot) {
-        out = out.child(mode).children(reviewer(p, f, bot));
+    if let Some(mode) = approval(p, f, None) {
+        out = out.child(mode).children(reviewer(p, f, None));
+    }
+    out
+}
+
+/// An existing bot's advanced settings on their own page, in groups: what it may do, the rules it asks by, the
+/// folders it reaches, and its computer and browser. Each setting is a row with its control on the right, so the
+/// page reads down one edge instead of across fields of every width.
+pub(crate) fn advanced_page(p: &Pal, f: &BotPanel, b: &Bot, now: i64, browser_profile: Option<El>, here: bool) -> Vec<El> {
+    let bot = Some(b);
+    let mut access: Vec<El> = Vec::new();
+    if let Some((select, hint)) = approval_select(p, f, bot, PICK_W) {
+        access.push(crate::settings::item(p, "approval", None, t!("bot_form_mode"), Some(hint.to_owned()), vec![select]));
+    }
+    if let Some((select, hint)) = reviewer_select(p, f, bot, PICK_W) {
+        access.push(crate::settings::item(p, "reviewer", None, t!("bot_form_reviewer"), Some(hint.to_owned()), vec![select]));
     }
     // How far it reaches in the owner's own chats: the whole computer, or its folders as everywhere else.
-    if let Some(b) = bot {
-        let on = b.folder_only;
-        out = out.child(
-            switch_card(p, "folder-only", t!("bot_form_folder_only"), t!("bot_form_folder_only_hint"), None, on).on_press(move |s: &mut Host| s.set_folder_only(!on)),
-        );
+    let on = b.folder_only;
+    access.push(switch_row(p, "folder-only", t!("bot_form_folder_only"), t!("bot_form_folder_only_hint"), on).on_press(move |s: &mut Host| s.set_folder_only(!on)));
+    let mut out = vec![crate::settings::card(p, "advanced-access", Some(t!("bot_form_group_access")), None, access)];
+    if matches!(b.approval.as_deref(), Some("ask" | AUTO)) {
+        let rules = vec![
+            block("allow", rule_list(p, "allow", t!("botpage_allow_title"), t!("botpage_allow_hint"), &b.allow_rules, &f.allow_rule, |s| &mut s.bot_panel.allow_rule, Rules::Allow)),
+            block("ask", rule_list(p, "ask", t!("botpage_ask_title"), t!("botpage_ask_hint"), &b.ask_rules, &f.ask_rule, |s| &mut s.bot_panel.ask_rule, Rules::Ask)),
+            block("block", rule_list(p, "block", t!("botpage_block_title"), t!("botpage_block_hint"), &b.block_rules, &f.block_rule, |s| &mut s.bot_panel.block_rule, Rules::Block)),
+        ];
+        out.push(crate::settings::card(p, "advanced-rules", Some(t!("bot_form_group_rules")), None, rules));
     }
-    if let Some(bot) = bot.filter(|b| matches!(b.approval.as_deref(), Some("ask" | AUTO))) {
-        out = out
-            .child(rule_list(p, "allow", t!("botpage_allow_title"), t!("botpage_allow_hint"), &bot.allow_rules, &f.allow_rule, |s| &mut s.bot_panel.allow_rule, Rules::Allow))
-            .child(rule_list(p, "ask", t!("botpage_ask_title"), t!("botpage_ask_hint"), &bot.ask_rules, &f.ask_rule, |s| &mut s.bot_panel.ask_rule, Rules::Ask))
-            .child(rule_list(p, "block", t!("botpage_block_title"), t!("botpage_block_hint"), &bot.block_rules, &f.block_rule, |s| &mut s.bot_panel.block_rule, Rules::Block));
+    // A project folder is shown for a bot that has one or is kept to its folders, which reaches a project of the
+    // person's only through it; folders kept as they are, for a bot that works in one or reaches the whole computer.
+    let mut folders = Vec::new();
+    if b.project_dir.is_some() || b.folder_only {
+        folders.push(block("project-dir", project_dir(p, f)));
     }
-    // The browser switch and the computer's image and sleep are left out: the bot browses when it needs to, and the
-    // rest is a machine's detail most people never need. An instructions document is shown only for a bot that was
-    // given one before, so it can still be changed and its new text still be taken; a project folder, also for a bot
-    // kept to its folders, which reaches a project of the person's only through it.
-    let doc = bot.filter(|b| b.instructions_doc.is_some()).map(|b| crate::instructions_doc::field(p, f, Some(b), now));
-    let folder = bot.filter(|b| b.project_dir.is_some() || b.folder_only).map(|_| project_dir(p, f));
-    // Folders kept as they are, for a bot that works in a folder of the person's or reaches the whole computer (given
-    // only to its owner).
-    let locked = bot.filter(|b| b.project_dir.is_some() || !b.locked_dirs.is_empty() || !b.folder_only).map(|b| {
-        rule_list(p, "locked", t!("botpage_locked_title"), t!("botpage_locked_hint"), &b.locked_dirs, &f.locked_dir, |s| &mut s.bot_panel.locked_dir, Rules::Locked)
-    });
-    let own_computer = bot.filter(|_| here).map(|b| {
+    if b.project_dir.is_some() || !b.locked_dirs.is_empty() || !b.folder_only {
+        folders.push(block(
+            "locked",
+            rule_list(p, "locked", t!("botpage_locked_title"), t!("botpage_locked_hint"), &b.locked_dirs, &f.locked_dir, |s| &mut s.bot_panel.locked_dir, Rules::Locked),
+        ));
+    }
+    if !folders.is_empty() {
+        out.push(crate::settings::card(p, "advanced-folders", Some(t!("bot_form_group_folders")), None, folders));
+    }
+    let mut computer: Vec<El> = browser_profile.into_iter().collect();
+    if here {
         let on = b.computer == Some(true);
-        switch_card(p, "own-computer", t!("botpage_computer_own"), t!("botpage_computer_own_hint"), None, on)
-            .on_press(move |s: &mut Host| s.set_own_computer(!on))
-    });
-    out.children(doc).children(folder).children(locked).children(browser_profile).children(own_computer).children(reset_computer(f, p, bot.is_some()))
+        computer.push(switch_row(p, "own-computer", t!("botpage_computer_own"), t!("botpage_computer_own_hint"), on).on_press(move |s: &mut Host| s.set_own_computer(!on)));
+    }
+    computer.push(crate::settings::item(
+        p,
+        "computer-reset",
+        None,
+        t!("botpage_computer_reset"),
+        Some(t!("bot_form_computer_reset_hint").to_owned()),
+        vec![button(p, "computer-reset-button", t!("bot_form_computer_reset_button"), Variant::Neutral, None, !f.busy).on_press(|s: &mut Host| s.ask_reset_computer())],
+    ));
+    out.push(crate::settings::card(p, "advanced-computer", Some(t!("bot_form_group_computer")), None, computer));
+    // An instructions document is shown only for a bot that was given one before, so it can still be changed and its
+    // new text still be taken.
+    if b.instructions_doc.is_some() {
+        out.push(crate::settings::card(p, "advanced-doc", None, None, vec![block("doc", crate::instructions_doc::field(p, f, bot, now))]));
+    }
+    out
 }
 
+/// The width of a picker on the right of a row.
+pub(crate) const PICK_W: f32 = 220.0;
+
+/// A setting that is a switch, as a row of a card; a press anywhere on it flips the switch.
+fn switch_row(p: &Pal, key: &str, title: &str, hint: &str, on: bool) -> El {
+    crate::settings::item(p, key, None, title, Some(hint.to_owned()), vec![shell::switch(p, &format!("{key}-switch"), on)]).role("switch").label(title.to_owned())
+}
+
+/// A setting with more than one control, as a block of a card.
+fn block(key: &str, inner: El) -> El {
+    el().key(format!("{key}-block")).w_full().px(16.0).py(14.0).child(inner)
+}
 
 /// Whether the bot works on its own or asks before a step, with what that means; nothing on an engine that cannot
 /// ask.
 fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
+    let (select, hint) = approval_select(p, f, bot, HALF_W)?;
+    Some(labelled(p, "approval", t!("bot_form_mode"), None).w(HALF_W).child(select).child(text(hint).font(type_::LABEL).color(p.muted).wrap()))
+}
+
+/// The approval picker at `width`, and what the mode picked means.
+fn approval_select(p: &Pal, f: &BotPanel, bot: Option<&Bot>, width: f32) -> Option<(El, &'static str)> {
     if !can_ask(f.engine.as_deref()) {
         return None;
     }
@@ -396,8 +417,8 @@ fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
         .label(t!("bot_form_mode"))
         .current(Some(current))
         .appearance(SelectAppearance::Field)
-        .width(HALF_W)
-        .menu_width(HALF_W)
+        .width(width)
+        .menu_width(width)
         .open(f.approval_open)
         .on_toggle(|s: &mut Host| s.bot_panel.approval_open = !s.bot_panel.approval_open)
         .on_close(|s: &mut Host| s.bot_panel.approval_open = false)
@@ -418,17 +439,18 @@ fn approval(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
         "plan" => t!("bot_form_mode_plan_hint"),
         _ => t!("bot_form_mode_full_hint"),
     };
-    Some(
-        labelled(p, "approval", t!("bot_form_mode"), None)
-            .w(HALF_W)
-            .child(mounted(p, select))
-            .child(text(hint).font(type_::LABEL).color(p.muted).wrap()),
-    )
+    Some((mounted(p, select), hint))
 }
 
 /// Who looks at a step while its approval card waits; offered while the bot asks first, the only time a card waits,
 /// and kept in sight while one is set, so it can be turned off before it starts again with asking.
 fn reviewer(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
+    let (select, hint) = reviewer_select(p, f, bot, HALF_W)?;
+    Some(labelled(p, "reviewer", t!("bot_form_reviewer"), Some(hint)).w(HALF_W).child(select))
+}
+
+/// The reviewer picker at `width`, and what it means now; none while nothing would ask.
+fn reviewer_select(p: &Pal, f: &BotPanel, bot: Option<&Bot>, width: f32) -> Option<(El, &'static str)> {
     let asking = bot.map_or(matches!(f.first, Some("ask" | "plan")), |b| matches!(b.approval.as_deref(), Some("ask" | "plan")));
     if !asking && f.reviewer.is_none() {
         return None;
@@ -440,8 +462,8 @@ fn reviewer(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
         .label(t!("bot_form_reviewer"))
         .current(Some(current))
         .appearance(SelectAppearance::Field)
-        .width(HALF_W)
-        .menu_width(HALF_W)
+        .width(width)
+        .menu_width(width)
         .open(f.reviewer_open)
         .on_toggle(|s: &mut Host| s.bot_panel.reviewer_open = !s.bot_panel.reviewer_open)
         .on_close(|s: &mut Host| s.bot_panel.reviewer_open = false)
@@ -450,7 +472,7 @@ fn reviewer(p: &Pal, f: &BotPanel, bot: Option<&Bot>) -> Option<El> {
             s.bot_panel.reviewer = choices.iter().find(|(_, name)| *name == chosen).and_then(|(id, _)| id.map(str::to_owned));
         });
     let hint = if asking { t!("bot_form_reviewer_hint") } else { t!("bot_form_reviewer_idle") };
-    Some(labelled(p, "reviewer", t!("bot_form_reviewer"), Some(hint)).w(HALF_W).child(mounted(p, select)))
+    Some((mounted(p, select), hint))
 }
 
 /// The reviewer setting for Claude's small model.
@@ -471,16 +493,6 @@ fn project_dir(p: &Pal, f: &BotPanel) -> El {
         .on_press(|s: &mut Host, tx: &mut Tx| s.pick_project_dir(tx));
     labelled(p, "project-dir", t!("bot_form_project_dir"), Some(t!("bot_form_project_dir_hint")))
         .child(row().key("project-dir-row").w_full().gap(8.0).center_y().child(field).child(pick))
-}
-
-/// For a bot that has a computer, a way to start it afresh when it has gone wrong: the computer goes with its files
-/// and is made new when next used.
-fn reset_computer(f: &BotPanel, p: &Pal, made: bool) -> Option<El> {
-    made.then(|| {
-        row().key("computer-reset-row").w_full().child(
-            button(p, "computer-reset", t!("botpage_computer_reset"), Variant::Neutral, None, !f.busy).on_press(|s: &mut Host| s.ask_reset_computer()),
-        )
-    })
 }
 
 #[allow(clippy::too_many_arguments)]

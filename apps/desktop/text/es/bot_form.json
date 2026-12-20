@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "La voz con la que Leer en voz alta dice las respuestas de este bot en este ordenador. Un ordenador que no la tenga lee con su propia voz para el idioma de la app.",
   "bot_form_voice_listen": "Escuchar",
   "bot_form_voice_missing": "no está en este ordenador",
-  "bot_form_voice_sample": "Hola, así es como sueno."
+  "bot_form_voice_sample": "Hola, así es como sueno.",
+  "bot_form_group_access": "Acceso",
+  "bot_form_group_rules": "Reglas de aprobación",
+  "bot_form_group_folders": "Carpetas",
+  "bot_form_group_computer": "Ordenador y navegador",
+  "bot_form_computer_reset_hint": "El ordenador se borra con sus archivos y se crea de nuevo la próxima vez que el bot lo use.",
+  "bot_form_computer_reset_button": "Restablecer"
 }

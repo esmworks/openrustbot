@@ -48,5 +48,11 @@
   "bot_form_voice_missing": "not on this computer",
   "bot_form_voice_sample": "Hello, this is how I sound.",
   "bot_form_mode_plan": "Plan first",
-  "bot_form_mode_plan_hint": "Each task starts with a plan shown on a card; nothing is changed until you approve it, then the bot carries it out without asking again. Claude only."
+  "bot_form_mode_plan_hint": "Each task starts with a plan shown on a card; nothing is changed until you approve it, then the bot carries it out without asking again. Claude only.",
+  "bot_form_group_access": "Access",
+  "bot_form_group_rules": "Approval rules",
+  "bot_form_group_folders": "Folders",
+  "bot_form_group_computer": "Computer and browser",
+  "bot_form_computer_reset_hint": "The computer goes with its files and is made new the next time the bot uses it.",
+  "bot_form_computer_reset_button": "Reset"
 }

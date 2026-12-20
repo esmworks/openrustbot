@@ -48,5 +48,11 @@
   "bot_form_voice_missing": "bu bilgisayarda yok",
   "bot_form_voice_sample": "Merhaba, sesim böyle.",
   "bot_form_mode_plan": "Önce plan",
-  "bot_form_mode_plan_hint": "Her iş bir kartta gösterilen planla başlar; siz onaylayana kadar hiçbir şey değiştirilmez, onaydan sonra bot tekrar sormadan uygular. Yalnızca Claude."
+  "bot_form_mode_plan_hint": "Her iş bir kartta gösterilen planla başlar; siz onaylayana kadar hiçbir şey değiştirilmez, onaydan sonra bot tekrar sormadan uygular. Yalnızca Claude.",
+  "bot_form_group_access": "İzinler",
+  "bot_form_group_rules": "Onay kuralları",
+  "bot_form_group_folders": "Klasörler",
+  "bot_form_group_computer": "Bilgisayar ve tarayıcı",
+  "bot_form_computer_reset_hint": "Bilgisayar dosyalarıyla birlikte silinir; bot onu bir sonraki kullanışında yeniden kurulur.",
+  "bot_form_computer_reset_button": "Sıfırla"
 }

@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "Głos, którym Czytaj na głos odczytuje odpowiedzi tego bota na tym komputerze. Komputer, który go nie ma, czyta własnym głosem dla języka aplikacji.",
   "bot_form_voice_listen": "Posłuchaj",
   "bot_form_voice_missing": "nie ma go na tym komputerze",
-  "bot_form_voice_sample": "Cześć, tak brzmię."
+  "bot_form_voice_sample": "Cześć, tak brzmię.",
+  "bot_form_group_access": "Dostęp",
+  "bot_form_group_rules": "Reguły zatwierdzania",
+  "bot_form_group_folders": "Foldery",
+  "bot_form_group_computer": "Komputer i przeglądarka",
+  "bot_form_computer_reset_hint": "Komputer zostaje usunięty wraz z plikami i utworzony od nowa przy następnym użyciu przez bota.",
+  "bot_form_computer_reset_button": "Resetuj"
 }

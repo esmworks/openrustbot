@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "वह आवाज़ जिसमें इस कंप्यूटर पर ज़ोर से पढ़ना इस बॉट के जवाब पढ़ता है। जिस कंप्यूटर में यह आवाज़ नहीं है, वह ऐप की भाषा के लिए अपनी आवाज़ में पढ़ता है।",
   "bot_form_voice_listen": "सुनें",
   "bot_form_voice_missing": "इस कंप्यूटर पर नहीं है",
-  "bot_form_voice_sample": "नमस्ते, मेरी आवाज़ ऐसी सुनाई देती है।"
+  "bot_form_voice_sample": "नमस्ते, मेरी आवाज़ ऐसी सुनाई देती है।",
+  "bot_form_group_access": "अनुमतियाँ",
+  "bot_form_group_rules": "स्वीकृति नियम",
+  "bot_form_group_folders": "फ़ोल्डर",
+  "bot_form_group_computer": "कंप्यूटर और ब्राउज़र",
+  "bot_form_computer_reset_hint": "कंप्यूटर अपनी फ़ाइलों के साथ हट जाता है और बॉट के अगले उपयोग पर नया बनता है।",
+  "bot_form_computer_reset_button": "रीसेट करें"
 }

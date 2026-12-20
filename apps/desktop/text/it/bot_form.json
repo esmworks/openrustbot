@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "La voce con cui Leggi ad alta voce legge le risposte di questo bot su questo computer. Un computer che non la ha legge con la propria voce per la lingua dell’app.",
   "bot_form_voice_listen": "Ascolta",
   "bot_form_voice_missing": "non presente su questo computer",
-  "bot_form_voice_sample": "Ciao, ecco come suono."
+  "bot_form_voice_sample": "Ciao, ecco come suono.",
+  "bot_form_group_access": "Accesso",
+  "bot_form_group_rules": "Regole di approvazione",
+  "bot_form_group_folders": "Cartelle",
+  "bot_form_group_computer": "Computer e browser",
+  "bot_form_computer_reset_hint": "Il computer viene eliminato con i suoi file e ricreato al prossimo uso del bot.",
+  "bot_form_computer_reset_button": "Reimposta"
 }

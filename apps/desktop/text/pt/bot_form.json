@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "A voz que Ler em voz alta usa nas respostas deste bot neste computador. Um computador que não a tem lê com a própria voz para o idioma do app.",
   "bot_form_voice_listen": "Ouvir",
   "bot_form_voice_missing": "não está neste computador",
-  "bot_form_voice_sample": "Olá, é assim que eu soo."
+  "bot_form_voice_sample": "Olá, é assim que eu soo.",
+  "bot_form_group_access": "Acesso",
+  "bot_form_group_rules": "Regras de aprovação",
+  "bot_form_group_folders": "Pastas",
+  "bot_form_group_computer": "Computador e navegador",
+  "bot_form_computer_reset_hint": "O computador é apagado com os seus ficheiros e criado de novo na próxima vez que o bot o usar.",
+  "bot_form_computer_reset_button": "Repor"
 }

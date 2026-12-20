@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "La voix que « Lire à voix haute » donne aux réponses de ce bot sur cet ordinateur. Un ordinateur qui ne l’a pas lit avec sa propre voix pour la langue de l’app.",
   "bot_form_voice_listen": "Écouter",
   "bot_form_voice_missing": "absente de cet ordinateur",
-  "bot_form_voice_sample": "Bonjour, voici ma voix."
+  "bot_form_voice_sample": "Bonjour, voici ma voix.",
+  "bot_form_group_access": "Accès",
+  "bot_form_group_rules": "Règles d'approbation",
+  "bot_form_group_folders": "Dossiers",
+  "bot_form_group_computer": "Ordinateur et navigateur",
+  "bot_form_computer_reset_hint": "L'ordinateur est supprimé avec ses fichiers et recréé à la prochaine utilisation du bot.",
+  "bot_form_computer_reset_button": "Réinitialiser"
 }

@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "Голос, которым «Прочитать вслух» озвучивает ответы этого бота на этом компьютере. Если на компьютере его нет, читает собственным голосом для языка приложения.",
   "bot_form_voice_listen": "Послушать",
   "bot_form_voice_missing": "нет на этом компьютере",
-  "bot_form_voice_sample": "Здравствуйте, вот так я звучу."
+  "bot_form_voice_sample": "Здравствуйте, вот так я звучу.",
+  "bot_form_group_access": "Доступ",
+  "bot_form_group_rules": "Правила подтверждения",
+  "bot_form_group_folders": "Папки",
+  "bot_form_group_computer": "Компьютер и браузер",
+  "bot_form_computer_reset_hint": "Компьютер удаляется вместе с файлами и создаётся заново, когда бот снова им воспользуется.",
+  "bot_form_computer_reset_button": "Сбросить"
 }

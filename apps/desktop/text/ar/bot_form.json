@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "الصوت الذي تقرأ به «القراءة بصوت عالٍ» ردود هذا البوت على هذا الحاسوب. والحاسوب الذي لا يملكه يقرأ بصوته الخاص للغة التطبيق.",
   "bot_form_voice_listen": "استماع",
   "bot_form_voice_missing": "غير موجود على هذا الحاسوب",
-  "bot_form_voice_sample": "مرحبًا، هكذا يبدو صوتي."
+  "bot_form_voice_sample": "مرحبًا، هكذا يبدو صوتي.",
+  "bot_form_group_access": "الأذونات",
+  "bot_form_group_rules": "قواعد الموافقة",
+  "bot_form_group_folders": "المجلدات",
+  "bot_form_group_computer": "الحاسوب والمتصفح",
+  "bot_form_computer_reset_hint": "يُحذف الحاسوب مع ملفاته ويُنشأ من جديد عندما يستخدمه البوت في المرة التالية.",
+  "bot_form_computer_reset_button": "إعادة تعيين"
 }

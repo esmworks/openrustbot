@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "朗读功能给此机器人的回复使用的声音，用于这台电脑。没有该声音的电脑会使用自己的应用语言语音朗读。",
   "bot_form_voice_listen": "试听",
   "bot_form_voice_missing": "此电脑上没有",
-  "bot_form_voice_sample": "你好，我的声音是这样的。"
+  "bot_form_voice_sample": "你好，我的声音是这样的。",
+  "bot_form_group_access": "访问权限",
+  "bot_form_group_rules": "审批规则",
+  "bot_form_group_folders": "文件夹",
+  "bot_form_group_computer": "电脑与浏览器",
+  "bot_form_computer_reset_hint": "电脑及其文件会被删除，机器人下次使用时会重新创建。",
+  "bot_form_computer_reset_button": "重置"
 }

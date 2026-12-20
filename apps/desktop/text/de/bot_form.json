@@ -46,5 +46,11 @@
   "bot_form_voice_hint": "Die Stimme, mit der Vorlesen die Antworten dieses Bots auf diesem Computer wiedergibt. Fehlt sie auf einem Computer, liest er mit seiner eigenen Stimme für die Sprache der App.",
   "bot_form_voice_listen": "Anhören",
   "bot_form_voice_missing": "nicht auf diesem Computer",
-  "bot_form_voice_sample": "Hallo, so klinge ich."
+  "bot_form_voice_sample": "Hallo, so klinge ich.",
+  "bot_form_group_access": "Zugriff",
+  "bot_form_group_rules": "Freigaberegeln",
+  "bot_form_group_folders": "Ordner",
+  "bot_form_group_computer": "Computer und Browser",
+  "bot_form_computer_reset_hint": "Der Computer wird samt Dateien gelöscht und beim nächsten Gebrauch neu angelegt.",
+  "bot_form_computer_reset_button": "Zurücksetzen"
 }
