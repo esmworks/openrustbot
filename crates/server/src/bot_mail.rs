@@ -242,28 +242,14 @@ pub async fn receive(app: &App, to: &str, raw: &[u8]) -> anyhow::Result<Kept> {
     }
     // Attached files go in the bot's own folder, where its file tools read them.
     let dir = crate::project_dir::bot_dir(&app.config.data_dir, &bot).join("mail").join(&id);
-    let mut files: Vec<Value> = Vec::new();
-    let mut bytes = raw.len();
-    for (n, part) in mail.attachments().enumerate() {
-        let size = part.contents().len();
-        let shown = one_line(&part.attachment_name().and_then(crate::files::clean_name).unwrap_or_else(|| format!("{}", n + 1)), 200);
-        if files.len() >= FILES_MAX || size > FILE_MAX {
-            files.push(json!({ "name": shown, "size": size }));
-            continue;
-        }
-        let file = stored_name(n + 1, &shown);
-        std::fs::create_dir_all(&dir).with_context(|| format!("make {}", dir.display()))?;
-        std::fs::write(dir.join(&file), part.contents()).with_context(|| format!("write {file}"))?;
-        bytes += size;
-        files.push(json!({ "name": shown, "size": size, "file": file }));
+    // A mail is kept whole or not at all: kept without its files, the relay's next try would be told it is a
+    // duplicate, and its files would never come.
+    if let Err(e) = keep_files(app, &id, &dir, &mail, raw.len()).await {
+        let _ = std::fs::remove_dir_all(&dir);
+        sqlx::query("DELETE FROM bot_mails WHERE id = ?").bind(&id).execute(&mut *app.hub.writer().await).await?;
+        return Err(e);
     }
     let mut w = app.hub.writer().await;
-    sqlx::query("UPDATE bot_mails SET attachments = ?, bytes = ? WHERE id = ?")
-        .bind(Value::Array(files).to_string())
-        .bind(i64::try_from(bytes).unwrap_or(i64::MAX))
-        .bind(&id)
-        .execute(&mut *w)
-        .await?;
     // The oldest go past so many mails, or past so many bytes in all: anyone can write to the address.
     let gone: Vec<String> = sqlx::query_scalar(
         "SELECT id FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY received_at DESC) AS n,
@@ -284,6 +270,32 @@ pub async fn receive(app: &App, to: &str, raw: &[u8]) -> anyhow::Result<Kept> {
     }
     crate::routine_mail::arrived(app, &bot).await;
     Ok(Kept::Saved(id))
+}
+
+/// Saves the files of the mail kept as `id` in `dir` and notes them, with the bytes it takes, on its row.
+async fn keep_files(app: &App, id: &str, dir: &std::path::Path, mail: &mail_parser::Message<'_>, raw: usize) -> anyhow::Result<()> {
+    let mut files: Vec<Value> = Vec::new();
+    let mut bytes = raw;
+    for (n, part) in mail.attachments().enumerate() {
+        let size = part.contents().len();
+        let shown = one_line(&part.attachment_name().and_then(crate::files::clean_name).unwrap_or_else(|| format!("{}", n + 1)), 200);
+        if files.len() >= FILES_MAX || size > FILE_MAX {
+            files.push(json!({ "name": shown, "size": size }));
+            continue;
+        }
+        let file = stored_name(n + 1, &shown);
+        std::fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
+        std::fs::write(dir.join(&file), part.contents()).with_context(|| format!("write {file}"))?;
+        bytes += size;
+        files.push(json!({ "name": shown, "size": size, "file": file }));
+    }
+    sqlx::query("UPDATE bot_mails SET attachments = ?, bytes = ? WHERE id = ?")
+        .bind(Value::Array(files).to_string())
+        .bind(i64::try_from(bytes).unwrap_or(i64::MAX))
+        .bind(id)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
+    Ok(())
 }
 
 // ---- Tools ------------------------------------------------------------------------------------------------------
