@@ -262,7 +262,7 @@
   "settings_theme_system": "Ikuti sistem",
   "settings_theme_unsaved": "Tampilan tidak bisa disimpan; kembali ke yang lama saat mulai berikutnya: {{error}}",
   "settings_third_party": "Pemberitahuan pihak ketiga",
-  "settings_third_party_hint": "Ikon berasal dari Lucide (ISC dan MIT), wajah bot dari open-bot-avatar (MIT); teks lisensi ada di THIRD_PARTY_NOTICES.md di repositori.",
+  "settings_third_party_hint": "Ikon berasal dari Lucide (ISC dan MIT); teks lisensi ada di THIRD_PARTY_NOTICES.md di repositori.",
   "settings_this_device": "Perangkat ini",
   "settings_title": "Pengaturan",
   "settings_turns": "Cara kerja bot",

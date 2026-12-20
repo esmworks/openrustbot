@@ -173,7 +173,7 @@ fn sign_up() -> &'static [Beat] {
 fn wordmark(p: &Pal, size: f32) -> El {
     let letters = |key: &'static str, words: &str| text(words.to_owned()).key(key).font(TextStyle::new(size, 800.0)).color(p.text);
     let face = (size * 0.7).round();
-    let bot = Bot { id: "arriving-wordmark".into(), avatar: Some("circle".into()), color: Some(MASCOT_COLOR.into()), ..Default::default() };
+    let bot = Bot { id: "arriving-wordmark".into(), avatar: Some("object:circle".into()), color: Some(MASCOT_COLOR.into()), ..Default::default() };
     row()
         .key("arriving-sign")
         .center_y()
