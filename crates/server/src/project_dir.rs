@@ -164,6 +164,48 @@ pub async fn agent_file(app: &crate::App, caller: &crate::mcp::Caller, written: 
     resolve(written, &reachable(&app.config.data_dir, &chat))
 }
 
+/// The file `written` names for the caller's agent, opened. The path is checked, then each folder on the way is opened
+/// without following a link: a folder the agent swaps for a link after the check cannot lead the read out of its
+/// folders, as opening the checked path again by name would.
+pub async fn agent_open(app: &crate::App, caller: &crate::mcp::Caller, written: &str) -> anyhow::Result<std::fs::File> {
+    let chat = anyhow::Context::context(app.hub.chat(&caller.chat).await?, "this chat is gone")?;
+    let roots = reachable(&app.config.data_dir, &chat);
+    let real = resolve(written, &roots)?;
+    open_inside(written, &real, &roots)
+}
+
+#[cfg(unix)]
+fn open_inside(written: &str, real: &Path, roots: &[PathBuf]) -> anyhow::Result<std::fs::File> {
+    use rustix::fs::{Mode, OFlags, open, openat};
+    let found = roots.iter().filter_map(|r| r.canonicalize().ok()).find_map(|root| {
+        let rest = real.strip_prefix(&root).ok()?.to_path_buf();
+        Some((root, rest))
+    });
+    let Some((root, rest)) = found else {
+        bail!("{written} is outside your folders; only a file in your working folder or the folders beside it can be read.");
+    };
+    let parts: Vec<_> = rest.components().collect();
+    let Some((last, folders)) = parts.split_last() else { bail!("{written} is not a file.") };
+    let changed = |_| anyhow::anyhow!("{written} changed while it was being opened; it was not read.");
+    let mut dir = open(&root, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?;
+    for part in folders {
+        dir = openat(&dir, part.as_os_str(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map_err(changed)?;
+    }
+    // Not held up by a pipe put in the file's place: what is opened is read only when it is a file.
+    let fd = openat(&dir, last.as_os_str(), OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty()).map_err(changed)?;
+    let file = std::fs::File::from(fd);
+    if !file.metadata()?.is_file() {
+        bail!("{written} is not a file.");
+    }
+    Ok(file)
+}
+
+/// Windows lets only an administrator make a link, which an agent's command is not.
+#[cfg(not(unix))]
+fn open_inside(_written: &str, real: &Path, _roots: &[PathBuf]) -> anyhow::Result<std::fs::File> {
+    Ok(std::fs::File::open(real)?)
+}
+
 /// The file `written` names, which must be a file inside one of `roots` once links are followed. A relative path is
 /// looked for in each root in turn, so a file named as the prompt names it is found from a project folder too.
 pub fn resolve(written: &str, roots: &[PathBuf]) -> anyhow::Result<PathBuf> {
@@ -208,6 +250,27 @@ fn locations(project: Option<&Path>, own: &Path, shared: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder swapped for a link after the path was checked is not followed when the file is opened.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_swapped_for_a_link_after_the_check_is_not_followed() {
+        let base = tempfile::tempdir().unwrap();
+        let (work, outside) = (base.path().join("work"), base.path().join("outside"));
+        for d in [work.join("docs"), outside.clone()] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(work.join("docs").join("a.txt"), "mine").unwrap();
+        std::fs::write(outside.join("a.txt"), "not mine").unwrap();
+        let roots = [work.clone()];
+        let real = resolve("docs/a.txt", &roots).unwrap();
+        let mut read = String::new();
+        std::io::Read::read_to_string(&mut open_inside("docs/a.txt", &real, &roots).unwrap(), &mut read).unwrap();
+        assert_eq!(read, "mine");
+        std::fs::remove_dir_all(work.join("docs")).unwrap();
+        std::os::unix::fs::symlink(&outside, work.join("docs")).unwrap();
+        assert!(open_inside("docs/a.txt", &real, &roots).unwrap_err().to_string().contains("changed while"));
+    }
 
     fn dirs() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let root = tempfile::tempdir().unwrap();

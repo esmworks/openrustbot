@@ -49,6 +49,7 @@ pub mod bot_making;
 mod bot_managing;
 mod bot_read;
 mod memory_meaning;
+mod memory_recall;
 mod memory_review;
 pub mod memory_settings;
 pub mod profile;
@@ -81,6 +82,7 @@ mod connection_client;
 mod connection_edit;
 mod connection_files;
 mod connection_requests;
+mod connection_tools;
 pub mod connections;
 pub mod contact_details;
 pub mod conversation_reviews;
@@ -167,6 +169,7 @@ pub mod routine_copy;
 pub mod routine_hook_post;
 pub mod routine_gate;
 pub mod routine_health;
+mod routine_mend;
 pub mod routine_queue;
 pub mod routine_repeats;
 pub mod routine_session;
@@ -365,10 +368,10 @@ pub struct App {
     pub chatapps: chatapp::ChatApps,
     /// The remote MCP connections' sessions and sign-ins under way.
     pub connections: connections::Connections,
-    /// The language each person's app last asked for, kept in `person_locales` too (`locales.rs`).
+    /// The language each person's device used last asked for, kept with the device's in `device_locales` (`locales.rs`).
     pub locales: std::sync::Mutex<std::collections::HashMap<String, i18n::Locale>>,
-    /// Which of those languages are written down, and whose write runs (`locales.rs`).
-    pub(crate) locale_writes: locales::Writes,
+    /// The language each of the people's devices asks in, which `locales` above follows (`locales.rs`).
+    pub(crate) device_locales: locales::Devices,
     /// Notices told already and the Live Activities followed.
     pub push: push::Push,
     /// The browsers bots have been given, running now.
@@ -453,7 +456,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     if threads > 0 {
         tracing::info!(threads, "marked threads left working as failed");
     }
-    let locales = locales::load(&hub).await?;
+    let (locales, device_locales) = locales::load(&hub).await?;
     let prices = prices::Prices::load(&config.data_dir);
     let connections = connections::Connections::new()?;
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
@@ -485,7 +488,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         whatsapp: Default::default(),
         chatapps: Default::default(),
         connections,
-        locale_writes: locales::Writes::new(locales.clone()),
+        device_locales,
         locales: std::sync::Mutex::new(locales),
         push: Default::default(),
         managers: Default::default(),
@@ -582,7 +585,7 @@ pub async fn serve_on(
     let whatsapp = whatsapp::spawn(app.clone());
     let chatapps = chatapp::spawn(app.clone());
     let notices = push::spawn(app.clone());
-    let reaper = browser::spawn_reaper(app.clone());
+    let reaper = browser_upkeep::spawn_reaper(app.clone());
     let computer_reaper = computer::spawn_reaper(app.clone());
     let exit_door = exit_link::spawn_computer_door(app.clone());
     let hand_back = browser_sync::spawn_hand_back(app.clone());

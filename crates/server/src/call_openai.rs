@@ -21,8 +21,10 @@ use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 const PATH: &str = "/v1/live/sessions";
 /// How long after a delegation its words are taken from the transcript.
 const HEARD_AFTER: Duration = Duration::from_millis(800);
-/// The longest commentary sent at once: GPT-Live takes 500 tokens at most.
-const COMMENTARY_MAX: usize = 1600;
+/// The longest commentary sent at once: GPT-Live takes 500 tokens at most, and a language other than English, Turkish
+/// among them, can take a token for every two or three characters. The call keeps its answers within it
+/// (`call::SPOKEN_MAX_DELEGATED`); this is the last guard.
+pub(crate) const COMMENTARY_MAX: usize = 1000;
 
 /// Talks with GPT-Live until the call's side closes `say` or the session ends; tells the call on `heard`.
 pub(crate) async fn run(open: Opening, mut say: mpsc::Receiver<Say>, heard: mpsc::Sender<Heard>) {

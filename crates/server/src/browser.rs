@@ -226,7 +226,7 @@ pub(crate) struct Session {
     /// The DevTools of the browser the server started, or of the app's engine; none for the one on the bot's computer.
     devtools: Option<crate::browser_devtools::Devtools>,
     /// The proxy the browser a server elsewhere started goes out through (`browser_exit`); it closes with the session.
-    exit: Option<egress::socks::Door>,
+    exit: Option<crate::browser_exit::Exit>,
     /// Values typed in this step that the bot must not read back, and for how long (`Session::hide_value`).
     pub(crate) hide: Vec<(String, Duration)>,
     /// Where the bot's browser keeps them past the step (`Slot::hidden`).
@@ -857,7 +857,7 @@ pub(crate) async fn launch(app: &App, bot: &str) -> anyhow::Result<Session> {
     };
     let strays = app.config.local.then(|| crate::browser_upkeep::Strays::new(devtools.clone(), &page));
     let mut session = Session::new(Some((child, pid)), ws, strays, Some(devtools), &page);
-    session.exit = exit;
+    session.exit = exit.inspect(|e| e.started(pid));
     match crate::browser_downloads::Downloads::new(app.config.data_dir.join("browser-downloads").join(bot)).await {
         Ok(d) => session.downloads = Some(d),
         Err(e) => tracing::warn!(bot, "the browser's downloads have no folder, so they are refused: {e:#}"),
@@ -1039,7 +1039,7 @@ impl Browsers {
         self.show(bot, None);
     }
 
-    /// Closes the browsers nobody has used for `idle`.
+    /// Closes the browsers here nobody has used for `idle`, and one on a bot's computer after [`IDLE`].
     pub async fn close_idle(&self, idle: Duration) {
         let slots: Vec<_> = self.slots.lock().await.iter().map(|(bot, slot)| (bot.clone(), slot.clone())).collect();
         for (bot, slot) in slots {
@@ -1048,7 +1048,8 @@ impl Browsers {
                 continue;
             }
             let Ok(mut slot) = slot.try_lock() else { continue };
-            if slot.session.as_ref().is_some_and(|s| s.last_used.elapsed() >= idle)
+            // One on the bot's computer takes nothing of this one's memory, so it keeps the usual time there.
+            if slot.session.as_ref().is_some_and(|s| s.last_used.elapsed() >= if s.desktop() { IDLE } else { idle })
                 && let Some(session) = slot.session.take()
             {
                 session.kill().await;
@@ -1081,25 +1082,19 @@ impl Browsers {
     }
 }
 
-/// Closes browsers that sat unused, once in a while, until the server stops.
-pub fn spawn_reaper(app: Arc<App>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut stopping = app.stopping.subscribe();
-        loop {
-            let stop = tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(30)) => false,
-                _ = stopping.wait_for(|s| *s) => true,
-            };
-            if stop {
-                return;
-            }
-            app.browsers.close_idle(crate::browser_upkeep::idle(&app).await).await;
-        }
-    })
-}
-
 /// Runs `work` on the bot's page, starting the browser first when it has none or it has died.
 pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&mut Session) -> anyhow::Result<T>) -> anyhow::Result<T> {
+    on_page(app, bot, true, work).await
+}
+
+/// [`with_page`] for work that is no step of the bot's: the person's, who watches or holds the browser, or the
+/// server's own. The windows a site opened are closed at the end of the bot's next step after they were seen
+/// (`browser_upkeep::Strays`), so this work, which may come between, leaves them to it.
+pub(crate) async fn with_page_aside<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&mut Session) -> anyhow::Result<T>) -> anyhow::Result<T> {
+    on_page(app, bot, false, work).await
+}
+
+async fn on_page<T>(app: &App, bot: &str, step: bool, work: impl AsyncFnOnce(&mut Session) -> anyhow::Result<T>) -> anyhow::Result<T> {
     let desktop = crate::computer::browser_link::step_on_desktop(app, bot).await;
     if desktop {
         app.browsers.moved.keep(bot);
@@ -1171,7 +1166,7 @@ pub(crate) async fn with_page<T>(app: &App, bot: &str, work: impl AsyncFnOnce(&m
     {
         tracing::warn!(bot, "the browser's sign-ins could not be brought into step: {e:#}");
     }
-    if let Some(strays) = session.strays.as_mut() {
+    if step && let Some(strays) = session.strays.as_mut() {
         strays.sweep(&app.http).await;
     }
     session.last_used = Instant::now();
@@ -1336,7 +1331,7 @@ const READ: &str = r#"(() => {
 
 pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String> {
     // A bot check is waited out, and passed where a hand would pass it, before the page is read.
-    let wall = crate::browser_check::wait_out(s).await?;
+    let wall = crate::browser_check::wait_out(s).await;
     let read = read_page(s).await?;
     // After a step on the same long page, only what changed of its text is given; a read, an open and a new page
     // give it all.

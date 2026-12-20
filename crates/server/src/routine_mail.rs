@@ -193,7 +193,7 @@ pub async fn poll(app: &App, now: i64) {
 }
 
 async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<()> {
-    let Some(token) = crate::connections::token_of(app, owner, crate::connections::GMAIL).await? else { anyhow::bail!("the person has no Gmail connection signed in") };
+    let Some(token) = crate::connections::token_of(app, owner, &routine.bot, crate::connections::GMAIL).await? else { anyhow::bail!("the person has no Gmail connection signed in") };
     let Some(since) = triggers::noted(app, &routine.id, "since:email").await else {
         // A routine that got here without being saved after the trigger came (a restored one): count from now.
         triggers::note(app, &routine.id, "since:email", now).await;

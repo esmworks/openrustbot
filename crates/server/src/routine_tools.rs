@@ -912,6 +912,7 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
             }
         }
     }
+    out.push_str(&crate::routine_mend::pending(app, &r).await.unwrap_or_default());
     Ok(out)
 }
 

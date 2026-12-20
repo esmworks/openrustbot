@@ -3,7 +3,8 @@
 //! on memory, and the windows a site opens on its own are closed, since the bot drives only its one page and nobody
 //! sees the others. A server elsewhere keeps a browser left alone ten minutes, and half a minute too while its machine
 //! or its container runs low on memory: a browser takes hundreds of megabytes, and a server out of memory is stopped
-//! by the system, turns and all.
+//! by the system, turns and all. A browser on a bot's own computer takes none of this one's memory, and keeps its ten
+//! minutes (`Browsers::close_idle`).
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -13,44 +14,71 @@ pub const LOCAL_IDLE: Duration = Duration::from_secs(3 * 60);
 /// The same while the computer runs low on memory.
 pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(30);
 
+/// Closes browsers that sat unused, once in a while, until the server stops.
+pub fn spawn_reaper(app: std::sync::Arc<crate::App>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut stopping = app.stopping.subscribe();
+        loop {
+            let stop = tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(30)) => false,
+                _ = stopping.wait_for(|s| *s) => true,
+            };
+            if stop {
+                return;
+            }
+            app.browsers.close_idle(idle(&app).await).await;
+        }
+    })
+}
+
 /// How long a browser left alone stays open, now.
 pub async fn idle(app: &crate::App) -> Duration {
-    if !app.config.local {
-        // A Mac says it is pressed (its warning level) as soon as it compresses memory, which a busy one does most of
-        // the time; a server there only gives way when it is critical.
-        let low = if cfg!(target_os = "macos") { mac_level().await.is_some_and(|l| mac_critical(&l)) } else { memory_low().await };
-        return if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE };
-    }
-    idle_for(memory_low().await)
+    let low = memory_low().await;
+    if app.config.local { idle_for(low) } else if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE }
 }
 
 fn idle_for(low: bool) -> Duration {
     if low { LOW_MEMORY_IDLE } else { LOCAL_IDLE }
 }
 
-/// Whether the computer runs low on memory: the system says so on a Mac, and less than a tenth is available on Linux.
+/// Whether the computer runs low on memory: the system says it is critical on a Mac, and less than a tenth is
+/// available on Linux. A Mac says it is pressed (its warning level) as soon as it compresses memory, which a busy one
+/// does most of the time, so only critical gives way, on the person's own Mac as on a server.
 async fn memory_low() -> bool {
     if cfg!(target_os = "macos") {
-        mac_level().await.is_some_and(|l| mac_pressed(&l))
-    } else {
-        // A container sees the machine's memory in `/proc/meminfo`, not the share it may take: that is in its cgroup.
-        let cgroup = async {
-            let max = tokio::fs::read_to_string("/sys/fs/cgroup/memory.max").await.ok()?;
-            let current = tokio::fs::read_to_string("/sys/fs/cgroup/memory.current").await.ok()?;
-            let stat = tokio::fs::read_to_string("/sys/fs/cgroup/memory.stat").await.unwrap_or_default();
-            Some(cgroup_low(&max, &current, &stat))
-        };
-        cgroup.await.unwrap_or(false) || tokio::fs::read_to_string("/proc/meminfo").await.is_ok_and(|text| linux_low(&text))
+        return mac_level().await.is_some_and(|l| mac_critical(&l));
     }
+    // A container sees the machine's memory in `/proc/meminfo`, not the share it may take: that is in its cgroup, by
+    // the files of version 2, or of version 1 on hosts that still use it.
+    let read = async |path: &str| tokio::fs::read_to_string(path).await.ok();
+    let v2 = async {
+        let (max, current) = (read("/sys/fs/cgroup/memory.max").await?, read("/sys/fs/cgroup/memory.current").await?);
+        Some(cgroup_low(&max, &current, &read("/sys/fs/cgroup/memory.stat").await.unwrap_or_default(), "inactive_file"))
+    };
+    let v1 = async {
+        let max = read("/sys/fs/cgroup/memory/memory.limit_in_bytes").await?;
+        let current = read("/sys/fs/cgroup/memory/memory.usage_in_bytes").await?;
+        let stat = read("/sys/fs/cgroup/memory/memory.stat").await.unwrap_or_default();
+        Some(cgroup_low(&max, &current, &stat, "total_inactive_file"))
+    };
+    let cgroup = match v2.await {
+        Some(low) => low,
+        None => v1.await.unwrap_or(false),
+    };
+    cgroup || read("/proc/meminfo").await.is_some_and(|text| linux_low(&text))
 }
 
-/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`) is never low by it. What it uses
-/// counts the files it read lately, which the kernel lets go of when memory is wanted (`inactive_file` in its
-/// `memory.stat`): a server that reads its database fills its limit with them and is not short of memory for that.
-fn cgroup_low(max: &str, current: &str, stat: &str) -> bool {
-    let cached = stat.lines().find_map(|l| l.strip_prefix("inactive_file ")?.trim().parse::<u64>().ok()).unwrap_or(0);
+/// Version 1 writes no limit as the largest page-aligned number it holds; anything this big is none.
+const NO_CGROUP_LIMIT: u64 = 1 << 62;
+
+/// Whether less than a tenth of a cgroup's limit is left; one with no limit (`max`, or the huge number version 1
+/// writes) is never low by it. What it uses counts the files it read lately, which the kernel lets go of when memory
+/// is wanted (`cached`, named in its `memory.stat`): a server that reads its database fills its limit with them and is
+/// not short of memory for that.
+fn cgroup_low(max: &str, current: &str, stat: &str, cached: &str) -> bool {
+    let cached = stat.lines().find_map(|l| l.strip_prefix(cached)?.strip_prefix(' ')?.trim().parse::<u64>().ok()).unwrap_or(0);
     match (max.trim().parse::<u64>(), current.trim().parse::<u64>()) {
-        (Ok(max), Ok(current)) if max > 0 => max.saturating_sub(current.saturating_sub(cached)) * 10 < max,
+        (Ok(max), Ok(current)) if max > 0 && max < NO_CGROUP_LIMIT => max.saturating_sub(current.saturating_sub(cached)) < max / 10,
         _ => false,
     }
 }
@@ -65,10 +93,6 @@ async fn mac_level() -> Option<String> {
 }
 
 /// The Mac's pressure level: 1 normal, 2 warning, 4 critical.
-fn mac_pressed(level: &str) -> bool {
-    level.trim().parse::<u32>().is_ok_and(|l| l >= 2)
-}
-
 fn mac_critical(level: &str) -> bool {
     level.trim().parse::<u32>().is_ok_and(|l| l >= 4)
 }
@@ -132,15 +156,21 @@ mod tests {
 
     #[test]
     fn low_memory_is_read_from_the_system() {
-        assert!(!mac_pressed("1\n") && mac_pressed("2\n") && mac_pressed("4") && !mac_pressed("garbage"));
-        assert!(!mac_critical("2\n") && mac_critical("4\n") && !mac_critical("garbage"));
+        assert!(!mac_critical("1\n") && !mac_critical("2\n") && mac_critical("4\n") && !mac_critical("garbage"));
         assert!(linux_low("MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    1000000 kB\n"));
         assert!(!linux_low("MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n"));
         assert!(!linux_low("nothing here"));
-        assert!(cgroup_low("1000000000\n", "950000000\n", "") && !cgroup_low("1000000000", "500000000", ""));
-        assert!(!cgroup_low("max\n", "950000000", "") && !cgroup_low("", "", ""));
+        let v2 = "inactive_file";
+        assert!(cgroup_low("1000000000\n", "950000000\n", "", v2) && !cgroup_low("1000000000", "500000000", "", v2));
+        assert!(!cgroup_low("max\n", "950000000", "", v2) && !cgroup_low("", "", "", v2));
         let stat = "anon 400000000\nfile 550000000\nactive_file 50000000\ninactive_file 500000000\n";
-        assert!(!cgroup_low("1000000000", "950000000", stat), "files read lately that the kernel can drop are not a shortage");
+        assert!(!cgroup_low("1000000000", "950000000", stat, v2), "files read lately that the kernel can drop are not a shortage");
+        // Version 1 names the files differently, and writes no limit as a huge number.
+        let v1 = "total_inactive_file";
+        let stat = "cache 600000000\ninactive_file 1\ntotal_inactive_file 500000000\n";
+        assert!(cgroup_low("2147483648\n", "2100000000\n", "", v1));
+        assert!(!cgroup_low("1000000000", "950000000", stat, v1), "version 1's files read lately are not a shortage either");
+        assert!(!cgroup_low("9223372036854771712\n", "9000000000000000000", "", v1), "no limit is never low");
         assert_eq!((idle_for(false), idle_for(true)), (LOCAL_IDLE, LOW_MEMORY_IDLE));
         assert!(LOCAL_IDLE < crate::browser::IDLE);
     }

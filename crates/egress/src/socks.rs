@@ -57,6 +57,11 @@ impl Way {
 /// Asks where a connection to `host:port` goes.
 pub type Ask = Arc<dyn Fn(String, u16) -> Pin<Box<dyn Future<Output = Way> + Send>> + Send + Sync>;
 
+/// Asks where a connection to `host:port` goes, knowing the address on this machine it came from: a port on the
+/// loopback is open to every program here, and only the one the proxy was opened for may be let through where the
+/// others may not.
+pub type PeerAsk = Arc<dyn Fn(std::net::SocketAddr, String, u16) -> Pin<Box<dyn Future<Output = Way> + Send>> + Send + Sync>;
+
 /// A browser's proxy, open until dropped.
 pub struct Door {
     pub port: u16,
@@ -73,15 +78,21 @@ impl Door {
     /// Opens a proxy on a port of this machine's own, asking `ask` for each connection. None when no port could be
     /// had: the browser then goes out from here directly.
     pub async fn open(ask: Ask) -> Option<Door> {
+        Door::open_for_peers(Arc::new(move |_, host, port| ask(host, port))).await
+    }
+
+    /// [`Door::open`], with each connection asked about with the address it came from.
+    pub async fn open_for_peers(ask: PeerAsk) -> Option<Door> {
         let listener = TcpListener::bind("127.0.0.1:0").await.ok()?;
         let port = listener.local_addr().ok()?.port();
         let task = tokio::spawn(async move {
             loop {
-                let Ok((client, _)) = listener.accept().await else {
+                let Ok((client, peer)) = listener.accept().await else {
                     tokio::time::sleep(Duration::from_millis(200)).await;
                     continue;
                 };
                 let ask = ask.clone();
+                let ask: Ask = Arc::new(move |host, port| ask(peer, host, port));
                 tokio::spawn(async move { carry(client, &ask).await });
             }
         });
