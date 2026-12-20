@@ -82,6 +82,7 @@ mod connection_client;
 mod connection_edit;
 mod connection_files;
 mod connection_requests;
+mod connection_tools;
 pub mod connections;
 pub mod contact_details;
 pub mod conversation_reviews;

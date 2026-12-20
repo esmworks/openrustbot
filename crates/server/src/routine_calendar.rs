@@ -106,7 +106,7 @@ pub async fn poll(app: &App, now: i64) {
 
 async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<()> {
     let Some(t) = &routine.settings.calendar else { return Ok(()) };
-    let Some(token) = crate::connections::token_of(app, owner, "google-calendar").await? else { anyhow::bail!("the person has no Google Calendar connection signed in") };
+    let Some(token) = crate::connections::token_of(app, owner, &routine.bot, "google-calendar").await? else { anyhow::bail!("the person has no Google Calendar connection signed in") };
     // Events whose moment is within the grace of now: a start (or an end) in this window.
     let minutes = i64::from(t.minutes) * 60_000;
     let (from, to) = if t.when == CalendarWhen::After { (now - minutes - GRACE, now - minutes + 60_000) } else { (now + minutes - GRACE, now + minutes + 60_000) };
