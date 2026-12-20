@@ -691,7 +691,9 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
                 Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
                 _ => (None, None),
             };
-            let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone() });
+            // A catalog service's app is made at its provider, whose site is the one its help points to.
+            let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
+            let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone(), provider: provider.clone() });
             let known = known(app, row.catalog.as_deref());
             oauth::prepare(client, &url, private, oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() }, &known, own.as_ref(), &redirect)
                 .await

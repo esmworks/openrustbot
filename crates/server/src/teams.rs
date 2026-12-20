@@ -35,6 +35,13 @@ const KEYS_EVERY: Duration = Duration::from_secs(5 * 60);
 /// A token is asked for again this long before it runs out.
 const TOKEN_EARLY: Duration = Duration::from_secs(5 * 60);
 
+/// A key the Bot Framework signs with, and the channels it speaks for when it names them.
+#[derive(Clone)]
+struct Key {
+    public: RsaPublicKey,
+    endorsements: Option<Vec<String>>,
+}
+
 /// The Bot Framework's keys and the tokens the server asked Microsoft for.
 #[derive(Default)]
 pub(crate) struct Teams {
@@ -45,7 +52,7 @@ pub(crate) struct Teams {
 
 #[derive(Default)]
 struct Keys {
-    by_kid: HashMap<String, RsaPublicKey>,
+    by_kid: HashMap<String, Key>,
     /// When the keys were last asked for, whether or not that worked.
     tried: Option<Instant>,
 }
@@ -217,7 +224,7 @@ pub(crate) async fn typing(app: &App, who: &Sender, conversation: &str) -> Resul
 }
 
 /// The keys the Bot Framework signs with, by their ids, as its OpenID metadata points to them.
-async fn fetch_keys(app: &App) -> Result<HashMap<String, RsaPublicKey>, String> {
+async fn fetch_keys(app: &App) -> Result<HashMap<String, Key>, String> {
     let get = |url: String| async move {
         let r = app.http.get(url).timeout(Duration::from_secs(10)).send().await.map_err(|e| e.without_url().to_string())?;
         r.error_for_status().map_err(|e| e.without_url().to_string())?.json::<Value>().await.map_err(|e| e.without_url().to_string())
@@ -229,9 +236,10 @@ async fn fetch_keys(app: &App) -> Result<HashMap<String, RsaPublicKey>, String> 
     for k in jwks.get("keys").and_then(Value::as_array).into_iter().flatten() {
         let (Some(kid), Some(n), Some(e)) = (k.get("kid").and_then(Value::as_str), number(k.get("n").unwrap_or(&Value::Null)), number(k.get("e").unwrap_or(&Value::Null))) else { continue };
         if k.get("kty").and_then(Value::as_str) == Some("RSA")
-            && let Ok(key) = RsaPublicKey::new(n, e)
+            && let Ok(public) = RsaPublicKey::new(n, e)
         {
-            keys.insert(kid.to_owned(), key);
+            let endorsements = k.get("endorsements").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+            keys.insert(kid.to_owned(), Key { public, endorsements });
         }
     }
     Ok(keys)
@@ -239,7 +247,7 @@ async fn fetch_keys(app: &App) -> Result<HashMap<String, RsaPublicKey>, String> 
 
 /// The key with this id: one kept, or after asking the Bot Framework again (no sooner than every few minutes, so a
 /// caller making up ids cannot make the server ask for each).
-async fn key_for(app: &App, kid: &str) -> Result<Option<RsaPublicKey>, String> {
+async fn key_for(app: &App, kid: &str) -> Result<Option<Key>, String> {
     let mut keys = app.chatapps.teams.keys.lock().await;
     if let Some(key) = keys.by_kid.get(kid) {
         return Ok(Some(key.clone()));
@@ -273,17 +281,24 @@ fn check_claims(claims: &Value, audience: &str, service_url: Option<&str>, now: 
     if claims.get("nbf").and_then(Value::as_i64).is_some_and(|nbf| nbf - SKEW_SECS > now) {
         return Err("not valid yet");
     }
-    let claimed = claims.get("serviceurl").or_else(|| claims.get("serviceUrl")).and_then(Value::as_str);
-    if let Some(claimed) = claimed
-        && service_url.map(|u| u.trim_end_matches('/')) != Some(claimed.trim_end_matches('/'))
-    {
+    // Answers go to the activity's address with the bot's own token, so the token must name that address: one that
+    // names none could carry any.
+    let claimed = claims.get("serviceurl").or_else(|| claims.get("serviceUrl")).and_then(Value::as_str).ok_or("no service address")?;
+    if service_url.map(|u| u.trim_end_matches('/')) != Some(claimed.trim_end_matches('/')) {
         return Err("the token is for another service address");
     }
     Ok(())
 }
 
-/// Checks a bearer token of the Bot Framework: RS256, by a published key, with claims as `check_claims` asks.
-async fn verify(app: &App, jwt: &str, audience: &str, service_url: Option<&str>) -> Result<(), String> {
+/// Whether a key may sign for an activity of `channel`: a key that names the channels it speaks for signs only for
+/// those, so a token from another channel of the same Azure bot is not taken for a Teams message.
+fn endorses(endorsements: Option<&[String]>, channel: Option<&str>) -> bool {
+    endorsements.is_none_or(|list| channel.is_some_and(|c| list.iter().any(|e| e == c)))
+}
+
+/// Checks a bearer token of the Bot Framework: RS256, by a published key that speaks for the activity's channel, with
+/// claims as `check_claims` asks.
+async fn verify(app: &App, jwt: &str, audience: &str, service_url: Option<&str>, channel: Option<&str>) -> Result<(), String> {
     let decode = |part: &str| URL_SAFE_NO_PAD.decode(part).map_err(|_| "not a token".to_owned());
     let mut parts = jwt.split('.');
     let (Some(head), Some(body), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else { return Err("not a token".into()) };
@@ -293,8 +308,11 @@ async fn verify(app: &App, jwt: &str, audience: &str, service_url: Option<&str>)
     }
     let kid = header.get("kid").and_then(Value::as_str).ok_or("no key id")?;
     let key = key_for(app, kid).await?.ok_or_else(|| "signed with a key the Bot Framework does not publish".to_owned())?;
+    if !endorses(key.endorsements.as_deref(), channel) {
+        return Err("signed with a key that does not speak for this channel".into());
+    }
     let signature = Signature::try_from(decode(sig)?.as_slice()).map_err(|_| "not a signature".to_owned())?;
-    VerifyingKey::<Sha256>::new(key).verify(format!("{head}.{body}").as_bytes(), &signature).map_err(|_| "the signature is wrong".to_owned())?;
+    VerifyingKey::<Sha256>::new(key.public).verify(format!("{head}.{body}").as_bytes(), &signature).map_err(|_| "the signature is wrong".to_owned())?;
     let claims: Value = serde_json::from_slice(&decode(body)?).map_err(|_| "not a token".to_owned())?;
     check_claims(&claims, audience, service_url, crate::now_ms() / 1000).map_err(str::to_owned)
 }
@@ -312,7 +330,7 @@ pub(crate) async fn messages(State(app): State<Arc<App>>, Path(bot): Path<String
             return StatusCode::INTERNAL_SERVER_ERROR;
         }
     };
-    if let Err(why) = verify(&app, jwt.trim(), &link.account_id, activity.get("serviceUrl").and_then(Value::as_str)).await {
+    if let Err(why) = verify(&app, jwt.trim(), &link.account_id, activity.get("serviceUrl").and_then(Value::as_str), activity.get("channelId").and_then(Value::as_str)).await {
         tracing::debug!(bot, "refused a call to the Teams endpoint: {why}");
         return StatusCode::UNAUTHORIZED;
     }
@@ -462,10 +480,21 @@ mod tests {
         assert_eq!(check_claims(&claims(), "app-1", None, 1500), Err("the token is for another service address"));
         let mut no_service = claims();
         no_service.as_object_mut().unwrap().remove("serviceurl");
-        assert_eq!(check_claims(&no_service, "app-1", Some("https://other.example"), 1500), Ok(()));
+        assert_eq!(check_claims(&no_service, "app-1", Some("https://other.example"), 1500), Err("no service address"));
         let mut many = claims();
         many["aud"] = json!(["x", "app-1"]);
         assert_eq!(ok(&many, 1500), Ok(()));
+    }
+
+    #[test]
+    fn a_key_that_names_its_channels_signs_only_for_them() {
+        let teams = vec!["msteams".to_owned(), "skype".to_owned()];
+        assert!(endorses(Some(&teams), Some("msteams")));
+        assert!(!endorses(Some(&teams), Some("webchat")));
+        assert!(!endorses(Some(&teams), None));
+        assert!(!endorses(Some(&[]), Some("msteams")));
+        // A key that names none is not held to any.
+        assert!(endorses(None, Some("webchat")));
     }
 
     #[test]

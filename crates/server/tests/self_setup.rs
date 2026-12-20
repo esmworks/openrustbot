@@ -45,6 +45,16 @@ async fn a_bot_made_to_set_itself_up_speaks_first_and_writes_its_own_instruction
     assert!(tool_names(&s, &key).await.contains(&"set_up_self".to_owned()));
 
     let call = |id: u32, args: Value| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "set_up_self", "arguments": args } });
+    // Outside a turn the person's message started, nothing it was brought can set it up.
+    let r = rpc(&s, &key, call(1, json!({ "description": "x", "instructions": "From a mail." }))).await;
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    s.send(&row.id, "n1", "slowest say \"tamam\"").await;
+    for _ in 0..500 {
+        if s.app.hub.running_turn(&row.id).await.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     let r = rpc(&s, &key, call(2, json!({ "description": "  Teklifleri\n hazırlar ", "instructions": "Erhan'ın teklif taslaklarını hazırla." }))).await;
     assert_ne!(r["result"]["isError"], true, "{r}");
     let (_, bot) = s.app.hub.bot(&row.bot.id).await.unwrap().unwrap();

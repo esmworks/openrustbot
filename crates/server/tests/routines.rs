@@ -1164,6 +1164,29 @@ async fn a_rehearsal_writes_down_what_it_would_change_and_advice_comes_from_the_
 }
 
 #[tokio::test]
+async fn of_two_trials_started_at_once_one_runs_whole_and_the_other_is_refused_without_touching_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (r, _) = run_with(&s, &bot, "say \"tamam\"", json!([])).await;
+    let (owner, routine) = server::routines::get(&s.app, &r.id).await.unwrap().unwrap();
+    let start = protocol::StartTrial { kind: protocol::TrialKind::Rehearsal, ..Default::default() };
+    // Neither has a trial chat yet: both may make one, and only the one kept as the routine's runs a trial.
+    let (a, b) = tokio::join!(
+        server::routine_trials::start_trial(&s.app, &owner, &routine, &start),
+        server::routine_trials::start_trial(&s.app, &owner, &routine, &start)
+    );
+    let started = match (a, b) {
+        (Ok(t), Err(server::notes::Error::Refused(_))) | (Err(server::notes::Error::Refused(_)), Ok(t)) => t,
+        other => panic!("one trial runs and the other is refused: {other:?}"),
+    };
+    let ended = trial_ended(&s, &r.id, &started.id).await;
+    assert_eq!((ended.status, ended.answer.as_deref()), (protocol::TrialStatus::Done, Some("tamam")), "{ended:?}");
+    assert_eq!(server::routine_trials::look_of_chat(&s.app, &ended.chat).await.unwrap(), Some(server::routine_trials::Look::Trial));
+}
+
+#[tokio::test]
 async fn a_rehearsal_can_try_another_model_a_past_runs_words_or_one_step_alone() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

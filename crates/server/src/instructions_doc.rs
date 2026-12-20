@@ -8,7 +8,7 @@
 //! file's page is read as its raw text.
 
 use crate::App;
-use crate::api::{Body, Failure, body, seen_by, usable_bot};
+use crate::api::{Body, Failure, bad, body, seen_by, usable_bot};
 use crate::hub::Use;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
@@ -148,13 +148,23 @@ pub async fn accept(app: &App, bot: &str, expected: &str) -> anyhow::Result<Sett
     Ok(Settled::Done(Box::new(updated)))
 }
 
-/// Turns down the waiting text; the document is asked about again only once it changes.
-pub async fn decline(app: &App, bot: &str) -> anyhow::Result<Settled> {
+/// Turns down the waiting text, when it is still `expected`; the document is asked about again only once it changes.
+/// A text that came while the person looked at another is not turned down unseen, as it would never be asked about.
+/// `expected` is none only from an app made before it was sent.
+pub async fn decline(app: &App, bot: &str, expected: Option<&str>) -> anyhow::Result<Settled> {
     let pending: Option<String> = sqlx::query_scalar("SELECT instructions_pending FROM bots WHERE id = ?").bind(bot).fetch_optional(&app.hub.read).await?.flatten();
-    let Some(text) = pending else { return Ok(Settled::Changed) };
-    {
+    let Some(text) = pending.filter(|p| expected.is_none_or(|e| p == e)) else { return Ok(Settled::Changed) };
+    let declined = {
         let mut w = app.hub.writer().await;
-        sqlx::query("UPDATE bots SET instructions_pending = NULL, instructions_doc_hash = ? WHERE id = ?").bind(digest(&text)).bind(bot).execute(&mut *w).await?;
+        sqlx::query("UPDATE bots SET instructions_pending = NULL, instructions_doc_hash = ? WHERE id = ? AND instructions_pending = ?")
+            .bind(digest(&text))
+            .bind(bot)
+            .bind(&text)
+            .execute(&mut *w)
+            .await?
+    };
+    if declined.rows_affected() == 0 {
+        return Ok(Settled::Changed);
     }
     Ok(Settled::Done(Box::new(app.hub.update_bot(bot, &protocol::UpdateBot::default()).await?)))
 }
@@ -185,9 +195,21 @@ pub(crate) async fn accept_waiting(
 }
 
 /// Turns the document's waiting text down.
-pub(crate) async fn decline_waiting(State(app): State<Arc<App>>, Extension(me): Extension<Person>, Path(bot): Path<String>) -> Answer {
+pub(crate) async fn decline_waiting(
+    State(app): State<Arc<App>>,
+    Extension(me): Extension<Person>,
+    Path(bot): Path<String>,
+    b: axum::body::Bytes,
+) -> Answer {
+    // An app made before the text was sent asks with no body.
+    let expected = if b.is_empty() {
+        None
+    } else {
+        // The JSON reader's own words, which have no catalog entry.
+        Some(serde_json::from_slice::<protocol::DeclineInstructions>(&b).map_err(|e| bad(Text::Raw(e.to_string())))?.expected)
+    };
     usable_bot(&app, &me, &bot, Use::Edit).await?;
-    settled(&me, decline(&app, &bot).await?)
+    settled(&me, decline(&app, &bot, expected.as_deref()).await?)
 }
 
 fn settled(me: &Person, s: Settled) -> Answer {

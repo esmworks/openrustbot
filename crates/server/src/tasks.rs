@@ -377,8 +377,8 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
 
 /// After a turn in a task's chat: the bot's reply goes on the task as its comment, and a task still in progress
 /// moves to review, or to blocked when the turn did not finish. A bot that set the status itself keeps it.
-pub async fn finished(app: &App, task: &str, message: Option<&protocol::ChatMessage>) {
-    if let Err(e) = record(app, task, message).await {
+pub async fn finished(app: &App, task: &str, chat: &crate::hub::ChatRow, message: Option<&protocol::ChatMessage>) {
+    if let Err(e) = record(app, task, chat, message).await {
         tracing::error!(task, "cannot record the end of a task's turn: {e:#}");
     }
     if let Some(chat) = message.map(|m| m.chat.clone()) {
@@ -393,13 +393,39 @@ pub async fn asked_from(app: &App, task: &str, chat: &str) -> anyhow::Result<()>
     Ok(())
 }
 
-/// What `record` reads of a task: its owner, bot, status, number, title and the chat that asked for it.
-type Ended = (String, Option<String>, String, i64, String, Option<String>);
+/// Before a turn on `task` starts in `chat`: the task is in progress again. A follow-up the person's comment queued
+/// runs after the turn before it moved the task to review, and its end is recorded only on a task in progress. A task
+/// given to another bot since, or closed, is left as it is.
+pub async fn turn_starts(app: &App, task: &str, chat: &str) {
+    let moved: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
+        "UPDATE tasks SET status = 'in_progress', updated_at = ? WHERE id = ? AND chat = ? AND status IN ('in_review', 'blocked') RETURNING owner",
+    )
+    .bind(now_ms())
+    .bind(task)
+    .bind(chat)
+    .fetch_optional(&mut *app.hub.writer().await)
+    .await;
+    match moved {
+        Ok(Some(owner)) => {
+            if let Err(e) = announce(app, &owner, task).await {
+                tracing::warn!(task, "cannot show that a task is in progress again: {e:#}");
+            }
+        }
+        Ok(None) => {}
+        Err(e) => tracing::error!(task, "cannot set a task in progress as its turn starts: {e:#}"),
+    }
+}
 
-async fn record(app: &App, task: &str, message: Option<&protocol::ChatMessage>) -> anyhow::Result<()> {
-    let row: Option<Ended> =
-        sqlx::query_as("SELECT owner, bot, status, number, title, asked_from FROM tasks WHERE id = ?").bind(task).fetch_optional(&app.hub.read).await?;
-    let Some((owner, bot, status, number, title, asked)) = row else { return Ok(()) };
+/// What `record` reads of a task: its owner, bot, status, number, title, the chat that asked for it and the chat it
+/// is worked on in.
+type Ended = (String, Option<String>, String, i64, String, Option<String>, Option<String>);
+
+async fn record(app: &App, task: &str, chat: &crate::hub::ChatRow, message: Option<&protocol::ChatMessage>) -> anyhow::Result<()> {
+    let row: Option<Ended> = sqlx::query_as("SELECT owner, bot, status, number, title, asked_from, chat FROM tasks WHERE id = ?")
+        .bind(task)
+        .fetch_optional(&app.hub.read)
+        .await?;
+    let Some((owner, bot, status, number, title, asked, current)) = row else { return Ok(()) };
     let done = message.is_some_and(|m| m.status == protocol::MessageStatus::Done);
     let text = match message {
         Some(m) if done => crate::runner::answer_text(m),
@@ -407,6 +433,15 @@ async fn record(app: &App, task: &str, message: Option<&protocol::ChatMessage>) 
         Some(m) => format!("The work stopped midway: {}", m.error.clone().unwrap_or_default()),
         None => "The work stopped midway: its reply could not be saved.".to_owned(),
     };
+    // The task went to another bot while this one worked: its state is the new bot's, and only a finished report of
+    // this one is kept, under its own name.
+    if current.as_deref() != Some(chat.id.as_str()) {
+        if done && !text.is_empty() {
+            add_comment(app, task, Some(&chat.bot.id), &text.chars().take(REPORT_MAX).collect::<String>()).await?;
+            announce(app, &owner, task).await?;
+        }
+        return Ok(());
+    }
     if !text.is_empty() {
         let kept: String = text.chars().take(REPORT_MAX).collect();
         add_comment(app, task, bot.as_deref(), &kept).await?;

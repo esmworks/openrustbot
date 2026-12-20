@@ -1061,6 +1061,43 @@ async fn with_no_wait_each_message_starts_a_run_as_it_comes() {
 }
 
 #[tokio::test]
+async fn messages_of_one_second_or_that_came_late_each_start_a_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    set_reads(&s, &link, "all").await;
+    let chat = s.chat().await;
+    let (_, bot) = key_of(&s, &chat).await;
+    let ali = "905551112233";
+    // The number written as a run shows it, with its `+`.
+    let body = json!({ "name": "Sipariş", "prompt": "Siparişi yaz.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+        "settings": { "whatsapp": { "link": link, "wait": 0, "filter": format!("from=+{ali}") } } });
+    let (code, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(code, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let look = || server::routine_whatsapp::poll(&s.app, server::now_ms());
+
+    // WhatsApp gives a message's time to the second: two of one second come one after the other.
+    let second = (server::now_ms() / 1000 + 1) * 1000;
+    take(&s, &link, incoming(ali, "A1", "Ali", "10 adet fan", second)).await;
+    look().await;
+    runs_when(&s, &routine.id, 1).await;
+    take(&s, &link, incoming(ali, "A2", "Ali", "Bir de 2 adet motor", second)).await;
+    look().await;
+    let all = runs_when(&s, &routine.id, 2).await;
+    let said = given_to(&s, &all.iter().max_by_key(|r| r.started_at).unwrap().id).await;
+    assert!(said.contains("Bir de 2 adet motor") && !said.contains("10 adet fan"), "{said}");
+    // One written before them that came only now still starts a run.
+    take(&s, &link, incoming(ali, "A0", "Ali", "Dünkü siparişi unutmayın", second - 60_000)).await;
+    look().await;
+    let all = runs_when(&s, &routine.id, 3).await;
+    let said = given_to(&s, &all.iter().max_by_key(|r| r.started_at).unwrap().id).await;
+    assert!(said.contains("Dünkü siparişi unutmayın"), "{said}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_answer_to_a_message_sent_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let fake = FakeLibrary::default();

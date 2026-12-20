@@ -58,6 +58,10 @@ pub struct Known {
 pub struct OwnClient {
     pub id: String,
     pub secret: Option<String>,
+    /// The host the app was registered at, for a catalog service: its secret goes only to an authorization server of
+    /// that provider's site or the MCP server's, as the secret was made for that provider and no other. None for a
+    /// server the person added themselves, whose app they gave for that server alone.
+    pub provider: Option<String>,
 }
 
 /// What the MCP server's 401 named: where its metadata is and the scopes it wants.
@@ -101,6 +105,9 @@ pub async fn prepare(
             // Servers older than the protected resource metadata are their own authorization server.
             None => mcp_url.origin().ascii_serialization(),
         };
+        if let Some(c) = own.filter(|c| c.secret.is_some()) {
+            provider_issuer(mcp_url, c, &issuer)?;
+        }
         let meta = authorization_server(client, &issuer, private_allowed).await?;
         auth_ep = meta.get("authorization_endpoint").and_then(Value::as_str).map(str::to_owned);
         token_ep = meta.get("token_endpoint").and_then(Value::as_str).map(str::to_owned);
@@ -154,6 +161,31 @@ fn canonical(url: &reqwest::Url) -> String {
     u.set_fragment(None);
     u.set_query(None);
     u.to_string()
+}
+
+/// The site a host belongs to: its last two labels, or three under a country's second level (`example.co.uk`).
+fn site(host: &str) -> String {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    let n = labels.len();
+    let second_level = n >= 3
+        && labels.last().is_some_and(|l| l.len() == 2)
+        && labels.get(n - 2).is_some_and(|l| ["co", "com", "org", "net", "ac", "gov", "edu", "ne", "or"].contains(l));
+    let keep = if second_level { 3 } else { 2 };
+    labels.get(n.saturating_sub(keep)..).map(|l| l.join(".")).unwrap_or(host.clone())
+}
+
+/// Refuses an authorization server that belongs neither to the provider the person's app was made at nor to the MCP
+/// server: the app's secret would go to it with the code.
+fn provider_issuer(mcp_url: &reqwest::Url, own: &OwnClient, issuer: &str) -> anyhow::Result<()> {
+    let Some(provider) = own.provider.as_deref() else { return Ok(()) };
+    let issuer: reqwest::Url = issuer.parse().context("the authorization server's address is invalid")?;
+    let at = issuer.host_str().map(site).unwrap_or_default();
+    let mine = [Some(site(provider)), mcp_url.host_str().map(site)];
+    if at.is_empty() || !mine.iter().flatten().any(|s| *s == at) {
+        bail!("the server names an authorization server at {at}, not one of the provider your app was made at; your app's secret is not sent there");
+    }
+    Ok(())
 }
 
 fn check_endpoint(ep: &str, private_allowed: bool) -> anyhow::Result<()> {
@@ -215,6 +247,12 @@ async fn authorization_server(client: &reqwest::Client, issuer: &str, private_al
     };
     for t in tries {
         if let Some(v) = get_json(client, &t).await {
+            // The metadata must be the issuer's own (RFC 8414, 3.3): another server's would send the sign-in, and the
+            // code with it, somewhere the issuer named does not answer for.
+            let same = v.get("issuer").and_then(Value::as_str).is_some_and(|i| i.trim_end_matches('/') == issuer.trim_end_matches('/'));
+            if !same {
+                bail!("the authorization server's metadata names another issuer than the server it was asked of");
+            }
             return Ok(v);
         }
     }
@@ -468,5 +506,42 @@ mod tests {
         assert!(check_endpoint("https://auth.example.com/token", false).is_ok());
         assert!(check_endpoint("http://127.0.0.1:9/token", true).is_ok());
         assert!(check_endpoint("http://127.0.0.1:9/token", false).is_err());
+    }
+
+    /// An authorization server whose metadata names `issuer`, or its own address when that is None.
+    async fn metadata_server(issuer: Option<&'static str>) -> String {
+        use axum::{Router, extract::State as Axs, routing::get};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let named = issuer.map_or(base.clone(), str::to_owned);
+        let meta = |Axs(named): Axs<String>| async move { axum::Json(serde_json::json!({ "issuer": named, "token_endpoint": "https://other.example/token" })) };
+        let app = Router::new().route("/.well-known/oauth-authorization-server", get(meta)).with_state(named);
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+
+    #[tokio::test]
+    async fn metadata_is_taken_only_from_the_issuer_it_names() {
+        let client = reqwest::Client::new();
+        let own = metadata_server(None).await;
+        assert!(authorization_server(&client, &own, true).await.is_ok());
+        assert!(authorization_server(&client, &format!("{own}/"), true).await.is_ok(), "a trailing slash is the same issuer");
+        let other = metadata_server(Some("https://other.example")).await;
+        assert!(authorization_server(&client, &other, true).await.is_err());
+    }
+
+    #[test]
+    fn an_own_apps_secret_goes_only_to_its_providers_site_or_the_servers() {
+        let mcp: reqwest::Url = "https://api.githubcopilot.com/mcp/".parse().unwrap();
+        let own = OwnClient { id: "i".into(), secret: Some("s".into()), provider: Some("github.com".into()) };
+        assert!(provider_issuer(&mcp, &own, "https://github.com/login/oauth").is_ok());
+        assert!(provider_issuer(&mcp, &own, "https://auth.githubcopilot.com").is_ok());
+        assert!(provider_issuer(&mcp, &own, "https://evil.example").is_err());
+        assert!(provider_issuer(&mcp, &own, "https://github.com.evil.example").is_err());
+        let mine = OwnClient { provider: None, ..own };
+        assert!(provider_issuer(&mcp, &mine, "https://auth0.example").is_ok(), "a server the person added names its own");
+        assert_eq!(site("mcp.example.co.uk"), "example.co.uk");
+        assert_eq!(site("identity.xero.com"), "xero.com");
+        assert_eq!(site("localhost"), "localhost");
     }
 }

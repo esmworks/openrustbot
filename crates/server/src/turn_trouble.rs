@@ -116,6 +116,9 @@ pub struct Attempt {
     first_failure: Option<String>,
     /// The agent started the turn on its own: nothing was asked, so nothing is sent again.
     pub unasked: bool,
+    /// The newest saved message of the person's the turn answers, steered-in words included; none when it took words
+    /// handed without one.
+    pub message: Option<String>,
 }
 
 impl Attempt {

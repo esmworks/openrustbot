@@ -9,6 +9,7 @@
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
+use crate::routine_holds::{Holds, hold_changes};
 use crate::tools::iso;
 use anyhow::{Context, bail};
 use protocol::{ChatEvent, EditRoutine, Routine, RoutineChange};
@@ -477,61 +478,6 @@ fn steps_of(args: &Value) -> anyhow::Result<Option<Vec<protocol::RoutineStep>>> 
     }
 }
 
-/// What a call changes of what a routine's runs are let do, in words for the person's card: `always` holds what the
-/// person confirms even while they read the chat (an answer sent to WhatsApp goes to other people), `away` what they
-/// confirm only when they do not.
-#[derive(Default)]
-struct Holds {
-    always: Vec<String>,
-    away: Vec<String>,
-}
-
-impl Holds {
-    fn is_empty(&self) -> bool {
-        self.always.is_empty() && self.away.is_empty()
-    }
-}
-
-fn hold_changes(name: &str, before: (&protocol::RoutineSettings, &[protocol::RoutineStep]), after: (&protocol::RoutineSettings, &[protocol::RoutineStep])) -> Holds {
-    use protocol::StepKind;
-    let ((sb, steps_b), (sa, steps_a)) = (before, after);
-    let mut h = Holds::default();
-    if sa.model != sb.model {
-        h.away.push(format!("Routine {name}: model {}", sa.model.as_deref().unwrap_or("of the bot")));
-    }
-    if sb.report_only && !sa.report_only {
-        h.away.push(format!("Routine {name}: its runs may change things again, not only look"));
-    }
-    let approvals = |steps: &[protocol::RoutineStep]| steps.iter().filter(|s| s.kind == StepKind::Approval).map(|s| (s.id.clone(), s.question.trim().to_owned(), s.when.is_some())).collect::<Vec<_>>();
-    let (ab, aa) = (approvals(steps_b), approvals(steps_a));
-    for (id, question, _) in &ab {
-        match aa.iter().find(|(i, _, _)| i == id) {
-            None => h.away.push(format!("Routine {name}: no longer asks the person \"{question}\"")),
-            Some((_, _, conditional)) if *conditional => h.away.push(format!("Routine {name}: asks \"{question}\" only when its condition holds")),
-            Some(_) => {}
-        }
-    }
-    // A route that goes past an approval step lets the run go on without the person's yes.
-    let routes_after: Vec<(&str, &str)> = steps_a.iter().flat_map(|s| [s.next.as_deref(), s.on_error.as_deref(), s.on_reject.as_deref()].into_iter().flatten().map(move |t| (s.id.as_str(), t))).collect();
-    let routes_before: Vec<(&str, &str)> = steps_b.iter().flat_map(|s| [s.next.as_deref(), s.on_error.as_deref(), s.on_reject.as_deref()].into_iter().flatten().map(move |t| (s.id.as_str(), t))).collect();
-    if !aa.is_empty() && routes_after.iter().any(|r| !routes_before.contains(r)) {
-        h.away.push(format!("Routine {name}: its steps take new routes, which may go past its approval"));
-    }
-    if sa.whatsapp.as_ref().is_some_and(|w| w.answer) && !sb.whatsapp.as_ref().is_some_and(|w| w.answer) {
-        h.always.push(format!("Routine {name}: its runs answer WhatsApp chats without you pressing Send"));
-    } else if sa.whatsapp.is_some() && sa.whatsapp != sb.whatsapp {
-        h.away.push(format!("Routine {name}: it reads WhatsApp messages and runs on them"));
-    }
-    if sa.send_to.is_some() && sa.send_to != sb.send_to {
-        let to = sa.send_to.as_ref().map(|p| format!("{} {}", p.app, p.channel)).unwrap_or_default();
-        h.away.push(format!("Routine {name}: its answers also go to {to}"));
-    }
-    if sa.hook_post && !sb.hook_post {
-        h.away.push(format!("Routine {name}: a call to its address is posted as the bot's message as it came"));
-    }
-    h
-}
-
 /// Asks the person on a card of its own for the commands `lines` show (`None` is a yes): a command runs as written
 /// in the bot's computer, so only the person's yes on the card adds one, whatever the bot's mode or who started the turn.
 async fn commands_allowed(app: &App, caller: &Caller, whose: &Whose, routine: &str, lines: &[String]) -> anyhow::Result<Option<String>> {
@@ -581,6 +527,11 @@ async fn allowed(app: &App, caller: &Caller, whose: &Whose, holds: &Holds) -> an
     crate::bot_managing::ask(app, caller, &question, &holds.away.join("\n")).await
 }
 
+/// Whether a step waits for a call to the routine's web address.
+fn waits_for_call(steps: &[protocol::RoutineStep]) -> bool {
+    steps.iter().any(|s| s.kind == protocol::StepKind::Wait && s.on == Some(protocol::WaitOn::Webhook))
+}
+
 /// Gives the routine a web address or takes it away, as `webhook` in the call says; the line that tells the bot.
 async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Value) -> anyhow::Result<(Routine, String)> {
     match args.get("webhook").and_then(Value::as_bool) {
@@ -590,7 +541,7 @@ async fn webhook_change(app: &App, caller: &Caller, routine: Routine, args: &Val
             Ok((r, format!(" Its web address is POST {path} on the server; each call starts a run with the call's words.")))
         }
         Some(false) if routine.webhook.is_some() => {
-            if routine.steps.iter().any(|s| s.kind == protocol::StepKind::Wait && s.on == Some(protocol::WaitOn::Webhook)) {
+            if waits_for_call(&routine.steps) {
                 bail!("A wait step of {} waits for a call to its address; change that step first.", routine.name);
             }
             Ok((crate::routines::clear_webhook(app, &caller.person, routine).await?, " Its web address no longer works.".into()))
@@ -629,7 +580,7 @@ pub async fn create(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     let after = (new.settings.clone().unwrap_or_default(), new.steps.clone().unwrap_or_default());
     let commands = crate::routine_scripting::new_commands(&new.name, (&protocol::RoutineSettings::default(), &[]), (&after.0, &after.1), text_of(args, "why").as_deref())?;
     if !commands.is_empty() {
-        let saving = crate::routine_scripting::Saving { name: Some(&new.name), prompt: Some(&new.prompt), schedule: &new.schedule, settings: &after.0, steps: &after.1, new: true };
+        let saving = crate::routine_scripting::Saving { name: Some(&new.name), prompt: Some(&new.prompt), schedule: &new.schedule, timezone: &new.timezone, settings: &after.0, steps: &after.1, before: None };
         crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, &saving).await?;
         crate::routine_scripting::fits_card(&new.name, &commands)?;
     }
@@ -679,10 +630,15 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
     }
     let settings_after = change.settings.as_ref().unwrap_or(&routine.settings);
     let steps_after = change.steps.as_deref().unwrap_or(&routine.steps);
+    // Said before anything is saved, so a refused call changes nothing.
+    if webhook == Some(false) && routine.webhook.is_some() && waits_for_call(steps_after) {
+        bail!("A wait step of {} waits for a call to its address; change that step first.", routine.name);
+    }
     let commands = crate::routine_scripting::new_commands(&routine.name, (&routine.settings, &routine.steps), (settings_after, steps_after), text_of(args, "why").as_deref())?;
     if !commands.is_empty() {
         let schedule = change.schedule.as_ref().unwrap_or(&routine.schedule);
-        let saving = crate::routine_scripting::Saving { name: change.name.as_deref(), prompt: change.prompt.as_deref(), schedule, settings: settings_after, steps: steps_after, new: false };
+        let timezone = change.timezone.as_deref().unwrap_or(&routine.timezone);
+        let saving = crate::routine_scripting::Saving { name: change.name.as_deref(), prompt: change.prompt.as_deref(), schedule, timezone, settings: settings_after, steps: steps_after, before: Some(&routine) };
         crate::routine_scripting::checked_first(app, &caller.person, &whose.bot, &saving).await?;
         crate::routine_scripting::fits_card(&routine.name, &commands)?;
     }
@@ -864,7 +820,11 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if let Some(day) = &r.settings.ends_on {
         out.push_str(&format!("\nLast day it runs on: {day}."));
     }
-    out.push_str("\nIts runs write in the bot's main chat with the person.");
+    match crate::run_place::chat_for_run(app, &caller.person, &r).await {
+        Ok(place) if place == r.chat => out.push_str("\nIts runs write in its own chat."),
+        Ok(_) => out.push_str("\nIts runs write in the bot's main chat with the person."),
+        Err(e) => tracing::warn!(routine = r.id, "cannot tell where a routine's runs write: {e:#}"),
+    }
     let mut starts = vec![];
     if r.webhook.is_some() {
         starts.push("a call to its web address");
@@ -958,10 +918,20 @@ pub async fn stop(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         bail!("{}'s run went on just now; ask again to stop it.", routine.name);
     }
     let chat = run.chat.clone().unwrap_or_else(|| routine.chat.clone());
-    let row = app.hub.chat(&chat).await?.context("the run's chat is gone")?;
-    app.runners.send(&row, crate::runner::Command::Stop).await;
-    crate::routine_command::stop_in_chat(app, &chat).await;
-    Ok(format!("Asked the run of {} to stop; it ends as stopped in a moment.", routine.name))
+    // Only the run's own turn or command is stopped: the chat may be answering the person, or another run.
+    let turn = app.hub.running_turn(&chat).await;
+    let its_turn = match &turn {
+        Some(turn) => sqlx::query_scalar::<_, String>("SELECT run FROM routine_run_turns WHERE turn = ?").bind(turn).fetch_optional(&app.hub.read).await?.as_deref() == Some(run.id.as_str()),
+        None => false,
+    };
+    if its_turn {
+        let row = app.hub.chat(&chat).await?.context("the run's chat is gone")?;
+        app.runners.send(&row, crate::runner::Command::Stop).await;
+    }
+    if crate::routine_command::stop_run(&run.id) || its_turn {
+        return Ok(format!("Asked the run of {} to stop; it ends as stopped in a moment.", routine.name));
+    }
+    bail!("{}'s run is between steps that cannot be stopped part way; ask again in a moment.", routine.name)
 }
 
 pub async fn failed(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {

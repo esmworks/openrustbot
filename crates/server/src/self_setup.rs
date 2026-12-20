@@ -35,10 +35,12 @@ pub fn tool() -> Tool {
     }
 }
 
-/// Whether the caller may set itself up: a bot without instructions, in a chat of the person who owns it.
+/// Whether the caller may set itself up: a bot without instructions, in its owner's own chat with it (not a routine's,
+/// a task's or a group's, where others' words come in).
 pub async fn offered(app: &App, caller: &Caller) -> bool {
-    matches!(app.hub.bot(&caller.bot).await, Ok(Some((owner, bot)))
-        if owner == caller.person && bot.instructions.as_deref().is_none_or(|i| i.trim().is_empty()))
+    let unset = matches!(app.hub.bot(&caller.bot).await, Ok(Some((owner, bot)))
+        if owner == caller.person && bot.instructions.as_deref().is_none_or(|i| i.trim().is_empty()));
+    unset && app.hub.main_chat(&caller.person, &caller.bot).await.ok().flatten().as_deref() == Some(caller.chat.as_str())
 }
 
 #[derive(Deserialize)]
@@ -50,6 +52,10 @@ struct Given {
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     if !offered(app, caller).await {
         bail!("you have instructions already; the person changes them on your page");
+    }
+    // What it is told comes from the person, in a turn their own words started, never from what a run brought in.
+    if !crate::cards::person_here(app, caller).await || crate::routine_outside::holds(app, &caller.chat).await {
+        bail!("you set yourself up only in a turn the person's own message started; ask them in the chat");
     }
     let given: Given = serde_json::from_value(args.clone()).context("description and instructions are needed")?;
     let (description, instructions) = (given.description.trim(), given.instructions.trim());

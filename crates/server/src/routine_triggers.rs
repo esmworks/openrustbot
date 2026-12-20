@@ -199,8 +199,19 @@ pub enum Fired {
     Later,
 }
 
-/// Starts a run of `routine` for the item with `key`, unless it ran for it before. `given` is the item as words.
+/// Starts a run of `routine` for the item with `key`, unless it ran for it before. `given` is the item as words. For
+/// an item a poll finds again: one the routine is too busy for now is left for the next poll.
 pub async fn fire(app: &App, owner: &str, routine: &Routine, key: &str, given: String) -> Fired {
+    fire_as(app, owner, routine, key, given, false).await
+}
+
+/// As [`fire`], for an item that arrives once (a Slack or Teams message, a reaction, a row): nothing offers it again,
+/// so one the routine is too busy for waits in the routine's line, as a call to its address does.
+async fn offer(app: &App, owner: &str, routine: &Routine, key: &str, given: String) {
+    fire_as(app, owner, routine, key, given, true).await;
+}
+
+async fn fire_as(app: &App, owner: &str, routine: &Routine, key: &str, given: String, waits: bool) -> Fired {
     if !routine.enabled {
         return Fired::Passed;
     }
@@ -221,8 +232,10 @@ pub async fn fire(app: &App, owner: &str, routine: &Routine, key: &str, given: S
         }
     }
     let given = crate::routines::given_cut(&given);
-    match crate::routines::run_from_trigger(app, owner, routine, key, given).await {
+    match crate::routines::run_from_trigger(app, owner, routine, key, given.clone()).await {
         Ok(true) => Fired::Started,
+        // The key stays: the item is taken, and a second delivery of it does not wait in line again.
+        Ok(false) if waits && queued(app, routine, &given).await => Fired::Started,
         outcome => {
             // The key goes, so the item may start a run when the routine is free.
             if let Err(e) = release(app, &routine.id, key).await {
@@ -232,6 +245,21 @@ pub async fn fire(app: &App, owner: &str, routine: &Routine, key: &str, given: S
                 tracing::error!(routine = routine.id, "a trigger's run did not start: {e:#}");
             }
             Fired::Later
+        }
+    }
+}
+
+/// Puts an item the busy routine could not start for in its line; false when it could not.
+async fn queued(app: &App, routine: &Routine, given: &str) -> bool {
+    match crate::routine_queue::push(app, &routine.id, given).await {
+        Ok(true) => true,
+        Ok(false) => {
+            tracing::warn!(routine = routine.id, "a trigger's item was turned away: the routine's line is full");
+            false
+        }
+        Err(e) => {
+            tracing::error!(routine = routine.id, "cannot put a trigger's item in the routine's line: {e:#}");
+            false
         }
     }
 }
@@ -349,7 +377,7 @@ pub async fn table_row(app: &App, owner: &str, table: &BotTable, row: &str) {
     for (owner, routine) in &routines {
         let filter = routine.settings.table.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
         if routine_filter::passes(filter, value) {
-            fire(app, owner, routine, &format!("table:{row}"), given.clone()).await;
+            offer(app, owner, routine, &format!("table:{row}"), given.clone()).await;
         }
     }
 }
@@ -400,7 +428,7 @@ pub async fn teams_message(app: &App, routines: &[(String, Routine)], post: &Tea
     for (owner, routine) in routines {
         let filter = routine.settings.teams.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
         if routine_filter::passes(filter, value) {
-            fire(app, owner, routine, &format!("teamsmsg:{}:{}", post.channel, post.id), given.clone()).await;
+            offer(app, owner, routine, &format!("teamsmsg:{}:{}", post.channel, post.id), given.clone()).await;
         }
     }
 }
@@ -422,7 +450,7 @@ pub async fn slack_message(app: &App, routines: &[(String, Routine)], post: &Sla
     for (owner, routine) in routines {
         let filter = routine.settings.slack.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
         if routine_filter::passes(filter, value) {
-            fire(app, owner, routine, &format!("slackmsg:{}:{}", post.channel, post.ts), given.clone()).await;
+            offer(app, owner, routine, &format!("slackmsg:{}:{}", post.channel, post.ts), given.clone()).await;
         }
     }
 }
@@ -452,7 +480,7 @@ pub async fn slack_reaction(app: &App, routines: &[(String, Routine)], r: &Slack
     for (owner, routine) in routines.iter().filter(|(_, rt)| rt.settings.slack.as_ref().is_some_and(|t| t.reactions)) {
         let filter = routine.settings.slack.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
         if routine_filter::passes(filter, value) {
-            fire(app, owner, routine, &format!("slackreact:{}:{}:{}:{}", r.channel, r.ts, r.emoji, r.user), given.clone()).await;
+            offer(app, owner, routine, &format!("slackreact:{}:{}:{}:{}", r.channel, r.ts, r.emoji, r.user), given.clone()).await;
         }
     }
 }
@@ -486,10 +514,14 @@ pub async fn poll_due(app: &App, polled: &mut Polled, now: i64) {
     }
 }
 
-/// Forgets the keys of items older than [`KEEP_DAYS`]; the bookkeeping keys stay.
+/// Forgets the keys of items older than [`KEEP_DAYS`], and the marks that are only read within days (an address's
+/// repeated alerts, an advice started by itself); the bookkeeping keys stay. A table row's key stays as long as the
+/// row does: a row can be changed again years later, and it ran once already.
 pub async fn prune(app: &App, now: i64) {
     let done = sqlx::query(
-        "DELETE FROM routine_events WHERE at < ? AND (key LIKE 'mail:%' OR key LIKE 'table:%' OR key LIKE 'slackmsg:%' OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%')",
+        "DELETE FROM routine_events WHERE (at < ?1 AND (key LIKE 'mail:%' OR key LIKE 'slackmsg:%' OR key LIKE 'slackreact:%' OR key LIKE 'teamsmsg:%'
+            OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%' OR key LIKE 'alert:%' OR key LIKE 'alert-told:%' OR key LIKE 'mend:%'))
+            OR (key LIKE 'table:%' AND NOT EXISTS (SELECT 1 FROM bot_table_rows t WHERE t.id = substr(routine_events.key, 7)))",
     )
     .bind(now - KEEP_DAYS * 86_400_000)
     .execute(&mut *app.hub.writer().await)
