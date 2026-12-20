@@ -41,7 +41,8 @@ pub fn tools() -> Vec<Tool> {
                           login's own site over https. With no login kept for the site, just call it: \
                           the person is asked on one card for the username and the password (give account to fill the \
                           username in), and the login is kept in their vault. Do not ask for them in the chat. On a sign-in \
-                          that asks for the username first, the password is typed when its field comes.",
+                          that asks for the username first, the username is sent and the password typed when its field comes \
+                          (with submit false, only the username is typed).",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -123,7 +124,15 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             Ok(done)
         }
         "browser_code" => {
-            let with_code: Vec<VaultLogin> = known.into_iter().filter(|l| l.has_totp).collect();
+            // A vault login without a secret does not hide a manager's login of the same account that keeps one.
+            let mut with_code: Vec<VaultLogin> = logins.iter().filter(|l| l.has_totp).cloned().collect();
+            let managed_codes: Vec<VaultLogin> = managed
+                .iter()
+                .map(|m| &m.view)
+                .filter(|v| v.has_totp && !with_code.iter().any(|l| l.username.eq_ignore_ascii_case(&v.username)))
+                .cloned()
+                .collect();
+            with_code.extend(managed_codes);
             let Some(login) = choose(&with_code, account.as_deref(), "browser_code")? else {
                 bail!("No login for {host} in the person's vault keeps an authenticator secret; the person can add it to the login in the vault.");
             };
@@ -306,13 +315,15 @@ fn password_field() -> String {
     format!("{VISIBLE} {PICK_PASSWORD} return p || null;")
 }
 
-/// The field a sign-in code goes in. A field's name and id are matched loosely; its label is prose ("Postal code",
-/// "Shipping"), so there only words that mean a sign-in code count.
+/// The field a sign-in code goes in. A field's name and id are matched by the parts of a sign-in code's name; its label,
+/// placeholder and spoken name are prose ("Postal code", "Promo code"), so there only words that mean a sign-in code
+/// count. A field the page marks for an address, a card or a phone number is never taken.
 const CODE_FIELD: &str = "const seen = e => !!e && !e.disabled && (e.offsetWidth > 0 || e.offsetHeight > 0 || e.getClientRects().length > 0);
     const fields = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'tel', 'number', 'password', ''].includes(e.type));
     const boxes = fields.filter(e => e.maxLength === 1);
-    const named = e => /otp|code|2fa|twofa|mfa|totp|token|pin/i.test(e.name + ' ' + e.id + ' ' + (e.getAttribute('aria-label') || '') + ' ' + e.placeholder);
-    const labelled = e => /\\b(otp|2fa|mfa|totp|one-time|(verification|security|authentication|authenticator|sign-in|login) code)\\b/i.test([...(e.labels || [])].map(l => l.textContent).join(' '));
+    const other = e => /(^|\\s)(cc-|postal|address|street|country|tel|email|username|bday|transaction|name|given|family|organization)/.test(e.autocomplete || '');
+    const named = e => !other(e) && (/otp|2fa|twofa|tfa|mfa|totp|one.?time|passcode|verif|auth.?code|sms.?code|login.?code/i.test(e.name + ' ' + e.id) || /^(code|pin|token)$/i.test(e.name) || /^(code|pin|token)$/i.test(e.id));
+    const labelled = e => !other(e) && /\\b(otp|2fa|mfa|totp|one-time|passcode|(verification|authentication|authenticator|sign-in|login) code)\\b/i.test([...(e.labels || [])].map(l => l.textContent).join(' ') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + e.placeholder);
     return fields.find(e => e.autocomplete === 'one-time-code') || fields.find(named) || fields.find(labelled) || (boxes.length >= 4 ? boxes[0] : null) || (fields.length === 1 ? fields[0] : null);";
 
 /// A code asked one digit to a box: the boxes of one character from `this` on, the `i`th focused when there is one.
@@ -327,8 +338,17 @@ const CODE_BOXES: &str = "function (i) {
     return boxes.length;
 }";
 
-/// The username field that goes with password field `pass`, or on a page that asks for the username first, the one
-/// that looks like it.
+/// The `i`th box of one character from `this` on, as in [`CODE_BOXES`]; none when there is no such box.
+const CODE_BOX: &str = "function (i) {
+    const seen = e => !!e && !e.disabled && (e.offsetWidth > 0 || e.offsetHeight > 0 || e.getClientRects().length > 0);
+    if (this.maxLength !== 1) return null;
+    const all = [...document.querySelectorAll('input')].filter(e => e === this || (seen(e) && e.maxLength === 1));
+    return all.slice(all.indexOf(this))[i] || null;
+}";
+
+/// The username field that goes before the password field, when `beside_password`; else, on a page that asks for the
+/// username first, the one the page marks as a sign-in's username or that sits in a sign-in. Not an email field of
+/// any other kind, such as a newsletter's.
 fn username_field(beside_password: bool) -> String {
     let pick = if beside_password {
         "if (!p) return null;
@@ -337,7 +357,9 @@ fn username_field(beside_password: bool) -> String {
          return before.pop() || null;"
     } else {
         "const fields = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', ''].includes(e.type));
-         return fields.find(e => e.autocomplete === 'username' || e.autocomplete === 'email') || fields.find(e => e.type === 'email') || fields.find(e => /user|mail|login|account|identifier/i.test(e.name + ' ' + e.id)) || null;"
+         const marks = e => (e.autocomplete || '').split(/\\s+/);
+         const signs_in = e => /log.?in|sign.?in|auth|session|identifier|account/i.test([location.pathname, e.form ? e.form.id + ' ' + e.form.className + ' ' + (e.form.getAttribute('action') || '') : ''].join(' '));
+         return fields.find(e => marks(e).includes('username')) || fields.find(e => /user|login|account|identifier/i.test(e.name + ' ' + e.id)) || fields.find(e => (e.type === 'email' || marks(e).includes('email')) && signs_in(e)) || null;"
     };
     let password = if beside_password { PICK_PASSWORD } else { "" };
     format!("{VISIBLE} {password} {pick}")
@@ -367,9 +389,9 @@ async fn check_field(s: &mut Session, field: &str, kind: Kind, site: &str) -> an
         };
         bail!("That field ({kind_of}) is not {what}, so nothing from the vault is typed into it.");
     }
-    let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": "function () { return this.form ? this.form.action : ''; }", "returnByValue": true })).await?;
-    let action = r.pointer("/result/value").and_then(Value::as_str).unwrap_or_default();
-    if !action.is_empty() && !action.to_ascii_lowercase().starts_with("javascript:") {
+    let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": SENDS_TO, "returnByValue": true })).await?;
+    let sends: Vec<String> = r.pointer("/result/value").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    for action in sends.iter().filter(|a| !a.is_empty() && !a.to_ascii_lowercase().starts_with("javascript:")) {
         let goes = url::Url::parse(action).ok();
         let ours = goes.as_ref().is_some_and(|u| secure(u.as_str()) && u.host_str().is_some_and(|h| site_has(site, h)));
         if !ours {
@@ -378,6 +400,19 @@ async fn check_field(s: &mut Session, field: &str, kind: Kind, site: &str) -> an
     }
     Ok(())
 }
+
+/// Where the field's form sends what is typed: its own address and, when Enter would send it through a button that
+/// names an address of its own (`formaction`), that one too. The form's address is read through the form's own
+/// getter, which a field named "action" cannot stand in for.
+const SENDS_TO: &str = "function () {
+    const f = this.form;
+    if (!f) return [];
+    const action = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'action').get.call(f);
+    const elements = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements').get.call(f);
+    const button = [...elements].find(e => (e.localName === 'button' && (e.type || 'submit') === 'submit') || (e.localName === 'input' && (e.type === 'submit' || e.type === 'image')));
+    const own = [this, button].filter(e => e && e.hasAttribute('formaction')).map(e => new URL(e.getAttribute('formaction'), document.baseURI).href);
+    return [String(action), ...own];
+}";
 
 async fn code_boxes(s: &mut Session, field: &str, i: i64) -> anyhow::Result<u64> {
     let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": CODE_BOXES, "arguments": [{ "value": i }], "returnByValue": true })).await?;
@@ -390,30 +425,44 @@ async fn type_code(s: &mut Session, field: &str, code: &str, site: &str) -> anyh
         return type_into(s, field, code, site).await;
     }
     for (i, digit) in code.chars().enumerate() {
-        code_boxes(s, field, i as i64).await?;
-        let (url, host) = here(s).await?;
-        if !secure(&url) || !site_has(site, &host) {
-            bail!("The page moved to {url} while the code was typed, so the rest was not.");
-        }
-        s.call("Input.insertText", json!({ "text": digit.to_string() })).await?;
+        // Each box is checked and typed into as a field of its own: the boxes after the first are only the inputs of
+        // one character that follow it, which may be in another form or have gone since.
+        let Some(one) = code_box(s, field, i).await? else {
+            bail!("The code's boxes changed while it was typed, so the rest of it was not.");
+        };
+        check_field(s, &one, Kind::Code, site).await?;
+        type_into(s, &one, &digit.to_string(), site).await?;
     }
     Ok(())
 }
 
+/// The `i`th box of a code asked one digit to a box, from `field` on, as a handle in the field's frame.
+async fn code_box(s: &mut Session, field: &str, i: usize) -> anyhow::Result<Option<String>> {
+    let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": CODE_BOX, "arguments": [{ "value": i }] })).await?;
+    let Some(one) = r.pointer("/result/objectId").and_then(Value::as_str).map(str::to_owned) else { return Ok(None) };
+    if let Some(frame) = s.objects.get(field).cloned() {
+        s.objects.insert(one.clone(), frame);
+    }
+    Ok(Some(one))
+}
+
 /// Types `text` into `field`, after making sure once more that the page is still on `site`.
 pub(crate) async fn type_into(s: &mut Session, field: &str, text: &str, site: &str) -> anyhow::Result<()> {
-    type_checked(s, field, text, site, true).await
+    type_checked(s, field, text, site, None).await
 }
 
-/// [`type_into`] where the field may be in a frame of another site, over https: a payment provider's card fields are
-/// on its own site, in a frame of the shop's page.
-pub(crate) async fn type_into_provider(s: &mut Session, field: &str, text: &str, site: &str) -> anyhow::Result<()> {
-    type_checked(s, field, text, site, false).await
+/// [`type_into`] where the field may be in a frame of a payment provider's site, over https: its card fields are on
+/// its own site, in a frame of the shop's page. `provider` is the origin of the frames the person was shown, none when
+/// the fields were all of the page itself; a field's frame anywhere else gets nothing, so a frame that moved while the
+/// person was asked is not given the card.
+pub(crate) async fn type_into_provider(s: &mut Session, field: &str, text: &str, site: &str, provider: Option<&str>) -> anyhow::Result<()> {
+    type_checked(s, field, text, site, Some(provider)).await
 }
 
-/// Types `text` into `field` when the page is still on `site` over https; a field in a frame also needs the frame
-/// on https, and on `site` too when `frame_of_site`. Where both are is asked of the browser just before typing.
-async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, frame_of_site: bool) -> anyhow::Result<()> {
+/// Types `text` into `field` when the page is still on `site` over https. A field in a frame also needs the frame on
+/// https, and on `site` too, or at the provider's origin when `provider` is given. Where both are is asked of the
+/// browser just before typing.
+async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, provider: Option<Option<&str>>) -> anyhow::Result<()> {
     s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": "function () { this.scrollIntoView({ block: 'center' }); this.focus(); if (typeof this.select === 'function') this.select(); }" })).await?;
     let (url, host) = here(s).await?;
     if !secure(&url) || !site_has(site, &host) {
@@ -421,14 +470,38 @@ async fn type_checked(s: &mut Session, field: &str, text: &str, site: &str, fram
     }
     if let Some(frame) = s.objects.get(field).cloned() {
         let at = crate::browser_frames::url_now(s, &frame).await;
-        let frame_host = url::Url::parse(&at).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
-        if !secure(&at) || (frame_of_site && !site_has(site, &frame_host)) {
+        let parsed = url::Url::parse(&at).ok();
+        let frame_host = parsed.as_ref().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
+        let origin = parsed.map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+        let fits = match provider {
+            None => site_has(site, &frame_host),
+            Some(shown) => shown == Some(origin.as_str()),
+        };
+        if !secure(&at) || !fits {
             let at = if at.is_empty() { "nowhere".to_owned() } else { at };
             bail!("The field's frame is at {at}, not a page this may be typed into over https, so nothing was typed.");
         }
     }
+    // The text goes wherever the focus is when it comes, which the page's script can move: to the field checked, or
+    // nowhere.
+    if !holds_focus(s, field).await? {
+        bail!("The page moved the focus away from the field, so nothing was typed.");
+    }
     s.call("Input.insertText", json!({ "text": text })).await?;
     Ok(())
+}
+
+/// Whether `field` has the focus in its document and, for a field in a frame, the tab's page has it in a frame.
+async fn holds_focus(s: &mut Session, field: &str) -> anyhow::Result<bool> {
+    let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": "function () { return this.getRootNode().activeElement === this; }", "returnByValue": true })).await?;
+    if r.pointer("/result/value").and_then(Value::as_bool) != Some(true) {
+        return Ok(false);
+    }
+    if !s.objects.contains_key(field) {
+        return Ok(true);
+    }
+    let top = s.eval("(() => { const a = document.activeElement; return a ? a.localName : ''; })()").await?;
+    Ok(matches!(top.as_str(), "iframe" | "frame"))
 }
 
 async fn press_enter(s: &mut Session) -> anyhow::Result<()> {
@@ -444,6 +517,10 @@ async fn press_enter(s: &mut Session) -> anyhow::Result<()> {
 /// gives the site as the box would, and keeps for the site while it runs. Only the page's own address is asked for,
 /// on the login's own site (see [`sign_in`]), over https or on the person's own machine (see `call`).
 async fn http_sign_in(s: &mut Session, login: &Opened, url: &str) -> anyhow::Result<String> {
+    // Looked at again here: the page may have moved since the step began, while the person answered a card.
+    if !secure(url) {
+        bail!("The page is not on https, so nothing is typed into it from the vault.");
+    }
     let mut with = url::Url::parse(url)?;
     if with.set_username(&login.view.username).is_err() || with.set_password(Some(&login.password)).is_err() {
         bail!("The page's address cannot carry a sign-in.");
@@ -505,6 +582,10 @@ async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: O
     let user = user.context("No sign-in field was found on the page; give username_n and password_n.")?;
     check_field(s, &user, Kind::Username, site).await?;
     type_into(s, &user, who, site).await?;
+    if !submit {
+        let now = page(s, true).await?;
+        return Ok(format!("The username {who} was typed; no password field is on the page, and Enter was not pressed. Send the username, then call browser_login again for the password.\n\n{now}"));
+    }
     s.quiet().await?;
     press_enter(s).await?;
     s.settle(REACT).await?;

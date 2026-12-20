@@ -46,6 +46,9 @@ const SELECT_MAX: usize = 50;
 const TITLE_MAX: usize = 200;
 pub(crate) const QUESTION_MAX: usize = 500;
 pub(crate) const DETAIL_MAX: usize = 1000;
+/// The longest detail of a card the server itself asks with ([`confirm_always`]), as an approval card's: what a bot
+/// would be told to do for good is shown whole up to this, so the person reads all they approve.
+pub(crate) const CONFIRM_DETAIL_MAX: usize = crate::approval_words::DETAIL_MAX;
 const LABEL_MAX: usize = 120;
 const DESCRIPTION_MAX: usize = 300;
 const STATUS_TEXT_MAX: usize = 2000;
@@ -591,8 +594,9 @@ pub(crate) async fn full_access(app: &App, bot: &str) -> bool {
 /// Asks the person on a card with two buttons, whatever the bot's mode. Only the first button is a yes: words written
 /// in the chat are not, since a bot's message could have put them there.
 pub async fn confirm_always(app: &App, caller: &Caller, question: &str, detail: &str, yes: Text, no: Text) -> anyhow::Result<Confirmed> {
-    let detail: String = if detail.chars().count() > DETAIL_MAX { format!("{}…", detail.chars().take(DETAIL_MAX - 1).collect::<String>()) } else { detail.to_owned() };
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
+    // A longer detail says how much it leaves out, so a card does not look whole when it is not.
+    let detail = crate::approval_words::cut_told(detail, CONFIRM_DETAIL_MAX, locale);
     let spec = CardSpec::Question {
         questions: vec![CardQuestion {
             id: "confirm".into(),

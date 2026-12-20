@@ -20,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
 use i18n::Key;
 use protocol::{CallAsk, CallEnd, CallSays, ErrorCode, MessageStatus, Person};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -32,8 +33,10 @@ pub(crate) const LONGEST: Duration = Duration::from_secs(30 * 60);
 const QUIET: Duration = Duration::from_secs(60);
 /// How long a request's answer is waited for. A bot that works longer leaves its answer in the chat.
 const ANSWER_WAIT: Duration = Duration::from_secs(15 * 60);
-/// The most of an answer the voice is given; past it, the voice says the rest is in the chat.
+/// The most of an answer the voice is given; past it, the voice says the rest is in the chat. GPT-Live takes less at
+/// once (`call_openai::COMMENTARY_MAX`), with room kept for how the answer ended and a card that waits.
 const SPOKEN_MAX: usize = 1500;
+const SPOKEN_MAX_DELEGATED: usize = 600;
 /// The longest audio frame taken from the app, and the longest request.
 const AUDIO_MAX: usize = 64 * 1024;
 const REQUEST_MAX: usize = 4000;
@@ -58,6 +61,8 @@ pub(crate) enum Heard {
     Voice(String),
     /// The voice hands a request to the bot; the answer goes back with `id`.
     Ask { id: String, request: String },
+    /// The voice took the request `id` back: it is taken out of the chat if the bot has not begun on it.
+    TakenBack(String),
     /// The session ended: by itself, or with what went wrong.
     Closed(Option<String>),
 }
@@ -81,6 +86,24 @@ pub(crate) struct Opening {
     /// The voice's name; empty is the provider's own.
     pub voice: String,
     pub instructions: String,
+}
+
+/// A request the voice may take back, told to the work that hands it to the bot.
+#[derive(Default)]
+struct Back {
+    taken: AtomicBool,
+    told: tokio::sync::Notify,
+}
+
+impl Back {
+    fn take(&self) {
+        self.taken.store(true, Ordering::Relaxed);
+        self.told.notify_one();
+    }
+
+    fn taken(&self) -> bool {
+        self.taken.load(Ordering::Relaxed)
+    }
 }
 
 /// The people in a call now: one call each, so a call left open does not speak, and spend, beside a new one.
@@ -207,8 +230,8 @@ fn instructions(v: &Voiced, openai: bool) -> String {
         )
     } else {
         "For every request, question or instruction, including what the bot knows about the person or remembers, call \
-         ask_bot once with the person's words as they said them, \
-         complete and unchanged, and say in a few words that you passed it on. Never answer a request yourself, never \
+         ask_bot once, when the person has finished saying it: their own words go to the bot as they were heard. Say \
+         in a few words that you passed it on. Never answer a request yourself, never \
          make up a fact, and never say a request is done before the answer comes. A greeting or a question whether you \
          are there you may answer briefly yourself.\n"
             .to_owned()
@@ -242,6 +265,8 @@ async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: 
     let mut looking = tokio::time::interval(Duration::from_secs(5));
     let mut last = Instant::now();
     let mut ready = false;
+    let mut asks: HashMap<String, Arc<Back>> = HashMap::new();
+    let spoken_max = if openai { SPOKEN_MAX_DELEGATED } else { SPOKEN_MAX };
     let send = async |to_app: &mut futures_util::stream::SplitSink<WebSocket, WsMessage>, says: &CallSays| -> bool {
         let Ok(text) = serde_json::to_string(says) else { return false };
         to_app.send(WsMessage::Text(text.into())).await.is_ok()
@@ -289,7 +314,16 @@ async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: 
                     Some(Heard::Person(text)) => CallSays::Heard { text },
                     Some(Heard::Voice(text)) => CallSays::Spoken { text },
                     Some(Heard::Ask { id, request }) => {
-                        tokio::spawn(hand_off(app.clone(), me.clone(), chat.clone(), id, request, say.clone(), note.clone()));
+                        let back = Arc::new(Back::default());
+                        asks.insert(id.clone(), back.clone());
+                        let asked = Asked { app: app.clone(), me: me.clone(), chat: chat.clone(), note: note.clone(), back, spoken_max };
+                        tokio::spawn(hand_off(asked, id, request, say.clone()));
+                        continue;
+                    }
+                    Some(Heard::TakenBack(id)) => {
+                        if let Some(back) = asks.get(&id) {
+                            back.take();
+                        }
                         continue;
                     }
                     Some(Heard::Closed(None)) | None => break (CallEnd::VoiceClosed, None),
@@ -314,68 +348,112 @@ async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: 
     let _ = to_app.close().await;
 }
 
+/// What a request of a call is handed to the bot with.
+struct Asked {
+    app: Arc<App>,
+    me: Person,
+    chat: ChatRow,
+    note: mpsc::UnboundedSender<CallSays>,
+    /// Told when the voice takes the request back.
+    back: Arc<Back>,
+    /// The most of the answer the voice is given.
+    spoken_max: usize,
+}
+
 /// Hands the request `id` to the bot of `chat` and gives its answer to the voice. The request is the person's message
-/// in the chat, so it stays there with the answer whatever becomes of the call.
-async fn hand_off(app: Arc<App>, me: Person, chat: ChatRow, id: String, request: String, say: mpsc::Sender<Say>, note: mpsc::UnboundedSender<CallSays>) {
-    let text = match ask(&app, &me, &chat, &request, &note).await {
-        Ok(text) => text,
+/// in the chat, so it stays there with the answer whatever becomes of the call. One the voice took back before the bot
+/// began on it is not answered.
+async fn hand_off(asked: Asked, id: String, request: String, say: mpsc::Sender<Say>) {
+    let text = match ask(&asked, &request).await {
+        Ok(Some(text)) => text,
+        Ok(None) => return,
         Err(e) => {
-            tracing::error!(chat = chat.id, "a call's request did not reach the bot: {e:#}");
+            tracing::error!(chat = asked.chat.id, "a call's request did not reach the bot: {e:#}");
             "The request did not reach the bot because of an error on the server. Ask the person to try again or to write it in the chat.".to_owned()
         }
     };
     let _ = say.send(Say::Answer { id, text }).await;
 }
 
-/// Sends the request to the bot and waits for its answer: what the voice is told to say.
-async fn ask(app: &App, me: &Person, chat: &ChatRow, request: &str, note: &mpsc::UnboundedSender<CallSays>) -> anyhow::Result<String> {
+/// Sends the request to the bot and waits for its answer: what the voice is told to say; none when the voice took it
+/// back before the bot began on it.
+async fn ask(asked: &Asked, request: &str) -> anyhow::Result<Option<String>> {
+    let Asked { app, me, chat, note, back, spoken_max } = asked;
     let request: String = request.trim().chars().take(REQUEST_MAX).collect();
+    if back.taken() {
+        return Ok(None);
+    }
     if request.is_empty() {
-        return Ok("No words were heard for this request. Ask the person to say it again.".into());
+        return Ok(Some("No words were heard for this request. Ask the person to say it again.".into()));
     }
     // A card waits for the person: words would answer it, and spoken words must not.
     if app.hub.waiting_card(&chat.id).await?.is_some() {
-        return Ok(WAITS_ON_SCREEN.into());
+        return Ok(Some(WAITS_ON_SCREEN.into()));
     }
     let paused = chat.bot.paused == Some(true);
     if !paused && let Some(why) = crate::usage::reached(app, chat).await? {
-        return Ok(format!("The bot cannot take this request: {}", why.render(i18n::Locale::En)));
+        return Ok(Some(format!("The bot cannot take this request: {}", why.render(i18n::Locale::En))));
     }
     let nonce = format!("{NONCE_PREFIX}{}", crate::new_id());
     let sent = app.hub.add_person_message_with(&chat.id, me, &nonce, &request, &[], None).await?;
-    let _ = note.send(CallSays::Asked { request: request.clone(), message: sent.message.id.clone() });
+    let message = sent.message.id.clone();
+    let _ = note.send(CallSays::Asked { request: request.clone(), message: message.clone() });
     if paused {
-        return Ok("The bot is paused. The request is saved in the chat and waits until the person resumes the bot.".into());
+        let _ = note.send(CallSays::Answered { message });
+        return Ok(Some("The bot is paused. The request is saved in the chat and waits until the person resumes the bot.".into()));
     }
     if sent.created {
         let said = format!("{ASIDE}{request}");
-        app.runners.send(chat, crate::runner::Command::Said { text: said, message: sent.message.id.clone(), steer: false }).await;
+        app.runners.send(chat, crate::runner::Command::Said { text: said, message: message.clone(), steer: false }).await;
     }
-    let answered = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, &sent.message.id)).await;
-    let _ = note.send(CallSays::Answered { message: sent.message.id.clone() });
+    let waited = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, &message));
+    tokio::pin!(waited);
+    let answered = tokio::select! {
+        answered = &mut waited => answered,
+        () = back.told.notified() => {
+            // Taken back while it waits behind other work, it leaves the chat; one the bot has begun on is answered
+            // as any other, and the voice is told the answer as new words.
+            if app.runners.unqueue(&chat.id, &message).await {
+                let hashes = app.hub.delete_messages(&chat.id, std::slice::from_ref(&message)).await?;
+                crate::files::remove_unused(app, hashes).await?;
+                let _ = note.send(CallSays::Answered { message: message.clone() });
+                return Ok(None);
+            }
+            waited.await
+        }
+    };
+    let _ = note.send(CallSays::Answered { message: message.clone() });
     let Ok(answered) = answered else {
-        return Ok("The bot is still working on this. Its answer will be in the chat.".into());
+        return Ok(Some("The bot is still working on this. Its answer will be in the chat.".into()));
     };
     let (status, words) = answered?.unwrap_or((MessageStatus::Done, String::new()));
+    let waits = app.hub.waiting_card(&chat.id).await?.is_some();
+    Ok(Some(telling(status, &words, waits, *spoken_max)))
+}
+
+/// What the voice is told of an answer that ended with `status`: how it ended, at most `max` of its words as said,
+/// and, where a card `waits`, that it is answered on the screen. The parts a person must hear come whatever the length
+/// of the answer, so they are put around the cut words rather than after a cut.
+fn telling(status: MessageStatus, words: &str, waits: bool, max: usize) -> String {
     let mut told = match status {
-        MessageStatus::Failed => format!("The bot could not finish this request.\n{}", spoken(&words)),
-        MessageStatus::Stopped | MessageStatus::Interrupted => format!("The bot stopped before it finished.\n{}", spoken(&words)),
+        MessageStatus::Failed => format!("The bot could not finish this request.\n{}", spoken(words, max)),
+        MessageStatus::Stopped | MessageStatus::Interrupted => format!("The bot stopped before it finished.\n{}", spoken(words, max)),
         _ if words.trim().is_empty() => "The bot finished without an answer to say.".to_owned(),
-        _ => spoken(&words),
+        _ => spoken(words, max),
     };
-    if app.hub.waiting_card(&chat.id).await?.is_some() {
+    if waits {
         told.push_str("\n\n");
         told.push_str(WAITS_ON_SCREEN);
     }
-    Ok(format!("[The bot's answer]\n{}", told.trim()))
+    format!("[The bot's answer]\n{}", told.trim())
 }
 
 const WAITS_ON_SCREEN: &str = "The bot waits for the person to answer a question or an approval on the screen. Spoken \
                                words cannot answer it: ask them to answer it in the app.";
 
 /// The words of an answer as a voice says them: no code, no marks of formatting, links by their words, and the start
-/// of a long answer with a word that the rest is in the chat.
-pub(crate) fn spoken(text: &str) -> String {
+/// of an answer longer than `max` with a word that the rest is in the chat.
+fn spoken(text: &str, max: usize) -> String {
     let mut out = String::new();
     // A code block is not said, whatever it holds: a Markdown example's own ``` lines do not end it.
     let mut code: Option<crate::code_fence::Fence> = None;
@@ -408,11 +486,11 @@ pub(crate) fn spoken(text: &str) -> String {
         out.push('\n');
     }
     let out = out.trim();
-    if out.chars().count() <= SPOKEN_MAX {
+    if out.chars().count() <= max {
         return out.to_owned();
     }
-    let cut: String = out.chars().take(SPOKEN_MAX).collect();
-    let end = cut.rfind(['.', '!', '?', '\n']).filter(|e| *e > SPOKEN_MAX / 2).map_or(cut.len(), |e| e + 1);
+    let cut: String = out.chars().take(max).collect();
+    let end = cut.rfind(['.', '!', '?', '\n']).filter(|e| *e > cut.len() / 2).map_or(cut.len(), |e| e + 1);
     format!("{}\n(The answer goes on; the rest is in the chat.)", &cut[..end])
 }
 
@@ -465,23 +543,35 @@ mod tests {
     #[test]
     fn an_answer_is_said_without_its_formatting() {
         let answer = "## Today\n\n- **Two** meetings, see [the calendar](https://cal.example/x).\n\n```rust\nfn x() {}\n```\n| a | b |\n|---|---|\nMore at https://example.com now.";
-        let said = spoken(answer);
+        let said = spoken(answer, SPOKEN_MAX);
         assert_eq!(said, "Today\nTwo meetings, see the calendar.\n(There is code here; it is in the chat.)\na, b\nMore at a link now.");
     }
 
     #[test]
     fn code_inside_a_longer_fence_is_not_said() {
         let answer = "Write it so:\n````md\n```rust\nfn secret() {}\n```\nmore code\n````\nThat is all.";
-        assert_eq!(spoken(answer), "Write it so:\n(There is code here; it is in the chat.)\nThat is all.");
+        assert_eq!(spoken(answer, SPOKEN_MAX), "Write it so:\n(There is code here; it is in the chat.)\nThat is all.");
     }
 
     #[test]
     fn a_long_answer_is_cut_at_a_sentence_and_points_to_the_chat() {
         let answer = "This is one sentence. ".repeat(200);
-        let said = spoken(&answer);
+        let said = spoken(&answer, SPOKEN_MAX);
         assert!(said.chars().count() < SPOKEN_MAX + 60);
         assert!(said.ends_with("(The answer goes on; the rest is in the chat.)"));
         assert!(said.lines().next().is_some_and(|l| l.ends_with('.')));
+    }
+
+    /// GPT-Live is given its answer in one piece it takes whole: how the answer ended and a card on the screen are in
+    /// it however long the answer is.
+    #[test]
+    fn the_longest_answer_gpt_live_is_told_keeps_what_the_person_must_hear() {
+        let words = "Bu bir cümle, uzunca ve Türkçe. ".repeat(200);
+        let told = telling(MessageStatus::Failed, &words, true, SPOKEN_MAX_DELEGATED);
+        assert!(told.chars().count() <= crate::call_openai::COMMENTARY_MAX, "{}", told.chars().count());
+        assert!(told.starts_with("[The bot's answer]\nThe bot could not finish this request."));
+        assert!(told.contains("(The answer goes on; the rest is in the chat.)"));
+        assert!(told.ends_with(WAITS_ON_SCREEN));
     }
 
     #[test]

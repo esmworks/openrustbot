@@ -263,15 +263,22 @@ async fn site() -> String {
         .route("/files", get(|| async { Html(r#"<html><head><title>Files</title></head><body><a href="/report.csv">Report</a></body></html>"#) }))
         .route("/report.csv", get(|| async { ([("content-type", "text/csv"), ("content-disposition", "attachment; filename=\"report.csv\"")], "a,b\n1,2\n") }))
         // A checkout with its card fields in a frame of another site (localhost, against the page's 127.0.0.1), a
-        // frame of its own, and a frame a person cannot see.
+        // frame of its own, and frames a person cannot see: hidden, cut away, put off the page's edge, cut off by a
+        // box with no room, near see-through, and one holding a password.
         .route(
             "/framed",
             get(|| async {
                 Html(
-                    r#"<html><head><title>Framed</title></head><body><h1>Checkout</h1><div style="height:2500px">Scroll down to pay</div>
+                    r#"<html><head><title>Framed</title></head><body><h1>Checkout</h1>
+                       <iframe src="/hidden-frame?cut" style="width:300px;height:120px;clip-path:inset(50%)"></iframe>
+                       <div style="height:2500px">Scroll down to pay</div>
                        <iframe id="pay" style="width:420px;height:220px;border:4px solid #ccc;padding:6px"></iframe>
                        <iframe src="/own-frame" style="width:300px;height:120px"></iframe>
                        <iframe src="/hidden-frame" style="width:300px;height:120px;visibility:hidden"></iframe>
+                       <iframe src="/hidden-frame?off" style="position:absolute;left:-9999px;width:300px;height:120px"></iframe>
+                       <div style="height:0;overflow:hidden"><iframe src="/hidden-frame?boxed" style="width:300px;height:120px"></iframe></div>
+                       <iframe src="/hidden-frame?faint" style="width:300px;height:120px;opacity:0.02"></iframe>
+                       <iframe src="/secret-frame" style="width:300px;height:120px;visibility:hidden"></iframe>
                        <script>document.getElementById('pay').src = 'http://localhost:' + location.port + '/pay-frame';</script></body></html>"#,
                 )
             }),
@@ -282,7 +289,7 @@ async fn site() -> String {
                 Html(
                     r#"<html><body><p>Pay frame words</p><input autocomplete="cc-number" aria-label="Card number">
                        <input id="zip" aria-label="Postal code"><button onclick="document.getElementById('said').textContent = 'Card checked ' + document.getElementById('zip').value">Check card</button>
-                       <p id="said"></p></body></html>"#,
+                       <p id="said"></p><iframe srcdoc="<p>Written frame words</p>" style="width:200px;height:50px"></iframe></body></html>"#,
                 )
             }),
         )
@@ -296,8 +303,23 @@ async fn site() -> String {
                 )
             }),
         )
+        // A frame whose button gets a tip over it once the pointer comes near, beside one that nothing covers.
+        .route("/shy-frame", get(|| async { Html(r#"<html><head><title>Shy frame</title></head><body><iframe src="/shy-frame-inside" style="width:400px;height:240px;border:0"></iframe></body></html>"#) }))
+        .route(
+            "/shy-frame-inside",
+            get(|| async {
+                Html(
+                    r#"<html><body style="margin:0"><p id="out">Inside nothing yet</p>
+                       <button style="position:absolute;top:60px;left:20px;width:120px;height:40px" onclick="said('Inside shy pressed')" onmousemove="document.getElementById('tip').style.display = 'block'">Inside shy</button>
+                       <div id="tip" style="display:none;position:absolute;top:50px;left:10px;width:200px;height:60px;background:yellow" onclick="said('Inside tip pressed')">Inside tooltip</div>
+                       <button style="position:absolute;top:160px;left:20px;width:120px;height:40px" onclick="said('Inside plain pressed')">Inside plain</button>
+                       <script>function said(t) { document.getElementById('out').textContent = t; }</script></body></html>"#,
+                )
+            }),
+        )
         .route("/own-frame", get(|| async { Html(r#"<html><body><p>Own frame words</p><button onclick="this.textContent = 'Confirmed'">Confirm</button></body></html>"#) }))
         .route("/hidden-frame", get(|| async { Html("<html><body><p>Hidden frame words</p><button>Hidden button</button></body></html>") }))
+        .route("/secret-frame", get(|| async { Html(r#"<html><body><input type="password" value="kept-secret"></body></html>"#) }))
         // A page whose picture is plainly told from another's, for the screen that follows the bot.
         .route(
             "/drawn-red",
@@ -401,7 +423,8 @@ async fn site() -> String {
             }),
         )
         // A page that puts things over its buttons: a chat box over one for good, a thin strip across the middle of
-        // another, and a tip that shows over the third once the pointer comes near.
+        // another, and a tip that shows over the third once the pointer comes near; and a button the page swaps for
+        // another as the pointer comes.
         .route(
             "/covered",
             get(|| async {
@@ -414,6 +437,7 @@ async fn site() -> String {
                        <div style="position:absolute;top:175px;left:20px;width:300px;height:10px;background:red" onclick="said('Strip pressed')"></div>
                        <button style="position:absolute;top:260px;left:20px;width:120px;height:40px" onclick="said('Shy pressed')" onmousemove="document.getElementById('tip').style.display = 'block'">Shy</button>
                        <div id="tip" style="display:none;position:absolute;top:250px;left:10px;width:200px;height:60px;background:yellow" onclick="said('Tip pressed')">Tooltip</div>
+                       <button style="position:absolute;top:360px;left:20px;width:120px;height:40px" onclick="said('Swap pressed')" onmousemove="const d = document.createElement('button'); d.style.cssText = this.style.cssText; d.textContent = 'Delete'; d.onclick = () => said('Delete pressed'); this.replaceWith(d)">Swap</button>
                        <script>function said(t) { document.getElementById('out').textContent = t; }</script></body></html>"#,
                 )
             }),
@@ -430,6 +454,21 @@ async fn site() -> String {
                        <div id="chat" style="position:fixed;right:10px;bottom:10px;width:330px;height:420px;background:white">New message
                          <input placeholder="Write to someone"><button aria-label="Close chat" onclick="document.getElementById('chat').remove()">X</button></div>
                        </body></html>"#,
+                )
+            }),
+        )
+        // An app drawn in a fixed root over the whole screen, with a notice over its page.
+        .route(
+            "/app-shell",
+            get(|| async {
+                Html(
+                    r#"<html><head><title>Orders</title></head><body style="margin:0">
+                       <div id="app" style="position:fixed;top:0;left:0;right:0;bottom:0;overflow:auto">
+                         <nav><a href="/a">Home</a> <a href="/b">Orders</a></nav>
+                         <main><h1>Your orders</h1><input placeholder="Search orders"><button>Find</button></main>
+                         <div role="dialog" style="position:fixed;left:20%;top:30%;width:60%;height:200px;background:white">Rate your experience
+                           <button onclick="this.parentElement.remove()">Not now</button><button>Rate</button></div>
+                       </div></body></html>"#,
                 )
             }),
         )
@@ -617,6 +656,9 @@ async fn the_bot_works_the_frames_a_person_sees_on_a_page_whatever_their_site() 
     assert!(page.contains("[In a frame of localhost]\nPay frame words") && page.contains("Own frame words"), "{page}");
     assert!(!page.contains("Hidden frame words") && !page.contains("Hidden button"), "a frame out of sight is not read: {page}");
     assert!(page.lines().any(|l| l.contains("\"Card number\"") && l.contains("(in a frame of localhost)")), "{page}");
+    assert!(page.contains("[In a frame of localhost]\nWritten frame words"), "a document a frame wrote is told by that frame's site: {page}");
+    let (failed, said) = call(&s, &key, "browser_evaluate", json!({ "script": "1 + 1" })).await;
+    assert!(failed && said.contains("password or card number"), "a password in a frame out of sight is on the page all the same: {said}");
 
     let (failed, page) = call(&s, &key, "browser_type", json!({ "n": number_of(&page, "Postal code"), "text": "10115" })).await;
     assert!(!failed, "{page}");
@@ -1397,7 +1439,7 @@ async fn a_click_lands_on_its_element_or_says_what_is_over_it_and_presses_nothin
     assert!(!failed, "{page}");
     let said = async || {
         let (_, page) = call(&s, &key, "browser_read", json!({})).await;
-        ["Nothing yet", "Approved", "Chat pressed", "Wide pressed", "Strip pressed", "Shy pressed", "Tip pressed"]
+        ["Nothing yet", "Approved", "Chat pressed", "Wide pressed", "Strip pressed", "Shy pressed", "Tip pressed", "Swap pressed", "Delete pressed"]
             .into_iter()
             .find(|t| page.contains(t))
             .unwrap_or_default()
@@ -1417,6 +1459,19 @@ async fn a_click_lands_on_its_element_or_says_what_is_over_it_and_presses_nothin
     let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Shy") })).await;
     assert!(failed && reply.contains("Nothing was clicked") && reply.contains("Tooltip"), "{reply}");
     assert_eq!(said().await, "Wide pressed");
+
+    // A button the page swaps for another as the pointer comes is not pressed through the one put in its place.
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Swap") })).await;
+    assert!(failed, "{reply}");
+    assert_eq!(said().await, "Wide pressed");
+
+    // In a frame too a press something else took is stopped and told, and the frame takes the next press.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/shy-frame") })).await;
+    assert!(!failed, "{page}");
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Inside shy") })).await;
+    assert!(failed && reply.contains("Nothing was clicked") && reply.contains("Inside tooltip"), "{reply}");
+    let (failed, reply) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Inside plain") })).await;
+    assert!(!failed && reply.contains("Inside plain pressed"), "{reply}");
     s.shutdown().await;
 }
 
@@ -1443,6 +1498,16 @@ async fn a_read_names_the_box_over_the_page_but_not_the_sites_own_header() {
     let (failed, page) = call(&s, &key, "browser_click", json!({ "n": close })).await;
     assert!(!failed, "{page}");
     assert!(!page.contains("Over the page now"), "{page}");
+
+    // An app's fixed root over the whole screen is its page, not a box: the notice over it is the box named.
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/app-shell") })).await;
+    assert!(!failed, "{page}");
+    let start = page.find("Over the page now").unwrap_or_else(|| panic!("no box named in\n{page}"));
+    let note = &page[start..page.find("Page text").unwrap()];
+    assert!(note.contains("dialog") && note.contains("Rate your experience") && note.contains(&format!("[{}]", number_of(&page, "Not now"))), "{note}");
+    assert!(!note.contains("Search orders") && !note.contains("Your orders"), "the app's own page is no box: {note}");
+    let (failed, page) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Not now") })).await;
+    assert!(!failed && !page.contains("Over the page now"), "{page}");
     s.shutdown().await;
 }
 

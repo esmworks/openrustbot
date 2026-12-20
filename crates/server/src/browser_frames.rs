@@ -27,6 +27,8 @@ pub(crate) struct Frame {
     pub id: String,
     /// Where its document is, as the browser said when the page was read.
     pub url: String,
+    /// The site the frame is told by (see [`site_of`]).
+    pub site: String,
     /// The way in from the tab's document, outermost first: each frame's element in the document around it. Where it
     /// is in the window is found along it again for each press, since a scroll moves it.
     pub way: Vec<Hop>,
@@ -243,8 +245,9 @@ fn walk(tree: &Value, session: &Option<String>, out: &mut Vec<Listed>) {
     }
 }
 
-/// The frames of the page a person can see, each after the frame around it, outermost first.
-pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
+/// Every frame of the tab as the browser lists it, the sessions of frames of other sites found since asked for theirs
+/// first; and the tab's own frame.
+async fn listed(s: &mut Session) -> (Option<String>, Vec<Listed>) {
     // A frame of another site found since is asked for the frames inside it, and they are given a moment to come.
     let new: Vec<String> = s.children.iter().filter(|c| !c.watched).map(|c| c.session.clone()).collect();
     for id in &new {
@@ -266,6 +269,29 @@ pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
         }
         walk(tree.get("frameTree").unwrap_or(&Value::Null), &session, &mut all);
     }
+    (top, all)
+}
+
+/// The site frame `id` is told by: its own host; for a document a frame of the page wrote (about:blank, srcdoc), the
+/// host of the nearest frame around it that has one, since it is that frame's to write; and the page itself where
+/// that is the tab's own document.
+fn site_of(all: &[Listed], id: &str) -> String {
+    let mut at = all.iter().find(|f| f.id == id);
+    // As many steps out as there are frames: a list that names a frame inside itself ends here all the same.
+    for _ in 0..all.len() {
+        let Some(frame) = at else { break };
+        let Some(parent) = &frame.parent else { break };
+        if let Some(host) = url::Url::parse(&frame.url).ok().and_then(|u| u.host_str().map(str::to_owned)) {
+            return host;
+        }
+        at = all.iter().find(|f| &f.id == parent);
+    }
+    "the page itself".to_owned()
+}
+
+/// The frames of the page a person can see, each after the frame around it, outermost first.
+pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
+    let (top, all) = listed(s).await;
     let Some(top) = top else { return vec![] };
     let mut out: Vec<Frame> = vec![];
     let mut around: Vec<(String, Option<String>, Vec<Hop>)> = vec![(top, None, vec![])];
@@ -287,7 +313,8 @@ pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
                 }
                 let mut way = way.clone();
                 way.push(hop);
-                let frame = Frame { session, id, url, way };
+                let site = site_of(&all, &id);
+                let frame = Frame { session, id, url, site, way };
                 inner.push((frame.id.clone(), frame.session.clone(), frame.way.clone()));
                 out.push(frame);
             }
@@ -297,16 +324,58 @@ pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
     out
 }
 
-/// Run on a frame's element: whether a person can see it, neither hidden nor see-through and with room.
+/// Every frame of the tab but its own, seen or not, however many and however deep: what a guard looks through, since
+/// a frame left out of what the bot reads is still on the page.
+async fn every(s: &mut Session) -> Vec<Frame> {
+    let (top, all) = listed(s).await;
+    all.iter()
+        .filter(|f| Some(&f.id) != top.as_ref() && f.parent.is_some())
+        .map(|f| Frame { session: f.session.clone(), id: f.id.clone(), url: f.url.clone(), site: site_of(&all, &f.id), way: vec![] })
+        .collect()
+}
+
+/// Run on a frame's element: whether a person can see it. Neither it nor anything around it is hidden, and together
+/// they are not near see-through; it has room once what an element around it that does not scroll cuts off is taken
+/// away, and that room is where the page reaches (a frame put far off its edge is not); and where it is in the window,
+/// the page's own hit-testing finds it at one of a few points, which a frame cut away by `clip-path` or `clip` fails.
+/// Something of the page lying over it does not hide it: a person can move that, and a press there is refused,
+/// naming it ([`to_window`]).
 const IN_SIGHT: &str = "function () {
+    if (!this.isConnected) return false;
     const r = this.getBoundingClientRect();
-    if (!this.isConnected || r.width < 2 || r.height < 2) return false;
+    let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom];
+    let opacity = 1, fixed = false;
     for (let e = this; e && e.nodeType === 1; e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null) {
         if (e.hidden || e.inert || e.getAttribute('aria-hidden') === 'true') return false;
         const s = getComputedStyle(e);
-        if (s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse' || s.opacity === '0' || s.contentVisibility === 'hidden') return false;
+        if (s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse' || s.contentVisibility === 'hidden') return false;
+        opacity *= parseFloat(s.opacity);
+        if (!(opacity >= 0.1)) return false;
+        if (e !== this && !fixed && e !== document.body && e !== document.documentElement) {
+            const a = e.getBoundingClientRect();
+            const cuts = o => o === 'hidden' || o === 'clip';
+            if (s.overflowX !== 'visible' && a.width < 2) return false;
+            if (s.overflowY !== 'visible' && a.height < 2) return false;
+            if (cuts(s.overflowX)) { l = Math.max(l, a.left); rt = Math.min(rt, a.right); }
+            if (cuts(s.overflowY)) { t = Math.max(t, a.top); b = Math.min(b, a.bottom); }
+        }
+        if (s.position === 'fixed') fixed = true;
     }
-    return true;
+    if (rt - l < 2 || b - t < 2) return false;
+    if (fixed) {
+        if (rt <= 0 || b <= 0 || l >= innerWidth || t >= innerHeight) return false;
+    } else {
+        const root = document.scrollingElement || document.documentElement;
+        const w = Math.max(root.scrollWidth, innerWidth), h = Math.max(root.scrollHeight, innerHeight);
+        const [x0, x1] = getComputedStyle(root).direction === 'rtl' ? [innerWidth - w, innerWidth] : [0, w];
+        if (rt + scrollX <= x0 || l + scrollX >= x1 || b + scrollY <= 0 || t + scrollY >= h) return false;
+    }
+    if (getComputedStyle(this).pointerEvents === 'none') return true;
+    const scope = this.getRootNode().elementsFromPoint ? this.getRootNode() : document;
+    const points = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]
+        .map(([fx, fy]) => [l + (rt - l) * fx, t + (b - t) * fy])
+        .filter(([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight);
+    return !points.length || points.some(([x, y]) => scope.elementsFromPoint(x, y).includes(this));
 }";
 
 /// Whether a frame at `url` is read: a web page or a document the page wrote itself, and not a check whether a
@@ -341,7 +410,7 @@ pub(crate) async fn read_into(s: &mut Session, read: &mut Value) {
         if let Some(next) = got.get("next").and_then(Value::as_u64) {
             s.next_n = s.next_n.max(next);
         }
-        let site = site(&frame.url);
+        let site = frame.site.clone();
         let mut elements = got.get("elements").and_then(Value::as_array).cloned().unwrap_or_default();
         for e in &mut elements {
             if let Some(n) = e.get("n").and_then(Value::as_u64) {
@@ -362,10 +431,11 @@ pub(crate) async fn read_into(s: &mut Session, read: &mut Value) {
     }
 }
 
-/// Runs `expression` in the tab's own document and in each frame a person can see; what each gave, the tab's first.
+/// Runs `expression` in the tab's own document and in every frame of it, seen or not; what each gave, the tab's
+/// first. The guards ask with it, and a secret in a frame kept out of sight is on the page all the same.
 pub(crate) async fn eval_everywhere(s: &mut Session, expression: &str) -> anyhow::Result<Vec<String>> {
     let mut out = vec![s.eval(expression).await?];
-    for frame in shown(s).await {
+    for frame in every(s).await {
         if let Ok(v) = s.eval_in(Some(&frame), expression).await {
             out.push(v);
         }
@@ -386,6 +456,24 @@ mod tests {
         assert!(!readable("https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html"));
         assert!(!readable("chrome-extension://abc/page.html"));
         assert!(!readable("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn a_document_a_frame_wrote_is_told_by_the_site_of_the_frame_around_it() {
+        let tab = json!({ "frame": { "id": "top", "url": "https://shop.test/" }, "childFrames": [
+            { "frame": { "id": "own", "parentId": "top", "url": "about:srcdoc" } },
+            { "frame": { "id": "ad", "parentId": "top", "url": "https://ads.test/x" }, "childFrames": [
+                { "frame": { "id": "blank", "parentId": "ad", "url": "about:blank" }, "childFrames": [
+                    { "frame": { "id": "deeper", "parentId": "blank", "url": "about:srcdoc" } }
+                ] }
+            ] }
+        ] });
+        let mut all = vec![];
+        walk(&tab, &None, &mut all);
+        assert_eq!(site_of(&all, "own"), "the page itself");
+        assert_eq!(site_of(&all, "ad"), "ads.test");
+        assert_eq!(site_of(&all, "blank"), "ads.test");
+        assert_eq!(site_of(&all, "deeper"), "ads.test");
     }
 
     #[test]

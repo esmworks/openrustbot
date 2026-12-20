@@ -94,13 +94,14 @@ pub(crate) async fn click(s: &mut Session, n: u64, at: Option<(f64, f64)>, how: 
             s.eval_at(n, &script(&format!("const e = find({n}); if (e) e.click();"))).await?;
             return Ok(());
         };
-        let watching = s.eval_at(n, &script(&WATCH.replace("find(N)", &format!("find({n})")))).await?;
+        let watching = s.eval_at(n, &script(&WATCH.replace("find(N)", &format!("find({n})")).replace("+ N +", &format!("+ {n} +")))).await?;
         if watching == "gone" {
             bail!("{}", gone(n));
         }
         let pressed = press(s, x, y, how).await;
         // The press may have taken the page elsewhere, with what watched it: a page left was reached.
-        let missed = s.eval("globalThis.orbPressed ? globalThis.orbPressed() : ''").await.unwrap_or_default();
+        // Asked where the watching was put: an element in a frame was watched in the frame's document.
+        let missed = s.eval_at(n, "globalThis.orbPressed ? globalThis.orbPressed() : ''").await.unwrap_or_default();
         pressed?;
         if missed.is_empty() {
             return Ok(());
@@ -192,7 +193,8 @@ return (async () => {
 })();"#;
 
 /// Run in the page with `find` at hand, just before a press: watches the press land. The first event of it tells
-/// whether it reached the element (or the element's label); one that reached something else is stopped there and
+/// whether it reached the element (or the element's label); an element the page took away before the press is not
+/// reached, as what came in its place got the press. One that reached something else is stopped there and
 /// then, with the rest of the press, so that it does nothing. `orbPressed()` stops watching and names what took it,
 /// empty when nothing did. The watching is in the server's own world, so the page never sees it.
 const WATCH: &str = r#"const e = find(N); if (!e) return 'gone';
@@ -211,8 +213,8 @@ const watch = event => {
   if (!looked) {
     looked = true;
     const path = event.composedPath();
-    const reached = !e.isConnected || path.includes(e) || path.some(x => x && x.localName === 'label' && x.control === e);
-    if (!reached) missed = name(path[0]);
+    const reached = e.isConnected && (path.includes(e) || path.some(x => x && x.localName === 'label' && x.control === e));
+    if (!reached) missed = e.isConnected ? name(path[0]) : name(path[0]) + ', which the page put where element ' + N + ' was';
   }
   if (missed) { event.preventDefault(); event.stopImmediatePropagation(); }
 };
