@@ -25,6 +25,7 @@
   "whatsapp_error_other": "El vínculo se detuvo: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp ya no acepta esta versión de OpenRustBot. Actualiza OpenRustBot y vuelve a vincular.",
   "whatsapp_error_replaced": "La cuenta se abrió en otro lugar, así que el vínculo se detuvo. Vuelve a vincular para usarla aquí.",
+  "whatsapp_error_other_account": "El teléfono vinculó otra cuenta de WhatsApp distinta de la de este vínculo, así que se quitó de nuevo. Para usar esa cuenta, añádela como un vínculo nuevo.",
   "whatsapp_error_unreachable": "No se pudo llegar a WhatsApp. Revisa la conexión a internet e inténtalo de nuevo.",
   "whatsapp_group": "Grupo",
   "whatsapp_group_unnamed": "Grupo sin nombre",

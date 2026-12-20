@@ -27,6 +27,8 @@ const FIRST_PROOF: Duration = Duration::from_secs(30);
 const PROOF_GRACE: Duration = Duration::from_secs(60);
 /// How long before the socket's window ends the server refreshes it.
 const REFRESH_AHEAD_S: i64 = 120;
+/// How soon a refresh is sent again when the last one got no new window, or had no ticket to send.
+const REFRESH_AGAIN: Duration = Duration::from_secs(20);
 
 /// A device let in: the session its requests carry, and when its next proof is due.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,6 +64,11 @@ enum ToPeer {
 
 fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// When to refresh a socket whose window ends at `until` (Unix seconds): a while before it ends, and never at once.
+fn refresh_at(until: i64) -> Instant {
+    Instant::now() + Duration::from_secs((until - REFRESH_AHEAD_S - unix_now()).max(5) as u64)
 }
 
 /// Keeps the server reachable through the relay at `url` until `stop` turns true. Connections already made stay up
@@ -101,15 +108,18 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
         backoff = Duration::from_secs(1);
         resume = Some((socket.welcome.resume_token.clone(), socket.welcome.resume_expires_at));
         let mut ice = socket.welcome.ice_servers.clone();
+        // A time, not a wait made again at every message: a busy socket would otherwise never get to refresh.
+        let mut refresh = refresh_at(socket.welcome.resume_expires_at);
         let ended = loop {
-            let refresh_at = resume.as_ref().map(|r| r.1 - REFRESH_AHEAD_S - unix_now()).unwrap_or(60).max(5) as u64;
             tokio::select! {
                 _ = stop.changed() => if *stop.borrow() { break Ended::Lost("stopping".into()) },
-                _ = tokio::time::sleep(Duration::from_secs(refresh_at)) => {
+                _ = tokio::time::sleep_until(refresh) => {
                     match gate.host_ticket().await {
                         Ok(ticket) => { socket.send(Inbound::Refresh { ticket }).await; }
                         Err(e) => tracing::warn!("no fresh ticket for the relay: {e:#}"),
                     }
+                    // The new window moves it on; without one, this comes again.
+                    refresh = Instant::now() + REFRESH_AGAIN;
                 }
                 Some(message) = out_rx.recv() => { socket.send(message).await; }
                 Some(id) = done_rx.recv() => {
@@ -140,7 +150,10 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
                             }
                         }
                         Outbound::IceServers { ice_servers, .. } => ice = ice_servers,
-                        Outbound::ResumeToken { resume_token, expires_at } => resume = Some((resume_token, expires_at)),
+                        Outbound::ResumeToken { resume_token, expires_at } => {
+                            refresh = refresh_at(expires_at);
+                            resume = Some((resume_token, expires_at));
+                        }
                         Outbound::AuthEvent { epoch, .. } => {
                             gate.access_changed(epoch).await;
                             for p in peers.values() {

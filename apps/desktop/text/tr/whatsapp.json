@@ -24,6 +24,7 @@
   "whatsapp_error_banned": "WhatsApp bu hesabı bir süreliğine kısıtladı. Hesabın durumuna WhatsApp uygulamasından bakın.",
   "whatsapp_error_outdated": "WhatsApp OpenRustBot'un bu sürümünü artık kabul etmiyor. OpenRustBot'u güncelleyip yeniden bağlayın.",
   "whatsapp_error_replaced": "Hesap başka bir yerde açıldı, bu yüzden bağlantı durdu. Burada kullanmak için yeniden bağlayın.",
+  "whatsapp_error_other_account": "Telefon bu bağlantınınkinden başka bir WhatsApp hesabı bağladı, bu yüzden yeniden kaldırıldı. O hesabı kullanmak için onu yeni bir bağlantı olarak ekleyin.",
   "whatsapp_error_other": "Bağlantı durdu: {{reason}}",
   "whatsapp_account_new": "Yeni hesap",
   "whatsapp_add_label": "Başka bir hesap bağla",

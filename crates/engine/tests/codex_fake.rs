@@ -1,8 +1,9 @@
 //! The `codex` driver against a script that speaks `codex app-server` the way the real one did when it was
 //! recorded (notifications before a response, no `jsonrpc` field in answers, `idle` before `turn/completed`, the
 //! last usage repeated when a thread is resumed). What it receives is logged in its home for the tests to read.
-//! The prompt picks what a turn does: `approve` asks to run a command, `slow` waits to be interrupted, `boom`
-//! fails, `die` exits.
+//! The prompt picks what a turn does: `approve` asks to run a command (`nocmd` without naming it), `slow` waits to be
+//! interrupted, `boom` fails, `die` exits after spending, `renew` replaces the login link with a renewed login.
+//! A `tools-fail` file in the home has a tool server fail as the thread opens.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -22,6 +23,8 @@ id_of() { printf '%s' "$1" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p
 while IFS= read -r line; do
   printf '%s\n' "$line" >> "$LOG"
   id=$(id_of "$line")
+  prof=''
+  case "$line" in *'"default_permissions":"openrustbot"'*) [ -f "$CODEX_HOME/no-profiles" ] || prof=',"activePermissionProfile":{"id":"openrustbot","extends":":workspace"}' ;; esac
   case "$line" in
     *'"method":"initialize"'*)
       out '{"method":"remoteControl/status/changed","params":{"status":"disabled"}}'
@@ -32,13 +35,16 @@ while IFS= read -r line; do
       out '{"id":'$id',"result":{"effectiveEnabled":false}}' ;;
     *'"method":"thread/start"'*)
       touch "$CODEX_HOME/thread-ok"
+      if [ -f "$CODEX_HOME/tools-fail" ]; then
+        out '{"method":"mcpServer/startupStatus/updated","params":{"threadId":null,"name":"notion","status":"failed","error":"401"}}'
+      fi
       out '{"method":"thread/status/changed","params":{"threadId":"th-1","status":{"type":"idle"}}}'
-      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}' ;;
+      out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}' ;;
     *'"method":"thread/resume"'*)
       if [ -f "$CODEX_HOME/resume-fails" ]; then
         out '{"id":'$id',"error":{"code":-32600,"message":"failed to load rollout: database is locked"}}'
       elif [ -f "$CODEX_HOME/thread-ok" ] && case "$line" in *'"threadId":"th-1"'*) true;; *) false;; esac; then
-        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"}}'
+        out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}'
       else
         out '{"id":'$id',"error":{"code":-32600,"message":"no rollout found for thread id"}}'
       fi ;;
@@ -52,7 +58,15 @@ while IFS= read -r line; do
       out '{"id":'$id',"result":{"turn":{"id":"'$t'","status":"inProgress","items":[]}}}'
       out '{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"'$t'","status":"inProgress","items":[]}}}'
       case "$line" in
-        *die*) exit 3 ;;
+        *renew*)
+          rm -f "$CODEX_HOME/auth.json"
+          printf '%s' '{"tokens":"renewed"}' > "$CODEX_HOME/auth.json"
+          touch -d "@$(( $(date +%s) + 60 ))" "$CODEX_HOME/auth.json" ;;
+      esac
+      case "$line" in
+        *die*)
+          out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"'$t'","tokenUsage":{"total":{"inputTokens":'$((n*1000))',"cachedInputTokens":'$((n*600))',"cacheWriteInputTokens":0,"outputTokens":'$((n*5))',"reasoningOutputTokens":0,"totalTokens":0}}}}'
+          exit 3 ;;
         *boom*)
           out '{"method":"error","params":{"threadId":"th-1","turnId":"'$t'","willRetry":false,"error":{"message":"usage limit reached"}}}'
           out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"'$t'","status":"failed","items":[],"error":{"message":"usage limit reached","additionalDetails":"try later"}}}}' ;;
@@ -72,7 +86,9 @@ while IFS= read -r line; do
           cmd="rm -rf build"
           case "$line" in *wipe*) cmd="rm -rf /" ;; *secret*) cmd="cat /srv/orb-data/secret-key" ;; esac
           out '{"method":"item/started","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"commandExecution","id":"c1","command":"'"$cmd"'","status":"inProgress"}}}'
-          out '{"id":900,"method":"item/commandExecution/requestApproval","params":{"threadId":"th-1","turnId":"'$t'","itemId":"c1","command":"'"$cmd"'"}}'
+          named=',"command":"'"$cmd"'"'
+          case "$line" in *nocmd*) named="" ;; esac
+          out '{"id":900,"method":"item/commandExecution/requestApproval","params":{"threadId":"th-1","turnId":"'$t'","itemId":"c1"'"$named"'}}'
           IFS= read -r answer
           printf '%s\n' "$answer" >> "$LOG"
           case "$answer" in *'"decision":"decline"'*) said=declined ;; *'"decision":"accept"'*) said=accepted ;; *) said=other ;; esac
@@ -277,6 +293,8 @@ async fn a_thread_that_is_gone_is_started_again_and_failures_are_told() {
     // A process that ends in the middle of a turn fails the turn, and the next one starts it again.
     let events = turn(&mut codex, "die").await;
     assert!(matches!(events.last(), Some(Event::Ended(End::Failed(why))) if why.contains("stopped unexpectedly")), "{events:?}");
+    // What it spent before it ended is counted all the same.
+    assert_eq!(usage(&events), (400, 5, 600, 0));
     let events = turn(&mut codex, "hello").await;
     assert_eq!(events.last(), Some(&Event::Ended(End::Done)));
     codex.close().await;
@@ -463,4 +481,63 @@ async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_ke
         assert_eq!(said(&events), "declined", "{words}");
         codex.close().await;
     }
+}
+
+#[tokio::test]
+async fn a_command_codex_does_not_name_is_not_let_through_unchecked() {
+    let mut rig = rig();
+    rig.config.own_sandbox = false;
+    let mut codex = rig.driver();
+    let events = turn(&mut codex, "approve please, nocmd").await;
+    assert_eq!(said(&events), "declined");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_folder_kept_as_it_is_is_only_read_in_codexs_own_sandbox() {
+    let mut rig = rig();
+    let (docs, shared) = (rig.setup.workdir.join("docs"), rig.dir.path().join("shared"));
+    (rig.setup.locked_dirs, rig.setup.extra_dirs) = (vec![docs.clone()], vec![shared.clone()]);
+    let mut codex = rig.driver();
+    turn(&mut codex, "hello").await;
+    let started = rig.log().lines().find(|l| l.contains(r#""method":"thread/start""#)).expect("thread started").to_owned();
+    // A sandbox named by the thread would replace the profile.
+    assert!(!started.contains(r#""sandbox":"#) && started.contains(r#""default_permissions":"openrustbot""#), "{started}");
+    assert!(started.contains(r#""extends":":workspace""#) && started.contains(r#""network":{"enabled":true}"#), "{started}");
+    assert!(started.contains(&format!(r#""{}":"read""#, docs.display())) && started.contains(&format!(r#""{}":"write""#, shared.display())), "{started}");
+    codex.close().await;
+
+    // A Codex that does not report the profile as the thread's would let the bot write in the folder: not used.
+    let mut old = self::rig();
+    old.setup.locked_dirs = vec![old.setup.workdir.join("docs")];
+    let home = old.setup.private_dir.join("codex-home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("no-profiles"), "").unwrap();
+    let mut codex = old.driver();
+    let events = turn(&mut codex, "hello").await;
+    assert!(matches!(events.last(), Some(Event::Ended(End::Failed(why))) if why.contains("update Codex")), "{events:?}");
+    assert_eq!(old.log().matches("turn/start").count(), 0, "no turn ran");
+}
+
+#[tokio::test]
+async fn a_tool_server_that_fails_as_the_thread_opens_is_told_with_the_first_turn() {
+    let rig = rig();
+    let home = rig.setup.private_dir.join("codex-home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("tools-fail"), "").unwrap();
+    let mut codex = rig.driver();
+    let events = turn(&mut codex, "hello").await;
+    assert!(events.contains(&Event::Notice(engine::Notice::ToolsFailed(vec!["notion".into()]))), "{events:?}");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_login_codex_renews_while_it_runs_goes_back_as_its_process_ends() {
+    let rig = rig();
+    let mut codex = rig.driver();
+    turn(&mut codex, "renew").await;
+    codex.close().await;
+    // The other chats read the renewed login now, not only once this chat starts again.
+    let login = rig.config.login_home.clone().unwrap().join("auth.json");
+    assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
 }

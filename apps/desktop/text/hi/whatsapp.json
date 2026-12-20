@@ -25,6 +25,7 @@
   "whatsapp_error_other": "लिंक रुक गया: {{reason}}",
   "whatsapp_error_outdated": "WhatsApp अब OpenRustBot का यह संस्करण नहीं लेता। OpenRustBot अपडेट करें, फिर लिंक करें।",
   "whatsapp_error_replaced": "खाता किसी और जगह खोला गया, इसलिए लिंक रुक गया। यहाँ इस्तेमाल के लिए फिर से लिंक करें।",
+  "whatsapp_error_other_account": "फ़ोन ने इस लिंक के खाते के बजाय कोई दूसरा WhatsApp खाता लिंक किया, इसलिए उसे फिर हटा दिया गया। उस खाते को इस्तेमाल करने के लिए उसे नए लिंक के रूप में जोड़ें।",
   "whatsapp_error_unreachable": "WhatsApp तक नहीं पहुँच सके। इंटरनेट जाँचें और फिर कोशिश करें।",
   "whatsapp_group": "ग्रुप",
   "whatsapp_group_unnamed": "बिना नाम का ग्रुप",

@@ -93,6 +93,12 @@ mod imp {
         let mut p = String::from("(version 1)\n(allow default)\n");
         if !walls.hidden.is_empty() {
             p += &format!("(deny {KEPT_READS} file-write*{})\n", list("HIDDEN_", walls.hidden.len()));
+            // The rules match a path as it is when it is used: a folder above a hidden one that was moved or removed
+            // would carry it out from under its rule, so those folders themselves stay as they are.
+            let above = crate::seatbelt::above(&walls.hidden).len();
+            if above > 0 {
+                p += &format!("(deny file-write*{})\n", (0..above).map(|i| format!(" (literal (param \"ABOVE_{i}\"))")).collect::<String>());
+            }
         }
         if !walls.readable.is_empty() {
             p += &format!("(allow file-read* {KEPT_READS}{})\n", list("READABLE_", walls.readable.len()));
@@ -108,7 +114,8 @@ mod imp {
         let mut cmd = tokio::process::Command::new(SANDBOX_EXEC);
         cmd.arg("-p").arg(profile(walls));
         // Given as parameters rather than written into the profile, so no path needs quoting there.
-        let params = [("HIDDEN_", &walls.hidden), ("READABLE_", &walls.readable), ("OPEN_", &walls.open)];
+        let above = crate::seatbelt::above(&walls.hidden);
+        let params = [("HIDDEN_", &walls.hidden), ("ABOVE_", &above), ("READABLE_", &walls.readable), ("OPEN_", &walls.open)];
         for (prefix, paths) in params {
             for (i, p) in paths.iter().enumerate() {
                 let mut d = std::ffi::OsString::from(format!("-D{prefix}{i}="));
@@ -315,6 +322,7 @@ mod tests {
         let (hide, read, open) = (p.find("HIDDEN_0").unwrap(), p.find("READABLE_0").unwrap(), p.find("OPEN_0").unwrap());
         assert!(hide < read && read < open, "{p}");
         assert!(p.contains("(deny file-read-data file-read-xattr file-write*"), "{p}");
+        assert!(p.contains("(deny file-write* (literal (param \"ABOVE_0\")))"), "the folder above the hidden one stays where it is: {p}");
     }
 
     #[test]

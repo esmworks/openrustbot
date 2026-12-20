@@ -34,7 +34,8 @@ pub(crate) async fn approval_choice(app: &App, card: &protocol::Card, chat: &str
 
 /// The approval card's choice the words make, `allow` or `deny`, when they are a plain yes or no.
 fn choice(text: &str) -> Option<&'static str> {
-    let words = text.trim().trim_end_matches(['.', '!', ',', '…', ' ']).to_lowercase();
+    // Lowercasing the Turkish capital "İ" gives "i" and a combining dot, which no listed word has.
+    let words = text.trim().trim_end_matches(['.', '!', ',', '…', ' ']).to_lowercase().replace('\u{307}', "");
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     if YES.contains(&words.as_str()) {
         Some("allow")
@@ -56,6 +57,8 @@ mod tests {
         assert_eq!(choice("👍"), Some("allow"));
         assert_eq!(choice("Onaylıyorum"), Some("allow"));
         assert_eq!(choice("Hayır"), Some("deny"));
+        assert_eq!(choice("İzin ver"), Some("allow"));
+        assert_eq!(choice("İZİN VERME"), Some("deny"));
         assert_eq!(choice("evet ama önce yedek al"), None);
         assert_eq!(choice("yes please delete everything else too"), None);
         assert_eq!(choice("neden?"), None);

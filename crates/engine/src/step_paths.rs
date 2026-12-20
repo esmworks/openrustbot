@@ -37,8 +37,7 @@ pub fn changes_locked(workdir: &Path, locked: &[PathBuf], params: &Value) -> boo
     if request_paths(params).iter().any(|p| locked.iter().any(|dir| inside(workdir, dir, p))) {
         return true;
     }
-    let text = params.get("toolCall").map(Value::to_string).unwrap_or_default();
-    locked.iter().any(|dir| crate::locked::named_in(workdir, dir, &text))
+    locked.iter().any(|dir| crate::locked::request_names(workdir, dir, params))
 }
 
 /// The paths a permission request names: the tool call's locations, the path-like fields of its input, and any
@@ -109,7 +108,7 @@ pub(crate) fn inside(workdir: &Path, folder: &Path, path: &str) -> bool {
 
 /// The path with `.` and `..` taken out and its links followed, in order: a link is followed before a `..` after it
 /// is applied, so `link/../x` is read where the link really goes (`ln -s / link` makes it `/x`), not as `x` beside it.
-fn resolve(path: &Path) -> PathBuf {
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     let mut real = PathBuf::new();
     for c in path.components() {
         match c {

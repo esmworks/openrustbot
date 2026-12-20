@@ -171,6 +171,8 @@ struct Live {
     qr: Option<String>,
     pair_code: Option<String>,
     link_until: Option<i64>,
+    /// The number a new device asked a pairing code for, asked again on a new connection.
+    phone: Option<String>,
     session: Arc<dyn Session>,
     driver: Option<AbortHandle>,
     inbox: Option<AbortHandle>,
@@ -470,7 +472,7 @@ pub async fn unlink(app: &Arc<App>, person: &str, link: &str) -> Result<WhatsApp
 async fn run(app: &Arc<App>, person: &str, link: &str, device: &str, link_for: Option<Duration>, phone: Option<String>) -> anyhow::Result<()> {
     let (tx, rx) = mpsc::unbounded_channel();
     let (messages_tx, messages_rx) = mpsc::unbounded_channel();
-    let session = app.whatsapp.library().start(&store_of(app, person, device), phone, tx, messages_tx).await?;
+    let session = app.whatsapp.library().start(&store_of(app, person, device), phone.clone(), tx, messages_tx).await?;
     let generation = app.whatsapp.generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let linking = link_for.is_some();
     let link_until = link_for.map(|w| crate::now_ms() + i64::try_from(w.as_millis()).unwrap_or(i64::MAX));
@@ -484,6 +486,7 @@ async fn run(app: &Arc<App>, person: &str, link: &str, device: &str, link_for: O
         qr: None,
         pair_code: None,
         link_until,
+        phone,
         session,
         driver: None,
         inbox: None,
@@ -569,12 +572,14 @@ async fn following(app: Arc<App>, link: String, generation: u64, mut events: mps
                 return;
             }
             Event::QrsUsedUp { closed: true } => {}
-            Event::Connected if linking => {
-                if let Err(e) = promote(&at).await {
+            Event::Connected if linking => match promote(&at).await {
+                Ok(true) => deadline = None,
+                Ok(false) => return,
+                Err(e) => {
                     tracing::warn!("cannot keep the new WhatsApp device: {e:#}");
+                    deadline = None;
                 }
-                deadline = None;
-            }
+            },
             Event::Connected => connected(&app, &link, generation).await,
             Event::Disconnected if !linking => edit(&app, &link, generation, |l| l.state = WhatsAppState::Connecting),
             Event::Disconnected => {}
@@ -634,9 +639,17 @@ async fn connected(app: &Arc<App>, link: &str, generation: u64) {
     });
 }
 
-/// A new device is in: it becomes the working one and the one before it is forgotten.
-async fn promote(at: &Here<'_>) -> anyhow::Result<()> {
-    let before = row(at.app, at.link).await?.and_then(|r| r.device);
+/// A new device is in: it becomes the working one and the one before it is forgotten; false when it is another
+/// account's than the link's and was refused.
+async fn promote(at: &Here<'_>) -> anyhow::Result<bool> {
+    let was = row(at.app, at.link).await?;
+    let account = was.as_ref().and_then(|r| r.number.clone());
+    let before = was.and_then(|r| r.device);
+    let now = at.app.whatsapp.live().get(at.link).filter(|l| l.generation == at.generation).and_then(|l| l.session.me().0);
+    if matches!((&account, &now), (Some(account), Some(now)) if account != now) {
+        refuse_other(at, before.is_some()).await;
+        return Ok(false);
+    }
     {
         let mut w = at.app.hub.writer().await;
         sqlx::query("UPDATE whatsapp_links SET device = ?, number = NULL, name = NULL WHERE id = ?").bind(at.device).bind(at.link).execute(&mut *w).await?;
@@ -652,7 +665,24 @@ async fn promote(at: &Here<'_>) -> anyhow::Result<()> {
         tokio::spawn(async move { log_out_stored(&app, &person, &old).await });
     }
     connected(at.app, at.link, at.generation).await;
-    Ok(())
+    Ok(true)
+}
+
+/// A new device of another account than the link's. The link's chats, messages, drafts, routines and the bots'
+/// answers still to go are that account's, and they would go on under the other number, so the device is taken off
+/// the phone again and the link keeps its own account; another account is linked as a link of its own. With no
+/// working device to go back to, the link says why.
+async fn refuse_other(at: &Here<'_>, working: bool) {
+    let Some(live) = at.app.whatsapp.take_from_driver(at.link, at.generation) else { return };
+    if tokio::time::timeout(LOGOUT_WAIT, live.session.logout()).await.is_err() {
+        live.session.stop().await;
+    }
+    remove_device(at.app, at.person, at.device);
+    if working {
+        resume(at.app, at.link).await;
+    } else {
+        set_error(at.app, at.link, Some("otherAccount")).await;
+    }
 }
 
 /// A new device whose QR codes ran out while there is time left: a new connection on the same keys brings new codes,
@@ -660,7 +690,7 @@ async fn promote(at: &Here<'_>) -> anyhow::Result<()> {
 async fn reconnect(at: &Here<'_>, left: Duration) {
     let Some(live) = at.app.whatsapp.take_from_driver(at.link, at.generation) else { return };
     live.session.stop().await;
-    if let Err(e) = run(at.app, at.person, at.link, at.device, Some(left), None).await {
+    if let Err(e) = run(at.app, at.person, at.link, at.device, Some(left), live.phone.clone()).await {
         tracing::warn!("cannot get new WhatsApp codes: {e:#}");
         remove_device(at.app, at.person, at.device);
         resume(at.app, at.link).await;

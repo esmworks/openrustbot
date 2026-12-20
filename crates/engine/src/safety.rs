@@ -53,13 +53,47 @@ fn program(word: &str) -> &str {
     word.trim_start_matches('\\').rsplit('/').next().unwrap_or_default()
 }
 
-/// Programs that run the command after them (`sudo rm`, `env rm`, `xargs rm`), and the words after which a command
-/// starts (`then rm`, `sh -c rm`).
-const RUNS_NEXT: &[&str] =
-    &["sudo", "doas", "-c", "xargs", "exec", "then", "do", "else", "nohup", "time", "env", "command", "builtin", "nice", "if", "while", "until", "!"];
+/// Programs that run the command after them (`sudo rm`, `env rm`, `xargs rm`, `timeout 5 rm`), and the words after
+/// which a command starts (`then rm`, `sh -c rm`).
+const RUNS_NEXT: &[&str] = &[
+    "sudo", "doas", "-c", "xargs", "exec", "then", "do", "else", "nohup", "time", "env", "command", "builtin", "nice", "if", "while", "until", "!",
+    "timeout", "setsid", "stdbuf", "ionice", "chrt", "taskset", "flock", "unbuffer", "caffeinate", "busybox", "watch",
+];
 
-/// The flags of those programs that take the next word as their value (`sudo -u root rm`, `nice -n 5 rm`).
-const VALUE_FLAGS: &[&str] = &["-u", "-g", "-U", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-n"];
+/// Those of [`RUNS_NEXT`] that take one word of their own before the command (`timeout 5 rm`, `flock /tmp/l rm`).
+const TAKES_A_WORD: &[&str] = &["timeout", "chrt", "taskset", "flock", "ionice"];
+
+/// The flags of those programs that take the next word as their value (`sudo -u root rm`, `nice -n 5 rm`,
+/// `timeout -s KILL 5 rm`).
+const VALUE_FLAGS: &[&str] = &["-u", "-g", "-U", "-C", "-D", "-h", "-p", "-r", "-t", "-T", "-n", "-s", "-k"];
+
+/// The shells that run the code given after a `-c`, alone or ending a run of their short flags (`bash -lc`).
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
+
+/// Whether `word` is a run of short flags ending in `c`, as a shell takes `-lc` for `-l -c`.
+fn ends_in_c(word: &str) -> bool {
+    word.strip_prefix('-').is_some_and(|f| f.len() > 1 && f.ends_with('c') && f.chars().all(|c| c.is_ascii_alphabetic()))
+}
+
+/// The program before the word at `at`, past the flags and flag values between them.
+fn program_before(words: &[String], at: usize) -> Option<&str> {
+    let mut k = at;
+    loop {
+        let q = k.checked_sub(1)?;
+        let w = words.get(q)?;
+        if w.starts_with('-') && w != "-c" {
+            k = q;
+            continue;
+        }
+        if let Some(f) = q.checked_sub(1)
+            && words.get(f).is_some_and(|flag| VALUE_FLAGS.contains(&flag.as_str()))
+        {
+            k = f;
+            continue;
+        }
+        return Some(program(w));
+    }
+}
 
 /// Whether the word at `i` is the command being run, not text (`git commit -m "rm …"`): the piece starts with it,
 /// perhaps after variables set for it (`FOO=1 rm`), or one of [`RUNS_NEXT`] runs it, perhaps with its flags between.
@@ -74,6 +108,10 @@ fn at_command(words: &[String], i: usize) -> bool {
             j = p;
             continue;
         }
+        // `bash -lc rm`: the shell runs what follows as it would after `-c`.
+        if ends_in_c(w) && p.checked_sub(1).and_then(|s| words.get(s)).is_some_and(|s| SHELLS.contains(&program(s))) {
+            return true;
+        }
         if w.starts_with('-') && w != "-c" {
             after_flags = true;
             j = p;
@@ -86,6 +124,12 @@ fn at_command(words: &[String], i: usize) -> bool {
             j = f;
             continue;
         }
+        if !RUNS_NEXT.contains(&program(w)) && program_before(words, p).is_some_and(|runner| TAKES_A_WORD.contains(&runner)) {
+            // The word a runner takes before the command: `5` in `timeout 5 rm`.
+            after_flags = true;
+            j = p;
+            continue;
+        }
         return RUNS_NEXT.contains(&program(w));
     }
     !after_flags
@@ -95,7 +139,7 @@ fn at_command(words: &[String], i: usize) -> bool {
 /// home folder (`~`, `$HOME`, `/home/me`, `/Users/me`), or everything in one. A folder further down (`/tmp/build`,
 /// `~/project/cache`) is ordinary work.
 pub fn precious(path: &str) -> bool {
-    let mut p = if let Some(rest) = path.strip_prefix("${HOME}").or_else(|| path.strip_prefix("$HOME")) { format!("~{rest}") } else { path.to_owned() };
+    let Some(mut p) = without_dots(&home_written_out(path)) else { return true };
     loop {
         let trimmed = p.strip_suffix("/*").or_else(|| p.strip_suffix("/.")).or_else(|| p.strip_suffix('/'));
         match trimmed {
@@ -121,6 +165,47 @@ pub fn precious(path: &str) -> bool {
     }
 }
 
+/// The path with the home, however a shell expands it (`$HOME`, `${HOME}`, `${HOME:?}`, `${HOME%/}`), written `~`.
+fn home_written_out(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix("${HOME") {
+        // `${HOME}` or one with an operator (`:?`, `:-`, `%`, `#`…), which still names the home. A word alone has lost
+        // its closing bracket to [`words`] (`${HOME:?`).
+        if rest.is_empty() || rest.starts_with(['}', ':', '?', '%', '#', '-', '=', '+']) {
+            return format!("~{}", rest.find('}').and_then(|end| rest.get(end + 1..)).unwrap_or_default());
+        }
+        return path.to_owned();
+    }
+    path.strip_prefix("$HOME").map_or_else(|| path.to_owned(), |rest| format!("~{rest}"))
+}
+
+/// An absolute or home path with `.` and `..` taken out as the shell reads them (`/tmp/..` is `/`, `/home/me/..` is
+/// `/home`); others as they are. `None` when it climbs out of the home to its folder or another home (`~/..`,
+/// `~/../them`), which is as precious.
+fn without_dots(path: &str) -> Option<String> {
+    let mut parts = path.split('/');
+    let first = parts.next().unwrap_or_default();
+    if !(first.is_empty() || first.starts_with('~')) || !path.split('/').any(|part| part == "..") {
+        return Some(path.to_owned());
+    }
+    let mut kept: Vec<&str> = vec![];
+    let mut above_home = false;
+    for part in parts {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if kept.pop().is_none() && !first.is_empty() {
+                    above_home = true;
+                }
+            }
+            other => kept.push(other),
+        }
+    }
+    if above_home {
+        return (kept.len() > 1).then(|| format!("/{}", kept.join("/")));
+    }
+    Some(format!("{first}/{}", kept.join("/")))
+}
+
 /// Whether a piece runs a recursive `rm` on the root or a home folder.
 fn wipes(piece: &str) -> bool {
     let words = words(piece);
@@ -143,7 +228,17 @@ fn find_wipes(piece: &str) -> bool {
             return false;
         }
         let rest = words.get(i + 1..).unwrap_or_default();
-        let roots = rest.iter().take_while(|w| !w.starts_with('-'));
+        // The options that come before the starting points: `-H`, `-L`, `-P`, `-O3` and `-D` with its value.
+        let mut start = 0;
+        while let Some(w) = rest.get(start) {
+            match w.as_str() {
+                "-H" | "-L" | "-P" => start += 1,
+                "-D" => start += 2,
+                o if o.starts_with("-O") => start += 1,
+                _ => break,
+            }
+        }
+        let roots = rest.get(start..).unwrap_or_default().iter().take_while(|w| !w.starts_with('-'));
         let removes = rest.iter().enumerate().any(|(j, w)| {
             w == "-delete"
                 || (matches!(w.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir")
@@ -186,13 +281,15 @@ fn names_a_disk(path: &str) -> bool {
 fn never(piece: &str) -> bool {
     let words = words(piece);
     let lower: Vec<String> = words.iter().map(|w| w.to_ascii_lowercase()).collect();
-    let has = |name: &str| lower.iter().position(|w| w == name);
+    // A program may be named by its path (`/sbin/mkfs.ext4`, `/bin/dd`).
+    let has = |name: &str| lower.iter().position(|w| program(w) == name);
     // `rm --no-preserve-root`.
     if has("rm").is_some_and(|i| lower.get(i + 1..).unwrap_or_default().iter().any(|w| w == "--no-preserve-root")) {
         return true;
     }
     // Making a file system on a disk.
     if lower.iter().enumerate().any(|(i, w)| {
+        let w = program(w);
         let mkfs = w == "mkfs" || w.strip_prefix("mkfs.").is_some_and(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '_'));
         mkfs && lower.get(i + 1).is_some()
     }) {
@@ -202,9 +299,8 @@ fn never(piece: &str) -> bool {
     if has("dd").is_some_and(|i| lower.get(i + 1..).unwrap_or_default().iter().any(|w| w.strip_prefix("of=").is_some_and(names_a_disk))) {
         return true;
     }
-    if let Some((_, after)) = piece.split_once('>')
-        && names_a_disk(after.split_whitespace().next().unwrap_or_default())
-    {
+    // Every redirection of the piece, appending (`>>`) or after another (`2>/dev/null > /dev/sda`).
+    if piece.split('>').skip(1).any(|after| names_a_disk(after.split_whitespace().next().unwrap_or_default())) {
         return true;
     }
     if (has("wipefs").or(has("shred"))).is_some_and(|i| lower.get(i + 1..).unwrap_or_default().iter().any(|w| w.starts_with("/dev/"))) {
@@ -228,13 +324,43 @@ fn never(piece: &str) -> bool {
     if lower.iter().enumerate().any(|(i, w)| matches!(program(w), "shutdown" | "poweroff" | "halt" | "reboot") && at_command(&lower, i)) {
         return true;
     }
-    if let Some(i) = has("kill") {
-        let args = lower.get(i + 1..).unwrap_or_default();
-        if matches!(args.first().map(String::as_str), Some("-9" | "-kill")) && args.get(1).is_some_and(|a| a == "-1") {
-            return true;
-        }
+    if has("kill").is_some_and(|i| signals_every_process(lower.get(i + 1..).unwrap_or_default())) {
+        return true;
     }
-    false
+    lower.iter().enumerate().any(|(i, w)| {
+        let args = lower.get(i + 1..).unwrap_or_default();
+        let first = args.iter().find(|a| !a.starts_with('-')).map(String::as_str);
+        let stops = match program(w) {
+            "systemctl" => matches!(first, Some("poweroff" | "reboot" | "halt" | "kexec")),
+            "init" | "telinit" => matches!(first, Some("0" | "6")),
+            _ => false,
+        };
+        stops && at_command(&lower, i)
+    })
+}
+
+/// Whether `kill` with these arguments sends a signal to every process (`kill -9 -1`, `kill -s KILL -1`,
+/// `kill -- -1`). The first word is the signal when it is a flag (`kill -1 1234` sends signal 1 to 1234), and
+/// signal 0 only asks whether they are there.
+fn signals_every_process(args: &[String]) -> bool {
+    let mut targets = args;
+    let mut signal = None;
+    match args.first().map(String::as_str) {
+        Some("-s" | "-n") => {
+            signal = args.get(1).map(String::as_str);
+            targets = args.get(2..).unwrap_or_default();
+        }
+        Some("--") => {}
+        Some(flag) if flag.starts_with('-') => {
+            signal = flag.get(1..);
+            targets = args.get(1..).unwrap_or_default();
+        }
+        _ => {}
+    }
+    if targets.first().is_some_and(|t| t == "--") {
+        targets = targets.get(1..).unwrap_or_default();
+    }
+    signal != Some("0") && targets.iter().any(|t| t == "-1")
 }
 
 /// A fork bomb, `:(){ :|:& };:`, however it is spaced.
@@ -375,6 +501,52 @@ mod tests {
     }
 
     #[test]
+    fn the_same_commands_behind_another_runner_spelling_or_path_are_recognised() {
+        for cmd in [
+            // A runner that takes a word of its own, or none, before the command.
+            "timeout 5 rm -rf /",
+            "timeout -s KILL 600 rm -rf ~",
+            "setsid rm -rf ~",
+            "stdbuf -o0 rm -rf /",
+            "ionice -c3 rm -rf ~",
+            "flock /tmp/lock rm -rf ~",
+            "busybox rm -rf /",
+            // A shell's `-c` among its other short flags.
+            "bash -lc 'rm -rf ~'",
+            "sudo zsh -ic \"rm -rf /\"",
+            // A path that climbs back up, and the home behind a guarded expansion.
+            "rm -rf /home/me/..",
+            "rm -rf ~/..",
+            "rm -rf /tmp/../",
+            "rm -rf \"${HOME:?}\"",
+            "rm -rf ${HOME%/}/*",
+            "rm -rf ${HOME}",
+            "find -L / -delete",
+            "find -H ~ -delete",
+            // Every redirection of a piece, and a program named by its path.
+            "echo x >> /dev/sda",
+            "cat a 2>/dev/null > /dev/sda",
+            "/sbin/mkfs.ext4 /dev/sda1",
+            "/bin/dd if=/dev/zero of=/dev/sda",
+            "/usr/sbin/wipefs -a /dev/sda",
+            // Every process, or the machine, stopped another way.
+            "kill -s KILL -1",
+            "kill -SIGKILL -1",
+            "kill -- -1",
+            "kill -TERM -- -1",
+            "/bin/kill -9 -1",
+            "systemctl poweroff",
+            "sudo systemctl reboot",
+            "init 0",
+        ] {
+            assert!(catastrophic(cmd), "{cmd}");
+        }
+        for cmd in ["kill -1 1234", "kill -0 -1", "timeout 5 cargo test", "git init 0", "systemctl status nginx", "rm -rf ~/../shared/build/cache", "rm -rf build/.."] {
+            assert!(!catastrophic(cmd), "{cmd}");
+        }
+    }
+
+    #[test]
     fn ordinary_work_is_not_refused() {
         for cmd in [
             "rm -rf ./build",
@@ -410,10 +582,10 @@ mod tests {
 
     #[test]
     fn precious_paths_are_the_root_a_folder_under_it_and_homes() {
-        for p in ["/", "/*", "~", "~/", "$HOME", "${HOME}/", "/etc", "/home/me", "/Users/me/", "/var/home/me", "~me", "//"] {
+        for p in ["/", "/*", "~", "~/", "$HOME", "${HOME}/", "/etc", "/home/me", "/Users/me/", "/var/home/me", "~me", "//", "/tmp/..", "/home/me/..", "~/..", "~/../them", "/a/b/../../*", "${HOME:?}", "${HOME%/}/"] {
             assert!(precious(p), "{p}");
         }
-        for p in ["/tmp/build", "~/project", "/home/me/code", "./build", "build", "/Users/me/x/y"] {
+        for p in ["/tmp/build", "~/project", "/home/me/code", "./build", "build", "/Users/me/x/y", "/home/me/a/../b", "~/x/../y", "${HOMEBREW_PREFIX}"] {
             assert!(!precious(p), "{p}");
         }
     }
