@@ -199,8 +199,8 @@ pub struct Runners {
     pub idle_open_max: std::sync::atomic::AtomicUsize,
     /// Chats whose words handed over without their messages (`bot_chats_follow::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
-    /// Chats whose last turn words sent with an ask key started or led to, for what runs after it (`asked_words`).
-    pub(crate) last_asked: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Each chat's last turn as it began, for what runs after it: its ask-key mark (`asked_words`), depth and budget.
+    pub(crate) last_turns: std::sync::Mutex<HashMap<String, TurnInfo>>,
     /// Chats whose turn now is a routine's run in a session of its own, with the run (`routine_session`).
     pub(crate) apart: std::sync::Mutex<HashMap<String, String>>,
 }
@@ -234,7 +234,7 @@ impl Runners {
             idle: Default::default(),
             idle_open_max: crate::runner_watch::IDLE_OPEN_MAX.into(),
             asked_held: Default::default(),
-            last_asked: Default::default(),
+            last_turns: Default::default(),
             apart: Default::default(),
         }
     }
@@ -473,7 +473,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Origin::Thread(_, asked) | Origin::Wake(asked) => *asked,
                 _ => false,
             };
-            let info = TurnInfo { person: matches!(from, Origin::Person), run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
+            let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             if let Origin::Bot(f) = &from {
@@ -534,8 +534,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 driver.set_recap(run.recap.clone());
             }
             driver.set_person(person);
-            // The bot's folder as the person's turn finds it, so a rewind can put its files back.
-            let looked = if person { crate::turn_files::before(&app, &chat).await } else { None };
+            // The bot's folder as the person's turn, or one going on with it, finds it, so a rewind can put its files back.
+            let looked = if matches!(answering, Origin::Person) { crate::turn_files::before(&app, &chat).await } else { None };
             // The person who reacted is in the app; the bot's answer to their emoji is no news for the phone, nor is an
             // answer that goes to another bot. What a bot writes after a message that wants no answer is for the person.
             let for_bot = matches!(answering, Origin::Bot(_) | Origin::Reaction);

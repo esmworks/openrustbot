@@ -10,6 +10,7 @@
 
 use crate::App;
 use crate::hub::ChatRow;
+use anyhow::Context;
 use sha2::Digest;
 
 /// Said in the system prompt of a chat whose turns may carry the block.
@@ -28,22 +29,16 @@ pub(crate) struct Unsent {
 }
 
 /// The person's profile and the notes always given to the bot, as one text; none when there are neither, or in a chat
-/// that does not get them.
-async fn current(app: &App, chat: &ChatRow) -> Option<String> {
+/// that does not get them. An error when they cannot be read: that is not the same as the person keeping nothing.
+async fn current(app: &App, chat: &ChatRow) -> anyhow::Result<Option<String>> {
     if chat.guest.is_some() || chat.group {
-        return None;
+        return Ok(None);
     }
-    let about = crate::profile::for_bot(app, &chat.owner).await.unwrap_or_else(|e| {
-        tracing::error!(chat = chat.id, "cannot read the person's profile: {e:#}");
-        None
-    });
-    let notes = crate::notes::context(&app.hub.read, &chat.owner, &chat.bot.id).await.unwrap_or_else(|e| {
-        tracing::error!(chat = chat.id, "cannot read the notes: {e:#}");
-        None
-    });
+    let about = crate::profile::for_bot(app, &chat.owner).await.context("reading the person's profile")?;
+    let notes = crate::notes::context(&app.hub.read, &chat.owner, &chat.bot.id).await.context("reading the notes")?;
     let style = crate::talk_style::rule(app, &chat.owner).await;
     let parts: Vec<String> = [about, notes, style].into_iter().flatten().collect();
-    (!parts.is_empty()).then(|| parts.join("\n\n"))
+    Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
 }
 
 fn wrap(text: &str) -> String {
@@ -52,13 +47,26 @@ fn wrap(text: &str) -> String {
 
 /// The block for a session that has seen nothing yet; none when there is nothing to tell.
 pub async fn block(app: &App, chat: &ChatRow) -> Option<String> {
-    current(app, chat).await.map(|t| wrap(&t))
+    match current(app, chat).await {
+        Ok(text) => text.map(|t| wrap(&t)),
+        Err(e) => {
+            tracing::error!(chat = chat.id, "cannot tell a new session its notes: {e:#}");
+            None
+        }
+    }
 }
 
 /// The block the chat's own session is to be told with its next turn, when it has not seen it as it is now. A session
-/// that was told something which is now gone is told so; one never told anything is told nothing.
+/// that was told something which is now gone is told so; one never told anything is told nothing. When they cannot be
+/// read the session is told nothing this turn, and keeps what it was told last, rather than hear its notes are gone.
 pub(crate) async fn unsent(app: &App, chat: &ChatRow) -> Option<Unsent> {
-    let text = current(app, chat).await;
+    let text = match current(app, chat).await {
+        Ok(text) => text,
+        Err(e) => {
+            tracing::error!(chat = chat.id, "cannot read what to tell the session of its notes: {e:#}");
+            return None;
+        }
+    };
     let sent: Option<String> = sqlx::query_scalar("SELECT context_sent FROM chats WHERE id = ?")
         .bind(&chat.id)
         .fetch_optional(&app.hub.read)
