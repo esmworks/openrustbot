@@ -146,7 +146,7 @@ impl Host {
                             let id = self.store.bots().iter().find(|b| b.name == name).map(|b| b.id.clone());
                             if let Some(id) = id {
                                 self.open_bot(&id);
-                                self.bot_panel.advanced = kind == "bot-advanced";
+                                self.bot_part = (kind == "bot-advanced").then(|| (id.clone(), crate::botpage::layout::Part::Advanced));
                             }
                         }
                         Some(tool) if tool.starts_with("tool:") => {

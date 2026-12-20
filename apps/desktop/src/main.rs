@@ -410,8 +410,8 @@ struct Host {
     started_ms: i64,
     /// The open bot's library, for its panel.
     shelf: library::Shelf,
-    /// The bot whose notes are open on a page of their own, in place of its settings.
-    notes_open: Option<String>,
+    /// The bot whose page shows one part of its settings on a page of its own, and which part.
+    bot_part: Option<(String, botpage::layout::Part)>,
     /// The bot whose panel was last filled.
     panel_asked: Option<String>,
     /// The menu a right press on the list opened.
@@ -636,7 +636,7 @@ impl Host {
             seen: Default::default(),
             started_ms: now_ms(),
             shelf: Default::default(),
-            notes_open: None,
+            bot_part: None,
             panel_asked: None,
             menu: None,
             drop_at: None,

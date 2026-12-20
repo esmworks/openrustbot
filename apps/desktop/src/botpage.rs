@@ -2,6 +2,7 @@
 //! settings, then for a bot that exists its routines and notes. The same page with nothing written makes a bot.
 //! A change waits for Save (or Create), so a half-written instruction never reaches the bot.
 
+pub(crate) mod layout;
 pub(crate) mod picture;
 
 use crate::panels::{self, BotPanel, Loaded, Screen};
@@ -357,9 +358,6 @@ pub fn view(s: &Host, p: &Pal) -> El {
     if !creating && bot.is_none() {
         return page(s, p, header(p, t!("botpage_bot").into(), None, None), vec![panels::faint(p, t!("botpage_bot_gone"))]);
     }
-    if let Some(notes) = crate::settings::note_rows::bot_page(s, p).filter(|_| !creating) {
-        return notes;
-    }
     let me = s.me.as_ref().map(|m| m.id.as_str());
     let mine = bot.is_none_or(|b| b.owner.as_deref().is_none_or(|o| Some(o) == me));
     let editable = mine
@@ -396,93 +394,7 @@ pub fn view(s: &Host, p: &Pal) -> El {
                 }
             })
     });
-    let save = editable.then(|| {
-        button(p, "bot-save", if creating { t!("botpage_create") } else { t!("botpage_save") }, Variant::Submit, None, !f.busy)
-            .on_press(|s: &mut Host| s.save_page())
-    });
-
-    let mut sections = Vec::new();
-    if !editable {
-        sections.push(note(
-            p,
-            "note-readonly",
-            t!("botpage_readonly"),
-        ));
-    }
-    sections.push(face_card(p, f));
-    let place = mine.then(|| place(s, p, f));
-    sections.push(
-        row()
-            .key("name-place")
-            .w_full()
-            .gap(16.0)
-            .items_start()
-            .child(labelled(p, "name", t!("botpage_name"), None).w(0.0).grow(1.0).min_w(0.0).child(input(
-                p,
-                "bot-name",
-                t!("botpage_name"),
-                t!("botpage_name_placeholder"),
-                &f.name,
-                false,
-                |s| &mut s.bot_panel.name,
-            )))
-            .children(place),
-    );
-    // A description runs to a few sentences: it wraps, where one line would run out of its box.
-    sections.push(labelled(p, "description", t!("botpage_description"), None).child(
-        input(p, "bot-description", t!("botpage_description"), t!("botpage_description_placeholder"), &f.description, true, |s| {
-            &mut s.bot_panel.description
-        })
-        .min_h(0.0),
-    ));
-    match bot.filter(|b| !creating && b.instructions_doc.is_some()) {
-        Some(b) => sections.push(crate::instructions_doc::from_doc(p, b.instructions.as_deref().unwrap_or(""))),
-        None => sections.push(labelled(p, "instructions", t!("botpage_instructions"), None).child(input(
-            p,
-            "bot-instructions",
-            t!("botpage_instructions"),
-            t!("botpage_instructions_placeholder"),
-            &f.instructions,
-            true,
-            |s| &mut s.bot_panel.instructions,
-        ))),
-    }
-    sections.push(crate::bot_form::engine_and_model(s, p, f, creating));
-    sections.extend(crate::bot_form::effort(s, p, f));
-    if mine && !creating {
-        sections.extend(crate::accounts::bot_picker(s, p, f));
-    }
-    sections.extend(crate::bot_form::voice(p, f));
-    if mine && !creating {
-        sections.push(shares(s, p));
-    }
-    if mine {
-        let profile = crate::browser_profiles::bot_picker(p, f).filter(|_| !creating);
-        let here = s.open == crate::servers::Open::Here;
-        sections.push(crate::bot_form::advanced(p, f, bot.filter(|_| !creating), s.now_ms, profile, here));
-    }
-    if !creating && let Some(l) = &f.limits {
-        sections.push(limits(p, f, l));
-    }
-    if !creating {
-        sections.extend(crate::chatapps::list(p, f));
-    }
-    // The routines are in the side panel beside the chat; the page keeps what is not there.
-    if !creating {
-        if let Some(n) = &f.notes {
-            sections.push(crate::settings::note_rows::bot_section(p, &f.bot, n));
-        }
-        if let Some(list) = &f.follow_ups {
-            sections.push(follow_ups(p, list));
-        }
-        if let Some(list) = &f.tables {
-            sections.push(crate::tables::section(p, f, list));
-        }
-        sections.extend(crate::bot_mail::section(p, f));
-        sections.extend(crate::second_yes::section(p, f));
-        sections.extend(crate::conversation_reviews::section(p, f));
-    }
-    page(s, p, header(p, heading, archive, save), sections)
+    layout::view(s, p, bot, creating, mine, editable, heading, archive)
 }
 
 fn header(p: &Pal, heading: String, archive: Option<El>, save: Option<El>) -> El {

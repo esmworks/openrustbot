@@ -1,9 +1,9 @@
 //! A note as the person reads it, in their own memory and on a bot's page: who wrote it, whether it ran out, when a
 //! bot learned it and the chat it was learned in.
 
-use crate::text::{plural, t};
+use crate::text::t;
 use crate::{Host, shell};
-use rune::{El, TextStyle, icon, row as hrow, text};
+use rune::El;
 use session_view::palette::Pal;
 
 /// One note: who wrote it, whether it ran out, when a bot learned it; pin it, open the chat it was learned in, forget
@@ -51,62 +51,14 @@ pub(crate) fn row(p: &Pal, bot: Option<&str>, note: &protocol::Note) -> El {
     )
 }
 
-/// What the bot remembers, as one row on its page: a bot that learned many or long notes would otherwise push its
-/// other settings far down. The row opens the notes on a page of their own.
-pub(crate) fn bot_section(p: &Pal, bot: &str, n: &protocol::Notes) -> El {
-    let open = bot.to_owned();
-    let row = crate::settings::item(
-        p,
-        "bot-notes-open",
-        None,
-        t!("botpage_notes"),
-        Some(t!("botpage_notes_hint").into()),
-        vec![
-            crate::settings::value(p, plural!("botpage_notes_count", n.notes.len())),
-            icon(&shell::CHEVRON_RIGHT, 16.0).color(p.muted),
-        ],
-    )
-    .role("button")
-    .label(t!("botpage_notes"))
-    .hover(p.layer2)
-    .on_press(move |s: &mut Host| s.notes_open = Some(open.clone()));
-    crate::settings::card(p, "bot-notes", None, None, vec![row])
-}
-
-/// The open bot's notes on a page of their own, each whole: who wrote it and, for one the bot learned in a chat, when,
-/// with the chat to see what was said. None while its page shows its settings.
-pub(crate) fn bot_page(s: &Host, p: &Pal) -> Option<El> {
-    let f = &s.bot_panel;
-    if s.notes_open.as_deref() != Some(f.bot.as_str()) {
-        return None;
-    }
-    let header = hrow()
-        .key("bot-page-header")
-        .w_full()
-        .h(shell::TOP_ROW)
-        .px(12.0)
-        .gap(8.0)
-        .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
-        .window_drag()
-        .child(
-            crate::botpage::round(p, "bot-notes-back", &shell::CHEVRON_LEFT, t!("botpage_back"))
-                .on_press(|s: &mut Host| s.notes_open = None),
-        )
-        .child(text(t!("botpage_notes")).font(TextStyle::new(16.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0));
-    let rows: Vec<El> = match &f.notes {
-        None => vec![crate::settings::empty(p, "bot-notes-wait", t!("settings_loading"))],
-        Some(n) if n.notes.is_empty() => vec![crate::settings::empty(p, "bot-notes-none", t!("settings_notes_none"))],
-        Some(n) => n.notes.iter().map(|note| row(p, Some(&f.bot), note)).collect(),
+/// What the bot remembers, each note whole, on the bot's page of its notes: who wrote each and, for one the bot learned
+/// in a chat, when, with the chat to see what was said. None until they are read.
+pub(crate) fn bot_card(p: &Pal, f: &crate::panels::BotPanel) -> Option<El> {
+    let n = f.notes.as_ref()?;
+    let rows: Vec<El> = if n.notes.is_empty() {
+        vec![crate::settings::empty(p, "bot-notes-none", t!("settings_notes_none"))]
+    } else {
+        n.notes.iter().map(|note| row(p, Some(&f.bot), note)).collect()
     };
-    let notes = crate::settings::card(p, "bot-notes", None, Some(t!("botpage_notes_hint").into()), rows);
-    Some(crate::botpage::page(s, p, header, vec![notes]))
-}
-
-impl Host {
-    /// A bot's page opens on its settings, not on the notes it showed last, with its chat counted as seen.
-    pub(crate) fn opening_bot_page(&mut self) {
-        self.mark_seen();
-        self.notes_open = None;
-    }
+    Some(crate::settings::card(p, "bot-notes", None, Some(t!("botpage_notes_hint").into()), rows))
 }

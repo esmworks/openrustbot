@@ -578,7 +578,7 @@ fn memory(s: &Host, p: &Pal) -> Vec<El> {
                 .role("button")
                 .label(t!("settings_bot_notes_label", name = b.name))
                 .hover(p.layer2)
-                .on_press(move |s: &mut Host| s.open_bot(&id))
+                .on_press(move |s: &mut Host| s.open_bot_notes(&id))
             })
             .collect();
         out.push(card(

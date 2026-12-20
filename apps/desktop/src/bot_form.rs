@@ -324,10 +324,16 @@ pub(crate) fn advanced(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, brows
         )
         .child(icon(&shell::CHEVRON_DOWN, 16.0).color(p.muted).rotate(if f.advanced { std::f32::consts::PI } else { 0.0 }))
         .on_press(|s: &mut Host| s.bot_panel.advanced = !s.bot_panel.advanced);
-    let mut out = col().key("advanced").w_full().gap(12.0).child(toggle);
+    let out = col().key("advanced").w_full().gap(12.0).child(toggle);
     if !f.advanced {
         return out;
     }
+    out.child(advanced_body(p, f, bot, now, browser_profile, here))
+}
+
+/// The advanced settings themselves: under a new bot's toggle, and on an existing bot's page of its own.
+pub(crate) fn advanced_body(p: &Pal, f: &BotPanel, bot: Option<&Bot>, now: i64, browser_profile: Option<El>, here: bool) -> El {
+    let mut out = col().key("advanced-body").w_full().gap(12.0);
     if let Some(mode) = approval(p, f, bot) {
         out = out.child(mode).children(reviewer(p, f, bot));
     }
