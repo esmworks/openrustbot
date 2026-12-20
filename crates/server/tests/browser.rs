@@ -1166,6 +1166,14 @@ async fn a_bot_reads_types_clicks_goes_back_and_takes_a_picture_and_no_browser_o
     assert!(page.contains("input (text) \"Your name\" placeholder=\"Name here\"") && page.contains("button \"Send it\""), "{page}");
     let pids = s.app.browsers.pids().await;
     assert_eq!(pids.len(), 1, "one browser for the bot");
+    // Its DevTools are on a pipe the server holds, not on a port any process here could drive it through.
+    #[cfg(target_os = "linux")]
+    {
+        let started = std::fs::read(format!("/proc/{}/cmdline", pids[0])).unwrap();
+        let args: Vec<&[u8]> = started.split(|b| *b == 0).collect();
+        assert!(args.contains(&b"--remote-debugging-pipe".as_slice()), "{}", String::from_utf8_lossy(&started));
+        assert!(!args.iter().any(|a| a.starts_with(b"--remote-debugging-port")), "{}", String::from_utf8_lossy(&started));
+    }
 
     // Writing and pressing Enter runs the page's own handler.
     let name = number_of(&page, "input (text)");

@@ -276,7 +276,7 @@ impl Watch {
     }
 
     /// Watches tab `at` from now on, its whole picture sent anew.
-    async fn connect(&mut self, at: (u16, String)) {
+    async fn connect(&mut self, at: (crate::browser_devtools::Devtools, String)) {
         self.peer = None;
         match Peer::open(&at).await {
             Ok((peer, first)) => {
@@ -575,11 +575,11 @@ async fn next_event(peer: &mut Option<Peer>) -> anyhow::Result<Value> {
 
 /// The watcher's own DevTools connection to the tab the bot drives.
 struct Peer {
-    ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    ws: crate::browser::Socket,
     next_id: u64,
     /// Events that came while an answer was awaited.
     events: VecDeque<Value>,
-    at: (u16, String),
+    at: (crate::browser_devtools::Devtools, String),
 }
 
 /// The picture in a screenshot's or a screencast frame's `data`.
@@ -599,10 +599,8 @@ fn jpeg_of(v: &Value) -> Option<Vec<u8>> {
 impl Peer {
     /// Watches tab `at`, and gives its picture as it is now: the browser sends a picture only when the page changes,
     /// so a page that stands still would show none.
-    async fn open(at: &(u16, String)) -> anyhow::Result<(Peer, Option<Vec<u8>>)> {
-        let tcp = tokio::time::timeout(ANSWER_MAX, tokio::net::TcpStream::connect(("127.0.0.1", at.0))).await.context("The browser did not answer")??;
-        let url = format!("ws://127.0.0.1:{}/devtools/page/{}", at.0, at.1);
-        let (ws, _) = tokio::time::timeout(ANSWER_MAX, tokio_tungstenite::client_async(url.as_str(), tcp)).await.context("The tab did not answer")??;
+    async fn open(at: &(crate::browser_devtools::Devtools, String)) -> anyhow::Result<(Peer, Option<Vec<u8>>)> {
+        let ws = tokio::time::timeout(ANSWER_MAX, at.0.open(&at.1)).await.context("The tab did not answer")??;
         let mut peer = Peer { ws, next_id: 0, events: VecDeque::new(), at: at.clone() };
         let first = peer.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": QUALITY })).await.ok().and_then(|r| jpeg_of(&r));
         peer.call("Page.startScreencast", json!({ "format": "jpeg", "quality": QUALITY, "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 1 })).await?;
