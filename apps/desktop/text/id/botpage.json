@@ -101,6 +101,8 @@
   "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}",
   "botpage_notes": "Catatan",
   "botpage_notes_hint": "Yang diingat bot. Catatan yang dipelajari di obrolan menyebut kapan, dan membuka obrolan itu.",
+  "botpage_notes_all": "Tampilkan semua ({{count}})",
+  "botpage_notes_fewer": "Tampilkan lebih sedikit",
   "botpage_picture_choose": "Pilih gambar…",
   "botpage_picture_reading": "Membaca…",
   "botpage_picture_kind": "Gambar",

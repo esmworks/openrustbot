@@ -101,6 +101,8 @@
   "botpage_watch_trouble": "последняя проверка не удалась: {{why}}",
   "botpage_notes": "Заметки",
   "botpage_notes_hint": "Что помнит бот. Заметка, усвоенная в чате, показывает когда и открывает этот чат.",
+  "botpage_notes_all": "Показать все ({{count}})",
+  "botpage_notes_fewer": "Показать меньше",
   "botpage_picture_choose": "Выбрать изображение…",
   "botpage_picture_reading": "Чтение…",
   "botpage_picture_kind": "Изображения",

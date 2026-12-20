@@ -103,6 +103,8 @@
   "botpage_watch_trouble": "son bakış okuyamadı: {{why}}",
   "botpage_notes": "Notlar",
   "botpage_notes_hint": "Botun hatırladıkları. Bir sohbette öğrendiği not ne zaman öğrenildiğini söyler ve o sohbeti açar.",
+  "botpage_notes_all": "Tümünü göster ({{count}})",
+  "botpage_notes_fewer": "Daha az göster",
   "botpage_picture_choose": "Görsel seç…",
   "botpage_picture_reading": "Okunuyor…",
   "botpage_picture_kind": "Görseller",
