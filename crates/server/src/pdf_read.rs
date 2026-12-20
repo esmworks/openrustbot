@@ -78,7 +78,12 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<(S
         Some("none") => Pictures::None,
         Some(other) => bail!("pictures is \"auto\", \"all\" or \"none\", not \"{other}\""),
     };
-    let path = crate::project_dir::agent_file(app, caller, written).await?;
+    // The PDF programs open the file by its name: they are given a copy of what was opened, which no one else can
+    // swap for a file outside the bot's folders between the check and their reads.
+    let (real, file) = crate::project_dir::agent_open(app, caller, written).await?;
+    let copied = tempfile::tempdir()?;
+    let path = copied.path().join("read.pdf");
+    tokio::io::copy(&mut tokio::fs::File::from_std(file), &mut tokio::fs::File::create(&path).await?).await?;
     let info = run("pdfinfo", &[path.as_os_str()]).await?;
     let count = page_count(&String::from_utf8_lossy(&info)).context("This file is not a PDF that can be read, or it is damaged.")?;
     let (from, to) = page_range(args.get("pages").and_then(Value::as_str), count)?;
@@ -123,7 +128,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<(S
             shown.push((n, Picture { mime: "image/jpeg", data }));
         }
     }
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut out = format!("{name}: {count} pages; pages {from}-{to} follow.");
     for n in from..=to {
         let t = text_of(n);

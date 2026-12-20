@@ -11,7 +11,6 @@ use crate::mcp::Caller;
 use anyhow::{Context, bail};
 use base64::Engine;
 use serde_json::Value;
-use tokio::io::AsyncReadExt;
 
 /// What the agent writes before a path in place of the encoded bytes. `:` is not in the base64 alphabet, so no
 /// encoded value starts so.
@@ -98,11 +97,10 @@ pub async fn read_in(app: &App, caller: &Caller, schema: &Value, mut args: Value
         }
         // Opened once and read from what was opened, no further than the limit: the file cannot be swapped or grow
         // between the check and the read.
-        let file = crate::project_dir::agent_open(app, caller, &written).await?;
-        let mut bytes = Vec::new();
-        tokio::fs::File::from_std(file).take(BYTES_MAX - total + 1).read_to_end(&mut bytes).await.with_context(|| format!("{written} cannot be read"))?;
+        let (_, file) = crate::project_dir::agent_open(app, caller, &written).await?;
+        let (bytes, more) = crate::project_dir::read_up_to(file, BYTES_MAX - total).await.with_context(|| format!("{written} cannot be read"))?;
         total += u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        if total > BYTES_MAX {
+        if more {
             bail!("The files of one call are {} MB at most together.", BYTES_MAX / (1024 * 1024));
         }
         let slot = args.pointer_mut(&at).context("the field moved")?;

@@ -136,11 +136,12 @@ fn file_stem(title: &str) -> String {
 }
 
 async fn picture(app: &App, caller: &Caller, written: &str) -> anyhow::Result<Picture> {
-    let path = crate::project_dir::agent_file(app, caller, written).await?;
-    if tokio::fs::metadata(&path).await?.len() > MAX_PICTURE {
+    // Read from what was opened: the file cannot be swapped for another or grow between the check and the read.
+    let (_, file) = crate::project_dir::agent_open(app, caller, written).await?;
+    let (data, more) = crate::project_dir::read_up_to(file, MAX_PICTURE).await?;
+    if more {
         bail!("the picture {written} is larger than {} MB", MAX_PICTURE >> 20);
     }
-    let data = tokio::fs::read(&path).await?;
     let (ext, (width, height)) = picture_size(&data).with_context(|| format!("{written} is not a PNG, JPEG or GIF picture"))?;
     Ok(Picture { data, ext, width: f64::from(width), height: f64::from(height) })
 }

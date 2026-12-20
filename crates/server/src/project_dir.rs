@@ -157,21 +157,27 @@ pub fn reachable(data_dir: &Path, chat: &ChatRow) -> Vec<PathBuf> {
     std::iter::once(place.workdir).chain(place.extra).collect()
 }
 
-/// The file `written` names for the caller's agent, which must be in a folder it reaches: a tool given a path by the
-/// bot opens only what the bot itself could.
-pub async fn agent_file(app: &crate::App, caller: &crate::mcp::Caller, written: &str) -> anyhow::Result<PathBuf> {
-    let chat = anyhow::Context::context(app.hub.chat(&caller.chat).await?, "this chat is gone")?;
-    resolve(written, &reachable(&app.config.data_dir, &chat))
-}
-
-/// The file `written` names for the caller's agent, opened. The path is checked, then each folder on the way is opened
+/// The file `written` names for the caller's agent, which must be in a folder it reaches (a tool given a path by the
+/// bot opens only what the bot itself could), opened. The path is checked, then each folder on the way is opened
 /// without following a link: a folder the agent swaps for a link after the check cannot lead the read out of its
-/// folders, as opening the checked path again by name would.
-pub async fn agent_open(app: &crate::App, caller: &crate::mcp::Caller, written: &str) -> anyhow::Result<std::fs::File> {
+/// folders, as opening the checked path again by name would. The path checked comes with it, for the file's name.
+pub async fn agent_open(app: &crate::App, caller: &crate::mcp::Caller, written: &str) -> anyhow::Result<(PathBuf, std::fs::File)> {
     let chat = anyhow::Context::context(app.hub.chat(&caller.chat).await?, "this chat is gone")?;
     let roots = reachable(&app.config.data_dir, &chat);
     let real = resolve(written, &roots)?;
-    open_inside(written, &real, &roots)
+    let file = open_inside(written, &real, &roots)?;
+    Ok((real, file))
+}
+
+/// Up to `max` bytes of `file`, and whether it held more: read from what was opened, so it cannot grow between a
+/// check of its size and the read.
+pub async fn read_up_to(file: std::fs::File, max: u64) -> std::io::Result<(Vec<u8>, bool)> {
+    use tokio::io::AsyncReadExt;
+    let mut bytes = Vec::new();
+    tokio::fs::File::from_std(file).take(max.saturating_add(1)).read_to_end(&mut bytes).await?;
+    let more = u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max;
+    bytes.truncate(usize::try_from(max).unwrap_or(usize::MAX));
+    Ok((bytes, more))
 }
 
 #[cfg(unix)]
@@ -250,6 +256,17 @@ fn locations(project: Option<&Path>, own: &Path, shared: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_file_is_read_up_to_the_limit_and_said_when_it_holds_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.bin");
+        std::fs::write(&path, b"12345").unwrap();
+        let open = || std::fs::File::open(&path).unwrap();
+        assert_eq!(read_up_to(open(), 5).await.unwrap(), (b"12345".to_vec(), false));
+        assert_eq!(read_up_to(open(), 3).await.unwrap(), (b"123".to_vec(), true));
+        assert_eq!(read_up_to(open(), 0).await.unwrap(), (vec![], true));
+    }
 
     /// A folder swapped for a link after the path was checked is not followed when the file is opened.
     #[cfg(unix)]
