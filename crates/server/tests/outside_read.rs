@@ -266,6 +266,10 @@ async fn a_change_that_acts_later_after_reading_outside_goes_by_the_bots_approva
     let (failed, said) = call.await.unwrap();
     assert!(!failed, "{said}");
     assert_eq!(routines_named(&s, "Faturalar").await, 1);
+    // What the model would read only in part is not passed: it is refused before it is asked.
+    let (failed, said) = call_later(&s, &key, "routine_create", routine("Uzun", &format!("{}{planted}", "word ".repeat(2000)))).await.unwrap();
+    assert!(failed && said.contains("too long"), "{said}");
+    assert_eq!(routines_named(&s, "Uzun").await, 0);
 
     // What does not fit on a card whole is refused, not cut.
     approval(&s, &row.bot.id, "ask").await;

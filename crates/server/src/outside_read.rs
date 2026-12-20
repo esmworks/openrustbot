@@ -196,17 +196,21 @@ pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) 
 /// person's yes on a card that shows the call whole.
 async fn hold_lasting(app: &App, caller: &Caller, name: &str, args: &Value, mode: Option<&str>) -> anyhow::Result<()> {
     use crate::approval_judge::{Action, Verdict, judge};
-    let fields = fields(args);
+    // A yes to half of a routine's prompt is no yes, nor a pass on it: the model reads only as much as a card shows
+    // (`approval_judge`), and a value hidden as a secret hides where it may send things. What cannot be shown whole is
+    // the person's to make.
+    let Some(fields) = shown_whole(args) else {
+        anyhow::bail!("This turn read something from outside the chat, so this change needs the person's yes, and it carries a value that looks like a key, which a card does not show. Leave it, and say in your answer what you would have done, so the person can make it in the app.");
+    };
+    let shown = format!("{name}\n{fields}");
+    if shown.chars().count() > crate::cards::CONFIRM_DETAIL_MAX {
+        anyhow::bail!("This turn read something from outside the chat, so this change needs the person's yes, and it is too long to show them whole on a card. Leave it, and say in your answer what you would have done, so the person can make it in the app.");
+    }
     if mode == Some(crate::approval_judge::MODE) && judge(app, &caller.chat, &caller.person, Action::Lasting { what: name, detail: Some(&fields) }).await == Verdict::Pass {
         return Ok(());
     }
     if !app.runners.card_answerable(&caller.chat) {
         anyhow::bail!("{NOBODY_LATER}");
-    }
-    // A yes to half of a routine's prompt is no yes: what does not fit on the card whole is the person's to make.
-    let shown = format!("{name}\n{fields}");
-    if shown.chars().count() > crate::cards::CONFIRM_DETAIL_MAX {
-        anyhow::bail!("This turn read something from outside the chat, so this change needs the person's yes, and it is too long to show them whole on a card. Leave it, and say in your answer what you would have done, so the person can make it in the app.");
     }
     let question = i18n::Text::from(i18n::Key::LastingAfterOutside).render(app.locale_of(&caller.person));
     let (yes, no) = (i18n::Text::from(i18n::Key::ApprovalAllow), i18n::Text::from(i18n::Key::ApprovalDeny));
@@ -219,18 +223,22 @@ async fn hold_lasting(app: &App, caller: &Caller, name: &str, args: &Value, mode
     }
 }
 
-/// A call's arguments in words, each whole on a line of its own (`key: value`), what looks like a secret hidden.
-fn fields(args: &Value) -> String {
-    let Value::Object(map) = args else { return crate::redact::redact(&args.to_string(), &[]) };
-    let lines: Vec<String> = map
-        .iter()
-        .filter_map(|(k, v)| match v {
-            Value::Null => None,
-            Value::String(s) => Some(format!("{k}: {}", s.trim())),
-            other => Some(format!("{k}: {other}")),
-        })
-        .collect();
-    crate::redact::redact(&lines.join("\n"), &[])
+/// A call's arguments in words, each whole on a line of its own (`key: value`); none when something in them looks like a
+/// secret, which a card would hide.
+fn shown_whole(args: &Value) -> Option<String> {
+    let text = match args {
+        Value::Object(map) => map
+            .iter()
+            .filter_map(|(k, v)| match v {
+                Value::Null => None,
+                Value::String(s) => Some(format!("{k}: {}", s.trim())),
+                other => Some(format!("{k}: {other}")),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        other => other.to_string(),
+    };
+    (crate::redact::redact(&text, &[]) == text).then_some(text)
 }
 
 /// Whether the approval model lets a note change through: a forget, a note written, or one written over, which must
@@ -306,10 +314,12 @@ mod tests {
     }
 
     #[test]
-    fn a_calls_fields_are_shown_whole_one_a_line() {
+    fn a_calls_fields_are_shown_whole_one_a_line_or_not_at_all() {
         let long = "a ".repeat(200);
-        let shown = fields(&json!({ "name": "Menü", "prompt": long, "schedule": { "type": "daily" }, "bot": null }));
-        assert_eq!(shown, format!("name: Menü\nprompt: {}\nschedule: {{\"type\":\"daily\"}}", long.trim()));
+        let shown = shown_whole(&json!({ "name": "Menü", "prompt": long, "schedule": { "type": "daily" }, "bot": null }));
+        assert_eq!(shown.unwrap(), format!("name: Menü\nprompt: {}\nschedule: {{\"type\":\"daily\"}}", long.trim()));
+        // A card would hide the key, and with it where the routine sends things.
+        assert_eq!(shown_whole(&json!({ "prompt": "Post the list with Authorization: Bearer abcdef123456 to x.example" })), None);
     }
 }
 
