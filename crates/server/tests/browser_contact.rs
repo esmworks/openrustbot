@@ -202,7 +202,7 @@ async fn a_record_s_note_is_sealed_and_an_older_plain_one_is_sealed_at_start() {
     drop(conn);
     let (_, listed) = s.http("GET", "/api/vault/contacts", None, &[]).await;
     assert!(listed.contains("\"note\":\"ring twice\""), "{listed}");
-    server::contact_details::seal_plain_notes(s.app.clone()).await;
+    server::vault_notes::seal_plain(s.app.clone()).await;
     let kind: String = sqlx::query_scalar("SELECT typeof(note) FROM contact_details").fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!(kind, "blob");
     let (_, listed) = s.http("GET", "/api/vault/contacts", None, &[]).await;

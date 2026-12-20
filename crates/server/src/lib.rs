@@ -228,6 +228,7 @@ pub mod usage_routines;
 pub mod vault;
 pub mod vault_import;
 pub mod vault_logins;
+pub mod vault_notes;
 pub mod voice_settings;
 mod call;
 mod call_gemini;
@@ -578,7 +579,7 @@ pub async fn serve_on(
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
-    tokio::spawn(contact_details::seal_plain_notes(app.clone()));
+    tokio::spawn(vault_notes::seal_plain(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
     let relay = relay_host::spawn(app.clone());

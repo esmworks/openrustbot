@@ -19,7 +19,7 @@ const PLACE_MAX: usize = 100;
 /// How many addresses, and numbers, a record keeps.
 const MANY_MAX: usize = 10;
 
-fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
+pub(crate) fn bound(field: &str, id: &str, owner: &str) -> Vec<u8> {
     format!("contact:{field}:{id}:{owner}").into_bytes()
 }
 
@@ -34,30 +34,8 @@ fn view(app: &App, r: &sqlx::sqlite::SqliteRow) -> ContactDetails {
         .and_then(|s| app.secrets.open(&s, &bound("sites", &id, &owner)))
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
-    // A note an older server kept in plain text reads as it is, until `seal_plain_notes` seals it.
-    let note = match r.get::<Option<String>, _>("note_kind").as_deref() {
-        Some("blob") => r.get::<Option<Vec<u8>>, _>("note").and_then(|n| app.secrets.open(&n, &bound("note", &id, &owner))),
-        Some("text") => r.get::<Option<String>, _>("note"),
-        _ => None,
-    };
+    let note = crate::vault_notes::open(app, r, &bound("note", &id, &owner));
     ContactDetails { id, label: r.get("label"), parts, note, sites, created_at: r.get("created_at"), last_used_at: r.get("last_used_at") }
-}
-
-/// Seals the notes an older server kept in plain text: the note says when a record is used, often with details as
-/// private as the parts (a door code), and a copy of the database alone should not show it.
-pub async fn seal_plain_notes(app: std::sync::Arc<App>) {
-    let plain: Vec<(String, String, String)> = match sqlx::query_as("SELECT id, owner, note FROM contact_details WHERE typeof(note) = 'text'").fetch_all(&app.hub.read).await {
-        Ok(rows) => rows,
-        Err(e) => return tracing::warn!("cannot read the contact notes to seal: {e:#}"),
-    };
-    for (id, owner, note) in plain {
-        let sealed = app.secrets.seal(&note, &bound("note", &id, &owner));
-        let mut w = app.hub.writer().await;
-        // Only if still the plain note: one saved meanwhile is sealed already.
-        if let Err(e) = sqlx::query("UPDATE contact_details SET note = ? WHERE id = ? AND typeof(note) = 'text'").bind(sealed).bind(&id).execute(&mut *w).await {
-            tracing::warn!("cannot seal a contact note: {e:#}");
-        }
-    }
 }
 
 /// What a record is called to the person and the bot: its label, else the name in it.

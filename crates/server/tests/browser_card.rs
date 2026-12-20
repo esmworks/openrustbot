@@ -258,3 +258,31 @@ async fn a_bot_fills_the_persons_card_only_where_they_allowed_it_and_never_reads
     assert_eq!(status, 204, "{text}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_card_s_note_is_sealed_and_an_older_plain_one_is_sealed_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let card = json!({ "label": "İş", "number": "4242 4242 4242 4242", "expMonth": 12, "expYear": 30, "note": "only for the office supplier" });
+    let (status, text) = s.http("POST", "/api/vault/cards", Some(&card.to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["note"], "only for the office supplier", "{text}");
+    let kept: Vec<Vec<u8>> = sqlx::query_scalar("SELECT note FROM payment_cards").fetch_all(&s.app.hub.read).await.unwrap();
+    assert!(kept.iter().all(|n| !String::from_utf8_lossy(n).contains("supplier")), "the note is kept in the clear");
+
+    // A note an older server kept in plain text still reads, and is sealed by the pass the server runs at its start.
+    let id = saved["id"].as_str().unwrap().to_owned();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE payment_cards SET note = 'travel only' WHERE id = ?").bind(&id).execute(&mut conn).await.unwrap();
+    drop(conn);
+    let (_, listed) = s.http("GET", "/api/vault/cards", None, &[]).await;
+    assert!(listed.contains("\"note\":\"travel only\""), "{listed}");
+    server::vault_notes::seal_plain(s.app.clone()).await;
+    let kind: String = sqlx::query_scalar("SELECT typeof(note) FROM payment_cards").fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(kind, "blob");
+    let (_, listed) = s.http("GET", "/api/vault/cards", None, &[]).await;
+    assert!(listed.contains("\"note\":\"travel only\""), "{listed}");
+    s.shutdown().await;
+}
