@@ -190,37 +190,30 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                     (None, Some(words)) => crate::browser_tools::by_words(s, &words).await?,
                     (None, None) => bail!("Give where to drop it: to, or to_target."),
                 };
-                let Some((x1, y1)) = locate(s, n).await? else { bail!("Element {n} has no size to take hold of.") };
+                if locate(s, n).await?.is_none() {
+                    bail!("Element {n} has no size to take hold of.");
+                }
                 let Some((x2, y2)) = locate(s, to).await? else { bail!("Element {to} has no size to drop on.") };
+                // Bringing the drop target into view can move the element taken hold of: it is pressed where it is now,
+                // and only when it is still in view, or the press would take hold of whatever came there instead.
+                let Some((x1, y1)) = in_view(s, n).await? else {
+                    bail!(
+                        "Element {n} and element {to} do not fit in the view together, so one cannot be dragged onto the \
+                         other here; move it nearer in steps, or another way the page offers."
+                    );
+                };
                 s.quiet().await?;
                 // A drag the page itself runs (draggable elements) is caught and dropped where asked; one made of
                 // pointer moves alone follows the mouse.
                 s.dragged = None;
                 s.call("Input.setInterceptDrags", json!({ "enabled": true })).await?;
-                let mouse = |kind: &str, x: f64, y: f64, buttons: u8| {
-                    json!({ "type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": u8::from(kind != "mouseMoved") })
-                };
-                if let Some(glide) = s.point(x1, y1, false) {
-                    tokio::time::sleep(glide).await;
-                }
-                s.call("Input.dispatchMouseEvent", mouse("mouseMoved", x1, y1, 0)).await?;
-                s.call("Input.dispatchMouseEvent", mouse("mousePressed", x1, y1, 1)).await?;
-                if let Some(glide) = s.point(x2, y2, false) {
-                    tokio::time::sleep(glide).await;
-                }
-                const STEPS: u32 = 10;
-                for i in 1..=STEPS {
-                    let f = f64::from(i) / f64::from(STEPS);
-                    s.call("Input.dispatchMouseEvent", mouse("mouseMoved", x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, 1)).await?;
-                }
-                s.pump(Duration::from_millis(100)).await?;
-                if let Some(data) = s.dragged.take() {
-                    for kind in ["dragEnter", "dragOver", "drop"] {
-                        s.call("Input.dispatchDragEvent", json!({ "type": kind, "x": x2, "y": y2, "data": data })).await?;
-                    }
-                }
-                s.call("Input.dispatchMouseEvent", mouse("mouseReleased", x2, y2, 0)).await?;
-                s.call("Input.setInterceptDrags", json!({ "enabled": false })).await?;
+                let dragged = drag(s, (x1, y1), (x2, y2)).await;
+                // Whatever happened, the button is let go and the page's drags are its own again: the browser is kept
+                // for the next steps, and on the computer the person drags in it too.
+                let released = s.call("Input.dispatchMouseEvent", mouse("mouseReleased", x2, y2, 0)).await;
+                let _ = s.call("Input.setInterceptDrags", json!({ "enabled": false })).await;
+                dragged?;
+                released?;
                 let loaded = s.settle(REACT).await?;
                 page(s, loaded).await
             })
@@ -261,6 +254,10 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                     "notselect" => bail!("Element {n} is not a list of options; click it open and click the option instead."),
                     "single" => bail!("Element {n} takes one option only."),
                     m if m.starts_with("missing:") => bail!("Element {n} has no option like {}.", &m["missing:".len()..]),
+                    m if m.starts_with("many:") => {
+                        let (like, all): (String, Vec<String>) = serde_json::from_str(&m["many:".len()..]).unwrap_or_default();
+                        bail!("More than one option of element {n} is like {like:?}: {}. Give the whole text of the one you mean.", all.join(", "));
+                    }
                     _ => {}
                 }
                 s.quiet().await?;
@@ -306,7 +303,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                     s.pump(Duration::from_secs_f64(seconds)).await?;
                     return page(s, true).await;
                 }
-                let check = WAIT_CHECK.replace("TEXT", &serde_json::to_string(&text)?).replace("LEFT", &serde_json::to_string(&left)?);
+                let check = wait_check(text.as_deref(), left.as_deref())?;
                 let end = Instant::now() + Duration::from_secs_f64(seconds);
                 let mut last = Value::Null;
                 loop {
@@ -345,16 +342,21 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             if paths.is_empty() || paths.len() > FILES_MAX {
                 bail!("Give 1 to {FILES_MAX} files.");
             }
-            let files = if crate::computer::browser_link::on_desktop(app, bot).await {
-                // The browser runs on the computer, whose files are its own: a full path there.
-                if let Some(p) = paths.iter().find(|p| !p.starts_with('/')) {
-                    bail!("{p:?} is not a full path; give the file's full path on your computer.");
-                }
-                paths
-            } else {
-                own_files(app, caller, &paths).await?
-            };
-            with_page(app, bot, async |s| upload(s, n, &files).await).await
+            with_page(app, bot, async |s| {
+                // Where the browser runs is known only once the step holds it: asked before, the computer could go to
+                // sleep in between and the browser start here, with paths that were never checked against the bot's folders.
+                let files = if s.desktop() {
+                    // The browser runs on the computer, whose files are its own: a full path there.
+                    if let Some(p) = paths.iter().find(|p| !p.starts_with('/')) {
+                        bail!("{p:?} is not a full path; give the file's full path on your computer.");
+                    }
+                    paths.clone()
+                } else {
+                    own_files(app, caller, &paths).await?
+                };
+                upload(s, n, &files).await
+            })
+            .await
         }
         "browser_dialog" => {
             let accept = args["accept"].as_bool().context("accept is needed")?;
@@ -445,6 +447,56 @@ async fn upload(s: &mut Session, n: u64, files: &[String]) -> anyhow::Result<Str
     let loaded = s.settle(REACT).await?;
     let names: Vec<&str> = files.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect();
     Ok(format!("The page was given {}.\n\n{}", names.join(", "), page(s, loaded).await?))
+}
+
+/// The press, the glide and the drop of a drag from `from` to `to`; the button is let go by the caller.
+async fn drag(s: &mut Session, (x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> anyhow::Result<()> {
+    if let Some(glide) = s.point(x1, y1, false) {
+        tokio::time::sleep(glide).await;
+    }
+    s.call("Input.dispatchMouseEvent", mouse("mouseMoved", x1, y1, 0)).await?;
+    s.call("Input.dispatchMouseEvent", mouse("mousePressed", x1, y1, 1)).await?;
+    if let Some(glide) = s.point(x2, y2, false) {
+        tokio::time::sleep(glide).await;
+    }
+    const STEPS: u32 = 10;
+    for i in 1..=STEPS {
+        let f = f64::from(i) / f64::from(STEPS);
+        s.call("Input.dispatchMouseEvent", mouse("mouseMoved", x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, 1)).await?;
+    }
+    s.pump(Duration::from_millis(100)).await?;
+    if let Some(data) = s.dragged.take() {
+        for kind in ["dragEnter", "dragOver", "drop"] {
+            s.call("Input.dispatchDragEvent", json!({ "type": kind, "x": x2, "y": y2, "data": data })).await?;
+        }
+    }
+    Ok(())
+}
+
+fn mouse(kind: &str, x: f64, y: f64, buttons: u8) -> Value {
+    json!({ "type": kind, "x": x, "y": y, "button": "left", "buttons": buttons, "clickCount": u8::from(kind != "mouseMoved") })
+}
+
+/// Where the middle of element `n` is in the window, without scrolling; none when it is out of the view or has no size.
+async fn in_view(s: &mut Session, n: u64) -> anyhow::Result<Option<(f64, f64)>> {
+    let found = s
+        .eval_at(
+            n,
+            &script(&format!(
+                "const e = find({n}); if (!e) return ''; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+                 return JSON.stringify({{ x, y, seen: r.width > 0 && r.height > 0 && x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight }});"
+            )),
+        )
+        .await?;
+    if found.is_empty() {
+        bail!("{}", gone(n));
+    }
+    let at: Value = serde_json::from_str(&found)?;
+    if !flag(&at, "seen") {
+        return Ok(None);
+    }
+    let coordinate = |key: &str| at.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    Ok(Some(crate::browser_frames::to_window(s, n, (coordinate("x"), coordinate("y"))).await?))
 }
 
 // ---- Keys -------------------------------------------------------------------------------------------------------
@@ -543,12 +595,16 @@ async fn press(s: &mut Session, k: &KeyPress) -> anyhow::Result<()> {
 
 // ---- Scripts ------------------------------------------------------------------------------------------------------
 
-/// Chooses options of list `__N__` by their text or value (whole first, then a part of the text).
+/// Chooses options of list `__N__` by their text or value: whole first, then a part of the text that only one option
+/// has, as `browser_fill` does. Several alike are named back rather than the first taken.
 const SELECT: &str = r#"const e = find(__N__); if (!e) return 'gone'; if (e.tagName !== 'SELECT') return 'notselect';
-  const want = __WANT__; const lower = t => t.toLowerCase();
-  const pick = t => [...e.options].find(o => o.text.trim() === t || o.value === t) || [...e.options].find(o => lower(o.text).includes(lower(t)));
-  const chosen = want.map(pick); const missing = want.filter((t, i) => !chosen[i]);
+  const want = __WANT__; const lower = t => t.toLowerCase(); const all = [...e.options];
+  const pick = t => { const whole = all.find(o => o.text.trim() === t || o.value === t); return whole ? [whole] : all.filter(o => lower(o.text).includes(lower(t))); };
+  const found = want.map(pick); const missing = want.filter((t, i) => !found[i].length);
   if (missing.length) return 'missing:' + JSON.stringify(missing.join(', '));
+  const many = found.findIndex(f => f.length > 1);
+  if (many >= 0) return 'many:' + JSON.stringify([want[many], found[many].slice(0, 8).map(o => o.text.trim())]);
+  const chosen = found.map(f => f[0]);
   if (!e.multiple && chosen.length > 1) return 'single';
   e.scrollIntoView({ block: 'center' });
   for (const o of e.options) o.selected = chosen.includes(o);
@@ -561,6 +617,12 @@ const PLACE: &str = "JSON.stringify({ y: Math.round(scrollY), view: innerHeight,
 /// Whether the page's answer has `key` set to true; a missing answer or key is false.
 fn flag(answer: &Value, key: &str) -> bool {
     answer.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+/// The check `browser_wait` runs, with what it waits for put in in one pass: the words are the bot's, and a word of the
+/// script's own among them stays as it is.
+fn wait_check(text: Option<&str>, left: Option<&str>) -> anyhow::Result<String> {
+    Ok(WAIT_CHECK.replace("ARGS", &serde_json::to_string(&(text, left))?))
 }
 
 fn where_now(place: &str) -> String {
@@ -595,10 +657,11 @@ const VIEW: &str = r#"(() => {
   return out.join('\n').slice(0, MAX);
 })()"#;
 
-/// Whether TEXT shows and LEFT is gone (either `null` when not asked), and the address, as JSON. Case is ignored.
+/// Whether the text shows and the one to be gone is (either `null` when not asked), and the address, as JSON. Case is
+/// ignored.
 const WAIT_CHECK: &str = r#"(() => {
   const words = (document.body ? document.body.innerText : '').toLowerCase();
-  const text = TEXT, left = LEFT;
+  const [text, left] = ARGS;
   return JSON.stringify({ shown: text === null || words.includes(text.toLowerCase()), left: left === null || !words.includes(left.toLowerCase()), url: location.href });
 })()"#;
 
@@ -621,6 +684,13 @@ mod tests {
         assert!(parse_key("F25").is_err());
         assert_eq!(parse_key("Control++").unwrap().key, "+");
         assert!(parse_key("Hyper+a").is_err() && parse_key("Banana").is_err());
+    }
+
+    #[test]
+    fn words_waited_for_are_put_in_as_they_are() {
+        let check = wait_check(Some("Only 2 LEFT"), Some("ARGS and TEXT")).unwrap();
+        assert!(check.contains(r#"const [text, left] = ["Only 2 LEFT","ARGS and TEXT"];"#), "{check}");
+        assert!(wait_check(None, None).unwrap().contains("const [text, left] = [null,null];"));
     }
 
     #[test]
