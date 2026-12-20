@@ -422,8 +422,45 @@ pub async fn naming(read: &SqlitePool, person: &str, bot: &str, site: &str, limi
 /// The words of a note as they are kept: what a bot or a review writes has what looks like a key, a token or a
 /// password hidden first. A bot that read a key in a file or a mail does not get to keep it, and a note is handed to
 /// every later turn. What the person writes themselves is theirs to keep.
+///
+/// Narrower than what logs are cleaned with: a note is prose, and "a Bearer token in the header" or "the cache
+/// key=user_id" must stay readable. Hidden are a word shaped like a provider's key, the value of a `password=`,
+/// `token=` or `secret=`, the word after `password:` (or `şifre:`, `parola:`), and a private key block.
 pub(crate) fn kept(text: &str, origin: &str) -> String {
-    if origin == "person" { text.to_owned() } else { engine::output::without_secrets(text) }
+    if origin == "person" {
+        return text.to_owned();
+    }
+    let mut in_key = false;
+    let mut lines = vec![];
+    for line in text.split('\n') {
+        let begins = line.contains("-----BEGIN") && line.contains("PRIVATE KEY");
+        if begins || in_key {
+            in_key = !line.contains("-----END") || begins && line.matches("-----").count() < 4;
+            lines.push("***".to_owned());
+            continue;
+        }
+        let mut words: Vec<String> = vec![];
+        let mut hide_next = false;
+        for word in line.split(' ') {
+            let lower = word.to_lowercase();
+            let value_at = ["password=", "passwd=", "token=", "secret=", "api_key=", "apikey="]
+                .iter()
+                .find_map(|name| lower.find(name).map(|i| i + name.len()))
+                .filter(|&at| at < lower.len() && lower.is_char_boundary(at) && word.is_char_boundary(at));
+            if std::mem::take(&mut hide_next) && !word.is_empty() {
+                words.push("***".into());
+            } else if engine::output::looks_like_key(word) {
+                words.push("***".into());
+            } else if let Some(at) = value_at.filter(|_| lower.len() == word.len()) {
+                words.push(format!("{}***", &word[..at]));
+            } else {
+                hide_next = ["password:", "passwd:", "şifre:", "şifresi:", "parola:", "parolası:"].contains(&lower.as_str());
+                words.push(word.to_owned());
+            }
+        }
+        lines.push(words.join(" "));
+    }
+    lines.join("\n")
 }
 
 /// How long the uses of a note in a chat are kept: the chat's review reads them, and runs at least every few weeks.
@@ -600,6 +637,14 @@ mod tests {
         assert!(kept_by_bot.starts_with("The deploy key is"));
         assert_eq!(kept(said, "person"), said);
         assert_eq!(kept("Ada drinks tea.", "bot"), "Ada drinks tea.");
+        // Prose about keys is no key.
+        for prose in ["The API needs a Bearer token in the Authorization header.", "Set the cache key=user_id before a run."] {
+            assert_eq!(kept(prose, "bot"), prose);
+        }
+        // The word after `password:` goes even when it was prose: a password is not told from a word.
+        assert_eq!(kept("The router password: Kestane42", "bot"), "The router password: ***");
+        assert_eq!(kept("Wi-Fi şifre: Kestane42 olarak değişti", "bot"), "Wi-Fi şifre: *** olarak değişti");
+        assert_eq!(kept("key:\n-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\nafter", "bot"), "key:\n***\n***\n***\nafter");
     }
 
     #[test]

@@ -379,7 +379,11 @@ async fn a_short_chat_that_went_quiet_is_learned_from_without_reaching_the_count
     assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
     let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
-    sqlx::query("UPDATE messages SET created_at = created_at - ? WHERE chat = ?").bind(server::memory_quiet::QUIET_MS + 1).bind(&chat).execute(&mut conn).await.unwrap();
+    // Left more than a day ago, as a chat from before this way of reviewing: it waits for its count.
+    let back = |ms: i64| sqlx::query("UPDATE messages SET created_at = created_at - ? WHERE chat = ?").bind(ms).bind(chat.clone());
+    back(server::memory_quiet::RECENT_MS + 1).execute(&mut conn).await.unwrap();
+    assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
+    back(-server::memory_quiet::RECENT_MS - 1 + server::memory_quiet::QUIET_MS + 1).execute(&mut conn).await.unwrap();
     assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 1);
     // Asked once: its turns are counted again from nought.
     assert_eq!(server::memory_quiet::queue_quiet(&s.app).await.unwrap(), 0);
