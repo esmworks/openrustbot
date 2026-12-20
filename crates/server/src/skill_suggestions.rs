@@ -181,18 +181,21 @@ pub async fn accept(app: &App, person: &str, found: &SkillSuggestion, edit: Acce
     let (bot, n, d, b) = (found.bot.clone(), name.clone(), description.clone(), body.clone());
     let replaces = found.updates && name == found.name;
     let base: Option<String> = sqlx::query_scalar("SELECT base FROM skill_suggestions WHERE id = ?").bind(&found.id).fetch_optional(&app.hub.read).await?.flatten();
-    // Checked and written in one step, so two answers at once cannot both pass the check and overwrite each other.
+    // Checked and written with no other skill write in between, so two answers at once cannot both pass the check
+    // and overwrite each other.
     let written = tokio::task::spawn_blocking(move || {
-        if replaces {
-            let now = crate::skills::get(&data, &bot, &n)?.map(|s| crate::skills::text(&s.name, &s.description, &s.body));
-            // A proposal from before the text was kept has none to compare, and is taken as it was before.
-            if base.is_some_and(|b| now.is_some_and(|now| now != b)) {
-                return Ok(Some(Refused::Changed(n)));
+        crate::skills::put_unless(&data, &bot, &n, &d, &b, || {
+            if replaces {
+                let now = crate::skills::get(&data, &bot, &n)?.map(|s| crate::skills::text(&s.name, &s.description, &s.body));
+                // A proposal from before the text was kept has none to compare, and is taken as it was before.
+                if base.is_some_and(|b| now.is_some_and(|now| now != b)) {
+                    return Ok(Some(Refused::Changed(n.clone())));
+                }
+            } else if crate::skills::exists(&data, &bot, &n) {
+                return Ok(Some(Refused::Exists(n.clone())));
             }
-        } else if crate::skills::exists(&data, &bot, &n) {
-            return Ok(Some(Refused::Exists(n)));
-        }
-        crate::skills::put(&data, &bot, &n, &d, &b).map(|()| None)
+            Ok(None)
+        })
     })
     .await
     .map_err(anyhow::Error::from)??;
