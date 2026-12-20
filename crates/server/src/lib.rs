@@ -591,6 +591,7 @@ pub async fn serve_on(
     let hand_back = browser_sync::spawn_hand_back(app.clone());
     let instruction_docs = instructions_doc::spawn(app.clone());
     let upkeep = workspace_upkeep::spawn(app.clone());
+    let unsent_files = files::spawn_upkeep(app.clone());
     let memory = memory_work::spawn(app.clone());
     let reviews = conversation_reviews::spawn(app.clone());
     let loose_ends = loose_ends::spawn(app.clone());
@@ -622,6 +623,7 @@ pub async fn serve_on(
     let _ = hand_back.await;
     let _ = instruction_docs.await;
     let _ = upkeep.await;
+    let _ = unsent_files.await;
     let _ = memory.await;
     let _ = reviews.await;
     let _ = loose_ends.await;

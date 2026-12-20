@@ -43,6 +43,7 @@
   "file_name": "Give the file a name of at most 500 characters, without /, \\ or :, not starting with a dot.",
   "file_too_large": "A file is at most {mb} MB.",
   "file_empty": "The file is empty.",
+  "file_day_full": "{gb} GB of files were kept for you today, the most for one day. Try again tomorrow.",
   "from_web_page": "Requests from web pages are not accepted.",
   "group_name_length": "A group's name needs 1 to {max} characters.",
   "instructions_length": "Instructions are at most 20000 characters.",

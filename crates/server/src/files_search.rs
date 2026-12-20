@@ -6,7 +6,7 @@
 use crate::App;
 use crate::mcp::{Caller, Tool};
 use anyhow::Context;
-use protocol::{LibraryItem, LibraryKind};
+use protocol::{FileInfo, LibraryItem, LibraryKind};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -67,8 +67,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
             continue;
         }
         read += 1;
-        let Some(path) = source(app, &caller.person, &bot_dir, item).await else { continue };
-        let Some(text) = text(&path, &file.mime).await else { continue };
+        let Some(text) = text_of(app, &bot_dir, item, file).await else { continue };
         if let Some(excerpt) = excerpt(&text, &words) {
             found.push((item, Some(excerpt)));
         }
@@ -115,14 +114,35 @@ fn searchable(mime: &str, name: &str) -> bool {
         || matches!(ext.as_str(), "md" | "txt" | "csv" | "tsv" | "json" | "xml" | "html" | "htm" | "log" | "yaml" | "yml" | "pdf")
 }
 
-/// Where the item's bytes are on this server.
-async fn source(app: &App, person: &str, bot_dir: &Path, item: &LibraryItem) -> Option<PathBuf> {
-    let file = item.file.as_ref()?;
+/// The words of the item's file: a file sent in a chat from the server's own store, a folder file only when it is
+/// really where the library listed it.
+async fn text_of(app: &App, bot_dir: &Path, item: &LibraryItem, file: &FileInfo) -> Option<String> {
+    let pdf = is_pdf(&file.mime, &file.name);
     if item.chat.is_some() {
-        crate::files::get(app, person, &file.id).await.ok().flatten().map(|(_, p)| p)
-    } else {
-        Some(bot_dir.join(&file.id))
+        // Found in a message of the person's own chat, which may be another member's file in a group chat.
+        let (_, path) = crate::files::get_sent(app, &file.id).await.ok().flatten()?;
+        return if pdf { crate::pdf_read::text_of(&path, PDF_PAGES).await } else { plain(&tokio::fs::read(&path).await.ok()?) };
     }
+    let bytes = folder_bytes(bot_dir, &file.id).await?;
+    if !pdf {
+        return plain(&bytes);
+    }
+    // The PDF reader takes a path: the bytes read are handed to it from the server's own folder, where nothing the
+    // agent does can change them, and an upload's name, which a start clears if a stop leaves it.
+    let temp = app.config.data_dir.join("files").join(format!("{}{}", crate::files::UPLOAD_PREFIX, crate::new_id()));
+    tokio::fs::create_dir_all(temp.parent()?).await.ok()?;
+    tokio::fs::write(&temp, &bytes).await.ok()?;
+    let text = crate::pdf_read::text_of(&temp, PDF_PAGES).await;
+    let _ = tokio::fs::remove_file(&temp).await;
+    text
+}
+
+fn is_pdf(mime: &str, name: &str) -> bool {
+    mime == "application/pdf" || Path::new(name).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
+fn plain(bytes: &[u8]) -> Option<String> {
+    Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
 /// A path the bot's agent can open: a folder file where it is, a chat file copied into the bot's folder as files sent
@@ -130,19 +150,51 @@ async fn source(app: &App, person: &str, bot_dir: &Path, item: &LibraryItem) -> 
 async fn readable_path(app: &App, person: &str, bot_dir: &Path, item: &LibraryItem) -> Option<PathBuf> {
     let file = item.file.as_ref()?;
     if item.chat.is_none() {
-        return Some(bot_dir.join(&file.id));
+        let (bot_dir, id) = (bot_dir.to_owned(), file.id.clone());
+        return tokio::task::spawn_blocking(move || in_folder(&bot_dir, &id)).await.ok()?;
     }
-    let (info, path) = crate::files::get(app, person, &file.id).await.ok().flatten()?;
+    let (info, path) = crate::files::get_sent(app, &file.id).await.ok().flatten()?;
     let rel = crate::files::copy_for_agent(bot_dir, person, &[(info, path)]).await.ok()?.pop()?;
     Some(bot_dir.join(rel))
 }
 
-async fn text(path: &Path, mime: &str) -> Option<String> {
-    if mime == "application/pdf" || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        return crate::pdf_read::text_of(path, PDF_PAGES).await;
-    }
-    let bytes = tokio::fs::read(path).await.ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+/// Where the folder file `id` really is, when that is where the library listed it: with no link on the way. The
+/// listing leaves links out, but the agent may put one in since, and the server reads as itself, past the agent's
+/// walls: a link could lead out of the folder, or to someone else's part of it.
+fn in_folder(bot_dir: &Path, id: &str) -> Option<PathBuf> {
+    let real = bot_dir.join(id).canonicalize().ok()?;
+    (real == bot_dir.canonicalize().ok()?.join(id)).then_some(real)
+}
+
+/// The bytes of the folder file `id`, at most [`READ_BYTES`], read only from where the library listed it.
+async fn folder_bytes(bot_dir: &Path, id: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let (bot_dir, id) = (bot_dir.to_owned(), id.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let file = std::fs::File::open(in_folder(&bot_dir, &id)?).ok()?;
+        // Looked at again once it is open: a link put in before the open and taken away after the first look leaves
+        // another file open than the one that is there now.
+        let (opened, there) = (file.metadata().ok()?, std::fs::metadata(in_folder(&bot_dir, &id)?).ok()?);
+        if !opened.is_file() || !same_file(&opened, &there) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(READ_BYTES).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    })
+    .await
+    .ok()?
+}
+
+#[cfg(unix)]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    (a.dev(), a.ino()) == (b.dev(), b.ino())
+}
+
+#[cfg(not(unix))]
+fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
+    a.len() == b.len() && a.modified().ok() == b.modified().ok()
 }
 
 /// About 160 characters around the first of `words` in `text`, when it has every one of them.
@@ -182,6 +234,29 @@ mod tests {
         let e = excerpt(&text, &["needle".into()]).unwrap();
         assert!(e.contains("needle in the hay") && e.chars().count() < 170, "{e}");
         assert!(excerpt("Fatura İstanbul", &[fold("istanbul")]).unwrap().contains("İstanbul"), "shown as written");
+    }
+
+    #[tokio::test]
+    async fn a_folder_file_is_read_only_where_it_was_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let bot = dir.path().join("bot");
+        std::fs::create_dir_all(bot.join("threads/c1")).unwrap();
+        std::fs::write(bot.join("threads/c1/notes.txt"), b"notes").unwrap();
+        std::fs::write(dir.path().join("secret.txt"), b"secret").unwrap();
+        assert_eq!(folder_bytes(&bot, "threads/c1/notes.txt").await.as_deref(), Some(&b"notes"[..]));
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(bot.join("threads/c1/notes.txt")).unwrap();
+            std::os::unix::fs::symlink(dir.path().join("secret.txt"), bot.join("threads/c1/notes.txt")).unwrap();
+            assert_eq!(folder_bytes(&bot, "threads/c1/notes.txt").await, None, "a link put in since is not read through");
+            std::fs::remove_file(bot.join("threads/c1/notes.txt")).unwrap();
+            std::fs::create_dir_all(dir.path().join("elsewhere")).unwrap();
+            std::fs::write(dir.path().join("elsewhere/notes.txt"), b"elsewhere").unwrap();
+            std::fs::remove_dir(bot.join("threads/c1")).unwrap();
+            std::os::unix::fs::symlink(dir.path().join("elsewhere"), bot.join("threads/c1")).unwrap();
+            assert_eq!(folder_bytes(&bot, "threads/c1/notes.txt").await, None, "nor a folder made a link");
+            assert_eq!(in_folder(&bot, "threads/c1/notes.txt"), None);
+        }
     }
 
     #[test]

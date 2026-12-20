@@ -777,12 +777,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
             }
         }
     }
-    for sha in hashes {
-        if !app.hub.file_bytes_used(&sha).await? {
-            crate::files::remove_bytes(app, &sha).await;
-        }
-    }
-    Ok(())
+    crate::files::remove_unused(app, hashes).await
 }
 
 async fn create_chat(
@@ -1431,6 +1426,11 @@ async fn upload_file(
         )),
         Err(crate::files::Refused::BadName) => Err(bad(Key::FileName)),
         Err(crate::files::Refused::Empty) => Err(bad(Key::FileEmpty)),
+        Err(crate::files::Refused::DayFull) => Err(Failure(
+            StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::BadRequest,
+            Text::with(Key::FileDayFull, [("gb", (crate::files::DAY_BYTES >> 30).to_string())]),
+        )),
         Err(crate::files::Refused::Other(e)) => Err(e.into()),
     }
 }

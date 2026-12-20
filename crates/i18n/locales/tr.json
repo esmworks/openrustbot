@@ -43,6 +43,7 @@
   "file_name": "Dosyaya en çok 500 karakterlik, /, \\ ya da : içermeyen ve noktayla başlamayan bir ad verin.",
   "file_too_large": "Bir dosya en çok {mb} MB olabilir.",
   "file_empty": "Dosya boş.",
+  "file_day_full": "Bugün sizin için {gb} GB dosya saklandı; bir günün sınırı bu. Yarın yeniden deneyin.",
   "from_web_page": "Web sayfalarından gelen istekler kabul edilmez.",
   "group_name_length": "Grup adı 1 ile {max} karakter arasında olmalı.",
   "instructions_length": "Talimat en çok 20000 karakter olabilir.",
