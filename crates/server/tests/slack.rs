@@ -744,3 +744,29 @@ async fn a_reaction_in_a_watched_channel_starts_a_run_when_the_routine_asks_for_
     assert!(given.contains(":white_check_mark:") && given.contains("Ada L") && given.contains("Deploy at five"), "{given}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_answer_cut_by_a_restart_goes_said_to_be_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (_, fake) = paired(&s).await;
+    let url = fake.lock().unwrap().base.clone();
+    fake.lock().unwrap().queue.push_back(dm("r1", "6.0", ME, MY_DM, "slowest please"));
+    // The server stops once the turn has saved its first words, and the turn is left running.
+    for _ in 0..500 {
+        let written: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE status = 'running' AND parts LIKE '%You%'").fetch_one(&s.app.hub.read).await.unwrap();
+        if written == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    s.shutdown().await;
+    assert!(!said(&fake, MY_DM).iter().any(|w| w.contains("You")), "{:?}", said(&fake, MY_DM));
+
+    let s = Server::start_prepared(dir.path(), |_| {}, |app| app.chatapps.set_api(Kind::Slack, &url)).await;
+    until_said(&fake, MY_DM, "the answer was not finished").await;
+    let said = said(&fake, MY_DM);
+    let cut = said.iter().find(|w| w.contains("the answer was not finished")).unwrap();
+    assert!(cut.starts_with("You"), "the words written so far go with it: {said:?}");
+    s.shutdown().await;
+}

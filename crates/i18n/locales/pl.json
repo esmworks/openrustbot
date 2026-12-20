@@ -175,6 +175,7 @@
   "chat_app_text_only": "Na razie czytany jest tu tylko tekst; pliki wysyłaj w aplikacji.",
   "chat_app_card_waiting": "{bot} czeka na Twoją odpowiedź: {question} Napisz ją tutaj albo odpowiedz w aplikacji.",
   "chat_app_failed": "Bot nie mógł skończyć: {why}",
+  "chat_app_interrupted": "Serwer uruchomił się ponownie, gdy bot odpowiadał; odpowiedź nie została dokończona.",
   "chat_app_file_too_large": "{name} jest za duży, by go tu przyjąć (najwyżej 25 MB, 10 plików na wiadomość); wyślij go w aplikacji.",
   "chat_app_file_failed": "Nie udało się pobrać {name}; wyślij go ponownie lub w aplikacji.",
   "chat_app_file_in_app": "{name} jest w aplikacji; nie udało się go tu wysłać.",
