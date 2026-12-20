@@ -82,11 +82,14 @@ impl Push {
     }
 }
 
-fn level_name(level: PushLevel) -> &'static str {
+/// The level as it is stored; none for one a newer app names and this server does not know, which keeps the level
+/// the phone had.
+fn level_name(level: PushLevel) -> Option<&'static str> {
     match level {
-        PushLevel::All => "all",
-        PushLevel::NeedsYou => "needsYou",
-        PushLevel::Off => "off",
+        PushLevel::All => Some("all"),
+        PushLevel::NeedsYou => Some("needsYou"),
+        PushLevel::Off => Some("off"),
+        PushLevel::Unknown => None,
     }
 }
 
@@ -285,11 +288,11 @@ pub async fn register(app: &App, caller: &Caller, given: PushRegister) -> Result
     .bind(&made.device)
     .bind(&caller.person.id)
     .bind(&caller.session)
-    .bind(level_name(given.level.unwrap_or_default()))
+    .bind(given.level.and_then(level_name).unwrap_or("all"))
     .bind(app.secrets.seal(&B64.encode(key), &bound(&made.device, &caller.person.id)))
     .bind(&name)
     .bind(now)
-    .bind(given.level.is_some())
+    .bind(given.level.and_then(level_name).is_some())
     .fetch_one(&mut *app.hub.writer().await)
     .await
     .map_err(anyhow::Error::from)?;
@@ -303,7 +306,7 @@ fn no_device() -> Failure {
 
 /// `PATCH /api/push/devices/{id}`.
 pub async fn set_level(app: &App, caller: &Caller, id: &str, level: PushLevel) -> Result<(), Failure> {
-    let done = sqlx::query("UPDATE push_devices SET level = ? WHERE id = ? AND person = ?")
+    let done = sqlx::query("UPDATE push_devices SET level = COALESCE(?, level) WHERE id = ? AND person = ?")
         .bind(level_name(level))
         .bind(id)
         .bind(&caller.person.id)

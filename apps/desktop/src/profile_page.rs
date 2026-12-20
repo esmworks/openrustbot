@@ -82,7 +82,7 @@ fn focus_words(f: Option<ProfileFocus>) -> &'static str {
         Some(ProfileFocus::Work) => t!("settings_profile_focus_work"),
         Some(ProfileFocus::Personal) => t!("settings_profile_focus_personal"),
         Some(ProfileFocus::Both) => t!("settings_profile_focus_both"),
-        None => t!("settings_profile_focus_unset"),
+        Some(ProfileFocus::Unknown) | None => t!("settings_profile_focus_unset"),
     }
 }
 
