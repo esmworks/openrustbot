@@ -499,12 +499,13 @@ impl Hub {
     }
 
     /// `person`'s main chat with `bot`: the first of their own, never one a routine runs in, a task is worked on in,
-    /// or another bot, a meeting or a thread opened. One they put in the archive is taken only when all are there.
+    /// or another bot, a meeting or a thread opened, and never a chat app guest's, which is made under the person's
+    /// name but where the bot talks with someone else. One they put in the archive is taken only when all are there.
     /// None when they have no chat of their own with it.
     pub async fn main_chat(&self, person: &str, bot: &str) -> anyhow::Result<Option<String>> {
         Ok(sqlx::query_scalar(
             "SELECT c.id FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.group_chat = 0
-               AND c.id NOT IN (SELECT chat FROM routines)
+               AND c.id NOT IN (SELECT chat FROM routines) AND c.id NOT IN (SELECT chat FROM guest_chats)
              ORDER BY c.archived_at IS NOT NULL, c.created_at, c.rowid
              LIMIT 1",
         )

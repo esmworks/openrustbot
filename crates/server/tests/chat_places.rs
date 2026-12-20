@@ -130,3 +130,30 @@ async fn a_chat_is_deleted_alone_but_a_routines_chat_stays() {
     let row = s.app.hub.chat(&fresh).await.unwrap().unwrap();
     assert!(!row.archived && !row.group);
 }
+
+#[tokio::test]
+async fn a_run_writes_in_the_main_chat_but_never_in_a_guests_nor_one_in_the_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (bot, me) = (row.bot.id, row.owner);
+    let body = json!({ "name": "Nöbet", "prompt": "check", "schedule": { "type": "interval", "minutes": 30 }, "timezone": "UTC" });
+    let (_, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    assert_eq!(server::run_place::chat_for_run(&s.app, &me, &routine).await.unwrap(), chat);
+
+    // A guest's chat on a chat app is made under the person's name, here before theirs, yet the bot talks there with
+    // someone else: it is not the person's main chat, and a run's report does not go to the guest.
+    let guest = s.app.hub.create_chat(&me, &bot, "Slack: Ada").await.unwrap();
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("INSERT INTO guest_chats (chat, name) VALUES (?, 'Ada')").bind(&guest.id).execute(&mut conn).await.unwrap();
+    sqlx::query("UPDATE chats SET created_at = 0 WHERE id = ?").bind(&guest.id).execute(&mut conn).await.unwrap();
+    assert_eq!(s.app.hub.main_chat(&me, &bot).await.unwrap().as_deref(), Some(chat.as_str()));
+    assert_eq!(server::run_place::chat_for_run(&s.app, &me, &routine).await.unwrap(), chat);
+
+    // With the person's only chat in the archive, where they would not see the report, the run writes in its own.
+    changed(&s, &chat, json!({ "archived": true })).await;
+    assert_eq!(server::run_place::chat_for_run(&s.app, &me, &routine).await.unwrap(), routine.chat);
+}

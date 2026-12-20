@@ -415,7 +415,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
-        if between.due() && running && crate::restart_turns::cut(&app, &chat, &mut driver).await {
+        // A turn on the fallback account or in a run's session is not cut: after the restart it would go on in the
+        // chat's own session, which did not do its work.
+        if between.due() && running && parked.is_none() && crate::restart_turns::cut(&app, &chat, &mut driver).await {
             driver.close().await;
             running = false;
         }
