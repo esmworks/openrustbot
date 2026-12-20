@@ -49,6 +49,7 @@ pub mod bot_making;
 mod bot_managing;
 mod bot_read;
 mod memory_meaning;
+mod memory_recall;
 mod memory_review;
 pub mod memory_settings;
 pub mod profile;

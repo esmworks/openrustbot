@@ -281,3 +281,24 @@ async fn the_notes_go_with_a_turn_once_and_again_when_they_change_without_starti
     let quiet = answer(&mut feed, "n5", "and now").await;
     assert!(!quiet.contains("<notes_you_keep>"), "{quiet}");
 }
+
+#[tokio::test]
+async fn a_note_that_fits_the_message_goes_with_the_turn_once_without_the_bot_searching() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    let answer = async |feed: &mut Feed, n: &str, text: &str| {
+        s.send(&chat, n, text).await;
+        text_of(&feed.until_bot_message().await.1)
+    };
+    let (status, body) = s.http("POST", "/api/notes", Some(&json!({ "text": "Dana wants every invoice as a PDF." }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let unrelated = answer(&mut feed, "r0", "what is the weather").await;
+    assert!(!unrelated.contains("<notes_that_may_help>"), "{unrelated}");
+    let fits = answer(&mut feed, "r1", "write Dana's invoices for March").await;
+    assert!(fits.contains("<notes_that_may_help>") && fits.contains("Dana wants every invoice as a PDF."), "{fits}");
+    // The session has it now: it is not handed again.
+    let again = answer(&mut feed, "r2", "and the invoices for April").await;
+    assert!(!again.contains("<notes_that_may_help>"), "{again}");
+}
