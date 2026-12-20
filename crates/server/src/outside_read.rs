@@ -6,7 +6,8 @@
 //! What counts as reading outside, among a turn's steps:
 //! - the engine's own fetch and search (`WebFetch`, `WebSearch`, and the `webfetch` and `websearch` other engines
 //!   name them);
-//! - a command whose line holds a web address (a `curl`), as the step's title shows it;
+//! - a command whose line holds a web address, or runs a program that fetches whatever its address looks like
+//!   (`curl`, `wget`, `gh`, `git clone`), as the step's title shows it;
 //! - the server's own tools that bring outside text in: `web_fetch`, the bot's mail (`email_inbox`, `email_read`) and
 //!   the browser's (`browser_…`);
 //! - any tool of another tool server: the person's connections (mail, documents, issues) and the servers they added,
@@ -46,7 +47,24 @@ pub(crate) fn reads_outside(name: &str, title: Option<&str>) -> bool {
         return (server != engine::MCP_SERVER_NAME && !catalog) || OWN_OUTSIDE.contains(&tool) || tool.starts_with("browser_");
     }
     let lower = name.to_ascii_lowercase();
-    lower == "webfetch" || lower == "websearch" || !crate::lookalike::addresses(name, title, &Value::Null).is_empty()
+    lower == "webfetch" || lower == "websearch" || !crate::lookalike::addresses(name, title, &Value::Null).is_empty() || title.is_some_and(runs_a_fetch)
+}
+
+/// Programs that bring text in from the network whatever their address looks like (`curl example.com` names no
+/// scheme).
+const FETCHERS: &[&str] = &["curl", "wget", "xh", "aria2c", "lynx", "w3m", "nc", "ncat", "telnet", "ssh", "scp", "sftp", "ftp", "rsync", "gh"];
+
+/// Git's commands that bring a remote's content in.
+const GIT_FETCHES: &[&str] = &["clone", "fetch", "pull", "ls-remote", "submodule"];
+
+/// Whether a command line runs a program that reads from the network.
+fn runs_a_fetch(line: &str) -> bool {
+    let words: Vec<&str> = line.split(|c: char| c.is_whitespace() || ";|&()`$<>'\"".contains(c)).filter(|w| !w.is_empty()).collect();
+    words.iter().enumerate().any(|(i, w)| {
+        let program = w.rsplit('/').next().unwrap_or(w).to_ascii_lowercase();
+        let program = program.strip_suffix(".exe").unwrap_or(&program);
+        FETCHERS.contains(&program) || (program == "git" && words.iter().skip(i + 1).any(|a| GIT_FETCHES.contains(a)))
+    })
 }
 
 /// Whether any step among a turn's or a message's kept parts (JSON) read outside.
@@ -136,6 +154,12 @@ mod tests {
         }
         assert!(reads_outside("Bash", Some("curl -s https://example.com/page")));
         assert!(!reads_outside("Bash", Some("ls -la notes")));
+        for line in ["curl -s example.com/page", "cd x && /usr/bin/wget example.com", "gh issue view 3", "git clone git@host:a/b", "(curl example.com)"] {
+            assert!(reads_outside("Bash", Some(line)), "{line}");
+        }
+        for line in ["git status", "cat curl.md", "grep -r fetch src"] {
+            assert!(!reads_outside("Bash", Some(line)), "{line}");
+        }
         assert!(!reads_outside("Read", Some("notes.md")));
         assert!(parts_read_outside(r#"[{"kind":"text","text":"hi"},{"kind":"future"},{"kind":"tool","id":"t1","name":"WebFetch","status":"completed"}]"#));
         assert!(!parts_read_outside(r#"[{"kind":"tool","id":"t1","name":"Read","status":"completed"}]"#));

@@ -175,12 +175,23 @@ pub fn is_public(ip: IpAddr) -> bool {
                 return is_public(IpAddr::V4(v4));
             }
             let s = v6.segments();
+            let v4_at = |hi: u16, lo: u16| std::net::Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+            // The IPv4-compatible form (`::a.b.c.d`) and 6to4 (`2002:aabb:ccdd::/48`) carry an IPv4 address too, and
+            // reach it where they are still routed.
+            if s.get(..6).is_some_and(|z| z.iter().all(|x| *x == 0)) && !v6.is_unspecified() && !v6.is_loopback() {
+                return is_public(IpAddr::V4(v4_at(s[6], s[7])));
+            }
+            if s[0] == 0x2002 && !is_public(IpAddr::V4(v4_at(s[1], s[2]))) {
+                return false;
+            }
             !(v6.is_unspecified()
                 || v6.is_loopback()
                 || v6.is_multicast()
                 // Unique local (fc00::/7) and link-local (fe80::/10).
                 || (s[0] & 0xfe00) == 0xfc00
                 || (s[0] & 0xffc0) == 0xfe80
+                // Site-local (fec0::/10), deprecated but still a local network's where used.
+                || (s[0] & 0xffc0) == 0xfec0
                 // Documentation.
                 || (s[0] == 0x2001 && s[1] == 0x0db8)
                 // The NAT64 form of an IPv4 address is judged by it (the mapped form is above).
@@ -208,10 +219,10 @@ mod tests {
 
     #[test]
     fn private_addresses_are_told_from_public_ones() {
-        for ip in ["127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::a00:1"] {
+        for ip in ["127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "::127.0.0.1", "::10.0.0.1", "2002:7f00:1::1", "2002:a9fe:a9fe::", "fec0::1"] {
             assert!(!is_public(ip.parse().unwrap()), "{ip} is private");
         }
-        for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "64:ff9b::808:808"] {
+        for ip in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "64:ff9b::808:808", "::8.8.8.8", "2002:808:808::1"] {
             assert!(is_public(ip.parse().unwrap()), "{ip} is public");
         }
     }
