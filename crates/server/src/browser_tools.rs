@@ -256,7 +256,7 @@ fn numbers_read(args: &Value) -> Value {
 
 /// What the bot must not read back now: what the vault typed lately, and the person's card numbers always, since a
 /// checkout page may stay open long after (or the person typed the card themselves).
-async fn hidden_for(app: &App, caller: &Caller) -> Vec<String> {
+pub(crate) async fn hidden_for(app: &App, caller: &Caller) -> Vec<String> {
     let mut hidden = app.browsers.hidden(&caller.bot).await;
     match crate::payment_cards::of(app, &caller.person).await {
         Ok(cards) => hidden.extend(cards.into_iter().map(|c| c.secret.number).filter(|n| !n.is_empty())),
@@ -268,7 +268,7 @@ async fn hidden_for(app: &App, caller: &Caller) -> Vec<String> {
 /// `text` with every value the bot must not read put out of sight, written as it is or as an address carries it (a
 /// form sent by GET, a redirect). A card's number goes however its digits are grouped; a value too short to look for
 /// in text (a card's security code) goes where the page reader shows it as a field's value.
-fn mask(mut text: String, hidden: &[String]) -> String {
+pub(crate) fn mask(mut text: String, hidden: &[String]) -> String {
     for value in hidden {
         if value.chars().count() < 4 {
             text = text.replace(&format!(" value=\"{value}\""), &format!(" value=\"{HIDDEN}\""));

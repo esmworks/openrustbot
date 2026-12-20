@@ -5,7 +5,7 @@
 
 use crate::App;
 use crate::browser::with_page;
-use crate::mcp::Tool;
+use crate::mcp::{Caller, Tool};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 
@@ -29,6 +29,8 @@ pub(crate) struct Log {
     /// The newest log entry seen, by its time: the browser sends those before again each time its log is listened
     /// to.
     newest: f64,
+    /// The lines of the entries at that time, so one sent again is told from another of the same millisecond.
+    at_newest: Vec<String>,
 }
 
 impl Log {
@@ -67,17 +69,26 @@ impl Log {
             "Log.entryAdded" => {
                 let e = &p["entry"];
                 let at = e["timestamp"].as_f64().unwrap_or(0.0);
-                if at != 0.0 && at <= self.newest {
-                    return;
-                }
-                self.newest = self.newest.max(at);
                 let level = e["level"].as_str().unwrap_or("info");
-                let mut line = format!("{level} ({}): {}", e["source"].as_str().unwrap_or("other"), e["text"].as_str().unwrap_or_default());
+                // The browser writes whole addresses in its words (a refused frame, a resource that did not load).
+                let text = short_urls_in(e["text"].as_str().unwrap_or_default());
+                let mut line = format!("{level} ({}): {text}", e["source"].as_str().unwrap_or("other"));
                 if let Some(url) = e["url"].as_str().filter(|u| !u.is_empty()) {
                     line.push_str(&format!(" at {}", short_url(url)));
                     if let Some(n) = e["lineNumber"].as_i64() {
                         line.push_str(&format!(":{}", n + 1));
                     }
+                }
+                if at > 0.0 {
+                    // Older than the newest is one sent again; at the same time, only the same line is.
+                    if at < self.newest || (at <= self.newest && self.at_newest.contains(&line)) {
+                        return;
+                    }
+                    if at > self.newest {
+                        self.newest = at;
+                        self.at_newest.clear();
+                    }
+                    self.at_newest.push(line.clone());
                 }
                 push(&mut self.console, level == "error", line);
             }
@@ -93,44 +104,108 @@ fn push(to: &mut VecDeque<(bool, String)>, bad: bool, line: String) {
     to.push_back((bad, redact(&line).chars().take(LINE_MAX).collect()));
 }
 
-/// An address without what follows `?` or `#`, which often carries a sign-in or a person's own words.
+/// An address without what follows `?` or `#`, which often carries a sign-in or a person's own words, nor the name and
+/// password it may carry before its host.
 fn short_url(url: &str) -> String {
-    match url.find(['?', '#']) {
+    let cut = match url.find(['?', '#']) {
         Some(at) => format!("{}?…", url.get(..at).unwrap_or_default()),
         None => url.to_owned(),
-    }
-    .chars()
-    .take(300)
-    .collect()
+    };
+    let cut = match cut.find("://").map(|at| at + 3) {
+        Some(host) => {
+            let after = cut.get(host..).unwrap_or_default();
+            let authority = after.find('/').map_or(after, |end| after.get(..end).unwrap_or_default());
+            match authority.rfind('@') {
+                Some(at) => format!("{}{}", cut.get(..host).unwrap_or_default(), after.get(at + 1..).unwrap_or_default()),
+                None => cut,
+            }
+        }
+        None => cut,
+    };
+    cut.chars().take(300).collect()
 }
 
-/// A line with what looks like a key or a password taken out: a page's log may print its own.
+/// `text` with each address in it cut as [`short_url`] cuts one.
+fn short_urls_in(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let before = rest.get(..at).unwrap_or_default();
+        let start = before.rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))).map_or(0, |i| i + 1);
+        let after = rest.get(at..).unwrap_or_default();
+        let end = at + after.find(|c: char| c.is_whitespace() || matches!(c, '\'' | '"' | '<' | '>' | '`' | '(' | ')')).unwrap_or(after.len());
+        out.push_str(rest.get(..start).unwrap_or_default());
+        out.push_str(&short_url(rest.get(start..end).unwrap_or_default()));
+        rest = rest.get(end..).unwrap_or_default();
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether a word names a key or a password, whatever marks of JSON or quotes are about it.
+fn names_secret(word: &str) -> bool {
+    let name = word.to_lowercase();
+    let name = name.trim_matches(|c: char| !c.is_alphanumeric());
+    !name.is_empty() && ["token", "key", "secret", "password", "passwd", "auth", "session", "signature", "sig"].iter().any(|s| name.ends_with(s))
+}
+
+/// A line with what looks like a key or a password taken out: a page's log may print its own, as `token=abc`,
+/// `"token":"abc"`, `"token": "abc"` or `password = abc`, or after `Bearer`.
 fn redact(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut hide_next = false;
+    // The word before named a secret alone, so a lone `=` or `:` after it comes before its value.
+    let mut named = false;
     for (i, word) in line.split(' ').enumerate() {
         if i > 0 {
             out.push(' ');
         }
+        if word.is_empty() {
+            continue;
+        }
         if hide_next {
             out.push_str("[hidden]");
             hide_next = false;
+            named = false;
             continue;
         }
         let lower = word.to_lowercase();
-        hide_next = lower == "bearer" || lower == "basic";
+        if lower == "bearer" || lower == "basic" || (named && (word == "=" || word == ":")) {
+            out.push_str(word);
+            hide_next = true;
+            named = false;
+            continue;
+        }
+        named = false;
         match word.split_once(['=', ':']) {
-            Some((name, value))
-                if !value.is_empty()
-                    && ["token", "key", "secret", "password", "passwd", "auth", "session", "signature", "sig"].iter().any(|s| name.to_lowercase().trim_matches(['"', '\'']).ends_with(s)) =>
-            {
+            Some((name, value)) if names_secret(name) => {
                 out.push_str(word.get(..=name.len()).unwrap_or(name));
-                out.push_str("[hidden]");
+                if value.is_empty() {
+                    hide_next = true;
+                } else {
+                    out.push_str("[hidden]");
+                }
             }
-            _ => out.push_str(word),
+            Some(_) => out.push_str(word),
+            None => {
+                named = names_secret(word);
+                out.push_str(word);
+            }
         }
     }
     out
+}
+
+/// The lines asked for, newest last, each with what the bot must not read put out of sight before it is matched, so
+/// a search cannot tell, a guess at a time, what is hidden in a line.
+fn picked(lines: &VecDeque<(bool, String)>, hidden: &[String], bad_only: bool, contains: Option<&str>) -> Vec<String> {
+    let picked: Vec<String> = lines
+        .iter()
+        .filter(|(bad, _)| !bad_only || *bad)
+        .map(|(_, line)| crate::browser_tools::mask(line.clone(), hidden))
+        .filter(|line| contains.is_none_or(|c| line.to_lowercase().contains(c)))
+        .collect();
+    picked.get(picked.len().saturating_sub(GIVEN)..).unwrap_or_default().to_vec()
 }
 
 pub fn tools() -> Vec<Tool> {
@@ -166,19 +241,15 @@ pub fn is_tool(name: &str) -> bool {
     matches!(name, "browser_console" | "browser_network")
 }
 
-pub async fn call(app: &App, bot: &str, name: &str, args: &Value) -> anyhow::Result<String> {
+pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
     let bad_only = args["errors_only"].as_bool().or(args["failed_only"].as_bool()).unwrap_or(false);
     let contains = args["contains"].as_str().map(str::to_lowercase).filter(|c| !c.trim().is_empty());
     let console = name == "browser_console";
-    with_page(app, bot, async |s| {
+    // What the vault typed lately and the person's card numbers, as every browser tool's answer hides them.
+    let hidden = crate::browser_tools::hidden_for(app, caller).await;
+    with_page(app, &caller.bot, async |s| {
         let lines = if console { &s.log.console } else { &s.log.network };
-        let hidden: Vec<&str> = s.hide.iter().map(|(v, _)| v.as_str()).filter(|v| !v.is_empty()).collect();
-        let picked: Vec<String> = lines
-            .iter()
-            .filter(|(bad, line)| (!bad_only || *bad) && contains.as_deref().is_none_or(|c| line.to_lowercase().contains(c)))
-            .map(|(_, line)| hidden.iter().fold(line.clone(), |l, h| l.replace(h, "[hidden]")))
-            .collect();
-        let shown = picked.get(picked.len().saturating_sub(GIVEN)..).unwrap_or_default();
+        let shown = picked(lines, &hidden, bad_only, contains.as_deref());
         Ok(match (shown.is_empty(), console) {
             (true, true) => "The browser said nothing about the pages of your steps.".to_owned(),
             (true, false) => "No such requests were made while your steps ran.".to_owned(),
@@ -215,5 +286,34 @@ mod tests {
         log.note(&entry(1.0, "refresh failed: Authorization: Bearer sk-123 api_key=zzz"));
         assert_eq!(log.console.len(), 1);
         assert_eq!(log.console[0].1, "error (javascript): refresh failed: Authorization: Bearer [hidden] api_key=[hidden] at https://a.test/app.js:10");
+        // Another entry of the same millisecond is kept.
+        log.note(&entry(1.0, "second failure"));
+        log.note(&entry(1.0, "second failure"));
+        assert_eq!(log.console.len(), 2);
+        // An address in the browser's words loses what follows ? and a name and password before its host.
+        log.note(&entry(2.0, "Refused to frame 'https://app.test/cb?code=AUTH&access_token=xyz' because of https://ada:hunter2@intra.test/x."));
+        let said = &log.console[2].1;
+        assert!(said.contains("'https://app.test/cb?…'") && said.contains("https://intra.test/x."), "{said}");
+        assert!(!said.contains("AUTH") && !said.contains("xyz") && !said.contains("hunter2"), "{said}");
+    }
+
+    #[test]
+    fn a_secret_is_hidden_however_it_is_written() {
+        for line in ["{\"token\": \"abc\"}", "{\"token\":\"abc\"}", "password = abc", "password: abc", "api_key=abc", "Authorization: Bearer abc"] {
+            let said = redact(line);
+            assert!(!said.contains("abc") && said.contains("[hidden]"), "{line} gave {said}");
+        }
+        assert_eq!(redact("GET /a  b = c"), "GET /a  b = c");
+        assert_eq!(short_url("https://ada:pw@x.test/p?q=1"), "https://x.test/p?…");
+        assert_eq!(short_url("https://x.test/a@b"), "https://x.test/a@b");
+    }
+
+    #[test]
+    fn a_search_matches_lines_only_as_the_bot_would_read_them() {
+        let lines: VecDeque<(bool, String)> = [(true, "GET 401 Document https://intra.test/hunter2/".to_owned()), (false, "GET 200 Image https://a.test/x.png".to_owned())].into();
+        let hidden = vec!["hunter2".to_owned()];
+        assert!(picked(&lines, &hidden, false, Some("hunt")).is_empty(), "a guess at what is hidden finds nothing");
+        assert_eq!(picked(&lines, &hidden, true, Some("intra")), vec![format!("GET 401 Document https://intra.test/{}/", "••••••")]);
+        assert_eq!(picked(&lines, &hidden, false, None).len(), 2);
     }
 }
