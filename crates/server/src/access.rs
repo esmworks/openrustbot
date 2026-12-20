@@ -322,16 +322,39 @@ pub(crate) async fn verify(app: &App, token: &str) -> Result<protocol::account::
         link.verifier.clone()
     };
     let now = now_ms() / 1000;
-    match verifier.verify(token, now) {
-        Ok(c) => Ok(c),
+    let claims = match verifier.verify(token, now) {
+        Ok(c) => c,
         Err(ticket::Refused::UnknownKey) => {
             // Whether this request read the keys or waited for one that was reading them, they are as new as they
             // can be now.
             read_keys(app, JWKS_RETRY).await;
-            verifier.verify(token, now).map_err(|e| unauthorized(Text::Raw(e.to_string())))
+            verifier.verify(token, now).map_err(|e| unauthorized(Text::Raw(e.to_string())))?
         }
-        Err(e) => Err(unauthorized(Text::Raw(e.to_string()))),
+        Err(e) => return Err(unauthorized(Text::Raw(e.to_string()))),
+    };
+    spend(app, &claims, now).await?;
+    Ok(claims)
+}
+
+/// Writes a ticket down as used until it expires. The verifier remembers the tickets it took only while the server
+/// runs, so one shown again within its minute after a restart is refused here.
+async fn spend(app: &App, claims: &protocol::account::TicketClaims, now: i64) -> Result<(), Failure> {
+    let mut w = app.hub.writer().await;
+    sqlx::query("DELETE FROM used_tickets WHERE expires_at <= ?")
+        .bind(now - protocol::account::TICKET_SKEW_S)
+        .execute(&mut *w)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let wrote = sqlx::query("INSERT INTO used_tickets (jti, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+        .bind(&claims.jti)
+        .bind(claims.exp)
+        .execute(&mut *w)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if wrote.rows_affected() == 0 {
+        return Err(unauthorized(Text::Raw(ticket::Refused::Reused.to_string())));
     }
+    Ok(())
 }
 
 /// One read of the service's keys at a time: a request that meets a new key while another reads them waits for that

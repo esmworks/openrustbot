@@ -403,6 +403,24 @@ async fn a_server_claimed_on_openrustbot_com_lets_its_people_in_and_out() {
 }
 
 #[tokio::test]
+async fn a_ticket_used_before_a_restart_is_refused_after_it() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url, "token": CODE }))).await;
+    assert_eq!(status, 200, "{text}");
+    let once = a.ticket(BOB, Role::Member, |_| {});
+    assert_eq!(exchange(&s, &once).await.0, 200);
+    s.shutdown().await;
+
+    // Started again on the same data, within the ticket's minute: its verifier has seen nothing yet.
+    let s = Server::start(dir.path()).await;
+    assert_eq!(exchange(&s, &once).await.0, 401, "the ticket was used already");
+    assert_eq!(exchange(&s, &a.ticket(BOB, Role::Member, |_| {})).await.0, 200, "a fresh one still lets them in");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_server_linked_to_openrustbot_com_notifies_phones_through_the_account() {
     let a = Stand::start().await;
     let dir = tempfile::tempdir().unwrap();
