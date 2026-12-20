@@ -1,13 +1,14 @@
 //! `GET /api/files/{file}`: a sent file, for its sender only, or a small copy of a picture.
 //!
 //! A file is kept under its sha256 and never changes, so its tag is that hash: an app that has it already asks with
-//! `If-None-Match` and gets 304 with no body. A part of it (a video player seeking) is read from the disk alone. A
-//! picture shown in a chat asks for `?width=`: the copy, a JPEG (a PNG where the picture lets things show through) no
-//! wider or taller than that, is made once and kept in memory for a while, so another device opening the same chat
-//! neither waits for it again nor brings the whole picture over a slow link.
+//! `If-None-Match` and gets 304 with no body. A file, or the part of it asked for (a video player seeking), is sent as
+//! it is read from the disk. A picture shown in a chat asks for `?width=`: the copy, a JPEG (a PNG where the picture
+//! lets things show through) no wider or taller than that, is made once and kept in memory for a while, so another
+//! device opening the same chat neither waits for it again nor brings the whole picture over a slow link.
 
 use crate::App;
 use crate::api::Failure;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -77,28 +78,51 @@ pub(crate) async fn download_file(
     kept.push((header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{encoded}")));
     kept.push((header::CONTENT_TYPE, info.mime.clone()));
     kept.push((header::ACCEPT_RANGES, "bytes".to_owned()));
-    let len = tokio::fs::metadata(&path).await.map_err(anyhow::Error::from)?.len();
+    let mut file = tokio::fs::File::open(&path).await.map_err(anyhow::Error::from)?;
+    let len = file.metadata().await.map_err(anyhow::Error::from)?.len();
     let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
-    match crate::files::wanted(range, len) {
-        crate::files::Wanted::Whole => {
-            // A file is at most `files::MAX_BYTES`, so it is read whole.
-            let bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
-            Ok(with(StatusCode::OK, kept, bytes))
-        }
+    // Sent as it is read, a piece at a time: a whole file in memory for each request (a video player asks again at
+    // each seek) would let a few requests at once take a small server's memory.
+    let (status, start, end) = match crate::files::wanted(range, len) {
+        crate::files::Wanted::Whole => (StatusCode::OK, 0, len),
         crate::files::Wanted::Part(start, end) => {
-            let mut file = tokio::fs::File::open(&path).await.map_err(anyhow::Error::from)?;
-            file.seek(SeekFrom::Start(start)).await.map_err(anyhow::Error::from)?;
-            let mut bytes = vec![0; (end - start + 1) as usize];
-            file.read_exact(&mut bytes).await.map_err(anyhow::Error::from)?;
             kept.push((header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}")));
-            Ok(with(StatusCode::PARTIAL_CONTENT, kept, bytes))
+            (StatusCode::PARTIAL_CONTENT, start, end + 1)
         }
-        crate::files::Wanted::Beyond => Ok((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response()),
+        crate::files::Wanted::Beyond => return Ok((StatusCode::RANGE_NOT_SATISFIABLE, [(header::CONTENT_RANGE, format!("bytes */{len}"))]).into_response()),
+    };
+    if start > 0 {
+        file.seek(SeekFrom::Start(start)).await.map_err(anyhow::Error::from)?;
     }
+    let size = end.saturating_sub(start);
+    kept.push((header::CONTENT_LENGTH, size.to_string()));
+    Ok(with(status, kept, streamed(file, size)))
 }
 
-fn with(status: StatusCode, headers: Vec<(header::HeaderName, String)>, body: Vec<u8>) -> Response {
-    let mut response = (status, body).into_response();
+/// The most bytes read from the disk at once while a file is sent.
+const PIECE: u64 = 256 << 10;
+
+/// `left` bytes of `file` from where it stands, read as they are sent. A file that ends before them ends the answer
+/// with an error, so a client never takes a short body for the whole.
+fn streamed(file: tokio::fs::File, left: u64) -> Body {
+    Body::from_stream(futures_util::stream::unfold((file, left), |(mut file, left)| async move {
+        if left == 0 {
+            return None;
+        }
+        let mut piece = vec![0; usize::try_from(left.min(PIECE)).unwrap_or(0)];
+        match file.read(&mut piece).await {
+            Ok(0) => Some((Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)), (file, 0))),
+            Ok(n) => {
+                piece.truncate(n);
+                Some((Ok(Bytes::from(piece)), (file, left - n as u64)))
+            }
+            Err(e) => Some((Err(e), (file, 0))),
+        }
+    }))
+}
+
+fn with(status: StatusCode, headers: Vec<(header::HeaderName, String)>, body: impl Into<Body>) -> Response {
+    let mut response = (status, body.into()).into_response();
     for (name, value) in headers {
         if let Ok(value) = HeaderValue::from_str(&value) {
             response.headers_mut().insert(name, value);
@@ -200,6 +224,20 @@ mod tests {
         assert_eq!((mime, read.width(), read.height()), ("image/jpeg", 400, 200));
         let (mime, _) = make_small(&picture(1600, 800, true), 400).unwrap();
         assert_eq!(mime, "image/png");
+    }
+
+    #[tokio::test]
+    async fn a_file_is_sent_in_pieces_and_one_cut_short_ends_with_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        let data: Vec<u8> = (0..(PIECE * 2 + 1000)).map(|n| (n % 251) as u8).collect();
+        std::fs::write(&path, &data).unwrap();
+        let mut file = tokio::fs::File::open(&path).await.unwrap();
+        file.seek(SeekFrom::Start(100)).await.unwrap();
+        let body = axum::body::to_bytes(streamed(file, PIECE * 2), usize::MAX).await.unwrap();
+        assert_eq!(&body[..], &data[100..100 + (PIECE * 2) as usize]);
+        let file = tokio::fs::File::open(&path).await.unwrap();
+        assert!(axum::body::to_bytes(streamed(file, data.len() as u64 + 1), usize::MAX).await.is_err());
     }
 
     #[test]
