@@ -68,10 +68,11 @@ struct Set {
     bot: String,
 }
 
-/// Goes over the sets that are due; called from the memory worker. A pass already running is not joined.
-pub async fn run_due(app: &App) {
+/// Goes over the sets that are due; called from the memory worker. A pass already running is not joined: false then,
+/// for a caller that must see its own pass made.
+pub async fn run_due(app: &App) -> bool {
     if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
+        return false;
     }
     match pass(app, false).await {
         Ok(t) if t.sets > 0 => tracing::info!(?t, "the weekly tidy-up of notes"),
@@ -79,6 +80,7 @@ pub async fn run_due(app: &App) {
         Err(e) => tracing::warn!("the weekly tidy-up of notes failed: {e:#}"),
     }
     RUNNING.store(false, Ordering::SeqCst);
+    true
 }
 
 /// Goes over every set big enough, however recently it was gone over (tests, and a person asking for it).

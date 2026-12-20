@@ -49,14 +49,14 @@ async fn a_set_of_notes_is_tidied_within_its_limits() {
     // Gone over: not due again for a week, even when it changes.
     notes::create(hub, &owner, Scope::Bot(&bot), "A new fact", false, "bot", None).await.unwrap();
     let again: i64 = sqlx::query_scalar("SELECT tidied_at FROM memory_tidies WHERE owner = ? AND bot = ?").bind(&owner).bind(&bot).fetch_one(&hub.read).await.unwrap();
-    server::memory_tidy::run_due(&s.app).await;
+    run_due(&s).await;
     let after: i64 = sqlx::query_scalar("SELECT tidied_at FROM memory_tidies WHERE owner = ? AND bot = ?").bind(&owner).bind(&bot).fetch_one(&hub.read).await.unwrap();
     assert_eq!(again, after);
     // A week on, the changed set is due.
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
     let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
     sqlx::query("UPDATE memory_tidies SET tidied_at = tidied_at - ?").bind(server::memory_tidy::EVERY_MS + 1).execute(&mut conn).await.unwrap();
-    server::memory_tidy::run_due(&s.app).await;
+    run_due(&s).await;
     let later: i64 = sqlx::query_scalar("SELECT tidied_at FROM memory_tidies WHERE owner = ? AND bot = ?").bind(&owner).bind(&bot).fetch_one(&hub.read).await.unwrap();
     assert!(later >= after, "gone over again");
     s.shutdown().await;
@@ -118,4 +118,12 @@ async fn the_persons_own_notes_are_tidied_only_by_a_bot_of_their_own() {
     let after = notes::list(&hub.read, &owner, Scope::Person).await.unwrap().notes;
     assert!(!after.iter().any(|n| n.id == ids[2]));
     s.shutdown().await;
+}
+
+/// One pass at a time runs in the whole process, and the other tests' servers, and this one's own memory worker, start
+/// theirs whenever a note is written: a pass that found one running is tried again until it is made.
+async fn run_due(s: &Server) {
+    while !server::memory_tidy::run_due(&s.app).await {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }
