@@ -223,7 +223,8 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     // The panel needs room beside the list and a readable chat, and beside a chat open next to it; a narrower window
     // shows it again once widened.
     s.window_w.set(cx.window_size().0 / s.prefs.zoom.max(0.5));
-    let beside = if side_chat::shown(s).is_some() { side_chat::SIDE_W } else { 0.0 };
+    let file_beside = file_preview::beside(s);
+    let beside = file_beside.or(side_chat::shown(s).map(|_| side_chat::SIDE_W)).unwrap_or(0.0);
     let wide = cx.window_size().0 >= s.prefs.sidebar + shell::PANEL_W + 520.0 + beside;
     // A panel too narrow to show keeps no screen open for its hidden card.
     s.desk.unseen();
@@ -269,7 +270,10 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         panels::Screen::Chat => {
             // The chat beside lays out first, at its own width; the chat's own timeline then sets the one the
             // rest of the window is built at.
-            let side = side_chat::pane(s, p);
+            let side = match (file_beside, &s.preview) {
+                (Some(width), Some(preview)) => Some(file_preview::pane(p, preview, width)),
+                _ => side_chat::pane(s, p),
+            };
             let chat = s.chat.clone().unwrap_or_default();
             // A chat with nothing said yet shows whom it is with instead of an empty timeline.
             let body = shell::empty_chat(s, p, &chat).unwrap_or_else(|| {
@@ -294,8 +298,8 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .fill(wallpaper::stage_fill(s, p))
                 .child(shell::header(s, p))
-                .child(match &s.preview {
-                    Some(preview) => file_preview::view(p, preview),
+                .child(match s.preview.as_ref().filter(|_| file_beside.is_none()) {
+                    Some(preview) => file_preview::view(p, preview, false),
                     None => col().key("chat-place").w_full().grow(1.0).min_h(0.0).items_center().child(column),
                 })
                 .children(s.drop_over.then(|| shell::drop_overlay(p)))
@@ -317,7 +321,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .h_full()
         .child(shell::sidebar(s, p, leading))
         .child(stage)
-        .children(wide.then(|| shell::right_panel(s, p)).flatten());
+        .children((wide && file_beside.is_none()).then(|| shell::right_panel(s, p)).flatten());
     el().key("root")
         .w_full()
         .h_full()

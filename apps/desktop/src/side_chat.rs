@@ -49,7 +49,8 @@ pub(crate) fn fits(s: &Host) -> bool {
 /// The chat beside, while it is on screen: a narrower window or another page hides it without closing it, and what
 /// arrives there meanwhile is unread.
 pub(crate) fn shown(s: &Host) -> Option<&Side> {
-    s.side.as_ref().filter(|_| s.screen == crate::panels::Screen::Chat && fits(s))
+    // A file open beside the chat takes the pane's place until it is closed.
+    s.side.as_ref().filter(|_| s.screen == crate::panels::Screen::Chat && fits(s) && crate::file_preview::beside(s).is_none())
 }
 
 /// Whether `chat` has nothing in it: no message, not even one on its way, and no turn running.

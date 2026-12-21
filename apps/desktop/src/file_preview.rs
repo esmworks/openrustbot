@@ -1,7 +1,9 @@
 //! A file a bot sent, looked at inside the window instead of in another program: a picture, a PDF, a sound or a film
-//! as the system's web view shows it, words and tables as a page made here. It takes the chat's place under the
-//! header, with a bar to go back, to open the file in its own program or to save it. A file of another kind, or a run
-//! without the web view, opens in the program the computer opens such files with, as before.
+//! as the system's web view shows it, an office document as Quick Look draws it, a web page drawn without its
+//! scripts, words and tables as a page made here. It
+//! opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own program or to save
+//! it; a window without room for both shows it in the chat's place. A file of another kind, or a run without the web
+//! view, opens in the program the computer opens such files with, as before.
 
 use std::path::PathBuf;
 
@@ -11,12 +13,17 @@ use session_view::palette::Pal;
 
 use crate::Host;
 use crate::panels::{Loaded, Screen};
-use crate::shell::{CHEVRON_LEFT, DOWNLOAD, EXTERNAL_LINK};
+use crate::shell::{CHEVRON_LEFT, DOWNLOAD, EXTERNAL_LINK, X};
 use crate::text::t;
 
 /// The most of a file of words or a table read into its page.
 const WORDS_MAX: usize = 2 * 1024 * 1024;
 const ROWS_MAX: usize = 5000;
+/// The most of a web page drawn: a page a bot made holds its pictures.
+const PAGE_MAX: usize = 32 * 1024 * 1024;
+/// The least the file takes beside the chat, and the most.
+const BESIDE_MIN: f32 = 520.0;
+const BESIDE_MAX: f32 = 960.0;
 
 /// Where a file is on the server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +70,10 @@ pub struct Preview {
 enum Kind {
     /// The web view shows it as it is.
     Itself,
+    /// A web page, drawn with nothing it would run or fetch.
+    Page,
+    /// A document only the system's Quick Look draws: Word, Excel, PowerPoint and their kin.
+    Look,
     Words,
     Table,
 }
@@ -72,9 +83,11 @@ fn kind(name: &str) -> Option<Kind> {
     Some(match ext.as_str() {
         "pdf" | "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "bmp" | "tif" | "tiff" | "mp3" | "m4a" | "wav"
         | "aac" | "mp4" | "mov" | "m4v" => Kind::Itself,
+        "html" | "htm" => Kind::Page,
+        "docx" | "doc" | "xlsx" | "xls" | "pptx" | "ppt" | "odt" | "ods" | "odp" | "rtf" | "pages" | "numbers" | "key" => Kind::Look,
         "csv" | "tsv" => Kind::Table,
         "txt" | "md" | "log" | "json" | "yaml" | "yml" | "toml" | "xml" | "ini" | "conf" | "sql" | "rs" | "py"
-        | "js" | "ts" | "sh" | "swift" | "go" | "css" | "svg" | "html" | "htm" => Kind::Words,
+        | "js" | "ts" | "sh" | "swift" | "go" | "css" | "svg" => Kind::Words,
         _ => return None,
     })
 }
@@ -129,6 +142,11 @@ impl Host {
         }
         let shown = match kind(&preview.name) {
             Some(Kind::Itself) => crate::web_pane::load_file(&preview.at),
+            Some(Kind::Look) => crate::web_pane::load_look(&preview.at),
+            Some(Kind::Page) => match std::fs::read(&preview.at) {
+                Ok(b) => crate::web_pane::load_html(&still(&String::from_utf8_lossy(b.get(..PAGE_MAX).unwrap_or(&b)))),
+                Err(_) => false,
+            },
             Some(k) => {
                 let words = std::fs::read(&preview.at).map(|b| String::from_utf8_lossy(b.get(..WORDS_MAX).unwrap_or(&b)).into_owned());
                 match words {
@@ -174,8 +192,22 @@ pub(crate) fn in_sight(s: &Host) -> bool {
         && s.model_menu.is_none()
 }
 
-/// The file in the chat's place: a bar with its name, and below it the place the web view is laid over.
-pub fn view(p: &Pal, preview: &Preview) -> El {
+/// The width the file takes beside the chat, while one is open and the window has room for both: half of what the
+/// list leaves, within bounds, the chat keeping its least.
+pub(crate) fn beside(s: &Host) -> Option<f32> {
+    s.preview.as_ref().filter(|_| s.screen == Screen::Chat)?;
+    let room = s.window_w.get() - s.prefs.sidebar;
+    let width = (room * 0.5).clamp(BESIDE_MIN, BESIDE_MAX);
+    (room - width >= crate::side_chat::CHAT_MIN).then_some(width)
+}
+
+/// The file beside the chat, `width` wide.
+pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
+    col().key("file-preview-pane").w(width).h_full().fill(p.layer1).border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted).child(view(p, preview, true))
+}
+
+/// The file with a bar of its name above the place the web view is laid over: beside the chat, or in its place.
+pub fn view(p: &Pal, preview: &Preview, beside: bool) -> El {
     let (open_at, open_name) = (preview.at.clone(), preview.name.clone());
     let (save_from, save_name) = (preview.source.clone(), preview.name.clone());
     let bar = row()
@@ -186,7 +218,7 @@ pub fn view(p: &Pal, preview: &Preview) -> El {
         .gap(8.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
-        .child(crate::botpage::round(p, "file-preview-back", &CHEVRON_LEFT, t!("preview_back")).on_press(|s: &mut Host| s.close_preview()))
+        .children((!beside).then(|| crate::botpage::round(p, "file-preview-back", &CHEVRON_LEFT, t!("preview_back")).on_press(|s: &mut Host| s.close_preview())))
         .child(text(preview.name.clone()).font(TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
         .child(
             crate::botpage::round(p, "file-preview-outside", &EXTERNAL_LINK, t!("preview_open_outside"))
@@ -195,7 +227,8 @@ pub fn view(p: &Pal, preview: &Preview) -> El {
         .child(
             crate::botpage::round(p, "file-preview-save", &DOWNLOAD, &t!("cards_save_file", name = preview.name))
                 .on_press(move |s: &mut Host| s.fetch_file(save_from.clone(), save_name.clone(), true)),
-        );
+        )
+        .children(beside.then(|| crate::botpage::round(p, "file-preview-close", &X, t!("preview_close")).on_press(|s: &mut Host| s.close_preview())));
     let place = rune::el()
         .key("file-preview-place")
         .w_full()
@@ -207,6 +240,22 @@ pub fn view(p: &Pal, preview: &Preview) -> El {
             tx.live_only();
         });
     col().key("file-preview").w_full().grow(1.0).min_h(0.0).child(bar).child(place)
+}
+
+/// A web page with a rule at its top that runs none of its scripts and fetches nothing: only what it holds itself
+/// (its styles and `data:` pictures) is drawn. The rule goes after a doctype, which must stay first.
+fn still(page: &str) -> String {
+    const RULE: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; \
+                        style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; form-action 'none'; \
+                        base-uri 'none'\">";
+    let page = page.trim_start_matches('\u{feff}');
+    let lead = page.len() - page.trim_start().len();
+    let rest = page.get(lead..).unwrap_or_default();
+    let doctype = rest.get(..9).is_some_and(|d| d.eq_ignore_ascii_case("<!doctype")).then(|| rest.find('>')).flatten();
+    match doctype {
+        Some(end) => format!("{}{RULE}{}", rest.get(..=end).unwrap_or_default(), rest.get(end + 1..).unwrap_or_default()),
+        None => format!("{RULE}{rest}"),
+    }
 }
 
 fn escape(words: &str) -> String {
@@ -301,6 +350,15 @@ mod tests {
 
     #[test]
     fn only_kinds_the_view_shows_are_looked_at_here() {
-        assert_eq!((kind("a.PDF"), kind("b.csv"), kind("c.txt"), kind("d.docx")), (Some(Kind::Itself), Some(Kind::Table), Some(Kind::Words), None));
+        assert_eq!((kind("a.PDF"), kind("b.csv"), kind("c.txt"), kind("d.zip")), (Some(Kind::Itself), Some(Kind::Table), Some(Kind::Words), None));
+        assert_eq!((kind("e.HTML"), kind("f.docx")), (Some(Kind::Page), Some(Kind::Look)));
+    }
+
+    #[test]
+    fn a_web_page_gets_its_rule_after_the_doctype_and_before_anything_it_runs() {
+        let page = still("\u{feff}  <!DOCTYPE html><html><script>x()</script>");
+        assert!(page.starts_with("<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\""), "{page}");
+        assert!(page.ends_with("script-src 'none'; style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'\"><html><script>x()</script>"), "{page}");
+        assert!(still("<p>hi").starts_with("<meta http-equiv"));
     }
 }

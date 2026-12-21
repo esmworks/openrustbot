@@ -2,7 +2,8 @@
 //! over the place the interface keeps for it: macOS's WKWebView, the engine Safari runs, placed by the rect that place
 //! reports and hidden whenever the interface shows something else there. The view stays on the server's own address:
 //! a link to anywhere else opens in the person's browser, as does a page asking for a new window. A file a bot sent is
-//! shown in the same view, kept to that file.
+//! shown in the same view, kept to that file, or, for a document only the system's Quick Look can draw, in a Quick
+//! Look view laid over the same place.
 //!
 //! Elsewhere, and in a headless run, there is no view and pages open in the browser.
 
@@ -19,6 +20,12 @@ pub fn load(url: &str, origin: &str) -> bool {
 /// Shows a file of this computer's in the view: it reads that file's folder and nothing else, and goes nowhere from it.
 pub fn load_file(path: &std::path::Path) -> bool {
     imp::load_file(path)
+}
+
+/// Shows a document of this computer's (a Word, Excel or PowerPoint file, and the others the system can show) as
+/// macOS's Quick Look draws it, in the view's place. False where it cannot.
+pub fn load_look(path: &std::path::Path) -> bool {
+    imp::load_look(path)
 }
 
 /// Shows a page made here, such as a file's words; it reads nothing and goes nowhere.
@@ -172,9 +179,15 @@ mod imp {
         }
     }
 
+    // Quick Look's view is in the Quartz framework.
+    #[link(name = "Quartz", kind = "framework")]
+    unsafe extern "C" {}
+
     struct Pane {
         view: Retained<WKWebView>,
         delegate: Retained<Delegate>,
+        /// Quick Look's view, while a document is shown in it in the web view's place.
+        look: Option<Retained<NSView>>,
         /// Window points, from the top left.
         rect: Option<[f64; 4]>,
         shown: bool,
@@ -224,6 +237,53 @@ mod imp {
 
     /// The view, made on first use, told which origin it stays on, then given what to load.
     fn with_pane(origin: &str, load: impl FnOnce(&WKWebView)) -> bool {
+        on_pane(|pane| {
+            drop_look(pane);
+            *pane.delegate.ivars().origin.borrow_mut() = origin.to_owned();
+            load(&pane.view);
+        })
+    }
+
+    pub fn load_look(path: &std::path::Path) -> bool {
+        let Ok(path) = std::fs::canonicalize(path) else { return false };
+        let Some(file) = path.to_str() else { return false };
+        let Some(class) = objc2::runtime::AnyClass::get(c"QLPreviewView") else { return false };
+        let url = NSURL::fileURLWithPath(&NSString::from_str(file));
+        on_pane(|pane| {
+            let look = match pane.look.take() {
+                Some(look) => Some(look),
+                None => {
+                    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0));
+                    // QLPreviewViewStyleNormal: the document with the controls its kind has.
+                    let made: Option<Retained<NSView>> = unsafe {
+                        let blank: objc2::rc::Allocated<NSView> = msg_send![class, alloc];
+                        msg_send![blank, initWithFrame: frame, style: 0usize]
+                    };
+                    if let (Some(look), Some(sup)) = (&made, unsafe { pane.view.superview() }) {
+                        sup.addSubview(look);
+                    }
+                    made
+                }
+            };
+            if let Some(look) = &look {
+                let _: () = unsafe { msg_send![&**look, setPreviewItem: &*url] };
+            }
+            pane.look = look;
+        }) && PANE.with_borrow(|slot| slot.as_ref().is_some_and(|p| p.look.is_some()))
+    }
+
+    /// Ends Quick Look's view, which lets the document go.
+    fn drop_look(pane: &mut Pane) {
+        if let Some(look) = pane.look.take() {
+            give_keys_back(&look);
+            let _: () = unsafe { msg_send![&*look, close] };
+            look.removeFromSuperview();
+        }
+    }
+
+    /// The pane, made with its web view on first use, given `change`, then laid where the last page stood until its
+    /// place reports otherwise.
+    fn on_pane(change: impl FnOnce(&mut Pane)) -> bool {
         let Some(mtm) = MainThreadMarker::new() else { return false };
         let Some(content) = content_view(mtm) else { return false };
         PANE.with_borrow_mut(|slot| {
@@ -241,36 +301,43 @@ mod imp {
                 }
                 view.setHidden(true);
                 content.addSubview(&view);
-                *slot = Some(Pane { view, delegate, rect: None, shown: false });
+                *slot = Some(Pane { view, delegate, look: None, rect: None, shown: false });
             }
             let Some(pane) = slot.as_mut() else { return };
-            *pane.delegate.ivars().origin.borrow_mut() = origin.to_owned();
-            load(&pane.view);
-            // The place for it is where the last page stood until it reports otherwise.
+            change(pane);
             apply(pane);
         });
         true
     }
 
     fn apply(pane: &Pane) {
+        let web: &NSView = &pane.view;
+        let views = [Some(web), pane.look.as_deref()];
         let Some([x, y, w, h]) = pane.rect else {
-            pane.view.setHidden(true);
+            views.into_iter().flatten().for_each(|v| v.setHidden(true));
             return;
         };
         if let Some(sup) = unsafe { pane.view.superview() } {
             let height = sup.bounds().size.height;
             // AppKit counts up from the bottom unless the view says it is flipped.
             let top = if sup.isFlipped() { y } else { height - y - h };
-            pane.view.setFrame(NSRect::new(NSPoint::new(x, top), NSSize::new(w.max(0.0), h.max(0.0))));
+            let frame = NSRect::new(NSPoint::new(x, top), NSSize::new(w.max(0.0), h.max(0.0)));
+            views.into_iter().flatten().for_each(|v| v.setFrame(frame));
         }
-        pane.view.setHidden(!pane.shown);
+        // Quick Look's view, while there is one, stands in the web view's place.
+        pane.view.setHidden(!pane.shown || pane.look.is_some());
+        if let Some(look) = &pane.look {
+            look.setHidden(!pane.shown);
+        }
         if !pane.shown {
+            views.into_iter().flatten().for_each(give_keys_back);
+        } else if pane.look.is_some() {
             give_keys_back(&pane.view);
         }
     }
 
     /// A hidden or removed view keeps the keys it took when clicked; the app's own view takes them back.
-    fn give_keys_back(view: &WKWebView) {
+    fn give_keys_back(view: &NSView) {
         let Some(window) = view.window() else { return };
         let Some(first) = window.firstResponder() else { return };
         if first.downcast_ref::<NSView>().is_some_and(|v| v.isDescendantOf(view)) {
@@ -310,7 +377,8 @@ mod imp {
 
     pub fn close() {
         PANE.with_borrow_mut(|slot| {
-            if let Some(pane) = slot.take() {
+            if let Some(mut pane) = slot.take() {
+                drop_look(&mut pane);
                 give_keys_back(&pane.view);
                 pane.view.removeFromSuperview();
             }
@@ -332,6 +400,9 @@ mod imp {
     pub fn load_html(_html: &str) -> bool {
         false
     }
+    pub fn load_look(_path: &std::path::Path) -> bool {
+        false
+    }
     pub fn place(_rect: [f32; 4], _zoom: f32) {}
     pub fn set_shown(_shown: bool) {}
     pub fn reload() {}
@@ -348,5 +419,11 @@ mod tests {
         assert_eq!(origin_of("http://127.0.0.1:7420/p/abc").as_deref(), Some("http://127.0.0.1:7420"));
         assert_eq!(origin_of("https://user@evil.example/p").as_deref(), Some("https://evil.example"));
         assert_eq!(origin_of("about:blank"), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn quick_looks_view_is_linked_in() {
+        assert!(objc2::runtime::AnyClass::get(c"QLPreviewView").is_some());
     }
 }
