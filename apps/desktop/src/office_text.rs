@@ -67,6 +67,58 @@ pub fn caret_at(text: &PageText, page: usize, x: f32, y: f32) -> Caret {
     Caret { page, line, at }
 }
 
+/// Where a selection of the whole document ends: past the last line of its last page, read or not.
+pub fn end_of(page: usize) -> Caret {
+    Caret { page, line: usize::MAX, at: usize::MAX }
+}
+
+/// Which way a key moves a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// The place a key moves `c` to: a letter left or right, on to the line before or after at a line's ends, or the
+/// line above or below at about the same place across. A page whose text isn't read stops it.
+pub fn step(texts: &BTreeMap<usize, Arc<PageText>>, c: Caret, way: Step) -> Caret {
+    let lines = |page: usize| texts.get(&page).map_or(0, |t| t.lines.len());
+    let line = |c: Caret| texts.get(&c.page).and_then(|t| t.lines.get(c.line));
+    let len = |c: Caret| line(c).map_or(0, |l| l.letters.len());
+    // A place past the end, as the whole document's end is, is first the end of its page's last line.
+    let c = match texts.get(&c.page) {
+        Some(t) if c.line >= t.lines.len() => Caret { line: t.lines.len().saturating_sub(1), at: usize::MAX, ..c },
+        _ => c,
+    };
+    let c = Caret { at: c.at.min(len(c)), ..c };
+    let before = |c: Caret| match c.line.checked_sub(1) {
+        Some(line) => Some(Caret { line, ..c }),
+        None => c.page.checked_sub(1).filter(|&p| lines(p) > 0).map(|page| Caret { page, line: lines(page) - 1, at: 0 }),
+    };
+    let after = |c: Caret| {
+        if c.line + 1 < lines(c.page) {
+            Some(Caret { line: c.line + 1, at: 0, ..c })
+        } else {
+            Some(Caret { page: c.page + 1, line: 0, at: 0 }).filter(|n| lines(n.page) > 0)
+        }
+    };
+    let across = |to: Caret| {
+        let x = line(c).map_or(0.0, |l| l.x(c.at));
+        let at = line(to).map_or(0, |l| l.letters.iter().take_while(|k| (k.x0 + k.x1) / 2.0 < x).count());
+        Caret { at, ..to }
+    };
+    match way {
+        Step::Left if c.at > 0 => Caret { at: c.at - 1, ..c },
+        Step::Left => before(c).map_or(c, |b| Caret { at: len(b), ..b }),
+        Step::Right if c.at < len(c) => Caret { at: c.at + 1, ..c },
+        Step::Right => after(c).unwrap_or(c),
+        Step::Up => before(c).map_or(Caret { at: 0, ..c }, across),
+        Step::Down => after(c).map_or(Caret { at: len(c), ..c }, across),
+    }
+}
+
 /// The word around a place: the letters on either side up to a space.
 pub fn word_at(text: &PageText, c: Caret) -> (Caret, Caret) {
     let Some(line) = text.lines.get(c.line) else { return (c, c) };
@@ -300,6 +352,28 @@ mod tests {
         let cells = BTreeMap::from([(0, Arc::new(PageText { lines: vec![line(10.0, "Ay", 50.0), line(10.0, "Tutar", 300.0), line(30.0, "Kasım", 50.0)] }))]);
         assert_eq!(selected(&cells, Caret::default(), Caret { line: 2, at: 5, ..Caret::default() }), "Ay\tTutar\nKasım");
         assert!(boxes(&text, 2, a, b).is_empty());
+    }
+
+    #[test]
+    fn keys_move_a_place_by_letters_and_lines_and_on_across_pages() {
+        let texts = BTreeMap::from([(0, Arc::new(page())), (1, Arc::new(page()))]);
+        let at = |page, line, at| Caret { page, line, at };
+        assert_eq!(step(&texts, at(0, 0, 3), Step::Right), at(0, 0, 4));
+        assert_eq!(step(&texts, at(0, 0, 13), Step::Right), at(0, 1, 0), "past a line's end, the next line's start");
+        assert_eq!(step(&texts, at(0, 1, 0), Step::Left), at(0, 0, 13));
+        assert_eq!(step(&texts, at(0, 0, 4), Step::Down), at(0, 1, 4), "below, at the same place across");
+        assert_eq!(step(&texts, at(0, 1, 4), Step::Down), at(1, 0, 4), "on into the next page");
+        assert_eq!(step(&texts, at(1, 0, 2), Step::Up), at(0, 1, 2));
+        assert_eq!(step(&texts, at(1, 1, 4), Step::Down), at(1, 1, 11), "below the last line, its end");
+        assert_eq!(step(&texts, end_of(1), Step::Left), at(1, 1, 10), "from the document's end, a letter back");
+    }
+
+    #[test]
+    fn the_whole_document_selected_shows_and_copies_every_line() {
+        let texts = BTreeMap::from([(0, Arc::new(page())), (1, Arc::new(page()))]);
+        let (a, b) = (Caret::default(), end_of(1));
+        assert_eq!(selected(&texts, a, b), "Aralik Raporu\nBu ay arttı\nAralik Raporu\nBu ay arttı");
+        assert_eq!(boxes(&page(), 1, a, b).len(), 2);
     }
 
     #[test]

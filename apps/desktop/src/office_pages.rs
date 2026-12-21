@@ -10,7 +10,7 @@ use session_view::palette::Pal;
 
 use crate::Host;
 use crate::panels::Loaded;
-use crate::office_text::{Caret, PageText};
+use crate::office_text::{Caret, PageText, Step};
 use crate::text::t;
 
 /// The most pages laid out in the place; a longer document says it goes on.
@@ -132,6 +132,8 @@ pub struct Pages {
     picked: Option<(Caret, Caret)>,
     /// What the press that began it took: a place, a word or a line.
     began: (Caret, Caret),
+    /// A selection's text read in full off the window's thread, for the clipboard at the next frame.
+    to_copy: Option<String>,
     pub zoom: Zoom,
     pub zoom_open: bool,
 }
@@ -146,7 +148,9 @@ impl Pages {
             texts: BTreeMap::new(),
             picked: None,
             began: Default::default(),
-            zoom: Zoom::Fit,
+            to_copy: None,
+            // A headless check may show them at a share of their printed size: `--zoom <percent>`.
+            zoom: crate::arg("--zoom").and_then(|n| n.parse().ok()).map_or(Zoom::Fit, Zoom::Percent),
             zoom_open: false,
         }
     }
@@ -371,14 +375,68 @@ impl Host {
         self.version += 1;
     }
 
-    /// ⌘C copies the text selected on the pages, when no field and no other text has it.
-    pub(crate) fn copy_pages(&mut self, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-        if !(ev.mods.cmd && ev.key == rune::Key::Command('c')) || tx.text_focused() || tx.text_selection().is_some() {
-            return false;
+    /// The pages' keys while they have focus: ⌘A selects the whole document, ⇧ and an arrow moves the selection's end
+    /// a letter or a line, Escape lets it go, and ⌘C copies it.
+    fn pages_key(&mut self, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+        use rune::Key;
+        let Some(pages) = self.pages_mut() else { return false };
+        let way = match ev.key {
+            Key::Left => Some(Step::Left),
+            Key::Right => Some(Step::Right),
+            Key::Up => Some(Step::Up),
+            Key::Down => Some(Step::Down),
+            _ => None,
+        };
+        match (&ev.key, way, pages.picked) {
+            (Key::Command('a'), ..) if ev.mods.cmd => {
+                let last = pages.book.sizes.len().saturating_sub(1);
+                pages.picked = Some((Caret::default(), crate::office_text::end_of(last)));
+            }
+            (Key::Command('c'), ..) if ev.mods.cmd => return self.copy_pages(tx),
+            (_, Some(way), Some((from, to))) if ev.mods.shift && !ev.mods.cmd => {
+                pages.picked = Some((from, crate::office_text::step(&pages.texts, to, way)));
+            }
+            (Key::Escape, _, Some(_)) => pages.picked = None,
+            _ => return false,
         }
-        let Some(words) = self.pages_mut().and_then(|p| p.selected()) else { return false };
-        tx.copy(words);
+        self.version += 1;
+        tx.instant();
         true
+    }
+
+    /// Copies the text selected: at once when its pages' text is read, else read off the window's thread first, the
+    /// pages not drawn read only for it.
+    fn copy_pages(&mut self, tx: &mut rune::Tx) -> bool {
+        let Some(pages) = self.pages_mut() else { return false };
+        let Some((a, b)) = pages.picked else { return false };
+        let (from, to) = (a.page.min(b.page), a.page.max(b.page).min(pages.book.sizes.len().saturating_sub(1)));
+        if (from..=to).all(|i| pages.texts.contains_key(&i)) {
+            if let Some(words) = pages.selected() {
+                tx.copy(words);
+            }
+            return true;
+        }
+        let (book, mut texts) = (pages.book.clone(), pages.texts.clone());
+        self.job(async move {
+            let from_book = book.clone();
+            let words = tokio::task::spawn_blocking(move || {
+                for i in from..=to {
+                    texts.entry(i).or_insert_with(|| Arc::new((from_book.read)(i)));
+                }
+                crate::office_text::selected(&texts, a, b)
+            })
+            .await
+            .unwrap_or_default();
+            Ok(Loaded::FilePreview(crate::file_preview::Arrived::Copy { book, words }))
+        });
+        true
+    }
+
+    /// A selection's text read in full, kept for the clipboard if its document is still shown.
+    pub(crate) fn copy_read(&mut self, book: &Arc<Book>, words: String) {
+        if let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) {
+            pages.to_copy = Some(words).filter(|w| !w.is_empty());
+        }
     }
 
     fn set_zoom(&mut self, zoom: Zoom) {
@@ -388,6 +446,11 @@ impl Host {
         self.version += 1;
         self.draw_seen();
     }
+}
+
+/// A selection's text read in full, for the clipboard.
+pub fn to_copy(s: &mut Host) -> Option<String> {
+    s.pages_mut()?.to_copy.take()
 }
 
 /// Whether a headless check's `--select` has its selection.
@@ -440,6 +503,11 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
+        // A drag selecting text past the place's edge scrolls on, and a press inside takes the keys.
+        .scroll_drag_auto_scroll(rune::DragAutoScroll::default().edge_zone(32.0).on_pointer_drag(true))
+        .focusable(true)
+        .no_focus_ring()
+        .on_key(|s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx| s.pages_key(ev, tx))
         .fill(p.layer2)
         .child(
             col()
@@ -466,9 +534,8 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
                     page.cursor(rune::Cursor::Text)
                         .on_drag(move |s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
                             tx.instant();
-                            // The keys and the copy are the pages' now: ⌘C goes past a field only when none has them.
+                            // Text selected elsewhere goes, so one selection is shown and copied.
                             if d.phase == rune::Phase::Down {
-                                tx.blur();
                                 tx.clear_text_selection();
                             }
                             s.select_on(i, d);

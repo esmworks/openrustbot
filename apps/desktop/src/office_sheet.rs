@@ -479,6 +479,38 @@ fn pick(s: &mut Host, row: usize, col: usize) {
     }
 }
 
+/// The cell `(row, col)` a key moves to on a sheet `rows` by `cols`, staying on it.
+fn moved(at: (usize, usize), key: &rune::Key, rows: usize, cols: usize) -> Option<(usize, usize)> {
+    let (r, c) = at;
+    let to = match key {
+        rune::Key::Left => (r, c.saturating_sub(1)),
+        rune::Key::Right => (r, c + 1),
+        rune::Key::Up => (r.saturating_sub(1), c),
+        rune::Key::Down => (r + 1, c),
+        _ => return None,
+    };
+    Some((to.0.min(rows.saturating_sub(1)), to.1.min(cols.saturating_sub(1))))
+}
+
+fn sheet_key(s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    let Some(book) = book_mut(s) else { return false };
+    let Some((r, c)) = book.picked else { return false };
+    let Some(sheet) = book.sheets.get(book.at) else { return false };
+    if ev.mods.cmd && ev.key == rune::Key::Command('c') {
+        tx.copy(sheet.rows.get(r).and_then(|row| row.cells.get(c)).map(|cell| cell.words.clone()).unwrap_or_default());
+        return true;
+    }
+    if ev.mods.cmd || ev.mods.shift {
+        return false;
+    }
+    let Some(to) = moved((r, c), &ev.key, sheet.rows.len(), sheet.cols.len()) else { return false };
+    book.picked = Some(to);
+    s.version += 1;
+    tx.instant();
+    tx.scroll_into_view("office-grid-picked");
+    true
+}
+
 /// The sheet shown, with the cell picked above it and the sheets' tabs below, in a place `width` wide.
 pub fn view(p: &Pal, book: &Book, width: f32) -> El {
     let Some(sheet) = book.sheets.get(book.at) else { return rune::el() };
@@ -557,6 +589,10 @@ fn grid(p: &Pal, book: &Book, sheet: &Sheet, picked: Option<(usize, usize)>, wid
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
+        // A press on a cell takes the keys: the arrows move to the next cell, ⌘C copies the one picked.
+        .focusable(true)
+        .no_focus_ring()
+        .on_key(sheet_key)
         .fill(look.ground)
         .child(
             col()
@@ -798,6 +834,17 @@ mod tests {
         assert_eq!(wrapped_lines("short", 100.0, 10.0), 1);
         assert_eq!(wrapped_lines("a\nb", 100.0, 10.0), 2, "each line begun in the text");
         assert_eq!(wrapped_lines("abcdefghijklmnopqrstuvwxy", 100.0, 10.0), 3, "a word longer than the line is broken");
+    }
+
+    #[test]
+    fn the_arrows_move_the_picked_cell_and_stop_at_the_sheets_edges() {
+        use rune::Key;
+        assert_eq!(moved((2, 3), &Key::Right, 10, 5), Some((2, 4)));
+        assert_eq!(moved((2, 4), &Key::Right, 10, 5), Some((2, 4)), "the last column stays");
+        assert_eq!(moved((0, 0), &Key::Up, 10, 5), Some((0, 0)));
+        assert_eq!(moved((9, 1), &Key::Down, 10, 5), Some((9, 1)));
+        assert_eq!(moved((4, 1), &Key::Left, 10, 5), Some((4, 0)));
+        assert_eq!(moved((4, 1), &Key::Enter, 10, 5), None);
     }
 
     #[test]

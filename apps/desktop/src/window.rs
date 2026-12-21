@@ -18,9 +18,6 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
         return true;
     }
-    if s.copy_pages(ev, tx) {
-        return true;
-    }
     let digit = match ev.key {
         Key::Command(c) if ev.mods.cmd && !ev.mods.shift => c.to_digit(10).filter(|d| *d >= 1),
         _ => None,
@@ -112,6 +109,9 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     s.now_ms = now_ms();
     if let Some(key) = s.focus_soon.take() {
         tx.focus(key, false);
+    }
+    if let Some(words) = crate::office_pages::to_copy(s) {
+        tx.copy(words);
     }
     let drained = s.drain();
     let mut changed = drained != Drained::Nothing;

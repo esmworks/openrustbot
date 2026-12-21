@@ -142,6 +142,8 @@ pub enum Arrived {
         pixels: Option<rune::Pixels>,
         text: Option<crate::office_text::PageText>,
     },
+    /// The text of a document's selection, read in full.
+    Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
 }
 
 impl Host {
@@ -149,6 +151,7 @@ impl Host {
         match arrived {
             Arrived::File(preview) => self.file_fetched(preview),
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
+            Arrived::Copy { book, words } => self.copy_read(&book, words),
         }
     }
 
