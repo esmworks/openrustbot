@@ -14,8 +14,10 @@ use crate::text::t;
 
 /// The most pages laid out in the place; a longer document says it goes on.
 const PAGES_MAX: usize = 500;
-/// Room around and between the pages.
+/// Room around and between the pages shown at a size of their own; fitted to the place, they fill it from edge to
+/// edge with a thin seam between.
 const GAP: f32 = 16.0;
+const SEAM: f32 = 6.0;
 /// Pages drawn at once, and the most the pages drawn may hold: those in sight are always kept, the nearest beside
 /// them while they fit, so scrolling back shows them at once.
 const DRAWING_MAX: usize = 3;
@@ -116,6 +118,11 @@ impl Pages {
         Pages { book: Arc::new(book), drawn: BTreeMap::new(), drawing: BTreeSet::new(), seen: BTreeSet::new(), zoom: Zoom::Fit, zoom_open: false }
     }
 
+    /// The room left around the pages.
+    fn margin(&self) -> f32 {
+        if self.zoom == Zoom::Fit { 0.0 } else { GAP }
+    }
+
     /// Page `i`'s width on screen, in a place `room` wide.
     fn shown_w(&self, i: usize, room: f32) -> f32 {
         let w = self.book.sizes.get(i).map_or(1.0, |s| s.0.max(1.0));
@@ -191,7 +198,11 @@ impl Host {
 
     /// The width the pages are laid in: the file's place, less the room around them.
     fn pages_room(&self) -> f32 {
-        crate::file_preview::place_w(self) - 2.0 * GAP
+        let margin = match &self.preview.as_ref().and_then(|f| f.drawn.as_ref()) {
+            Some(crate::office_view::Drawn::Pages(pages)) => pages.margin(),
+            _ => GAP,
+        };
+        crate::file_preview::place_w(self) - 2.0 * margin
     }
 
     /// Draws the pages in sight that want it, off the window's thread.
@@ -276,7 +287,8 @@ pub fn zoom_tool(p: &Pal, pages: &Pages) -> El {
 
 /// The pages, one under another on a grey ground as a document's program shows them, in a place `width` wide.
 pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
-    let room = width - 2.0 * GAP;
+    let margin = pages.margin();
+    let room = width - 2.0 * margin;
     let paper = rune::Color::WHITE;
     // Keyed by the document, so another one's pages come on screen anew and say so.
     col()
@@ -290,8 +302,8 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
             col()
                 .key("office-pages-list")
                 .min_w(width)
-                .padding(GAP)
-                .gap(GAP)
+                .padding(margin)
+                .gap(if margin > 0.0 { GAP } else { SEAM })
                 .items_center()
                 .children(pages.book.sizes.iter().enumerate().map(|(i, &(w, h))| {
                     let shown = pages.shown_w(i, room);

@@ -254,8 +254,9 @@ fn rgb([r, g, b]: [u8; 3]) -> rune::Color {
     rune::Color::srgb_u8(r, g, b)
 }
 
-/// A fill's shade on a dark look, as a dark theme turns a page's colours: the same hue, its lightness turned over and
-/// kept low, so a pale heading stays a faint tint of its colour and a strong one a deep one.
+/// A fill's shade on a dark look, as a dark theme turns a page's colours: its lightness turned over and kept low, its
+/// colour kept as far as it was strong, so a pale heading turns a grey a little above the cells and a strong fill a
+/// deep shade of itself.
 fn dark_shade([r, g, b]: [u8; 3]) -> [u8; 3] {
     let [r, g, b] = [r, g, b].map(|c| f32::from(c) / 255.0);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
@@ -271,7 +272,7 @@ fn dark_shade([r, g, b]: [u8; 3]) -> [u8; 3] {
     } else {
         (r - g) / d + 4.0
     };
-    let (l, sat) = (0.11 + (1.0 - l) * 0.3, sat * 0.6);
+    let (l, sat) = (0.13 + (1.0 - l) * 0.3, sat * (0.6 * (1.0 - l) / 0.25).min(0.6));
     let c = (1.0 - (2.0 * l - 1.0).abs()) * sat;
     let x = c * (1.0 - (hue.rem_euclid(2.0) - 1.0).abs());
     let (r, g, b) = match hue as u8 {
@@ -314,12 +315,14 @@ struct Look {
 impl Look {
     fn of(p: &Pal) -> Look {
         if p.dark {
+            // A workbook's program on a dark look: cells a shade above the window, the letters and numbers around them
+            // darker, and the lines between barely there.
             Look {
-                ground: p.layer1,
-                line: p.border_muted,
-                head: p.layer2,
+                ground: rgb([26, 26, 26]),
+                line: rgb([40, 40, 40]),
+                head: rgb([12, 12, 12]),
                 head_ink: p.muted,
-                lit: p.layer2.mix(p.accent, 0.22),
+                lit: rgb([12, 12, 12]).mix(p.accent, 0.05),
                 lit_ink: p.text,
                 ink: p.text,
                 dark: true,
@@ -656,11 +659,11 @@ mod tests {
     }
 
     #[test]
-    fn a_pale_fill_turns_to_a_faint_dark_tint_of_its_hue_on_a_dark_look() {
+    fn a_pale_fill_turns_grey_and_a_strong_one_a_deep_shade_on_a_dark_look() {
         let [r, g, b] = dark_shade([232, 238, 247]);
-        assert!(r.max(g).max(b) < 50 && b > r, "a pale blue heading is dark and still bluish: {r} {g} {b}");
+        assert!((34..45).contains(&r) && b.abs_diff(r) < 6, "a pale heading turns a grey a little above the cells: {r} {g} {b}");
         let [r, g, b] = dark_shade([255, 255, 255]);
-        assert!(r == g && g == b && r < 35, "white turns near black: {r}");
+        assert!(r == g && g == b && r < 40, "white turns a dark grey: {r}");
         let [r, g, _] = dark_shade([255, 199, 206]);
         assert!(r > g && r < 90, "a pale red stays a red, deep: {r} {g}");
     }
