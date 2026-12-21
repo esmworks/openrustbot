@@ -70,6 +70,7 @@ pub mod browser_steps;
 pub mod browser_tabs;
 mod browser_watch;
 pub mod browser_tools;
+mod browser_retry;
 pub mod browser_card;
 pub mod browser_contact;
 pub mod browser_downloads;
