@@ -145,6 +145,7 @@ pub mod send_edit;
 pub mod timed_allow;
 pub mod word_answer;
 mod pdf_read;
+mod shell_tools;
 mod paid_media;
 mod chat_file;
 mod made_files;
