@@ -86,7 +86,8 @@ fn tools() -> Vec<Tool> {
             name: "whatsapp_send",
             description: "Write a WhatsApp message from the person's account, in their name. It goes out only once the person allows it: on a \
                           card while they read this chat, or else it waits as a draft they send from Settings › WhatsApp. A routine the \
-                          person let answer the chat that started its run sends its answer there by itself. Never to a group unless \
+                          person let answer the chat that started its run sends its answer there by itself, and so does a run writing to \
+                          a number the person allowed for its routine on the routine's page. Never to a group unless \
                           the person asked; plain text only. Once a message went, its chat is read, so whatsapp_read shows the answer.",
             input_schema: json!({
                 "type": "object",
@@ -244,6 +245,42 @@ async fn may_answer(app: &App, caller: &Caller, link: &str, chat: &str) -> anyho
     Ok((started && drafts::may_answer(app, link, chat).await?, Some(routine.id)))
 }
 
+/// The routine whose run may write to `chat` without a card, if one may: a run of it is going on in the caller's chat
+/// now (not waiting, when the person may be the one writing there), the routine does more than look, the run was not
+/// started or taken further by words from outside, the person listed `chat` for it (`recipients.rs`), and the hour's
+/// limit is not reached. Anything not known is a no: the message then waits for the person as any other. A turn the
+/// person started is theirs to decide on a card, as any other message.
+async fn allowed_run(app: &App, caller: &Caller, link: &str, chat: &str) -> Option<String> {
+    if chats::is_group(chat) || app.hub.running(&caller.chat).await && app.runners.asked_by_person(&caller.chat) {
+        return None;
+    }
+    let (run, routine, outside) = match crate::routine_session::run_now(app, &caller.chat) {
+        Some(run) => sqlx::query_as::<_, (String, String, bool)>("SELECT id, routine, outside FROM routine_runs WHERE id = ? AND status = 'running'")
+            .bind(run)
+            .fetch_optional(&app.hub.read)
+            .await
+            .ok()
+            .flatten()?,
+        None => {
+            // Runs of several routines may share the bot's main chat; with more than one there, it is not known whose
+            // turn this is.
+            let rows: Vec<(String, String, bool)> =
+                sqlx::query_as("SELECT id, routine, outside FROM routine_runs WHERE chat = ? AND status = 'running' LIMIT 2").bind(&caller.chat).fetch_all(&app.hub.read).await.ok()?;
+            let [only] = <[_; 1]>::try_from(rows).ok()?;
+            only
+        }
+    };
+    if outside || crate::routine_outside::holds(app, &caller.chat).await {
+        return None;
+    }
+    let owner = crate::routines::get(app, &routine).await.ok().flatten().map(|(owner, _)| owner)?;
+    if owner != caller.person || !matches!(crate::routine_trials::look_of_run(app, &run).await, Ok(None)) {
+        return None;
+    }
+    let listed = super::recipients::allows(app, &routine, link, chat).await.ok()?;
+    (listed && drafts::may_answer(app, link, chat).await.ok()?).then_some(routine)
+}
+
 async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let link = link_of(app, caller, args).await?;
     let chat = chat_of(args)?;
@@ -256,6 +293,19 @@ async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
     if answer {
         return Ok(match drafts::send_now(app, &link.id, &chat, &text, &by, true).await? {
             Ok(_) => format!("Sent to {chat} from {}.", account(&link)),
+            Err(why) => format!("Not sent: {why}."),
+        });
+    }
+    if let Some(allowed) = allowed_run(app, caller, &link.id, &chat).await {
+        let by = Writer { bot: Some(&caller.bot), routine: Some(&allowed) };
+        return Ok(match drafts::send_now(app, &link.id, &chat, &text, &by, true).await? {
+            Ok(_) => {
+                let what = format!("WhatsApp to +{chat} from {}, a number the person allowed for this routine", account(&link));
+                let rule = "allowed WhatsApp recipient";
+                let step = crate::bot_actions::Step { bot: &caller.bot, chat: Some(&caller.chat), step: None, tool: "whatsapp_send", what: Some(&what), how: crate::bot_actions::How::Rule(rule) };
+                crate::bot_actions::record(app, step).await;
+                format!("Sent to +{chat} from {}: the person allowed this routine to write to this number.", account(&link))
+            }
             Err(why) => format!("Not sent: {why}."),
         });
     }
