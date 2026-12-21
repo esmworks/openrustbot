@@ -718,15 +718,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 };
                 if let Some(event) = &event {
                     attempt.see(event);
-                    if let Some(step) = streak.see(event) {
-                        tracing::warn!(chat = chat.id, step, "the same step kept failing; stopping the turn");
-                        looped = Some(format!(
-                            "The same step ({step}) failed {} times in a row, so the turn was stopped. Say what to do differently to carry on.",
-                            crate::runner_watch::FAILURE_STOP
-                        ));
-                        if let Err(e) = driver.stop().await {
-                            tracing::warn!(chat = chat.id, "stop failed: {e:#}");
-                        }
+                    if let Some(why) = crate::runner_watch::act_on(&chat.id, &mut driver, streak.see(event)).await {
+                        looped = Some(why);
                     }
                 }
                 let mut event = event;
