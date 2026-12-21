@@ -25,8 +25,6 @@ const DRAWING_MAX: usize = 3;
 const KEPT_BYTES: usize = 80 * 1024 * 1024;
 /// The longest side a page is drawn to, in pixels: some 60 MB for an A4 page, shown at three times its size.
 const SIDE_MAX: f32 = 4000.0;
-/// Fewer letters than this on a page that draws a picture, and its letters are taken to be in the picture.
-const SCANNED_LETTERS: usize = 40;
 /// The sizes the pages are shown at: the place's width, or a share of their printed size.
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
@@ -100,9 +98,8 @@ pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
         }),
         read: Box::new(move |i| {
             let (text, pictured) = read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default();
-            // A scanner may stamp a page's number or a line of its own in text over the picture; the page's letters are
-            // still in the picture, and recognized whole, that stamp with them.
-            let scanned = pictured && text.lines.iter().map(|l| l.letters.len()).sum::<usize>() < SCANNED_LETTERS;
+            // A page with any text of its own keeps it as drawn: recognizing would put a guess in its place.
+            let scanned = pictured && text.lines.is_empty();
             (text, scanned)
         }),
         recognize: Box::new(move |i| crate::office_ocr::read_pdf_page(scanned_pdf.data().as_ref(), i)),

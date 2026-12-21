@@ -176,8 +176,60 @@ pub fn selected(texts: &BTreeMap<usize, Arc<PageText>>, a: Caret, b: Caret) -> S
             if let Some(before) = last_line.replace(line) {
                 out.push(if line.top < before.bottom - 1.0 && line.bottom > before.top + 1.0 { '\t' } else { '\n' });
             }
-            out.extend(line.letters.get(start..end.max(start)).unwrap_or_default().iter().map(|l| l.text.as_str()));
+            let taken: Vec<&str> = line.letters.get(start..end.max(start)).unwrap_or_default().iter().map(|l| l.text.as_str()).collect();
+            out.extend(read_order(taken));
         }
+    }
+    out
+}
+
+/// Whether a letter is of a script written from right to left: Hebrew, Arabic and those after them.
+fn right_to_left(text: &str) -> bool {
+    text.chars().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF))
+}
+
+/// Whether a letter reads one way or the other on its own: a letter or a digit, not a space or a sign between words.
+fn strong(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
+/// A line's letters, given as they lie from left to right, in the order they are read. A line mostly of a script
+/// written from right to left is read from its right end, but the words of another script and the numbers in it from
+/// their left, as they are written. A line mostly of the others, with words of a right to left script in it, the same
+/// way round.
+fn read_order(letters: Vec<&str>) -> Vec<&str> {
+    let rtl = letters.iter().filter(|l| right_to_left(l)).count();
+    if rtl == 0 {
+        return letters;
+    }
+    let base_rtl = rtl * 2 > letters.iter().filter(|l| strong(l)).count();
+    // The runs turned against the line's way: letters of the other way, and what lies between two of them.
+    let other = |l: &str| if base_rtl { strong(l) && !right_to_left(l) } else { right_to_left(l) };
+    let mut out = letters;
+    let mut i = 0;
+    while i < out.len() {
+        if !out.get(i).is_some_and(|l| other(l)) {
+            i += 1;
+            continue;
+        }
+        let mut end = i + 1;
+        let mut last = i;
+        while end < out.len() {
+            let l = out.get(end).copied().unwrap_or_default();
+            if other(l) {
+                last = end;
+            } else if strong(l) {
+                break;
+            }
+            end += 1;
+        }
+        if let Some(run) = out.get_mut(i..=last) {
+            run.reverse();
+        }
+        i = last + 1;
+    }
+    if base_rtl {
+        out.reverse();
     }
     out
 }
@@ -321,6 +373,8 @@ pub fn word_page(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page) -
             }
         }
     }
+    // The header first and the footer last, as they lie on the page: a selection runs in the lines' order.
+    lines.sort_by(|a, b| a.top.total_cmp(&b.top).then(a.left().total_cmp(&b.left())));
     PageText { lines }
 }
 
@@ -381,6 +435,16 @@ mod tests {
         let (a, b) = (Caret::default(), end_of(1));
         assert_eq!(selected(&texts, a, b), "Aralik Raporu\nBu ay arttı\nAralik Raporu\nBu ay arttı");
         assert_eq!(boxes(&page(), 1, a, b).len(), 2);
+    }
+
+    #[test]
+    fn a_right_to_left_line_is_copied_in_the_order_it_is_read() {
+        let order = |shown: &str| read_order(shown.split('|').collect()).concat();
+        // שלום ("shalom") drawn left to right is םולש; the number in it keeps its own way.
+        assert_eq!(order("ם|ו|ל|ש| |1|2|3"), "123 שלום");
+        assert_eq!(order("ا|ب| |A|B| |ج"), "ج AB با");
+        assert_eq!(order("a|b| |ב|א| |c"), "ab אב c", "a left to right line keeps its way round its Hebrew word");
+        assert_eq!(order("A|r|a|l|ı|k"), "Aralık");
     }
 
     #[test]

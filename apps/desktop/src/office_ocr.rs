@@ -43,10 +43,16 @@ fn recognize(pdf: &[u8], page: usize) -> Option<PageText> {
     objc2::rc::autoreleasepool(|_| vision::read(&png, pw, ph))
 }
 
-/// Recognizes a page in this program started for it.
+/// How long a page may take to be recognized: the first one after the system starts its recognizer takes some half a
+/// minute, the others a fraction of a second.
+#[cfg(target_os = "macos")]
+const TAKES: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Recognizes a page in this program started for it, ended if it takes longer than [`TAKES`]: a page that never ends
+/// would hold back every other page waiting.
 #[cfg(target_os = "macos")]
 fn apart(pdf: &[u8], page: usize) -> Option<PageText> {
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::process::{Command, Stdio};
     let mut child = Command::new(std::env::current_exe().ok()?)
         .args([RECOGNIZE_PAGE, &page.to_string()])
@@ -55,10 +61,30 @@ fn apart(pdf: &[u8], page: usize) -> Option<PageText> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    // It reads the whole PDF before it writes a word, so writing it all first can't stall on a full pipe.
-    child.stdin.take()?.write_all(pdf).ok()?;
-    let out = child.wait_with_output().ok()?;
-    out.status.success().then(|| decode(&String::from_utf8_lossy(&out.stdout)))
+    let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
+    let end = std::time::Instant::now() + TAKES;
+    std::thread::scope(|threads| {
+        // Written and read on threads of their own, so a child that stops reading or writing is still ended in time;
+        // ending it closes both pipes, which ends both threads.
+        threads.spawn(move || stdin.map(|mut i| i.write_all(pdf)));
+        let read = threads.spawn(move || {
+            let mut words = String::new();
+            stdout.map(|mut o| o.read_to_string(&mut words)).and(Some(words))
+        });
+        let done = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status.success(),
+                Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(50)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break false;
+                }
+            }
+        };
+        let words = read.join().ok().flatten()?;
+        done.then(|| decode(&words))
+    })
 }
 
 /// This program started with [`RECOGNIZE_PAGE`]: recognizes the page of the PDF on its input and writes its text out.
