@@ -103,10 +103,17 @@ fn emit_union(out: &mut String, name: &str, def: &Value, alts: &[Value]) -> Resu
             return unsupported(format!("union alternative of {name} has a non-string {tag}: {a}"));
         };
         let case = camel(wire, false);
-        let payload = format!("{name}{}", camel(wire, true));
+        // An alternative that holds a whole other type, beside its tag, is that type: it reads its own fields.
+        let payload = match at(a, "$ref").as_str() {
+            Some(_) if at(a, "properties").as_object().is_some_and(|p| p.len() > 1) => {
+                return unsupported(format!("union alternative of {name} holds a type and fields of its own: {a}"));
+            }
+            Some(_) => swift_type(a)?.0,
+            None => format!("{name}{}", camel(wire, true)),
+        };
         cases.push((wire.to_owned(), case, payload));
     }
-    for (a, (_, _, payload)) in alts.iter().zip(&cases) {
+    for (a, (_, _, payload)) in alts.iter().zip(&cases).filter(|(a, _)| a.get("$ref").is_none()) {
         emit_struct(out, payload, a, Some(&tag))?;
     }
     out.push('\n');

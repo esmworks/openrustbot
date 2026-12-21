@@ -96,6 +96,9 @@ struct ChatView: View {
                 messageList
             }
             threadLines
+            if let bot, chat?.group == nil, bot.owner == nil || bot.owner == me.id {
+                BrowserCard(store: store, api: api, bot: bot).id(store.chat)
+            }
             if pair != nil {
                 closeBar
             } else if let liveCall, !liveCall.over {

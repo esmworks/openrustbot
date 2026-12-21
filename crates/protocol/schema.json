@@ -13090,6 +13090,152 @@
         }
       ],
       "description": "Where a draft stands."
+    },
+    "BrowserSays": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "watching"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The person watches; the bot goes on browsing."
+        },
+        {
+          "$ref": "#/$defs/BrowserView",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "view"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "required": [
+            "kind",
+            "error"
+          ],
+          "description": "What the person asked could not be done."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "closed"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The browser closed: the bot left it unused, or it stopped."
+        }
+      ],
+      "description": "What the server tells the app watching the bot's browser."
+    },
+    "BrowserTab": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "url"
+      ]
+    },
+    "BrowserView": {
+      "type": "object",
+      "properties": {
+        "held": {
+          "type": "boolean",
+          "description": "The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait."
+        },
+        "waiting": {
+          "type": "boolean",
+          "description": "The person asked for the browser, and the bot's step in it ends first."
+        },
+        "doing": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bot's browser tool running now, by its name."
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BrowserTab"
+          }
+        },
+        "shown": {
+          "type": "string",
+          "description": "The id of the tab on the screen: the one the bot drives."
+        },
+        "back": {
+          "type": "boolean"
+        },
+        "forward": {
+          "type": "boolean"
+        },
+        "pointer": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Where the bot's mouse is on the page, in the page's CSS pixels, once it has moved there.",
+          "default": null
+        },
+        "clicks": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "How many times the bot has clicked: a new count is a click where the pointer is.",
+          "default": 0
+        }
+      },
+      "required": [
+        "held",
+        "waiting",
+        "tabs",
+        "shown",
+        "back",
+        "forward"
+      ],
+      "description": "The bot's browser as the watching app shows it."
     }
   }
 }

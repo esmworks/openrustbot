@@ -8430,3 +8430,103 @@ public enum WhatsAppDraftState: Codable, Sendable, Equatable {
         }
     }
 }
+
+public struct BrowserSaysWatching: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserSaysFailed: Codable, Sendable, Equatable {
+    public var error: String
+
+    public init(error: String) {
+        self.error = error
+    }
+}
+
+public struct BrowserSaysClosed: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+/// What the server tells the app watching the bot's browser.
+public enum BrowserSays: Codable, Sendable, Equatable {
+    /// The person watches; the bot goes on browsing.
+    case watching(BrowserSaysWatching)
+    case view(BrowserView)
+    /// What the person asked could not be done.
+    case failed(BrowserSaysFailed)
+    /// The browser closed: the bot left it unused, or it stopped.
+    case closed(BrowserSaysClosed)
+    /// A `kind` this app does not know yet.
+    case unknown(String)
+
+    private enum TagKey: String, CodingKey { case tag = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+        let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
+        switch tag {
+        case "watching": self = .watching(try BrowserSaysWatching(from: decoder))
+        case "view": self = .view(try BrowserView(from: decoder))
+        case "failed": self = .failed(try BrowserSaysFailed(from: decoder))
+        case "closed": self = .closed(try BrowserSaysClosed(from: decoder))
+        default: self = .unknown(tag)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: TagKey.self)
+        switch self {
+        case .watching(let v): try c.encode("watching", forKey: .tag); try v.encode(to: encoder)
+        case .view(let v): try c.encode("view", forKey: .tag); try v.encode(to: encoder)
+        case .failed(let v): try c.encode("failed", forKey: .tag); try v.encode(to: encoder)
+        case .closed(let v): try c.encode("closed", forKey: .tag); try v.encode(to: encoder)
+        case .unknown(let t): try c.encode(t, forKey: .tag)
+        }
+    }
+}
+
+public struct BrowserTab: Codable, Sendable, Equatable {
+    public var id: String
+    public var title: String
+    public var url: String
+
+    public init(id: String, title: String, url: String) {
+        self.id = id
+        self.title = title
+        self.url = url
+    }
+}
+
+/// The bot's browser as the watching app shows it.
+public struct BrowserView: Codable, Sendable, Equatable {
+    /// The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait.
+    public var held: Bool
+    /// The person asked for the browser, and the bot's step in it ends first.
+    public var waiting: Bool
+    /// The bot's browser tool running now, by its name.
+    public var doing: String?
+    public var tabs: [BrowserTab]
+    /// The id of the tab on the screen: the one the bot drives.
+    public var shown: String
+    public var back: Bool
+    public var forward: Bool
+    /// Where the bot's mouse is on the page, in the page's CSS pixels, once it has moved there.
+    public var pointer: [Double]?
+    /// How many times the bot has clicked: a new count is a click where the pointer is.
+    public var clicks: UInt64?
+
+    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil) {
+        self.held = held
+        self.waiting = waiting
+        self.doing = doing
+        self.tabs = tabs
+        self.shown = shown
+        self.back = back
+        self.forward = forward
+        self.pointer = pointer
+        self.clicks = clicks
+    }
+}

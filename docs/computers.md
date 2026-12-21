@@ -86,6 +86,10 @@ back. A message sent from the box gives it back first.
 The app asks for this with `?watch=1` on the browser's screen; a server without it gives the browser to the person at
 once, as before.
 
+The iPhone app shows the headless browser too, while one of your own bots browses: a small picture of the page over the
+message field, and the page filling the screen when pressed. There it is only looked at, with `?watch=1&glance=1`: that
+starts no browser, keeps none open and takes no input.
+
 ## Using the screen of your Mac
 
 Beside its own computer, a bot can use the screen of the Mac the desktop app runs on, with the tools

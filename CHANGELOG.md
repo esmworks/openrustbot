@@ -37,6 +37,9 @@ start.
 - The desktop app keeps the bots a person picks on a strip at the edge of the screen, over whatever app they are in: a
   face opens a small chat to write in and to answer what the bot asks, and a dot tells who waits, wrote or works. It is
   off until turned on under Settings, which also has its side, screen, size and whether it hides.
+- The iPhone app shows a bot's browser while the bot works in it: a small picture of the page over the message field with
+  what the bot does there, and a press shows the page filling the screen as it changes, to bring closer with two
+  fingers. It is only watched: nothing reaches the page.
 - In a group chat you are alone in, your bots work as a team: each has its tools, notes and accounts there, up to three
   work side by side, and one at a long job does not hold up the others. Their steps stay out of the chat; what they say
   and the cards that wait for you come to it, and they share a folder for files. Once someone else joins, the bots
