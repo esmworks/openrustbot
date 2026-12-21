@@ -226,8 +226,9 @@ fn into_lines(mut drawn: Vec<Drawn>) -> PageText {
     PageText { lines }
 }
 
-/// The text of a PDF's page, with the letters a scanned page keeps unseen over its picture.
-pub fn pdf_page(page: &hayro::hayro_syntax::page::Page<'_>) -> PageText {
+/// The text of a PDF's page, with the letters a scanned page keeps unseen over its picture, and whether it draws a
+/// picture: a page with no text that does may be a picture of its letters.
+pub fn pdf_page(page: &hayro::hayro_syntax::page::Page<'_>) -> (PageText, bool) {
     use hayro::hayro_interpret::{Context, InterpreterCache, InterpreterSettings, TransformExt, interpret_page};
     let (w, h) = page.render_dimensions();
     let cache = InterpreterCache::new();
@@ -238,19 +239,25 @@ pub fn pdf_page(page: &hayro::hayro_syntax::page::Page<'_>) -> PageText {
         page.xref(),
         InterpreterSettings::default(),
     );
-    let mut reader = Reader(Vec::new());
+    let mut reader = Reader::default();
     interpret_page(page, &mut context, &mut reader);
-    into_lines(reader.0)
+    (into_lines(reader.letters), reader.pictures)
 }
 
-/// What reads a PDF's page: it keeps where each letter is drawn, and draws nothing.
-struct Reader(Vec<Drawn>);
+/// What reads a PDF's page: it keeps where each letter is drawn and whether a picture is, and draws nothing.
+#[derive(Default)]
+struct Reader {
+    letters: Vec<Drawn>,
+    pictures: bool,
+}
 
 impl<'a> hayro::hayro_interpret::Device<'a> for Reader {
     fn draw_path(&mut self, _: &hayro::kurbo::BezPath, _: hayro::hayro_interpret::DrawProps<'a>, _: &hayro::hayro_interpret::DrawMode) {}
     fn push_clip_path(&mut self, _: &hayro::hayro_interpret::ClipPath) {}
     fn push_transparency_group(&mut self, _: f32, _: Option<hayro::hayro_interpret::SoftMask<'a>>, _: hayro::hayro_interpret::BlendMode, _: bool, _: bool) {}
-    fn draw_image(&mut self, _: hayro::hayro_interpret::Image<'a, '_>, _: hayro::hayro_interpret::ImageDrawProps<'a>) {}
+    fn draw_image(&mut self, _: hayro::hayro_interpret::Image<'a, '_>, _: hayro::hayro_interpret::ImageDrawProps<'a>) {
+        self.pictures = true;
+    }
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 
@@ -285,7 +292,7 @@ impl<'a> hayro::hayro_interpret::Device<'a> for Reader {
             if size <= 0.0 || !size.is_finite() {
                 continue;
             }
-            self.0.push(Drawn { text, x0: start.x.min(end.x) as f32, x1: start.x.max(end.x) as f32, base: start.y as f32, size });
+            self.letters.push(Drawn { text, x0: start.x.min(end.x) as f32, x1: start.x.max(end.x) as f32, base: start.y as f32, size });
         }
     }
 }
@@ -403,8 +410,10 @@ fn office_text_of_real_files() {
         let bytes = std::fs::read(path).unwrap_or_default();
         let book = if path.ends_with(".pdf") { crate::office_pages::pdf(bytes) } else { crate::office_pages::word(&bytes) };
         let Ok(book) = book else { continue };
-        println!("== {path}");
-        for line in book.read_page(0).lines.iter().take(40) {
+        let began = std::time::Instant::now();
+        let text = book.read_page(0);
+        println!("== {path} ({:?})", began.elapsed());
+        for line in text.lines.iter().take(40) {
             let words: String = line.letters.iter().map(|l| l.text.as_str()).collect();
             let (l, r) = (line.letters.first().map_or(0.0, |c| c.x0), line.letters.last().map_or(0.0, |c| c.x1));
             println!("{:6.1}-{:6.1} x {:6.1}-{:6.1}  {words}", line.top, line.bottom, l, r);

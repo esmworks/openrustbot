@@ -29,18 +29,21 @@ const SIDE_MAX: f32 = 4000.0;
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
 /// What draws a document's pages: each page's size in points, known at once, and the page drawn, and its text read,
-/// when asked.
+/// when asked. A page read with no text, that draws a picture, may be a picture of its letters: those are recognized
+/// apart, as that takes longer than drawing it.
 pub struct Book {
     sizes: Vec<(f32, f32)>,
     cut: bool,
     draw: Box<dyn Fn(usize, f32) -> Option<rune::Pixels> + Send + Sync>,
-    read: Box<dyn Fn(usize) -> PageText + Send + Sync>,
+    read: Box<dyn Fn(usize) -> (PageText, bool) + Send + Sync>,
+    recognize: Box<dyn Fn(usize) -> PageText + Send + Sync>,
 }
 
 #[cfg(test)]
 impl Book {
     pub fn read_page(&self, i: usize) -> PageText {
-        (self.read)(i)
+        let (text, pictured) = (self.read)(i);
+        if pictured { (self.recognize)(i) } else { text }
     }
 }
 
@@ -72,33 +75,43 @@ pub fn word(bytes: &[u8]) -> anyhow::Result<Book> {
             let drawn = wordcraft_render::render_page(&doc, page, scale, &look);
             Some(rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()))
         }),
-        read: Box::new(move |i| read_laid.pages.get(i).map(|page| crate::office_text::word_page(&read_doc, page)).unwrap_or_default()),
+        read: Box::new(move |i| (read_laid.pages.get(i).map(|page| crate::office_text::word_page(&read_doc, page)).unwrap_or_default(), false)),
+        recognize: Box::new(|_| PageText::default()),
     })
 }
 
 /// A PDF; one locked with a password, or that can't be read, is left to the system's viewer.
 pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
-    use hayro::hayro_interpret::InterpreterSettings;
     use hayro::hayro_syntax::Pdf;
     let pdf = Pdf::new(bytes).map_err(|e| anyhow::anyhow!("the PDF can't be read: {e:?}"))?;
     let all = pdf.pages().len();
     anyhow::ensure!(all > 0, "the PDF has no pages");
     let sizes = pdf.pages().iter().take(PAGES_MAX).map(|page| page.render_dimensions()).collect();
     let pdf = Arc::new(pdf);
-    let read_pdf = pdf.clone();
+    let (read_pdf, scanned_pdf) = (pdf.clone(), pdf.clone());
     Ok(Book {
         sizes,
         cut: all > PAGES_MAX,
         draw: Box::new(move |i, scale| {
-            let page = pdf.pages().get(i)?;
-            let look = hayro::PixmapSettings { x_scale: scale, y_scale: scale, bg_color: hayro::vello_cpu::color::palette::css::WHITE };
-            let cache = hayro::RenderCache::new();
-            let drawn = hayro::render(page, &cache, &InterpreterSettings::default(), &hayro::RenderSettings::default(), &look);
-            // On a white ground every pixel is whole, so its premultiplied colour is its colour.
-            Some(rune::Pixels::from_rgba(u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec()))
+            let (w, h, rgba) = render_pdf_page(pdf.pages().get(i)?, scale);
+            Some(rune::Pixels::from_rgba(w, h, rgba))
         }),
-        read: Box::new(move |i| read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default()),
+        read: Box::new(move |i| {
+            let (text, pictured) = read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default();
+            let scanned = pictured && text.lines.is_empty();
+            (text, scanned)
+        }),
+        recognize: Box::new(move |i| crate::office_ocr::read_pdf_page(scanned_pdf.data().as_ref(), i)),
     })
+}
+
+/// A PDF's page drawn at `scale` pixels a point on white: its width, height and pixels.
+pub(crate) fn render_pdf_page(page: &hayro::hayro_syntax::page::Page<'_>, scale: f32) -> (u32, u32, Vec<u8>) {
+    let look = hayro::PixmapSettings { x_scale: scale, y_scale: scale, bg_color: hayro::vello_cpu::color::palette::css::WHITE };
+    let settings = hayro::hayro_interpret::InterpreterSettings::default();
+    let drawn = hayro::render(page, &hayro::RenderCache::new(), &settings, &hayro::RenderSettings::default(), &look);
+    // On a white ground every pixel is whole, so its premultiplied colour is its colour.
+    (u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec())
 }
 
 /// How large the pages are shown.
@@ -299,6 +312,24 @@ impl Host {
         crate::file_preview::place_w(self) - 2.0 * margin
     }
 
+    /// Recognizes the letters of a page that is a picture of them, off the window's thread, once it is shown.
+    fn recognize(&mut self, book: &Arc<Book>, page: usize) {
+        let book = book.clone();
+        self.job(async move {
+            let from = book.clone();
+            let text = tokio::task::spawn_blocking(move || (from.recognize)(page)).await.unwrap_or_default();
+            Ok(Loaded::FilePreview(crate::file_preview::Arrived::Recognized { book, page, text }))
+        });
+    }
+
+    /// A page's letters recognized, kept if its document is still shown.
+    pub(crate) fn page_recognized(&mut self, book: &Arc<Book>, page: usize, text: PageText) {
+        let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
+        pages.texts.insert(page, Arc::new(text));
+        pages.select_asked();
+        self.version += 1;
+    }
+
     /// Draws the pages in sight that want it, off the window's thread.
     fn draw_seen(&mut self) {
         let room = self.pages_room();
@@ -332,13 +363,17 @@ impl Host {
     }
 
     /// A page drawn, kept if its document is still shown.
-    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>, text: Option<PageText>) {
+    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>, text: Option<(PageText, bool)>) {
         let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
         pages.drawing.remove(&page);
-        if let Some(text) = text {
+        if let Some((text, scanned)) = text {
             pages.texts.insert(page, Arc::new(text));
             pages.select_asked();
+            if scanned {
+                self.recognize(book, page);
+            }
         }
+        let Some(pages) = self.pages_mut() else { return };
         // One that could not be drawn stays blank paper rather than being asked for again and again.
         let pixels = pixels.unwrap_or_else(|| rune::Pixels::from_rgba(1, 1, vec![255; 4]));
         pages.drawn.insert(page, (scale, pixels));
@@ -421,7 +456,7 @@ impl Host {
             let from_book = book.clone();
             let words = tokio::task::spawn_blocking(move || {
                 for i in from..=to {
-                    texts.entry(i).or_insert_with(|| Arc::new((from_book.read)(i)));
+                    texts.entry(i).or_insert_with(|| Arc::new((from_book.read)(i).0));
                 }
                 crate::office_text::selected(&texts, a, b)
             })
@@ -553,7 +588,10 @@ mod tests {
     use super::*;
 
     fn book(pages: usize) -> Pages {
-        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None), read: Box::new(|_| PageText::default()) })
+        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None),
+            read: Box::new(|_| (PageText::default(), false)),
+            recognize: Box::new(|_| PageText::default()),
+        })
     }
 
     #[test]

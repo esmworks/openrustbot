@@ -140,8 +140,10 @@ pub enum Arrived {
         page: usize,
         scale: f32,
         pixels: Option<rune::Pixels>,
-        text: Option<crate::office_text::PageText>,
+        text: Option<(crate::office_text::PageText, bool)>,
     },
+    /// The letters of a document's page that is a picture of them, recognized.
+    Recognized { book: std::sync::Arc<crate::office_pages::Book>, page: usize, text: crate::office_text::PageText },
     /// The text of a document's selection, read in full.
     Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
 }
@@ -152,6 +154,7 @@ impl Host {
             Arrived::File(preview) => self.file_fetched(preview),
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
             Arrived::Copy { book, words } => self.copy_read(&book, words),
+            Arrived::Recognized { book, page, text } => self.page_recognized(&book, page, text),
         }
     }
 

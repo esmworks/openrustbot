@@ -112,6 +112,7 @@ mod cards;
 mod show_cards;
 mod show_items;
 mod file_preview;
+mod office_ocr;
 mod office_pages;
 mod office_sheet;
 mod office_text;
@@ -857,6 +858,11 @@ fn set_dock_icon() {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some(office_ocr::RECOGNIZE_PAGE) {
+        office_ocr::serve(args.get(2..).unwrap_or_default());
+        return;
+    }
     // Before the first HTTP client is built: see `relay::install_default_crypto`.
     relay::install_default_crypto();
     let headless = rune::is_headless();
