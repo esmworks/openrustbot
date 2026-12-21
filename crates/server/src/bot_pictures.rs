@@ -157,7 +157,7 @@ pub async fn draw(State(app): State<Arc<App>>, axum::Extension(me): axum::Extens
     let Some((key, model)) = crate::paid_media::chosen_for(&app, &me.id, Media::Image).await.map_err(failed)? else {
         return Err(bad(Key::BotPictureNoKey));
     };
-    let drawn = crate::image_create::draw(&app, &key, &model, &prompt(&description), "square").await.map_err(failed)?;
+    let drawn = crate::image_create::draw(&app, &key, &model, &prompt(&description), Some("square"), &[]).await.map_err(failed)?;
     let png = tokio::task::spawn_blocking(move || kept(&drawn)).await.map_err(anyhow::Error::from)?.map_err(bad)?;
     Ok(Json(BotPicture { picture: Some(data_url(&png)) }))
 }

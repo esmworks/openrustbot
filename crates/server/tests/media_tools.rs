@@ -92,6 +92,7 @@ async fn fake_provider() -> (String, Shared) {
     let fake = Shared::default();
     let router = Router::new()
         .route("/v1/images/generations", post(images))
+        .route("/v1/images/edits", post(images))
         .route("/v1/videos/generations", post(video_start))
         .route("/v1/videos/{id}", get(video_job))
         .route("/files/clip.mp4", get(clip))
@@ -178,6 +179,35 @@ async fn a_picture_is_made_with_the_owners_key_shown_in_the_chat_and_capped_per_
     let (failed, said) = call(&s, &key, "image_create", json!({ "prompt": "too many" })).await;
     assert!(failed && said.contains("already made 4"), "{said}");
     assert_eq!(fake.lock().unwrap().asked.len(), 4, "the fifth never reaches the provider");
+}
+
+#[tokio::test]
+async fn a_picture_the_bot_has_is_worked_on_and_one_outside_its_folders_is_not_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot) = caller(&s).await;
+    let (base, fake) = fake_provider().await;
+    give_key(&s, "openai", &base).await;
+    let own = dir.path().join("workspaces").join(&bot);
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("logo.png"), PNG).unwrap();
+    std::fs::write(own.join("notes.txt"), "not a picture").unwrap();
+    std::fs::write(dir.path().join("private.png"), PNG).unwrap();
+
+    let (failed, said) = call(&s, &key, "image_create", json!({ "prompt": "make it blue", "from": ["logo.png"] })).await;
+    assert!(!failed && said.contains("picture-"), "{said}");
+    {
+        let f = fake.lock().unwrap();
+        let sent = f.asked[0].1.pointer("/images/0/image_url").and_then(Value::as_str).unwrap();
+        assert!(sent.starts_with("data:image/png;base64,iVBOR"), "{sent}");
+        assert!(f.asked[0].1.get("size").is_none(), "the picture's own shape is kept");
+    }
+    let outside = dir.path().join("private.png");
+    for (from, why) in [(json!([outside.to_str().unwrap()]), ""), (json!(["notes.txt"]), "is not a PNG, JPEG or WebP picture"), (json!(vec!["logo.png"; 6]), "At most 5")] {
+        let (failed, said) = call(&s, &key, "image_create", json!({ "prompt": "make it blue", "from": from })).await;
+        assert!(failed && said.contains(why), "{said}");
+    }
+    assert_eq!(fake.lock().unwrap().asked.len(), 1, "nothing else reached the provider");
 }
 
 #[tokio::test]

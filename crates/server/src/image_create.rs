@@ -1,7 +1,7 @@
-//! `image_create`: a picture made from a description by OpenAI, xAI or Google Gemini, with the key the bot's owner
-//! saved, shown in the chat as the bot's file in one step. OpenAI and xAI take the same request at
-//! `/images/generations`; Gemini makes it as the answer to `generateContent`. Each is asked for a shape in sizes it
-//! takes. The provider and model are the owner's choice under AI services, or the first with a key; offered only while
+//! `image_create`: a picture made from a description, or from pictures the bot has and what to do with them, by OpenAI,
+//! xAI or Google Gemini, with the key the bot's owner saved, shown in the chat as the bot's file in one step. OpenAI
+//! and xAI take nearly the same request at `/images/generations` and `/images/edits`; Gemini makes it as the answer to
+//! `generateContent`. Each is asked for a shape in sizes it takes, or, given pictures, left to keep theirs. The provider and model are the owner's choice under AI services, or the first with a key; offered only while
 //! one has a key.
 
 use crate::App;
@@ -20,6 +20,24 @@ const PER_TURN: u32 = 4;
 const TIMEOUT: Duration = Duration::from_secs(180);
 /// A picture larger than this is not what was asked for.
 const MAX_BYTES: usize = 30 << 20;
+/// Pictures one picture may be made from: the fewest any of the providers takes.
+const MAX_SOURCES: usize = 5;
+/// The largest picture sent to be worked on, and all of one call together: the providers take a request of about
+/// 20 MB, and base64 adds a third.
+const MAX_SOURCE: u64 = 10 << 20;
+const MAX_SOURCES_BYTES: usize = 14 << 20;
+
+/// A picture to work on, as the providers take it.
+pub struct Source {
+    mime: &'static str,
+    b64: String,
+}
+
+impl Source {
+    fn data_url(&self) -> String {
+        format!("data:{};base64,{}", self.mime, self.b64)
+    }
+}
 
 pub async fn offered(app: &App, caller: &Caller) -> bool {
     paid_media::offered(app, caller, Media::Image).await
@@ -30,50 +48,96 @@ pub fn tool() -> Tool {
         name: NAME,
         description: "Make a picture from a description and show it to the person in the chat; a copy is kept in your \
                       folder under made/. Write the description in detail: subject, style, colours, any text to appear. \
+                      To change a picture there already is (one the person sent, one you made) or to put several \
+                      together, give their files in from and say what to change and what to keep as it is. \
                       Each picture is paid for with the person's provider key, so make one when asked, at most four in \
                       a turn.",
         input_schema: json!({
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "What the picture shows, in detail." },
-                "shape": { "type": "string", "enum": ["square", "landscape", "portrait"], "description": "Square by default." }
+                "from": { "type": "array", "items": { "type": "string" }, "maxItems": MAX_SOURCES, "description": "Paths of the pictures to work on (PNG, JPEG or WebP), in the order the description speaks of them: the first picture, the second picture." },
+                "shape": { "type": "string", "enum": ["square", "landscape", "portrait"], "description": "Square by default; with from, the shape of the picture given." }
             },
             "required": ["prompt"]
         }),
     }
 }
 
-/// The request body for `provider`.
-fn body(provider: &str, model: &str, prompt: &str, shape: &str) -> Value {
-    match provider {
-        "gemini" => {
-            let ratio = match shape {
-                "landscape" => "3:2",
-                "portrait" => "2:3",
-                _ => "1:1",
-            };
-            json!({
-                "contents": [{ "parts": [{ "text": prompt }] }],
-                "generationConfig": { "responseModalities": ["TEXT", "IMAGE"], "imageConfig": { "aspectRatio": ratio } }
-            })
+/// The request body for `provider`. Without a shape a new picture is square, and one made from others is left the
+/// shape the provider takes from them.
+fn body(provider: &str, model: &str, prompt: &str, shape: Option<&str>, from: &[Source]) -> Value {
+    let shape = shape.or(if from.is_empty() { Some("square") } else { None });
+    let ratio = shape.map(|s| match s {
+        "landscape" => "3:2",
+        "portrait" => "2:3",
+        _ => "1:1",
+    });
+    if provider == "gemini" {
+        let pictures = from.iter().map(|p| json!({ "inline_data": { "mime_type": p.mime, "data": p.b64 } }));
+        let parts: Vec<Value> = std::iter::once(json!({ "text": prompt })).chain(pictures).collect();
+        let mut config = json!({ "responseModalities": ["TEXT", "IMAGE"] });
+        if let (Some(ratio), Some(config)) = (ratio, config.as_object_mut()) {
+            config.insert("imageConfig".into(), json!({ "aspectRatio": ratio }));
         }
-        "xai" => {
-            let ratio = match shape {
-                "landscape" => "3:2",
-                "portrait" => "2:3",
-                _ => "1:1",
-            };
-            json!({ "model": model, "prompt": prompt, "n": 1, "aspect_ratio": ratio, "response_format": "b64_json" })
+        return json!({ "contents": [{ "parts": parts }], "generationConfig": config });
+    }
+    let mut fields = serde_json::Map::from_iter([("model".to_owned(), json!(model)), ("prompt".to_owned(), json!(prompt)), ("n".to_owned(), json!(1))]);
+    if provider == "xai" {
+        fields.insert("response_format".into(), json!("b64_json"));
+        if let Some(ratio) = ratio {
+            fields.insert("aspect_ratio".into(), json!(ratio));
         }
-        _ => {
+        let picture = |p: &Source| json!({ "type": "image_url", "url": p.data_url() });
+        match from {
+            [] => {}
+            [one] => drop(fields.insert("image".into(), picture(one))),
+            several => drop(fields.insert("images".into(), several.iter().map(picture).collect())),
+        }
+    } else {
+        if let Some(shape) = shape {
             let size = match shape {
                 "landscape" => "1536x1024",
                 "portrait" => "1024x1536",
                 _ => "1024x1024",
             };
-            json!({ "model": model, "prompt": prompt, "n": 1, "size": size })
+            fields.insert("size".into(), json!(size));
+        }
+        if !from.is_empty() {
+            fields.insert("images".into(), from.iter().map(|p| json!({ "image_url": p.data_url() })).collect());
         }
     }
+    Value::Object(fields)
+}
+
+/// The pictures the bot named, read from the folders it reaches.
+async fn sources(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Vec<Source>> {
+    use base64::Engine;
+    let named = match args.get("from") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::String(one)) => vec![one.as_str()],
+        Some(Value::Array(list)) => list.iter().map(|p| p.as_str().context("from holds the paths of pictures")).collect::<anyhow::Result<_>>()?,
+        Some(_) => bail!("from holds the paths of pictures."),
+    };
+    if named.len() > MAX_SOURCES {
+        bail!("At most {MAX_SOURCES} pictures can be worked on at once.");
+    }
+    let mut all = 0;
+    let mut read = Vec::with_capacity(named.len());
+    for path in named {
+        let (_, file) = crate::project_dir::agent_open(app, caller, path).await?;
+        let (data, more) = crate::project_dir::read_up_to(file, MAX_SOURCE).await?;
+        if more {
+            bail!("The picture {path} is larger than {} MB; make it smaller first.", MAX_SOURCE >> 20);
+        }
+        let (_, mime) = picture_type(&data).with_context(|| format!("{path} is not a PNG, JPEG or WebP picture"))?;
+        all += data.len();
+        if all > MAX_SOURCES_BYTES {
+            bail!("The pictures together are larger than {} MB; make them smaller first.", MAX_SOURCES_BYTES >> 20);
+        }
+        read.push(Source { mime, b64: base64::engine::general_purpose::STANDARD.encode(&data) });
+    }
+    Ok(read)
 }
 
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -81,32 +145,33 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if prompt.chars().count() > 4000 {
         bail!("The description is longer than 4000 characters.");
     }
-    let shape = args.get("shape").and_then(Value::as_str).unwrap_or("square");
+    let shape = args.get("shape").and_then(Value::as_str);
+    let from = sources(app, caller, args).await?;
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
     let (key, model) = paid_media::chosen(app, &chat, Media::Image)
         .await?
         .context("No key for a provider that makes pictures (OpenAI, xAI or Google Gemini) is saved, so no picture can be made; the person adds one under Settings.")?;
     paid_media::count(app, caller, NAME, PER_TURN).await?;
-    let data = draw(app, &key, &model, prompt, shape).await?;
+    let data = draw(app, &key, &model, prompt, shape, &from).await?;
     let (ext, mime) = picture_type(&data).context("What the provider sent is not a picture.")?;
     let (shown, path) = made_files::hand_over(app, caller, &format!("picture-{}.{ext}", made_files::stamp()), mime, data.into()).await?;
     Ok(made_files::handed(&format!("the picture with {}/{model}", key.provider), shown, &path))
 }
 
-/// A picture of `prompt` in `shape`, drawn by the provider of `key` with `model`: its bytes, checked to be a PNG,
-/// JPEG or WebP picture. The bot page draws a bot's face with it too.
-pub async fn draw(app: &App, key: &paid_media::Key, model: &str, prompt: &str, shape: &str) -> anyhow::Result<Vec<u8>> {
+/// A picture of `prompt` in `shape`, drawn by the provider of `key` with `model`, worked from the pictures in `from`
+/// if there are any: its bytes, checked to be a PNG, JPEG or WebP picture. The bot page draws a bot's face with it too.
+pub async fn draw(app: &App, key: &paid_media::Key, model: &str, prompt: &str, shape: Option<&str>, from: &[Source]) -> anyhow::Result<Vec<u8>> {
     let url = if key.provider == "gemini" {
         // Google documents pictures from `generateContent` on its stable `v1`; videos stay on `v1beta`.
         let stable = key.base.strip_suffix("/v1beta").map_or_else(|| key.base.clone(), |b| format!("{b}/v1"));
         format!("{stable}/models/{model}:generateContent")
     } else {
-        format!("{}/images/generations", key.base)
+        format!("{}/images/{}", key.base, if from.is_empty() { "generations" } else { "edits" })
     };
     let response = key
         .request(&app.http, reqwest::Method::POST, &url)
         .timeout(TIMEOUT)
-        .json(&body(key.provider, model, prompt, shape))
+        .json(&body(key.provider, model, prompt, shape, from))
         .send()
         .await
         .map_err(|e| anyhow::anyhow!("{} could not be reached: {}", key.provider, key.hide(&e.without_url().to_string())))?;
@@ -177,13 +242,30 @@ mod tests {
 
     #[test]
     fn each_provider_is_asked_for_the_shape_in_its_own_terms() {
-        assert_eq!(body("openai", "gpt-image-2", "a cat", "portrait")["size"], "1024x1536");
-        assert_eq!(body("openai", "gpt-image-2", "a cat", "portrait")["model"], "gpt-image-2");
-        assert_eq!(body("xai", "grok-imagine-image-2.0", "a cat", "landscape")["aspect_ratio"], "3:2");
-        assert_eq!(body("xai", "grok-imagine-image-2.0", "a cat", "square")["response_format"], "b64_json");
-        let g = body("gemini", "gemini-3.1-flash-image", "a cat", "portrait");
+        let new = |provider, model, shape| body(provider, model, "a cat", shape, &[]);
+        assert_eq!(new("openai", "gpt-image-2", Some("portrait"))["size"], "1024x1536");
+        assert_eq!(new("openai", "gpt-image-2", None)["size"], "1024x1024");
+        assert_eq!(new("openai", "gpt-image-2", None)["model"], "gpt-image-2");
+        assert_eq!(new("xai", "grok-imagine-image-2.0", Some("landscape"))["aspect_ratio"], "3:2");
+        assert_eq!(new("xai", "grok-imagine-image-2.0", None)["response_format"], "b64_json");
+        let g = new("gemini", "gemini-3.1-flash-image", Some("portrait"));
         assert_eq!(g.pointer("/generationConfig/imageConfig/aspectRatio"), Some(&json!("2:3")));
         assert_eq!(g.pointer("/contents/0/parts/0/text"), Some(&json!("a cat")));
+    }
+
+    #[test]
+    fn pictures_to_work_on_go_as_each_provider_takes_them_and_keep_their_shape_unless_one_is_asked() {
+        let pictures = || [Source { mime: "image/png", b64: "AA==".into() }, Source { mime: "image/webp", b64: "BB==".into() }];
+        let of = |provider, n: usize, shape| body(provider, "m", "make it blue", shape, pictures().get(..n).unwrap_or_default());
+        let o = of("openai", 2, None);
+        assert_eq!((o.pointer("/images/1/image_url"), o.get("size")), (Some(&json!("data:image/webp;base64,BB==")), None));
+        let x = of("xai", 1, None);
+        assert_eq!((x.pointer("/image/url"), x.get("images"), x.get("aspect_ratio")), (Some(&json!("data:image/png;base64,AA==")), None, None));
+        let x = of("xai", 2, Some("landscape"));
+        assert_eq!((x.pointer("/images/0/url"), x.get("image"), x["aspect_ratio"].as_str()), (Some(&json!("data:image/png;base64,AA==")), None, Some("3:2")));
+        let g = of("gemini", 2, None);
+        assert_eq!(g.pointer("/contents/0/parts/2/inline_data"), Some(&json!({ "mime_type": "image/webp", "data": "BB==" })));
+        assert_eq!(g.pointer("/generationConfig/imageConfig"), None);
     }
 
     #[test]
