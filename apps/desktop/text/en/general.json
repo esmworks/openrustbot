@@ -1,7 +1,7 @@
 {
   "general_clock": "Time",
   "general_island": "Show at the top of the screen",
-  "general_island_hint": "A small strip at the top of the screen shows when a bot asks something or works, and you answer there without opening OpenRustBot.",
+  "general_island_hint": "A small strip stays at the top of the screen. You answer your bots' questions there without opening OpenRustBot, and talk to your bot from it.",
   "general_login": "Start with the computer",
   "general_login_failed": "The setting could not be changed: {{error}}",
   "general_login_hint": "OpenRustBot starts by itself when you sign in to this computer, so routines and notifications work without opening it.",

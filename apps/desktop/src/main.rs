@@ -73,6 +73,7 @@ mod browser_view;
 mod computer;
 mod wallpaper;
 mod island;
+mod notch;
 mod screen_ask;
 mod screen_native;
 mod screen_pick;
@@ -550,7 +551,8 @@ impl Host {
             knobs: Knobs::default(),
             code_wrap: chat_look::CodeWraps::new(),
             clock: 0.0,
-            window_focused: true,
+            // Started at sign-in the app has no window yet, so nothing is in the person's sight.
+            window_focused: !login_item::started_at_login(),
             doings: doing::Doings::default(),
             now_ms: now_ms(),
             api: Api::new(endpoint.clone()).with_language(&locale),
