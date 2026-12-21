@@ -3,6 +3,7 @@
   "shell_asked_question": "एक सवाल पूछा",
   "shell_bot_chats": "{{bot}} की बातचीतें",
   "shell_bot_panel": "बॉट पैनल",
+  "shell_file_panel": "फ़ाइल पैनल",
   "shell_bot_search": "बॉट खोजें",
   "shell_cancel": "रद्द करें",
   "shell_change_model": "मॉडल बदलें",

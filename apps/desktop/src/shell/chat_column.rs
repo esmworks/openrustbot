@@ -104,10 +104,12 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 .on_press(|s: &mut Host, tx: &mut Tx| opencode_feature_find::open(s, tx)),
         );
     }
-    right = right.child(
-        icon_button(p, "panel-toggle", &PANEL_RIGHT, t!("shell_bot_panel"), s.panel_open)
-            .on_press(|s: &mut Host| s.panel_open = !s.panel_open),
-    );
+    // With a file open the button puts the file aside and brings it back; else it is the bot's panel's.
+    let (label, on) = match &s.preview {
+        Some(preview) => (t!("shell_file_panel"), !preview.hidden),
+        None => (t!("shell_bot_panel"), s.panel_open),
+    };
+    right = right.child(icon_button(p, "panel-toggle", &PANEL_RIGHT, label, on).on_press(|s: &mut Host| s.toggle_side()));
     row()
         .key("chat-header")
         .w_full()

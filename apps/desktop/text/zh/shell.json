@@ -3,6 +3,7 @@
   "shell_asked_question": "提出了一个问题",
   "shell_bot_chats": "{{bot}} 的会话",
   "shell_bot_panel": "机器人面板",
+  "shell_file_panel": "文件面板",
   "shell_bot_search": "搜索机器人",
   "shell_cancel": "取消",
   "shell_change_model": "更换模型",

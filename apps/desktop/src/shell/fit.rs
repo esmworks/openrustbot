@@ -89,7 +89,7 @@ impl Host {
 
     /// Whether the list is folded only because a file is open beside or in place of the chat.
     pub(crate) fn folded_for_file(&self) -> bool {
-        !self.prefs.rail() && self.preview.is_some() && self.screen == crate::panels::Screen::Chat
+        !self.prefs.rail() && crate::file_preview::on_screen(self).is_some()
     }
 
     /// A side column's width in the window as last drawn: `chosen`, narrowed down to `least` so `keep` is left beside it.
@@ -109,9 +109,9 @@ impl Host {
     }
 
     /// Whether the bot's panel has room beside the list and a readable chat, and beside a chat open next to it.
-    /// A file open beside the chat takes the panel's place.
+    /// A file open, beside the chat or put aside, takes the panel's place.
     pub(crate) fn panel_fits(&self) -> bool {
-        crate::file_preview::beside(self).is_none() && self.window.get().w >= self.sidebar_w() + super::PANEL_W + 520.0 + self.beside_w()
+        self.preview.is_none() && self.window.get().w >= self.sidebar_w() + super::PANEL_W + 520.0 + self.beside_w()
     }
 
     /// The width of what is open beside the chat: a file, or else another chat.
