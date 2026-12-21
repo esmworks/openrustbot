@@ -80,10 +80,19 @@ impl Host {
         self.bot_part = None;
     }
 
-    /// A bot's page opened on its notes, as the person's Memory page lists each bot's.
+    /// A bot's page opened on its notes. Only the person's Memory page leads there: a bot's settings hold what the
+    /// person sets, and its notes are what it wrote itself.
     pub(crate) fn open_bot_notes(&mut self, id: &str) {
         self.open_bot(id);
+        self.settings.memory_page.reading = Default::default();
         self.bot_part = Some((id.to_owned(), Part::Notes));
+    }
+
+    /// Back from a part to where it was opened: the bot's notes from the Memory page, the rest from its settings.
+    fn leave_bot_part(&mut self) {
+        if self.bot_part.take().is_some_and(|(_, part)| part == Part::Notes) {
+            self.open_memory_advanced();
+        }
     }
 }
 
@@ -224,7 +233,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Instructions => Some(parts::instructions(p, f, bot, s.now_ms)),
         Part::Model => Some(parts::model(s, p, f, mine)),
         Part::Voice => parts::voice(p, f),
-        Part::Notes => crate::settings::note_rows::bot_card(p, f).and_then(one),
+        Part::Notes => crate::settings::note_rows::bot_card(s, p, f).and_then(one),
         Part::Tables => f.tables.as_deref().map(|list| vec![crate::tables::section(p, f, list)]),
         Part::FollowUps => f.follow_ups.as_deref().map(|list| parts::follow_ups(p, list)),
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),
@@ -248,7 +257,7 @@ fn part_header(p: &Pal, heading: String, save: Option<El>) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
         .window_drag()
-        .child(round(p, "bot-part-back", &shell::CHEVRON_LEFT, t!("botpage_back")).on_press(|s: &mut Host| s.bot_part = None))
+        .child(round(p, "bot-part-back", &shell::CHEVRON_LEFT, t!("botpage_back")).on_press(|s: &mut Host| s.leave_bot_part()))
         .child(text(heading).font(TextStyle::new(16.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
         .children(save)
 }
@@ -268,7 +277,6 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
         (Part::Voice, Part::Voice.title(), &shell::VOLUME, None),
     ];
     let keeps = [
-        (Part::Notes, Part::Notes.title(), &shell::STICKY_NOTE, count(f.notes.as_ref().map(|n| n.notes.len()))),
         (Part::Tables, Part::Tables.title(), &shell::LAYOUT_GRID, count(f.tables.as_ref().map(Vec::len))),
         (Part::FollowUps, Part::FollowUps.title(), &shell::CLOCK, count(f.follow_ups.as_ref().map(Vec::len))),
         (Part::Mail, Part::Mail.title(), &shell::MAIL_OPEN, None),

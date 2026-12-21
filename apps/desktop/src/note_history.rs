@@ -2,7 +2,7 @@
 //! bot, a review of a chat or the weekly tidy-up), each to take back while nothing changed the note since.
 
 use crate::panels::Loaded;
-use crate::settings::{empty, item};
+use crate::settings::{empty, note_rows};
 use crate::text::t;
 use crate::{Host, shell};
 use protocol::NoteChange;
@@ -10,7 +10,8 @@ use rune::{El, Tx};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-/// The changes shown; the rest are older.
+/// The changes shown until more are asked for, and at most; the rest are older.
+const FIRST: usize = 6;
 const SHOWN: usize = 40;
 
 pub(crate) fn load(s: &Host) {
@@ -40,27 +41,34 @@ fn line(s: &Host, c: &NoteChange) -> (String, String) {
 }
 
 pub(crate) fn card(s: &Host, p: &Pal) -> Option<El> {
-    let history = s.settings.note_history.as_ref()?;
+    let page = &s.settings.memory_page;
+    let history = page.history.as_ref()?;
+    let count = history.changes.len().min(SHOWN);
     let mut rows: Vec<El> = history
         .changes
         .iter()
-        .take(SHOWN)
+        .take(if page.history_all { count } else { FIRST })
         .map(|c| {
             let (words, hint) = line(s, c);
             let id = c.id.clone();
             let controls = if c.restorable {
-                vec![button(p, &format!("note-undo-{}", c.id), t!("note_history_undo"), Variant::Ghost, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
+                vec![button(p, &format!("note-undo-{}", c.id), t!("note_history_undo"), Variant::Neutral, None, true).on_press(move |s: &mut Host, tx: &mut Tx| {
                     s.restore_note_change(id.clone());
                     tx.instant();
                 })]
             } else {
                 vec![]
             };
-            item(p, &format!("note-change-{}", c.id), None, words, Some(hint), controls)
+            let key = format!("note-change-{}", c.id);
+            note_rows::opening(p, &key, &words, hint, None, page.reading.opened.as_deref() == Some(key.as_str()), controls)
         })
         .collect();
     if rows.is_empty() {
         rows.push(empty(p, "note-history-none", t!("note_history_none")));
+    }
+    if count > FIRST {
+        let words = if page.history_all { t!("settings_notes_fewer").to_owned() } else { t!("settings_notes_all", count = count) };
+        rows.push(note_rows::more(p, "note-history-more", words, |s| s.settings.memory_page.history_all = !s.settings.memory_page.history_all));
     }
     Some(crate::settings::card(p, "note-history", Some(t!("note_history_title")), Some(t!("note_history_hint").into()), rows))
 }

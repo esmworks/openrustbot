@@ -179,8 +179,8 @@ pub struct Settings {
     pub memory: Option<protocol::MemorySettings>,
     /// Which provider and model make pictures and videos; `None` until read, and on a server without the setting.
     pub media: Option<protocol::MediaSettings>,
-    /// The latest changes to the person's notes, read with the Memory page.
-    pub note_history: Option<protocol::NoteHistory>,
+    /// The Memory page's changes to the notes, and whether its rarely needed cards are open.
+    pub memory_page: crate::settings::memory_page::State,
     /// When the person's routines run in the days ahead.
     pub upcoming: Option<protocol::UpcomingRuns>,
     /// The person's routines whose runs need a look.
@@ -569,7 +569,7 @@ impl Host {
                 self.settings.memory = Some(m);
             }
             Loaded::Mail(m) => self.settings.mail = Some(m),
-            Loaded::NoteHistory(h) => self.settings.note_history = Some(h),
+            Loaded::NoteHistory(h) => self.settings.memory_page.history = Some(h),
             Loaded::Upcoming(u) => self.settings.upcoming = Some(u),
             Loaded::RoutinesHealth(list) => self.routines_health_loaded(list),
             Loaded::RoutineCopied(r) => self.routine_copied(r),
@@ -921,7 +921,7 @@ impl Host {
         self.settings.accounts.managing = false;
         self.load_notes(None);
         self.load_profile();
-        self.load_memory_settings();
+        self.opening_memory();
         self.load_mail_settings();
         crate::person_rules::load(self);
         self.settings.mail_secret = None;
