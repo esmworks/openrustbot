@@ -76,8 +76,8 @@ struct NoticeSettings: View {
         }
         .task { await load() }
         if let away = push?.away {
-            PageSection(footer: String(localized: "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.")) {
-                MenuRow(label: String(localized: "When you are at a computer"), value: awayWords(away.afterSeconds)) {
+            PageSection(title: String(localized: "When you are at a computer"), footer: String(localized: "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.")) {
+                MenuRow(label: String(localized: "Tell the phones"), value: awayWords(away.afterSeconds)) {
                     ForEach(Self.waits, id: \.self) { wait in
                         Button(awayWords(wait)) { tell(after: wait) }
                     }
@@ -103,10 +103,9 @@ struct NoticeSettings: View {
     static let waits: [UInt32?] = [30, 60, 120, 300, 600, nil]
 
     func awayWords(_ after: UInt32?) -> String {
-        guard let after else { return String(localized: "Tell the phones too") }
-        return after % 60 == 0
-            ? String(localized: "\(Int(after / 60)) min after you leave")
-            : String(localized: "\(Int(after)) s after you leave")
+        guard let after else { return String(localized: "At once") }
+        let wait = Duration.seconds(Int64(after)).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
+        return String(localized: "After \(wait)")
     }
 
     func tell(after: UInt32?) {

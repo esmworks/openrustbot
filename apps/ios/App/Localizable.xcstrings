@@ -103357,269 +103357,269 @@
         }
       }
     },
-    "Tell the phones too" : {
+    "Tell the phones" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أبلغ الهواتف أيضًا"
+            "value" : "إبلاغ الهواتف"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch an die Telefone"
+            "value" : "Handys informieren"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar también a los teléfonos"
+            "value" : "Avisar a los móviles"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prévenir aussi les téléphones"
+            "value" : "Prévenir les téléphones"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "फ़ोन पर भी भेजें"
+            "value" : "फ़ोन को बताएँ"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beri tahu ponsel juga"
+            "value" : "Beri tahu ponsel"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avvisa anche i telefoni"
+            "value" : "Avvisa i telefoni"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Powiadamiaj też telefony"
+            "value" : "Powiadom telefony"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar também os telefones"
+            "value" : "Avisar os celulares"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сообщать и на телефоны"
+            "value" : "Сообщать на телефоны"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefonlara da gelsin"
+            "value" : "Telefonlara haber"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сповіщати й телефони"
+            "value" : "Сповіщати телефони"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Báo cả điện thoại"
+            "value" : "Báo cho điện thoại"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "也通知手机"
+            "value" : "通知手机"
           }
         }
       }
     },
-    "%lld min after you leave" : {
+    "After %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بعد %lld دقيقة من مغادرتك"
+            "value" : "بعد %@"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Min. nach dem Weggehen"
+            "value" : "Nach %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld min después de irte"
+            "value" : "Tras %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld min après ton départ"
+            "value" : "Après %@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "जाने के %lld मिनट बाद"
+            "value" : "%@ बाद"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld mnt setelah kamu pergi"
+            "value" : "Setelah %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld min dopo che te ne vai"
+            "value" : "Dopo %@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld min po odejściu"
+            "value" : "Po %@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld min depois que você sai"
+            "value" : "Após %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через %lld мин после ухода"
+            "value" : "Через %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kalkınca, %lld dk sonra"
+            "value" : "%@ sonra"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через %lld хв після відходу"
+            "value" : "Через %@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld phút sau khi bạn rời đi"
+            "value" : "Sau %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离开 %lld 分钟后"
+            "value" : "%@后"
           }
         }
       }
     },
-    "%lld s after you leave" : {
+    "At once" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بعد %lld ثانية من مغادرتك"
+            "value" : "فورًا"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Sek. nach dem Weggehen"
+            "value" : "Sofort"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s después de irte"
+            "value" : "Al momento"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s après ton départ"
+            "value" : "Aussitôt"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "जाने के %lld सेकंड बाद"
+            "value" : "तुरंत"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld dtk setelah kamu pergi"
+            "value" : "Langsung"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s dopo che te ne vai"
+            "value" : "Subito"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s po odejściu"
+            "value" : "Od razu"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld s depois que você sai"
+            "value" : "Na hora"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через %lld с после ухода"
+            "value" : "Сразу"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kalkınca, %lld sn sonra"
+            "value" : "Hemen"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через %lld с після відходу"
+            "value" : "Одразу"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld giây sau khi bạn rời đi"
+            "value" : "Ngay"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "离开 %lld 秒后"
+            "value" : "立即"
           }
         }
       }
