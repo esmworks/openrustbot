@@ -5,6 +5,7 @@
 //! again after the change (notes, providers, devices).
 
 use super::{Host, Incoming};
+pub use crate::settings::Tab;
 use crate::text::{plural, t};
 use protocol::{BotShare, ShareLevel};
 use rune::tok::type_;
@@ -145,30 +146,6 @@ pub struct ChatAppPanel {
     /// Teams: the Azure bot's App ID and tenant.
     pub app_id: TextEdit,
     pub tenant: TextEdit,
-}
-
-/// A section of the settings.
-#[derive(Clone, Copy, PartialEq, Default)]
-pub enum Tab {
-    Profile,
-    #[default]
-    General,
-    Look,
-    Providers,
-    Services,
-    Memory,
-    Connections,
-    Vault,
-    WhatsApp,
-    Notices,
-    Routines,
-    Groups,
-    People,
-    Usage,
-    Connection,
-    Import,
-    About,
-    ThisMac,
 }
 
 /// The settings screen.

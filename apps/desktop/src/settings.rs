@@ -3,7 +3,7 @@
 //! person go straight to one and keeps each page short.
 
 use crate::text::{plural, t};
-use crate::panels::{self, Screen, Tab};
+use crate::panels::{self, Screen};
 use crate::ui::{self, Ask, YesFor};
 use crate::{Host, shell};
 use rune::tok::type_;
@@ -13,75 +13,14 @@ use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 pub(crate) mod note_rows;
+mod sections;
+
+pub use sections::{Tab, tab_named};
+pub(crate) use sections::SECTIONS;
+use sections::matches;
 
 const NAV_W: f32 = 256.0;
 const PAGE_W: f32 = 768.0;
-
-/// A section: what it is, its name, the group it sits in, its icon and other words that find it.
-pub(crate) struct Section {
-    pub(crate) tab: Tab,
-    pub(crate) name: &'static str,
-    group: &'static str,
-    icon: &'static Icon,
-    words: &'static str,
-}
-
-/// The sections in the order Settings lists them, named in the language now shown. A value of its own rather than a
-/// `const` array, because a text is looked up when it is drawn.
-pub(crate) struct Sections;
-
-pub(crate) const SECTIONS: Sections = Sections;
-
-impl Sections {
-    pub(crate) fn iter(&self) -> std::vec::IntoIter<Section> {
-        let ai = t!("settings_group_ai");
-        let bots = t!("settings_group_bots");
-        let people = t!("settings_group_people");
-        let server = t!("settings_group_server");
-        vec![
-            Section { tab: Tab::Profile, name: t!("settings_section_profile"), group: "", icon: &shell::USER_ROUND, words: t!("settings_words_profile") },
-            Section { tab: Tab::General, name: t!("settings_section_general"), group: "", icon: &shell::SLIDERS, words: t!("settings_words_general") },
-            Section { tab: Tab::Look, name: t!("look_section"), group: "", icon: &shell::PALETTE, words: t!("look_words") },
-            Section { tab: Tab::Providers, name: t!("settings_section_providers"), group: ai, icon: &shell::CPU, words: t!("settings_words_providers") },
-            Section { tab: Tab::Services, name: t!("settings_section_services"), group: ai, icon: &crate::voice::AUDIO_LINES, words: t!("settings_words_services") },
-            Section { tab: Tab::Memory, name: t!("settings_section_memory"), group: ai, icon: &shell::BRAIN, words: t!("settings_words_memory") },
-            Section { tab: Tab::Connections, name: t!("settings_section_connections"), group: ai, icon: &shell::PLUG, words: t!("settings_words_connections") },
-            Section { tab: Tab::Vault, name: t!("settings_section_vault"), group: ai, icon: &shell::KEY_ROUND, words: t!("settings_words_vault") },
-            Section { tab: Tab::Routines, name: t!("settings_section_routines"), group: bots, icon: &shell::CLOCK, words: t!("settings_words_routines") },
-            Section { tab: Tab::Groups, name: t!("settings_section_groups"), group: bots, icon: &shell::FOLDER, words: t!("settings_words_groups") },
-            Section { tab: Tab::WhatsApp, name: t!("whatsapp_title"), group: bots, icon: &shell::MESSAGE_CIRCLE, words: t!("whatsapp_words") },
-            Section { tab: Tab::ThisMac, name: t!("this_mac_section"), group: bots, icon: &shell::MONITOR, words: t!("this_mac_words") },
-            Section { tab: Tab::People, name: t!("settings_section_people"), group: people, icon: &shell::USERS, words: t!("settings_words_people") },
-            Section { tab: Tab::Notices, name: t!("settings_section_notices"), group: people, icon: &shell::BELL, words: t!("settings_words_notices") },
-            Section { tab: Tab::Usage, name: t!("settings_section_usage"), group: server, icon: &shell::CHART, words: t!("settings_words_usage") },
-            Section { tab: Tab::Connection, name: t!("settings_section_connection"), group: server, icon: &shell::LINK, words: t!("settings_words_connection") },
-            Section { tab: Tab::Import, name: t!("settings_section_import"), group: server, icon: &shell::FOLDER, words: t!("settings_words_import") },
-            Section { tab: Tab::About, name: t!("settings_section_about"), group: server, icon: &shell::INFO, words: t!("settings_words_about") },
-        ]
-        .into_iter()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.iter().len()
-    }
-}
-
-/// The section of that name, for opening one from the command line.
-pub fn tab_named(name: &str) -> Option<Tab> {
-    let name = name.to_lowercase();
-    // A whole name first: "Bağlantı" is also the start of "Bağlantılar", which comes before it.
-    let exact = SECTIONS.iter().find(|x| x.name.to_lowercase() == name);
-    exact.or_else(|| SECTIONS.iter().find(|x| x.name.to_lowercase().starts_with(&name))).map(|x| x.tab)
-}
-
-/// Whether a section's name or its words hold every word typed, case and Turkish dots aside.
-fn matches(section: &Section, find: &str) -> bool {
-    // `İ` is folded before lowering, which would turn it into an `i` with a combining dot.
-    let fold = |s: &str| s.replace(['İ', 'I'], "i").to_lowercase().replace('ı', "i");
-    let hay = fold(&format!("{} {}", section.name, section.words));
-    fold(find).split_whitespace().all(|w| hay.contains(w))
-}
 
 pub fn window(s: &Host, p: &Pal, leading: f32) -> El {
     row().key("settings").w_full().h_full().fill(p.bg_base).child(nav(s, p, leading)).child(page(s, p, leading))
@@ -226,6 +165,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Profile => profile(s, p),
         Tab::General => crate::general::view(s, p),
         Tab::Look => crate::look::view(s, p),
+        Tab::Notch => crate::notch::view(s, p),
         // The subscriptions are how bots reach their models too, so they sit with the providers, under the model
         // choices that use them; Claude's added accounts are on its own page, opened from its row.
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
@@ -1073,20 +1013,5 @@ impl Host {
             api.new_group(&name).await?;
             Ok(panels::Loaded::Said(t!("settings_group_added", name = name)))
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SECTIONS, matches};
-
-    #[test]
-    fn the_search_finds_a_section_by_its_name_or_words_whatever_the_dots() {
-        crate::text::for_tests();
-        let found = |find: &str| SECTIONS.iter().filter(|x| matches(x, find)).map(|x| x.name).collect::<Vec<_>>();
-        assert_eq!(found("KİŞİ"), ["Kişiler"]);
-        assert_eq!(found("qr"), ["Bağlantı"]);
-        assert_eq!(found("ISLEM"), Vec::<&str>::new());
-        assert_eq!(found("").len(), SECTIONS.len());
     }
 }
