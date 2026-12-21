@@ -1,5 +1,10 @@
 {
   "notices_added": "Добавлено: {{when}}",
+  "notices_away_hint": "Новости сначала появляются на компьютере; на телефоны они приходят, если вы не трогали его это время. Вопрос, который всё ещё ждёт, тоже придёт.",
+  "notices_away_minutes": "Через {{n}} мин после ухода",
+  "notices_away_never": "Сообщать и на телефоны",
+  "notices_away_row": "Когда вы за компьютером",
+  "notices_away_seconds": "Через {{n}} с после ухода",
   "notices_level_all": "Все",
   "notices_level_needs": "Нужен я",
   "notices_level_off": "Выключено",

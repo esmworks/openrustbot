@@ -1,5 +1,10 @@
 {
   "notices_added": "Đã thêm: {{when}}",
+  "notices_away_hint": "Tin hiện trên máy tính trước; điện thoại được báo khi bạn không chạm vào máy tính trong khoảng thời gian này. Câu hỏi vẫn đang chờ cũng được gửi.",
+  "notices_away_minutes": "{{n}} phút sau khi bạn rời đi",
+  "notices_away_never": "Báo cả điện thoại",
+  "notices_away_row": "Khi bạn ở trước máy tính",
+  "notices_away_seconds": "{{n}} giây sau khi bạn rời đi",
   "notices_level_all": "Tất cả",
   "notices_level_needs": "Cần tôi",
   "notices_level_off": "Tắt",

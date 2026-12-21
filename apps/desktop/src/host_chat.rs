@@ -16,12 +16,22 @@ impl Host {
     /// Sends `typed` in `chat`. The files waiting in the composer go only with a message in the chat on screen; the
     /// chat beside it has none. The message a reply answers goes with one in its own chat, either of the two.
     pub(crate) fn send_in(&mut self, chat: String, typed: String) {
-        let main = self.chat.as_deref() == Some(chat.as_str());
+        self.send_words(chat, typed, true);
+    }
+
+    /// Sends `typed` in `chat` from outside the window, where neither the files in its composer nor the message being
+    /// replied to there are in sight: they stay for the message written in it.
+    pub(crate) fn send_from_outside(&mut self, chat: String, typed: String) {
+        self.send_words(chat, typed, false);
+    }
+
+    fn send_words(&mut self, chat: String, typed: String, window: bool) {
+        let main = window && self.chat.as_deref() == Some(chat.as_str());
         // The chat on screen and the one beside it are read together, each about the other: the bot of either is shown
         // the other's latest messages.
         let beside = if main {
             crate::side_chat::shown(self).map(|x| x.chat.clone())
-        } else if self.side_chat() == Some(chat.as_str()) {
+        } else if window && self.side_chat() == Some(chat.as_str()) {
             self.chat.clone()
         } else {
             None
@@ -30,7 +40,7 @@ impl Host {
         if self.me.is_none() {
             let files = if main { std::mem::take(&mut self.files) } else { Vec::new() };
             if !typed.is_empty() || !files.is_empty() {
-                let reply = actions::take_reply(self, &chat);
+                let reply = window.then(|| actions::take_reply(self, &chat)).flatten();
                 self.outbox.push(outbox::Unsent {
                     chat,
                     nonce: client::nonce(),
@@ -58,7 +68,7 @@ impl Host {
         }
         let files = if main { std::mem::take(&mut self.files) } else { Vec::new() };
         let nonce = client::nonce();
-        let reply = actions::take_reply(self, &chat);
+        let reply = window.then(|| actions::take_reply(self, &chat)).flatten();
         self.sent_nonce = Some(nonce.clone());
         // A new message answers what went wrong in this chat before.
         self.chat_notes.clear(&chat);

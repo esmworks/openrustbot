@@ -165,6 +165,7 @@ pub mod plan;
 pub mod plan_gate;
 pub mod project_dir;
 pub mod push;
+pub mod push_away;
 pub mod relay_host;
 pub mod routine_trials;
 pub mod reviewer;
@@ -395,6 +396,8 @@ pub struct App {
     pub(crate) device_locales: locales::Devices,
     /// Notices told already and the Live Activities followed.
     pub push: push::Push,
+    /// The computers people are at, which keep their phones quiet.
+    pub push_away: push_away::Computers,
     /// The browsers bots have been given, running now.
     pub browsers: browser::Browsers,
     /// The computers bots have been given, as far as this server knows them.
@@ -512,6 +515,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         device_locales,
         locales: std::sync::Mutex::new(locales),
         push: Default::default(),
+        push_away: Default::default(),
         managers: Default::default(),
         reactions: Default::default(),
         browsers: Default::default(),

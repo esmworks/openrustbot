@@ -1,5 +1,10 @@
 {
   "notices_added": "Adicionado: {{when}}",
+  "notices_away_hint": "As novidades aparecem primeiro no computador; os telefones as recebem quando você fica esse tempo sem tocá-lo. Uma pergunta ainda à espera também é enviada.",
+  "notices_away_minutes": "{{n}} min depois que você sai",
+  "notices_away_never": "Avisar também os telefones",
+  "notices_away_row": "Quando você está no computador",
+  "notices_away_seconds": "{{n}} s depois que você sai",
   "notices_level_all": "Todas",
   "notices_level_needs": "Preciso agir",
   "notices_level_off": "Desligado",

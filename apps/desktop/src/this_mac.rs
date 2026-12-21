@@ -36,12 +36,13 @@ pub enum Event {
 }
 
 /// The offer while there is one to make, the bots that used the screen lately with the time of their last step, and
-/// the bots the person stopped, kept from the screen until their turn ends.
+/// the bots the person stopped, kept from the screen until their turn ends; and whether the person is at it.
 #[derive(Default)]
 pub struct ThisMac {
     link: Option<Link>,
     acting: HashMap<String, i64>,
     stopped: std::collections::HashSet<String>,
+    pub(crate) at: crate::at_computer::AtThis,
 }
 
 /// The bots that need not ask, and whether the others may.
@@ -97,6 +98,7 @@ impl Host {
     /// Keeps the offer to this computer's server, told anew on the same link when it changes, and no link while there
     /// is nothing to offer. A step under way of a bot that may no longer use the screen stops before its next press.
     pub(crate) fn this_mac_sync(&mut self) {
+        self.at_computer_sync();
         let offer = self.screen_offer();
         let allowed: Vec<String> = if offer.1 { self.own_bots().into_iter().map(|b| b.id.clone()).collect() } else { offer.0.clone() };
         let allowed: Vec<String> = allowed.into_iter().filter(|b| !self.this_mac.stopped.contains(b)).collect();

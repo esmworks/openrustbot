@@ -123,6 +123,8 @@ pub struct Prefs {
     pub island: bool,
     /// The strip's size and habits.
     pub(crate) strip: crate::island::Choices,
+    /// The bots at the edge of the screen: which, where and how (`bot_dock`).
+    pub(crate) dock: crate::bot_dock::Choices,
     /// The app's version the person last opened, for what is new since (`whats_new`).
     pub seen_version: Option<[u64; 3]>,
     pub speech: Speech,
@@ -154,7 +156,7 @@ pub fn sidebar_width(dragged: f32) -> f32 {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, file_w: None, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, strip: crate::island::Choices::default(), seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, surface: crate::surface::Surface::Graphite, app_icon: crate::app_icon::AppIcon::Rust, screen_bots: Vec::new(), this_mac: true }
+        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, file_w: None, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, strip: crate::island::Choices::default(), dock: crate::bot_dock::Choices::default(), seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, surface: crate::surface::Surface::Graphite, app_icon: crate::app_icon::AppIcon::Rust, screen_bots: Vec::new(), this_mac: true }
     }
 }
 
@@ -195,6 +197,7 @@ impl Prefs {
                 ("wallpaper-blur", "no") => prefs.wallpaper_blur = false,
                 ("island", "no") => prefs.island = false,
                 (name, value) if name.starts_with("strip-") => prefs.strip.read(name, value),
+                (name, value) if name.starts_with("dock-") => prefs.dock.read(name, value),
                 ("wallpaper-dim", d) => {
                     if let Some(d) = d.parse::<u8>().ok().filter(|d| crate::wallpaper::DIMS.contains(d)) {
                         prefs.wallpaper_dim = d;
@@ -261,6 +264,7 @@ impl Prefs {
             out.push_str("island=no\n");
         }
         out.push_str(&self.strip.lines());
+        out.push_str(&self.dock.lines());
         if !self.this_mac {
             out.push_str("this-mac=no\n");
         }
@@ -321,7 +325,7 @@ mod tests {
 
     #[test]
     fn saved_choices_come_back_as_they_were_written() {
-        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, file_w: Some(700.0), all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, strip: crate::island::Choices { width: 120, ..Default::default() }, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, surface: crate::surface::Surface::Dusk, app_icon: crate::app_icon::AppIcon::Ocean, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
+        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, file_w: Some(700.0), all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, strip: crate::island::Choices { width: 120, ..Default::default() }, dock: crate::bot_dock::Choices { on: true, bots: vec!["bot-a".into()], ..Default::default() }, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, surface: crate::surface::Surface::Dusk, app_icon: crate::app_icon::AppIcon::Ocean, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
         assert_eq!(Prefs::parse(&prefs.render()), prefs);
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
         let narrow = Prefs { width: ChatWidth::Narrow, ..Prefs::default() };

@@ -199,6 +199,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/push/device", axum::routing::put(push_register))
         .route("/api/push/devices/{device}", axum::routing::patch(push_level).delete(push_remove))
         .route("/api/push/mutes/{bot}", axum::routing::put(push_mute).delete(push_unmute))
+        .route("/api/push/away", axum::routing::put(push_away))
+        .route(PUSH_COMPUTER, post(push_computer))
         .route("/api/push/test", post(push_test))
         .route("/api/chats/{chat}/activity", axum::routing::put(start_activity))
         .route("/api/people/{person}/limits", get(person_limits).put(set_person_limits))
@@ -416,14 +418,20 @@ async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next)
         Err(e) => return Failure::from(e).into_response(),
     };
     // The language this device speaks: its notices are in it, and, as the device used last, what the server says to
-    // the person outside a request (card buttons, bots).
-    if let Some(lang) = req.headers().get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()) {
+    // the person outside a request (card buttons, bots). A computer's word that it is in use, in any app, is not use of
+    // this one.
+    if req.uri().path() != PUSH_COMPUTER
+        && let Some(lang) = req.headers().get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok())
+    {
         crate::locales::heard(&app, &caller, lang);
     }
     req.extensions_mut().insert(caller.person.clone());
     req.extensions_mut().insert(caller);
     next.run(req).await
 }
+
+/// Where a desktop app says its computer is in use.
+const PUSH_COMPUTER: &str = "/api/push/computer";
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")

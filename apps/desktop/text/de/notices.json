@@ -1,5 +1,10 @@
 {
   "notices_added": "Hinzugefügt: {{when}}",
+  "notices_away_hint": "Neues erscheint zuerst am Computer; die Telefone erfahren es, wenn du ihn so lange nicht berührt hast. Eine dann noch offene Frage kommt auch.",
+  "notices_away_minutes": "{{n}} Min. nach dem Weggehen",
+  "notices_away_never": "Auch an die Telefone",
+  "notices_away_row": "Wenn du am Computer bist",
+  "notices_away_seconds": "{{n}} Sek. nach dem Weggehen",
   "notices_level_all": "Alle",
   "notices_level_needs": "Braucht mich",
   "notices_level_off": "Aus",

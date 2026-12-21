@@ -145,6 +145,14 @@ pub(super) async fn push_unmute(State(app): State<AppState>, axum::Extension(cal
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(super) async fn push_away(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<protocol::PushAway>) -> Result<Json<protocol::PushAway>, Failure> {
+    Ok(Json(crate::push_away::choose(&app, &caller, body(b)?).await?))
+}
+
+pub(super) async fn push_computer(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<protocol::AtComputer>) -> Result<Json<protocol::AtComputerKept>, Failure> {
+    Ok(Json(crate::push_away::at_computer(&app, &caller, &body(b)?).await?))
+}
+
 pub(super) async fn push_test(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<serde_json::Value>, Failure> {
     let sent = crate::push::test(&app, &caller).await?;
     Ok(Json(serde_json::json!({ "sent": sent })))

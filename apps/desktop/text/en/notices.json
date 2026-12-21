@@ -1,5 +1,10 @@
 {
   "notices_added": "Added: {{when}}",
+  "notices_away_hint": "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.",
+  "notices_away_minutes": "{{n}} min after you leave",
+  "notices_away_never": "Tell the phones too",
+  "notices_away_row": "When you are at a computer",
+  "notices_away_seconds": "{{n}} s after you leave",
   "notices_level_all": "All",
   "notices_level_needs": "Needs me",
   "notices_level_off": "Off",

@@ -21,6 +21,15 @@ fn allowed(bot: &str) -> bool {
     ALLOWED.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|b| b == bot)
 }
 
+/// When a bot last pressed a key or moved the pointer here: the system counts that as use of the computer, which a
+/// person who left it is not doing.
+static PRESSED: RwLock<Option<std::time::Instant>> = RwLock::new(None);
+
+/// How long ago a bot last did.
+pub fn since_press() -> Option<std::time::Duration> {
+    PRESSED.read().unwrap_or_else(std::sync::PoisonError::into_inner).map(|at| at.elapsed())
+}
+
 /// The screen after a step.
 pub struct Shot {
     pub png: Vec<u8>,
@@ -126,6 +135,7 @@ mod imp {
             CGEventPost(HID_TAP, event);
             CFRelease(event);
         }
+        *super::PRESSED.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(std::time::Instant::now());
         std::thread::sleep(std::time::Duration::from_millis(12));
         Ok(())
     }

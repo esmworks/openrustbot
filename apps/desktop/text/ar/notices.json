@@ -1,5 +1,10 @@
 {
   "notices_added": "أُضيف: {{when}}",
+  "notices_away_hint": "تظهر الأخبار أولًا على الحاسوب، وتصل إلى الهواتف بعد ألا تلمسه هذه المدة. ويُرسل أيضًا أي سؤال ما زال ينتظر.",
+  "notices_away_minutes": "بعد {{n}} دقيقة من مغادرتك",
+  "notices_away_never": "أبلغ الهواتف أيضًا",
+  "notices_away_row": "عندما تكون أمام الحاسوب",
+  "notices_away_seconds": "بعد {{n}} ثانية من مغادرتك",
   "notices_level_all": "الكل",
   "notices_level_needs": "ما يحتاجني",
   "notices_level_off": "إيقاف",

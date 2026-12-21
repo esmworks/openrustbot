@@ -30,14 +30,29 @@ start.
 - A bot that asks first runs a shell command that only reads files of its own folders (`ls -la`, `cat notes.md`,
   `grep -rn todo src | head`) without a card, as its read tools already did; a command that writes, runs a program,
   names a file outside its folders or matches an always-ask rule is asked about as before.
+- While you use a Mac or Windows computer where OpenRustBot shows your bots' news, your phones stay quiet; they hear of
+  it once you have not touched the computer for 30 seconds. News you were there for is not repeated on the phone, and a
+  question still waiting when you leave is sent. How long, or to have the phones told at once as before, is chosen
+  under Settings > Notifications in the desktop app and on the iPhone.
+- The desktop app keeps the bots a person picks on a strip at the edge of the screen, over whatever app they are in: a
+  face opens a small chat to write in and to answer what the bot asks, and a dot tells who waits, wrote or works. It is
+  off until turned on under Settings, which also has its side, screen, size and whether it hides.
 
 ### Changed
 
+- Settings › Memory shows each note as one line that opens to the whole note and what can be done with it, the first
+  six until all are asked for, with a search over them. A bot's own notes, how notes are updated and their history
+  are under its advanced row, and a bot's page no longer lists its notes.
 - "Always allow" and "Allow for 12 hours" on a command keep it for the folder the bot works in
   (`Bash(npm test) in /home/me/app`): the same words run another project's own scripts elsewhere. A rule written
   without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
 - The shell of a Claude bot that asks first comes back to its working folder after each command, so a command is judged
   by the folder it really runs in; a `cd` holds only for the line it is written in.
+
+### Fixed
+
+- Answering a bot's question in words from the strip at the top of the screen no longer takes along the files and the
+  reply waiting in the window's composer.
 
 ## 0.60.0 — 2026-12-21
 

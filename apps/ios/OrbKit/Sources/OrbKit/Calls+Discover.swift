@@ -85,6 +85,11 @@ extension Api {
         try await get("/api/push")
     }
 
+    /// Sets how long the person must be away from their computer before the phones are told; none tells them at once.
+    public func setPushAway(afterSeconds: UInt32?) async throws -> PushAway {
+        try await call("PUT", "/api/push/away", body: PushAway(afterSeconds: afterSeconds))
+    }
+
     /// Mutes a bot's notices until `until` (unix milliseconds), or for good.
     public func mute(bot: String, until: Int64? = nil) async throws {
         let body = try until.map { try JSONEncoder().encode(PushMute(bot: bot, until: $0)) }

@@ -82,6 +82,7 @@ impl Host {
                     self.load_push();
                     match arg("--open").as_deref() {
                         Some("settings") => self.open_settings(),
+                        Some("memory-advanced") => self.open_memory_advanced(),
                         Some("settings:claude") => {
                             self.open_settings();
                             self.open_tab(panels::Tab::Providers);
@@ -356,8 +357,10 @@ impl Host {
                 }
                 Incoming::Failed(e) => self.note_here(e),
                 Incoming::TalkChat(made) => self.talk_chat_made(made.map(|c| *c)),
+                Incoming::DockChat { bot, made, words } => self.dock_chat_made(bot, made.map(|c| *c), words),
                 Incoming::AnswerFailed(e) => {
                     island::answer_failed();
+                    bot_dock::answer_failed();
                     self.note_here(e);
                 }
                 Incoming::SendFailed { nonce, error, unreached } => self.send_failed(&nonce, &error, unreached),
@@ -385,6 +388,8 @@ pub(crate) enum Incoming {
     Failed(String),
     /// The chat made to talk to a bot in from the strip, or why it was not.
     TalkChat(Result<Box<protocol::Chat>, String>),
+    /// The chat made for the first words written to a bot on the dock, and those words.
+    DockChat { bot: String, made: Result<Box<protocol::Chat>, String>, words: String },
     /// A card's answer sent from the strip did not go.
     AnswerFailed(String),
     /// A send failed; its pending copy goes away and it waits over the composer (`outbox`).

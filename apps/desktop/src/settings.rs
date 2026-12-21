@@ -4,17 +4,19 @@
 
 use crate::text::{plural, t};
 use crate::panels::{self, Screen};
-use crate::ui::{self, Ask, YesFor};
+use crate::ui::{Ask, YesFor};
 use crate::{Host, shell};
 use rune::tok::type_;
 use rune::{Color, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
-use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+mod choose;
+pub(crate) mod memory_page;
 pub(crate) mod note_rows;
 mod sections;
 
+pub(crate) use choose::{choose, label_at};
 pub use sections::{Tab, tab_named};
 pub(crate) use sections::SECTIONS;
 use sections::matches;
@@ -166,6 +168,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::General => crate::general::view(s, p),
         Tab::Look => crate::look::view(s, p),
         Tab::Notch => crate::notch::view(s, p),
+        Tab::BotDock => crate::bot_dock::page::view(s, p),
         // The subscriptions are how bots reach their models too, so they sit with the providers, under the model
         // choices that use them; Claude's added accounts are on its own page, opened from its row.
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
@@ -175,7 +178,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
             .chain(providers(s, p))
             .collect(),
         Tab::Services => crate::ai_services::view(s, p),
-        Tab::Memory => memory(s, p),
+        Tab::Memory => memory_page::view(s, p),
         Tab::Connections => crate::connect::connections(s, p),
         Tab::Vault => crate::vault_logins::view(s, p).into_iter().chain(crate::vault_managers::view(s, p)).chain(crate::vault_contacts::view(s, p)).chain(crate::vault_payment::view(s, p)).chain(crate::vault_keys::view(s, p)).chain(crate::vault_apis::view(s, p)).chain(crate::vault_seal::view(s, p)).collect(),
         Tab::Notices => crate::notices::section(s, p),
@@ -312,41 +315,6 @@ fn profile(s: &Host, p: &Pal) -> Vec<El> {
     crate::profile_page::view(s, p, role, plural!("settings_bots_count", mine))
 }
 
-/// A list of choices in a field, open while `key` is the open one; picking one closes it and runs `pick`.
-/// The option written at `at`; none shows as nothing chosen.
-pub(crate) fn label_at<'a>(options: &[&'a str], at: usize) -> &'a str {
-    options.get(at).copied().unwrap_or_default()
-}
-
-pub(crate) fn choose<O: AsRef<str>>(
-    s: &Host,
-    p: &Pal,
-    key: &'static str,
-    label: &str,
-    options: &[O],
-    current: &str,
-    pick: impl Fn(&mut Host, &str) + Clone + 'static,
-) -> El {
-    let select = Select::new(key, options)
-        .label(label)
-        .current(Some(current))
-        .appearance(SelectAppearance::Field)
-        .width(220.0)
-        .menu_width(220.0)
-        .open(s.settings.select_open == Some(key))
-        .on_toggle(move |s: &mut Host| {
-            s.settings.select_open = if s.settings.select_open == Some(key) { None } else { Some(key) }
-        })
-        .on_close(|s: &mut Host| s.settings.select_open = None)
-        .on_choose(move |s: &mut Host, chosen: &str, _: &mut Tx| {
-            s.settings.select_open = None;
-            pick(s, chosen);
-        });
-    let mut trigger = el();
-    ui::mount(p, |k, layer| trigger = select.build(k, layer));
-    trigger
-}
-
 /// The model providers codezal bots use: those with a key, then those that can be given one.
 pub(crate) fn providers(s: &Host, p: &Pal) -> Vec<El> {
     let Some(list) = &s.settings.providers else { return vec![panels::faint(p, t!("settings_loading"))] };
@@ -449,91 +417,6 @@ fn provider(s: &Host, p: &Pal, pr: &protocol::Provider) -> El {
     );
     col().key(format!("provider-open-{}", pr.id)).w_full().child(head).child(form)
 }
-
-pub(crate) fn icon_press(p: &Pal, key: &str, what: &'static Icon, label: &str) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .label(label.to_owned())
-        .w(32.0)
-        .h(32.0)
-        .radius(16.0)
-        .center()
-        .hover(p.layer3)
-        .child(icon(what, 16.0).color(p.muted))
-}
-
-/// The notes every bot reads about the person, then where each bot's own notes are.
-fn memory(s: &Host, p: &Pal) -> Vec<El> {
-    let f = &s.settings;
-    let mut rows = Vec::new();
-    let mut hint = t!("settings_memory_hint").to_owned();
-    match &f.notes {
-        None => rows.push(empty(p, "notes-wait", t!("settings_loading"))),
-        Some(n) => {
-            hint = t!("settings_memory_budget", used = n.essential_bytes, budget = n.essential_budget);
-            for note in &n.notes {
-                rows.push(note_rows::row(p, None, note));
-            }
-            if n.notes.is_empty() {
-                rows.push(empty(p, "notes-none", t!("settings_notes_none")));
-            }
-        }
-    }
-    rows.push(
-        row()
-            .key("note-new")
-            .w_full()
-            .px(16.0)
-            .py(12.0)
-            .gap(8.0)
-            .center_y()
-            .child(inline_field(
-                p,
-                "note-field",
-                t!("settings_note_placeholder"),
-                &f.note,
-                |s| &mut s.settings.note,
-                |s| s.add_note(None),
-            ))
-            .child(
-                button(p, "note-add", t!("settings_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.add_note(None)),
-            ),
-    );
-    let mut out = vec![card(p, "notes-you", Some(t!("settings_notes_you")), Some(hint), rows)];
-    out.extend(crate::memory_settings::cards(s, p));
-    out.extend(crate::memory_flags::card(s, p));
-    out.extend(crate::note_history::card(s, p));
-    let bots: Vec<&protocol::Bot> = s.store.bots().iter().filter(|b| b.archived != Some(true)).collect();
-    if !bots.is_empty() {
-        let rows = bots
-            .into_iter()
-            .map(|b| {
-                let id = b.id.clone();
-                item(
-                    p,
-                    &format!("bot-notes-{}", b.id),
-                    Some(el().key("face").w(28.0).h(28.0).child(shell::avatar(b, 28.0))),
-                    b.name.clone(),
-                    None,
-                    vec![icon(&shell::CHEVRON_RIGHT, 16.0).color(p.muted)],
-                )
-                .role("button")
-                .label(t!("settings_bot_notes_label", name = b.name))
-                .hover(p.layer2)
-                .on_press(move |s: &mut Host| s.open_bot_notes(&id))
-            })
-            .collect();
-        out.push(card(
-            p,
-            "notes-bots",
-            Some(t!("settings_notes_bots")),
-            Some(t!("settings_notes_bots_hint").into()),
-            rows,
-        ));
-    }
-    out
-}
-
 
 /// Every routine of the person's bots: its bot, its schedule and its switch; the row opens it.
 fn routines(s: &Host, p: &Pal) -> Vec<El> {
@@ -966,6 +849,7 @@ impl Host {
         self.prefs.language = picked;
         let id = crate::text::choose(picked);
         self.api = self.api.clone().with_language(id);
+        self.at_computer_anew();
         self.discover.catalog = None;
         self.save_prefs();
         self.rebuild();

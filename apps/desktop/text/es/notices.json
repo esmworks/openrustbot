@@ -1,5 +1,10 @@
 {
   "notices_added": "Añadido: {{when}}",
+  "notices_away_hint": "Las novedades aparecen primero en el ordenador; llegan a los teléfonos cuando llevas este tiempo sin tocarlo. También se envía una pregunta que siga esperando.",
+  "notices_away_minutes": "{{n}} min después de irte",
+  "notices_away_never": "Avisar también a los teléfonos",
+  "notices_away_row": "Cuando estás en un ordenador",
+  "notices_away_seconds": "{{n}} s después de irte",
   "notices_level_all": "Todas",
   "notices_level_needs": "Me necesitan",
   "notices_level_off": "Desactivado",

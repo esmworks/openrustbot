@@ -11,6 +11,7 @@
 
 use crate::access::{Caller, Kind};
 use crate::api::{Failure, bad};
+use crate::push_away::News;
 use crate::{App, now_ms};
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
@@ -36,6 +37,8 @@ const BODY_MAX: usize = 240;
 const SEALED_MAX: usize = 1400;
 /// A message is told of once, and only while it is new: a later change (a reaction) sends nothing.
 const NEW_FOR_MS: i64 = 2 * 60_000;
+/// How long a stopping server gives the notices under way.
+const LAST_WORDS: std::time::Duration = std::time::Duration::from_secs(5);
 const REMEMBERED: usize = 2000;
 /// Live Activities a chat may have (a person's phones), and how long one is followed.
 const ACTIVITIES_PER_CHAT: usize = 5;
@@ -243,7 +246,8 @@ pub async fn list(app: &App, caller: &Caller) -> Result<PushDevices, Failure> {
         Ok(_) => (true, None),
         Err(why) => (false, Some(why.render(app.locale_of(&caller.person.id)))),
     };
-    Ok(PushDevices { available, reason, devices, mutes })
+    let away = Some(crate::push_away::chosen(app, &caller.person.id).await?);
+    Ok(PushDevices { available, reason, devices, mutes, away })
 }
 
 /// `PUT /api/push/device`: registers the phone with the relay and keeps the name it gives.
@@ -633,21 +637,25 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut feed = app.hub.feed();
         let mut stopping = app.stopping.subscribe();
+        let mut telling = tokio::task::JoinSet::new();
         loop {
             tokio::select! {
                 got = feed.recv() => match got {
                     Ok(msg) => {
                         // A notice waits on the relay; the feed must not.
                         let app = app.clone();
-                        tokio::spawn(async move { on_event(&app, &msg).await });
+                        telling.spawn(async move { on_event(&app, &msg).await });
                     }
                     // Missed notices are not sent late: a notice an hour old helps nobody.
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 },
-                _ = crate::stopped(&mut stopping) => return,
+                Some(_) = telling.join_next() => {}
+                _ = crate::stopped(&mut stopping) => break,
             }
         }
+        // What waited for the person to leave goes now; a relay that does not answer does not hold up the stop.
+        let _ = tokio::time::timeout(LAST_WORDS, async { while telling.join_next().await.is_some() {} }).await;
     })
 }
 
@@ -666,6 +674,9 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 _ => return,
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
+            if !crate::push_away::reaches_phones(app, &chat.owner, PushKind::NeedsYou, card.place(), News::Question(&card.id)).await {
+                return;
+            }
             let title = Said::Text(Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]));
             // Opened where it shows: a card asked between bots shows where the person reads.
             if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &Said::Plain(question)).await {
@@ -717,6 +728,9 @@ async fn on_message(app: &App, m: &ChatMessage) {
             Said::Plain(words)
         }
     };
+    if !crate::push_away::reaches_phones(app, &chat.owner, kind, &m.chat, News::Answer(&m.id)).await {
+        return;
+    }
     if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), &Said::Plain(name.clone()), &body).await {
         tracing::debug!("an answer's notice did not go: {e}");
     }

@@ -93,7 +93,7 @@ pub struct Asked {
 
 impl Answer {
     /// A single question of a single pick is answered by pressing an option; any other waits for Send.
-    fn at_a_press(&self) -> bool {
+    pub(crate) fn at_a_press(&self) -> bool {
         matches!(self, Answer::Ask(asked) if matches!(asked.as_slice(), [q] if !q.options.is_empty() && !q.multiple))
     }
 }
@@ -335,7 +335,7 @@ fn gather(s: &Host) -> Feed {
     Feed { cards, work, bar, notch, talk: talk_bot(s), live, answer, front: s.window_focused, choices, icon: s.prefs.app_icon }
 }
 
-fn waiting(card: &protocol::Card, bot: Bot) -> Option<Waiting> {
+pub(crate) fn waiting(card: &protocol::Card, bot: Bot) -> Option<Waiting> {
     let (question, detail, answer) = match &card.spec {
         CardSpec::Question { questions } => {
             let first = questions.first()?;

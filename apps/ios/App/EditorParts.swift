@@ -62,6 +62,7 @@ struct MenuRow<Choices: View>: View {
         } label: {
             HStack(spacing: 8) {
                 Text(label).font(.system(size: 17)).foregroundStyle(Palette.foreground)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Text(value).font(.system(size: 17)).foregroundStyle(Palette.mutedText).lineLimit(1)
                 Glyph.chevronsUpDown.image(16).foregroundStyle(Palette.mutedText)

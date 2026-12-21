@@ -1,5 +1,10 @@
 {
   "notices_added": "Ditambahkan: {{when}}",
+  "notices_away_hint": "Kabar muncul dulu di komputer; ponsel diberi tahu setelah komputer tidak kamu sentuh selama ini. Pertanyaan yang masih menunggu juga dikirim.",
+  "notices_away_minutes": "{{n}} mnt setelah kamu pergi",
+  "notices_away_never": "Beri tahu ponsel juga",
+  "notices_away_row": "Saat kamu di depan komputer",
+  "notices_away_seconds": "{{n}} dtk setelah kamu pergi",
   "notices_level_all": "Semua",
   "notices_level_needs": "Perlu saya",
   "notices_level_off": "Nonaktif",
