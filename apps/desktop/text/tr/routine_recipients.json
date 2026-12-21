@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "WhatsApp'ta kendi başına yazabileceği numaralar",
+  "routine_recipients_hint": "Bu rutinin çalışmaları bu numaralara WhatsApp mesajını Gönder'e basmanızı beklemeden hemen gönderir. Her biri ülke koduyla bir kişinin numarası olmalı, grup olamaz; en fazla {{max}}. Hiç numara yoksa her mesaj eskisi gibi sizi bekler.",
+  "routine_recipients_number": "Numara",
+  "routine_recipients_add": "Numara ekle",
+  "routine_recipients_drop": "Numarayı kaldır"
+}

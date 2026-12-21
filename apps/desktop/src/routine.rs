@@ -724,7 +724,7 @@ impl Host {
 
     /// Back where the page was opened from; unsaved words are asked about first.
     pub(crate) fn leave_routine(&mut self) {
-        if self.routine_page.dirty() {
+        if self.routine_page.dirty() || self.routine_page.set.recipients.changed() {
             self.asking = Some(Ask::Yes {
                 title: t!("routine_unsaved_title").into(),
                 words: t!("routine_unsaved_words").into(),
@@ -981,7 +981,7 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
             let mut popups = Vec::new();
             sections.push(when(s, p, &mut popups));
             sections.push(settings::fields(s, p, f.kind == Some(5), &mut popups));
-            sections.extend(settings::outside(s, p));
+            sections.extend(settings::outside(s, p, &mut popups));
             ui::mount(p, |_, layer| layer.extend(popups));
         }
     }

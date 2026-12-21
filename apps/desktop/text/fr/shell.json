@@ -3,6 +3,7 @@
   "shell_asked_question": "A posé une question",
   "shell_bot_chats": "Conversations de {{bot}}",
   "shell_bot_panel": "Panneau du bot",
+  "shell_file_panel": "Panneau du fichier",
   "shell_bot_search": "Rechercher des bots",
   "shell_cancel": "Annuler",
   "shell_change_model": "Changer de modèle",

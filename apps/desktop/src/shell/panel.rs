@@ -6,7 +6,8 @@ use super::*;
 use rune_kit::SegmentedControl;
 
 pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
-    if !s.panel_open || s.screen != panels::Screen::Chat {
+    // A file open, shown or put aside, holds the right side; the bot's panel comes back once it is closed.
+    if !s.panel_open || s.screen != panels::Screen::Chat || s.preview.is_some() {
         return None;
     }
     if let Some(members) = group::panel(s, p) {

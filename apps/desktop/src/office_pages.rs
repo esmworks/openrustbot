@@ -10,7 +10,7 @@ use session_view::palette::Pal;
 
 use crate::Host;
 use crate::panels::Loaded;
-use crate::office_text::{Caret, PageText};
+use crate::office_text::{Caret, PageText, Step};
 use crate::text::t;
 
 /// The most pages laid out in the place; a longer document says it goes on.
@@ -29,18 +29,21 @@ const SIDE_MAX: f32 = 4000.0;
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
 /// What draws a document's pages: each page's size in points, known at once, and the page drawn, and its text read,
-/// when asked.
+/// when asked. A page read with no text, that draws a picture, may be a picture of its letters: those are recognized
+/// apart, as that takes longer than drawing it.
 pub struct Book {
     sizes: Vec<(f32, f32)>,
     cut: bool,
     draw: Box<dyn Fn(usize, f32) -> Option<rune::Pixels> + Send + Sync>,
-    read: Box<dyn Fn(usize) -> PageText + Send + Sync>,
+    read: Box<dyn Fn(usize) -> (PageText, bool) + Send + Sync>,
+    recognize: Box<dyn Fn(usize) -> PageText + Send + Sync>,
 }
 
 #[cfg(test)]
 impl Book {
     pub fn read_page(&self, i: usize) -> PageText {
-        (self.read)(i)
+        let (text, pictured) = (self.read)(i);
+        if pictured { (self.recognize)(i) } else { text }
     }
 }
 
@@ -72,33 +75,44 @@ pub fn word(bytes: &[u8]) -> anyhow::Result<Book> {
             let drawn = wordcraft_render::render_page(&doc, page, scale, &look);
             Some(rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()))
         }),
-        read: Box::new(move |i| read_laid.pages.get(i).map(|page| crate::office_text::word_page(&read_doc, page)).unwrap_or_default()),
+        read: Box::new(move |i| (read_laid.pages.get(i).map(|page| crate::office_text::word_page(&read_doc, page)).unwrap_or_default(), false)),
+        recognize: Box::new(|_| PageText::default()),
     })
 }
 
 /// A PDF; one locked with a password, or that can't be read, is left to the system's viewer.
 pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
-    use hayro::hayro_interpret::InterpreterSettings;
     use hayro::hayro_syntax::Pdf;
     let pdf = Pdf::new(bytes).map_err(|e| anyhow::anyhow!("the PDF can't be read: {e:?}"))?;
     let all = pdf.pages().len();
     anyhow::ensure!(all > 0, "the PDF has no pages");
     let sizes = pdf.pages().iter().take(PAGES_MAX).map(|page| page.render_dimensions()).collect();
     let pdf = Arc::new(pdf);
-    let read_pdf = pdf.clone();
+    let (read_pdf, scanned_pdf) = (pdf.clone(), pdf.clone());
     Ok(Book {
         sizes,
         cut: all > PAGES_MAX,
         draw: Box::new(move |i, scale| {
-            let page = pdf.pages().get(i)?;
-            let look = hayro::PixmapSettings { x_scale: scale, y_scale: scale, bg_color: hayro::vello_cpu::color::palette::css::WHITE };
-            let cache = hayro::RenderCache::new();
-            let drawn = hayro::render(page, &cache, &InterpreterSettings::default(), &hayro::RenderSettings::default(), &look);
-            // On a white ground every pixel is whole, so its premultiplied colour is its colour.
-            Some(rune::Pixels::from_rgba(u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec()))
+            let (w, h, rgba) = render_pdf_page(pdf.pages().get(i)?, scale);
+            Some(rune::Pixels::from_rgba(w, h, rgba))
         }),
-        read: Box::new(move |i| read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default()),
+        read: Box::new(move |i| {
+            let (text, pictured) = read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default();
+            // A page with any text of its own keeps it as drawn: recognizing would put a guess in its place.
+            let scanned = pictured && text.lines.is_empty();
+            (text, scanned)
+        }),
+        recognize: Box::new(move |i| crate::office_ocr::read_pdf_page(scanned_pdf.data().as_ref(), i)),
     })
+}
+
+/// A PDF's page drawn at `scale` pixels a point on white: its width, height and pixels.
+pub(crate) fn render_pdf_page(page: &hayro::hayro_syntax::page::Page<'_>, scale: f32) -> (u32, u32, Vec<u8>) {
+    let look = hayro::PixmapSettings { x_scale: scale, y_scale: scale, bg_color: hayro::vello_cpu::color::palette::css::WHITE };
+    let settings = hayro::hayro_interpret::InterpreterSettings::default();
+    let drawn = hayro::render(page, &hayro::RenderCache::new(), &settings, &hayro::RenderSettings::default(), &look);
+    // On a white ground every pixel is whole, so its premultiplied colour is its colour.
+    (u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec())
 }
 
 /// How large the pages are shown.
@@ -132,6 +146,12 @@ pub struct Pages {
     picked: Option<(Caret, Caret)>,
     /// What the press that began it took: a place, a word or a line.
     began: (Caret, Caret),
+    /// A selection's text read in full off the window's thread, for the clipboard at the next frame.
+    to_copy: Option<String>,
+    /// Pages that are pictures of their letters, waiting to be recognized, and the one being recognized: one at a time,
+    /// those in sight first, as each takes a program of its own.
+    to_recognize: BTreeSet<usize>,
+    recognizing: Option<usize>,
     pub zoom: Zoom,
     pub zoom_open: bool,
 }
@@ -146,7 +166,11 @@ impl Pages {
             texts: BTreeMap::new(),
             picked: None,
             began: Default::default(),
-            zoom: Zoom::Fit,
+            to_copy: None,
+            to_recognize: BTreeSet::new(),
+            recognizing: None,
+            // A headless check may show them at a share of their printed size: `--zoom <percent>`.
+            zoom: crate::arg("--zoom").and_then(|n| n.parse().ok()).map_or(Zoom::Fit, Zoom::Percent),
             zoom_open: false,
         }
     }
@@ -275,6 +299,7 @@ impl Pages {
         // The text of a page let go goes with it, unless a selection takes it.
         let (from, to) = self.picked.map_or((usize::MAX, 0), |(a, b)| (a.page.min(b.page), a.page.max(b.page)));
         self.texts.retain(|i, _| kept.contains(i) || (from..=to).contains(i));
+        self.to_recognize.retain(|i| self.texts.contains_key(i));
     }
 }
 
@@ -293,6 +318,32 @@ impl Host {
             _ => GAP,
         };
         crate::file_preview::place_w(self) - 2.0 * margin
+    }
+
+    /// Recognizes the letters of a page that is a picture of them, off the window's thread, once it is shown.
+    fn recognize_next(&mut self) {
+        let Some(pages) = self.pages_mut().filter(|p| p.recognizing.is_none()) else { return };
+        let Some(page) = pages.to_recognize.iter().copied().find(|i| pages.seen.contains(i)) else { return };
+        pages.to_recognize.remove(&page);
+        pages.recognizing = Some(page);
+        let book = pages.book.clone();
+        self.job(async move {
+            let from = book.clone();
+            let text = tokio::task::spawn_blocking(move || (from.recognize)(page)).await.unwrap_or_default();
+            Ok(Loaded::FilePreview(crate::file_preview::Arrived::Recognized { book, page, text }))
+        });
+    }
+
+    /// A page's letters recognized, kept if its document is still shown.
+    pub(crate) fn page_recognized(&mut self, book: &Arc<Book>, page: usize, text: PageText) {
+        let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
+        pages.recognizing = None;
+        if let Some(kept) = pages.texts.get_mut(&page) {
+            *kept = Arc::new(text);
+            pages.select_asked();
+        }
+        self.version += 1;
+        self.recognize_next();
     }
 
     /// Draws the pages in sight that want it, off the window's thread.
@@ -325,16 +376,22 @@ impl Host {
             pages.seen.remove(&i);
         }
         self.draw_seen();
+        self.recognize_next();
     }
 
     /// A page drawn, kept if its document is still shown.
-    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>, text: Option<PageText>) {
+    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>, text: Option<(PageText, bool)>) {
         let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
         pages.drawing.remove(&page);
-        if let Some(text) = text {
+        if let Some((text, scanned)) = text {
             pages.texts.insert(page, Arc::new(text));
             pages.select_asked();
+            if scanned {
+                pages.to_recognize.insert(page);
+                self.recognize_next();
+            }
         }
+        let Some(pages) = self.pages_mut() else { return };
         // One that could not be drawn stays blank paper rather than being asked for again and again.
         let pixels = pixels.unwrap_or_else(|| rune::Pixels::from_rgba(1, 1, vec![255; 4]));
         pages.drawn.insert(page, (scale, pixels));
@@ -371,14 +428,69 @@ impl Host {
         self.version += 1;
     }
 
-    /// ⌘C copies the text selected on the pages, when no field and no other text has it.
-    pub(crate) fn copy_pages(&mut self, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-        if !(ev.mods.cmd && ev.key == rune::Key::Command('c')) || tx.text_focused() || tx.text_selection().is_some() {
-            return false;
+    /// The pages' keys while they have focus: ⌘A selects the whole document, ⇧ and an arrow moves the selection's end
+    /// a letter or a line, Escape lets it go, and ⌘C copies it.
+    fn pages_key(&mut self, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+        use rune::Key;
+        let Some(pages) = self.pages_mut() else { return false };
+        let way = match ev.key {
+            Key::Left => Some(Step::Left),
+            Key::Right => Some(Step::Right),
+            Key::Up => Some(Step::Up),
+            Key::Down => Some(Step::Down),
+            _ => None,
+        };
+        match (&ev.key, way, pages.picked) {
+            (Key::Command('a'), ..) if ev.mods.cmd => {
+                let last = pages.book.sizes.len().saturating_sub(1);
+                pages.picked = Some((Caret::default(), crate::office_text::end_of(last)));
+            }
+            // Text selected in the chat since is the one copied.
+            (Key::Command('c'), ..) if ev.mods.cmd => return tx.text_selection().is_none() && self.copy_pages(tx),
+            (_, Some(way), Some((from, to))) if ev.mods.shift && !ev.mods.cmd => {
+                pages.picked = Some((from, crate::office_text::step(&pages.texts, to, way)));
+            }
+            (Key::Escape, _, Some(_)) => pages.picked = None,
+            _ => return false,
         }
-        let Some(words) = self.pages_mut().and_then(|p| p.selected()) else { return false };
-        tx.copy(words);
+        self.version += 1;
+        tx.instant();
         true
+    }
+
+    /// Copies the text selected: at once when its pages' text is read, else read off the window's thread first, the
+    /// pages not drawn read only for it.
+    fn copy_pages(&mut self, tx: &mut rune::Tx) -> bool {
+        let Some(pages) = self.pages_mut() else { return false };
+        let Some((a, b)) = pages.picked else { return false };
+        let (from, to) = (a.page.min(b.page), a.page.max(b.page).min(pages.book.sizes.len().saturating_sub(1)));
+        if (from..=to).all(|i| pages.texts.contains_key(&i)) {
+            if let Some(words) = pages.selected() {
+                tx.copy(words);
+            }
+            return true;
+        }
+        let (book, mut texts) = (pages.book.clone(), pages.texts.clone());
+        self.job(async move {
+            let from_book = book.clone();
+            let words = tokio::task::spawn_blocking(move || {
+                for i in from..=to {
+                    texts.entry(i).or_insert_with(|| Arc::new((from_book.read)(i).0));
+                }
+                crate::office_text::selected(&texts, a, b)
+            })
+            .await
+            .unwrap_or_default();
+            Ok(Loaded::FilePreview(crate::file_preview::Arrived::Copy { book, words }))
+        });
+        true
+    }
+
+    /// A selection's text read in full, kept for the clipboard if its document is still shown.
+    pub(crate) fn copy_read(&mut self, book: &Arc<Book>, words: String) {
+        if let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) {
+            pages.to_copy = Some(words).filter(|w| !w.is_empty());
+        }
     }
 
     fn set_zoom(&mut self, zoom: Zoom) {
@@ -388,6 +500,11 @@ impl Host {
         self.version += 1;
         self.draw_seen();
     }
+}
+
+/// A selection's text read in full, for the clipboard.
+pub fn to_copy(s: &mut Host) -> Option<String> {
+    s.pages_mut()?.to_copy.take()
 }
 
 /// Whether a headless check's `--select` has its selection.
@@ -434,12 +551,18 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
     // The system's accent, as other selected text is shown, but seen through: it lies over the drawn letters.
     let mark = rune::system_accent().accent(p.dark).alpha(0.3);
     // Keyed by the document, so another one's pages come on screen anew and say so.
+    let key = format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize);
     col()
-        .key(format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize))
+        .key(key.clone())
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
+        // A drag selecting text past the place's edge scrolls on, and a press inside takes the keys.
+        .scroll_drag_auto_scroll(rune::DragAutoScroll::default().edge_zone(32.0).on_pointer_drag(true))
+        .focusable(true)
+        .no_focus_ring()
+        .on_key(|s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx| s.pages_key(ev, tx))
         .fill(p.layer2)
         .child(
             col()
@@ -463,13 +586,15 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
                     let Some(text) = pages.texts.get(&i).filter(|t| !t.lines.is_empty()) else { return page };
                     let k = shown / w.max(1.0);
                     let boxes = pages.picked.map(|(a, b)| crate::office_text::boxes(text, i, a, b)).unwrap_or_default();
+                    let key = key.clone();
                     page.cursor(rune::Cursor::Text)
                         .on_drag(move |s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
                             tx.instant();
-                            // The keys and the copy are the pages' now: ⌘C goes past a field only when none has them.
+                            // Text selected elsewhere goes, so one selection is shown and copied, and the keys are
+                            // the pages'.
                             if d.phase == rune::Phase::Down {
-                                tx.blur();
                                 tx.clear_text_selection();
+                                tx.focus(key.clone(), false);
                             }
                             s.select_on(i, d);
                         })
@@ -486,7 +611,10 @@ mod tests {
     use super::*;
 
     fn book(pages: usize) -> Pages {
-        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None), read: Box::new(|_| PageText::default()) })
+        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None),
+            read: Box::new(|_| (PageText::default(), false)),
+            recognize: Box::new(|_| PageText::default()),
+        })
     }
 
     #[test]

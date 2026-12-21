@@ -3,6 +3,7 @@
   "shell_asked_question": "طرح سؤالًا",
   "shell_bot_chats": "محادثات {{bot}}",
   "shell_bot_panel": "لوحة البوت",
+  "shell_file_panel": "لوحة الملف",
   "shell_bot_search": "ابحث عن بوت",
   "shell_cancel": "إلغاء",
   "shell_change_model": "تغيير النموذج",

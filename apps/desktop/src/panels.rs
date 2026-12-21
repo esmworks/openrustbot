@@ -516,8 +516,8 @@ pub enum Loaded {
     /// The tables of the routine's bot, for its table trigger to choose from.
     RoutineTables(String, Vec<protocol::BotTable>),
     RoutineWatchTools(String, Vec<crate::routine_watch_tool::Choice>),
-    /// The person's WhatsApp accounts, for a routine's WhatsApp trigger.
-    RoutineWhatsApp(Vec<protocol::WhatsAppStatus>),
+    /// The person's WhatsApp accounts, for a routine's WhatsApp trigger, and the numbers the routine may write to.
+    RoutineWhatsApp(Vec<protocol::WhatsAppStatus>, Option<crate::routine_recipients::Read>),
     /// A page of an open table's rows.
     /// A table's rows, read for what was looked for in it then.
     TableOpened(protocol::TableRows, String),
@@ -725,7 +725,7 @@ impl Host {
             }
             Loaded::Runs(routine, runs, health, trials) => self.runs_loaded(routine, runs, health, trials),
             Loaded::Trial(trial) => self.trial_loaded(trial),
-            Loaded::RoutineSaved(r) => self.routine_saved(r),
+            Loaded::RoutineSaved(r) => self.routine_saved_with_recipients(r),
             Loaded::Webhook(r) => self.webhook_changed(r),
             Loaded::RoutineFeed(feed) => self.settings.routine_feed = Some(feed),
             Loaded::AccessChanges(page, older) => match (&mut self.settings.access_changes, older) {
@@ -816,7 +816,7 @@ impl Host {
             Loaded::BotTables(bot, list) => self.tables_loaded(bot, list),
             Loaded::RoutineTables(bot, list) => self.routine_tables_loaded(bot, list),
             Loaded::RoutineWatchTools(bot, list) => self.routine_watch_tools_loaded(bot, list),
-            Loaded::RoutineWhatsApp(links) => self.routine_whatsapp_loaded(links),
+            Loaded::RoutineWhatsApp(links, read) => self.routine_whatsapp_loaded(links, read),
             Loaded::TableOpened(rows, query) => self.table_opened(rows, query),
             Loaded::TableFailed(rows, query, why) => {
                 self.table_opened(rows, query);

@@ -3,6 +3,7 @@
   "shell_asked_question": "Asked a question",
   "shell_bot_chats": "{{bot}} chats",
   "shell_bot_panel": "Bot panel",
+  "shell_file_panel": "File panel",
   "shell_bot_search": "Search bots",
   "shell_cancel": "Cancel",
   "shell_change_model": "Change model",

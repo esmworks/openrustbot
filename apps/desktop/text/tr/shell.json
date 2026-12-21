@@ -3,6 +3,7 @@
   "shell_asked_question": "Bir soru sordu",
   "shell_bot_chats": "{{bot}} sohbetleri",
   "shell_bot_panel": "Bot paneli",
+  "shell_file_panel": "Dosya paneli",
   "shell_bot_search": "Bot ara",
   "shell_cancel": "Vazgeç",
   "shell_change_model": "Modeli değiştir",

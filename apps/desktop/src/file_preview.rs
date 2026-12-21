@@ -73,6 +73,8 @@ pub struct Preview {
     pub drawn: Option<crate::office_view::Drawn>,
     /// For a web page, whether its source is shown rather than the page.
     pub code: bool,
+    /// Put aside from the header's panel button: kept open, and shown again from it, as the chat takes the room.
+    pub hidden: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -140,8 +142,12 @@ pub enum Arrived {
         page: usize,
         scale: f32,
         pixels: Option<rune::Pixels>,
-        text: Option<crate::office_text::PageText>,
+        text: Option<(crate::office_text::PageText, bool)>,
     },
+    /// The letters of a document's page that is a picture of them, recognized.
+    Recognized { book: std::sync::Arc<crate::office_pages::Book>, page: usize, text: crate::office_text::PageText },
+    /// The text of a document's selection, read in full.
+    Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
 }
 
 impl Host {
@@ -149,6 +155,8 @@ impl Host {
         match arrived {
             Arrived::File(preview) => self.file_fetched(preview),
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
+            Arrived::Copy { book, words } => self.copy_read(&book, words),
+            Arrived::Recognized { book, page, text } => self.page_recognized(&book, page, text),
         }
     }
 
@@ -170,7 +178,7 @@ impl Host {
                 }
                 None => None,
             };
-            Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn, code: false })))
+            Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn, code: false, hidden: false })))
         });
     }
 
@@ -285,8 +293,7 @@ fn open_outside(s: &mut Host, at: &std::path::Path, name: &str) {
 
 /// Whether the file the web view shows is in sight: on the chat screen, with nothing drawn over it.
 pub(crate) fn in_sight(s: &Host) -> bool {
-    s.preview.as_ref().is_some_and(|f| f.drawn.is_none())
-        && s.screen == Screen::Chat
+    on_screen(s).is_some_and(|f| f.drawn.is_none())
         && s.asking.is_none()
         && !s.finder_open
         && !s.account_menu
@@ -294,10 +301,29 @@ pub(crate) fn in_sight(s: &Host) -> bool {
         && s.model_menu.is_none()
 }
 
+/// The file open on the chat screen and not put aside.
+pub(crate) fn on_screen(s: &Host) -> Option<&Preview> {
+    s.preview.as_ref().filter(|f| !f.hidden && s.screen == Screen::Chat)
+}
+
+impl Host {
+    /// The header's panel button: with a file open it puts the file aside or brings it back, keeping it open; else
+    /// it shows or hides the bot's panel.
+    pub(crate) fn toggle_side(&mut self) {
+        match self.preview.as_mut() {
+            Some(preview) => {
+                preview.hidden = !preview.hidden;
+                self.version += 1;
+            }
+            None => self.panel_open = !self.panel_open,
+        }
+    }
+}
+
 /// The width the file takes beside the chat, while one is open and the window has room for both: half of what the
 /// list leaves, within bounds, the chat keeping its least.
 pub(crate) fn beside(s: &Host) -> Option<f32> {
-    s.preview.as_ref().filter(|_| s.screen == Screen::Chat)?;
+    on_screen(s)?;
     let room = s.window.get().w - s.sidebar_w();
     let chosen = s.prefs.file_w.unwrap_or_else(|| (room * 0.5).clamp(BESIDE_MIN, BESIDE_MAX));
     let width = chosen.min(room - crate::side_chat::CHAT_MIN);

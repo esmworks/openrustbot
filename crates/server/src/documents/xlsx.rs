@@ -249,6 +249,7 @@ fn sheet_xml(sheet: &Sheet, first: bool, styles: &mut Styles) -> anyhow::Result<
     }
     s.push_str("<sheetData>");
     let budget = formula::Budget::new();
+    let values = written(sheet, header, &formats);
     for (r, row) in sheet.rows.iter().enumerate() {
         let _ = write!(s, r#"<row r="{}">"#, r + 1);
         let head = header && r == 0;
@@ -275,7 +276,7 @@ fn sheet_xml(sheet: &Sheet, first: bool, styles: &mut Styles) -> anyhow::Result<
                 }
                 Value::String(text) if !head && text.starts_with('=') && text.len() > 1 => {
                     let f = text.get(1..).unwrap_or_default();
-                    let kept = formula::value(f, &sheet.rows, &budget).map(|v| format!("<v>{v}</v>")).unwrap_or_default();
+                    let kept = formula::value(f, &values, &budget).map(|v| format!("<v>{v}</v>")).unwrap_or_default();
                     let _ = write!(s, r#"<c r="{at}"{s_attr}><f>{}</f>{kept}</c>"#, esc(f));
                 }
                 Value::String(text) => match format.as_deref().filter(|f| !head && is_date(f)).and(serial(text)) {
@@ -298,6 +299,27 @@ fn sheet_xml(sheet: &Sheet, first: bool, styles: &mut Styles) -> anyhow::Result<
         let _ = write!(s, r#"<autoFilter ref="A1:{}{}"/>"#, column(width - 1), sheet.rows.len());
     }
     Ok(s + "</worksheet>")
+}
+
+/// The cells as the sheet holds them, for its formulas' values: a date written as text in a date column is the day
+/// number the cell holds, so a total or the latest of them comes out as the program opening the file works it out.
+fn written<'a>(sheet: &'a Sheet, header: bool, formats: &[Option<String>]) -> std::borrow::Cow<'a, [Vec<Value>]> {
+    let dated: Vec<bool> = formats.iter().map(|f| f.as_deref().is_some_and(is_date)).collect();
+    if !dated.contains(&true) {
+        return std::borrow::Cow::Borrowed(&sheet.rows);
+    }
+    let rows = sheet.rows.iter().enumerate().map(|(r, row)| {
+        row.iter()
+            .enumerate()
+            .map(|(c, v)| match v {
+                Value::String(text) if (!header || r != 0) && !text.starts_with('=') && dated.get(c).copied().unwrap_or(false) => {
+                    serial(text).and_then(serde_json::Number::from_f64).map_or_else(|| v.clone(), Value::Number)
+                }
+                _ => v.clone(),
+            })
+            .collect()
+    });
+    std::borrow::Cow::Owned(rows.collect())
 }
 
 pub fn write(title: &str, sheets: &[Sheet], accent_tint: &str) -> anyhow::Result<Vec<u8>> {
@@ -350,7 +372,9 @@ pub fn write(title: &str, sheets: &[Sheet], accent_tint: &str) -> anyhow::Result
 }
 
 /// One sheet as CSV, with a byte order mark so that Excel reads its letters as UTF-8. Formulas are written as they
-/// are, which a spreadsheet program works out on opening.
+/// are, which a spreadsheet program works out on opening. Text that starts with + - or @, which a spreadsheet program
+/// also takes for a formula in a CSV file, gets a ' before it when it names something (has a letter), so a value copied
+/// from an email or a page cannot call a function; a phone number or an amount stays as it is.
 pub fn csv(sheet: &Sheet) -> String {
     let mut out = String::from("\u{feff}");
     for row in &sheet.rows {
@@ -358,6 +382,7 @@ pub fn csv(sheet: &Sheet) -> String {
             .iter()
             .map(|v| {
                 let text = match v {
+                    Value::String(s) if s.starts_with(['+', '-', '@', '\t', '\r']) && s.contains(char::is_alphabetic) => format!("'{s}"),
                     Value::String(s) => s.clone(),
                     Value::Null => String::new(),
                     other => other.to_string(),
@@ -415,6 +440,13 @@ mod tests {
     }
 
     #[test]
+    fn a_formula_on_dates_written_as_text_keeps_the_value_the_sheet_works_out() {
+        let sheets = read(&json!([{ "rows": [["Tarih"], ["2026-12-01"], ["2026-12-21"], ["=MAX(A2:A3)"], ["=COUNT(A2:A3)"]], "columns": [{ "format": "date" }] }])).unwrap();
+        let xml = sheet_xml(sheets.first().unwrap(), true, &mut Styles { formats: vec![] }).unwrap();
+        assert!(xml.contains("<f>MAX(A2:A3)</f><v>46377</v>") && xml.contains("<f>COUNT(A2:A3)</f><v>2</v>"), "{xml}");
+    }
+
+    #[test]
     fn sheet_names_are_ones_a_workbook_takes_each_once() {
         let sheets = read(&json!([{ "name": "Özet" }, { "name": "özet" }, { "name": "[]" }, { "name": "x".repeat(40) }])).unwrap();
         let names: Vec<&str> = sheets.iter().filter_map(|s| s.name.as_deref()).collect();
@@ -428,5 +460,7 @@ mod tests {
     fn a_csv_quotes_what_would_break_its_rows() {
         let sheet = Sheet { rows: vec![vec![json!("a,b"), json!(3), json!("say \"hi\"")], vec![Value::Null, json!("satır\niki")]], ..Sheet::default() };
         assert_eq!(csv(&sheet), "\u{feff}\"a,b\",3,\"say \"\"hi\"\"\"\r\n,\"satır\niki\"\r\n");
+        let sheet = Sheet { rows: vec![vec![json!("+HYPERLINK(1)"), json!("@SUM(1)"), json!("-5"), json!("=SUM(A1)"), json!("+90 532 123 45 67"), json!("-5%"), json!("-")]], ..Sheet::default() };
+        assert_eq!(csv(&sheet), "\u{feff}'+HYPERLINK(1),'@SUM(1),-5,=SUM(A1),+90 532 123 45 67,-5%,-\r\n", "only the bot's own formulas run");
     }
 }

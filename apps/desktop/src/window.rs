@@ -18,9 +18,6 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
         return true;
     }
-    if s.copy_pages(ev, tx) {
-        return true;
-    }
     let digit = match ev.key {
         Key::Command(c) if ev.mods.cmd && !ev.mods.shift => c.to_digit(10).filter(|d| *d >= 1),
         _ => None,
@@ -114,6 +111,9 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         tx.focus(key, false);
     }
     let drained = s.drain();
+    if let Some(words) = crate::office_pages::to_copy(s) {
+        tx.copy(words);
+    }
     let mut changed = drained != Drained::Nothing;
     // A commit no input caused lands at once unless asked to animate, so a running turn's news would jump into
     // place instead of growing; a change that resets what is shown should land at once. Asked first, so any
@@ -303,7 +303,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .fill(wallpaper::stage_fill(s, p))
                 .child(shell::header(s, p))
-                .child(match s.preview.as_ref().filter(|_| file_beside.is_none()) {
+                .child(match file_preview::on_screen(s).filter(|_| file_beside.is_none()) {
                     Some(preview) => file_preview::view(p, preview, false, s.window.get().w - s.sidebar_w()),
                     None => col().key("chat-place").w_full().grow(1.0).min_h(0.0).items_center().child(column),
                 })
