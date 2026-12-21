@@ -83,11 +83,12 @@ struct Given {
 }
 
 /// A picture read from the bot's folder, with its size in pixels.
-struct Picture {
-    data: Vec<u8>,
-    ext: &'static str,
-    width: f64,
-    height: f64,
+#[derive(Debug)]
+pub(crate) struct Picture {
+    pub data: Vec<u8>,
+    pub ext: &'static str,
+    pub width: f64,
+    pub height: f64,
 }
 
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -122,20 +123,20 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     let deck = Deck { title: title.to_owned(), font: FONT, slides };
     let bytes = pptx::write(&deck)?;
-    let name = format!("{}.pptx", file_stem(title));
+    let name = format!("{}.pptx", file_stem(title, "slides"));
     let (shown, path) = crate::made_files::hand_over(app, caller, &name, "application/vnd.openxmlformats-officedocument.presentationml.presentation", bytes.into()).await?;
     Ok(crate::made_files::handed(&format!("the deck of {} slides", deck.slides.len()), shown, &path))
 }
 
-/// The deck's title as a file name: what a file system takes, and not too long.
-fn file_stem(title: &str) -> String {
+/// A title as a file name: what a file system takes, and not too long; `fallback` when nothing of it is left.
+pub(crate) fn file_stem(title: &str, fallback: &str) -> String {
     let clean: String = title.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { ' ' }).collect();
     let words: Vec<&str> = clean.split_whitespace().collect();
     let stem: String = words.join(" ").chars().take(80).collect();
-    if stem.is_empty() { "slides".to_owned() } else { stem }
+    if stem.is_empty() { fallback.to_owned() } else { stem }
 }
 
-async fn picture(app: &App, caller: &Caller, written: &str) -> anyhow::Result<Picture> {
+pub(crate) async fn picture(app: &App, caller: &Caller, written: &str) -> anyhow::Result<Picture> {
     // Read from what was opened: the file cannot be swapped for another or grow between the check and the read.
     let (_, file) = crate::project_dir::agent_open(app, caller, written).await?;
     let (data, more) = crate::project_dir::read_up_to(file, MAX_PICTURE).await?;
@@ -297,7 +298,7 @@ mod tests {
 
     #[test]
     fn the_file_is_named_after_the_title() {
-        assert_eq!(file_stem("Q4 / Satış: Özet?"), "Q4 Satış Özet");
-        assert_eq!(file_stem("///"), "slides");
+        assert_eq!(file_stem("Q4 / Satış: Özet?", "slides"), "Q4 Satış Özet");
+        assert_eq!(file_stem("///", "slides"), "slides");
     }
 }

@@ -37,7 +37,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
         tools.push(crate::reactions::tool());
     }
     tools.extend(crate::bot_mail::offered(app, caller).await);
-    tools.push(crate::slides::tool());
+    tools.extend(crate::documents::tools());
     if crate::image_create::offered(app, caller).await {
         tools.push(crate::image_create::tool());
     }
@@ -566,7 +566,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         crate::memory_flags::NAME => crate::memory_flags::call(app, caller, &args).await,
         crate::image_create::NAME => crate::image_create::call(app, caller, &args).await,
         crate::files_search::NAME => crate::files_search::call(app, caller, &args).await,
-        crate::slides::NAME => crate::slides::call(app, caller, &args).await,
+        name if crate::documents::is_tool(name) => crate::documents::call(app, caller, name, &args).await,
         crate::video_create::NAME => crate::video_create::call(app, caller, &args).await,
         other if crate::browser::is_tool(other) => crate::browser::call(app, caller, other, &args).await,
         other if crate::computer::is_tool(other) => crate::computer::call(app, caller, other, &args).await,

@@ -147,6 +147,8 @@ mod pdf_read;
 mod paid_media;
 mod chat_file;
 mod made_files;
+mod ooxml;
+mod documents;
 mod image_create;
 mod bot_pictures;
 mod video_create;

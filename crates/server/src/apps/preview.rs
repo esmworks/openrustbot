@@ -212,26 +212,70 @@ impl Look {
     }
 }
 
-/// One look at a time on the server: each starts a browser.
+/// One page at a time on the server, looked at or printed: each starts a browser.
 static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 /// Serves `draft` for the look and looks at it in a browser of its own; `port` is where this server listens.
 pub async fn look(app: &App, port: u16, draft: Draft, ask: &Ask) -> anyhow::Result<Look> {
-    let _turn = tokio::time::timeout(Duration::from_secs(60), ONE.acquire()).await.context("Another page is being looked at; try again in a minute.")??;
-    let binary = crate::browser_shell::binary(app).await.map_err(|why| anyhow::anyhow!("No browser on this server to look with: {}", why.text().render(i18n::Locale::En)))?;
-    let profile = app.config.data_dir.join("browsers").join(format!("look-{}", crate::new_id()));
-    tokio::fs::create_dir_all(&profile).await?;
     let served = Served::new(draft);
     let url = format!("http://127.0.0.1:{port}/p/{}", served.0);
-    let (proxy, refusing) = refuser().await?;
-    let network = [format!("--proxy-server=http://127.0.0.1:{proxy}"), format!("--proxy-bypass-list={}", direct(port))];
-    let mut done = run(&binary, &profile, &url, &network, ask).await;
-    refusing.abort();
-    let _ = tokio::fs::remove_dir_all(&profile).await;
+    let mut browser = Browser::open(app, Some(port), &url).await?;
+    let mut done = visit(&mut browser.cdp, &url, ask).await;
+    browser.close().await;
     if let Ok(look) = done.as_mut() {
         look.said = served.said();
     }
     done
+}
+
+/// A headless browser started for one page, with an empty profile, driven through its DevTools connection.
+pub(crate) struct Browser {
+    pub cdp: Cdp,
+    child: tokio::process::Child,
+    pid: u32,
+    profile: std::path::PathBuf,
+    refusing: tokio::task::JoinHandle<()>,
+    _turn: tokio::sync::SemaphorePermit<'static>,
+}
+
+impl Browser {
+    /// Starts one, when no other page is being looked at or printed. `page` is the one document its page may load (the
+    /// draft's address, or about:blank for content set into it); `port`, this server's, is the one local address it
+    /// reaches. Its other connections go to a proxy that refuses them, but for the hosts pages load their libraries
+    /// and fonts from.
+    pub(crate) async fn open(app: &App, port: Option<u16>, page: &str) -> anyhow::Result<Browser> {
+        let turn = tokio::time::timeout(Duration::from_secs(60), ONE.acquire()).await.context("Another page is being looked at or printed; try again in a minute.")??;
+        let binary = crate::browser_shell::binary(app).await.map_err(|why| anyhow::anyhow!("No browser on this server: {}", why.text().render(i18n::Locale::En)))?;
+        let profile = app.config.data_dir.join("browsers").join(format!("look-{}", crate::new_id()));
+        tokio::fs::create_dir_all(&profile).await?;
+        let (proxy, refusing) = refuser().await?;
+        let network = [format!("--proxy-server=http://127.0.0.1:{proxy}"), format!("--proxy-bypass-list={}", direct(port))];
+        match start(&binary, &profile, page, &network).await {
+            Ok((child, pid, cdp)) => Ok(Browser { cdp, child, pid, profile, refusing, _turn: turn }),
+            Err(e) => {
+                refusing.abort();
+                let _ = tokio::fs::remove_dir_all(&profile).await;
+                Err(e)
+            }
+        }
+    }
+
+    pub(crate) async fn close(mut self) {
+        engine::platform::kill_group(self.pid);
+        let _ = self.child.kill().await;
+        let _ = self.child.wait().await;
+    }
+}
+
+/// Ended with whatever ends its use, a tool call that is dropped halfway too: the browser's processes, the proxy and
+/// the profile go with it.
+impl Drop for Browser {
+    fn drop(&mut self) {
+        engine::platform::kill_group(self.pid);
+        let _ = self.child.start_kill();
+        self.refusing.abort();
+        let _ = std::fs::remove_dir_all(&self.profile);
+    }
 }
 
 /// A proxy that takes each connection and closes it at once. The look's browser sends it everything but the page's own
@@ -251,12 +295,14 @@ async fn refuser() -> anyhow::Result<(u16, tokio::task::JoinHandle<()>)> {
 /// The browser's proxy bypass list: this server at `port` and the hosts the page policy loads from, reached directly.
 /// `<-loopback>` makes the browser send other local addresses to the proxy too, which it would otherwise reach
 /// directly.
-fn direct(port: u16) -> String {
+fn direct(port: Option<u16>) -> String {
     let hosts = super::LIBRARIES.split_whitespace().chain([super::FONT_STYLES, super::FONT_FILES]).filter_map(|u| u.strip_prefix("https://"));
-    ["<-loopback>".to_owned(), format!("127.0.0.1:{port}")].into_iter().chain(hosts.map(str::to_owned)).collect::<Vec<_>>().join(";")
+    let local = port.map(|p| format!("127.0.0.1:{p}"));
+    std::iter::once("<-loopback>".to_owned()).chain(local).chain(hosts.map(str::to_owned)).collect::<Vec<_>>().join(";")
 }
 
-async fn run(binary: &std::path::Path, profile: &std::path::Path, url: &str, network: &[String], ask: &Ask) -> anyhow::Result<Look> {
+/// Starts the browser on about:blank and connects to its page.
+async fn start(binary: &std::path::Path, profile: &std::path::Path, url: &str, network: &[String]) -> anyhow::Result<(tokio::process::Child, u32, Cdp)> {
     let mut command = Command::new(binary);
     if binary.file_stem().is_none_or(|n| n != "chrome-headless-shell") {
         command.arg("--headless");
@@ -281,7 +327,7 @@ async fn run(binary: &std::path::Path, profile: &std::path::Path, url: &str, net
     engine::platform::own_group(command.kill_on_drop(true));
     let mut child = command.spawn().with_context(|| format!("Cannot start {}", binary.display()))?;
     let pid = child.id().context("The browser ended at once.")?;
-    let looked = async {
+    let connected = async {
         let stderr = child.stderr.take().context("no browser output")?;
         let mut lines = BufReader::new(stderr).lines();
         let endpoint = tokio::time::timeout(START, async {
@@ -300,29 +346,33 @@ async fn run(binary: &std::path::Path, profile: &std::path::Path, url: &str, net
         let page = targets.as_array().and_then(|t| t.iter().find(|t| t["type"] == "page")).and_then(|t| t["webSocketDebuggerUrl"].as_str()).context("The browser has no page")?.to_owned();
         let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
         let (ws, _) = tokio::time::timeout(START, tokio_tungstenite::client_async(page.as_str(), tcp)).await.context("The page did not answer")??;
-        let mut cdp = Cdp { ws, next: 0, events: vec![], page: url.to_owned(), strayed: vec![] };
-        visit(&mut cdp, url, ask).await
+        anyhow::Ok(Cdp { ws, next: 0, events: vec![], page: url.to_owned(), strayed: vec![] })
     }
     .await;
-    engine::platform::kill_group(pid);
-    let _ = child.kill().await;
-    let _ = child.wait().await;
-    looked
+    match connected {
+        Ok(cdp) => Ok((child, pid, cdp)),
+        Err(e) => {
+            engine::platform::kill_group(pid);
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+            Err(e)
+        }
+    }
 }
 
-struct Cdp {
+pub(crate) struct Cdp {
     ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
     next: u64,
     /// Events read while waiting for answers, in order.
-    events: Vec<Value>,
+    pub(crate) events: Vec<Value>,
     /// The draft's address: the one document the browser may load.
     page: String,
     /// Documents the page tried to load in its place, refused.
-    strayed: Vec<String>,
+    pub(crate) strayed: Vec<String>,
 }
 
 impl Cdp {
-    async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
+    pub(crate) async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
         self.next += 1;
         let id = self.next;
         self.ws.send(Message::Text(json!({ "id": id, "method": method, "params": params }).to_string().into())).await?;
@@ -342,7 +392,7 @@ impl Cdp {
     }
 
     /// The next message, or none when `end` comes first.
-    async fn read(&mut self, end: Instant) -> anyhow::Result<Option<Value>> {
+    pub(crate) async fn read(&mut self, end: Instant) -> anyhow::Result<Option<Value>> {
         loop {
             match tokio::time::timeout_at(end, self.ws.next()).await {
                 Err(_) => return Ok(None),
@@ -428,7 +478,7 @@ const FIND: &str = r#"((w) => {
 })"#;
 
 /// Gives the page time for what it does: a moment, longer while its requests are out.
-async fn settle(cdp: &mut Cdp, floor: Duration) -> anyhow::Result<()> {
+pub(crate) async fn settle(cdp: &mut Cdp, floor: Duration) -> anyhow::Result<()> {
     let from = Instant::now();
     cdp.pump(from + floor).await?;
     while open_requests(&cdp.events) > 0 && Instant::now() < from + SETTLE_MAX {
@@ -615,7 +665,8 @@ mod tests {
 
     #[test]
     fn the_browser_goes_direct_only_to_this_server_and_the_pages_libraries() {
-        assert_eq!(direct(7420), "<-loopback>;127.0.0.1:7420;cdn.jsdelivr.net;unpkg.com;cdnjs.cloudflare.com;fonts.googleapis.com;fonts.gstatic.com");
+        assert_eq!(direct(None), "<-loopback>;cdn.jsdelivr.net;unpkg.com;cdnjs.cloudflare.com;fonts.googleapis.com;fonts.gstatic.com");
+        assert_eq!(direct(Some(7420)), "<-loopback>;127.0.0.1:7420;cdn.jsdelivr.net;unpkg.com;cdnjs.cloudflare.com;fonts.googleapis.com;fonts.gstatic.com");
     }
 
     fn ev(method: &str, params: Value) -> Value {
