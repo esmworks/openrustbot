@@ -6,5 +6,6 @@
   "preview_sheets": "Arkusze",
   "preview_fit": "Dopasuj do szerokości",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Powiększenie"
+  "preview_zoom": "Powiększenie",
+  "preview_cell": "Komórka"
 }

@@ -6,5 +6,6 @@
   "preview_sheets": "Trang tính",
   "preview_fit": "Vừa chiều rộng",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Thu phóng"
+  "preview_zoom": "Thu phóng",
+  "preview_cell": "Ô"
 }

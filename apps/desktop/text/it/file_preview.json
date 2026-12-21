@@ -6,5 +6,6 @@
   "preview_sheets": "Fogli",
   "preview_fit": "Adatta alla larghezza",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Zoom"
+  "preview_zoom": "Zoom",
+  "preview_cell": "Cella"
 }

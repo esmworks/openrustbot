@@ -6,5 +6,6 @@
   "preview_sheets": "Аркуші",
   "preview_fit": "За шириною",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Масштаб"
+  "preview_zoom": "Масштаб",
+  "preview_cell": "Клітинка"
 }

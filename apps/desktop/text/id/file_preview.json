@@ -6,5 +6,6 @@
   "preview_sheets": "Lembar",
   "preview_fit": "Sesuaikan lebar",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Perbesar"
+  "preview_zoom": "Perbesar",
+  "preview_cell": "Sel"
 }

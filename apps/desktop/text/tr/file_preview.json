@@ -6,5 +6,6 @@
   "preview_sheets": "Sayfalar",
   "preview_fit": "Sığdır",
   "preview_percent": "%{{n}}",
-  "preview_zoom": "Yakınlaştırma"
+  "preview_zoom": "Yakınlaştırma",
+  "preview_cell": "Hücre"
 }

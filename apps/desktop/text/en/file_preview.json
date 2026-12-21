@@ -6,5 +6,6 @@
   "preview_sheets": "Sheets",
   "preview_fit": "Fit width",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Zoom"
+  "preview_zoom": "Zoom",
+  "preview_cell": "Cell"
 }

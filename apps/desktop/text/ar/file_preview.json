@@ -6,5 +6,6 @@
   "preview_sheets": "الأوراق",
   "preview_fit": "ملاءمة العرض",
   "preview_percent": "{{n}}٪",
-  "preview_zoom": "التكبير"
+  "preview_zoom": "التكبير",
+  "preview_cell": "الخلية"
 }

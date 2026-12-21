@@ -6,5 +6,6 @@
   "preview_sheets": "शीट",
   "preview_fit": "चौड़ाई में फ़िट",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "ज़ूम"
+  "preview_zoom": "ज़ूम",
+  "preview_cell": "सेल"
 }

@@ -6,5 +6,6 @@
   "preview_sheets": "Листы",
   "preview_fit": "По ширине",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Масштаб"
+  "preview_zoom": "Масштаб",
+  "preview_cell": "Ячейка"
 }

@@ -6,5 +6,6 @@
   "preview_sheets": "Planilhas",
   "preview_fit": "Ajustar à largura",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "Zoom"
+  "preview_zoom": "Zoom",
+  "preview_cell": "Célula"
 }

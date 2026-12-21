@@ -6,5 +6,6 @@
   "preview_sheets": "工作表",
   "preview_fit": "适合宽度",
   "preview_percent": "{{n}}%",
-  "preview_zoom": "缩放"
+  "preview_zoom": "缩放",
+  "preview_cell": "单元格"
 }

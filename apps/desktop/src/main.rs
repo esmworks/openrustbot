@@ -113,6 +113,7 @@ mod show_cards;
 mod show_items;
 mod file_preview;
 mod office_pages;
+mod office_sheet;
 mod office_view;
 mod chat_marks;
 mod chat_look;
