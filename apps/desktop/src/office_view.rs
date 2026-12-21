@@ -2,8 +2,9 @@
 //! Word prints them, a workbook's sheets as a grid with its column letters, row numbers and sheet tabs. Both are read
 //! on a thread of their own; a file that can't be read is left to Quick Look, as before.
 //!
-//! Both are drawn as paper, white with dark text whatever the app's look, so a document's own colours read as they
-//! were made.
+//! A document's pages are paper, white whatever the app's look, as printed. A sheet takes the app's look, as a
+//! workbook's program does: its cells keep their own fills, toned down on a dark look, and any text that would not
+//! read on its cell takes the look's own.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -80,6 +81,11 @@ pub struct Sheet {
     cols: Vec<(String, f32)>,
     rows: Vec<Row>,
     cut: bool,
+    /// Where the empty cells that fill the rest of the place start, and how large they are.
+    next_col: u32,
+    next_row: u32,
+    col_w: f32,
+    row_h: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -170,7 +176,7 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
         .filter(|sheet| sheet.visibility == Visibility::Visible)
         .map(|sheet| {
             let Some(used) = sheet.used_range() else {
-                return Sheet { name: sheet.name.clone(), ..Default::default() };
+                return Sheet { name: sheet.name.clone(), col_w: sheet.default_col_width, row_h: sheet.default_row_height, ..Default::default() };
             };
             let last_col = used.end.col.min(COLS_MAX - 1);
             let cols: Vec<u32> = (0..=last_col).filter(|c| shown(sheet.cols.get(c))).collect();
@@ -224,6 +230,10 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
                     .collect(),
                 rows,
                 cut: used.end.col > last_col || used.end.row > last_row,
+                next_col: last_col + 1,
+                next_row: last_row + 1,
+                col_w: sheet.default_col_width,
+                row_h: sheet.default_row_height,
             }
         })
         .collect()
@@ -234,16 +244,69 @@ fn rgb([r, g, b]: [u8; 3]) -> rune::Color {
 }
 
 const PAPER: [u8; 3] = [255, 255, 255];
-const INK: [u8; 3] = [33, 33, 33];
-const GRID: [u8; 3] = [222, 224, 228];
-const HEAD: [u8; 3] = [244, 245, 247];
-const HEAD_INK: [u8; 3] = [96, 100, 108];
+/// The fewest rows a sheet's place shows, empty ones after its own, as a workbook's program fills its window.
+const ROWS_SHOWN: u32 = 80;
+
+/// Light as the eye takes it, from linear channels.
+fn light(c: rune::Color) -> f32 {
+    0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+}
+
+/// Whether text of one colour reads on the other: a contrast of 3 to 1, as large text needs.
+fn reads_on(ink: rune::Color, ground: rune::Color) -> bool {
+    let (a, b) = (light(ink) + 0.05, light(ground) + 0.05);
+    a.max(b) / a.min(b) >= 3.0
+}
+
+/// The colours a sheet is drawn in, from the app's look.
+struct Look {
+    ground: rune::Color,
+    line: rune::Color,
+    head: rune::Color,
+    head_ink: rune::Color,
+    ink: rune::Color,
+    dark: bool,
+}
+
+impl Look {
+    fn of(p: &Pal) -> Look {
+        if p.dark {
+            Look { ground: p.layer1, line: p.border_muted, head: p.layer2, head_ink: p.muted, ink: p.text, dark: true }
+        } else {
+            Look {
+                ground: rgb(PAPER),
+                line: rgb([222, 224, 228]),
+                head: rgb([244, 245, 247]),
+                head_ink: rgb([96, 100, 108]),
+                ink: rgb([33, 33, 33]),
+                dark: false,
+            }
+        }
+    }
+
+    /// A cell's ground and its text's colour: its own fill, toned toward a dark ground so it stays a tint, and its own
+    /// text colour where that reads, else whichever of dark or light ink does.
+    fn cell(&self, cell: &Cell) -> (rune::Color, rune::Color) {
+        let ground = match cell.fill {
+            Some(fill) if self.dark => rgb(fill).mix(self.ground, 0.72),
+            Some(fill) => rgb(fill),
+            None => self.ground,
+        };
+        let ink = match cell.color.map(rgb) {
+            Some(own) if reads_on(own, ground) => own,
+            _ if reads_on(self.ink, ground) => self.ink,
+            _ if light(ground) > 0.18 => rgb([33, 33, 33]),
+            _ => rune::Color::WHITE,
+        };
+        (ground, ink)
+    }
+}
 
 /// The file drawn, filling the place under the file's bar that is `width` wide.
 pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
     match drawn {
         Drawn::Pages { pages, cut } => pages_view(p, pages, *cut, width),
-        Drawn::Sheets { sheets, at, listed } => sheets_view(p, sheets, *at, *listed),
+        Drawn::Sheets { sheets, at, listed } => sheets_view(p, sheets, *at, *listed, width),
     }
 }
 
@@ -299,9 +362,9 @@ fn show_sheet(s: &mut Host, i: usize) {
     }
 }
 
-fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
+fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize, listed: bool, width: f32) -> El {
     let grid = match sheets.get(at) {
-        Some(sheet) => sheet_grid(p, sheet),
+        Some(sheet) => sheet_grid(p, sheet, width),
         None => rune::el(),
     };
     let bar = (sheets.len() > 1).then(|| sheet_bar(p, sheets, at, listed));
@@ -312,11 +375,10 @@ fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
 /// for a workbook of many, and a tab for each, the shown one raised.
 fn sheet_bar(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
     let names: Vec<String> = sheets.iter().map(|sheet| sheet.name.clone()).collect();
-    let current = names.get(at).cloned();
+    // Named for what it lists, not for the sheet shown: the raised tab says that.
     let list = rune_kit::Select::new("office-sheet-list", &names)
         .label(t!("preview_sheets"))
-        .help(t!("preview_sheets"))
-        .current(current.as_deref())
+        .placeholder(t!("preview_sheets"))
         .appearance(rune_kit::SelectAppearance::Inline)
         .open(listed)
         .on_toggle(|s: &mut Host| {
@@ -370,8 +432,23 @@ fn sheet_bar(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
         .child(tabs)
 }
 
-fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
-    let line = rgb(GRID);
+/// Columns after the sheet's own, empty, to fill the place's `width`.
+fn filling_cols(sheet: &Sheet, width: f32) -> Vec<(String, f32)> {
+    let mut used = NUMBERS_W + sheet.cols.iter().map(|(_, w)| w).sum::<f32>();
+    let w = sheet.col_w.max(24.0);
+    let mut out = Vec::new();
+    let mut col = sheet.next_col;
+    while used < width && out.len() < 64 {
+        out.push((letters(col), w));
+        used += w;
+        col += 1;
+    }
+    out
+}
+
+fn sheet_grid(p: &Pal, sheet: &Sheet, width: f32) -> El {
+    let look = Look::of(p);
+    let line = look.line;
     let head = |key: String, w: f32, words: String| {
         row()
             .key(key)
@@ -379,15 +456,18 @@ fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
             .h(HEAD_H)
             .center_y()
             .justify_center()
-            .fill(rgb(HEAD))
+            .fill(look.head)
             .border_sides([0.0, 1.0, 1.0, 0.0], line)
-            .child(text(words).font(TextStyle::new(11.5, 500.0)).color(rgb(HEAD_INK)))
+            .child(text(words).font(TextStyle::new(11.5, 500.0)).color(look.head_ink))
     };
+    let empty = |key: String, w: f32, h: f32| rune::el().key(key).w(w).h(h).border_sides([0.0, 1.0, 1.0, 0.0], line);
+    let more_cols = filling_cols(sheet, width);
     let heading = row()
         .key("office-grid-head")
         .sticky_top(0.0)
         .child(head("office-grid-corner".into(), NUMBERS_W, String::new()).sticky_left(0.0))
-        .children(sheet.cols.iter().enumerate().map(|(i, (name, w))| head(format!("office-grid-col-{i}"), *w, name.clone())));
+        .children(sheet.cols.iter().chain(&more_cols).enumerate().map(|(i, (name, w))| head(format!("office-grid-col-{i}"), *w, name.clone())));
+    let own = sheet.cols.len();
     let rows = sheet.rows.iter().map(|r| {
         row()
             .key(format!("office-grid-row-{}", r.number))
@@ -397,21 +477,34 @@ fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
                 if cell.italic {
                     font = font.italic();
                 }
+                let (ground, ink) = look.cell(cell);
                 let place = row()
                     .key(format!("office-grid-c-{i}"))
                     .w(*w)
                     .h(r.h)
                     .px(4.0)
                     .center_y()
-                    .fill(rgb(cell.fill.unwrap_or(PAPER)))
+                    .fill(ground)
                     .border_sides([0.0, 1.0, 1.0, 0.0], line)
-                    .child(text(cell.words.clone()).font(font).color(rgb(cell.color.unwrap_or(INK))).truncate().shrink().min_w(0.0));
+                    .child(text(cell.words.clone()).font(font).color(ink).truncate().shrink().min_w(0.0));
                 match cell.align {
                     Align::Left => place,
                     Align::Center => place.justify_center(),
                     Align::Right => place.justify_end(),
                 }
             }))
+            .children(more_cols.iter().enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{}", own + i), *w, r.h)))
+    });
+    // A sheet cut short ends at its note; another goes on in empty rows, as far as a window shows.
+    let shown = u32::try_from(sheet.rows.len()).unwrap_or(u32::MAX);
+    let empty_rows = if sheet.cut { 0 } else { ROWS_SHOWN.saturating_sub(shown) };
+    let more_rows = (0..empty_rows).map(|k| {
+        let number = sheet.next_row + k + 1;
+        let h = sheet.row_h.max(16.0);
+        row()
+            .key(format!("office-grid-row-{number}"))
+            .child(head(format!("office-grid-n-{number}"), NUMBERS_W, number.to_string()).h(h).sticky_left(0.0))
+            .children(sheet.cols.iter().chain(&more_cols).enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{i}"), *w, h)))
     });
     col()
         .key("office-grid")
@@ -419,8 +512,15 @@ fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll_xy()
-        .fill(rgb(PAPER))
-        .child(col().key("office-grid-rows").child(heading).children(rows).children(sheet.cut.then(|| row().padding(10.0).child(cut_note(p)))))
+        .fill(look.ground)
+        .child(
+            col()
+                .key("office-grid-rows")
+                .child(heading)
+                .children(rows)
+                .children(more_rows)
+                .children(sheet.cut.then(|| row().padding(10.0).child(cut_note(p)))),
+        )
 }
 
 #[cfg(test)]
@@ -435,5 +535,24 @@ mod tests {
     #[test]
     fn only_word_documents_and_workbooks_are_drawn_here() {
         assert_eq!((office("a.DOCX"), office("b.xlsx"), office("c.ods"), office("d.doc"), office("e.pptx")), (Some(Office::Document), Some(Office::Workbook), Some(Office::Workbook), None, None));
+    }
+
+    #[test]
+    fn a_cells_text_takes_a_colour_that_reads_on_its_ground() {
+        let dark = Look { ground: rgb([20, 20, 20]), line: rgb([60, 60, 60]), head: rgb([30, 30, 30]), head_ink: rgb([150, 150, 150]), ink: rgb([230, 230, 230]), dark: true };
+        let black = Cell { color: Some([0, 0, 0]), ..Default::default() };
+        assert_eq!(dark.cell(&black).1, rgb([230, 230, 230]), "black text on a dark ground takes the look's ink");
+        let red = Cell { color: Some([255, 80, 80]), ..Default::default() };
+        assert_eq!(dark.cell(&red).1, rgb([255, 80, 80]), "a colour that reads keeps itself");
+        let light = Look { ground: rgb(PAPER), dark: false, ..dark };
+        let yellow_fill = Cell { fill: Some([255, 230, 0]), ..Default::default() };
+        assert_eq!(light.cell(&yellow_fill), (rgb([255, 230, 0]), rgb([33, 33, 33])), "light ink on a light fill turns dark");
+    }
+
+    #[test]
+    fn empty_columns_fill_the_place_after_the_sheets_own() {
+        let sheet = Sheet { cols: vec![("A".into(), 100.0), ("B".into(), 100.0)], next_col: 2, col_w: 64.0, ..Default::default() };
+        let more = filling_cols(&sheet, NUMBERS_W + 200.0 + 130.0);
+        assert_eq!(more, vec![("C".to_owned(), 64.0), ("D".to_owned(), 64.0), ("E".to_owned(), 64.0)]);
     }
 }
