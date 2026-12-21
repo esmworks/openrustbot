@@ -37,11 +37,7 @@ pub struct Picture {
 /// Whether poppler's programs are on this computer; looked for once.
 pub fn offered() -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| ["pdfinfo", "pdftotext", "pdftoppm"].iter().all(|p| on_path(p)))
-}
-
-fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join(program).is_file()))
+    *FOUND.get_or_init(|| ["pdfinfo", "pdftotext", "pdftoppm"].iter().all(|p| crate::shell_tools::on_path(p)))
 }
 
 pub fn tool() -> Tool {
