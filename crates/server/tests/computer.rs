@@ -114,7 +114,7 @@ struct Fake {
 
 const SCRIPT: &str = r#"#!/bin/sh
 D="$(dirname "$0")"
-echo "$*" >> "$D/log"
+echo "$*" | tr '\n' ' ' >> "$D/log"; echo >> "$D/log"
 cmd="$1"; shift
 case "$cmd" in
   version)
@@ -147,13 +147,13 @@ case "$cmd" in
     esac
     if [ "$1" = cat ]; then
       if [ -f "$D/fs$3" ]; then cat "$D/fs$3"; else echo "cat: $3: No such file or directory" >&2; exit 1; fi
-    elif [ "$1" = sh ] && [ "$2" = -lc ]; then
-      exec sh -c "$3"
     else
+      case "$3" in *'d=/root/.orb-jobs'*) s=$(printf '%s' "$3" | sed "s#/root/#$D/home/#g"); shift 3; exec sh -c "$s" "$@" ;; esac
       case "$3" in
         *mkdir*) mkdir -p "$D/fs$(dirname "$5")"; cat > "$D/fs$5" ;;
         *"wc -c"*) if [ -f "$D/fs$5" ]; then wc -c < "$D/fs$5"; else exit 3; fi ;;
         */proc/*) touch "$D/killed" ;;
+        *.err*) tail -c 4000 "$D/home/.orb-jobs/$5.err" 2>/dev/null ;;
       esac
     fi ;;
 esac
@@ -176,7 +176,7 @@ impl Fake {
 
     fn log(&self) -> Vec<String> {
         std::fs::read_to_string(self.dir.join("log"))
-            .map(|l| l.lines().map(str::to_owned).collect())
+            .map(|l| l.lines().map(|l| l.trim_end().to_owned()).collect())
             .unwrap_or_default()
     }
 
@@ -304,7 +304,7 @@ async fn the_container_is_made_once_with_limits_and_nothing_of_the_host_and_comm
         fake.log()
             .last()
             .unwrap()
-            .ends_with(&format!("openrustbot-{bot} sh -lc echo again"))
+            .ends_with(" 120 echo again")
     );
 
     // A failing command is an answer, with what it said on both streams.
@@ -342,37 +342,39 @@ async fn the_container_is_made_once_with_limits_and_nothing_of_the_host_and_comm
 }
 
 #[tokio::test]
-async fn a_command_that_overruns_is_killed_in_the_container() {
+async fn a_command_that_overruns_goes_on_in_the_background_with_its_output_kept() {
     let dir = tempfile::tempdir().unwrap();
     let (s, fake, key, _, bot, _) = setup(dir.path()).await;
     turn_computer(&s, &bot, true).await;
     let started = std::time::Instant::now();
-    let (failed, said) = call(
-        &s,
-        &key,
-        "computer_run",
-        json!({ "command": "echo started; sleep 5", "timeout_s": 1 }),
-    )
-    .await;
+    let long = json!({ "command": "echo started; echo careful >&2; sleep 3; echo finished; exit 4", "timeout_s": 1 });
+    let (failed, said) = call(&s, &key, "computer_run", long).await;
     assert!(!failed, "{said}");
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(4),
-        "{:?}",
-        started.elapsed()
-    );
-    assert!(
-        said.starts_with("The command did not finish in 1 seconds and was killed.")
-            && said.contains("started"),
-        "{said}"
-    );
-    assert!(
-        fake.exists("killed"),
-        "the command in the container was looked for and killed: {:?}",
-        fake.log()
-    );
-    // The computer works afterwards.
-    let (_, ok) = call(&s, &key, "computer_run", json!({ "command": "echo fine" })).await;
-    assert!(ok.contains("fine"));
+    assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
+    assert!(said.starts_with("The command did not finish in 1 seconds, so it goes on in the background as job "), "{said}");
+    assert!(said.contains("started") && said.contains("careful") && !said.contains(" left"), "{said}");
+    assert!(!fake.exists("killed"), "{:?}", fake.log());
+
+    // The computer works meanwhile, and a command that ends in time leaves no files behind.
+    let (_, ok) = call(&s, &key, "computer_run", json!({ "command": "echo fine; exit 3" })).await;
+    assert!(ok.starts_with("exit code: 3") && ok.contains("fine"), "{ok}");
+    let id = said.split("as job ").nth(1).unwrap().split(';').next().unwrap().to_owned();
+    let jobs = fake.dir.join("home/.orb-jobs");
+    let names = || std::fs::read_dir(&jobs).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>();
+    assert!(names().iter().all(|n| n.starts_with(&id)), "{:?}", names());
+
+    // It ends by itself, with all it wrote and its exit code where `orb-job` looks for them.
+    for _ in 0..100 {
+        if jobs.join(format!("{id}.exit")).exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let read = |end: &str| std::fs::read_to_string(jobs.join(format!("{id}.{end}"))).unwrap();
+    assert_eq!((read("exit").trim(), read("log").as_str(), read("err").as_str()), ("4", "started\nfinished\n", "careful\n"));
+    fake.set("job_done", "");
+    let (_, told) = call(&s, &key, "computer_job", json!({ "id": id })).await;
+    assert!(told.starts_with("exit code: 0") && told.contains("careful"), "{told}");
     s.shutdown().await;
 }
 

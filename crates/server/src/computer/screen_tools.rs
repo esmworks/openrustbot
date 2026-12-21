@@ -82,7 +82,7 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "computer_job",
-            description: "How a command started with computer_run background:true is doing: running or its exit code, and the end \
+            description: "How a command that computer_run left in the background is doing: running or its exit code, and the end \
                           of its output. Waits up to wait_s seconds for it to end.",
             input_schema: json!({
                 "type": "object",
@@ -291,9 +291,18 @@ fn valid_job(id: &str) -> bool {
     (1..=40).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// A name for a job no other has.
+pub(super) fn job_id() -> String {
+    crate::new_id().chars().filter(char::is_ascii_alphanumeric).take(12).collect()
+}
+
+/// The end of a job's error output, which `orb-job` does not tell: a command that outran its time keeps it in a file
+/// of its own.
+const JOB_ERRORS: &str = r#"tail -c 4000 "/root/.orb-jobs/$1.err" 2>/dev/null"#;
+
 /// Starts a command in the background on the desktop.
 pub async fn start_job(app: &App, bot: &str, command: &str) -> anyhow::Result<String> {
-    let id: String = crate::new_id().chars().filter(char::is_ascii_alphanumeric).take(12).collect();
+    let id = job_id();
     let out = app.computers.in_container(app, bot, |bin, container| Run::new(bin, &["exec", container, "orb-job", "start", &id, command], QUICK)).await?;
     if !out.ok() {
         no_screen(app, bot)?;
@@ -332,7 +341,9 @@ pub async fn job_status(app: &App, bot: &str, args: &Value) -> anyhow::Result<St
                 _ => first.to_owned(),
             };
             let rest = rest.trim_end();
-            return Ok(format!("{head}\noutput (its end):\n{}", if rest.is_empty() { "(empty)" } else { rest }));
+            let errors = app.computers.in_container(app, bot, |bin, container| Run::new(bin, &["exec", container, "sh", "-c", JOB_ERRORS, "sh", id], QUICK)).await?.stdout.text();
+            let errors = if errors.trim().is_empty() { String::new() } else { format!("\nerror output (its end):\n{}", errors.trim_end()) };
+            return Ok(format!("{head}\noutput (its end):\n{}{errors}", if rest.is_empty() { "(empty)" } else { rest }));
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }

@@ -7,6 +7,7 @@
 //! server's disk and not the Docker socket is ever given to it.
 
 pub mod browser_link;
+mod command;
 pub mod desk;
 pub mod image;
 pub mod keys;
@@ -805,18 +806,6 @@ impl Computers {
         let script = r#"for p in /proc/[0-9]*; do if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx "ORB_RUN=$1"; then kill -KILL "${p#/proc/}" 2>/dev/null; fi; done"#;
         let _ = Run::new(&bin, &["exec", &name, "sh", "-c", script, "sh", id], QUICK).go().await;
     }
-
-    async fn run_command(&self, app: &App, bot: &str, command: &str, seconds: u64) -> anyhow::Result<String> {
-        let marker = format!("ORB_RUN={}", crate::new_id());
-        let limit = Duration::from_secs(seconds);
-        let out = self
-            .in_container(app, bot, |bin, name| Run::new(bin, &["exec", "-w", "/root", "-e", &marker, name, "sh", "-lc", command], limit))
-            .await?;
-        if out.timed_out {
-            self.kill_marked(bot, &marker).await;
-        }
-        Ok(describe(&out, seconds))
-    }
 }
 
 /// Whether the image carries the desktop's label.
@@ -860,6 +849,12 @@ fn describe(out: &Out, seconds: u64) -> String {
                 .unwrap_or_else(|| "none (stopped by a signal)".into())
         )
     };
+    streams(&mut text, out);
+    text
+}
+
+/// Both outputs, each under its name, as the bot reads them.
+fn streams(text: &mut String, out: &Out) {
     for (label, stream) in [("stdout", &out.stdout), ("stderr", &out.stderr)] {
         let shown = stream.text();
         text.push_str(&format!(
@@ -878,7 +873,6 @@ fn describe(out: &Out, seconds: u64) -> String {
             ));
         }
     }
-    text
 }
 
 /// Closes computers that sat unused, once in a while, until the server stops. The first round also takes on those

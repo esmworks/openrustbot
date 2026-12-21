@@ -14,7 +14,7 @@ pub fn tools() -> Vec<Tool> {
             name: "computer_run",
             description: "Run a shell command on your computer, a Linux container of your own with a network connection. Returns the \
                           exit code, the output and the error output (only the last part when long). Your home folder /root keeps \
-                          its files between uses; everything else may be lost. A command still running after timeout_s seconds is killed.",
+                          its files between uses; everything else may be lost. A command still running after timeout_s seconds goes on in the background, and you are told how to check it.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
