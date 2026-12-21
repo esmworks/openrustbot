@@ -82,6 +82,7 @@ impl Host {
                     self.load_push();
                     match arg("--open").as_deref() {
                         Some("settings") => self.open_settings(),
+                        Some("memory-advanced") => self.open_memory_advanced(),
                         Some("settings:claude") => {
                             self.open_settings();
                             self.open_tab(panels::Tab::Providers);

@@ -12,6 +12,7 @@ use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
 mod choose;
+pub(crate) mod memory_page;
 pub(crate) mod note_rows;
 mod sections;
 
@@ -177,7 +178,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
             .chain(providers(s, p))
             .collect(),
         Tab::Services => crate::ai_services::view(s, p),
-        Tab::Memory => memory(s, p),
+        Tab::Memory => memory_page::view(s, p),
         Tab::Connections => crate::connect::connections(s, p),
         Tab::Vault => crate::vault_logins::view(s, p).into_iter().chain(crate::vault_managers::view(s, p)).chain(crate::vault_contacts::view(s, p)).chain(crate::vault_payment::view(s, p)).chain(crate::vault_keys::view(s, p)).chain(crate::vault_apis::view(s, p)).chain(crate::vault_seal::view(s, p)).collect(),
         Tab::Notices => crate::notices::section(s, p),
@@ -416,91 +417,6 @@ fn provider(s: &Host, p: &Pal, pr: &protocol::Provider) -> El {
     );
     col().key(format!("provider-open-{}", pr.id)).w_full().child(head).child(form)
 }
-
-pub(crate) fn icon_press(p: &Pal, key: &str, what: &'static Icon, label: &str) -> El {
-    el().key(key.to_owned())
-        .role("button")
-        .label(label.to_owned())
-        .w(32.0)
-        .h(32.0)
-        .radius(16.0)
-        .center()
-        .hover(p.layer3)
-        .child(icon(what, 16.0).color(p.muted))
-}
-
-/// The notes every bot reads about the person, then where each bot's own notes are.
-fn memory(s: &Host, p: &Pal) -> Vec<El> {
-    let f = &s.settings;
-    let mut rows = Vec::new();
-    let mut hint = t!("settings_memory_hint").to_owned();
-    match &f.notes {
-        None => rows.push(empty(p, "notes-wait", t!("settings_loading"))),
-        Some(n) => {
-            hint = t!("settings_memory_budget", used = n.essential_bytes, budget = n.essential_budget);
-            for note in &n.notes {
-                rows.push(note_rows::row(p, None, note));
-            }
-            if n.notes.is_empty() {
-                rows.push(empty(p, "notes-none", t!("settings_notes_none")));
-            }
-        }
-    }
-    rows.push(
-        row()
-            .key("note-new")
-            .w_full()
-            .px(16.0)
-            .py(12.0)
-            .gap(8.0)
-            .center_y()
-            .child(inline_field(
-                p,
-                "note-field",
-                t!("settings_note_placeholder"),
-                &f.note,
-                |s| &mut s.settings.note,
-                |s| s.add_note(None),
-            ))
-            .child(
-                button(p, "note-add", t!("settings_add"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.add_note(None)),
-            ),
-    );
-    let mut out = vec![card(p, "notes-you", Some(t!("settings_notes_you")), Some(hint), rows)];
-    out.extend(crate::memory_settings::cards(s, p));
-    out.extend(crate::memory_flags::card(s, p));
-    out.extend(crate::note_history::card(s, p));
-    let bots: Vec<&protocol::Bot> = s.store.bots().iter().filter(|b| b.archived != Some(true)).collect();
-    if !bots.is_empty() {
-        let rows = bots
-            .into_iter()
-            .map(|b| {
-                let id = b.id.clone();
-                item(
-                    p,
-                    &format!("bot-notes-{}", b.id),
-                    Some(el().key("face").w(28.0).h(28.0).child(shell::avatar(b, 28.0))),
-                    b.name.clone(),
-                    None,
-                    vec![icon(&shell::CHEVRON_RIGHT, 16.0).color(p.muted)],
-                )
-                .role("button")
-                .label(t!("settings_bot_notes_label", name = b.name))
-                .hover(p.layer2)
-                .on_press(move |s: &mut Host| s.open_bot_notes(&id))
-            })
-            .collect();
-        out.push(card(
-            p,
-            "notes-bots",
-            Some(t!("settings_notes_bots")),
-            Some(t!("settings_notes_bots_hint").into()),
-            rows,
-        ));
-    }
-    out
-}
-
 
 /// Every routine of the person's bots: its bot, its schedule and its switch; the row opens it.
 fn routines(s: &Host, p: &Pal) -> Vec<El> {

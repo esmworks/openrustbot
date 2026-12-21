@@ -55,7 +55,10 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
 }
 
 impl Host {
-    pub(crate) fn load_memory_settings(&self) {
+    /// The Memory page as the settings open: its rarely needed cards folded, and what it shows read.
+    pub(crate) fn opening_memory(&mut self) {
+        let page = &mut self.settings.memory_page;
+        (page.advanced, page.history_all, page.reading) = (false, false, Default::default());
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::Memory(api.memory_settings().await?)) });
         crate::note_history::load(self);
