@@ -172,6 +172,7 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     if changed {
         island::feed(s);
         screen_ask::feed(s);
+        bot_dock::feed(s);
     }
     changed |= s.voice_poll(now, tx);
     changed |= s.whatsapp_poll(now, tx);
