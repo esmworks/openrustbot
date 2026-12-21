@@ -1,7 +1,7 @@
 {
   "group_back": "Quay lại",
   "group_bots.other": "{{count}} bot",
-  "group_bots_hint": "Các bot trả lời. Mỗi bot làm việc với mô hình và nguyên tắc riêng; chọn một bot trong tin nhắn bằng @Tên. Trong cuộc trò chuyện này, công cụ, bộ nhớ và tài khoản của bot bạn không được dùng.",
+  "group_bots_hint": "Các bot trả lời. Mỗi bot làm việc với mô hình và nguyên tắc riêng; chọn một bot trong tin nhắn bằng @Tên. Khi chỉ có bạn trong cuộc trò chuyện, chúng dùng công cụ, bộ nhớ và tài khoản của mình và làm việc song song; khi có người khác tham gia thì không.",
   "group_bots_title": "Bot",
   "group_count.other": "{{count}} người, {{bots}}",
   "group_create": "Tạo",

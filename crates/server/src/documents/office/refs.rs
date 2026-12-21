@@ -162,9 +162,13 @@ pub fn taken_to(formula: &str, columns: i64, rows: i64) -> String {
     })
 }
 
+/// What a reference becomes, from its sheet's name when it gives one, its cell and, of a range, its last cell; `None`
+/// leaves it as written.
+type Change<'a> = dyn FnMut(Option<&str>, Ref, Option<Ref>) -> Option<String> + 'a;
+
 /// Goes over what a formula names: `f` is given the sheet written before a cell or range, if any, and gives what
 /// stands in its place, or none to leave it.
-fn rewrite(formula: &str, f: &mut dyn FnMut(Option<&str>, Ref, Option<Ref>) -> Option<String>) -> String {
+fn rewrite(formula: &str, f: &mut Change<'_>) -> String {
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.' | '\\' | '?');
     let mut out = String::with_capacity(formula.len());
     let mut rest = formula;
@@ -251,11 +255,10 @@ fn named(first: &str, after: &str, word: &dyn Fn(char) -> bool) -> (usize, Optio
             // `Q1:Q4!B2`: sheets, not cells. The name after the colon is read next, as a sheet of its own.
             return (first.len(), None, None);
         }
-        if let (Some(a), Some(b)) = (alone, Ref::read(second).filter(|_| !next.starts_with('('))) {
-            if a.col.is_some() == b.col.is_some() && a.row.is_some() == b.row.is_some() {
+        if let (Some(a), Some(b)) = (alone, Ref::read(second).filter(|_| !next.starts_with('(')))
+            && a.col.is_some() == b.col.is_some() && a.row.is_some() == b.row.is_some() {
                 return (whole, Some(a), Some(b));
             }
-        }
     }
     // A column or a row is one only in a range: alone, `A` is a name and `3` a number.
     (first.len(), alone.filter(|a| a.cell()), None)

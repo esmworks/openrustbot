@@ -206,6 +206,7 @@ pub async fn for_person(read: &SqlitePool, query: &str, person: &str, limit: i64
          FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat
          WHERE messages_fts MATCH ?
            AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?))
+           AND c.id NOT IN (SELECT desk FROM group_chat_bots WHERE desk IS NOT NULL)
          ORDER BY f.rank LIMIT ?",
     )
     .bind(terms)
@@ -246,6 +247,7 @@ pub async fn files_for_person(read: &SqlitePool, query: &str, person: &str, limi
          FROM messages m JOIN chats c ON c.id = m.chat, json_each(m.parts) j
          WHERE m.parts LIKE '%\"file\"%' AND json_extract(j.value, '$.kind') = 'file'
            AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?))
+           AND c.id NOT IN (SELECT desk FROM group_chat_bots WHERE desk IS NOT NULL)
          ORDER BY m.created_at DESC LIMIT ?",
     )
     .bind(person)

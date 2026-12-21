@@ -2,7 +2,7 @@
   "group_back": "Retour",
   "group_bots.one": "{{count}} bot",
   "group_bots.other": "{{count}} bots",
-  "group_bots_hint": "Les bots qui répondent. Chacun travaille avec son propre modèle et ses propres consignes ; choisissez-en un dans un message avec @Nom. Dans la conversation, les outils, la mémoire et les comptes de votre bot ne sont pas utilisés.",
+  "group_bots_hint": "Les bots qui répondent. Chacun travaille avec son propre modèle et ses propres consignes ; choisissez-en un dans un message avec @Nom. Tant que vous êtes seul dans la conversation, ils utilisent leurs outils, leur mémoire et leurs comptes et travaillent en parallèle ; dès que quelqu’un d’autre y est, ils ne les utilisent plus.",
   "group_bots_title": "Bots",
   "group_count.one": "{{count}} personne, {{bots}}",
   "group_count.other": "{{count}} personnes, {{bots}}",

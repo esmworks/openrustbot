@@ -288,6 +288,7 @@
   "group_chat_name_clash": "Dua bot dalam obrolan grup tidak boleh memakai nama yang sama ({name}), karena @Nama memilih satu bot.",
   "group_chat_no_files": "File belum bisa dikirim di obrolan grup.",
   "group_chat_not_for_group": "Obrolan grup tidak bisa ditarik kembali atau disalin.",
+  "group_bot_cut_off": "{bot} terputus sebelum menyelesaikan jawabannya. Tulis lagi agar dilanjutkan.",
   "group_chat_owner_only": "Hanya orang yang membuat obrolan grup yang bisa mengubah siapa saja di dalamnya.",
   "not_a_group_chat": "Obrolan itu bukan obrolan grup.",
   "no_such_thread": "Utas tidak ditemukan.",

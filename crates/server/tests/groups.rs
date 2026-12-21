@@ -1,6 +1,6 @@
 //! Group chats: `@Name` picks the bot that answers, bots hand over to each other a few times and stop, each bot's session
 //! is told what it missed, members see the chat and others do not, only the owner changes who is in it, and a group's
-//! bots have no tools.
+//! bots have no tools while others are in it. What differs when the owner is alone in a group is in `group_desks`.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -47,6 +47,13 @@ async fn bot(s: &Server, owner: &str, name: &str) -> String {
     s.app.hub.create_bot(owner, &protocol::CreateBot { name: name.into(), ..Default::default() }, "script").await.unwrap().bot.id
 }
 
+/// Lets the second person talk to `bots`, as someone in a chat with them must be able to.
+async fn share(s: &Server, bots: &[&String]) {
+    for b in bots {
+        s.app.hub.set_shares(b, &[("p-ada".into(), protocol::ShareLevel::Talk)]).await.unwrap();
+    }
+}
+
 async fn make(s: &Server, title: &str, bots: &[&String], people: &[&str]) -> Chat {
     let new = CreateGroupChat { title: title.into(), bots: bots.iter().map(|b| (*b).clone()).collect(), people: people.iter().map(|p| (*p).to_owned()).collect() };
     let (status, body) = s.http("POST", "/api/group-chats", Some(&serde_json::to_string(&new).unwrap()), &[]).await;
@@ -64,6 +71,13 @@ fn bot_name(m: &protocol::ChatMessage) -> String {
         Author::Bot { name, .. } => name.clone(),
         other => panic!("not a bot: {other:?}"),
     }
+}
+
+/// Who wrote the two answers of bots asked at once, whichever was done first.
+fn both(a: &protocol::ChatMessage, b: &protocol::ChatMessage) -> [String; 2] {
+    let mut names = [bot_name(a), bot_name(b)];
+    names.sort();
+    names
 }
 
 /// The saved messages of `chat` the feed brings next, until nothing arrives for a while.
@@ -119,7 +133,7 @@ async fn named_bots_answer_and_a_message_naming_none_is_offered_to_every_bot() {
     say(&s, None, &chat.id, "n9", "@herkes say \"evet\"").await;
     let a = answer(&mut feed, &chat.id).await;
     let b = answer(&mut feed, &chat.id).await;
-    assert_eq!((bot_name(&a).as_str(), bot_name(&b).as_str()), ("Ada", "Kodcu"));
+    assert_eq!(both(&a, &b), ["Ada", "Kodcu"]);
     // A message naming Kodcu is answered by Kodcu alone.
     assert_eq!(say(&s, None, &chat.id, "n2", "@kodcu say \"tamam\"").await.0, 200);
     let first = answer(&mut feed, &chat.id).await;
@@ -127,11 +141,11 @@ async fn named_bots_answer_and_a_message_naming_none_is_offered_to_every_bot() {
     let rest = quiet(&mut feed, &chat.id).await;
     assert!(rest.is_empty(), "only Kodcu answers: {rest:?}");
 
-    // Two bots named: both answer, one turn at a time, in the order they are named.
+    // Two bots named: both answer, side by side.
     say(&s, None, &chat.id, "n3", "@Ada @Kodcu say \"ben\"").await;
     let a = answer(&mut feed, &chat.id).await;
     let b = answer(&mut feed, &chat.id).await;
-    assert_eq!((bot_name(&a).as_str(), bot_name(&b).as_str()), ("Ada", "Kodcu"));
+    assert_eq!(both(&a, &b), ["Ada", "Kodcu"]);
 
     // A chat with one bot answers a message that names nobody.
     let solo = make(&s, "Tek", &[&ada], &[]).await;
@@ -247,11 +261,19 @@ async fn bots_hand_over_to_each_other_three_times_and_the_chat_is_told_once() {
 
 #[tokio::test]
 async fn each_bots_session_is_told_what_it_missed_labelled_and_not_its_own_words() {
+    // At the bots' desks, with the owner alone in the chat, and in the chat itself with someone else in it.
+    tokio::join!(Box::pin(told_what_was_missed(&[])), Box::pin(told_what_was_missed(&["p-ada"])));
+}
+
+async fn told_what_was_missed(others: &[&str]) {
+    let people = if others.is_empty() { "Owner" } else { "Owner, Ada" };
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
+    self::people(&s, dir.path()).await;
     let owner = owner_id(&s).await;
     let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
-    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], others).await;
     let mut feed = s.connect(None).await;
 
     say(&s, None, &chat.id, "n1", "@Kodcu say \"kodcu-dedi\"").await;
@@ -260,18 +282,20 @@ async fn each_bots_session_is_told_what_it_missed_labelled_and_not_its_own_words
     answer(&mut feed, &chat.id).await;
     say(&s, None, &chat.id, "n3", "@Kodcu recall").await;
     let told = text_of(&answer(&mut feed, &chat.id).await);
-    assert!(told.starts_with("[Group chat. People: Owner. Bots: Ada, Kodcu (you).]"), "{told}");
+    assert!(told.starts_with("[Now: "), "{told}");
+    assert!(told.contains(&format!("\n\n[Group chat. People: {people}. Bots: Ada, Kodcu (you).]\n")), "{told}");
     assert!(told.contains("Since you last spoke:\nOwner: (at)Ada say \"ada-dedi\"\nAda: ada-dedi\n\nOwner writes to you: (at)Kodcu recall"), "{told}");
     assert!(!told.contains("kodcu-dedi"), "its own words and what it read before are not told again: {told}");
 
     // Ada was told the chat so far when it first spoke: now only what came after, and not its own words.
     say(&s, None, &chat.id, "n4", "@Ada recall").await;
     let told = text_of(&answer(&mut feed, &chat.id).await);
-    assert!(told.contains("Since you last spoke:\nOwner: (at)Kodcu recall\nKodcu: [Group chat."), "{told}");
+    assert!(told.contains("Since you last spoke:\nOwner: (at)Kodcu recall\nKodcu: [Now: "), "{told}");
 
     // A bot added later is told the chat from its start.
     let late = bot(&s, &owner, "Geç").await;
-    let set = SetGroupMembers { bots: vec![ada.clone(), kodcu.clone(), late], people: vec![] };
+    share(&s, &[&late]).await;
+    let set = SetGroupMembers { bots: vec![ada.clone(), kodcu.clone(), late], people: others.iter().map(|p| (*p).to_owned()).collect() };
     assert_eq!(s.http("PUT", &format!("/api/chats/{}/members", chat.id), Some(&serde_json::to_string(&set).unwrap()), &[]).await.0, 200);
     say(&s, None, &chat.id, "n5", "@Geç recall").await;
     let told = text_of(&answer(&mut feed, &chat.id).await);
@@ -315,9 +339,12 @@ async fn a_persons_name_does_not_start_the_list_of_files_a_bot_reads_pictures_fr
 async fn a_bots_lost_session_is_renewed_and_its_turn_runs_again_once() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
     let owner = owner_id(&s).await;
     let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
-    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    // With someone else in it the chat runs the turns itself; at a desk they are renewed as in any chat.
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], &["p-ada"]).await;
     let session = |seats: &[server::hub::Seat]| seats.iter().find(|x| x.bot.id == ada).unwrap().session_id.clone();
     let before = session(&s.app.hub.group_seats(&chat.id).await.unwrap());
     let mut feed = s.connect(None).await;

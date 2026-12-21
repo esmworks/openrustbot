@@ -288,6 +288,7 @@
   "group_chat_name_clash": "Deux bots d’une conversation de groupe ne peuvent pas porter le même nom ({name}), car @Nom en désigne un.",
   "group_chat_no_files": "On ne peut pas encore envoyer de fichiers dans une conversation de groupe.",
   "group_chat_not_for_group": "Une conversation de groupe ne peut être ni retirée ni copiée.",
+  "group_bot_cut_off": "{bot} a été interrompu avant d’avoir fini sa réponse. Écrivez à nouveau pour qu’il continue.",
   "group_chat_owner_only": "Seule la personne qui a créé la conversation de groupe change qui s’y trouve.",
   "not_a_group_chat": "Cette conversation n’est pas une conversation de groupe.",
   "no_such_thread": "Ce fil n’existe pas.",

@@ -133,7 +133,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         let place = crate::project_dir::Place { workdir: crate::project_dir::group_dir(data, &chat.id), extra: vec![], note: None };
         (place, data.join("private").join(&chat.id).join(&chat.bot.id))
     } else {
-        (crate::project_dir::place(data, chat), data.join("private").join(&chat.id))
+        (crate::group_chats::desks::place(app, chat).await, data.join("private").join(&chat.id))
     };
     let private_dir = match plan.private_sub {
         Some(sub) => private_dir.join(sub),

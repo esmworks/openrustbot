@@ -174,6 +174,13 @@ impl Hub {
         Ok(message)
     }
 
+    /// Saves a message written whole for a chat, such as a bot's answer brought from its desk.
+    pub(crate) async fn add_posted(&self, mut message: ChatMessage) -> anyhow::Result<ChatMessage> {
+        let mut inner = self.inner.lock().await;
+        self.commit_message(&mut inner, &mut message).await?;
+        Ok(message)
+    }
+
     /// A member leaves a group chat: it is gone for them, as when the owner removes them.
     pub async fn leave_group_chat(&self, chat: &str, person: &str) -> anyhow::Result<()> {
         self.change_group_members(chat, |bots, people| (bots.to_vec(), people.iter().filter(|p| *p != person).cloned().collect())).await?;

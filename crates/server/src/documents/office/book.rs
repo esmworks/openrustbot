@@ -516,11 +516,10 @@ impl Book {
 
     fn shown(&self, cell: &El, strings: &[String]) -> String {
         let said = words(cell, strings);
-        if self.looks.dated(cell) && cell.attr("t").is_none_or(|t| t == "n") {
-            if let Some(day) = said.parse().ok().and_then(|d| self.looks.shown(d)) {
+        if self.looks.dated(cell) && cell.attr("t").is_none_or(|t| t == "n")
+            && let Some(day) = said.parse().ok().and_then(|d| self.looks.shown(d)) {
                 return day;
             }
-        }
         if said.chars().count() > 500 { said.chars().take(500).chain("…".chars()).collect() } else { said }
     }
 }

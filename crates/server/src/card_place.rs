@@ -42,6 +42,10 @@ pub async fn settle_unasked(app: &App, chat: &ChatRow) {
 /// Where the cards of a turn in `chat` that another bot started from `asking` show, or `None` for `chat` itself: a
 /// chat that is not one between two bots is read by the person already.
 pub async fn find(app: &App, chat: &ChatRow, asking: &str) -> Option<String> {
+    // A bot working for a group chat at its desk (`group_chats::desks`), which the person does not read either.
+    if app.hub.is_group_chat(asking) {
+        return Some(asking.to_owned());
+    }
     if !between_bots(app, &chat.id).await {
         return None;
     }

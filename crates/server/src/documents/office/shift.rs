@@ -32,11 +32,10 @@ impl Book {
         }
         for (part, mut table) in self.tables(i)? {
             let range = table.root.attr("ref").unwrap_or_default();
-            if let (Rows::Gone { from, to }, Some(((_, first), (_, last)))) = (rows, area(&range)) {
-                if (from..=to).contains(&first) || (from <= first + 1 && to >= last && from <= last) {
+            if let (Rows::Gone { from, to }, Some(((_, first), (_, last)))) = (rows, area(&range))
+                && ((from..=to).contains(&first) || (from <= first + 1 && to >= last && from <= last)) {
                     bail!("rows {from} to {to} hold a table's header or all its rows; a table keeps its header and one row");
                 }
-            }
             // The totals stand under the list: a row after them is not the list's.
             let totals = table.root.attr("totalsRowCount").is_some_and(|n| n != "0");
             table.root.each_mut(&mut |e| {
@@ -110,13 +109,11 @@ impl Book {
                 })?,
                 "drawing" => self.pkg.change(&to, |root| {
                     root.each_mut(&mut |e| {
-                        if matches!(e.local(), "from" | "to") {
-                            if let Some(r) = e.child_mut("row") {
-                                if let Ok(n) = r.text().trim().parse() {
+                        if matches!(e.local(), "from" | "to")
+                            && let Some(r) = e.child_mut("row")
+                                && let Ok(n) = r.text().trim().parse() {
                                     r.set_text(&moved(n).to_string());
                                 }
-                            }
-                        }
                     });
                 })?,
                 "vmlDrawing" => self

@@ -17,8 +17,9 @@ pub(crate) async fn with(app: &App, chat: &ChatRow, plain: &str, text: String) -
     }
     let zone = crate::usage::zone_name(app).await;
     let Ok(tz) = jiff::tz::TimeZone::get(&zone) else { return text };
-    let wrote: Option<i64> = sqlx::query_scalar("SELECT MAX(created_at) FROM messages WHERE chat = ? AND author_kind = 'bot'")
+    let wrote: Option<i64> = sqlx::query_scalar("SELECT MAX(created_at) FROM messages WHERE chat = ? AND author_kind = 'bot' AND author_id = ?")
         .bind(&chat.id)
+        .bind(&chat.bot.id)
         .fetch_one(&app.hub.read)
         .await
         .unwrap_or_else(|e| {

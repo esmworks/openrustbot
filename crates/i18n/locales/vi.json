@@ -288,6 +288,7 @@
   "group_chat_name_clash": "Hai bot trong một cuộc trò chuyện nhóm không được trùng tên ({name}), vì @Tên chọn một bot.",
   "group_chat_no_files": "Chưa gửi được tệp trong cuộc trò chuyện nhóm.",
   "group_chat_not_for_group": "Không thể thu hồi hoặc sao chép cuộc trò chuyện nhóm.",
+  "group_bot_cut_off": "{bot} bị ngắt trước khi trả lời xong. Hãy viết lại để tiếp tục.",
   "group_chat_owner_only": "Chỉ người tạo cuộc trò chuyện nhóm mới thay đổi ai ở trong đó.",
   "not_a_group_chat": "Cuộc trò chuyện đó không phải cuộc trò chuyện nhóm.",
   "no_such_thread": "Không có chuỗi này.",

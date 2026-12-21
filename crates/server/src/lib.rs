@@ -601,6 +601,9 @@ pub async fn serve_on(
     let _ = app.port.set(port);
     let _ = app.mcp_url.set(format!("http://127.0.0.1:{port}{}", mcp::PATH));
     let router = api::router(app.clone());
+    if let Err(e) = group_chats::desks::tell_cut_off(&app).await {
+        tracing::error!("cannot tell the group chats whose bots a restart cut off: {e:#}");
+    }
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));

@@ -4,7 +4,7 @@
   "group_bots.many": "{{count}} botów",
   "group_bots.one": "{{count}} bot",
   "group_bots.other": "{{count}} bota",
-  "group_bots_hint": "Boty, które odpowiadają. Każdy pracuje z własnym modelem i własnymi wytycznymi; wybierz jednego w wiadomości przez @Nazwa. W tej rozmowie narzędzia, pamięć i konta Twojego bota nie są używane.",
+  "group_bots_hint": "Boty, które odpowiadają. Każdy pracuje z własnym modelem i własnymi wytycznymi; wybierz jednego w wiadomości przez @Nazwa. Dopóki jesteś jedyną osobą w rozmowie, używają swoich narzędzi, pamięci i kont i pracują równolegle; gdy dołączy ktoś inny, już ich nie używają.",
   "group_bots_title": "Boty",
   "group_count.few": "{{count}} osoby, {{bots}}",
   "group_count.many": "{{count}} osób, {{bots}}",

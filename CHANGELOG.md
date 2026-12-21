@@ -37,6 +37,10 @@ start.
 - The desktop app keeps the bots a person picks on a strip at the edge of the screen, over whatever app they are in: a
   face opens a small chat to write in and to answer what the bot asks, and a dot tells who waits, wrote or works. It is
   off until turned on under Settings, which also has its side, screen, size and whether it hides.
+- In a group chat you are alone in, your bots work as a team: each has its tools, notes and accounts there, up to three
+  work side by side, and one at a long job does not hold up the others. Their steps stay out of the chat; what they say
+  and the cards that wait for you come to it, and they share a folder for files. Once someone else joins, the bots
+  answer one after another without tools, as before.
 - A bot changes a Word, Excel or PowerPoint file there already is: `office_read` lists its text and cells and
   `office_edit` changes only what is named (words, paragraphs, table rows, cells, rows, sheets, slides) and keeps the
   rest of the file as it was, its look, formulas, tables and charts included. The changed file is a new one.

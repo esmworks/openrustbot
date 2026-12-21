@@ -2,7 +2,7 @@
   "group_back": "Back",
   "group_bots.one": "{{count}} bot",
   "group_bots.other": "{{count}} bots",
-  "group_bots_hint": "The bots that answer. Each works with its own model and its own guidelines; pick one in a message with @Name. In the chat, your bot's tools, memory and accounts are not used.",
+  "group_bots_hint": "The bots that answer. Each works with its own model and its own guidelines; pick one in a message with @Name. While you are the only person in the chat, they use their own tools, memory and accounts and work side by side; once someone else is in it, they do not.",
   "group_bots_title": "Bots",
   "group_count.one": "{{count}} person, {{bots}}",
   "group_count.other": "{{count}} people, {{bots}}",

@@ -288,6 +288,7 @@
   "group_chat_name_clash": "Dwa boty czatu grupowego nie mogą mieć tej samej nazwy ({name}), bo @Nazwa wskazuje jednego.",
   "group_chat_no_files": "Na czacie grupowym nie można jeszcze wysyłać plików.",
   "group_chat_not_for_group": "Czatu grupowego nie można wycofać ani skopiować.",
+  "group_bot_cut_off": "{bot} przerwał, zanim dokończył odpowiedź. Napisz jeszcze raz, aby kontynuował.",
   "group_chat_owner_only": "Tylko osoba, która utworzyła czat grupowy, zmienia, kto w nim jest.",
   "not_a_group_chat": "Ten czat nie jest czatem grupowym.",
   "no_such_thread": "Nie ma takiego wątku.",

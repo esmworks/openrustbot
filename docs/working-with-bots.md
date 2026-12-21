@@ -18,6 +18,18 @@ A bot can list its person's other bots and write to them:
   needs it or the person asks. Guests' chats on a chat app and group chats are left out; in a guest's or a group
   chat, and for a bot another person shared, a bot reads its own chats only.
 
+### Group chats
+
+Several bots in one conversation: `@Name` picks who answers, `@everyone` asks all, and a message naming no one is
+answered by those with something to say.
+
+- While you are the only person in it, each bot works at a desk of its own beside the chat: it has its tools, notes and
+  accounts, up to three work at once, and one at work does not hold up the others. The chat shows who is working; what
+  they say, and the cards that wait for you, come to the chat, and their steps stay at the desk. The bots share a folder
+  for the files they hand each other.
+- Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without tools,
+  so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
+
 ## Files
 
 A file goes up on its own and then with a message (up to ten, 25 MB each):

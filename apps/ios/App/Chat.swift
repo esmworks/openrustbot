@@ -675,7 +675,7 @@ struct ChatView: View {
 
     var field: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            // The server takes no files in a group chat, where a bot's tools are not the owner's.
+            // The server takes no files in a group chat.
             if store.openGroup == nil {
                 Menu {
                     Button("File", glyph: .file) { importing = true }

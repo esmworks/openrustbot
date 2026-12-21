@@ -2,7 +2,7 @@
   "group_back": "Geri",
   "group_bots.one": "{{count}} bot",
   "group_bots.other": "{{count}} bot",
-  "group_bots_hint": "Cevap veren botlar. Her biri kendi modeliyle ve kendi yönergeleriyle çalışır; mesajda @Ad ile seçilir. Sohbette, sizin botunuzun araçları, hafızası ve hesapları kullanılmaz.",
+  "group_bots_hint": "Cevap veren botlar. Her biri kendi modeliyle ve kendi yönergeleriyle çalışır; mesajda @Ad ile seçilir. Sohbette sizden başka kimse yokken kendi araçlarını, hafızalarını ve hesaplarını kullanır, yan yana çalışırlar; başka biri katılınca kullanmazlar.",
   "group_bots_title": "Botlar",
   "group_count.one": "{{count}} kişi, {{bots}}",
   "group_count.other": "{{count}} kişi, {{bots}}",

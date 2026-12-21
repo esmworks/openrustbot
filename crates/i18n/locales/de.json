@@ -288,6 +288,7 @@
   "group_chat_name_clash": "Zwei Bots eines Gruppenchats dürfen nicht denselben Namen haben ({name}), da @Name einen auswählt.",
   "group_chat_no_files": "In einem Gruppenchat können noch keine Dateien gesendet werden.",
   "group_chat_not_for_group": "Ein Gruppenchat kann nicht zurückgenommen oder kopiert werden.",
+  "group_bot_cut_off": "{bot} wurde unterbrochen, bevor die Antwort fertig war. Schreib noch einmal, damit es weitergeht.",
   "group_chat_owner_only": "Nur die Person, die den Gruppenchat erstellt hat, ändert, wer darin ist.",
   "not_a_group_chat": "Dieser Chat ist kein Gruppenchat.",
   "no_such_thread": "Diesen Thread gibt es nicht.",

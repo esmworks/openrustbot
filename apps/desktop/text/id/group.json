@@ -1,7 +1,7 @@
 {
   "group_back": "Kembali",
   "group_bots.other": "{{count}} bot",
-  "group_bots_hint": "Bot yang menjawab. Masing-masing bekerja dengan modelnya sendiri dan pedomannya sendiri; pilih salah satu dalam pesan dengan @Nama. Di obrolan ini, alat, memori, dan akun bot Anda tidak digunakan.",
+  "group_bots_hint": "Bot yang menjawab. Masing-masing bekerja dengan modelnya sendiri dan pedomannya sendiri; pilih salah satu dalam pesan dengan @Nama. Selama hanya Anda di obrolan ini, mereka memakai alat, memori, dan akun masing-masing dan bekerja berdampingan; begitu ada orang lain, tidak lagi.",
   "group_bots_title": "Bot",
   "group_count.other": "{{count}} orang, {{bots}}",
   "group_create": "Buat",
