@@ -1,14 +1,14 @@
 //! Talking to a bot from the strip. It is the live voice of a call (`voice::call`) with nothing of a call to look at:
 //! the person speaks, what they ask goes to the bot's main chat as their message, the bot works on it there, and the
 //! answer is said and written in the card below the small shape. The card has the last words of either side, what goes
-//! on now, a button that opens the chat and one that ends the talk. A card the bot asks something with comes over it
-//! as at any other time, since spoken words approve nothing.
+//! on now, a button that opens the chat and one that ends the talk. A card the bot asks something with opens below it
+//! and stays, since spoken words approve nothing and the bot goes no further until it is answered.
 //!
 //! The strip looks at the talk on its own clock, as the window may be closed. Why a talk did not start, or how it
 //! ended when the person did not end it, is said here too, where they are looking.
 
-use super::{Island, Mode, NOT_SENT, Out, menu, quiet_button, style, white};
-use crate::text::t;
+use super::{Island, Mode, NOT_SENT, Out, hex_amber, menu, quiet_button, style, white};
+use crate::text::{plural, t};
 use crate::voice::call::Live;
 use crate::{Host, Incoming};
 use rune::{Color, El, Tx, col, el, row, spacer, text};
@@ -66,6 +66,24 @@ pub(super) fn view(st: &Island, live: &Live) -> El {
     if !look.words.is_empty() {
         let ink = if look.by_person { white(0.75) } else { Color::WHITE };
         body = body.child(text(last_words(&look.words)).font(style(14.0, 400.0)).color(ink).wrap());
+    }
+    let waits = st.feed.cards.iter().filter(|c| c.chat == live.chat).count();
+    if waits > 0 && st.mode != Mode::Open {
+        let first = st.feed.cards.iter().find(|c| c.chat == live.chat).map(|c| c.card.clone());
+        body = body.child(
+            row()
+                .key("island-talk-waits")
+                .role("button")
+                .py(4.0)
+                .gap(6.0)
+                .center_y()
+                .child(el().w(7.0).h(7.0).radius(3.5).fill(hex_amber()))
+                .child(text(plural!("island_summary", waits)).font(style(12.0, 600.0)).color(hex_amber()))
+                .on_press(move |st: &mut Island, tx: &mut Tx| {
+                    st.press_open(first.clone());
+                    tx.instant();
+                }),
+        );
     }
     let chat = live.chat.clone();
     let end = el()

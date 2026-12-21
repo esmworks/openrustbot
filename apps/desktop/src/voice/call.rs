@@ -122,6 +122,12 @@ pub(crate) struct Look {
 }
 
 impl Live {
+    /// A talk in `chat` that says nothing.
+    #[cfg(test)]
+    pub(crate) fn silent(chat: &str) -> Self {
+        Live { chat: chat.to_owned(), shared: Arc::default(), voice: Playback::new(), began: 0 }
+    }
+
     pub(crate) fn look(&self, now_ms: i64) -> Look {
         let speaking = self.voice.playing();
         let shared = self.shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
