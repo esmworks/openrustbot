@@ -21,9 +21,14 @@ const WORDS_MAX: usize = 2 * 1024 * 1024;
 const ROWS_MAX: usize = 5000;
 /// The most of a web page drawn: a page a bot made holds its pictures.
 const PAGE_MAX: usize = 32 * 1024 * 1024;
-/// The least the file takes beside the chat, and the most.
+/// The least the file takes beside the chat, and the most, unless the person drags its edge.
 const BESIDE_MIN: f32 = 520.0;
 const BESIDE_MAX: f32 = 960.0;
+/// The least and the most the file's edge can be dragged to.
+pub(crate) const BESIDE_LEAST: f32 = 360.0;
+pub(crate) const BESIDE_MOST: f32 = 1400.0;
+/// The strip at the file's left edge that is dragged; the native view is laid beside it, as it would take the pointer.
+const GRIP: f32 = 6.0;
 
 /// Where a file is on the server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,8 +202,9 @@ pub(crate) fn in_sight(s: &Host) -> bool {
 pub(crate) fn beside(s: &Host) -> Option<f32> {
     s.preview.as_ref().filter(|_| s.screen == Screen::Chat)?;
     let room = s.window.get().w - s.sidebar_w();
-    let width = (room * 0.5).clamp(BESIDE_MIN, BESIDE_MAX);
-    (room - width >= crate::side_chat::CHAT_MIN).then_some(width)
+    let chosen = s.prefs.file_w.unwrap_or_else(|| (room * 0.5).clamp(BESIDE_MIN, BESIDE_MAX));
+    let width = chosen.min(room - crate::side_chat::CHAT_MIN);
+    (width >= BESIDE_LEAST).then_some(width)
 }
 
 /// The file beside the chat, `width` wide.
@@ -211,6 +217,31 @@ pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
         .fill(p.layer1)
         .child(rune::el().key("file-preview-rule").w(1.0).h_full().fill(p.border_muted))
         .child(col().key("file-preview-column").grow(1.0).min_w(0.0).h_full().child(view(p, preview, true)))
+        .child(edge())
+}
+
+/// The file's left edge, dragged to widen or narrow it; a double click gives it back its first width.
+fn edge() -> El {
+    rune::el()
+        .key("file-preview-edge")
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(GRIP)
+        .cursor(rune::Cursor::ResizeColumn)
+        .help(t!("shell_sidebar_resize"))
+        .on_drag(|s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
+            tx.instant();
+            match d.phase {
+                rune::Phase::Down => d.data = beside(s).unwrap_or(BESIDE_MIN),
+                rune::Phase::Move => s.prefs.file_w = Some((d.data - d.dx).clamp(BESIDE_LEAST, BESIDE_MOST).round()),
+                rune::Phase::Up if d.cancelled() => s.prefs.file_w = Some(d.data),
+                rune::Phase::Up => s.save_prefs(),
+            }
+        })
+        .on_double_press(|s: &mut Host, tx: &mut rune::Tx| {
+            tx.instant();
+            s.prefs.file_w = None;
+            s.save_prefs();
+        })
 }
 
 /// The file with a bar of its name above the place the web view is laid over: beside the chat, or in its place.
@@ -242,8 +273,11 @@ pub fn view(p: &Pal, preview: &Preview, beside: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .fill(p.layer1)
-        .on_layout_tx(|s: &mut Host, rect, tx| {
-            crate::web_pane::place(rect, s.zoom_now());
+        .on_layout_tx(move |s: &mut Host, rect, tx| {
+            // Beside the chat the edge's strip stays the app's, for the pointer to drag it.
+            let inset = if beside { GRIP - 1.0 } else { 0.0 };
+            let [x, y, w, h] = rect;
+            crate::web_pane::place([x + inset, y, (w - inset).max(0.0), h], s.zoom_now());
             tx.live_only();
         });
     col().key("file-preview").w_full().grow(1.0).min_h(0.0).child(bar).child(place)

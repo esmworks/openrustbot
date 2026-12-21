@@ -104,6 +104,8 @@ pub struct Prefs {
     pub zoom: f32,
     /// The bot list's width, from [`SIDEBAR_MIN`] to [`SIDEBAR_MAX`], or [`SIDEBAR_RAIL`] while folded to faces.
     pub sidebar: f32,
+    /// The width a file beside the chat was dragged to; `None` for half of what the list leaves.
+    pub file_w: Option<f32>,
     /// Every turn shows its tool calls, thinking and in-between words, not only its answer.
     pub all: bool,
     /// The language the person picked (an id of `text::languages`); `None` follows the computer's.
@@ -146,7 +148,7 @@ pub fn sidebar_width(dragged: f32) -> f32 {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, screen_bots: Vec::new(), this_mac: true }
+        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, file_w: None, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, screen_bots: Vec::new(), this_mac: true }
     }
 }
 
@@ -205,6 +207,7 @@ impl Prefs {
                         prefs.zoom = z;
                     }
                 }
+                ("file-width", w) => prefs.file_w = w.parse::<f32>().ok().filter(|w| (crate::file_preview::BESIDE_LEAST..=crate::file_preview::BESIDE_MOST).contains(w)),
                 ("sidebar", w) => {
                     if let Some(w) = w.parse::<f32>().ok().filter(|w| (w - SIDEBAR_RAIL).abs() < 0.5 || (SIDEBAR_MIN..=SIDEBAR_MAX).contains(w)) {
                         prefs.sidebar = w;
@@ -232,6 +235,9 @@ impl Prefs {
             Notify::NeedsYou => "notify=needs\n",
             Notify::Off => "notify=off\n",
         });
+        if let Some(w) = self.file_w {
+            out.push_str(&format!("file-width={w}\n"));
+        }
         if self.library {
             out.push_str("panel=library\n");
         }
@@ -299,7 +305,7 @@ mod tests {
 
     #[test]
     fn saved_choices_come_back_as_they_were_written() {
-        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
+        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, file_w: Some(700.0), all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
         assert_eq!(Prefs::parse(&prefs.render()), prefs);
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
         let narrow = Prefs { width: ChatWidth::Narrow, ..Prefs::default() };
@@ -313,6 +319,13 @@ mod tests {
         assert_eq!(prefs, Prefs { density: Density::Compact, ..Prefs::default() });
         // Between the folded list and the narrowest width is no width the edge leaves, so none is taken.
         assert_eq!(Prefs::parse("sidebar=150\n").sidebar, SIDEBAR);
+    }
+
+    #[test]
+    fn the_width_a_file_was_dragged_to_is_kept() {
+        let dragged = Prefs { file_w: Some(640.0), ..Prefs::default() };
+        assert_eq!(Prefs::parse(&dragged.render()), dragged);
+        assert_eq!(Prefs::parse("file-width=20\n").file_w, None, "narrower than the edge goes is not taken");
     }
 
     #[test]
