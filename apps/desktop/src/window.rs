@@ -110,10 +110,10 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     if let Some(key) = s.focus_soon.take() {
         tx.focus(key, false);
     }
+    let drained = s.drain();
     if let Some(words) = crate::office_pages::to_copy(s) {
         tx.copy(words);
     }
-    let drained = s.drain();
     let mut changed = drained != Drained::Nothing;
     // A commit no input caused lands at once unless asked to animate, so a running turn's news would jump into
     // place instead of growing; a change that resets what is shown should land at once. Asked first, so any

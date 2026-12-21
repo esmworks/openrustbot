@@ -25,6 +25,8 @@ const DRAWING_MAX: usize = 3;
 const KEPT_BYTES: usize = 80 * 1024 * 1024;
 /// The longest side a page is drawn to, in pixels: some 60 MB for an A4 page, shown at three times its size.
 const SIDE_MAX: f32 = 4000.0;
+/// Fewer letters than this on a page that draws a picture, and its letters are taken to be in the picture.
+const SCANNED_LETTERS: usize = 40;
 /// The sizes the pages are shown at: the place's width, or a share of their printed size.
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
@@ -98,7 +100,9 @@ pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
         }),
         read: Box::new(move |i| {
             let (text, pictured) = read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default();
-            let scanned = pictured && text.lines.is_empty();
+            // A scanner may stamp a page's number or a line of its own in text over the picture; the page's letters are
+            // still in the picture, and recognized whole, that stamp with them.
+            let scanned = pictured && text.lines.iter().map(|l| l.letters.len()).sum::<usize>() < SCANNED_LETTERS;
             (text, scanned)
         }),
         recognize: Box::new(move |i| crate::office_ocr::read_pdf_page(scanned_pdf.data().as_ref(), i)),
@@ -147,6 +151,10 @@ pub struct Pages {
     began: (Caret, Caret),
     /// A selection's text read in full off the window's thread, for the clipboard at the next frame.
     to_copy: Option<String>,
+    /// Pages that are pictures of their letters, waiting to be recognized, and the one being recognized: one at a time,
+    /// those in sight first, as each takes a program of its own.
+    to_recognize: BTreeSet<usize>,
+    recognizing: Option<usize>,
     pub zoom: Zoom,
     pub zoom_open: bool,
 }
@@ -162,6 +170,8 @@ impl Pages {
             picked: None,
             began: Default::default(),
             to_copy: None,
+            to_recognize: BTreeSet::new(),
+            recognizing: None,
             // A headless check may show them at a share of their printed size: `--zoom <percent>`.
             zoom: crate::arg("--zoom").and_then(|n| n.parse().ok()).map_or(Zoom::Fit, Zoom::Percent),
             zoom_open: false,
@@ -292,6 +302,7 @@ impl Pages {
         // The text of a page let go goes with it, unless a selection takes it.
         let (from, to) = self.picked.map_or((usize::MAX, 0), |(a, b)| (a.page.min(b.page), a.page.max(b.page)));
         self.texts.retain(|i, _| kept.contains(i) || (from..=to).contains(i));
+        self.to_recognize.retain(|i| self.texts.contains_key(i));
     }
 }
 
@@ -313,8 +324,12 @@ impl Host {
     }
 
     /// Recognizes the letters of a page that is a picture of them, off the window's thread, once it is shown.
-    fn recognize(&mut self, book: &Arc<Book>, page: usize) {
-        let book = book.clone();
+    fn recognize_next(&mut self) {
+        let Some(pages) = self.pages_mut().filter(|p| p.recognizing.is_none()) else { return };
+        let Some(page) = pages.to_recognize.iter().copied().find(|i| pages.seen.contains(i)) else { return };
+        pages.to_recognize.remove(&page);
+        pages.recognizing = Some(page);
+        let book = pages.book.clone();
         self.job(async move {
             let from = book.clone();
             let text = tokio::task::spawn_blocking(move || (from.recognize)(page)).await.unwrap_or_default();
@@ -325,9 +340,13 @@ impl Host {
     /// A page's letters recognized, kept if its document is still shown.
     pub(crate) fn page_recognized(&mut self, book: &Arc<Book>, page: usize, text: PageText) {
         let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
-        pages.texts.insert(page, Arc::new(text));
-        pages.select_asked();
+        pages.recognizing = None;
+        if let Some(kept) = pages.texts.get_mut(&page) {
+            *kept = Arc::new(text);
+            pages.select_asked();
+        }
         self.version += 1;
+        self.recognize_next();
     }
 
     /// Draws the pages in sight that want it, off the window's thread.
@@ -360,6 +379,7 @@ impl Host {
             pages.seen.remove(&i);
         }
         self.draw_seen();
+        self.recognize_next();
     }
 
     /// A page drawn, kept if its document is still shown.
@@ -370,7 +390,8 @@ impl Host {
             pages.texts.insert(page, Arc::new(text));
             pages.select_asked();
             if scanned {
-                self.recognize(book, page);
+                pages.to_recognize.insert(page);
+                self.recognize_next();
             }
         }
         let Some(pages) = self.pages_mut() else { return };
@@ -427,7 +448,8 @@ impl Host {
                 let last = pages.book.sizes.len().saturating_sub(1);
                 pages.picked = Some((Caret::default(), crate::office_text::end_of(last)));
             }
-            (Key::Command('c'), ..) if ev.mods.cmd => return self.copy_pages(tx),
+            // Text selected in the chat since is the one copied.
+            (Key::Command('c'), ..) if ev.mods.cmd => return tx.text_selection().is_none() && self.copy_pages(tx),
             (_, Some(way), Some((from, to))) if ev.mods.shift && !ev.mods.cmd => {
                 pages.picked = Some((from, crate::office_text::step(&pages.texts, to, way)));
             }
@@ -532,8 +554,9 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
     // The system's accent, as other selected text is shown, but seen through: it lies over the drawn letters.
     let mark = rune::system_accent().accent(p.dark).alpha(0.3);
     // Keyed by the document, so another one's pages come on screen anew and say so.
+    let key = format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize);
     col()
-        .key(format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize))
+        .key(key.clone())
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -566,12 +589,15 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
                     let Some(text) = pages.texts.get(&i).filter(|t| !t.lines.is_empty()) else { return page };
                     let k = shown / w.max(1.0);
                     let boxes = pages.picked.map(|(a, b)| crate::office_text::boxes(text, i, a, b)).unwrap_or_default();
+                    let key = key.clone();
                     page.cursor(rune::Cursor::Text)
                         .on_drag(move |s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
                             tx.instant();
-                            // Text selected elsewhere goes, so one selection is shown and copied.
+                            // Text selected elsewhere goes, so one selection is shown and copied, and the keys are
+                            // the pages'.
                             if d.phase == rune::Phase::Down {
                                 tx.clear_text_selection();
+                                tx.focus(key.clone(), false);
                             }
                             s.select_on(i, d);
                         })

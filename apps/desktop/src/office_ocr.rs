@@ -103,6 +103,7 @@ fn encode(text: &PageText) -> String {
     out
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn decode(words: &str) -> PageText {
     let mut lines: Vec<Line> = Vec::new();
     for row in words.lines() {

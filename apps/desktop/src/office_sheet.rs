@@ -496,7 +496,7 @@ fn sheet_key(s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
     let Some(book) = book_mut(s) else { return false };
     let Some((r, c)) = book.picked else { return false };
     let Some(sheet) = book.sheets.get(book.at) else { return false };
-    if ev.mods.cmd && ev.key == rune::Key::Command('c') {
+    if ev.mods.cmd && ev.key == rune::Key::Command('c') && tx.text_selection().is_none() {
         tx.copy(sheet.rows.get(r).and_then(|row| row.cells.get(c)).map(|cell| cell.words.clone()).unwrap_or_default());
         return true;
     }
@@ -689,7 +689,10 @@ fn cell_place(look: &Look, cell: &Cell, w: f32, h: f32, ri: usize, ci: usize) ->
         .py(2.0)
         .fill(ground)
         .border_sides([0.0, 1.0, 1.0, 0.0], look.line)
-        .on_press(move |s: &mut Host| pick(s, ri, ci))
+        .on_press(move |s: &mut Host, tx: &mut rune::Tx| {
+            tx.focus("office-grid", false);
+            pick(s, ri, ci);
+        })
         .child(words);
     // The lines a wrapped cell's height was worked out for are a guess: any more stay inside it.
     let place = if cell.wrap { place.clip_rounded(0.0) } else { place };
