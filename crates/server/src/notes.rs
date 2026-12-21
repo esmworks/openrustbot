@@ -139,7 +139,7 @@ pub async fn list(read: &SqlitePool, owner: &str, scope: Scope<'_>) -> anyhow::R
 }
 
 /// A note and its owner.
-pub async fn get(read: &SqlitePool, id: &str) -> anyhow::Result<Option<(String, Note)>> {
+pub async fn get<'e>(read: impl sqlx::SqliteExecutor<'e>, id: &str) -> anyhow::Result<Option<(String, Note)>> {
     let row = sqlx::query(&format!("SELECT owner, {COLUMNS} FROM notes WHERE id = ?")).bind(id).fetch_optional(read).await?;
     Ok(row.map(|r| (r.get("owner"), note_from(&r))))
 }
@@ -161,9 +161,16 @@ async fn essential_bytes(conn: &mut sqlx::SqliteConnection, owner: &str, scope: 
 /// Writes a note; the same text in the same scope is kept once. Returns the note and whether it is new. `expires_at`
 /// ends the note (Unix milliseconds). Writing the text of a note that has run out brings it back with the new end.
 pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essential: bool, origin: &str, expires_at: Option<i64>) -> Result<(Note, bool)> {
-    let text = clean(&kept(text, origin))?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    let made = create_in(&mut tx, owner, scope, text, essential, origin, expires_at).await?;
+    tx.commit().await?;
+    Ok(made)
+}
+
+/// As [`create`], within a transaction of the caller's, which keeps something of its own with the note.
+pub(crate) async fn create_in(tx: &mut sqlx::SqliteConnection, owner: &str, scope: Scope<'_>, text: &str, essential: bool, origin: &str, expires_at: Option<i64>) -> Result<(Note, bool)> {
+    let text = clean(&kept(text, origin))?;
     let same = sqlx::query(&format!("SELECT {COLUMNS} FROM notes WHERE owner = ? AND bot IS ? AND text = ?"))
         .bind(owner)
         .bind(scope.bot())
@@ -175,7 +182,6 @@ pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essent
         let now = crate::now_ms();
         if note.expires_at.is_some_and(|t| t <= now) {
             sqlx::query("UPDATE notes SET expires_at = ?, updated_at = ? WHERE id = ?").bind(expires_at).bind(now).bind(&note.id).execute(&mut *tx).await?;
-            tx.commit().await?;
             note.expires_at = expires_at;
             note.updated_at = now;
         }
@@ -189,7 +195,7 @@ pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essent
     if count >= PER_SCOPE {
         return Err(Error::Refused(Text::with(Key::NotesFull, [("max", PER_SCOPE.to_string())])));
     }
-    if essential && essential_bytes(&mut tx, owner, scope, None).await? + text.len() as u64 > scope.budget() {
+    if essential && essential_bytes(&mut *tx, owner, scope, None).await? + text.len() as u64 > scope.budget() {
         return Err(over_budget(scope));
     }
     let now = crate::now_ms();
@@ -208,8 +214,7 @@ pub async fn create(hub: &Hub, owner: &str, scope: Scope<'_>, text: &str, essent
         .await?;
     sqlx::query("INSERT INTO notes_fts (folded, note) VALUES (?, ?)").bind(crate::search::indexed(&note.text)).bind(&note.id).execute(&mut *tx).await?;
     let entry = Entry { note: &note.id, owner, bot: note.bot.as_deref(), action: "write", before: None, after: Some(&note.text), by: origin };
-    crate::note_history::record(&mut tx, entry).await?;
-    tx.commit().await?;
+    crate::note_history::record(&mut *tx, entry).await?;
     Ok((note, true))
 }
 
@@ -281,9 +286,24 @@ pub async fn update_for_review(hub: &Hub, who: Reviewer<'_>, id: &str, text: &st
 }
 
 async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>, origin: &str, expires: Option<Option<i64>>, guard: Option<Reviewer<'_>>) -> Result<Note> {
-    let text = text.map(|t| clean(&kept(t, origin))).transpose()?;
     let mut conn = hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    let note = change_in(&mut tx, id, text, essential, origin, expires, guard).await?;
+    tx.commit().await?;
+    Ok(note)
+}
+
+/// As [`update`], within a transaction of the caller's, which looked at the note or keeps something of its own with it.
+pub(crate) async fn change_in(
+    tx: &mut sqlx::SqliteConnection,
+    id: &str,
+    text: Option<&str>,
+    essential: Option<bool>,
+    origin: &str,
+    expires: Option<Option<i64>>,
+    guard: Option<Reviewer<'_>>,
+) -> Result<Note> {
+    let text = text.map(|t| clean(&kept(t, origin))).transpose()?;
     let Some(row) = sqlx::query(&format!("SELECT owner, {COLUMNS} FROM notes WHERE id = ?")).bind(id).fetch_optional(&mut *tx).await? else {
         return Err(Error::Refused(Key::NoSuchNote.into()));
     };
@@ -306,7 +326,7 @@ async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>
     if let Some(e) = expires {
         note.expires_at = e;
     }
-    if note.essential && essential_bytes(&mut tx, &owner, scope, Some(id)).await? + note.text.len() as u64 > scope.budget() {
+    if note.essential && essential_bytes(&mut *tx, &owner, scope, Some(id)).await? + note.text.len() as u64 > scope.budget() {
         return Err(over_budget(scope));
     }
     // New words are not what the old message taught, whoever wrote them (the person, a tidy-up, a meeting): the
@@ -334,9 +354,8 @@ async fn change(hub: &Hub, id: &str, text: Option<&str>, essential: Option<bool>
     if before != note.text {
         let by = guard.map_or(origin, |g| g.by);
         let entry = Entry { note: id, owner: &owner, bot: note.bot.as_deref(), action: "update", before: Some(&before), after: Some(&note.text), by };
-        crate::note_history::record(&mut tx, entry).await?;
+        crate::note_history::record(&mut *tx, entry).await?;
     }
-    tx.commit().await?;
     Ok(note)
 }
 

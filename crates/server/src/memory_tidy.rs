@@ -153,27 +153,38 @@ async fn stamp(app: &App, set: &Set, at: i64) -> anyhow::Result<()> {
 /// owner's key, and its owner's provider would be sent every note the person's own bots keep about them. None when
 /// there is no such chat.
 async fn asking_chat(app: &App, set: &Set) -> anyhow::Result<Option<ChatRow>> {
-    let id: Option<String> = sqlx::query_scalar(
-        "SELECT c.id FROM chats c JOIN bots b ON b.id = c.bot
-          WHERE c.owner = ? AND ((? = '' AND b.owner = c.owner) OR c.bot = ?) AND b.memory = 1 AND c.group_chat = 0 AND c.routine IS NULL
-            AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL
-            AND c.id NOT IN (SELECT chat FROM guest_chats)
-          ORDER BY c.created_at DESC LIMIT 1",
-    )
-    .bind(&set.owner)
-    .bind(&set.bot)
-    .bind(&set.bot)
-    .fetch_optional(&app.hub.read)
-    .await?;
-    match id {
-        Some(id) => app.hub.chat(&id).await,
+    match asking_chats(app, set).await?.first() {
+        Some(id) => app.hub.chat(id).await,
         None => Ok(None),
     }
 }
 
-/// The chat asked for what is about `person` rather than one bot's work.
-pub(crate) async fn own_chat(app: &App, person: &str) -> anyhow::Result<Option<ChatRow>> {
-    asking_chat(app, &Set { owner: person.into(), bot: String::new() }).await
+/// The latest such chat with each bot, the latest first.
+async fn asking_chats(app: &App, set: &Set) -> anyhow::Result<Vec<String>> {
+    // SQLite takes the bare `c.id` from the row that holds the maximum.
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.id, MAX(c.created_at) AS latest FROM chats c JOIN bots b ON b.id = c.bot
+          WHERE c.owner = ? AND ((? = '' AND b.owner = c.owner) OR c.bot = ?) AND b.memory = 1 AND c.group_chat = 0 AND c.routine IS NULL
+            AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL
+            AND c.id NOT IN (SELECT chat FROM guest_chats)
+          GROUP BY c.bot ORDER BY latest DESC",
+    )
+    .bind(&set.owner)
+    .bind(&set.bot)
+    .bind(&set.bot)
+    .fetch_all(&app.hub.read)
+    .await?;
+    Ok(rows.into_iter().map(|(id, _)| id).collect())
+}
+
+/// The chats that may be asked for what is about `person` rather than one bot's work: the latest with each of their
+/// bots, the latest first.
+pub(crate) async fn own_chats(app: &App, person: &str) -> anyhow::Result<Vec<ChatRow>> {
+    let mut chats = vec![];
+    for id in asking_chats(app, &Set { owner: person.into(), bot: String::new() }).await? {
+        chats.extend(app.hub.chat(&id).await?);
+    }
+    Ok(chats)
 }
 
 /// Tidies one set; none when it could not be asked.

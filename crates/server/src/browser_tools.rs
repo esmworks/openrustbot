@@ -355,6 +355,7 @@ async fn act(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
         }
         None => args,
     };
+    crate::writing_voice::typed(app, caller, name, args).await;
     match name {
         "browser_open" => {
             let url = check_url(args["url"].as_str().context("url is needed")?)?;
