@@ -7,11 +7,11 @@ ARG DEBIAN_FRONTEND=noninteractive
 # google-chrome-stable: the browser, from Google's own apt repository (amd64 and arm64); Chrome carries every language
 # itself and is the browser most sites are made and tested for. Its apt source is removed afterwards: nothing updates
 # packages inside a computer by itself. python3 with openpyxl and python-docx: bots edit spreadsheets and documents with
-# them. LibreOffice (Calc, Writer, Impress): bots turn documents, spreadsheets and slides into PDF with
-# `soffice --headless --convert-to pdf`, and open them on the screen as a person would. xdotool and scrot: the bot's mouse, keyboard and
-# eyes. socat: the streams the server opens to the screen and the browser. git, ssh and psql: bots reach repositories,
-# other machines and databases. fonts: Turkish letters, emoji and CJK. The slim base leaves out every translation;
-# Turkish is kept so the desktop's menus follow the locale.
+# them; nodejs runs the scripts bots write in JavaScript. LibreOffice (Calc, Writer, Impress): bots turn documents,
+# spreadsheets and slides into PDF with `soffice --headless --convert-to pdf`, and open them on the screen as a person
+# would. xdotool and scrot: the bot's mouse, keyboard and eyes. socat: the streams the server opens to the screen and
+# the browser. git, ssh and psql: bots reach repositories, other machines and databases. fonts: Turkish letters, emoji
+# and CJK. The slim base leaves out every translation; Turkish is kept so the desktop's menus follow the locale.
 RUN printf 'path-include /usr/share/locale/tr/*\n' > /etc/dpkg/dpkg.cfg.d/zz-orb-locales \
  && apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
@@ -27,7 +27,7 @@ RUN printf 'path-include /usr/share/locale/tr/*\n' > /etc/dpkg/dpkg.cfg.d/zz-orb
     adwaita-icon-theme gnome-themes-extra-data \
     google-chrome-stable \
     libreoffice-calc libreoffice-writer libreoffice-impress libreoffice-gtk3 libreoffice-l10n-tr \
-    python3 python3-openpyxl python3-docx xdotool scrot socat git openssh-client postgresql-client \
+    python3 python3-openpyxl python3-docx nodejs xdotool scrot socat git openssh-client postgresql-client \
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
  && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/google-chrome.* \
  && printf 'tr_TR.UTF-8 UTF-8\nen_US.UTF-8 UTF-8\n' >> /etc/locale.gen && locale-gen \

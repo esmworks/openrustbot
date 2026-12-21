@@ -23,14 +23,15 @@ FROM debian:trixie-slim
 ARG DEBIAN_FRONTEND=noninteractive
 # The agents' shell tools: git, ripgrep and the usual commands a bot runs. Chromium is the bots' own browser (the
 # `browser_*` tools), with fonts that draw Turkish, Chinese, Japanese, Korean, other scripts and emoji on the pages it
-# reads and shows, where those would otherwise be empty boxes. poppler
-# draws a PDF's pages for `pdf_read`, so a scanned page is read as a picture. libssl3t64 holds the libcrypto the
-# server's SQLCipher encrypts the database file with; named so it stays when curl no longer brings it. The base image
-# is upgraded as it is built, so a build gets the security fixes published since that image was made.
+# reads and shows, where those would otherwise be empty boxes. python3 and nodejs: the interpreters bots write
+# scripts for (a spreadsheet read, a PDF made from HTML), which fail without them. poppler draws a PDF's pages for
+# `pdf_read`, so a scanned page is read as a picture. libssl3t64 holds the libcrypto the server's SQLCipher encrypts
+# the database file with; named so it stays when curl no longer brings it. The base image is upgraded as it is built,
+# so a build gets the security fixes published since that image was made.
 RUN apt-get update \
     && apt-get upgrade --yes \
     && apt-get install --yes --no-install-recommends \
-       bash ca-certificates curl git less procps ripgrep tini unzip xz-utils poppler-utils libssl3t64 \
+       bash ca-certificates curl git less procps ripgrep tini unzip xz-utils poppler-utils libssl3t64 python3 nodejs \
        chromium fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 # The server and the agents run as one user; the container is the boundary. Codezal, which runs its tools in its own
