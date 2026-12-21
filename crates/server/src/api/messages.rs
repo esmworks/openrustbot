@@ -27,14 +27,9 @@ pub(super) async fn send_message(
         let found = crate::files::get(&app, &me.id, id).await?;
         files.push(found.ok_or_else(|| Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into()))?);
     }
-    let looked_at = (chat.owner == me.id).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
-    // Written beside another chat on screen: the bot is shown that chat's latest messages with the words.
-    let beside = match body.beside.as_deref() {
-        Some(other) => crate::beside_chat::block(&app, &me, &chat, other).await,
-        None => None,
-    };
-    let aside: String = [looked_at, beside.map(|b| format!("{b}\n\n"))].into_iter().flatten().collect();
-    deliver_with(&app, &me, &chat, &body.client_nonce, text, files, body.reply_to.as_deref(), Some(aside.as_str()).filter(|a| !a.is_empty())).await.map(Json)
+    // Written beside another chat on screen: the turn it starts is shown that chat's latest messages (`beside_chat`).
+    crate::beside_chat::note(&chat.id, body.beside.as_deref().filter(|_| chat.owner == me.id));
+    deliver(&app, &me, &chat, &body.client_nonce, text, files, body.reply_to.as_deref()).await.map(Json)
 }
 
 /// Saves a person's message to a chat they may write to and hands it to the bot, the same way whichever way it

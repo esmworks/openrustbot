@@ -50,3 +50,44 @@ async fn a_message_written_beside_a_chat_carries_its_latest_messages_whole_and_t
     assert!(!alone.contains("<chat_beside>"), "a message not written beside a chat carries none: {alone}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_notes_are_searched_with_the_persons_words_when_a_chat_is_beside() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let main = s.chat().await;
+    let bot = s.app.hub.chat(&main).await.unwrap().unwrap().bot.id;
+    let mut feed = s.connect(None).await;
+    answer(&s, &mut feed, &main, "m1", "Mart ayının raporunu hazırlayalım", None).await;
+    let (status, body) = s.http("POST", "/api/notes", Some(&json!({ "text": "Dana wants every invoice as a PDF." }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    let side = new_chat(&s, &bot).await;
+    let told = answer(&s, &mut feed, &side, "s1", "write Dana's invoices for March", Some(&main)).await;
+    assert!(told.contains("<chat_beside>"), "{told}");
+    assert!(told.contains("<notes_that_may_help>") && told.contains("Dana wants every invoice as a PDF."), "{told}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_that_waits_for_a_paused_bot_is_told_of_the_chat_beside_when_its_turn_comes() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let main = s.chat().await;
+    let bot = s.app.hub.chat(&main).await.unwrap().unwrap().bot.id;
+    let mut feed = s.connect(None).await;
+    answer(&s, &mut feed, &main, "m1", "Niğde teklifi 1.250 EUR", None).await;
+    let side = new_chat(&s, &bot).await;
+    let pause = |paused: bool| json!({ "paused": paused }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&pause(true)), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    let body = json!({ "clientNonce": "s1", "text": "Ana sohbette fiyat neydi?", "beside": main }).to_string();
+    let (status, body) = s.http("POST", &format!("/api/chats/{side}/messages"), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&pause(false)), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let told = text_of(&feed.until_bot_message().await.1);
+    assert!(told.contains("<chat_beside>") && told.contains("Niğde teklifi 1.250 EUR"), "nothing was told before the turn: {told}");
+    s.shutdown().await;
+}
