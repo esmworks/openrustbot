@@ -1,6 +1,6 @@
 //! A file a bot sent, looked at inside the window instead of in another program: a picture, a PDF, a sound or a film
-//! as the system's web view shows it, an office document as Quick Look draws it, a web page drawn without its
-//! scripts, words and tables as a page made here. It
+//! as the system's web view shows it, a Word document or a workbook drawn here (`office_view`), another office
+//! document as Quick Look draws it, a web page drawn without its scripts, words and tables as a page made here. It
 //! opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own program or to save
 //! it; a window without room for both shows it in the chat's place. A file of another kind, or a run without the web
 //! view, opens in the program the computer opens such files with, as before.
@@ -69,6 +69,8 @@ pub struct Preview {
     pub source: Source,
     pub name: String,
     pub at: PathBuf,
+    /// The file drawn here, for a Word document or a workbook that could be read; the web view shows the rest.
+    pub drawn: Option<crate::office_view::Drawn>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -129,20 +131,37 @@ pub(crate) async fn write_whole(at: &std::path::Path, bytes: &[u8]) -> std::io::
 impl Host {
     /// A press on a file in the chat: looked at here when it can be, else opened in its own program.
     pub(crate) fn open_file(&mut self, source: Source, name: String) {
-        if kind(&name).is_none() || !crate::web_pane::available() {
+        let office = crate::office_view::office(&name);
+        if kind(&name).is_none() || (office.is_none() && !crate::web_pane::available()) {
             self.fetch_file(source, name, false);
             return;
         }
         let (api, chat) = (self.api.clone(), self.chat.clone());
         self.job(async move {
             let at = fetch(&api, &source, &name, false).await?;
-            Ok(Loaded::FilePreview(Preview { chat, source, name, at }))
+            // One that can't be read, or that ends the thread reading it, is left to Quick Look.
+            let drawn = match office {
+                Some(office) => {
+                    let from = at.clone();
+                    tokio::task::spawn_blocking(move || crate::office_view::draw(&from, office)).await.ok().and_then(Result::ok)
+                }
+                None => None,
+            };
+            Ok(Loaded::FilePreview(Preview { chat, source, name, at, drawn }))
         });
     }
 
     /// Shows a fetched file in the web view, in the chat's place. A page open on the apps screen gives the view up.
     pub(crate) fn file_fetched(&mut self, preview: Preview) {
         if self.screen != Screen::Chat || self.chat != preview.chat {
+            return;
+        }
+        if preview.drawn.is_some() {
+            // Drawn here: the web view, which shows one thing, gives up what it showed.
+            crate::web_pane::close();
+            self.apps.open = None;
+            self.preview = Some(preview);
+            self.version += 1;
             return;
         }
         let shown = match kind(&preview.name) {
@@ -186,9 +205,9 @@ fn open_outside(s: &mut Host, at: &std::path::Path, name: &str) {
     }
 }
 
-/// Whether the file is in sight: on the chat screen, with nothing drawn over it.
+/// Whether the file the web view shows is in sight: on the chat screen, with nothing drawn over it.
 pub(crate) fn in_sight(s: &Host) -> bool {
-    s.preview.is_some()
+    s.preview.as_ref().is_some_and(|f| f.drawn.is_none())
         && s.screen == Screen::Chat
         && s.asking.is_none()
         && !s.finder_open
@@ -216,7 +235,7 @@ pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
         .h_full()
         .fill(p.layer1)
         .child(rune::el().key("file-preview-rule").w(1.0).h_full().fill(p.border_muted))
-        .child(col().key("file-preview-column").grow(1.0).min_w(0.0).h_full().child(view(p, preview, true)))
+        .child(col().key("file-preview-column").grow(1.0).min_w(0.0).h_full().child(view(p, preview, true, width - 1.0)))
         .child(edge())
 }
 
@@ -244,8 +263,9 @@ fn edge() -> El {
         })
 }
 
-/// The file with a bar of its name above the place the web view is laid over: beside the chat, or in its place.
-pub fn view(p: &Pal, preview: &Preview, beside: bool) -> El {
+/// The file with a bar of its name above the place the web view is laid over, or the file drawn here: beside the
+/// chat, or in its place, `width` wide.
+pub fn view(p: &Pal, preview: &Preview, beside: bool, width: f32) -> El {
     let (open_at, open_name) = (preview.at.clone(), preview.name.clone());
     let (save_from, save_name) = (preview.source.clone(), preview.name.clone());
     let bar = row()
@@ -267,6 +287,10 @@ pub fn view(p: &Pal, preview: &Preview, beside: bool) -> El {
                 .on_press(move |s: &mut Host| s.fetch_file(save_from.clone(), save_name.clone(), true)),
         )
         .children(beside.then(|| crate::botpage::round(p, "file-preview-close", &X, t!("preview_close")).on_press(|s: &mut Host| s.close_preview())));
+    if let Some(drawn) = &preview.drawn {
+        let place = col().key("file-preview-place").w_full().grow(1.0).min_h(0.0).child(crate::office_view::view(p, drawn, width));
+        return col().key("file-preview").w_full().grow(1.0).min_h(0.0).child(bar).child(place);
+    }
     let place = rune::el()
         .key("file-preview-place")
         .w_full()

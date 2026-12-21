@@ -1,0 +1,390 @@
+//! A Word document or a workbook a bot sent, drawn here as the file itself: a document's pages laid out and drawn as
+//! Word prints them, a workbook's sheets as a grid with its column letters, row numbers and sheet tabs. Both are read
+//! on a thread of their own; a file that can't be read is left to Quick Look, as before.
+//!
+//! Both are drawn as paper, white with dark text whatever the app's look, so a document's own colours read as they
+//! were made.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use rune::{El, SurfaceFit, TextStyle, col, row, text};
+use session_view::palette::Pal;
+
+use crate::Host;
+use crate::text::t;
+
+/// The most of a file read: an office file a bot made is far smaller.
+const FILE_MAX: u64 = 50 * 1024 * 1024;
+/// The most pages drawn, and how sharp: pixels for each point of the page, enough for a page at its own size on a
+/// sharp screen.
+const PAGES_MAX: usize = 60;
+const PAGE_SCALE: f32 = 2.0;
+/// Room around and between the pages.
+const PAGE_GAP: f32 = 16.0;
+/// The most columns and cells of a sheet drawn; a sheet keeps at least `ROWS_LEAST` rows within the cells.
+const COLS_MAX: u32 = 60;
+const CELLS_MAX: u32 = 20_000;
+const ROWS_LEAST: u32 = 50;
+/// The heading row's height and the row numbers' width.
+const HEAD_H: f32 = 22.0;
+const NUMBERS_W: f32 = 44.0;
+
+/// The kinds drawn here.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Office {
+    Document,
+    Workbook,
+}
+
+/// Which kind a file's name says it is, if one drawn here.
+pub fn office(name: &str) -> Option<Office> {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "docx" => Some(Office::Document),
+        "xlsx" | "xlsm" | "xls" | "ods" => Some(Office::Workbook),
+        _ => None,
+    }
+}
+
+/// A file read and drawn, ready to show.
+#[derive(Clone)]
+pub enum Drawn {
+    Pages { pages: Arc<Vec<Page>>, cut: bool },
+    Sheets { sheets: Arc<Vec<Sheet>>, at: usize },
+}
+
+impl std::fmt::Debug for Drawn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Drawn::Pages { pages, cut } => write!(f, "Pages({}, cut: {cut})", pages.len()),
+            Drawn::Sheets { sheets, at } => write!(f, "Sheets({}, at: {at})", sheets.len()),
+        }
+    }
+}
+
+/// A page drawn, with its size in points.
+#[derive(Clone)]
+pub struct Page {
+    w: f32,
+    h: f32,
+    pixels: rune::Pixels,
+}
+
+/// A sheet's cells as they show, its hidden rows and columns left out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sheet {
+    name: String,
+    /// Each column's letters and width.
+    cols: Vec<(String, f32)>,
+    rows: Vec<Row>,
+    cut: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Row {
+    number: u32,
+    h: f32,
+    cells: Vec<Cell>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Cell {
+    words: String,
+    bold: bool,
+    italic: bool,
+    size: f32,
+    color: Option<[u8; 3]>,
+    fill: Option<[u8; 3]>,
+    align: Align,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+/// Reads and draws a file; slow, so off the window's thread.
+pub fn draw(at: &Path, kind: Office) -> anyhow::Result<Drawn> {
+    let size = std::fs::metadata(at)?.len();
+    anyhow::ensure!(size <= FILE_MAX, "the file is too large to draw here");
+    let bytes = std::fs::read(at)?;
+    match kind {
+        Office::Document => document(&bytes),
+        Office::Workbook => {
+            let ext = at.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let read = match ext.as_str() {
+                "xls" => gridcraft_xlsx::read_xls(&bytes),
+                "ods" => gridcraft_xlsx::read_ods(&bytes),
+                _ => gridcraft_xlsx::read_xlsx(&bytes),
+            };
+            let (book, _) = read.map_err(|e| anyhow::anyhow!("{e}"))?;
+            Ok(Drawn::Sheets { sheets: Arc::new(sheets(&book)), at: 0 })
+        }
+    }
+}
+
+fn document(bytes: &[u8]) -> anyhow::Result<Drawn> {
+    anyhow::ensure!(!wordcraft_docx::is_encrypted(bytes), "the document is locked with a password");
+    let doc = wordcraft_docx::read(bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let options = wordcraft_layout::LayoutOptions { output_page_refs: true, ..Default::default() };
+    let laid = wordcraft_layout::layout(&doc, &mut wordcraft_layout::LayoutCache::new(), &options);
+    // Headers and footers at full strength, as printed; an editor dims them.
+    let mut look = wordcraft_render::RenderOptions::default();
+    look.display.dim_header = false;
+    let pages = laid
+        .pages
+        .iter()
+        .take(PAGES_MAX)
+        .map(|page| {
+            let drawn = wordcraft_render::render_page(&doc, page, PAGE_SCALE, &look);
+            Page { w: page.w, h: page.h, pixels: rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()) }
+        })
+        .collect::<Vec<_>>();
+    anyhow::ensure!(!pages.is_empty(), "the document has no pages");
+    Ok(Drawn::Pages { pages: Arc::new(pages), cut: laid.pages.len() > PAGES_MAX })
+}
+
+/// Column letters as a sheet names them: A to Z, then AA.
+fn letters(mut col: u32) -> String {
+    let mut out = Vec::new();
+    loop {
+        out.push(char::from(b'A' + (col % 26) as u8));
+        if col < 26 {
+            break;
+        }
+        col = col / 26 - 1;
+    }
+    out.iter().rev().collect()
+}
+
+fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
+    use gridcraft_model::{HAlign, PatternType, Visibility};
+    let shown = |line: Option<&gridcraft_model::LineInfo>| !line.is_some_and(|l| l.hidden);
+    book.sheets
+        .iter()
+        .filter(|sheet| sheet.visibility == Visibility::Visible)
+        .map(|sheet| {
+            let Some(used) = sheet.used_range() else {
+                return Sheet { name: sheet.name.clone(), ..Default::default() };
+            };
+            let last_col = used.end.col.min(COLS_MAX - 1);
+            let cols: Vec<u32> = (0..=last_col).filter(|c| shown(sheet.cols.get(c))).collect();
+            let rows_max = (CELLS_MAX / (last_col + 1)).max(ROWS_LEAST);
+            let last_row = used.end.row.min(rows_max - 1);
+            let rows = (0..=last_row)
+                .filter(|r| shown(sheet.rows.get(r)))
+                .map(|r| Row {
+                    number: r + 1,
+                    h: sheet.rows.get(&r).and_then(|l| l.size).unwrap_or(sheet.default_row_height),
+                    cells: cols
+                        .iter()
+                        .map(|&c| {
+                            let at = gridcraft_core::CellRef::new(r, c);
+                            let style = book.styles.get(sheet.style_id(at));
+                            let code = style.num_fmt.as_str();
+                            // A code past the format's limit shows as General, as the sheet itself shows it.
+                            let format = if code.len() > 4 * gridcraft_numfmt::MAX_FORMAT_CODE_CHARS {
+                                gridcraft_numfmt::NumberFormat::parse("General")
+                            } else {
+                                gridcraft_numfmt::NumberFormat::parse_cached(code)
+                            };
+                            let shown = gridcraft_numfmt::format_value_in(&sheet.value(at), &format, book.date_system, book.region);
+                            let fill = match style.fill.pattern {
+                                PatternType::None => None,
+                                _ => style.fill.fg.resolve(&book.theme),
+                            };
+                            Cell {
+                                align: match style.align.h {
+                                    HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => Align::Center,
+                                    HAlign::Right => Align::Right,
+                                    HAlign::General if shown.numeric => Align::Right,
+                                    _ => Align::Left,
+                                },
+                                words: shown.text,
+                                bold: style.font.bold,
+                                italic: style.font.italic,
+                                size: style.font.size,
+                                color: shown.color.and_then(|c| c.rgb()).or_else(|| style.font.color.resolve(&book.theme)),
+                                fill,
+                            }
+                        })
+                        .collect(),
+                })
+                .collect();
+            Sheet {
+                name: sheet.name.clone(),
+                cols: cols
+                    .iter()
+                    .map(|&c| (letters(c), sheet.cols.get(&c).and_then(|l| l.size).unwrap_or(sheet.default_col_width)))
+                    .collect(),
+                rows,
+                cut: used.end.col > last_col || used.end.row > last_row,
+            }
+        })
+        .collect()
+}
+
+fn rgb([r, g, b]: [u8; 3]) -> rune::Color {
+    rune::Color::srgb_u8(r, g, b)
+}
+
+const PAPER: [u8; 3] = [255, 255, 255];
+const INK: [u8; 3] = [33, 33, 33];
+const GRID: [u8; 3] = [222, 224, 228];
+const HEAD: [u8; 3] = [244, 245, 247];
+const HEAD_INK: [u8; 3] = [96, 100, 108];
+
+/// The file drawn, filling the place under the file's bar that is `width` wide.
+pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
+    match drawn {
+        Drawn::Pages { pages, cut } => pages_view(p, pages, *cut, width),
+        Drawn::Sheets { sheets, at } => sheets_view(p, sheets, *at),
+    }
+}
+
+/// A line under what is drawn when the file has more than is shown.
+fn cut_note(p: &Pal) -> El {
+    text(t!("preview_cut")).font(TextStyle::new(12.0, 400.0)).color(p.muted).wrap().w_full().align(rune::Align::Center)
+}
+
+fn pages_view(p: &Pal, pages: &[Page], cut: bool, width: f32) -> El {
+    let room = (width - 2.0 * PAGE_GAP).max(120.0);
+    col()
+        .key("office-pages")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .fill(p.layer2)
+        .child(
+            col()
+                .key("office-pages-list")
+                .w_full()
+                .padding(PAGE_GAP)
+                .gap(PAGE_GAP)
+                .items_center()
+                .children(pages.iter().enumerate().map(|(i, page)| {
+                    // At most its own size, so its text stays as sharp as it was drawn.
+                    let w = room.min(page.w);
+                    rune::el()
+                        .key(format!("office-page-{i}"))
+                        .w(w)
+                        .h(w * page.h / page.w.max(1.0))
+                        .fill(rgb(PAPER))
+                        .border(1.0, p.border_muted)
+                        .pixels_fit(&page.pixels, SurfaceFit::Fill)
+                }))
+                .children(cut.then(|| cut_note(p))),
+        )
+}
+
+fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize) -> El {
+    let grid = match sheets.get(at) {
+        Some(sheet) => sheet_grid(p, sheet),
+        None => rune::el(),
+    };
+    let tabs = (sheets.len() > 1).then(|| {
+        row()
+            .key("office-sheet-tabs")
+            .w_full()
+            .scroll_x()
+            .px(8.0)
+            .py(4.0)
+            .gap(4.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
+            .fill(p.layer1)
+            .children(sheets.iter().enumerate().map(|(i, sheet)| {
+                let on = i == at;
+                row()
+                    .key(format!("office-sheet-tab-{i}"))
+                    .role("tab")
+                    .label(sheet.name.clone())
+                    .px(10.0)
+                    .h(26.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(if on { p.layer3 } else { p.layer1 })
+                    .hover(crate::shell::soft(p))
+                    .child(text(sheet.name.clone()).font(TextStyle::new(12.5, if on { 600.0 } else { 400.0 })).color(if on { p.text } else { p.muted }))
+                    .on_press(move |s: &mut Host| {
+                        if let Some(Drawn::Sheets { at, .. }) = s.preview.as_mut().and_then(|f| f.drawn.as_mut()) {
+                            *at = i;
+                            s.version += 1;
+                        }
+                    })
+            }))
+    });
+    col().key("office-sheets").w_full().grow(1.0).min_h(0.0).child(grid).children(tabs)
+}
+
+fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
+    let line = rgb(GRID);
+    let head = |key: String, w: f32, words: String| {
+        row()
+            .key(key)
+            .w(w)
+            .h(HEAD_H)
+            .center_y()
+            .justify_center()
+            .fill(rgb(HEAD))
+            .border_sides([0.0, 1.0, 1.0, 0.0], line)
+            .child(text(words).font(TextStyle::new(11.5, 500.0)).color(rgb(HEAD_INK)))
+    };
+    let heading = row()
+        .key("office-grid-head")
+        .sticky_top(0.0)
+        .child(head("office-grid-corner".into(), NUMBERS_W, String::new()).sticky_left(0.0))
+        .children(sheet.cols.iter().enumerate().map(|(i, (name, w))| head(format!("office-grid-col-{i}"), *w, name.clone())));
+    let rows = sheet.rows.iter().map(|r| {
+        row()
+            .key(format!("office-grid-row-{}", r.number))
+            .child(head(format!("office-grid-n-{}", r.number), NUMBERS_W, r.number.to_string()).h(r.h).sticky_left(0.0))
+            .children(r.cells.iter().zip(&sheet.cols).enumerate().map(|(i, (cell, (_, w)))| {
+                let mut font = TextStyle::new(13.0 * (cell.size / 11.0).clamp(0.6, 2.4), if cell.bold { 700.0 } else { 400.0 });
+                if cell.italic {
+                    font = font.italic();
+                }
+                let place = row()
+                    .key(format!("office-grid-c-{i}"))
+                    .w(*w)
+                    .h(r.h)
+                    .px(4.0)
+                    .center_y()
+                    .fill(rgb(cell.fill.unwrap_or(PAPER)))
+                    .border_sides([0.0, 1.0, 1.0, 0.0], line)
+                    .child(text(cell.words.clone()).font(font).color(rgb(cell.color.unwrap_or(INK))).truncate().shrink().min_w(0.0));
+                match cell.align {
+                    Align::Left => place,
+                    Align::Center => place.justify_center(),
+                    Align::Right => place.justify_end(),
+                }
+            }))
+    });
+    col()
+        .key("office-grid")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll_xy()
+        .fill(rgb(PAPER))
+        .child(col().key("office-grid-rows").child(heading).children(rows).children(sheet.cut.then(|| row().padding(10.0).child(cut_note(p)))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn columns_are_lettered_as_a_sheet_letters_them() {
+        assert_eq!([letters(0), letters(25), letters(26), letters(27), letters(701), letters(702)], ["A", "Z", "AA", "AB", "ZZ", "AAA"]);
+    }
+
+    #[test]
+    fn only_word_documents_and_workbooks_are_drawn_here() {
+        assert_eq!((office("a.DOCX"), office("b.xlsx"), office("c.ods"), office("d.doc"), office("e.pptx")), (Some(Office::Document), Some(Office::Workbook), Some(Office::Workbook), None, None));
+    }
+}

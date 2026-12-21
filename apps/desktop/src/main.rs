@@ -112,6 +112,7 @@ mod cards;
 mod show_cards;
 mod show_items;
 mod file_preview;
+mod office_view;
 mod chat_marks;
 mod chat_look;
 mod chat_menu;

@@ -1,5 +1,6 @@
 {
   "preview_back": "Retour à la discussion",
   "preview_open_outside": "Ouvrir dans son programme",
-  "preview_close": "Fermer le fichier"
+  "preview_close": "Fermer le fichier",
+  "preview_cut": "Seul le début du fichier est affiché ici ; ouvrez-le dans son propre programme pour tout voir."
 }

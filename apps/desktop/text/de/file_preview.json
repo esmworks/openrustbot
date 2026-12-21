@@ -1,5 +1,6 @@
 {
   "preview_back": "Zurück zum Chat",
   "preview_open_outside": "Im eigenen Programm öffnen",
-  "preview_close": "Datei schließen"
+  "preview_close": "Datei schließen",
+  "preview_cut": "Hier wird nur der Anfang der Datei gezeigt; öffne sie in ihrem eigenen Programm, um alles zu sehen."
 }

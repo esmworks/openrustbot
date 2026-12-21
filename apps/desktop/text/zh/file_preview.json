@@ -1,5 +1,6 @@
 {
   "preview_back": "返回聊天",
   "preview_open_outside": "用它自己的程序打开",
-  "preview_close": "关闭文件"
+  "preview_close": "关闭文件",
+  "preview_cut": "这里只显示文件的开头；在它自己的程序中打开即可查看全部。"
 }

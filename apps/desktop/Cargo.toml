@@ -51,6 +51,17 @@ base64 = "0.22"
 sha2 = "0.10"
 # Reads the app's own releases to update it, over the TLS the account and relay clients already use.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# A Word document a bot sent, laid out into its pages and drawn here the way Word prints it, in pure Rust on every
+# system; Quick Look drew a table only as wide as its words. MIT or Apache-2.0 (THIRD_PARTY_NOTICES.md).
+wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
+wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
+wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
+# A workbook a bot sent, read into its sheets with each cell's value through its own number format, for a grid drawn
+# here. MIT or Apache-2.0 (THIRD_PARTY_NOTICES.md).
+gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
+gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 
 # Our copy of session-view, so the reply card, the bubble and the composer can take this app's shapes.
 
