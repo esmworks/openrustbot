@@ -71,7 +71,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
     out = out.child(toggle.child(spacer()));
     if o.open {
         let none = o.replay.is_none() && !o.replay_all;
-        let mut runs = row().key("trial-runs").gap(6.0).wrap().child(chip(p, "trial-run-none".into(), t!("routine_trial_no_past_run"), none).on_press(|s: &mut Host| {
+        let mut runs = row().key("trial-runs").gap(6.0).flex_wrap().child(chip(p, "trial-run-none".into(), t!("routine_trial_no_past_run"), none).on_press(|s: &mut Host| {
             let o = &mut s.routine_page.trial_more;
             (o.replay, o.replay_all) = (None, false);
         }));
@@ -90,7 +90,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
                 (o.replay, o.replay_all) = (None, true);
             }));
         }
-        let mut steps = row().key("trial-steps").gap(6.0).wrap().child(chip(p, "trial-step-none".into(), t!("routine_trial_whole"), o.step.is_none()).on_press(|s: &mut Host| s.routine_page.trial_more.step = None));
+        let mut steps = row().key("trial-steps").gap(6.0).flex_wrap().child(chip(p, "trial-step-none".into(), t!("routine_trial_whole"), o.step.is_none()).on_press(|s: &mut Host| s.routine_page.trial_more.step = None));
         for (n, st) in f.steps.iter().enumerate().filter(|(_, st)| st.kind == StepKind::Agent) {
             let id = st.id.clone();
             let name = t!("routine_step_titled", n = n + 1, title = crate::routine_flow::step_title(s, st));
@@ -112,7 +112,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
     }
     let done: Vec<&RoutineTrial> = o.recent.iter().filter(|t| t.kind == TrialKind::Rehearsal && t.status == TrialStatus::Done).take(COMPARED).collect();
     if done.len() >= 2 {
-        let mut side = row().key("trial-compare").w_full().gap(8.0).wrap().items_start();
+        let mut side = row().key("trial-compare").w_full().gap(8.0).flex_wrap().items_start();
         for t in done {
             let answer = t.answer.as_deref().unwrap_or_default().trim();
             let mut shown: String = answer.chars().take(ANSWER_SHOWN).collect();

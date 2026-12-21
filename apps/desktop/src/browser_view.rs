@@ -243,7 +243,7 @@ fn engine_page(s: &Host, p: &Pal, bot: &str) -> Option<El> {
             ),
         );
     };
-    let zoom = s.prefs.zoom.max(0.01);
+    let zoom = s.zoom_now().max(0.01);
     let page = s.engine.host()?.surface_el(
         "engine-page",
         tab,

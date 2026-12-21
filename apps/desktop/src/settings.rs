@@ -175,7 +175,7 @@ fn nav(s: &Host, p: &Pal, leading: f32) -> El {
     }
     col()
         .key("settings-nav")
-        .w(NAV_W)
+        .w(s.side_w(NAV_W, shell::SETTINGS_NAV_MIN, shell::SETTINGS_PAGE_MIN))
         .h_full()
         .fill(p.bg_deep)
         .border_sides([0.0, 1.0, 0.0, 0.0], p.border_muted)
@@ -284,7 +284,7 @@ pub(crate) fn card(p: &Pal, key: &str, title: Option<&str>, hint: Option<String>
 
 /// A row of a card: what it is with a hint under it, and on the right what changes it.
 pub(crate) fn item(p: &Pal, key: &str, lead: Option<El>, label: impl Into<String>, hint: Option<String>, controls: Vec<El>) -> El {
-    let mut words = col().key("words").grow(1.0).min_w(0.0).gap(2.0).child(text(label.into()).color(p.text).wrap());
+    let mut words = col().key("words").grow(1.0).flex_basis(shell::ITEM_WORDS).min_w(0.0).gap(2.0).child(text(label.into()).color(p.text).wrap());
     if let Some(h) = hint {
         words = words.child(text(h).font(type_::LABEL).color(p.muted).wrap());
     }
@@ -295,7 +295,7 @@ pub(crate) fn item(p: &Pal, key: &str, lead: Option<El>, label: impl Into<String
         .px(16.0)
         .py(12.0)
         .gap(12.0)
-        .center_y()
+        .center_y().flex_wrap()
         .children(lead)
         .child(words)
         .children(controls)

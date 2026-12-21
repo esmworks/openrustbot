@@ -160,7 +160,7 @@ pub fn picker(s: &Host, p: &Pal) -> Option<El> {
     }
     let mut c = card("routine-templates", p).child(card_head(p, t!("routine_templates"), t!("routine_templates_hint")));
     for (group, list) in groups() {
-        let mut names = row().key(format!("templates-{group}")).w_full().gap(6.0).wrap();
+        let mut names = row().key(format!("templates-{group}")).w_full().gap(6.0).flex_wrap();
         for tpl in list {
             let key = tpl.key;
             names = names.child(button(p, &format!("template-{key}"), tpl.name, Variant::Neutral, None, true).on_press(move |s: &mut Host| s.take_template(key)));

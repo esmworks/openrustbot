@@ -108,7 +108,7 @@ fn form(s: &Host, p: &Pal) -> El {
         })))
         .child(panels::field(p, "apis-base", t!("apis_base_url"), &f.base_url, false, |s| &mut s.settings.connect.apis.base_url));
     let keys = s.settings.connect.keys.as_ref().map(|k| k.keys.as_slice()).unwrap_or_default();
-    let mut choices = row().key("apis-keys-list").w_full().gap(8.0).wrap().child(choice(p, "apis-key-none", t!("apis_key_none"), f.key.is_none()).on_press(|s: &mut Host| s.settings.connect.apis.key = None));
+    let mut choices = row().key("apis-keys-list").w_full().gap(8.0).flex_wrap().child(choice(p, "apis-key-none", t!("apis_key_none"), f.key.is_none()).on_press(|s: &mut Host| s.settings.connect.apis.key = None));
     for k in keys {
         let name = k.name.clone();
         let label = format!("{} · {}", k.name, k.origin);

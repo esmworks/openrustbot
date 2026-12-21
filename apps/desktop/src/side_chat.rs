@@ -43,7 +43,7 @@ pub(crate) fn room(window: f32, sidebar: f32) -> bool {
 
 /// Whether the window last drawn had room for the pane.
 pub(crate) fn fits(s: &Host) -> bool {
-    room(s.window_w.get(), s.prefs.sidebar)
+    room(s.window.get().w, s.sidebar_w())
 }
 
 /// The chat beside, while it is on screen: a narrower window or another page hides it without closing it, and what

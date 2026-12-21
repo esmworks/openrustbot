@@ -6,7 +6,7 @@ use super::*;
 pub(super) const TILE_W: f32 = 96.0;
 
 pub(super) fn tiles_per_line(s: &Host) -> usize {
-    (((s.prefs.sidebar - 32.0 + 4.0) / (TILE_W + 4.0)) as usize).max(1)
+    (((s.sidebar_w() - 32.0 + 4.0) / (TILE_W + 4.0)) as usize).max(1)
 }
 
 /// The pinned bots as large faces above the sections, centred, a few to a line. With none pinned it shows only

@@ -423,7 +423,7 @@ fn card(
         body = body.child(text(note).font(type_::LABEL).color(p.muted).truncate());
     }
     if !tags.is_empty() {
-        let mut chips = row().key("tags").gap(4.0).wrap().pt(4.0);
+        let mut chips = row().key("tags").gap(4.0).flex_wrap().pt(4.0);
         for (i, t) in tags.into_iter().enumerate() {
             chips = chips.child(
                 el().key(format!("tag-{i}")).px(6.0).py(2.0).radius(6.0).fill(shell::soft(p)).child(text(t).font(TextStyle::new(11.0, 500.0)).color(p.muted)),

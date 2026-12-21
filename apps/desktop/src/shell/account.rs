@@ -123,7 +123,7 @@ pub fn account_menu(s: &Host, p: &Pal) -> Option<El> {
     };
     let mut menu = col()
         .key("account-list")
-        .w(s.prefs.sidebar - 16.0)
+        .w(s.sidebar_w() - 16.0)
         .padding(6.0)
         .gap(2.0)
         .radius(16.0)

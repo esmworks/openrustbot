@@ -103,6 +103,7 @@ macro_rules! lucide {
 mod account;
 mod chat_column;
 mod faces;
+mod fit;
 mod icons;
 mod lively;
 mod panel;
@@ -112,6 +113,7 @@ mod words;
 pub(crate) use account::*;
 pub(crate) use chat_column::*;
 pub(crate) use faces::*;
+pub(crate) use fit::{ITEM_WORDS, Room, SETTINGS_NAV_MIN, SETTINGS_PAGE_MIN, zoom as fit_zoom};
 pub(crate) use icons::*;
 use pinned::*;
 pub(crate) use sidebar::*;

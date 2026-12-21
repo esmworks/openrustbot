@@ -175,7 +175,7 @@ pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
     } else if wanted.is_some() && !s.store.bots().iter().filter(live).any(|_| true) {
         list = list.child(empty_line(p, t!("shell_no_bot_named")));
     }
-    crate::wallpaper::pane(s, col().key("sidebar").w(s.prefs.sidebar).h_full(), p.bg_deep)
+    crate::wallpaper::pane(s, col().key("sidebar").w(s.sidebar_w()).h_full(), p.bg_deep)
         .border_sides([0.0, 1.0, 0.0, 0.0], p.border_muted)
         .child(top)
         .child(
@@ -239,7 +239,7 @@ pub(super) fn sidebar_edge() -> El {
         .on_drag(|s: &mut Host, d: &mut rune::Drag, tx: &mut Tx| {
             tx.instant();
             match d.phase {
-                rune::Phase::Down => d.data = s.prefs.sidebar,
+                rune::Phase::Down => d.data = s.sidebar_w(),
                 rune::Phase::Move => s.prefs.sidebar = (d.data + d.dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX).round(),
                 rune::Phase::Up if d.cancelled() => s.prefs.sidebar = d.data,
                 rune::Phase::Up => s.save_prefs(),
@@ -313,7 +313,7 @@ pub(super) fn strip(s: &Host, p: &Pal, leading: f32) -> El {
     )
     // A group chat is made here too: its section shows only once there is one.
     .child(icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).on_press(|s: &mut Host| {
-        let right = s.prefs.sidebar - 236.0;
+        let right = s.sidebar_w() - 236.0;
         s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: right.max(8.0), y: TOP_ROW - 6.0, sub: false });
     }))
 }

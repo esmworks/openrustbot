@@ -11,8 +11,11 @@ pub fn header(s: &Host, p: &Pal) -> El {
     if !s.connected {
         left = left.child(text(t!("shell_connecting")).font(style(13.0, 400.0)).color(p.muted));
     }
+    // A narrow chat keeps the bot and the header's buttons whole and leaves the model and the plan's use to the
+    // panel and the bot's settings, rather than squeezing them to empty pills.
+    let full = s.stage_w() >= super::fit::HEADER_FULL;
     // How much of the Claude plan is used, in the side that is otherwise empty, so the model's name keeps its room.
-    if let Some(bot) = bot.filter(|_| s.connected) {
+    if let Some(bot) = bot.filter(|_| s.connected && full) {
         left = left.children(crate::plan_meter::chip(s, p, bot));
     }
     let mut middle = row().key("head-middle").min_w(0.0).shrink().center_y();
@@ -54,11 +57,13 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 }),
         );
     }
-    let mut right = row().key("head-right").grow(1.0).w(0.0).min_w(0.0).gap(8.0).center_y().child(spacer());
+    // The right side keeps its buttons' width (a basis of 0, not a width of 0, which would let it shrink past them);
+    // only the left gives way, so the bot's chip moves off the centre before a button is cut off at the window's edge.
+    let mut right = row().key("head-right").grow(1.0).flex_basis(0.0).gap(8.0).center_y().child(spacer());
     // Find in the chat takes the model's place while it is open.
     let finding = s.find.is_open();
     right = right.children(opencode_feature_find::bar(s, p).map(|b| b.key("find-bar").w(300.0).shrink().min_w(0.0)));
-    if let Some(bot) = bot.filter(|_| !finding && group.is_none()) {
+    if let Some(bot) = bot.filter(|_| !finding && group.is_none() && full) {
         // The model's own name, without its provider, so it fits beside the centred chip; pressed, it opens the
         // model menu.
         let model = crate::models::label(s, bot);

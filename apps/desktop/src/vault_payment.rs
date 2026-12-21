@@ -165,7 +165,7 @@ fn form(s: &Host, p: &Pal) -> El {
         );
     }
     if let Some(c) = f.editing.as_ref().filter(|c| !c.sites.is_empty()) {
-        let mut sites = row().key("pay-sites-list").w_full().gap(8.0).wrap();
+        let mut sites = row().key("pay-sites-list").w_full().gap(8.0).flex_wrap();
         for site in &c.sites {
             let gone = f.forget.contains(site);
             let site_ = site.clone();

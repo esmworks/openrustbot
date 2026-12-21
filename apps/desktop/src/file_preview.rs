@@ -203,7 +203,7 @@ pub fn view(p: &Pal, preview: &Preview) -> El {
         .min_h(0.0)
         .fill(p.layer1)
         .on_layout_tx(|s: &mut Host, rect, tx| {
-            crate::web_pane::place(rect, s.prefs.zoom);
+            crate::web_pane::place(rect, s.zoom_now());
             tx.live_only();
         });
     col().key("file-preview").w_full().grow(1.0).min_h(0.0).child(bar).child(place)

@@ -383,9 +383,9 @@ struct Host {
     main_coming: Option<String>,
     /// The chat whose action log is shown.
     action_log: Option<String>,
-    /// A second chat open beside the one on screen, and how wide the window was last drawn, in points.
+    /// A second chat open beside the one on screen, and the window as last drawn: its width and its text size.
     side: Option<side_chat::Side>,
-    window_w: std::cell::Cell<f32>,
+    window: std::cell::Cell<shell::Room>,
     /// A text box to give the keyboard to on the next frame, once it is drawn.
     focus_soon: Option<String>,
     /// A file a bot sent, looked at in the chat's place.
@@ -623,7 +623,7 @@ impl Host {
             main_coming: None,
             action_log: None,
             side: None,
-            window_w: std::cell::Cell::new(0.0),
+            window: Default::default(),
             focus_soon: None,
             preview: None,
             media: Default::default(),
