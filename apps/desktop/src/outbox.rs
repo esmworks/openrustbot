@@ -18,6 +18,8 @@ pub(crate) struct Unsent {
     pub(crate) words: String,
     pub(crate) files: Vec<Attachment>,
     pub(crate) reply: Option<Quoted>,
+    /// The chat on screen when this was written in the chat beside it: the bot is shown its latest messages.
+    pub(crate) beside: Option<String>,
     /// Why it did not go; none while it is on its way.
     pub(crate) error: Option<String>,
     /// It was written while the app was not connected, so it goes by itself once the app is; one the server turned
@@ -50,6 +52,7 @@ impl Host {
         });
         let (chat, nonce, words, files) = (unsent.chat.clone(), unsent.nonce.clone(), unsent.words.clone(), unsent.files.clone());
         let reply_to = unsent.reply.as_ref().map(|r| r.id.clone());
+        let beside = unsent.beside.clone();
         let known = self.uploaded_ids(&files);
         self.outbox.retain(|u| u.nonce != unsent.nonce);
         self.outbox.push(Unsent { error: None, offline: false, ..unsent });
@@ -67,7 +70,7 @@ impl Host {
                     Err(e) => return Some(Incoming::SendFailed { nonce, unreached: client::unreached(&e), error: format!("{}: {e:#}", f.name) }),
                 }
             }
-            match api.send_with_files(&chat, &nonce, &words, ids, reply_to).await {
+            match api.send_with_files(&chat, &nonce, &words, ids, reply_to, beside).await {
                 Ok(sent) => Some(Incoming::Sent(nonce, Box::new(sent.message))),
                 Err(e) => Some(Incoming::SendFailed { nonce, unreached: client::unreached(&e), error: format!("{e:#}") }),
             }
@@ -213,7 +216,7 @@ mod tests {
     #[test]
     fn a_message_that_did_not_go_is_named_by_its_words_or_else_its_files() {
         let file = Attachment { mime: "text/plain".into(), name: "a.txt".into(), bytes: Vec::new().into(), media: None };
-        let u = Unsent { chat: "c".into(), nonce: "n".into(), words: "  two\n words ".into(), files: vec![file.clone()], reply: None, error: None, offline: false };
+        let u = Unsent { chat: "c".into(), nonce: "n".into(), words: "  two\n words ".into(), files: vec![file.clone()], reply: None, beside: None, error: None, offline: false };
         assert_eq!(said(&u), "two words");
         assert_eq!(said(&Unsent { words: String::new(), ..u }), "a.txt");
     }

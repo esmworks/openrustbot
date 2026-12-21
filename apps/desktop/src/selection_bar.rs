@@ -41,7 +41,7 @@ impl Host {
         // A message of its own: the composer's files and the reply it is writing stay there, and a card waiting for
         // an answer is not answered with it.
         let words = format!("{}\n\n{}", t!("selection_explain_prompt"), quoted(&selected));
-        let unsent = crate::outbox::Unsent { chat, nonce: client::nonce(), words, files: Vec::new(), reply: None, error: None, offline: false };
+        let unsent = crate::outbox::Unsent { chat, nonce: client::nonce(), words, files: Vec::new(), reply: None, beside: None, error: None, offline: false };
         if self.me.is_none() {
             // Not connected: it waits over the composer to be sent once the app is.
             self.outbox.push(crate::outbox::Unsent { error: Some(t!("outbox_waits_for_connection").into()), offline: true, ..unsent });

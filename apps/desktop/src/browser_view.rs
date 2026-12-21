@@ -700,6 +700,7 @@ impl Host {
                 words,
                 files: Vec::new(),
                 reply: None,
+                beside: None,
                 error: Some(t!("outbox_waits_for_connection").into()),
                 offline: true,
             });
@@ -709,7 +710,7 @@ impl Host {
         let nonce = client::nonce();
         self.sent_nonce = Some(nonce.clone());
         self.chat_notes.clear(&chat);
-        self.send_out(crate::outbox::Unsent { chat, nonce, words, files: Vec::new(), reply: None, error: None, offline: false });
+        self.send_out(crate::outbox::Unsent { chat, nonce, words, files: Vec::new(), reply: None, beside: None, error: None, offline: false });
         self.rebuild();
     }
 }

@@ -17,6 +17,15 @@ impl Host {
     /// chat beside it has none. The message a reply answers goes with one in its own chat, either of the two.
     pub(crate) fn send_in(&mut self, chat: String, typed: String) {
         let main = self.chat.as_deref() == Some(chat.as_str());
+        // The chat on screen and the one beside it are read together, each about the other: the bot of either is shown
+        // the other's latest messages.
+        let beside = if main {
+            crate::side_chat::shown(self).map(|x| x.chat.clone())
+        } else if self.side_chat() == Some(chat.as_str()) {
+            self.chat.clone()
+        } else {
+            None
+        };
         // Not connected: the message waits over the composer, with its files, to be sent once the app is.
         if self.me.is_none() {
             let files = if main { std::mem::take(&mut self.files) } else { Vec::new() };
@@ -28,6 +37,7 @@ impl Host {
                     words: typed,
                     files,
                     reply: reply.map(|r| protocol::Quoted { id: r.message, text: r.text }),
+                    beside,
                     error: Some(t!("outbox_waits_for_connection").into()),
                     offline: true,
                 });
@@ -58,6 +68,7 @@ impl Host {
             words: typed,
             files,
             reply: reply.map(|r| protocol::Quoted { id: r.message, text: r.text }),
+            beside,
             error: None,
             offline: false,
         });

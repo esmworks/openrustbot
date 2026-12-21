@@ -42,6 +42,7 @@ pub mod next_message;
 pub mod posted;
 pub mod note_sources;
 pub mod loose_ends;
+mod beside_chat;
 mod earlier_today;
 mod chat_search;
 mod correction_words;

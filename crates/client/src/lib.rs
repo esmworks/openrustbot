@@ -111,7 +111,7 @@ impl Api {
 
     /// Sends a person's message with a fresh nonce; a retry with the same nonce is handled once.
     pub async fn send(&self, chat: &str, client_nonce: &str, text: &str) -> anyhow::Result<protocol::Sent> {
-        let body = protocol::SendMessage { client_nonce: client_nonce.into(), text: text.into(), files: vec![], reply_to: None };
+        let body = protocol::SendMessage { client_nonce: client_nonce.into(), text: text.into(), files: vec![], reply_to: None, beside: None };
         self.call(self.http.post(self.url(&format!("/api/chats/{chat}/messages"))).json(&body)).await
     }
 
@@ -149,9 +149,9 @@ impl Api {
     }
 
     /// Sends a message with files uploaded before; the text may be empty. `reply_to` names a bot's message of the
-    /// chat the words answer.
-    pub async fn send_with_files(&self, chat: &str, client_nonce: &str, text: &str, files: Vec<String>, reply_to: Option<String>) -> anyhow::Result<protocol::Sent> {
-        let body = protocol::SendMessage { client_nonce: client_nonce.into(), text: text.into(), files, reply_to };
+    /// chat the words answer, `beside` the chat shown beside this one, whose latest messages the bot is shown.
+    pub async fn send_with_files(&self, chat: &str, client_nonce: &str, text: &str, files: Vec<String>, reply_to: Option<String>, beside: Option<String>) -> anyhow::Result<protocol::Sent> {
+        let body = protocol::SendMessage { client_nonce: client_nonce.into(), text: text.into(), files, reply_to, beside };
         self.call(self.http.post(self.url(&format!("/api/chats/{chat}/messages"))).json(&body)).await
     }
 

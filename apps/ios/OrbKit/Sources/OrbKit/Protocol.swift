@@ -3142,12 +3142,16 @@ public struct SendMessage: Codable, Sendable, Equatable {
     public var files: [String]?
     /// A bot's message of the same chat this one answers; the bot reads it quoted before the text.
     public var replyTo: String?
+    /// The chat the app shows beside the one written in: the bot is shown its latest messages, so a side question can
+    /// be about it. Only a chat of the sender's own, not a group's or a guest's, is read.
+    public var beside: String?
 
-    public init(clientNonce: String, text: String, files: [String]? = nil, replyTo: String? = nil) {
+    public init(clientNonce: String, text: String, files: [String]? = nil, replyTo: String? = nil, beside: String? = nil) {
         self.clientNonce = clientNonce
         self.text = text
         self.files = files
         self.replyTo = replyTo
+        self.beside = beside
     }
 }
 

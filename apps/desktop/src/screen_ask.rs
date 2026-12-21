@@ -237,7 +237,7 @@ impl Host {
     }
 
     fn screen_ask_out(&mut self, chat: String, nonce: String, words: String, files: Vec<Attachment>) {
-        self.send_out(crate::outbox::Unsent { chat, nonce, words, files, reply: None, error: None, offline: false });
+        self.send_out(crate::outbox::Unsent { chat, nonce, words, files, reply: None, beside: None, error: None, offline: false });
         feed(self);
         self.rebuild();
     }

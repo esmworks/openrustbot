@@ -327,6 +327,10 @@ pub struct SendMessage {
     /// A bot's message of the same chat this one answers; the bot reads it quoted before the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
+    /// The chat the app shows beside the one written in: the bot is shown its latest messages, so a side question can
+    /// be about it. Only a chat of the sender's own, not a group's or a guest's, is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<String>,
 }
 
 /// `PUT /api/messages/{id}/reaction`: one emoji, or none to take it back.
