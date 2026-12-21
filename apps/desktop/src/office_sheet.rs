@@ -476,6 +476,8 @@ fn cells(look: &Look, sheet: &Sheet, more_cols: &[(String, f32)]) -> El {
                     .border_sides([0.0, 1.0, 1.0, 0.0], line)
                     .on_press(move |s: &mut Host| pick(s, ri, ci))
                     .child(words);
+                // The lines a wrapped cell's height was worked out for are a guess: any more stay inside it.
+                let place = if cell.wrap { place.clip_rounded(0.0) } else { place };
                 let place = match cell.high {
                     High::Top => place.items_start(),
                     High::Middle => place.center_y(),

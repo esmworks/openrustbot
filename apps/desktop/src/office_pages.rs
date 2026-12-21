@@ -16,11 +16,12 @@ use crate::text::t;
 const PAGES_MAX: usize = 500;
 /// Room around and between the pages.
 const GAP: f32 = 16.0;
-/// Pages drawn at once, and how many beside those in sight stay drawn.
+/// Pages drawn at once, and the most the pages drawn may hold: those in sight are always kept, the nearest beside
+/// them while they fit, so scrolling back shows them at once.
 const DRAWING_MAX: usize = 3;
-const KEPT_BESIDE: usize = 2;
-/// The longest side a page is drawn to, in pixels.
-const SIDE_MAX: f32 = 6000.0;
+const KEPT_BYTES: usize = 80 * 1024 * 1024;
+/// The longest side a page is drawn to, in pixels: some 60 MB for an A4 page, shown at three times its size.
+const SIDE_MAX: f32 = 4000.0;
 /// The sizes the pages are shown at: the place's width, or a share of their printed size.
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
@@ -124,11 +125,11 @@ impl Pages {
         }
     }
 
-    /// How sharp page `i` is drawn: two pixels for each point it shows at, for a sharp screen, in half steps so a
+    /// How sharp page `i` is drawn: two pixels for each point it shows at, for a sharp screen, in quarter steps so a
     /// place widened a little doesn't draw it again.
     fn scale_for(&self, i: usize, room: f32) -> f32 {
         let (w, h) = self.book.sizes.get(i).copied().unwrap_or((1.0, 1.0));
-        let wanted = (self.shown_w(i, room) / w.max(1.0) * 2.0 * 2.0).ceil() / 2.0;
+        let wanted = (self.shown_w(i, room) / w.max(1.0) * 2.0 * 4.0).ceil() / 4.0;
         wanted.clamp(1.0, SIDE_MAX / w.max(h).max(1.0))
     }
 
@@ -151,11 +152,28 @@ impl Pages {
         want.into_iter().take(free).map(|(i, scale, _)| (i, scale)).collect()
     }
 
-    /// Drops the drawn pages far from those in sight.
+    /// The bytes page `i` holds drawn at `scale`.
+    fn bytes(&self, i: usize, scale: f32) -> usize {
+        let (w, h) = self.book.sizes.get(i).copied().unwrap_or((1.0, 1.0));
+        ((w * scale).ceil() * (h * scale).ceil()) as usize * 4
+    }
+
+    /// Lets go of the drawn pages farthest from those in sight, past what may be kept.
     fn forget_far(&mut self) {
-        let (Some(&first), Some(&last)) = (self.seen.first(), self.seen.last()) else { return };
-        let near = first.saturating_sub(KEPT_BESIDE)..=last + KEPT_BESIDE;
-        self.drawn.retain(|i, _| near.contains(i));
+        let (first, last) = (self.seen.first().copied().unwrap_or(0), self.seen.last().copied().unwrap_or(0));
+        let away = |i: usize| if i < first { first - i } else { i.saturating_sub(last) };
+        let mut near: Vec<(usize, usize)> = self.drawn.iter().map(|(&i, (scale, _))| (i, self.bytes(i, *scale))).collect();
+        near.sort_by_key(|&(i, _)| (!self.seen.contains(&i), away(i), i));
+        let mut held = 0;
+        let kept: BTreeSet<usize> = near
+            .into_iter()
+            .take_while(|&(i, bytes)| {
+                held += bytes;
+                self.seen.contains(&i) || held <= KEPT_BYTES
+            })
+            .map(|(i, _)| i)
+            .collect();
+        self.drawn.retain(|i, _| kept.contains(i));
     }
 }
 
@@ -297,17 +315,32 @@ mod tests {
     }
 
     #[test]
-    fn only_pages_in_sight_are_drawn_a_few_at_a_time_and_far_ones_let_go() {
+    fn only_pages_in_sight_are_drawn_a_few_at_a_time_and_the_farthest_let_go() {
         let mut pages = book(40);
         pages.seen.extend(10..16);
         let wanted = pages.wanted(600.0);
         assert_eq!(wanted.iter().map(|w| w.0).collect::<Vec<_>>(), vec![10, 11, 12]);
-        for i in [0, 10, 11, 12, 30] {
+        for i in 0..40 {
             pages.drawn.insert(i, (2.0, rune::Pixels::from_rgba(1, 1, vec![255; 4])));
         }
+        // A page of 600 by 800 points at two pixels a point holds some 7.7 MB: ten of them fit in what is kept.
         pages.forget_far();
-        assert_eq!(pages.drawn.keys().copied().collect::<Vec<_>>(), vec![10, 11, 12]);
-        assert_eq!(pages.wanted(600.0).iter().map(|w| w.0).collect::<Vec<_>>(), vec![13, 14, 15]);
+        assert_eq!(pages.drawn.keys().copied().collect::<Vec<_>>(), (8..18).collect::<Vec<_>>());
+        pages.drawn.clear();
+        pages.drawn.insert(13, (2.0, rune::Pixels::from_rgba(1, 1, vec![255; 4])));
+        assert_eq!(pages.wanted(600.0).iter().map(|w| w.0).collect::<Vec<_>>(), vec![10, 11, 12]);
+    }
+
+    #[test]
+    fn pages_in_sight_stay_however_large_they_are_drawn() {
+        let mut pages = book(10);
+        pages.zoom = Zoom::Percent(300);
+        pages.seen.extend(2..4);
+        for i in 0..6 {
+            pages.drawn.insert(i, (5.0, rune::Pixels::from_rgba(1, 1, vec![255; 4])));
+        }
+        pages.forget_far();
+        assert_eq!(pages.drawn.keys().copied().collect::<Vec<_>>(), vec![2, 3], "two pages at 48 MB each fill what is kept");
     }
 
     #[test]
