@@ -1,0 +1,339 @@
+//! The text of a document's drawn pages, so it can be selected and copied as a document's program lets it be. A page is
+//! drawn as a picture; its text is read beside it, each line with where it lies and where each of its letters begins
+//! and ends, in the page's points from its top left. A selection runs from one place between letters to another, and
+//! is shown as boxes over the letters it takes, laid exactly where they were drawn.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// A page's lines in reading order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageText {
+    pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    pub top: f32,
+    pub bottom: f32,
+    pub letters: Vec<Letter>,
+}
+
+/// One letter, or a cluster of them drawn as one, and where it begins and ends across the line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Letter {
+    pub text: String,
+    pub x0: f32,
+    pub x1: f32,
+}
+
+/// A place between letters: on a page, on one of its lines, before its letter `at` (its length past the last).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Caret {
+    pub page: usize,
+    pub line: usize,
+    pub at: usize,
+}
+
+impl Line {
+    fn left(&self) -> f32 {
+        self.letters.first().map_or(0.0, |l| l.x0)
+    }
+
+    fn right(&self) -> f32 {
+        self.letters.last().map_or(0.0, |l| l.x1)
+    }
+
+    /// Where the place before letter `at` lies across the line.
+    fn x(&self, at: usize) -> f32 {
+        match self.letters.get(at) {
+            Some(letter) => letter.x0,
+            None => self.right(),
+        }
+    }
+}
+
+/// The place between letters nearest the point `x`, `y` on page `page`: on the line the point is on, or the nearest
+/// one, before the first letter whose middle lies past it.
+pub fn caret_at(text: &PageText, page: usize, x: f32, y: f32) -> Caret {
+    let away = |l: &Line| {
+        let down = if y < l.top { l.top - y } else { (y - l.bottom).max(0.0) };
+        let across = if x < l.left() { l.left() - x } else { (x - l.right()).max(0.0) };
+        // Lines side by side (a table's cells) are told apart across; lines above and below first by height.
+        down * 1000.0 + across
+    };
+    let line = text.lines.iter().enumerate().min_by(|a, b| away(a.1).total_cmp(&away(b.1))).map_or(0, |(i, _)| i);
+    let at = text.lines.get(line).map_or(0, |l| l.letters.iter().take_while(|c| (c.x0 + c.x1) / 2.0 < x).count());
+    Caret { page, line, at }
+}
+
+/// The word around a place: the letters on either side up to a space.
+pub fn word_at(text: &PageText, c: Caret) -> (Caret, Caret) {
+    let Some(line) = text.lines.get(c.line) else { return (c, c) };
+    let blank = |i: usize| line.letters.get(i).is_none_or(|l| l.text.trim().is_empty());
+    let mut from = c.at.min(line.letters.len());
+    while from > 0 && !blank(from - 1) {
+        from -= 1;
+    }
+    let mut to = c.at;
+    while to < line.letters.len() && !blank(to) {
+        to += 1;
+    }
+    (Caret { at: from, ..c }, Caret { at: to, ..c })
+}
+
+/// The whole line a place is on.
+pub fn line_at(text: &PageText, c: Caret) -> (Caret, Caret) {
+    let len = text.lines.get(c.line).map_or(0, |l| l.letters.len());
+    (Caret { at: 0, ..c }, Caret { at: len, ..c })
+}
+
+/// The boxes, in page points as `[left, top, right, bottom]`, that show the part of a selection on page `page`.
+pub fn boxes(text: &PageText, page: usize, a: Caret, b: Caret) -> Vec<[f32; 4]> {
+    let (from, to) = if a <= b { (a, b) } else { (b, a) };
+    if page < from.page || page > to.page || from == to {
+        return Vec::new();
+    }
+    text.lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, line)| {
+            let start = if page == from.page && i < from.line { return None } else if page == from.page && i == from.line { from.at } else { 0 };
+            let end = if page == to.page && i > to.line { return None } else if page == to.page && i == to.line { to.at } else { line.letters.len() };
+            (end > start).then(|| [line.x(start), line.top, line.x(end), line.bottom])
+        })
+        .collect()
+}
+
+/// The text a selection takes, its lines one under another and lines side by side (a table's cells) parted by a tab,
+/// so a table pasted into a sheet keeps its columns.
+pub fn selected(texts: &BTreeMap<usize, Arc<PageText>>, a: Caret, b: Caret) -> String {
+    let (from, to) = if a <= b { (a, b) } else { (b, a) };
+    let mut out = String::new();
+    let mut last_line: Option<&Line> = None;
+    for (&page, text) in texts.range(from.page..=to.page) {
+        for (i, line) in text.lines.iter().enumerate() {
+            let here = Caret { page, line: i, at: 0 };
+            let first = Caret { at: 0, ..from };
+            let last = Caret { at: 0, ..to };
+            if here < first || here > last {
+                continue;
+            }
+            let start = if here == first { from.at } else { 0 };
+            let end = if here == last { to.at } else { line.letters.len() };
+            if let Some(before) = last_line.replace(line) {
+                out.push(if line.top < before.bottom - 1.0 && line.bottom > before.top + 1.0 { '\t' } else { '\n' });
+            }
+            out.extend(line.letters.get(start..end.max(start)).unwrap_or_default().iter().map(|l| l.text.as_str()));
+        }
+    }
+    out
+}
+
+/// A letter as a PDF draws it: its text, where it begins and ends across, its baseline and its size.
+struct Drawn {
+    text: String,
+    x0: f32,
+    x1: f32,
+    base: f32,
+    size: f32,
+}
+
+/// Letters into lines: those on one baseline make a line, read from left to right, a space put where a gap between two
+/// is as wide as one, since a PDF often moves to the next word rather than drawing a space.
+fn into_lines(mut drawn: Vec<Drawn>) -> PageText {
+    drawn.sort_by(|a, b| a.base.total_cmp(&b.base));
+    let mut rows: Vec<Vec<Drawn>> = Vec::new();
+    for d in drawn {
+        match rows.last_mut() {
+            Some(row) if row.first().is_some_and(|f| (d.base - f.base).abs() < f.size.min(d.size) * 0.5) => row.push(d),
+            _ => rows.push(vec![d]),
+        }
+    }
+    let lines = rows
+        .into_iter()
+        .filter_map(|mut row| {
+            row.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+            let (base, size) = (row.first()?.base, row.iter().map(|d| d.size).fold(0.0, f32::max));
+            let mut letters: Vec<Letter> = Vec::with_capacity(row.len());
+            for d in row {
+                if let Some(last) = letters.last()
+                    && d.x0 - last.x1 > d.size * 0.2
+                    && !last.text.ends_with(char::is_whitespace)
+                    && !d.text.starts_with(char::is_whitespace)
+                {
+                    // A wide gap parts a table's columns.
+                    let gap = if d.x0 - last.x1 > d.size * 1.5 { "\t" } else { " " };
+                    letters.push(Letter { text: gap.into(), x0: last.x1, x1: d.x0 });
+                }
+                letters.push(Letter { text: d.text, x0: d.x0, x1: d.x1 });
+            }
+            Some(Line { top: base - size * 0.85, bottom: base + size * 0.25, letters })
+        })
+        .collect();
+    PageText { lines }
+}
+
+/// The text of a PDF's page, with the letters a scanned page keeps unseen over its picture.
+pub fn pdf_page(page: &hayro::hayro_syntax::page::Page<'_>) -> PageText {
+    use hayro::hayro_interpret::{Context, InterpreterCache, InterpreterSettings, TransformExt, interpret_page};
+    let (w, h) = page.render_dimensions();
+    let cache = InterpreterCache::new();
+    let mut context = Context::new(
+        page.initial_transform(true).to_kurbo(),
+        hayro::kurbo::Rect::new(0.0, 0.0, f64::from(w), f64::from(h)),
+        &cache,
+        page.xref(),
+        InterpreterSettings::default(),
+    );
+    let mut reader = Reader(Vec::new());
+    interpret_page(page, &mut context, &mut reader);
+    into_lines(reader.0)
+}
+
+/// What reads a PDF's page: it keeps where each letter is drawn, and draws nothing.
+struct Reader(Vec<Drawn>);
+
+impl<'a> hayro::hayro_interpret::Device<'a> for Reader {
+    fn draw_path(&mut self, _: &hayro::kurbo::BezPath, _: hayro::hayro_interpret::DrawProps<'a>, _: &hayro::hayro_interpret::DrawMode) {}
+    fn push_clip_path(&mut self, _: &hayro::hayro_interpret::ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<hayro::hayro_interpret::SoftMask<'a>>, _: hayro::hayro_interpret::BlendMode, _: bool, _: bool) {}
+    fn draw_image(&mut self, _: hayro::hayro_interpret::Image<'a, '_>, _: hayro::hayro_interpret::ImageDrawProps<'a>) {}
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
+
+    fn draw_glyph_run(
+        &mut self,
+        run: &hayro::hayro_interpret::font::GlyphRun<'_, 'a>,
+        props: hayro::hayro_interpret::DrawProps<'a>,
+        _: &hayro::hayro_interpret::DrawMode,
+    ) {
+        use hayro::hayro_interpret::font::Glyph;
+        use hayro::hayro_interpret::hayro_cmap::BfString;
+        use hayro::kurbo::Point;
+        for glyph in run.glyphs() {
+            let Some(text) = glyph.as_unicode() else { continue };
+            let text = match text {
+                BfString::Char(c) => c.to_string(),
+                BfString::String(s) => s,
+            };
+            // An outline's glyph space is a thousand units to the letter's size.
+            let advance = match &**glyph {
+                Glyph::Outline(outline) => outline.advance_width(),
+                Glyph::Type3(_) => None,
+            }
+            .unwrap_or(500.0);
+            let place = props.transform * glyph.transform();
+            let (start, end, up) = (place * Point::ZERO, place * Point::new(f64::from(advance), 0.0), place * Point::new(0.0, 1000.0));
+            // Only letters set upright are read; a turned line has no place across the page.
+            if (end.y - start.y).abs() > (end.x - start.x).abs() * 0.2 {
+                continue;
+            }
+            let size = (up - start).hypot() as f32;
+            if size <= 0.0 || !size.is_finite() {
+                continue;
+            }
+            self.0.push(Drawn { text, x0: start.x.min(end.x) as f32, x1: start.x.max(end.x) as f32, base: start.y as f32, size });
+        }
+    }
+}
+
+/// The text of a Word document's page: its body, header and footer, line by line as they were laid out.
+pub fn word_page(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page) -> PageText {
+    use wordcraft_doc::StoryRef;
+    let stories = [Some(StoryRef::Body), page.header_story.map(StoryRef::Part), page.footer_story.map(StoryRef::Part)];
+    let mut lines = Vec::new();
+    for story in stories.into_iter().flatten() {
+        for hit in wordcraft_layout::hit::page_lines(page, story) {
+            let (Some(para), Some(line)) = (doc.para(story, hit.path), hit.para.lines.get(hit.li)) else { continue };
+            let letters: Vec<Letter> = (line.c0..line.c1)
+                .filter_map(|k| {
+                    let cluster = hit.para.clusters.get(k)?;
+                    let text: String = para.text.get(cluster.start..cluster.end)?.chars().filter(|&c| c != wordcraft_doc::para::OBJ).collect();
+                    if text.is_empty() {
+                        return None;
+                    }
+                    let (x0, x1) = (hit.para.x_of(hit.li, cluster.start)?, hit.para.x_of(hit.li, cluster.end)?);
+                    Some(Letter { text, x0: hit.x + x0.min(x1), x1: hit.x + x0.max(x1) })
+                })
+                .collect();
+            if !letters.is_empty() {
+                lines.push(Line { top: hit.top, bottom: hit.bottom, letters });
+            }
+        }
+    }
+    PageText { lines }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(top: f32, words: &str, left: f32) -> Line {
+        let letters = words.chars().enumerate().map(|(i, c)| Letter { text: c.to_string(), x0: left + i as f32 * 10.0, x1: left + (i + 1) as f32 * 10.0 }).collect();
+        Line { top, bottom: top + 12.0, letters }
+    }
+
+    fn page() -> PageText {
+        PageText { lines: vec![line(10.0, "Aralik Raporu", 50.0), line(30.0, "Bu ay arttı", 50.0)] }
+    }
+
+    #[test]
+    fn a_point_finds_the_place_between_letters_nearest_it() {
+        let text = page();
+        assert_eq!(caret_at(&text, 0, 74.0, 15.0), Caret { page: 0, line: 0, at: 2 }, "past the middle of the second letter");
+        assert_eq!(caret_at(&text, 0, 10.0, 35.0), Caret { page: 0, line: 1, at: 0 }, "left of a line, at its start");
+        assert_eq!(caret_at(&text, 0, 900.0, 500.0), Caret { page: 0, line: 1, at: 11 }, "below all, at the last line's end");
+        let cells = PageText { lines: vec![line(10.0, "Ay", 50.0), line(10.0, "Tutar", 300.0)] };
+        assert_eq!(caret_at(&cells, 0, 305.0, 15.0).line, 1, "of two lines side by side, the one across from the point");
+    }
+
+    #[test]
+    fn a_selection_shows_as_boxes_over_its_letters_and_copies_its_text() {
+        let text = page();
+        let (a, b) = (Caret { page: 0, line: 0, at: 7 }, Caret { page: 0, line: 1, at: 2 });
+        assert_eq!(boxes(&text, 0, b, a), vec![[120.0, 10.0, 180.0, 22.0], [50.0, 30.0, 70.0, 42.0]], "either way round");
+        let texts = BTreeMap::from([(0, Arc::new(text.clone())), (1, Arc::new(page()))]);
+        assert_eq!(selected(&texts, a, b), "Raporu\nBu");
+        let across = selected(&texts, Caret { page: 0, line: 1, at: 3 }, Caret { page: 1, line: 0, at: 6 });
+        assert_eq!(across, "ay arttı\nAralik", "a selection runs on from one page to the next");
+        let cells = BTreeMap::from([(0, Arc::new(PageText { lines: vec![line(10.0, "Ay", 50.0), line(10.0, "Tutar", 300.0), line(30.0, "Kasım", 50.0)] }))]);
+        assert_eq!(selected(&cells, Caret::default(), Caret { line: 2, at: 5, ..Caret::default() }), "Ay\tTutar\nKasım");
+        assert!(boxes(&text, 2, a, b).is_empty());
+    }
+
+    #[test]
+    fn a_double_press_takes_a_word_and_a_triple_one_the_line() {
+        let text = page();
+        let c = Caret { page: 0, line: 0, at: 9 };
+        assert_eq!(word_at(&text, c), (Caret { at: 7, ..c }, Caret { at: 13, ..c }));
+        assert_eq!(line_at(&text, c), (Caret { at: 0, ..c }, Caret { at: 13, ..c }));
+    }
+
+    #[test]
+    fn letters_drawn_on_one_baseline_make_a_line_with_spaces_where_words_part() {
+        let d = |text: &str, x0: f32, base: f32| Drawn { text: text.into(), x0, x1: x0 + 6.0, base, size: 10.0 };
+        let text = into_lines(vec![d("b", 6.0, 100.0), d("x", 0.0, 120.0), d("a", 0.0, 100.3), d("c", 20.0, 100.0), d("d", 60.0, 100.0)]);
+        let words: Vec<String> = text.lines.iter().map(|l| l.letters.iter().map(|c| c.text.as_str()).collect()).collect();
+        assert_eq!(words, vec!["ab c\td", "x"], "a wide gap is a column's edge");
+    }
+}
+
+/// Reads the files `OFFICE_TEXT_FILES` names (separated by `:`) and prints their first pages' lines, to compare with
+/// the drawn pages.
+#[cfg(test)]
+#[test]
+#[ignore]
+fn office_text_of_real_files() {
+    for path in std::env::var("OFFICE_TEXT_FILES").unwrap_or_default().split(':').filter(|p| !p.is_empty()) {
+        let bytes = std::fs::read(path).unwrap_or_default();
+        let book = if path.ends_with(".pdf") { crate::office_pages::pdf(bytes) } else { crate::office_pages::word(&bytes) };
+        let Ok(book) = book else { continue };
+        println!("== {path}");
+        for line in book.read_page(0).lines.iter().take(40) {
+            let words: String = line.letters.iter().map(|l| l.text.as_str()).collect();
+            let (l, r) = (line.letters.first().map_or(0.0, |c| c.x0), line.letters.last().map_or(0.0, |c| c.x1));
+            println!("{:6.1}-{:6.1} x {:6.1}-{:6.1}  {words}", line.top, line.bottom, l, r);
+        }
+    }
+}

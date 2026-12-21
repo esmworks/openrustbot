@@ -4500,6 +4500,7 @@ dependencies = [
  "tokio",
  "uuid",
  "winapi",
+ "wordcraft-doc",
  "wordcraft-docx",
  "wordcraft-layout",
  "wordcraft-render",

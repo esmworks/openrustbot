@@ -190,7 +190,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## WordCraft, GridCraft and craft-libs
 
 Not copied into this repository, but built into the desktop app as crates (`apps/desktop/Cargo.toml`): WordCraft's
-DOCX reader, layout and page renderer draw a Word document a bot sent as its pages, and GridCraft's workbook readers
+DOCX reader, document model, layout and page renderer draw a Word document a bot sent as its pages and read their
+text to be selected, and GridCraft's workbook readers
 and number formats draw a workbook as its sheets. They use the craft-libs crates. Each is offered under the MIT License
 or the Apache License 2.0; this app takes them under the MIT License:
 

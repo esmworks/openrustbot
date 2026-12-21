@@ -135,14 +135,20 @@ pub enum Arrived {
     /// The file, fetched and read.
     File(Preview),
     /// A page of a document shown, drawn at a scale.
-    Page { book: std::sync::Arc<crate::office_pages::Book>, page: usize, scale: f32, pixels: Option<rune::Pixels> },
+    Page {
+        book: std::sync::Arc<crate::office_pages::Book>,
+        page: usize,
+        scale: f32,
+        pixels: Option<rune::Pixels>,
+        text: Option<crate::office_text::PageText>,
+    },
 }
 
 impl Host {
     pub(crate) fn file_arrived(&mut self, arrived: Arrived) {
         match arrived {
             Arrived::File(preview) => self.file_fetched(preview),
-            Arrived::Page { book, page, scale, pixels } => self.page_drawn(&book, page, scale, pixels),
+            Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
         }
     }
 

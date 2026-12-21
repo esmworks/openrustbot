@@ -10,6 +10,7 @@ use session_view::palette::Pal;
 
 use crate::Host;
 use crate::panels::Loaded;
+use crate::office_text::{Caret, PageText};
 use crate::text::t;
 
 /// The most pages laid out in the place; a longer document says it goes on.
@@ -27,11 +28,20 @@ const SIDE_MAX: f32 = 4000.0;
 /// The sizes the pages are shown at: the place's width, or a share of their printed size.
 const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
 
-/// What draws a document's pages: each page's size in points, known at once, and the page drawn when asked.
+/// What draws a document's pages: each page's size in points, known at once, and the page drawn, and its text read,
+/// when asked.
 pub struct Book {
     sizes: Vec<(f32, f32)>,
     cut: bool,
     draw: Box<dyn Fn(usize, f32) -> Option<rune::Pixels> + Send + Sync>,
+    read: Box<dyn Fn(usize) -> PageText + Send + Sync>,
+}
+
+#[cfg(test)]
+impl Book {
+    pub fn read_page(&self, i: usize) -> PageText {
+        (self.read)(i)
+    }
 }
 
 impl std::fmt::Debug for Book {
@@ -51,14 +61,18 @@ pub fn word(bytes: &[u8]) -> anyhow::Result<Book> {
     let mut look = wordcraft_render::RenderOptions::default();
     look.display.dim_header = false;
     let sizes = laid.pages.iter().take(PAGES_MAX).map(|page| (page.w, page.h)).collect();
+    let cut = laid.pages.len() > PAGES_MAX;
+    let (doc, laid) = (Arc::new(doc), Arc::new(laid));
+    let (read_doc, read_laid) = (doc.clone(), laid.clone());
     Ok(Book {
         sizes,
-        cut: laid.pages.len() > PAGES_MAX,
+        cut,
         draw: Box::new(move |i, scale| {
             let page = laid.pages.get(i)?;
             let drawn = wordcraft_render::render_page(&doc, page, scale, &look);
             Some(rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()))
         }),
+        read: Box::new(move |i| read_laid.pages.get(i).map(|page| crate::office_text::word_page(&read_doc, page)).unwrap_or_default()),
     })
 }
 
@@ -70,6 +84,8 @@ pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
     let all = pdf.pages().len();
     anyhow::ensure!(all > 0, "the PDF has no pages");
     let sizes = pdf.pages().iter().take(PAGES_MAX).map(|page| page.render_dimensions()).collect();
+    let pdf = Arc::new(pdf);
+    let read_pdf = pdf.clone();
     Ok(Book {
         sizes,
         cut: all > PAGES_MAX,
@@ -81,6 +97,7 @@ pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
             // On a white ground every pixel is whole, so its premultiplied colour is its colour.
             Some(rune::Pixels::from_rgba(u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec()))
         }),
+        read: Box::new(move |i| read_pdf.pages().get(i).map(crate::office_text::pdf_page).unwrap_or_default()),
     })
 }
 
@@ -102,20 +119,90 @@ impl Zoom {
     }
 }
 
-/// A document shown: its pages, those drawn and being drawn, those in sight, and the size they are shown at.
+/// A document shown: its pages, those drawn and being drawn, those in sight, the text of those drawn, what of it is
+/// selected, and the size they are shown at.
 #[derive(Clone)]
 pub struct Pages {
     book: Arc<Book>,
     drawn: BTreeMap<usize, (f32, rune::Pixels)>,
     drawing: BTreeSet<usize>,
     seen: BTreeSet<usize>,
+    texts: BTreeMap<usize, Arc<PageText>>,
+    /// Where a selection was begun, and where it runs to.
+    picked: Option<(Caret, Caret)>,
+    /// What the press that began it took: a place, a word or a line.
+    began: (Caret, Caret),
     pub zoom: Zoom,
     pub zoom_open: bool,
 }
 
 impl Pages {
     pub fn new(book: Book) -> Pages {
-        Pages { book: Arc::new(book), drawn: BTreeMap::new(), drawing: BTreeSet::new(), seen: BTreeSet::new(), zoom: Zoom::Fit, zoom_open: false }
+        Pages {
+            book: Arc::new(book),
+            drawn: BTreeMap::new(),
+            drawing: BTreeSet::new(),
+            seen: BTreeSet::new(),
+            texts: BTreeMap::new(),
+            picked: None,
+            began: Default::default(),
+            zoom: Zoom::Fit,
+            zoom_open: false,
+        }
+    }
+
+    fn gap(&self) -> f32 {
+        if self.zoom == Zoom::Fit { SEAM } else { GAP }
+    }
+
+    /// A point given on page `i`, in its place on screen, as the page it is on and where on it, in that page's points:
+    /// a drag running past a page's edge goes on into the next one.
+    fn point_on(&self, i: usize, x: f32, y: f32, room: f32) -> (usize, f32, f32) {
+        let shown_h = |k: usize| {
+            let (w, h) = self.book.sizes.get(k).copied().unwrap_or((1.0, 1.0));
+            self.shown_w(k, room) * h / w.max(1.0)
+        };
+        let (mut k, mut y) = (i, y);
+        while y < 0.0 && k > 0 {
+            k -= 1;
+            y += shown_h(k) + self.gap();
+        }
+        while y > shown_h(k) && k + 1 < self.book.sizes.len() {
+            y -= shown_h(k) + self.gap();
+            k += 1;
+        }
+        let x = x + (self.shown_w(i, room) - self.shown_w(k, room)) / 2.0;
+        let points = self.book.sizes.get(k).map_or(1.0, |s| s.0.max(1.0)) / self.shown_w(k, room).max(1.0);
+        (k, x * points, y * points)
+    }
+
+    /// For a headless check, `--select <words>` selects the first place on the pages read where a line has them.
+    fn select_asked(&mut self) {
+        let Some(words) = crate::arg("--select").filter(|_| self.picked.is_none()) else { return };
+        for (&page, text) in &self.texts {
+            for (line, l) in text.lines.iter().enumerate() {
+                for at in 0..l.letters.len() {
+                    let (mut taken, mut end) = (String::new(), at);
+                    for letter in l.letters.get(at..).unwrap_or_default() {
+                        if taken.len() >= words.len() {
+                            break;
+                        }
+                        taken.push_str(&letter.text);
+                        end += 1;
+                    }
+                    if taken == words {
+                        self.picked = Some((Caret { page, line, at }, Caret { page, line, at: end }));
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The text selected, its lines one under another.
+    fn selected(&self) -> Option<String> {
+        let (a, b) = self.picked?;
+        Some(crate::office_text::selected(&self.texts, a, b)).filter(|t| !t.is_empty())
     }
 
     /// The room left around the pages.
@@ -185,6 +272,9 @@ impl Pages {
             .map(|(i, _)| i)
             .collect();
         self.drawn.retain(|i, _| kept.contains(i));
+        // The text of a page let go goes with it, unless a selection takes it.
+        let (from, to) = self.picked.map_or((usize::MAX, 0), |(a, b)| (a.page.min(b.page), a.page.max(b.page)));
+        self.texts.retain(|i, _| kept.contains(i) || (from..=to).contains(i));
     }
 }
 
@@ -212,14 +302,17 @@ impl Host {
         let wanted = pages.wanted(room);
         let book = pages.book.clone();
         for (i, scale) in wanted {
+            let mut read = false;
             if let Some(pages) = self.pages_mut() {
                 pages.drawing.insert(i);
+                read = !pages.texts.contains_key(&i);
             }
             let book = book.clone();
             self.job(async move {
                 let from = book.clone();
-                let pixels = tokio::task::spawn_blocking(move || (from.draw)(i, scale)).await.ok().flatten();
-                Ok(Loaded::FilePreview(crate::file_preview::Arrived::Page { book, page: i, scale, pixels }))
+                let done = tokio::task::spawn_blocking(move || ((from.draw)(i, scale), read.then(|| (from.read)(i)))).await.ok();
+                let (pixels, text) = done.unwrap_or_default();
+                Ok(Loaded::FilePreview(crate::file_preview::Arrived::Page { book, page: i, scale, pixels, text }))
             });
         }
     }
@@ -235,15 +328,57 @@ impl Host {
     }
 
     /// A page drawn, kept if its document is still shown.
-    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>) {
+    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>, text: Option<PageText>) {
         let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
         pages.drawing.remove(&page);
+        if let Some(text) = text {
+            pages.texts.insert(page, Arc::new(text));
+            pages.select_asked();
+        }
         // One that could not be drawn stays blank paper rather than being asked for again and again.
         let pixels = pixels.unwrap_or_else(|| rune::Pixels::from_rgba(1, 1, vec![255; 4]));
         pages.drawn.insert(page, (scale, pixels));
         pages.forget_far();
         self.version += 1;
         self.draw_seen();
+    }
+
+    /// A press or drag on page `i` selects its text: from where it began to where it is, by words after a double press
+    /// and by lines after a triple one.
+    fn select_on(&mut self, i: usize, d: &rune::Drag) {
+        let room = self.pages_room();
+        let Some(pages) = self.pages_mut() else { return };
+        let (page, x, y) = pages.point_on(i, d.x, d.y, room);
+        let Some(text) = pages.texts.get(&page).cloned() else { return };
+        let at = crate::office_text::caret_at(&text, page, x, y);
+        let words = |c| match d.clicks {
+            2 => crate::office_text::word_at(&text, c),
+            n if n >= 3 => crate::office_text::line_at(&text, c),
+            _ => (c, c),
+        };
+        match d.phase {
+            rune::Phase::Down => {
+                pages.began = words(at);
+                pages.picked = Some(pages.began);
+            }
+            rune::Phase::Move => {
+                // By words or lines, the selection keeps the whole of the one it began in, and takes whole ones on.
+                let ((first, last), (start, end)) = (pages.began, words(at));
+                pages.picked = Some(if at < first { (last, start) } else { (first, end) });
+            }
+            rune::Phase::Up => {}
+        }
+        self.version += 1;
+    }
+
+    /// ⌘C copies the text selected on the pages, when no field and no other text has it.
+    pub(crate) fn copy_pages(&mut self, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+        if !(ev.mods.cmd && ev.key == rune::Key::Command('c')) || tx.text_focused() || tx.text_selection().is_some() {
+            return false;
+        }
+        let Some(words) = self.pages_mut().and_then(|p| p.selected()) else { return false };
+        tx.copy(words);
+        true
     }
 
     fn set_zoom(&mut self, zoom: Zoom) {
@@ -253,6 +388,12 @@ impl Host {
         self.version += 1;
         self.draw_seen();
     }
+}
+
+/// Whether a headless check's `--select` has its selection.
+pub fn selection_shown(s: &Host) -> bool {
+    crate::arg("--select").is_none()
+        || matches!(s.preview.as_ref().and_then(|f| f.drawn.as_ref()), Some(crate::office_view::Drawn::Pages(p)) if p.picked.is_some())
 }
 
 /// The size the pages are shown at, for the file's bar.
@@ -290,6 +431,8 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
     let margin = pages.margin();
     let room = width - 2.0 * margin;
     let paper = rune::Color::WHITE;
+    // The system's accent, as other selected text is shown, but seen through: it lies over the drawn letters.
+    let mark = rune::system_accent().accent(p.dark).alpha(0.3);
     // Keyed by the document, so another one's pages come on screen anew and say so.
     col()
         .key(format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize))
@@ -303,7 +446,7 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
                 .key("office-pages-list")
                 .min_w(width)
                 .padding(margin)
-                .gap(if margin > 0.0 { GAP } else { SEAM })
+                .gap(pages.gap())
                 .items_center()
                 .children(pages.book.sizes.iter().enumerate().map(|(i, &(w, h))| {
                     let shown = pages.shown_w(i, room);
@@ -317,7 +460,22 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
                     if let Some((_, pixels)) = pages.drawn.get(&i) {
                         page = page.pixels_fit(pixels, SurfaceFit::Fill);
                     }
-                    page
+                    let Some(text) = pages.texts.get(&i).filter(|t| !t.lines.is_empty()) else { return page };
+                    let k = shown / w.max(1.0);
+                    let boxes = pages.picked.map(|(a, b)| crate::office_text::boxes(text, i, a, b)).unwrap_or_default();
+                    page.cursor(rune::Cursor::Text)
+                        .on_drag(move |s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
+                            tx.instant();
+                            // The keys and the copy are the pages' now: ⌘C goes past a field only when none has them.
+                            if d.phase == rune::Phase::Down {
+                                tx.blur();
+                                tx.clear_text_selection();
+                            }
+                            s.select_on(i, d);
+                        })
+                        .children(boxes.into_iter().map(|[l, t, r, b]| {
+                            rune::el().pin(Some(l * k), Some(t * k), None, None).w((r - l) * k).h((b - t) * k).fill(mark).a11y_hidden()
+                        }))
                 }))
                 .children(pages.book.cut.then(|| crate::office_view::cut_note(p))),
         )
@@ -328,7 +486,19 @@ mod tests {
     use super::*;
 
     fn book(pages: usize) -> Pages {
-        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None) })
+        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None), read: Box::new(|_| PageText::default()) })
+    }
+
+    #[test]
+    fn a_drag_past_a_page_edge_goes_on_into_the_next_page() {
+        let mut pages = book(3);
+        // Fit in a place 300 wide: each page shows 300 by 400, half its points, with a seam between.
+        assert_eq!(pages.point_on(1, 150.0, 200.0, 300.0), (1, 300.0, 400.0));
+        assert_eq!(pages.point_on(1, 150.0, 410.0, 300.0), (2, 300.0, 8.0), "below the page, on the next");
+        assert_eq!(pages.point_on(1, 150.0, -6.0 - 100.0, 300.0), (0, 300.0, 600.0), "above, on the one before");
+        assert_eq!(pages.point_on(2, 0.0, 900.0, 300.0), (2, 0.0, 1800.0), "past the last page, still on it");
+        pages.zoom = Zoom::Percent(100);
+        assert_eq!(pages.point_on(0, 0.0, 0.0, 300.0).0, 0);
     }
 
     #[test]

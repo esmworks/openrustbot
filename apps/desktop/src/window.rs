@@ -18,6 +18,9 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
         return true;
     }
+    if s.copy_pages(ev, tx) {
+        return true;
+    }
     let digit = match ev.key {
         Key::Command(c) if ev.mods.cmd && !ev.mods.shift => c.to_digit(10).filter(|d| *d >= 1),
         _ => None,

@@ -53,6 +53,7 @@ sha2 = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 # A Word document a bot sent, laid out into its pages and drawn here the way Word prints it, in pure Rust on every
 # system; Quick Look drew a table only as wide as its words. MIT or Apache-2.0 (THIRD_PARTY_NOTICES.md).
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
 wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
 wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
 wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "8edd3f0ab674fb7fdb51c5b3a73d3677ceaaa3cb" }
