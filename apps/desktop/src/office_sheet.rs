@@ -23,20 +23,28 @@ const HEAD_H: f32 = 22.0;
 const NUMBERS_W: f32 = 44.0;
 /// The fewest rows a sheet's place shows, empty ones after its own, as a workbook's program fills its window.
 const ROWS_SHOWN: u32 = 80;
+/// The strip at a heading's edge that is dragged to size its column or row, and the least and most a column and a row
+/// may be sized to.
+const GRIP: f32 = 6.0;
+const COL_LEAST: f32 = 16.0;
+const COL_MOST: f32 = 800.0;
+const ROW_LEAST: f32 = 12.0;
+const ROW_MOST: f32 = 400.0;
 /// The room left and right of a cell's text, and the space a line of it takes for each pixel of its size.
 const CELL_PAD: f32 = 4.0;
 const LINE: f32 = 1.3;
 /// The share of its size a character's width comes to, on average, to tell how many lines wrapped text takes.
 const CHAR_W: f32 = 0.56;
 
-/// A workbook shown: its sheets, the one shown, whether the list of them all is open, and the cell picked, by its
-/// place among the rows and columns shown.
+/// A workbook shown: its sheets, the one shown, whether the list of them all is open, the cell picked, by its place
+/// among the rows and columns shown, and how many times a column was dragged wider or narrower.
 #[derive(Clone)]
 pub struct Book {
     sheets: Arc<Vec<Sheet>>,
     at: usize,
     listed: bool,
     picked: Option<(usize, usize)>,
+    widened: u32,
 }
 
 impl Book {
@@ -64,6 +72,8 @@ pub struct Sheet {
 struct Row {
     number: u32,
     h: f32,
+    /// Whether the file left the row's height to its text, so it grows and shrinks with its columns.
+    fits: bool,
     cells: Vec<Cell>,
 }
 
@@ -164,7 +174,7 @@ pub fn read(bytes: &[u8], ext: &str) -> anyhow::Result<Book> {
     let (book, _) = read.map_err(|e| anyhow::anyhow!("{e}"))?;
     let sheets = sheets(&book);
     let picked = sheets.first().filter(|s| !s.rows.is_empty() && !s.cols.is_empty()).map(|_| (0, 0));
-    Ok(Book { sheets: Arc::new(sheets), at: 0, listed: false, picked })
+    Ok(Book { sheets: Arc::new(sheets), at: 0, listed: false, picked, widened: 0 })
 }
 
 fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
@@ -229,11 +239,11 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
                         .collect();
                     // A row the file sized keeps its size; another grows to its wrapped text, as the sheet's program
                     // fits it.
-                    let h = match sheet.rows.get(&r).and_then(|l| l.size) {
-                        Some(h) => h,
-                        None => cells.iter().zip(&cols).map(|(cell, (_, w))| cell.needs(*w)).fold(sheet.default_row_height, f32::max),
+                    let (h, fits) = match sheet.rows.get(&r).and_then(|l| l.size) {
+                        Some(h) => (h, false),
+                        None => (fitted_h(&cells, cols.iter().map(|c| c.1), sheet.default_row_height), true),
                     };
-                    Row { number: r + 1, h, cells }
+                    Row { number: r + 1, h, fits, cells }
                 })
                 .collect();
             Sheet {
@@ -359,6 +369,93 @@ impl Look {
     }
 }
 
+/// The height a row's cells take in columns of the widths given, at least the sheet's own.
+fn fitted_h(cells: &[Cell], widths: impl Iterator<Item = f32>, least: f32) -> f32 {
+    cells.iter().zip(widths).map(|(cell, w)| cell.needs(w)).fold(least, f32::max)
+}
+
+/// The width a column takes for its longest text, as a double click on its edge fits it.
+fn fitted_w(sheet: &Sheet, col: usize) -> f32 {
+    let longest = sheet
+        .rows
+        .iter()
+        .filter_map(|r| r.cells.get(col))
+        .map(|cell| cell.words.lines().map(|l| l.chars().count()).max().unwrap_or(0) as f32 * cell.px() * CHAR_W * 1.08)
+        .fold(0.0, f32::max);
+    (longest + 2.0 * CELL_PAD + 4.0).clamp(sheet.col_w.max(COL_LEAST), COL_MOST)
+}
+
+/// The sheet shown, to be changed: copied first if anything else holds it.
+fn sheet_mut(book: &mut Book) -> Option<&mut Sheet> {
+    let at = book.at;
+    Arc::make_mut(&mut book.sheets).get_mut(at)
+}
+
+/// Sizes column `col` of the sheet shown, `w` wide, or to its longest text; rows that fit their text follow it.
+fn size_col(s: &mut Host, col: usize, w: Option<f32>) {
+    let Some(book) = book_mut(s) else { return };
+    let Some(sheet) = sheet_mut(book) else { return };
+    let w = w.unwrap_or_else(|| fitted_w(sheet, col)).clamp(COL_LEAST, COL_MOST).round();
+    let Some(place) = sheet.cols.get_mut(col) else { return };
+    if place.1 == w {
+        return;
+    }
+    place.1 = w;
+    let (widths, least) = (sheet.cols.iter().map(|c| c.1).collect::<Vec<_>>(), sheet.row_h);
+    for row in sheet.rows.iter_mut().filter(|r| r.fits) {
+        row.h = fitted_h(&row.cells, widths.iter().copied(), least);
+    }
+    book.widened += 1;
+    s.version += 1;
+}
+
+/// Sizes row `row` of the sheet shown, `h` high, or to its text.
+fn size_row(s: &mut Host, row: usize, h: Option<f32>) {
+    let Some(book) = book_mut(s) else { return };
+    let Some(sheet) = sheet_mut(book) else { return };
+    let (widths, least) = (sheet.cols.iter().map(|c| c.1).collect::<Vec<_>>(), sheet.row_h);
+    let Some(place) = sheet.rows.get_mut(row) else { return };
+    place.h = h.unwrap_or_else(|| fitted_h(&place.cells, widths.into_iter(), least)).clamp(ROW_LEAST, ROW_MOST).round();
+    place.fits = h.is_none();
+    s.version += 1;
+}
+
+/// The size of column `col`, or of row `row`, of the sheet shown.
+fn col_w(s: &mut Host, col: usize) -> f32 {
+    book_mut(s).and_then(|b| b.sheets.get(b.at)).and_then(|sh| sh.cols.get(col)).map_or(64.0, |c| c.1)
+}
+
+fn row_h(s: &mut Host, row: usize) -> f32 {
+    book_mut(s).and_then(|b| b.sheets.get(b.at)).and_then(|sh| sh.rows.get(row)).map_or(20.0, |r| r.h)
+}
+
+/// The strip along a heading's edge, the right one of a column's or the bottom of a row's, that is dragged to size it
+/// and pressed twice to fit it to its text.
+fn grip(key: String, across: bool, at: usize) -> El {
+    let strip = rune::el().key(key).a11y_hidden();
+    let strip = if across {
+        strip.pin(None, Some(0.0), Some(0.0), Some(0.0)).w(GRIP).cursor(rune::Cursor::ResizeColumn)
+    } else {
+        strip.pin(Some(0.0), None, Some(0.0), Some(0.0)).h(GRIP).cursor(rune::Cursor::ResizeRow)
+    };
+    strip
+        .on_drag(move |s: &mut Host, d: &mut rune::Drag, tx: &mut rune::Tx| {
+            tx.instant();
+            match d.phase {
+                rune::Phase::Down => d.data = if across { col_w(s, at) } else { row_h(s, at) },
+                rune::Phase::Move if across => size_col(s, at, Some(d.data + d.dx)),
+                rune::Phase::Move => size_row(s, at, Some(d.data + d.dy)),
+                rune::Phase::Up if d.cancelled() && across => size_col(s, at, Some(d.data)),
+                rune::Phase::Up if d.cancelled() => size_row(s, at, Some(d.data)),
+                rune::Phase::Up => {}
+            }
+        })
+        .on_double_press(move |s: &mut Host, tx: &mut rune::Tx| {
+            tx.instant();
+            if across { size_col(s, at, None) } else { size_row(s, at, None) }
+        })
+}
+
 fn book_mut(s: &mut Host) -> Option<&mut Book> {
     match s.preview.as_mut().and_then(|f| f.drawn.as_mut()) {
         Some(Drawn::Sheets(book)) => Some(book),
@@ -464,7 +561,7 @@ fn grid(p: &Pal, book: &Book, sheet: &Sheet, picked: Option<(usize, usize)>, wid
         .child(
             col()
                 .key("office-grid-rows")
-                .child(cells(&look, (Arc::as_ptr(&book.sheets) as usize, book.at), sheet, &more_cols, picked))
+                .child(cells(&look, (Arc::as_ptr(&book.sheets) as usize, book.at, book.widened), sheet, &more_cols, picked))
                 .children(frame)
                 .children(sheet.cut.then(|| row().padding(10.0).child(cut_note(p)))),
         )
@@ -484,8 +581,8 @@ fn head(look: &Look, key: String, w: f32, words: String, lit: bool) -> El {
 }
 
 /// The grid's cells under their headings. Each row is kept built for its sheet and look until the picked cell comes to
-/// it or leaves it, so a press builds two rows again rather than the whole sheet.
-fn cells(look: &Look, shown: (usize, usize), sheet: &Sheet, more_cols: &[(String, f32)], picked: Option<(usize, usize)>) -> El {
+/// it or leaves it, or it or a column is sized, so a press builds two rows again rather than the whole sheet.
+fn cells(look: &Look, shown: (usize, usize, u32), sheet: &Sheet, more_cols: &[(String, f32)], picked: Option<(usize, usize)>) -> El {
     let line = look.line;
     let empty = |key: String, w: f32, h: f32| rune::el().key(key).w(w).h(h).border_sides([0.0, 1.0, 1.0, 0.0], line);
     let (picked_row, picked_col) = (picked.map(|p| p.0), picked.map(|p| p.1));
@@ -494,17 +591,23 @@ fn cells(look: &Look, shown: (usize, usize), sheet: &Sheet, more_cols: &[(String
         .sticky_top(0.0)
         .child(head(look, "office-grid-corner".into(), NUMBERS_W, String::new(), false).sticky_left(0.0))
         .children(
-            sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (name, w))| head(look, format!("office-grid-col-{i}"), *w, name.clone(), picked_col == Some(i))),
+            sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (name, w))| {
+                let heading = head(look, format!("office-grid-col-{i}"), *w, name.clone(), picked_col == Some(i));
+                if i < sheet.cols.len() { heading.child(grip(format!("office-grid-col-grip-{i}"), true, i)) } else { heading }
+            }),
         );
     let own = sheet.cols.len();
     let version = (shown, look.dark, more_cols.len());
     let rows = sheet.rows.iter().enumerate().map(|(ri, r)| {
         let key = format!("office-grid-row-{}", r.number);
         let lit = picked_row == Some(ri);
-        rune::memo(key.clone(), (version, lit), || {
+        rune::memo(key.clone(), (version, lit, r.h.to_bits()), || {
+            let number = head(look, format!("office-grid-n-{}", r.number), NUMBERS_W, r.number.to_string(), lit)
+                .h(r.h)
+                .child(grip(format!("office-grid-row-grip-{}", r.number), false, ri));
             row()
                 .key(key)
-                .child(head(look, format!("office-grid-n-{}", r.number), NUMBERS_W, r.number.to_string(), lit).h(r.h).sticky_left(0.0))
+                .child(number.sticky_left(0.0))
                 .children(r.cells.iter().zip(&sheet.cols).enumerate().map(|(ci, (cell, (_, w)))| cell_place(look, cell, *w, r.h, ri, ci)))
                 .children(more_cols.iter().enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{}", own + i), *w, r.h)))
         })
@@ -669,6 +772,19 @@ mod tests {
     }
 
     #[test]
+    fn a_column_fitted_to_its_text_takes_its_longest_and_stays_within_bounds() {
+        let cell = |words: &str| Cell { words: words.into(), size: 11.0, ..Default::default() };
+        let row = |words: &str| Row { number: 1, h: 20.0, fits: true, cells: vec![cell(words)] };
+        let sheet = Sheet { cols: vec![("A".into(), 64.0)], rows: vec![row("kısa"), row("100x12 1/2 EVAPORATÖR 35X35")], col_w: 64.0, ..Default::default() };
+        let w = fitted_w(&sheet, 0);
+        assert!(w > 200.0 && w < 260.0, "the longest text sets the width: {w}");
+        let short = Sheet { rows: vec![row("a")], ..sheet.clone() };
+        assert_eq!(fitted_w(&short, 0), 64.0, "never narrower than the sheet's own width");
+        let long = Sheet { rows: vec![row(&"x".repeat(500))], ..sheet };
+        assert_eq!(fitted_w(&long, 0), COL_MOST);
+    }
+
+    #[test]
     fn empty_columns_fill_the_place_after_the_sheets_own() {
         let sheet = Sheet { cols: vec![("A".into(), 100.0), ("B".into(), 100.0)], next_col: 2, col_w: 64.0, ..Default::default() };
         let more = filling_cols(&sheet, NUMBERS_W + 200.0 + 130.0);
@@ -686,7 +802,7 @@ mod tests {
 
     #[test]
     fn the_cell_picked_is_framed_where_it_lies() {
-        let row = |number, h| Row { number, h, cells: vec![] };
+        let row = |number, h| Row { number, h, fits: false, cells: vec![] };
         let sheet = Sheet { cols: vec![("A".into(), 100.0), ("B".into(), 60.0)], rows: vec![row(1, 40.0), row(2, 20.0)], ..Default::default() };
         assert_eq!(cell_rect(&sheet, 1, 1), [NUMBERS_W + 100.0, HEAD_H + 40.0, 60.0, 20.0]);
     }
