@@ -44,7 +44,7 @@ lucide_icon!(
     r#"<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>"#
 );
 
-mod call;
+pub(crate) mod call;
 
 /// What a recording is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,8 +67,9 @@ pub(crate) struct Voice {
     pub(crate) settings: Option<protocol::VoiceSettings>,
     /// A live voice call with a bot.
     call: Option<call::Call>,
-    /// The chat a call waits to start in, while macOS asks the person for the microphone.
-    call_asked: Option<String>,
+    /// The chat a call waits to start in, while macOS asks the person for the microphone, and whether it was started
+    /// from the strip.
+    call_asked: Option<(String, bool)>,
 }
 
 /// Whether this computer can record: Rune has a microphone backend for a Mac window only.

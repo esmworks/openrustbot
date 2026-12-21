@@ -355,6 +355,7 @@ impl Host {
                     }
                 }
                 Incoming::Failed(e) => self.note_here(e),
+                Incoming::TalkChat(made) => self.talk_chat_made(made.map(|c| *c)),
                 Incoming::AnswerFailed(e) => {
                     island::answer_failed();
                     self.note_here(e);
@@ -382,6 +383,8 @@ pub(crate) enum Incoming {
     Update(Update),
     /// A line shown in the chat: why a command failed, or what a link the person asked about leads to.
     Failed(String),
+    /// The chat made to talk to a bot in from the strip, or why it was not.
+    TalkChat(Result<Box<protocol::Chat>, String>),
     /// A card's answer sent from the strip did not go.
     AnswerFailed(String),
     /// A send failed; its pending copy goes away and it waits over the composer (`outbox`).
