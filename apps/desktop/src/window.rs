@@ -18,6 +18,9 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         tx.instant();
         return true;
     }
+    if s.copy_pages(ev, tx) {
+        return true;
+    }
     let digit = match ev.key {
         Key::Command(c) if ev.mods.cmd && !ev.mods.shift => c.to_digit(10).filter(|d| *d >= 1),
         _ => None,
@@ -226,6 +229,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     }
     // The panel needs room beside the list and a readable chat, and beside a chat open next to it; a narrower window
     // shows it again once widened.
+    let file_beside = file_preview::beside(s);
     let wide = s.panel_fits();
     // A panel too narrow to show keeps no screen open for its hidden card.
     s.desk.unseen();
@@ -271,7 +275,10 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         panels::Screen::Chat => {
             // The chat beside lays out first, at its own width; the chat's own timeline then sets the one the
             // rest of the window is built at.
-            let side = side_chat::pane(s, p);
+            let side = match (file_beside, &s.preview) {
+                (Some(width), Some(preview)) => Some(file_preview::pane(p, preview, width)),
+                _ => side_chat::pane(s, p),
+            };
             let chat = s.chat.clone().unwrap_or_default();
             // A chat with nothing said yet shows whom it is with instead of an empty timeline.
             let body = shell::empty_chat(s, p, &chat).unwrap_or_else(|| {
@@ -296,8 +303,8 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .fill(wallpaper::stage_fill(s, p))
                 .child(shell::header(s, p))
-                .child(match &s.preview {
-                    Some(preview) => file_preview::view(p, preview),
+                .child(match s.preview.as_ref().filter(|_| file_beside.is_none()) {
+                    Some(preview) => file_preview::view(p, preview, false, s.window.get().w - s.sidebar_w()),
                     None => col().key("chat-place").w_full().grow(1.0).min_h(0.0).items_center().child(column),
                 })
                 .children(s.drop_over.then(|| shell::drop_overlay(p)))
@@ -320,6 +327,12 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .child(shell::sidebar(s, p, leading))
         .child(stage)
         .children(wide.then(|| shell::right_panel(s, p)).flatten());
+    // A picture, diagram or tool's details opened from the chat cover the window, so the native view, drawn above
+    // everything, steps back while one is open.
+    let overlays = session_view::overlays(s, p, cx);
+    if !overlays.is_empty() {
+        web_pane::set_shown(false);
+    }
     el().key("root")
         .w_full()
         .h_full()
@@ -343,6 +356,6 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .children(plan_meter::menu(s, p))
         .children(shell::account_menu(s, p))
         .children(palette::view(s, p, view_h))
-        .children(session_view::overlays(s, p, cx))
+        .children(overlays)
         .children(ui::top(s, p))
 }

@@ -1,4 +1,15 @@
 {
   "preview_back": "Zurück zum Chat",
-  "preview_open_outside": "Im eigenen Programm öffnen"
+  "preview_open_outside": "Im eigenen Programm öffnen",
+  "preview_close": "Datei schließen",
+  "preview_cut": "Hier wird nur der Anfang der Datei gezeigt; öffne sie in ihrem eigenen Programm, um alles zu sehen.",
+  "preview_sheets": "Tabellenblätter",
+  "preview_fit": "An Breite anpassen",
+  "preview_percent": "{{n}} %",
+  "preview_zoom": "Zoom",
+  "preview_cell": "Zelle",
+  "preview_show_page": "Seite",
+  "preview_show_code": "Quelltext",
+  "preview_copy_code": "Quelltext kopieren",
+  "preview_code_copied": "Quelltext kopiert"
 }

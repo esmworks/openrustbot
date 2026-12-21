@@ -1,4 +1,15 @@
 {
   "preview_back": "Torna alla chat",
-  "preview_open_outside": "Apri nel suo programma"
+  "preview_open_outside": "Apri nel suo programma",
+  "preview_close": "Chiudi il file",
+  "preview_cut": "Qui è mostrato solo l'inizio del file; aprilo nel suo programma per vederlo tutto.",
+  "preview_sheets": "Fogli",
+  "preview_fit": "Adatta alla larghezza",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Zoom",
+  "preview_cell": "Cella",
+  "preview_show_page": "Pagina",
+  "preview_show_code": "Sorgente",
+  "preview_copy_code": "Copia sorgente",
+  "preview_code_copied": "Sorgente copiato"
 }

@@ -68,7 +68,7 @@ pub(crate) fn bot_order(s: &Host) -> Vec<String> {
 }
 
 pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
-    if s.prefs.rail() {
+    if s.rail() {
         return rail(s, p, leading);
     }
     let top = strip(s, p, leading);

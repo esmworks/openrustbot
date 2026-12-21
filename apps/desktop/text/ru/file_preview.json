@@ -1,4 +1,15 @@
 {
   "preview_back": "Назад в чат",
-  "preview_open_outside": "Открыть в своей программе"
+  "preview_open_outside": "Открыть в своей программе",
+  "preview_close": "Закрыть файл",
+  "preview_cut": "Здесь показано только начало файла; откройте его в своей программе, чтобы увидеть всё.",
+  "preview_sheets": "Листы",
+  "preview_fit": "По ширине",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Масштаб",
+  "preview_cell": "Ячейка",
+  "preview_show_page": "Страница",
+  "preview_show_code": "Исходный код",
+  "preview_copy_code": "Копировать код",
+  "preview_code_copied": "Код скопирован"
 }

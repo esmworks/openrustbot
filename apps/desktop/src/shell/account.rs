@@ -150,7 +150,7 @@ pub fn account_menu(s: &Host, p: &Pal) -> Option<El> {
     let mut menu = col()
         .key("account-list")
         // The folded list is too narrow to hold it, so there it takes the list's first width.
-        .w(if s.prefs.rail() { crate::prefs::SIDEBAR } else { s.sidebar_w() } - 16.0)
+        .w(if s.rail() { crate::prefs::SIDEBAR } else { s.sidebar_w() } - 16.0)
         .padding(6.0)
         .gap(2.0)
         .radius(16.0)
@@ -197,6 +197,6 @@ pub fn account_menu(s: &Host, p: &Pal) -> Option<El> {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .on_press(|s: &mut Host| s.account_menu = false);
     // Over the person's row in the list; beside the folded list, which it would cover.
-    let (left, bottom) = if s.prefs.rail() { (crate::prefs::SIDEBAR_RAIL + 8.0, 8.0) } else { (8.0, 68.0) };
+    let (left, bottom) = if s.rail() { (crate::prefs::SIDEBAR_RAIL + 8.0, 8.0) } else { (8.0, 68.0) };
     Some(scrim.child(el().key("account-place").pin(Some(left), None, None, Some(bottom)).child(menu)))
 }

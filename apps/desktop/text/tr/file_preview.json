@@ -1,4 +1,15 @@
 {
   "preview_back": "Sohbete dön",
-  "preview_open_outside": "Kendi programında aç"
+  "preview_open_outside": "Kendi programında aç",
+  "preview_close": "Dosyayı kapat",
+  "preview_cut": "Burada dosyanın yalnızca başı gösteriliyor; tamamı için kendi programında aç.",
+  "preview_sheets": "Sayfalar",
+  "preview_fit": "Sığdır",
+  "preview_percent": "%{{n}}",
+  "preview_zoom": "Yakınlaştırma",
+  "preview_cell": "Hücre",
+  "preview_show_page": "Sayfa",
+  "preview_show_code": "Kaynak",
+  "preview_copy_code": "Kaynağı kopyala",
+  "preview_code_copied": "Kaynak kopyalandı"
 }

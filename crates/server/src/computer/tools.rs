@@ -41,7 +41,11 @@ pub fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "computer_send_file",
-            description: "Send a file from your computer to the person in this chat (up to 25 MB), shown as a file in the chat.",
+            description: "Send a file from your computer to the person in this chat (up to 25 MB), shown as a file in the chat. \
+                          A PDF, Word, Excel or HTML document of your own words is made without the computer by \
+                          document_create and spreadsheet_create; to convert or fill in a file here, LibreOffice \
+                          (soffice --headless --convert-to pdf, docx or xlsx), python3 with python-docx and openpyxl \
+                          are installed.",
             input_schema: json!({ "type": "object", "properties": { "path": path("The file to send.") }, "required": ["path"] }),
         },
     ]

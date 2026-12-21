@@ -1,4 +1,15 @@
 {
   "preview_back": "Назад до чату",
-  "preview_open_outside": "Відкрити у своїй програмі"
+  "preview_open_outside": "Відкрити у своїй програмі",
+  "preview_close": "Закрити файл",
+  "preview_cut": "Тут показано лише початок файлу; відкрийте його у своїй програмі, щоб побачити все.",
+  "preview_sheets": "Аркуші",
+  "preview_fit": "За шириною",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Масштаб",
+  "preview_cell": "Клітинка",
+  "preview_show_page": "Сторінка",
+  "preview_show_code": "Вихідний код",
+  "preview_copy_code": "Копіювати код",
+  "preview_code_copied": "Код скопійовано"
 }

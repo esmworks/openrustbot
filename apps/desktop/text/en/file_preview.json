@@ -1,4 +1,15 @@
 {
   "preview_back": "Back to the chat",
-  "preview_open_outside": "Open in its own program"
+  "preview_open_outside": "Open in its own program",
+  "preview_close": "Close the file",
+  "preview_cut": "Only the start of the file is shown here; open it in its own program to see all of it.",
+  "preview_sheets": "Sheets",
+  "preview_fit": "Fit width",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Zoom",
+  "preview_cell": "Cell",
+  "preview_show_page": "Page",
+  "preview_show_code": "Source",
+  "preview_copy_code": "Copy source",
+  "preview_code_copied": "Source copied"
 }

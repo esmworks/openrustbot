@@ -1,4 +1,15 @@
 {
   "preview_back": "Voltar à conversa",
-  "preview_open_outside": "Abrir no programa dele"
+  "preview_open_outside": "Abrir no programa dele",
+  "preview_close": "Fechar o arquivo",
+  "preview_cut": "Aqui só aparece o começo do arquivo; abra-o no programa dele para ver tudo.",
+  "preview_sheets": "Planilhas",
+  "preview_fit": "Ajustar à largura",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Zoom",
+  "preview_cell": "Célula",
+  "preview_show_page": "Página",
+  "preview_show_code": "Código-fonte",
+  "preview_copy_code": "Copiar código-fonte",
+  "preview_code_copied": "Código-fonte copiado"
 }

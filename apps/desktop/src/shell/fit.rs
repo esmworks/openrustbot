@@ -78,7 +78,18 @@ pub fn sidebar_w(chosen: f32, view_w: f32) -> f32 {
 impl Host {
     /// The list's width in the window as last drawn.
     pub(crate) fn sidebar_w(&self) -> f32 {
-        sidebar_w(self.prefs.sidebar, self.window.get().w)
+        sidebar_w(if self.rail() { crate::prefs::SIDEBAR_RAIL } else { self.prefs.sidebar }, self.window.get().w)
+    }
+
+    /// Whether the list is drawn folded to its faces: as the person left it, or while a file is open on the chat
+    /// screen, which wants the room; the width they chose comes back when the file is closed.
+    pub(crate) fn rail(&self) -> bool {
+        self.prefs.rail() || self.folded_for_file()
+    }
+
+    /// Whether the list is folded only because a file is open beside or in place of the chat.
+    pub(crate) fn folded_for_file(&self) -> bool {
+        !self.prefs.rail() && self.preview.is_some() && self.screen == crate::panels::Screen::Chat
     }
 
     /// A side column's width in the window as last drawn: `chosen`, narrowed down to `least` so `keep` is left beside it.
@@ -98,16 +109,20 @@ impl Host {
     }
 
     /// Whether the bot's panel has room beside the list and a readable chat, and beside a chat open next to it.
+    /// A file open beside the chat takes the panel's place.
     pub(crate) fn panel_fits(&self) -> bool {
-        let beside = if crate::side_chat::shown(self).is_some() { crate::side_chat::SIDE_W } else { 0.0 };
-        self.window.get().w >= self.sidebar_w() + super::PANEL_W + 520.0 + beside
+        crate::file_preview::beside(self).is_none() && self.window.get().w >= self.sidebar_w() + super::PANEL_W + 520.0 + self.beside_w()
+    }
+
+    /// The width of what is open beside the chat: a file, or else another chat.
+    fn beside_w(&self) -> f32 {
+        crate::file_preview::beside(self).or(crate::side_chat::shown(self).map(|_| crate::side_chat::SIDE_W)).unwrap_or(0.0)
     }
 
     /// The width a chat's header has: the window less the list and whatever is shown beside the chat.
     pub(crate) fn stage_w(&self) -> f32 {
-        let beside = if crate::side_chat::shown(self).is_some() { crate::side_chat::SIDE_W } else { 0.0 };
         let panel = if self.panel_open && self.panel_fits() { super::PANEL_W } else { 0.0 };
-        self.window.get().w - self.sidebar_w() - beside - panel
+        self.window.get().w - self.sidebar_w() - self.beside_w() - panel
     }
 }
 

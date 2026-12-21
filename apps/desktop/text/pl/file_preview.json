@@ -1,4 +1,15 @@
 {
   "preview_back": "Wróć do czatu",
-  "preview_open_outside": "Otwórz we własnym programie"
+  "preview_open_outside": "Otwórz we własnym programie",
+  "preview_close": "Zamknij plik",
+  "preview_cut": "Tutaj widać tylko początek pliku; otwórz go we własnym programie, aby zobaczyć całość.",
+  "preview_sheets": "Arkusze",
+  "preview_fit": "Dopasuj do szerokości",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Powiększenie",
+  "preview_cell": "Komórka",
+  "preview_show_page": "Strona",
+  "preview_show_code": "Źródło",
+  "preview_copy_code": "Kopiuj źródło",
+  "preview_code_copied": "Skopiowano źródło"
 }

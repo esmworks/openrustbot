@@ -1,4 +1,15 @@
 {
   "preview_back": "चैट पर वापस",
-  "preview_open_outside": "इसके अपने प्रोग्राम में खोलें"
+  "preview_open_outside": "इसके अपने प्रोग्राम में खोलें",
+  "preview_close": "फ़ाइल बंद करें",
+  "preview_cut": "यहाँ फ़ाइल का केवल शुरुआती हिस्सा दिखाया गया है; पूरी फ़ाइल देखने के लिए इसे इसके अपने प्रोग्राम में खोलें।",
+  "preview_sheets": "शीट",
+  "preview_fit": "चौड़ाई में फ़िट",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "ज़ूम",
+  "preview_cell": "सेल",
+  "preview_show_page": "पेज",
+  "preview_show_code": "सोर्स",
+  "preview_copy_code": "सोर्स कॉपी करें",
+  "preview_code_copied": "सोर्स कॉपी हुआ"
 }

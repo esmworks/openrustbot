@@ -16,6 +16,13 @@ start.
   asked, and reaches the person's chats with their other bots; a bot is told to search before saying it was not told.
 - A message that corrects the bot ("I told you", "sana söylemiştim") has its chat reviewed at once, and the review
   writes the lesson as a note about the bot's work.
+- Every bot, with a computer or without, makes PDF, Word, Excel, CSV and HTML files the person downloads:
+  `document_create` writes headings, lists, tables and pictures, or prints the bot's own page, and
+  `spreadsheet_create` keeps numbers, formulas, dates and money formats.
+- `file_convert` turns a Word, Excel or PowerPoint file, an old .doc or .xls among them, into a PDF or another format
+  with LibreOffice, now part of the server; it runs kept out of the server's data and fetches nothing.
+- The desktop app opens a file beside the chat, which stays in sight: Word, Excel and PowerPoint files as Quick Look
+  draws them, and HTML pages drawn without their scripts or anything from the network.
 
 ## 0.60.0 — 2026-12-21
 

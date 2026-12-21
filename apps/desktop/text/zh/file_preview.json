@@ -1,4 +1,15 @@
 {
   "preview_back": "返回聊天",
-  "preview_open_outside": "用它自己的程序打开"
+  "preview_open_outside": "用它自己的程序打开",
+  "preview_close": "关闭文件",
+  "preview_cut": "这里只显示文件的开头；在它自己的程序中打开即可查看全部。",
+  "preview_sheets": "工作表",
+  "preview_fit": "适合宽度",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "缩放",
+  "preview_cell": "单元格",
+  "preview_show_page": "页面",
+  "preview_show_code": "源代码",
+  "preview_copy_code": "复制源代码",
+  "preview_code_copied": "已复制源代码"
 }
