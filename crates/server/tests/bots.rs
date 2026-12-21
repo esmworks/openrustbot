@@ -358,6 +358,8 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     assert_eq!(count().await, before);
 
     // A yes makes the bot with its skills, its routine switched off.
+    let rules = vec!["Bash(npm test) in /srv/maker".to_owned(), "Bash(git status)".to_owned()];
+    s.app.hub.update_bot(&row.bot.id, &protocol::UpdateBot { allow_rules: Some(rules), ..Default::default() }).await.unwrap();
     let asked = call_later(&s, &key, "bots_create", plan);
     let card = pending_card(&mut feed).await;
     press(&s, &card, "yes").await;
@@ -367,6 +369,7 @@ async fn a_bot_sets_up_bots_only_when_the_person_says_yes() {
     assert_ne!(made.browser, Some(true));
     // A bot that asks before its steps makes bots that do too.
     assert_eq!(made.approval.as_deref(), Some("ask"));
+    assert_eq!(made.allow_rules, ["Bash(git status)"], "a rule kept for its maker's folder says nothing of its own");
     let skills: Vec<String> = server::skills::list(&s.app.config.data_dir, &made.id).unwrap().into_iter().map(|k| k.name).collect();
     assert!(skills.contains(&"fact-check".to_owned()) && skills.contains(&"invoice-sum".to_owned()), "{skills:?}");
     let routines: Vec<protocol::Routine> = server::routines::list(&s.app, &owner).await.unwrap().into_iter().filter(|r| r.bot == made.id).collect();

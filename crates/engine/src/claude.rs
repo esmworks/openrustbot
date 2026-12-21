@@ -475,7 +475,7 @@ impl Claude {
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
         // The CLI stays at the version its output was tested with, and sums up at the chat's limit: a pause recaches it all.
         cmd.env("DISABLE_AUTOUPDATER", "1").env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::context_limit(self.setup.context_limit).to_string());
-        cmd.envs(self.setup.claude_cache_env().iter().copied());
+        cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup));
         if let Some(dir) = &self.config.config_dir {
             cmd.env("CLAUDE_CONFIG_DIR", dir);
         }
@@ -1392,6 +1392,8 @@ mod tests {
         assert!(full.get("sandbox").is_none(), "where something else is the boundary the CLI is not told to sandbox");
         let asks = ChatSetup { permissions: Some(crate::Gate(std::sync::Arc::new(Yes))), ..Default::default() };
         assert_eq!(settings_for(&asks, None)["permissions"]["ask"], json!(ASKED_TOOLS));
+        assert!(settings::shell_env(&asks).is_some(), "a gate judges a command by the folder it runs in");
+        assert!(settings::shell_env(&ChatSetup::default()).is_none());
     }
 
     #[test]

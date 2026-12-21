@@ -265,7 +265,7 @@ async fn set_up(
     if me.approval.is_some() {
         let change = protocol::UpdateBot {
             approval: Some("ask".into()),
-            allow_rules: Some(me.allow_rules.clone()),
+            allow_rules: Some(crate::approvals::for_a_new_bot(&me.allow_rules)),
             ask_rules: Some(me.ask_rules.clone()),
             block_rules: Some(me.block_rules.clone()),
             ..Default::default()

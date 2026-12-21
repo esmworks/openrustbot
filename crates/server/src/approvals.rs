@@ -20,6 +20,14 @@
 //! that field (a dotted path) is past the limit. Each list fails closed: an allow rule covers only a number it can read
 //! and that is within its limit, while an ask or block rule also covers a call whose number it cannot read.
 //!
+//! A command rule kept from a card ("always allow", "allow for 12 hours") holds in the folder the chat works in, and is
+//! written with it: `Bash(npm test) in /home/me/app`. The same words run another project's own code elsewhere (its
+//! `package.json`, its `Makefile`), which the person did not see. A rule the owner writes without a folder holds
+//! everywhere, and so do ask and block rules.
+//!
+//! A shell command that only reads files of the chat's own folders (`plain_reads`) runs without a card, as the
+//! agent's own read tools do there.
+//!
 //! A chat that may only look (a routine that only reports, a routine's trial) is decided before all of this and
 //! without a card, whatever the bot's mode: what is known to only read runs, the rest is refused. A routine's run
 //! that words from outside started (`routine_outside`) is asked about every step that changes something, whatever
@@ -33,7 +41,10 @@ use engine::{Decision, DecisionFuture, PermissionRequest};
 use i18n::{Key, Text};
 use protocol::{CardOption, CardQuestion, CardSpec, UpdateBot};
 use serde_json::Value;
+use crate::command_words::{is_simple, program_of, runs_anything, runs_code, runs_words, starts_with_words, words};
+use crate::plain_reads::Folders;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 /// The approval cards that wait, by card, with the bot, the chat's owner and the step each asks about: an "always
@@ -41,8 +52,8 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// all. A card that needs two people, imitates a known site, asks about a plan or comes from a run that words from
 /// outside steer is never put here: none of them may be let through by anything but its own answer.
 static WAITING: LazyLock<Mutex<Waiting>> = LazyLock::new(Default::default);
-/// Card → (bot, the chat's owner, the step).
-type Waiting = HashMap<String, (String, String, PermissionRequest)>;
+/// Card → (bot, the chat's owner, the step, the folder the chat works in).
+type Waiting = HashMap<String, (String, String, PermissionRequest, Option<PathBuf>)>;
 
 fn waiting() -> std::sync::MutexGuard<'static, Waiting> {
     WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -75,13 +86,14 @@ async fn allow_covered(app: &App, bot: &str, rule: &str) {
     let Ok((allow, ask, block)) = lists else { return };
     let covered: Vec<(String, String)> = waiting()
         .iter()
-        .filter(|(_, (b, _, request))| {
+        .filter(|(_, (b, _, request, here))| {
+            let here = here.as_deref();
             b == bot
-                && allowed_by(&[rule.to_owned()], request).is_some()
-                && blocked_by(&block, request).is_none()
-                && verdict(&allow, &ask, request) == Verdict::Allow
+                && allowed_by(&[rule.to_owned()], request, here).is_some()
+                && blocked_by(&block, request, here).is_none()
+                && verdict(&allow, &ask, request, here) == Verdict::Allow
         })
-        .map(|(card, (_, owner, _))| (card.clone(), owner.clone()))
+        .map(|(card, (_, owner, _, _))| (card.clone(), owner.clone()))
         .collect();
     let yes = [protocol::CardValue { id: APPROVAL.into(), values: vec!["allow".into()] }];
     for (card, owner) in covered {
@@ -97,7 +109,7 @@ async fn allow_covered(app: &App, bot: &str, rule: &str) {
 /// asked now, and its turn would otherwise wait out each card. A card that needs two people is not among them
 /// ([`WAITING`]), so it stays asked.
 pub async fn allow_on_full_access(app: &App, bot: &str) {
-    let cards: Vec<(String, String)> = waiting().iter().filter(|(_, (b, _, _))| b == bot).map(|(card, (_, owner, _))| (card.clone(), owner.clone())).collect();
+    let cards: Vec<(String, String)> = waiting().iter().filter(|(_, (b, _, _, _))| b == bot).map(|(card, (_, owner, _, _))| (card.clone(), owner.clone())).collect();
     let yes = [protocol::CardValue { id: APPROVAL.into(), values: vec!["allow".into()] }];
     for (card, owner) in cards {
         if let Err(e) = cards::settle(app, &owner, &card, Some(&yes)).await {
@@ -120,21 +132,9 @@ pub fn can_ask(engine: &str) -> bool {
 /// The tool name every engine's shell command goes by.
 const SHELL: &str = "Bash";
 
-/// Programs that run whatever they are given next: allowing one by its name would allow every command.
-const RUNS_ANYTHING: &[&str] = &[
-    "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "env", "sudo", "doas", "su", "xargs", "eval", "exec", "command", "nohup",
-    "nice", "time", "timeout", "stdbuf", "watch", "busybox", "ssh", "script", "setsid", "strace", "find", "pkexec", "runuser", "chroot",
-    "unshare", "nsenter", "flock", "ionice", "taskset", "chrt", "systemd-run", "caffeinate", "arch", "tmux", "screen", "parallel", "cmd",
-];
-
-/// Programs that run code they are given in their arguments: a rule for every command starting with one of them would
-/// allow anything (`python -c …`), so such a rule can only name one exact command.
-const RUNS_CODE: &[&str] = &[
-    "python", "python3", "python2", "node", "deno", "bun", "perl", "ruby", "php", "lua", "awk", "gawk", "osascript", "npx", "pnpx",
-    "bunx", "uvx", "make", "rscript", "julia", "pwsh", "powershell", "tclsh", "expect",
-];
-
 const RULE_MAX: usize = 200;
+/// The longest folder a rule may be bound to.
+const FOLDER_MAX: usize = 1024;
 const RULES_MAX: usize = 200;
 
 // ---- Rules ----------------------------------------------------------------------------------------------------
@@ -150,6 +150,8 @@ pub enum Rule {
     Prefix(String),
     /// The tool's calls whose number at `field` compares with `limit` as `op` says: `Tool(amount > 500)`.
     Limit { tool: String, field: String, op: Op, limit: String },
+    /// A command rule that holds only where the chat works in this folder: `Bash(npm test) in /home/me/app`.
+    In { folder: String, rule: Box<Rule> },
 }
 
 /// How a call's number compares with a rule's limit.
@@ -186,6 +188,7 @@ impl Rule {
             Rule::Command(c) => format!("{SHELL}({c})"),
             Rule::Prefix(c) => format!("{SHELL}({c} *)"),
             Rule::Limit { tool, field, op, limit } => format!("{tool}({field} {} {limit})", op.text()),
+            Rule::In { folder, rule } => format!("{}{IN}{folder}", rule.text()),
         }
     }
 }
@@ -195,9 +198,29 @@ fn bad(key: Key) -> Text {
     key.into()
 }
 
+/// What joins a command rule to its folder.
+const IN: &str = " in ";
+
 /// Reads a rule. `allow` rules are stricter: the shell as a whole cannot be allowed.
 pub fn parse_rule(raw: &str, allow: bool) -> Result<Rule, Text> {
     let raw = raw.trim();
+    // A command is one simple command, which holds no `)`: what follows its last one is the folder. The command and
+    // the folder each have their own length.
+    if let Some((rule, folder)) = raw.rsplit_once(&format!("){IN}")) {
+        let folder = folder.trim().trim_end_matches('/');
+        let path = Path::new(folder);
+        if !path.is_absolute() || folder.chars().count() > FOLDER_MAX || folder.chars().any(char::is_control) || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            return Err(bad(Key::ApprovalRuleEmpty));
+        }
+        // Only a yes is kept for a folder: an ask or block rule holds everywhere.
+        if !allow {
+            return Err(bad(Key::ApprovalRuleEmpty));
+        }
+        return match parse_rule(&format!("{rule})"), allow)? {
+            command @ (Rule::Command(_) | Rule::Prefix(_)) => Ok(Rule::In { folder: folder.to_owned(), rule: Box::new(command) }),
+            _ => Err(bad(Key::ApprovalRuleEmpty)),
+        };
+    }
     if raw.is_empty() || raw.chars().count() > RULE_MAX {
         return Err(bad(Key::ApprovalRuleEmpty));
     }
@@ -288,7 +311,7 @@ pub fn clean_rules(list: &[String], allow: bool) -> Result<Vec<String>, Text> {
             Err(why) => {
                 // The reason is a catalog text; the error carries it in English words of the rule's own language.
                 let why = why.render(i18n::Locale::En);
-                return Err(Text::with(Key::ApprovalBadRule, [("rule", raw.chars().take(RULE_MAX).collect()), ("why", why)]));
+                return Err(Text::with(Key::ApprovalBadRule, [("rule", raw.chars().take(RULE_MAX + FOLDER_MAX).collect()), ("why", why)]));
             }
         };
         if !out.contains(&text) {
@@ -296,92 +319,6 @@ pub fn clean_rules(list: &[String], allow: bool) -> Result<Vec<String>, Text> {
         }
     }
     Ok(out)
-}
-
-/// Whether a word sets a variable for the command after it (`LC_ALL=C`), rather than naming the program.
-fn is_assignment(word: &str) -> bool {
-    word.split_once('=').is_some_and(|(n, _)| n.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-}
-
-/// The names a shell may run for a word: as written past its folder (`/bin/sh`, `C:\\bin\\sh.exe`), and with the quotes
-/// and backslashes a shell drops taken out (`'sh'`, `\\sh`, `s\\h`), in small letters, as a disk that ignores case runs `SH`.
-fn program_names(word: &str) -> [String; 2] {
-    let name = |w: &str| {
-        let base = w.rsplit(['/', '\\']).next().unwrap_or(w).to_ascii_lowercase();
-        base.strip_suffix(".exe").map(str::to_owned).unwrap_or(base)
-    };
-    let unquoted: String = word.chars().filter(|c| !matches!(c, '\'' | '"')).collect();
-    let unescaped: String = unquoted.chars().filter(|c| *c != '\\').collect();
-    [name(&unquoted), name(&unescaped)]
-}
-
-/// The program a command runs: its first word past the variables set for it.
-fn program_of(command: &str) -> String {
-    command.split(' ').find(|w| !is_assignment(w)).unwrap_or_default().to_owned()
-}
-
-fn runs_anything(program: &str) -> bool {
-    program_names(program).iter().any(|n| RUNS_ANYTHING.contains(&n.as_str()))
-}
-
-fn runs_code(program: &str) -> bool {
-    program_names(program).iter().any(|base| {
-        // `python3.12`, `node18`: the name without its version.
-        let name = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-        RUNS_CODE.contains(&base.as_str()) || RUNS_CODE.contains(&name)
-    })
-}
-
-/// Whether a command is one plain command: nothing that starts another, redirects, or substitutes.
-pub fn is_simple(command: &str) -> bool {
-    !command.chars().any(|c| matches!(c, ';' | '&' | '|' | '`' | '<' | '>' | '\n' | '\r' | '\0' | '(' | ')'))
-        && !command.contains("$(")
-        && !command.contains("${")
-}
-
-fn words(command: &str) -> String {
-    command.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Whether `prefix` starts `command` at a word boundary.
-fn starts_with_words(command: &str, prefix: &str) -> bool {
-    command == prefix || command.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(' '))
-}
-
-/// Whether one command runs what an ask or block rule names, which must hold it wherever it is written: the rule's
-/// program at any word (after `sudo`, `env X=1` or a folder: `/usr/bin/git`), then each of its other words in order,
-/// past options and a value each (`git -C . push`, `git --no-pager push` are `git push`). It may hold a command that
-/// only names those words (`echo git push`); asking once too often is the safe side.
-fn runs_words(command: &str, rule: &str) -> bool {
-    let said: Vec<&str> = command.split(' ').collect();
-    let mut wanted = rule.split(' ');
-    let Some(first) = wanted.next() else { return false };
-    let first = program_names(first);
-    let rest: Vec<&str> = wanted.collect();
-    let is_program = |w: &str| program_names(w).iter().zip(&first).any(|(a, b)| a == b);
-    (0..said.len()).filter(|&i| said.get(i).is_some_and(|w| is_program(w))).any(|i| follows(said.get(i + 1..).unwrap_or_default(), &rest))
-}
-
-/// Whether `wanted` follow in `said` in order, with only options (and a value each) between them.
-fn follows(said: &[&str], wanted: &[&str]) -> bool {
-    let mut at = 0;
-    for want in wanted {
-        loop {
-            let Some(word) = said.get(at) else { return false };
-            at += 1;
-            if word == want {
-                break;
-            }
-            if !word.starts_with('-') {
-                return false;
-            }
-            // The option's value, unless it is joined to it or is the word wanted.
-            if !word.contains('=') && said.get(at).is_some_and(|v| v != want && !v.starts_with('-')) {
-                at += 1;
-            }
-        }
-    }
-    true
 }
 
 /// Whether the rule covers the request. For an allow rule (`allow`) a command must be one simple command; an ask
@@ -393,8 +330,10 @@ fn same_tool(rule: &str, requested: &str) -> bool {
     rule == requested || engine::unseen::clean(rule) == engine::unseen::clean(requested)
 }
 
-fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
+/// `here` is the folder the chat works in, when it is known: a rule bound to a folder covers nothing elsewhere.
+fn covers(rule: &Rule, request: &PermissionRequest, allow: bool, here: Option<&Path>) -> bool {
     match rule {
+        Rule::In { folder, rule } => here.is_some_and(|h| h == Path::new(folder)) && covers(rule, request, allow, here),
         Rule::Tool(t) => same_tool(t, &request.tool),
         Rule::Limit { tool, field, op, limit } => {
             if !same_tool(tool, &request.tool) {
@@ -432,18 +371,32 @@ fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
 
 /// The block rule that covers a request, as written, if one does. It covers the server's own tools too: the owner
 /// named them.
-pub fn blocked_by(block: &[String], request: &PermissionRequest) -> Option<String> {
-    block.iter().filter_map(|r| parse_rule(r, false).ok()).find(|r| covers(r, request, false)).map(|r| r.text())
+pub fn blocked_by(block: &[String], request: &PermissionRequest, here: Option<&Path>) -> Option<String> {
+    block.iter().filter_map(|r| parse_rule(r, false).ok()).find(|r| covers(r, request, false, here)).map(|r| r.text())
 }
 
 /// Whether a rule on the always-ask list covers a request.
-fn asked_by(ask: &[String], request: &PermissionRequest) -> bool {
-    ask.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| covers(&r, request, false))
+fn asked_by(ask: &[String], request: &PermissionRequest, here: Option<&Path>) -> bool {
+    ask.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| covers(&r, request, false, here))
+}
+
+/// Whether a command rule on an ask or block list is about one of `programs`, whatever it says of their arguments.
+fn names_one_of(rules: &[String], programs: &[String]) -> bool {
+    rules.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| match r {
+        Rule::Command(words) | Rule::Prefix(words) => programs.iter().any(|p| runs_words(&words, p)),
+        _ => false,
+    })
+}
+
+/// The allow rules a bot made by another starts with: not those kept for the folder its maker works in, as it works in
+/// one of its own.
+pub(crate) fn for_a_new_bot(allow: &[String]) -> Vec<String> {
+    allow.iter().filter(|r| !matches!(parse_rule(r, true), Ok(Rule::In { .. }))).cloned().collect()
 }
 
 /// The allow rule that lets a request through, as written; none for one of the server's own tools, which needs none.
-fn allowed_by(allow: &[String], request: &PermissionRequest) -> Option<String> {
-    allow.iter().filter_map(|r| parse_rule(r, true).ok()).find(|r| covers(r, request, true)).map(|r| r.text())
+fn allowed_by(allow: &[String], request: &PermissionRequest, here: Option<&Path>) -> Option<String> {
+    allow.iter().filter_map(|r| parse_rule(r, true).ok()).find(|r| covers(r, request, true, here)).map(|r| r.text())
 }
 
 /// Whether `bot` may read `url` without anyone being asked: with full access, or with its owner's lists letting a
@@ -456,7 +409,7 @@ pub async fn may_read_unasked(app: &App, bot: &str, url: &str) -> anyhow::Result
     }
     let request = PermissionRequest { tool: "WebFetch".into(), command: None, input: serde_json::json!({ "url": url }), ..Default::default() };
     // A step that needs two people, or reaches a trap key's address, is never taken unasked, whatever the bot's mode.
-    if blocked_by(&crate::second_yes::rules(app, bot).await?, &request).is_some() {
+    if blocked_by(&crate::second_yes::rules(app, bot).await?, &request, None).is_some() {
         return Ok(false);
     }
     let reaches = crate::canary::addresses_in(&request.tool, None, &request.input);
@@ -467,7 +420,7 @@ pub async fn may_read_unasked(app: &App, bot: &str, url: &str) -> anyhow::Result
         return Ok(true);
     }
     let (allow, ask, block) = crate::person_rules::with_bot(app, &owner, &current).await?;
-    Ok(blocked_by(&block, &request).is_none() && verdict(&allow, &ask, &request) == Verdict::Allow)
+    Ok(blocked_by(&block, &request, None).is_none() && verdict(&allow, &ask, &request, None) == Verdict::Allow)
 }
 
 /// What the lists say about a request.
@@ -479,12 +432,12 @@ pub enum Verdict {
 
 /// The decision of the lists: always-ask first, then allow, and anything else asks. `own_tool` is a tool of the
 /// server itself, which has its own confirmations and is allowed unless the owner listed it to ask.
-pub fn verdict(allow: &[String], ask: &[String], request: &PermissionRequest) -> Verdict {
-    if asked_by(ask, request) {
+pub fn verdict(allow: &[String], ask: &[String], request: &PermissionRequest, here: Option<&Path>) -> Verdict {
+    if asked_by(ask, request, here) {
         return Verdict::Ask;
     }
     let own = request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME));
-    if own || allowed_by(allow, request).is_some() {
+    if own || allowed_by(allow, request, here).is_some() {
         return Verdict::Allow;
     }
     Verdict::Ask
@@ -494,7 +447,9 @@ pub fn verdict(allow: &[String], ask: &[String], request: &PermissionRequest) ->
 /// word for word. Its first words would be broader than what the person saw (`rm a.txt` would allow `rm -rf ~`), so
 /// a broader rule is only one the owner writes in the list themselves. A compound command gets none, and neither does a
 /// command's way out of the sandbox: its tool's name would let every command reach every host, and the card names one.
-pub fn remembered(request: &PermissionRequest) -> Option<String> {
+///
+/// A command's rule is bound to `here`, the folder the chat works in, when it is given.
+pub fn remembered(request: &PermissionRequest, here: Option<&Path>) -> Option<String> {
     if request.tool == "SandboxNetworkAccess" {
         return None;
     }
@@ -506,7 +461,12 @@ pub fn remembered(request: &PermissionRequest) -> Option<String> {
         return None;
     }
     let command = words(raw);
-    parse_rule(&format!("{SHELL}({command})"), true).ok().map(|r| r.text())
+    let rule = format!("{SHELL}({command})");
+    let rule = match here {
+        Some(folder) => format!("{rule}{IN}{}", folder.display()),
+        None => rule,
+    };
+    parse_rule(&rule, true).ok().map(|r| r.text())
 }
 
 // ---- Looking only ---------------------------------------------------------------------------------------------
@@ -623,20 +583,23 @@ pub struct Gate {
     owner: String,
     /// Texts to keep off the cards (the agent's own key).
     secrets: Vec<String>,
+    /// The chat's folders: where a command that only reads them runs unasked, and where a kept command rule holds.
+    folders: Option<Folders>,
 }
 
 impl Gate {
-    pub fn for_engine(app: Weak<App>, chat: &str, bot: &str, owner: &str, secrets: Vec<String>) -> engine::Gate {
-        engine::Gate(Arc::new(Gate { app, chat: chat.into(), bot: bot.into(), owner: owner.into(), secrets }))
+    pub fn for_engine(app: Weak<App>, chat: &str, bot: &str, owner: &str, secrets: Vec<String>, folders: Option<Folders>) -> engine::Gate {
+        engine::Gate(Arc::new(Gate { app, chat: chat.into(), bot: bot.into(), owner: owner.into(), secrets, folders }))
     }
 }
 
 impl engine::PermissionGate for Gate {
     fn decide(&self, request: PermissionRequest) -> DecisionFuture {
         let (app, chat, bot, owner, secrets) = (self.app.clone(), self.chat.clone(), self.bot.clone(), self.owner.clone(), self.secrets.clone());
+        let folders = self.folders.clone();
         Box::pin(async move {
             let Some(app) = app.upgrade() else { return Decision::Deny("The server is stopping.".into()) };
-            match decide(&app, &chat, &bot, &owner, &secrets, request, false).await {
+            match decide(&app, &chat, &bot, &owner, &secrets, request, false, folders.as_ref()).await {
                 Ok(d) => d,
                 Err(e) => {
                     tracing::error!(chat, bot, "cannot decide a permission request: {e:#}");
@@ -652,12 +615,24 @@ impl engine::PermissionGate for Gate {
 pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool: &str, args: &Value) -> anyhow::Result<Decision> {
     let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
     let request = PermissionRequest { tool: format!("mcp__{}__{tool}", engine::MCP_SERVER_NAME), command: None, input: args.clone(), summary: None };
-    decide(&app, chat, bot, owner, &[], request, true).await
+    decide(&app, chat, bot, owner, &[], request, true, None).await
 }
 
 /// Decides one request. `own_asked` is a call of the server's own tool that `tools::guard` asks about; at the gate
 /// such a tool of a run that someone else's words started goes on, to be asked there once whatever the engine.
-async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[String], mut request: PermissionRequest, own_asked: bool) -> anyhow::Result<Decision> {
+/// `folders` are the chat's, when the gate knows them.
+#[allow(clippy::too_many_arguments)]
+async fn decide(
+    app: &Arc<App>,
+    chat: &str,
+    bot: &str,
+    owner: &str,
+    secrets: &[String],
+    mut request: PermissionRequest,
+    own_asked: bool,
+    folders: Option<&Folders>,
+) -> anyhow::Result<Decision> {
+    let here = folders.map(|f| f.work.as_path());
     // A connection given as three tools: its search only reads what the server keeps, and a run is the tool it runs.
     match crate::tool_catalog::seen_through(&request.tool, &request.input) {
         None => {
@@ -694,7 +669,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
     let plan = request.tool == engine::claude::PLAN_TOOL;
     // A step that needs two people is asked whatever the bot's mode, and no rule of one person lets it through.
     let two = crate::second_yes::rules(app, bot).await?;
-    let second = if plan { None } else { blocked_by(&two, &request) };
+    let second = if plan { None } else { blocked_by(&two, &request, here) };
     // What the bot did is written down beside each decision, with what decided it.
     let (said, _) = describe(&request, secrets);
     let note = Noted { app, bot, chat, tool: &request.tool, what: &said };
@@ -707,8 +682,8 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         && second.is_none()
         && look_allows(Look::Report, &request)
         && !request.tool.rsplit("__").next().is_some_and(crate::routine_outside::asks)
-        && blocked_by(&current.block_rules, &request).is_none()
-        && !asked_by(&current.ask_rules, &request)
+        && blocked_by(&current.block_rules, &request, here).is_none()
+        && !asked_by(&current.ask_rules, &request, here)
     {
         return Ok(Decision::Allow);
     }
@@ -729,7 +704,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         }
         return Ok(Decision::Allow);
     }
-    if !plan && let Some(rule) = blocked_by(&current.block_rules, &request) {
+    if !plan && let Some(rule) = blocked_by(&current.block_rules, &request, here) {
         note.with(crate::bot_actions::How::Blocked(&rule)).await;
         return Ok(Decision::Deny(format!("This bot's owner never lets it do this (the rule {rule}), so it was refused without asking.")));
     }
@@ -742,11 +717,26 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             .into_iter()
             .find_map(|a| crate::lookalike::resembled(&a, &known).map(|site| (a, site)))
     };
-    if !plan && !outside && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request) == Verdict::Allow {
+    if !plan && !outside && second.is_none() && imitates.is_none() && verdict(&current.allow_rules, &current.ask_rules, &request, here) == Verdict::Allow {
         if !reads {
-            let rule = allowed_by(&current.allow_rules, &request);
+            let rule = allowed_by(&current.allow_rules, &request, here);
             note.with(rule.as_deref().map_or(crate::bot_actions::How::Free, crate::bot_actions::How::Rule)).await;
         }
+        return Ok(Decision::Allow);
+    }
+    // A command that only reads the chat's own files goes on, as the agent's read tools do there. The lists were
+    // matched with the command as it is written, which another way of writing the same one passes (`cat 'a.txt'` for
+    // `cat a.txt`): one whose program an ask, never or two-person rule names is asked about.
+    if !plan
+        && !outside
+        && second.is_none()
+        && imitates.is_none()
+        && request.tool == SHELL
+        && !asked_by(&current.ask_rules, &request, here)
+        && let (Some(folders), Some(command)) = (folders, request.command.as_deref())
+        && let Some(programs) = crate::plain_reads::programs_of(command, &request.input, folders)
+        && ![&current.ask_rules, &current.block_rules, &two].into_iter().any(|rules| names_one_of(rules, &programs))
+    {
         return Ok(Decision::Allow);
     }
     // A bot that decides by itself puts the step to its approval model before a card asks; a step the owner's rules
@@ -756,7 +746,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         && !outside
         && second.is_none()
         && imitates.is_none()
-        && !asked_by(&current.ask_rules, &request)
+        && !asked_by(&current.ask_rules, &request, here)
     {
         let (what, detail) = describe(&request, secrets);
         match crate::approval_judge::judge(app, chat, owner, crate::approval_judge::Action::Step { what: &what, detail: detail.as_deref() }).await {
@@ -770,8 +760,11 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         None
     };
     let locale = app.locale_of(owner);
-    // A rule is the owner's to make: someone the bot is shared with answers for this chat only.
-    let keep = remembered(&request).filter(|_| bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none());
+    // A rule is the owner's to make: someone the bot is shared with answers for this chat only. A command's yes is kept
+    // for the folder the chat works in; its "never" holds everywhere, as a wider refusal is the safe side.
+    let keepable = bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none();
+    let keep = remembered(&request, here).filter(|_| keepable);
+    let keep_never = remembered(&request, None).filter(|_| keepable);
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside };
     let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care, secrets);
@@ -780,7 +773,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         CardOption { id: "allow".into(), label: Text::from(Key::ApprovalAllow).render(locale), description: None },
         CardOption { id: "deny".into(), label: Text::from(Key::ApprovalDeny).render(locale), description: None },
     ];
-    if let Some(rule) = &keep {
+    if let (Some(rule), Some(never)) = (&keep, &keep_never) {
         options.push(CardOption {
             id: "always".into(),
             label: Text::from(Key::ApprovalAlways).render(locale),
@@ -789,7 +782,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         options.push(CardOption {
             id: "never".into(),
             label: Text::from(Key::ApprovalNever).render(locale),
-            description: Some(Text::with(Key::ApprovalNeverKept, [("rule", rule.clone())]).render(locale)),
+            description: Some(Text::with(Key::ApprovalNeverKept, [("rule", never.clone())]).render(locale)),
         });
         options.push(crate::timed_allow::option(rule, locale));
     }
@@ -815,7 +808,7 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
         None => crate::reviewer::start(app, &current, &card, step, locale),
     };
     let listed = (!plan && !outside && second.is_none() && imitates.is_none()).then(|| {
-        waiting().insert(card.id.clone(), (bot.to_owned(), owner.to_owned(), request.clone()));
+        waiting().insert(card.id.clone(), (bot.to_owned(), owner.to_owned(), request.clone(), here.map(Path::to_path_buf)));
         Listed(card.id.clone())
     });
     let waited = cards::wait_approval(app, &card).await;
@@ -836,14 +829,14 @@ async fn decide(app: &Arc<App>, chat: &str, bot: &str, owner: &str, secrets: &[S
             Some(t) => Decision::Deny(format!("The person did not allow it and wrote instead: {t:?}")),
             None => {
                 let chose = a.values.iter().find(|v| v.id == APPROVAL).and_then(|v| v.values.first().cloned()).unwrap_or_default();
-                match (chose.as_str(), keep) {
-                    ("allow", _) => Decision::Allow,
-                    ("always" | "hours", Some(rule)) => {
+                match (chose.as_str(), keep, keep_never) {
+                    ("allow", _, _) => Decision::Allow,
+                    ("always" | "hours", Some(rule), _) => {
                         if chose == "hours" { crate::timed_allow::keep(app, bot, &rule).await? } else { remember(app, bot, &rule, Kept::Allow).await? }
                         allow_covered(app, bot, &rule).await;
                         Decision::Allow
                     }
-                    ("never", Some(rule)) => {
+                    ("never", _, Some(rule)) => {
                         remember(app, bot, &rule, Kept::Block).await?;
                         Decision::Deny("The person did not allow it, and never will: it is refused from now on.".into())
                     }
@@ -943,6 +936,56 @@ mod tests {
     }
     fn list(rules: &[&str]) -> Vec<String> {
         rules.iter().map(|r| r.to_string()).collect()
+    }
+
+    // The rules below hold wherever the chat works: these ask with no folder known.
+    fn covers(rule: &Rule, request: &PermissionRequest, allow: bool) -> bool {
+        super::covers(rule, request, allow, None)
+    }
+    fn blocked_by(block: &[String], request: &PermissionRequest) -> Option<String> {
+        super::blocked_by(block, request, None)
+    }
+    fn verdict(allow: &[String], ask: &[String], request: &PermissionRequest) -> Verdict {
+        super::verdict(allow, ask, request, None)
+    }
+    fn remembered(request: &PermissionRequest) -> Option<String> {
+        super::remembered(request, None)
+    }
+
+    #[test]
+    fn a_rule_about_a_program_is_known_however_the_command_is_written() {
+        let programs = ["cat".to_owned(), "head".to_owned()];
+        for named in ["Bash(cat a.txt)", "Bash(/bin/cat *)", "Bash(head *)", "Bash(sudo cat a.txt)"] {
+            assert!(names_one_of(&list(&[named]), &programs), "{named}");
+        }
+        assert!(!names_one_of(&list(&["Bash(git push)", "Edit", "mcp__pay__refund(amount > 5)"]), &programs));
+    }
+
+    #[test]
+    fn a_kept_command_rule_holds_only_in_its_folder() {
+        let here = Path::new("/home/me/app");
+        let kept = super::remembered(&bash("npm  test"), Some(here)).unwrap();
+        assert_eq!(kept, "Bash(npm test) in /home/me/app");
+        // It reads back as written, and the list keeps it so.
+        assert_eq!(clean_rules(&[kept.clone(), "Bash(npm test) in /home/me/app/".into()], true).unwrap(), std::slice::from_ref(&kept));
+        let allow = [kept.clone()];
+        assert_eq!(super::verdict(&allow, &[], &bash("npm test"), Some(here)), Verdict::Allow);
+        assert_eq!(super::verdict(&allow, &[], &bash("npm test"), Some(Path::new("/home/me/other"))), Verdict::Ask, "another folder's npm test runs its own scripts");
+        assert_eq!(super::verdict(&allow, &[], &bash("npm test"), Some(Path::new("/home/me/app/sub"))), Verdict::Ask);
+        assert_eq!(super::verdict(&allow, &[], &bash("npm test"), None), Verdict::Ask, "no folder known, it holds nowhere");
+        // A rule written without a folder holds everywhere, as before.
+        assert_eq!(super::verdict(&list(&["Bash(npm test)"]), &[], &bash("npm test"), Some(Path::new("/x"))), Verdict::Allow);
+        // A prefix rule may be bound too; a tool or a limit rule may not, nor a relative or climbing folder.
+        assert_eq!(parse_rule("Bash(cargo test *) in /src/app", true).unwrap().text(), "Bash(cargo test *) in /src/app");
+        for bad in ["Edit) in /x", "Bash(ls) in app", "Bash(ls) in /a/../b", "Bash(ls) in ", "Bash(sh) in /x", "Bash(ls && rm x) in /x"] {
+            assert!(parse_rule(bad, true).is_err(), "{bad}");
+        }
+        assert!(parse_rule("mcp__pay__refund(amount > 5) in /x", false).is_err());
+        assert!(parse_rule("Bash(npm test) in /x", false).is_err(), "an ask or block rule holds everywhere");
+        // A long folder does not take the command's room.
+        let deep = format!("/{}", "d".repeat(300));
+        let long = format!("echo {}", "a".repeat(180));
+        assert!(super::remembered(&bash(&long), Some(Path::new(&deep))).is_some());
     }
 
     #[test]
