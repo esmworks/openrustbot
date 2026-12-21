@@ -489,6 +489,8 @@ async fn a_runs_steps_follow_each_other_and_each_reads_what_the_bot_step_before_
     };
     let own = output(1).await;
     assert!(own.contains("armut ekle") && own.contains("elma topla"), "{own}");
+    // Each bot step is told how a run's answer reads: written once at the end, as a message to the person.
+    assert!(own.contains("write nothing between your steps") && own.contains("as a colleague would tell"), "{own}");
     // The list shows the start of it.
     assert!(run.steps[1].output.as_deref().unwrap().ends_with('…'));
     let told = output(4).await;

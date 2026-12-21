@@ -274,6 +274,17 @@ pub(crate) async fn start(app: &App, owner: &str, routine: &Routine, with: Start
 /// What the bot is told of a run's work besides the person's words.
 pub(crate) const QUIET_NOTE: &str = "If there is nothing worth reporting this time, answer with only NO_REPLY.";
 
+/// How a run's answer is written. Nobody watches a run as it goes, so the short notes an agent writes between its
+/// steps only stand in the chat above the report; and a report that reads like a form or a work log (labels, ids,
+/// what was looked at and found empty) is harder for the person to take in than one a colleague would write.
+pub(crate) const REPORT_NOTE: &str = "Nobody watches this run as it goes: write nothing between your steps, only your \
+    answer once the work is done. That answer is a message the person reads, so write it as a colleague would tell \
+    them: plain sentences, what matters to them first, a short paragraph for each thing (who, what, what it needs \
+    from them). Leave out headings, field labels, tables and ids unless the routine asks for them, and leave out how \
+    you worked: what you looked at, what was empty, what you did not do or change. Say how you worked only where \
+    something could not be done. This is about your answer here; what you send elsewhere (a mail, another bot) \
+    follows the routine's words.";
+
 /// Saves the run's prompt in the run's chat and queues the turn.
 async fn hand_over(
     app: &App,
@@ -315,7 +326,7 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
     };
     let mut prompt = format!(
         "This is a run of your routine \"{}\", which runs {runs}. It is now {when}. {place}; do the work and write \
-         the result. {QUIET_NOTE}",
+         the result. {QUIET_NOTE} {REPORT_NOTE}",
         routine.name,
     );
     if routine.settings.report_only {
