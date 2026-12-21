@@ -53,6 +53,38 @@ pub fn close() {
     imp::close();
 }
 
+#[cfg(any(target_os = "macos", test))]
+/// What the view does with a navigation to `url`.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    Allow,
+    /// Opened in the person's browser instead.
+    Outside,
+    Cancel,
+}
+
+#[cfg(any(target_os = "macos", test))]
+/// The view stays on `origin`: a server's address, a file's folder (`file:///…/`), or nothing for a page made here.
+/// A page made here may be a file someone sent, which could step off to a page without its rule or open the browser
+/// unasked (a `meta` refresh), so it goes nowhere after its first load, and out only on a link pressed (`link`).
+fn step(url: &str, origin: &str, main_frame: bool, link: bool) -> Step {
+    if origin.is_empty() {
+        return match () {
+            _ if url.starts_with("about:") => Step::Allow,
+            _ if main_frame && link => Step::Outside,
+            _ => Step::Cancel,
+        };
+    }
+    let ours = origin_of(url).is_some_and(|o| o == origin) || (url.starts_with("file:") && origin.starts_with("file:") && url.starts_with(origin));
+    if ours || url.starts_with("about:") || url.starts_with("blob:") || url.starts_with("data:") {
+        Step::Allow
+    } else if main_frame {
+        Step::Outside
+    } else {
+        Step::Cancel
+    }
+}
+
 /// The `scheme://host[:port]` of an address, lower-cased; None for one without them.
 pub fn origin_of(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
@@ -63,14 +95,13 @@ pub fn origin_of(url: &str) -> Option<String> {
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use super::origin_of;
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
     use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSView};
     use objc2_foundation::{NSError, NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest};
     use objc2_web_kit::{
-        WKFrameInfo, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKUIDelegate, WKWebView,
+        WKFrameInfo, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationType, WKNavigationDelegate, WKUIDelegate, WKWebView,
         WKWebViewConfiguration, WKWindowFeatures,
     };
     use std::cell::RefCell;
@@ -93,19 +124,13 @@ mod imp {
             fn decide(&self, _web: &WKWebView, action: &WKNavigationAction, handler: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
                 let url = address(action);
                 let main_frame = unsafe { action.targetFrame() }.is_none_or(|f| unsafe { f.isMainFrame() });
-                let origin = self.ivars().origin.borrow();
-                // A file shown here is kept to its folder, given as the origin: the view stays in it.
-                let ours = origin_of(&url).is_some_and(|o| o == *origin)
-                    || (url.starts_with("file:") && origin.starts_with("file:") && url.starts_with(origin.as_str()));
-                drop(origin);
-                if ours || url.starts_with("about:") || url.starts_with("blob:") || url.starts_with("data:") {
-                    handler.call((WKNavigationActionPolicy::Allow,));
-                    return;
-                }
-                if main_frame {
+                let link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+                let step = super::step(&url, &self.ivars().origin.borrow(), main_frame, link);
+                if step == super::Step::Outside {
                     open_outside(&url);
                 }
-                handler.call((WKNavigationActionPolicy::Cancel,));
+                let policy = if step == super::Step::Allow { WKNavigationActionPolicy::Allow } else { WKNavigationActionPolicy::Cancel };
+                handler.call((policy,));
             }
 
             // A page that does not come (the server away, no network) would leave the place empty; it says why.
@@ -411,7 +436,20 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_of;
+    use super::{Step, origin_of, step};
+
+    #[test]
+    fn a_page_made_here_goes_nowhere_after_its_load_and_out_only_by_a_link() {
+        assert_eq!(step("about:blank", "", true, false), Step::Allow);
+        assert_eq!(step("data:text/html,<script>x()</script>", "", true, false), Step::Cancel);
+        assert_eq!(step("https://example.com/", "", true, false), Step::Cancel);
+        assert_eq!(step("https://example.com/", "", true, true), Step::Outside);
+        assert_eq!(step("https://example.com/", "", false, true), Step::Cancel);
+        assert_eq!(step("http://127.0.0.1:7420/p/x", "http://127.0.0.1:7420", true, false), Step::Allow);
+        assert_eq!(step("https://example.com/", "http://127.0.0.1:7420", true, false), Step::Outside);
+        assert_eq!(step("file:///a/b/c.pdf", "file:///a/b/", true, false), Step::Allow);
+        assert_eq!(step("file:///a/other.pdf", "file:///a/b/", false, false), Step::Cancel);
+    }
 
     #[test]
     fn an_address_is_known_by_its_scheme_host_and_port() {
@@ -423,7 +461,10 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn quick_looks_view_is_linked_in() {
-        assert!(objc2::runtime::AnyClass::get(c"QLPreviewView").is_some());
+    fn quick_looks_view_is_linked_in_and_answers_what_is_sent_to_it() {
+        let class = objc2::runtime::AnyClass::get(c"QLPreviewView").expect("QLPreviewView");
+        for sel in [objc2::sel!(initWithFrame:style:), objc2::sel!(setPreviewItem:), objc2::sel!(close)] {
+            assert!(class.instance_method(sel).is_some(), "{sel:?}");
+        }
     }
 }
