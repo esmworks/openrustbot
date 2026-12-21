@@ -38,6 +38,12 @@ fn git_files(home: &Path) -> Vec<PathBuf> {
     vec![home.join(".gitconfig"), own.join("config"), own.join("ignore"), own.join("attributes")]
 }
 
+/// What the CLI is told of its shell. A chat with a gate has its commands judged by where they run, which the CLI does
+/// not say: its shell comes back to the working folder after each one instead of staying where a `cd` left it.
+pub(super) fn shell_env(setup: &ChatSetup) -> Option<(&'static str, &'static str)> {
+    setup.permissions.is_some().then_some(("CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "1"))
+}
+
 /// The tools Claude Code asks about in its default mode, which a project's own allow rules could let through unasked.
 pub(super) const ASKED_TOOLS: &[&str] = &["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"];
 

@@ -11,23 +11,35 @@
 //!   first; the line may be handed to a shell whole (`bash -lc '…'`);
 //! - every word is plain or quoted whole: no variable, substitution, glob, `~`, brace, backslash, history mark,
 //!   variable set for the command, or redirection but the output joined or dropped (`2>&1`, `2>/dev/null`);
-//! - every file named is inside the chat's folders: an absolute path once links are followed (one that does not exist
-//!   is taken as written), a relative one without `..`. Where the engine says where the command runs, a relative
-//!   path is followed from there. Where it does not, the agent's shell is still inside its working folders (the CLI
-//!   brings it back when a command leaves them), and the path is followed from each folder, so a link there that leads
-//!   out asks; a link in a folder below, where the shell may have gone with `cd`, is not seen, and the walls around
-//!   a bot that works in its own folders are what hold that read.
+//! - every file named is there and inside the chat's folders once links are followed, a relative one from where the
+//!   command runs: the folder the step names, or else the chat's working folder. Each engine starts a command there;
+//!   Claude's shell, which would stay where a `cd` left it, is told to come back after each command
+//!   (`engine::claude`), or a link in a folder below could lead a read out unseen;
+//! - the step asks for nothing more: not to leave the sandbox, nor to run in a place named in more than one way.
 //!
 //! `git`, `find` and everything else still ask: `git` can run hooks and helpers and `find` can run or delete.
 
+use serde_json::Value;
 use std::path::{Component, Path, PathBuf};
 
 /// The folders a chat's agent works in: where it works, which a kept command rule is bound to, and every folder it
-/// may read (that one, the folders beside it and those it keeps as they are).
+/// may read: that one and the folders beside it. A folder the owner has the bot keep as it is, is not among them for
+/// that: it may lie anywhere, and was named to be protected.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Folders {
     pub work: PathBuf,
     pub reach: Vec<PathBuf>,
+}
+
+impl Folders {
+    /// As the server sees them: its data folder may be given as a relative path, which means another place to an
+    /// agent and cannot be written in a rule.
+    pub fn new(work: &Path, beside: &[PathBuf]) -> Folders {
+        let full = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+        let work = full(work);
+        let reach = std::iter::once(work.clone()).chain(beside.iter().map(|p| full(p))).collect();
+        Folders { work, reach }
+    }
 }
 
 /// What stands first among a reader's words that are not options.
@@ -217,7 +229,8 @@ fn commands_after(mut out: Vec<(Join, Vec<String>)>, words: Vec<String>, join: J
 /// The words of a reader's command that name files, or none when it may do more than read them.
 fn named_files(reader: &Reader, args: &[String]) -> Option<Vec<String>> {
     let mut files = vec![];
-    let mut first_taken = reader.first == First::Paths;
+    // The pattern was given by an option, wherever it stands: then every plain word is a file, those before it too.
+    let mut pattern_given = false;
     let mut options_end = false;
     let mut at = 0;
     while let Some(word) = args.get(at) {
@@ -234,9 +247,7 @@ fn named_files(reader: &Reader, args: &[String]) -> Option<Vec<String>> {
                 return None;
             }
             // Listing files takes no pattern.
-            if word == "--files" {
-                first_taken = true;
-            }
+            pattern_given |= word == "--files";
             continue;
         }
         if !options_end && word.starts_with('-') && word.len() > 1 {
@@ -251,9 +262,7 @@ fn named_files(reader: &Reader, args: &[String]) -> Option<Vec<String>> {
                         args.get(at)?;
                         at += 1;
                     }
-                    if c == 'e' {
-                        first_taken = true;
-                    }
+                    pattern_given |= c == 'e';
                     break;
                 }
                 if !reader.letters.contains(c) {
@@ -262,18 +271,23 @@ fn named_files(reader: &Reader, args: &[String]) -> Option<Vec<String>> {
             }
             continue;
         }
-        if !first_taken {
-            first_taken = true;
-            if reader.first == First::Script && !prints_lines(word) {
-                return None;
-            }
-            continue;
-        }
         files.push(word.clone());
     }
-    // `sed` with no script, or with the lines it prints not asked for (`-n`), would print or do something else.
-    if reader.first == First::Script && (!first_taken || !args.iter().any(|a| a == "-n")) {
-        return None;
+    match reader.first {
+        First::Pattern if !pattern_given => {
+            if files.is_empty() {
+                return None;
+            }
+            files.remove(0);
+        }
+        // `sed` with no script, or without `-n`, would print or do something else.
+        First::Script => {
+            if !files.first().is_some_and(|script| prints_lines(script)) || !args.iter().any(|a| a == "-n") {
+                return None;
+            }
+            files.remove(0);
+        }
+        _ => {}
     }
     (files.len() <= reader.most).then_some(files)
 }
@@ -288,45 +302,46 @@ fn prints_lines(script: &str) -> bool {
     }
 }
 
-/// Whether `written` is a file inside `roots` (already followed), looked for from `cwd` when it is relative and the
-/// folder the command runs in is known.
-fn inside(written: &str, cwd: Option<&Path>, roots: &[PathBuf]) -> bool {
-    let path = Path::new(written);
-    if written.is_empty() || path.components().any(|c| matches!(c, Component::ParentDir)) {
+/// Whether `written`, looked for from `cwd`, is there and inside `roots` (already followed) once links are followed.
+fn inside(written: &str, cwd: &Path, roots: &[PathBuf]) -> bool {
+    if written.is_empty() || Path::new(written).components().any(|c| matches!(c, Component::ParentDir)) {
         return false;
     }
-    let full = match (path.is_absolute(), cwd) {
-        (true, _) => path.to_path_buf(),
-        (false, Some(cwd)) => cwd.join(path),
-        // Where the agent's shell is, inside its folders, is not known: a relative path without `..` stays there,
-        // unless a link on its way leads out, which is looked for from each folder.
-        (false, None) => {
-            return roots.iter().all(|r| r.join(path).canonicalize().map_or(true, |real| roots.iter().any(|x| real.starts_with(x))));
-        }
-    };
-    let real = full.canonicalize().unwrap_or(full);
-    roots.iter().any(|r| real.starts_with(r))
+    cwd.join(written).canonicalize().is_ok_and(|real| roots.iter().any(|r| real.starts_with(r)))
 }
 
-/// Whether `line` only reads files inside `folders`. `cwd` is where it runs, when the engine says so.
-pub fn only_reads_inside(line: &str, cwd: Option<&Path>, folders: &Folders) -> bool {
+/// The fields a step may name the folder it runs in with, by engine.
+const PLACES: &[&str] = &["cwd", "workdir", "workingDirectory", "working_directory", "directory", "dir"];
+
+/// The programs a shell step runs, when all it does is read files inside `folders`; none when it may do more. `input`
+/// is the step as the engine gave it.
+pub fn programs_of(command: &str, input: &Value, folders: &Folders) -> Option<Vec<String>> {
+    // A command given as a list was joined into one line, where its words can no longer be told apart.
+    if input.get("command").is_some_and(|c| !c.is_string()) || input.get("dangerouslyDisableSandbox").is_some_and(|v| *v != Value::Bool(false)) {
+        return None;
+    }
+    let mut places = PLACES.iter().filter_map(|key| input.get(key)).filter(|v| !v.is_null());
+    let cwd = match (places.next(), places.next()) {
+        (None, _) => None,
+        (Some(Value::String(place)), None) => Some(Path::new(place)),
+        _ => return None,
+    };
+    only_reads_inside(command, cwd, folders)
+}
+
+/// The programs `line` runs, when it only reads files inside `folders`. It runs in `cwd`, or else in the working folder.
+fn only_reads_inside(line: &str, cwd: Option<&Path>, folders: &Folders) -> Option<Vec<String>> {
     if cfg!(windows) || line.chars().count() > 2000 {
-        return false;
+        return None;
     }
     let roots: Vec<PathBuf> = folders.reach.iter().filter_map(|r| r.canonicalize().ok()).collect();
-    if roots.is_empty() {
-        return false;
+    let cwd = cwd.unwrap_or(&folders.work);
+    if !cwd.is_absolute() {
+        return None;
     }
-    let Some(commands) = commands(line) else { return false };
-    let cwd: Option<PathBuf> = match cwd {
-        Some(c) => match c.canonicalize() {
-            Ok(real) if roots.iter().any(|r| real.starts_with(r)) => Some(real),
-            _ => return false,
-        },
-        None => None,
-    };
+    let cwd = cwd.canonicalize().ok().filter(|real| roots.iter().any(|r| real.starts_with(r)))?;
     // A shell started to run the line (`bash -lc '…'`, as one engine sends every command) runs what it is given.
-    if let [(Join::Start, words)] = commands.as_slice()
+    if let [(Join::Start, words)] = commands(line)?.as_slice()
         && let [shell, flag, script] = words.as_slice()
         && WRAPPING_SHELLS.contains(&shell.as_str())
         && matches!(flag.as_str(), "-c" | "-lc")
@@ -339,43 +354,44 @@ pub fn only_reads_inside(line: &str, cwd: Option<&Path>, folders: &Folders) -> b
 /// The shells an engine may wrap a command in, by the names it gives them.
 const WRAPPING_SHELLS: &[&str] = &["bash", "zsh", "sh", "/bin/bash", "/bin/zsh", "/bin/sh", "/usr/bin/bash", "/usr/bin/zsh", "/usr/bin/sh"];
 
-/// [`only_reads_inside`] for the line a shell runs, with the folders followed and the place it runs in, when known.
-fn script_reads_inside(line: &str, mut cwd: Option<PathBuf>, roots: &[PathBuf]) -> bool {
-    let Some(commands) = commands(line) else { return false };
+/// [`only_reads_inside`] for the line a shell runs, with the folders and the place it runs in followed.
+fn script_reads_inside(line: &str, mut cwd: PathBuf, roots: &[PathBuf]) -> Option<Vec<String>> {
+    let commands = commands(line)?;
     let count = commands.len();
+    let mut programs = vec![];
     for (i, (join, words)) in commands.iter().enumerate() {
         // zsh reads a word that starts with `=` as the path of the program it names.
         if words.iter().any(|w| w.starts_with('=')) {
-            return false;
+            return None;
         }
-        let Some((program, args)) = words.split_first() else { return false };
+        let (program, args) = words.split_first()?;
+        programs.push(program.clone());
         if program == "cd" {
             // Only first, into one folder of the chat written whole, before what runs there; never in a pipe. A
             // relative folder could be found through `CDPATH`, and `-` is the folder before.
             let piped = *join == Join::Pipe || commands.get(i + 1).is_some_and(|(j, _)| *j == Join::Pipe);
-            let [dir] = args else { return false };
-            if i != 0 || piped || i + 1 == count || !Path::new(dir).is_absolute() || !inside(dir, None, roots) {
-                return false;
+            let [dir] = args else { return None };
+            if i != 0 || piped || i + 1 == count || !Path::new(dir).is_absolute() || !inside(dir, &cwd, roots) {
+                return None;
             }
-            let Ok(real) = Path::new(dir).canonicalize() else { return false };
-            cwd = Some(real);
+            cwd = Path::new(dir).canonicalize().ok()?;
             continue;
         }
-        let Some(reader) = READERS.iter().find(|r| r.name == program) else { return false };
-        let Some(files) = named_files(reader, args) else { return false };
-        if !files.iter().all(|f| inside(f, cwd.as_deref(), roots)) {
-            return false;
+        let reader = READERS.iter().find(|r| r.name == program)?;
+        if !named_files(reader, args)?.iter().all(|f| inside(f, &cwd, roots)) {
+            return None;
         }
     }
-    true
+    Some(programs)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn folders(root: &Path) -> Folders {
-        Folders { work: root.to_path_buf(), reach: vec![root.to_path_buf()] }
+        Folders::new(root, &[])
     }
 
     #[test]
@@ -384,6 +400,7 @@ mod tests {
         let root = dir.path();
         std::fs::create_dir(root.join("src")).unwrap();
         std::fs::write(root.join("notes.md"), "x").unwrap();
+        std::fs::write(root.join("src/a.rs"), "x").unwrap();
         let f = folders(root);
         let full = root.join("notes.md").display().to_string();
         for line in [
@@ -400,6 +417,8 @@ mod tests {
             "grep -rn todo src",
             "grep -n 'a|b' notes.md | head -3",
             "grep -e foo -n notes.md",
+            "grep notes.md -e foo",
+            "grep notes.md -n",
             "rg -n --no-heading 'fn main' src",
             "rg --files src",
             "sed -n '1,20p' notes.md",
@@ -412,7 +431,7 @@ mod tests {
             "echo done",
             "cut -d , -f 1 notes.md",
         ] {
-            assert!(only_reads_inside(line, None, &f), "{line:?} only reads the chat's files");
+            assert!(only_reads_inside(line, None, &f).is_some(), "{line:?} only reads the chat's files");
         }
     }
 
@@ -442,6 +461,12 @@ mod tests {
             "/bin/cat notes.md",
             "./cat notes.md",
             "grep -R x .",
+            // The pattern stands after the file, or no pattern is needed: the first word is a file too.
+            "grep /etc/passwd -e .",
+            "grep -n /etc/passwd -e.",
+            "rg /etc/passwd -e .",
+            "rg /etc --files",
+            "cat gone.md",
             "grep -f patterns.txt notes.md",
             "rg --pre ./x pattern",
             "rg -L x",
@@ -478,7 +503,7 @@ mod tests {
             "ls |",
             "| ls",
         ] {
-            assert!(!only_reads_inside(line, None, &f), "{line:?} must ask");
+            assert!(only_reads_inside(line, None, &f).is_none(), "{line:?} must ask");
         }
     }
 
@@ -487,18 +512,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         std::fs::write(outside.path().join("secret"), "x").unwrap();
+        std::fs::write(dir.path().join("notes.md"), "x").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
         let f = folders(dir.path());
         let through = dir.path().join("out").join("secret").display().to_string();
-        assert!(!only_reads_inside(&format!("cat {through}"), None, &f), "an absolute path through a link out asks");
-        assert!(!only_reads_inside("cat out/secret", None, &f), "so does a relative one");
-        assert!(!only_reads_inside("ls out", None, &f));
+        assert!(only_reads_inside(&format!("cat {through}"), None, &f).is_none(), "an absolute path through a link out asks");
+        assert!(only_reads_inside("cat out/secret", None, &f).is_none(), "so does a relative one");
+        assert!(only_reads_inside("ls out", None, &f).is_none());
         // Where the command runs is known: a relative path is followed from there.
-        assert!(!only_reads_inside("cat out/secret", Some(dir.path()), &f));
-        assert!(only_reads_inside("cat notes.md", Some(dir.path()), &f));
+        assert!(only_reads_inside("cat out/secret", Some(dir.path()), &f).is_none());
+        assert!(only_reads_inside("cat notes.md", Some(dir.path()), &f).is_some());
         // A command said to run outside the folders asks.
-        assert!(!only_reads_inside("ls", Some(outside.path()), &f));
+        assert!(only_reads_inside("ls", Some(outside.path()), &f).is_none());
     }
 
     #[test]
@@ -508,10 +534,45 @@ mod tests {
         std::fs::write(beside.path().join("a.txt"), "x").unwrap();
         let file = beside.path().join("a.txt").display().to_string();
         let only_work = folders(work.path());
-        assert!(!only_reads_inside(&format!("cat {file}"), None, &only_work));
-        let both = Folders { work: work.path().to_path_buf(), reach: vec![work.path().to_path_buf(), beside.path().to_path_buf()] };
-        assert!(only_reads_inside(&format!("cat {file}"), None, &both));
-        assert!(only_reads_inside(&format!("cd {} && cat a.txt", beside.path().display()), None, &both));
-        assert!(!only_reads_inside("cat x", None, &Folders::default()), "no folders, nothing passes");
+        assert!(only_reads_inside(&format!("cat {file}"), None, &only_work).is_none());
+        let both = Folders::new(work.path(), &[beside.path().to_path_buf()]);
+        assert!(only_reads_inside(&format!("cat {file}"), None, &both).is_some());
+        assert!(only_reads_inside(&format!("cd {} && cat a.txt", beside.path().display()), None, &both).is_some());
+        assert!(only_reads_inside("cat x", None, &Folders::default()).is_none(), "no folders, nothing passes");
+    }
+
+    #[test]
+    fn a_step_runs_where_it_says_and_a_link_is_followed_from_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.md"), "x").unwrap();
+        std::fs::write(outside.path().join("notes.md"), "x").unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("src/link")).unwrap();
+        let f = folders(dir.path());
+        let runs = |command: &str, input: Value| programs_of(command, &input, &f);
+        assert_eq!(runs("cat notes.md | head -1", json!({ "command": "cat notes.md | head -1", "cwd": null })), Some(vec!["cat".into(), "head".into()]));
+        // Every name an engine may give the place by.
+        for key in PLACES {
+            assert!(runs("cat notes.md", json!({ *key: outside.path() })).is_none(), "{key}");
+            assert!(runs("cat notes.md", json!({ *key: dir.path() })).is_some(), "{key}");
+        }
+        assert!(runs("ls", json!({ "cwd": dir.path(), "workdir": outside.path() })).is_none(), "two places");
+        assert!(runs("ls", json!({ "cwd": "src" })).is_none(), "a place from who knows where");
+        assert!(runs("ls", json!({ "cwd": ["src"] })).is_none());
+        // A link in a folder below is not there from the working folder, and is followed from its own.
+        assert!(runs("cat link/notes.md", json!({})).is_none());
+        assert!(runs("cat link/notes.md", json!({ "cwd": dir.path().join("src") })).is_none());
+        assert!(runs(&format!("cd {} && cat link/notes.md", dir.path().join("src").display()), json!({})).is_none());
+        assert!(runs("ls", json!({ "dangerouslyDisableSandbox": true })).is_none());
+        assert!(runs("cat notes.md", json!({ "command": ["cat", "notes.md"] })).is_none());
+    }
+
+    #[test]
+    fn folders_given_as_relative_paths_are_made_whole() {
+        let f = Folders::new(Path::new("data/workspaces/b"), &[PathBuf::from("data/shared/p")]);
+        assert!(f.work.is_absolute() && f.work.ends_with("data/workspaces/b"));
+        assert!(f.reach.iter().all(|r| r.is_absolute()) && f.reach.len() == 2);
     }
 }

@@ -138,7 +138,13 @@ async fn a_command_that_only_reads_the_bots_own_files_needs_no_card() {
         assert!(said.contains("permit: allowed"), "{command}: {said}");
     }
     // A file outside its folders, or a command that does more than read, is asked about as before.
-    for (nonce, command) in [("r4", "cat /etc/hosts"), ("r5", "cat notes.md > copy.md")] {
+    // A folder the bot keeps as it is was named to be protected, wherever it lies: it is not one it reads unasked.
+    let kept = tempfile::tempdir().unwrap();
+    std::fs::write(kept.path().join("pay.csv"), "x").unwrap();
+    let (status, body) = patch_bot(&s, &bot, json!({ "lockedDirs": [kept.path()] })).await;
+    assert_eq!(status, 200, "{body}");
+    let locked = format!("cat {}", kept.path().canonicalize().unwrap().join("pay.csv").display());
+    for (nonce, command) in [("r4", "cat /etc/hosts"), ("r5", "cat notes.md > copy.md"), ("r5b", "grep /etc/hosts -e ."), ("r5c", locked.as_str())] {
         s.send(&chat, nonce, &format!("look permit Bash \"{command}\"")).await;
         let card = pending(&mut feed).await;
         assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
@@ -151,6 +157,15 @@ async fn a_command_that_only_reads_the_bots_own_files_needs_no_card() {
     let card = pending(&mut feed).await;
     assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
     bot_message(&mut feed).await;
+    // A command a rule names is not let through by writing it another way, on the ask list or the never one.
+    for (n, lists) in [json!({ "askRules": ["Bash(cat notes.md)"] }), json!({ "askRules": [], "blockRules": ["Bash(cat notes.md)"] })].into_iter().enumerate() {
+        let (status, body) = patch_bot(&s, &bot, lists).await;
+        assert_eq!(status, 200, "{body}");
+        s.send(&chat, &format!("r7{n}"), "look permit Bash \"cat 'notes.md'\"").await;
+        let card = pending(&mut feed).await;
+        assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
+        bot_message(&mut feed).await;
+    }
     s.shutdown().await;
 }
 

@@ -139,13 +139,8 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         Some(sub) => private_dir.join(sub),
         None => private_dir,
     };
-    // What the gate reads and keeps rules for: the folders the agent works in and reaches, the ones it keeps as they
-    // are among them.
-    let locked: Vec<std::path::PathBuf> = if chat.guest.is_some() { vec![] } else { chat.bot.locked_dirs.iter().map(std::path::PathBuf::from).collect() };
-    let folders = crate::plain_reads::Folders {
-        work: place.workdir.clone(),
-        reach: std::iter::once(place.workdir.clone()).chain(place.extra.iter().cloned()).chain(locked.iter().cloned()).collect(),
-    };
+    // The folders the gate lets a command read unasked, and keeps command rules for.
+    let folders = crate::plain_reads::Folders::new(&place.workdir, &place.extra);
     // A bot with full access gets a gate for the steps that need two people's yes, where its engine can ask.
     let second = crate::second_yes::gates_full_access(app, &chat.bot.id, &chat.engine).await;
     let gate = |secrets: Vec<String>| {
@@ -192,7 +187,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         permissions: gate(key.iter().map(|(_, k)| k.1.clone()).collect()),
         workdir: place.workdir,
         extra_dirs: place.extra,
-        locked_dirs: locked,
+        locked_dirs: if chat.guest.is_some() { vec![] } else { chat.bot.locked_dirs.iter().map(std::path::PathBuf::from).collect() },
         whole_computer,
         project,
         private_dir,

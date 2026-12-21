@@ -380,6 +380,20 @@ fn asked_by(ask: &[String], request: &PermissionRequest, here: Option<&Path>) ->
     ask.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| covers(&r, request, false, here))
 }
 
+/// Whether a command rule on an ask or block list is about one of `programs`, whatever it says of their arguments.
+fn names_one_of(rules: &[String], programs: &[String]) -> bool {
+    rules.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| match r {
+        Rule::Command(words) | Rule::Prefix(words) => programs.iter().any(|p| runs_words(&words, p)),
+        _ => false,
+    })
+}
+
+/// The allow rules a bot made by another starts with: not those kept for the folder its maker works in, as it works in
+/// one of its own.
+pub(crate) fn for_a_new_bot(allow: &[String]) -> Vec<String> {
+    allow.iter().filter(|r| !matches!(parse_rule(r, true), Ok(Rule::In { .. }))).cloned().collect()
+}
+
 /// The allow rule that lets a request through, as written; none for one of the server's own tools, which needs none.
 fn allowed_by(allow: &[String], request: &PermissionRequest, here: Option<&Path>) -> Option<String> {
     allow.iter().filter_map(|r| parse_rule(r, true).ok()).find(|r| covers(r, request, true, here)).map(|r| r.text())
@@ -710,17 +724,18 @@ async fn decide(
         }
         return Ok(Decision::Allow);
     }
-    // A command that only reads the chat's own files goes on, as the agent's read tools do there; an always-ask rule
-    // still asks. Engines that say where the command runs (`cwd`) have its relative paths followed from there.
+    // A command that only reads the chat's own files goes on, as the agent's read tools do there. The lists were
+    // matched with the command as it is written, which another way of writing the same one passes (`cat 'a.txt'` for
+    // `cat a.txt`): one whose program an ask, never or two-person rule names is asked about.
     if !plan
         && !outside
         && second.is_none()
         && imitates.is_none()
         && request.tool == SHELL
-        && request.input.get("dangerouslyDisableSandbox").and_then(Value::as_bool) != Some(true)
         && !asked_by(&current.ask_rules, &request, here)
         && let (Some(folders), Some(command)) = (folders, request.command.as_deref())
-        && crate::plain_reads::only_reads_inside(command, request.input.get("cwd").and_then(Value::as_str).map(Path::new), folders)
+        && let Some(programs) = crate::plain_reads::programs_of(command, &request.input, folders)
+        && ![&current.ask_rules, &current.block_rules, &two].into_iter().any(|rules| names_one_of(rules, &programs))
     {
         return Ok(Decision::Allow);
     }
@@ -935,6 +950,15 @@ mod tests {
     }
     fn remembered(request: &PermissionRequest) -> Option<String> {
         super::remembered(request, None)
+    }
+
+    #[test]
+    fn a_rule_about_a_program_is_known_however_the_command_is_written() {
+        let programs = ["cat".to_owned(), "head".to_owned()];
+        for named in ["Bash(cat a.txt)", "Bash(/bin/cat *)", "Bash(head *)", "Bash(sudo cat a.txt)"] {
+            assert!(names_one_of(&list(&[named]), &programs), "{named}");
+        }
+        assert!(!names_one_of(&list(&["Bash(git push)", "Edit", "mcp__pay__refund(amount > 5)"]), &programs));
     }
 
     #[test]

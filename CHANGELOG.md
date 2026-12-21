@@ -32,6 +32,8 @@ start.
 - "Always allow" and "Allow for 12 hours" on a command keep it for the folder the bot works in
   (`Bash(npm test) in /home/me/app`): the same words run another project's own scripts elsewhere. A rule written
   without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
+- The shell of a Claude bot that asks first comes back to its working folder after each command, so a command is judged
+  by the folder it really runs in; a `cd` holds only for the line it is written in.
 
 ## 0.60.0 — 2026-12-21
 
