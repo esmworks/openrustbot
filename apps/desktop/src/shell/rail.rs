@@ -56,7 +56,8 @@ pub(super) fn rail(s: &Host, p: &Pal, leading: f32) -> El {
                 .on_payload_drop(|s: &mut Host, _: &DragPayload, _: PointerEvent, _: &mut Tx| s.drop_at = None),
         )
         .child(foot(s, p))
-        .child(sidebar_edge())
+        // Folded for a file, the list's width is not the person's to drag until the file is closed.
+        .children((!s.folded_for_file()).then(sidebar_edge))
 }
 
 /// Room for the window's buttons, then the plus that makes a bot, a group chat or a folder, and the switch between

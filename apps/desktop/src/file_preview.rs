@@ -203,7 +203,14 @@ pub(crate) fn beside(s: &Host) -> Option<f32> {
 
 /// The file beside the chat, `width` wide.
 pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
-    col().key("file-preview-pane").w(width).h_full().fill(p.layer1).border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted).child(view(p, preview, true))
+    // A rule of its own, as the list has on its edge: the native view laid over the place would cover a border.
+    row()
+        .key("file-preview-pane")
+        .w(width)
+        .h_full()
+        .fill(p.layer1)
+        .child(rune::el().key("file-preview-rule").w(1.0).h_full().fill(p.border_muted))
+        .child(col().key("file-preview-column").grow(1.0).min_w(0.0).h_full().child(view(p, preview, true)))
 }
 
 /// The file with a bar of its name above the place the web view is laid over: beside the chat, or in its place.

@@ -78,7 +78,18 @@ pub fn sidebar_w(chosen: f32, view_w: f32) -> f32 {
 impl Host {
     /// The list's width in the window as last drawn.
     pub(crate) fn sidebar_w(&self) -> f32 {
-        sidebar_w(self.prefs.sidebar, self.window.get().w)
+        sidebar_w(if self.rail() { crate::prefs::SIDEBAR_RAIL } else { self.prefs.sidebar }, self.window.get().w)
+    }
+
+    /// Whether the list is drawn folded to its faces: as the person left it, or while a file is open on the chat
+    /// screen, which wants the room; the width they chose comes back when the file is closed.
+    pub(crate) fn rail(&self) -> bool {
+        self.prefs.rail() || self.folded_for_file()
+    }
+
+    /// Whether the list is folded only because a file is open beside or in place of the chat.
+    pub(crate) fn folded_for_file(&self) -> bool {
+        !self.prefs.rail() && self.preview.is_some() && self.screen == crate::panels::Screen::Chat
     }
 
     /// A side column's width in the window as last drawn: `chosen`, narrowed down to `least` so `keep` is left beside it.
