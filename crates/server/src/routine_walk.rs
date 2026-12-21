@@ -7,7 +7,7 @@ use protocol::{Otherwise, RoutineInput, RoutineStep, RunOutcome, RunStatus, STEP
 use sqlx::Row;
 use crate::routine_records::{end_run, set_step, skip_step, step_started};
 use crate::routine_scheduler::announce;
-use crate::routine_start::QUIET_NOTE;
+use crate::routine_start::{QUIET_NOTE, REPORT_NOTE};
 use crate::routine_waits::{change_words, take_change};
 use crate::routines::{CARRIED_MAX, QUIET, fill};
 
@@ -308,7 +308,7 @@ pub(crate) async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option
                             crate::routine_model::use_for_step(app, &w.run, &w.chat, step.model.as_deref()).await?;
                             let event = protocol::ChatEvent::RoutineRun { routine: w.routine.clone(), run: w.run.clone(), name: w.name.clone() };
                             app.hub.add_run_prompt(&w.chat, &person, &nonce(&w.run, at), &step_prompt, event).await?;
-                            let prompt = format!("This is step {at} of {total} of your routine \"{}\". {QUIET_NOTE}\n\n{words}", w.name);
+                            let prompt = format!("This is step {at} of {total} of your routine \"{}\". {QUIET_NOTE} {REPORT_NOTE}\n\n{words}", w.name);
                             app.runners.send(&chat, crate::runner::Command::Routine { prompt, run: w.run.clone() }).await;
                         }
                         Some(bot) => {
