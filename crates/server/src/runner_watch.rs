@@ -124,6 +124,14 @@ pub(crate) async fn waits_on_someone(app: &App, chat: &str) -> bool {
 /// rarely gets another answer, and each try spends the person's tokens.
 pub(crate) const FAILURE_STOP: u32 = 5;
 
+/// How many failures in a row of the same step earn the agent a word to try another way, before the stop: by then it
+/// has seen the same answer more than once, and a nudge spends less than two more tries.
+pub(crate) const FAILURE_HINT: u32 = 3;
+
+/// How much of a step's error is carried into the hint and the stop: its end, where a command says what went wrong,
+/// is kept, and the rest left in the step itself, so a long log does not fill the message.
+const ERROR_KEPT: usize = 300;
+
 /// The same tool call failing back to back, counted across a turn. A step that works, or another step, starts the
 /// count again. Only a call started after the last counted failure had ended counts again: calls the agent sent
 /// together, before it could read any of their answers, are one try, not a retry of each other.
@@ -137,15 +145,32 @@ pub(crate) struct FailStreak {
     failed: u64,
     /// `failed` when the last counted failure ended; a call started before then was sent alongside it.
     counted_at: u64,
+    /// What each running call's engine said went wrong, told just before it ends; not every engine tells it.
+    errors: HashMap<String, String>,
+    /// The end of what the last counted failure said went wrong, scrubbed of secrets.
+    last_error: Option<String>,
+}
+
+/// What the run of failures calls for now.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Streak {
+    /// Tell the agent this way does not work, with the text to send into its turn.
+    Hint(String),
+    /// Stop the turn, with why, to end it with.
+    Stop(String),
 }
 
 impl FailStreak {
-    /// Notes an event; gives the step that has now failed `FAILURE_STOP` times in a row.
-    pub(crate) fn see(&mut self, event: &engine::Event) -> Option<String> {
+    /// Notes an event; gives the hint when the same step has failed `FAILURE_HINT` times in a row, and the stop when
+    /// it has failed `FAILURE_STOP` times.
+    pub(crate) fn see(&mut self, event: &engine::Event) -> Option<Streak> {
         use engine::Event;
         match event {
             Event::ToolStarted { id, name } => {
                 self.open.insert(id.clone(), (name.clone(), self.failed));
+            }
+            Event::ToolError { id, error } => {
+                self.errors.insert(id.clone(), error.clone());
             }
             Event::ToolTitled { id, title } => {
                 if let Some((name, _)) = self.open.get_mut(id) {
@@ -153,9 +178,10 @@ impl FailStreak {
                 }
             }
             Event::ToolEnded { id, failed } => {
+                let error = self.errors.remove(id);
                 let (step, started_at) = self.open.remove(id)?;
                 if !failed {
-                    (self.last, self.count) = (None, 0);
+                    (self.last, self.count, self.last_error) = (None, 0, None);
                     return None;
                 }
                 self.failed += 1;
@@ -166,14 +192,55 @@ impl FailStreak {
                 self.count = if same { self.count + 1 } else { 1 };
                 self.last = Some(step.clone());
                 self.counted_at = self.failed;
+                self.last_error = error.as_deref().map(shortened).filter(|e| !e.is_empty());
+                let said = self.last_error.as_deref().map(|e| format!(" The last error was:\n{e}")).unwrap_or_default();
+                if self.count == FAILURE_HINT {
+                    return Some(Streak::Hint(format!(
+                        "The same step ({step}) has failed {FAILURE_HINT} times in a row, and trying it again unchanged is unlikely to work: this way does not work, so try another way or another tool.{said}"
+                    )));
+                }
                 if self.count == FAILURE_STOP {
-                    return Some(step);
+                    return Some(Streak::Stop(format!(
+                        "The same step ({step}) failed {FAILURE_STOP} times in a row, so the turn was stopped. Say what to do differently to carry on.{said}"
+                    )));
                 }
             }
             _ => {}
         }
         None
     }
+}
+
+/// Does what `streak` calls for in `chat`'s running turn; gives why the turn is stopped, to end it with, when it is.
+/// The hint is taken up when the step the agent is on ends; an agent that cannot take words mid-turn goes on to the
+/// stop as before.
+pub(crate) async fn act_on(chat: &str, driver: &mut engine::Driver, streak: Option<Streak>) -> Option<String> {
+    match streak? {
+        Streak::Hint(hint) => {
+            let told = driver.steer(&hint);
+            tracing::info!(chat, told, "the same step keeps failing; the agent is told to try another way");
+            None
+        }
+        Streak::Stop(why) => {
+            tracing::warn!(chat, "the same step kept failing; stopping the turn");
+            if let Err(e) = driver.stop().await {
+                tracing::warn!(chat, "stop failed: {e:#}");
+            }
+            Some(why)
+        }
+    }
+}
+
+/// The end of `error`, at most `ERROR_KEPT` characters, with secrets taken out first so a cut cannot leave half of one.
+fn shortened(error: &str) -> String {
+    let error = crate::canary::scrub(error);
+    let error = error.trim();
+    let count = error.chars().count();
+    if count <= ERROR_KEPT {
+        return error.to_owned();
+    }
+    let tail: String = error.chars().skip(count - ERROR_KEPT).collect();
+    format!("…{}", tail.trim_start())
 }
 
 #[cfg(test)]
@@ -187,7 +254,7 @@ mod tests {
         let mut run = |id: &str, title: &str, failed: bool| {
             streak.see(&Event::ToolStarted { id: id.into(), name: "Bash".into() });
             streak.see(&Event::ToolTitled { id: id.into(), title: title.into() });
-            streak.see(&Event::ToolEnded { id: id.into(), failed })
+            streak.see(&Event::ToolEnded { id: id.into(), failed }).filter(|s| matches!(s, Streak::Stop(_)))
         };
         for i in 0..4 {
             assert_eq!(run(&format!("a{i}"), "make test", true), None);
@@ -197,7 +264,7 @@ mod tests {
         for i in 0..4 {
             assert_eq!(run(&format!("c{i}"), "make test", true), None);
         }
-        assert_eq!(run("c4", "make test", true).as_deref(), Some("Bash make test"));
+        assert!(matches!(run("c4", "make test", true), Some(Streak::Stop(why)) if why.contains("(Bash make test) failed 5 times")));
         assert_eq!(run("c5", "make test", true), None);
         assert_eq!(run("d", "make test", false), None);
     }
@@ -207,7 +274,7 @@ mod tests {
         use engine::Event;
         let mut streak = FailStreak::default();
         let start = |streak: &mut FailStreak, id: &str| streak.see(&Event::ToolStarted { id: id.into(), name: "query".into() });
-        let end = |streak: &mut FailStreak, id: &str| streak.see(&Event::ToolEnded { id: id.into(), failed: true });
+        let end = |streak: &mut FailStreak, id: &str| streak.see(&Event::ToolEnded { id: id.into(), failed: true }).filter(|s| matches!(s, Streak::Stop(_)));
         // Six calls sent at once, each with the same wrong filter: the agent has read none of the answers yet.
         for i in 0..6 {
             start(&mut streak, &format!("a{i}"));
@@ -221,7 +288,59 @@ mod tests {
             assert_eq!(end(&mut streak, &format!("b{i}")), None);
         }
         start(&mut streak, "b3");
-        assert_eq!(end(&mut streak, "b3").as_deref(), Some("query"));
+        assert!(matches!(end(&mut streak, "b3"), Some(Streak::Stop(why)) if why.contains("(query)")));
+    }
+
+    /// Runs one failing `make test` call through `streak`, saying `error` before it ends when there is one.
+    fn fail(streak: &mut FailStreak, id: &str, error: Option<&str>) -> Option<Streak> {
+        use engine::Event;
+        streak.see(&Event::ToolStarted { id: id.into(), name: "Bash".into() });
+        streak.see(&Event::ToolTitled { id: id.into(), title: "make test".into() });
+        if let Some(error) = error {
+            streak.see(&Event::ToolError { id: id.into(), error: error.into() });
+        }
+        streak.see(&Event::ToolEnded { id: id.into(), failed: true })
+    }
+
+    #[test]
+    fn before_the_stop_the_agent_is_told_once_to_try_another_way_with_the_last_error() {
+        let mut streak = FailStreak::default();
+        let error = Some("make: *** [test] Error 1");
+        assert_eq!(fail(&mut streak, "a0", error), None);
+        assert_eq!(fail(&mut streak, "a1", error), None);
+        let Some(Streak::Hint(hint)) = fail(&mut streak, "a2", error) else { panic!("no hint at the third failure") };
+        assert!(hint.contains("(Bash make test) has failed 3 times in a row"), "{hint}");
+        assert!(hint.contains("try another way or another tool"), "{hint}");
+        assert!(hint.ends_with("The last error was:\nmake: *** [test] Error 1"), "{hint}");
+        assert_eq!(fail(&mut streak, "a3", error), None);
+        let Some(Streak::Stop(why)) = fail(&mut streak, "a4", error) else { panic!("no stop at the fifth failure") };
+        assert!(why.contains("failed 5 times in a row") && why.ends_with("The last error was:\nmake: *** [test] Error 1"), "{why}");
+    }
+
+    #[test]
+    fn a_step_with_no_error_told_is_stopped_without_one() {
+        let mut streak = FailStreak::default();
+        for i in 0..2 {
+            fail(&mut streak, &format!("a{i}"), None);
+        }
+        let Some(Streak::Hint(hint)) = fail(&mut streak, "a2", None) else { panic!("no hint") };
+        assert!(!hint.contains("The last error was"), "{hint}");
+        fail(&mut streak, "a3", None);
+        let Some(Streak::Stop(why)) = fail(&mut streak, "a4", None) else { panic!("no stop") };
+        assert!(why.ends_with("Say what to do differently to carry on."), "{why}");
+    }
+
+    #[test]
+    fn a_long_error_is_cut_to_its_end() {
+        let mut streak = FailStreak::default();
+        let long = format!("{}\nerror: the real reason", "noise line\n".repeat(200));
+        for i in 0..4 {
+            fail(&mut streak, &format!("a{i}"), Some(&long));
+        }
+        let Some(Streak::Stop(why)) = fail(&mut streak, "a4", Some(&long)) else { panic!("no stop") };
+        let (_, said) = why.split_once("The last error was:\n").expect("the error is told");
+        assert!(said.starts_with('…') && said.ends_with("error: the real reason"), "{said}");
+        assert!(said.chars().count() <= ERROR_KEPT + 1, "{}", said.chars().count());
     }
 
     #[tokio::test]
