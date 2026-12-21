@@ -284,10 +284,11 @@ pub(crate) fn card(p: &Pal, key: &str, title: Option<&str>, hint: Option<String>
 
 /// A row of a card: what it is with a hint under it, and on the right what changes it.
 pub(crate) fn item(p: &Pal, key: &str, lead: Option<El>, label: impl Into<String>, hint: Option<String>, controls: Vec<El>) -> El {
-    let mut words = col().key("words").grow(1.0).flex_basis(shell::ITEM_WORDS).min_w(0.0).gap(2.0).child(text(label.into()).color(p.text).wrap());
+    let mut words = col().key("words").grow(1.0).min_w(0.0).gap(2.0).child(text(label.into()).color(p.text).wrap());
     if let Some(h) = hint {
         words = words.child(text(h).font(type_::LABEL).color(p.muted).wrap());
     }
+    let head = row().key("item-head").grow(1.0).flex_basis(shell::ITEM_WORDS).min_w(0.0).gap(12.0).center_y().children(lead).child(words);
     row()
         .key(key.to_owned())
         .w_full()
@@ -296,8 +297,7 @@ pub(crate) fn item(p: &Pal, key: &str, lead: Option<El>, label: impl Into<String
         .py(12.0)
         .gap(12.0)
         .center_y().flex_wrap()
-        .children(lead)
-        .child(words)
+        .child(head)
         .children(controls)
 }
 

@@ -125,7 +125,7 @@ pub fn panel(s: &Host, p: &Pal) -> Option<El> {
                     .key(format!("trial-compare-{}", t.id))
                     .role("button")
                     .label(t!("routine_trial_open_chat"))
-                    .grow(1.0)
+                    .grow(1.0).flex_basis(0.0)
                     .min_w(220.0)
                     .gap(4.0)
                     .px(12.0)

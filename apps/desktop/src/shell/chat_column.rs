@@ -11,9 +11,10 @@ pub fn header(s: &Host, p: &Pal) -> El {
     if !s.connected {
         left = left.child(text(t!("shell_connecting")).font(style(13.0, 400.0)).color(p.muted));
     }
-    // A narrow chat keeps the bot and the header's buttons whole and leaves the model and the plan's use to the
-    // panel and the bot's settings, rather than squeezing them to empty pills.
-    let full = s.stage_w() >= super::fit::HEADER_FULL;
+    // A narrow chat keeps the bot and the header's buttons whole, leaving out the plan's use and then the model rather
+    // than squeezing them to empty pills.
+    let stage = s.stage_w();
+    let full = stage >= super::fit::HEADER_FULL;
     // How much of the Claude plan is used, in the side that is otherwise empty, so the model's name keeps its room.
     if let Some(bot) = bot.filter(|_| s.connected && full) {
         left = left.children(crate::plan_meter::chip(s, p, bot));
@@ -62,8 +63,10 @@ pub fn header(s: &Host, p: &Pal) -> El {
     let mut right = row().key("head-right").grow(1.0).flex_basis(0.0).gap(8.0).center_y().child(spacer());
     // Find in the chat takes the model's place while it is open.
     let finding = s.find.is_open();
-    right = right.children(opencode_feature_find::bar(s, p).map(|b| b.key("find-bar").w(300.0).shrink().min_w(0.0)));
-    if let Some(bot) = bot.filter(|_| !finding && group.is_none() && full) {
+    // The find bar leaves the bot's chip and the panel's button their room in a narrow chat.
+    let find_w = (stage - 200.0).clamp(120.0, 300.0);
+    right = right.children(opencode_feature_find::bar(s, p).map(|b| b.key("find-bar").w(find_w).shrink().min_w(0.0)));
+    if let Some(bot) = bot.filter(|_| !finding && group.is_none() && stage >= super::fit::HEADER_MODEL) {
         // The model's own name, without its provider, so it fits beside the centred chip; pressed, it opens the
         // model menu.
         let model = crate::models::label(s, bot);
@@ -75,7 +78,7 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 .role("button")
                 .label(t!("shell_change_model"))
                 .h(36.0)
-                .min_w(0.0)
+                .min_w(72.0)
                 .shrink()
                 .pl(12.0)
                 .pr(8.0)

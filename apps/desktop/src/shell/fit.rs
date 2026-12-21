@@ -3,7 +3,7 @@
 //! room for the list and a chat; every width here is in the view's points, the ones the layout is built in.
 
 use crate::Host;
-use crate::prefs::SIDEBAR_MIN;
+use crate::prefs::{SIDEBAR_MIN, ZOOMS};
 
 /// The narrowest view the window is drawn in: the list at its narrowest beside a chat that still reads. A text size
 /// that would leave less is drawn smaller until the window is widened, but never smaller than the usual size.
@@ -12,17 +12,21 @@ pub const VIEW_MIN: f32 = 560.0;
 /// The room a chat keeps before the list gives up any of its width.
 pub const CHAT_ROOM: f32 = 480.0;
 
-/// Below this a chat's header shows only the bot and its buttons: the model and the plan's use need room of their own.
-pub const HEADER_FULL: f32 = 640.0;
+/// Below this a chat's header leaves out how much of the plan is used, which the bot's panel also shows.
+pub const HEADER_FULL: f32 = 560.0;
+
+/// Below this the header leaves out the model too, for the bot's chip and the buttons to stay whole; the bot's settings
+/// still choose it.
+pub const HEADER_MODEL: f32 = 420.0;
 
 /// The settings' list at its narrowest, and the room it leaves the page before it narrows: a window drawn at a large
 /// text size gives the page its width first.
 pub const SETTINGS_NAV_MIN: f32 = 180.0;
 pub const SETTINGS_PAGE_MIN: f32 = 360.0;
 
-/// How wide a settings row's words count when the row is laid out: a row too narrow for them beside its controls puts
-/// the controls on a line of their own under them, instead of squeezing the words to one a line under a control drawn
-/// over them.
+/// How wide a settings row's words (with the icon before them) count when the row is laid out: a row too narrow for
+/// them beside its controls puts the controls on a line of their own under them, instead of squeezing the words to one
+/// a line under a control drawn over them.
 pub const ITEM_WORDS: f32 = 240.0;
 
 /// The window as it was last drawn.
@@ -40,13 +44,16 @@ impl Default for Room {
     }
 }
 
-/// The text size to draw a window `window_w` points wide at, for the size `chosen`.
+/// The text size to draw a window `window_w` points wide at, for the size `chosen`: one of the sizes Settings offers,
+/// so a window being resized steps between sizes instead of rescaling at every point it moves.
 pub fn zoom(chosen: f32, window_w: f32) -> f32 {
     let chosen = chosen.max(0.5);
-    if window_w <= 0.0 {
+    if window_w <= 0.0 || window_w / chosen >= VIEW_MIN {
         return chosen;
     }
-    chosen.min((window_w / VIEW_MIN).max(chosen.min(1.0)))
+    let floor = chosen.min(1.0);
+    let fits = window_w / VIEW_MIN;
+    ZOOMS.iter().copied().filter(|z| *z >= floor && *z <= fits).fold(floor, f32::max)
 }
 
 /// A side column's width in a view `view_w` wide, for its own width `chosen`: it narrows, down to `least`, so what is
@@ -107,6 +114,8 @@ mod tests {
     #[test]
     fn a_narrow_window_draws_a_large_size_smaller_but_not_below_the_usual() {
         assert_eq!(zoom(2.0, 840.0), 1.5);
+        assert_eq!(zoom(2.0, 900.0), 1.5, "the size steps down to one Settings offers");
+        assert_eq!(zoom(1.75, 1000.0), 1.75, "1000 points at 175% still leave the list and a chat their room");
         assert_eq!(zoom(1.75, 500.0), 1.0, "a window narrower than the view's minimum stays at the usual size");
         assert_eq!(zoom(0.8, 300.0), 0.8, "a size smaller than the usual is the person's own");
         assert_eq!(zoom(1.5, 0.0), 1.5, "before the window's size is known");
