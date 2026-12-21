@@ -147,13 +147,22 @@ async fn step_ended(app: &App, run: &str, ended: Ended) -> anyhow::Result<()> {
         }
         Ended::Quiet(message) => {
             set_step(app, run, at, StepStatus::Done, None, Some("Nothing to report.")).await?;
-            // A quiet run leaves nothing in the chat: its prompt for this step and the answer go.
-            let mut ids: Vec<String> = sqlx::query_scalar("SELECT id FROM messages WHERE chat = ? AND client_nonce = ?")
-                .bind(&w.chat)
-                .bind(nonce(run, at))
-                .fetch_all(&app.hub.read)
-                .await?;
+            // A quiet run leaves nothing in the chat: the prompts of all its steps go, and so do its bot's answers
+            // on the way to the quiet one, which were what one step handed the next, not a report. What a notify
+            // step told the person stays.
+            let nonces: Vec<String> = (0..=w.steps.len() as u32).map(|p| nonce(run, p)).collect();
+            let mut ids: Vec<String> = sqlx::query_scalar(
+                "SELECT id FROM messages WHERE chat = ? AND (client_nonce IN (SELECT value FROM json_each(?))
+                   OR (author_kind = 'bot' AND turn IN (SELECT turn FROM routine_run_turns WHERE run = ?)))",
+            )
+            .bind(&w.chat)
+            .bind(serde_json::to_string(&nonces)?)
+            .bind(run)
+            .fetch_all(&app.hub.read)
+            .await?;
             ids.extend(message);
+            ids.sort();
+            ids.dedup();
             let hashes = app.hub.delete_messages(&w.chat, &ids).await?;
             crate::files::remove_unused(app, hashes).await?;
             end_run(app, run, RunStatus::Done, Some(RunOutcome::Quiet), None, None).await?;
