@@ -153,6 +153,7 @@ mod memory_settings;
 mod person_invite;
 mod profile_page;
 mod ai_services;
+mod live_voices;
 mod defaults;
 mod read_aloud;
 mod reply_more;

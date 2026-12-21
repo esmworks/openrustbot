@@ -425,6 +425,8 @@ struct VoiceSettingsSection: View {
     @State private var transcription = ""
     @State private var live = ""
     @State private var liveVoice = ""
+    /// The live voice is being written rather than picked from the list.
+    @State private var writesOwnVoice = false
     @State private var problem: String?
     @State private var busy = false
     @State private var saved = Saved.nothing
@@ -445,7 +447,20 @@ struct VoiceSettingsSection: View {
                         footer: String(localized: "Call a bot from its chat and talk with it. This voice only listens and speaks: what you ask goes to the chat as your message, the bot does the work there, and the voice says its answer. Write gemini/gemini-4-live or openai/gpt-live-1.1. The call's audio goes to that provider with your key; nothing of the chat or the bot's notes does. Empty is off.")
                     ) {
                         SettingsFieldRow(label: String(localized: "Live voice model"), text: $live, placeholder: String(localized: "provider/model, empty is off"))
-                        SettingsFieldRow(label: String(localized: "Voice"), text: $liveVoice, placeholder: String(localized: "Kore, marin, or empty"))
+                        // OpenAI's live voices are picked from a list, as its console offers them; others are written by name.
+                        if live.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("openai/") {
+                            SettingsChoiceRow(label: String(localized: "Voice"), choices: LiveVoices.choices(), value: liveVoiceChoice)
+                            if LiveVoices.writesOwn(writesOwnVoice, liveVoice) {
+                                SettingsFieldRow(
+                                    label: String(localized: "Voice name"),
+                                    text: $liveVoice,
+                                    placeholder: String(localized: "e.g. marin"),
+                                    hint: String(localized: "For a voice OpenAI added that the list doesn't have yet: its name as OpenAI's console shows it.")
+                                )
+                            }
+                        } else {
+                            SettingsFieldRow(label: String(localized: "Voice"), text: $liveVoice, placeholder: String(localized: "Kore, marin, or empty"))
+                        }
                     }
                     SaveButton(busy: busy) { Task { await save() } }
                     switch saved {
@@ -473,6 +488,23 @@ struct VoiceSettingsSection: View {
         }
     }
 
+    /// The list's choice for the voice written: a listed voice, OpenAI's own when none, or writing another.
+    private var liveVoiceChoice: Binding<String> {
+        Binding(
+            get: { LiveVoices.writesOwn(writesOwnVoice, liveVoice) ? LiveVoices.other : (LiveVoices.listed(liveVoice)?.id ?? "") },
+            set: { chosen in
+                if chosen == LiveVoices.other {
+                    // The field starts empty rather than with a listed name, which would read as that voice chosen.
+                    if LiveVoices.listed(liveVoice) != nil { liveVoice = "" }
+                    writesOwnVoice = true
+                } else {
+                    liveVoice = chosen
+                    writesOwnVoice = false
+                }
+            }
+        )
+    }
+
     func save() async {
         busy = true
         saved = .nothing
@@ -490,5 +522,78 @@ struct VoiceSettingsSection: View {
         } catch {
             saved = .failed(error.localizedDescription)
         }
+    }
+}
+
+/// The voices OpenAI's GPT-Live speaks in, as its console lists them, so a person picks one by its name and language
+/// instead of having to know how OpenAI spells it. OpenAI adds voices from time to time, so the list also has a way to
+/// write any other name.
+enum LiveVoices {
+    struct Voice {
+        let id: String
+        let name: String
+        /// The language whose speakers want this voice first.
+        let language: String
+        /// The language as its speakers write it, with the accent when one language has several.
+        let group: String
+        let female: Bool
+    }
+
+    /// The choice for writing a voice the list does not have; not a voice id, so it can't clash with one.
+    static let other = "-other"
+
+    static let all: [Voice] = [
+        Voice(id: "orkun", name: "Orkun", language: "tr", group: "Türkçe", female: false),
+        Voice(id: "yaz", name: "Yaz", language: "tr", group: "Türkçe", female: true),
+        Voice(id: "marin", name: "Marin", language: "en", group: "English (US)", female: true),
+        Voice(id: "cedar", name: "Cedar", language: "en", group: "English (US)", female: false),
+        Voice(id: "gleam", name: "Gleam", language: "en", group: "English (US)", female: true),
+        Voice(id: "meridian", name: "Meridian", language: "en", group: "English (US)", female: false),
+        Voice(id: "delta", name: "Delta", language: "en", group: "English (US South)", female: true),
+        Voice(id: "cinder", name: "Cinder", language: "en", group: "English (US South)", female: false),
+        Voice(id: "halo", name: "Halo", language: "en", group: "English (UK)", female: true),
+        Voice(id: "vesper", name: "Vesper", language: "en", group: "English (UK)", female: false),
+        Voice(id: "pearl", name: "Pearl", language: "en", group: "English (AU)", female: true),
+        Voice(id: "quartz", name: "Quartz", language: "en", group: "English (AU)", female: true),
+        Voice(id: "ripple", name: "Ripple", language: "en", group: "English (AU)", female: false),
+        Voice(id: "willow", name: "Willow", language: "en", group: "English (IE)", female: true),
+        Voice(id: "stone", name: "Stone", language: "en", group: "English (IE)", female: false),
+        Voice(id: "beacon", name: "Beacon", language: "en", group: "English (PH)", female: false),
+        Voice(id: "calandria", name: "Calandria", language: "es", group: "Español (AR)", female: true),
+        Voice(id: "compas", name: "Compás", language: "es", group: "Español (AR)", female: false),
+        Voice(id: "hornero", name: "Hornero", language: "es", group: "Español (AR)", female: false),
+        Voice(id: "luciernaga", name: "Luciérnaga", language: "es", group: "Español (MX)", female: true),
+        Voice(id: "destello", name: "Destello", language: "es", group: "Español (MX)", female: false),
+        Voice(id: "bossa", name: "Bossa", language: "pt", group: "Português (BR)", female: true),
+        Voice(id: "tempo", name: "Tempo", language: "pt", group: "Português (BR)", female: false),
+        Voice(id: "nuri", name: "Nuri", language: "de", group: "Deutsch", female: true),
+        Voice(id: "juni", name: "Juni", language: "de", group: "Deutsch", female: true),
+        Voice(id: "flitz", name: "Flitz", language: "de", group: "Deutsch", female: false),
+        Voice(id: "brise", name: "Brise", language: "fr", group: "Français", female: true),
+        Voice(id: "sillage", name: "Sillage", language: "fr", group: "Français", female: false),
+        Voice(id: "nira", name: "Nira", language: "hi", group: "हिन्दी", female: true),
+        Voice(id: "harema", name: "Harema", language: "ja", group: "日本語", female: true),
+        Voice(id: "shida", name: "Shida", language: "ja", group: "日本語", female: false),
+        Voice(id: "noeul", name: "Noeul", language: "ko", group: "한국어", female: true),
+        Voice(id: "tanyang", name: "Tanyang", language: "zh", group: "中文", female: false),
+    ]
+
+    /// The listed voice `voice` names, spelled in any case.
+    static func listed(_ voice: String) -> Voice? {
+        let voice = voice.trimmingCharacters(in: .whitespaces).lowercased()
+        return all.first { $0.id == voice }
+    }
+
+    /// Whether a field to write the voice in shows: the person chose to, or a voice is saved the list lacks.
+    static func writesOwn(_ own: Bool, _ voice: String) -> Bool {
+        own || (!voice.trimmingCharacters(in: .whitespaces).isEmpty && listed(voice) == nil)
+    }
+
+    /// The menu's choices: OpenAI's own voice, writing another, then the voices, those of the phone's language first.
+    static func choices() -> [(value: String, title: String)] {
+        let language = Locale.current.language.languageCode?.identifier ?? ""
+        let voices = all.filter { $0.language == language } + all.filter { $0.language != language }
+        return [("", String(localized: "OpenAI's own voice")), (other, String(localized: "Write another voice…"))]
+            + voices.map { v in (v.id, "\(v.name) · \(v.group) · \(v.female ? String(localized: "Female") : String(localized: "Male"))") }
     }
 }
