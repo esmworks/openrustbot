@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "WhatsApp numbers it may write to by itself",
+  "routine_recipients_hint": "A run of this routine sends a WhatsApp message to these numbers at once, without waiting for you to press Send. Each is a person's number with its country code, not a group; at most {{max}}. With none, every message waits for you as before.",
+  "routine_recipients_number": "Number",
+  "routine_recipients_add": "Add a number",
+  "routine_recipients_drop": "Remove the number"
+}

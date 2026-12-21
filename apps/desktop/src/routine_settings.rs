@@ -69,6 +69,8 @@ pub struct Draft {
     pub hook_app: Option<&'static str>,
     /// More checks before a run, what a held-back time says, and the gate before a run from outside.
     pub checks: crate::routine_checks::Draft,
+    /// The WhatsApp numbers its runs may write to without a card, kept apart from its settings.
+    pub recipients: crate::routine_recipients::Draft,
     /// The settings as they came, so a field this page does not write is saved as it was.
     base: RoutineSettings,
     /// What an edit of a row that is gone writes into, so a late keystroke has somewhere to go.
@@ -639,8 +641,9 @@ fn local_only(base: &str) -> bool {
     }
 }
 
-/// The address that starts a run from outside, and the command that starts one from a terminal; a saved routine's.
-pub fn outside(s: &Host, p: &Pal) -> Option<El> {
+/// The address that starts a run from outside, the numbers its runs may write to on WhatsApp, and the command that
+/// starts one from a terminal; a saved routine's. Menus go into `popups`.
+pub fn outside(s: &Host, p: &Pal, popups: &mut Vec<El>) -> Option<El> {
     let r = s.routine_page.saved.as_ref()?;
     let base = s.api.endpoint().base;
     let mut hook = card("set-hook", p).child(card_head(p, t!("routine_settings_hook"), t!("routine_settings_hook_hint")));
@@ -719,7 +722,7 @@ pub fn outside(s: &Host, p: &Pal) -> Option<El> {
             .child(small_button(p, "set-command-copy", t!("routine_settings_command_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(command.clone())))
             .child(spacer()),
     );
-    Some(col().key("routine-outside").w_full().gap(12.0).child(hook).child(run))
+    Some(col().key("routine-outside").w_full().gap(12.0).child(hook).children(crate::routine_recipients::section(s, p, popups)).child(run))
 }
 
 /// The window over the page: the triggers and settings, or the saved versions.
@@ -730,7 +733,7 @@ pub fn sheet(s: &Host, p: &Pal, when: impl FnOnce(&mut Vec<El>) -> El) {
     let (key, title, body) = match sheet {
         Sheet::Settings => {
             let mut body = col().key("sheet-settings").w_full().gap(16.0).child(when(&mut popups)).child(fields(s, p, f.kind == Some(5), &mut popups));
-            if let Some(more) = outside(s, p) {
+            if let Some(more) = outside(s, p, &mut popups) {
                 body = body.child(more);
             }
             ("settings-dialog", t!("routine_settings_title"), body)
