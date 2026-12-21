@@ -2,5 +2,6 @@
   "preview_back": "Voltar à conversa",
   "preview_open_outside": "Abrir no programa dele",
   "preview_close": "Fechar o arquivo",
-  "preview_cut": "Aqui só aparece o começo do arquivo; abra-o no programa dele para ver tudo."
+  "preview_cut": "Aqui só aparece o começo do arquivo; abra-o no programa dele para ver tudo.",
+  "preview_sheets": "Planilhas"
 }

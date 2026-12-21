@@ -51,14 +51,15 @@ pub fn office(name: &str) -> Option<Office> {
 #[derive(Clone)]
 pub enum Drawn {
     Pages { pages: Arc<Vec<Page>>, cut: bool },
-    Sheets { sheets: Arc<Vec<Sheet>>, at: usize },
+    /// A workbook's sheets, the one shown, and whether the list of them all is open.
+    Sheets { sheets: Arc<Vec<Sheet>>, at: usize, listed: bool },
 }
 
 impl std::fmt::Debug for Drawn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Drawn::Pages { pages, cut } => write!(f, "Pages({}, cut: {cut})", pages.len()),
-            Drawn::Sheets { sheets, at } => write!(f, "Sheets({}, at: {at})", sheets.len()),
+            Drawn::Sheets { sheets, at, .. } => write!(f, "Sheets({}, at: {at})", sheets.len()),
         }
     }
 }
@@ -122,7 +123,7 @@ pub fn draw(at: &Path, kind: Office) -> anyhow::Result<Drawn> {
                 _ => gridcraft_xlsx::read_xlsx(&bytes),
             };
             let (book, _) = read.map_err(|e| anyhow::anyhow!("{e}"))?;
-            Ok(Drawn::Sheets { sheets: Arc::new(sheets(&book)), at: 0 })
+            Ok(Drawn::Sheets { sheets: Arc::new(sheets(&book)), at: 0, listed: false })
         }
     }
 }
@@ -242,7 +243,7 @@ const HEAD_INK: [u8; 3] = [96, 100, 108];
 pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
     match drawn {
         Drawn::Pages { pages, cut } => pages_view(p, pages, *cut, width),
-        Drawn::Sheets { sheets, at } => sheets_view(p, sheets, *at),
+        Drawn::Sheets { sheets, at, listed } => sheets_view(p, sheets, *at, *listed),
     }
 }
 
@@ -282,43 +283,91 @@ fn pages_view(p: &Pal, pages: &[Page], cut: bool, width: f32) -> El {
         )
 }
 
-fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize) -> El {
+/// The workbook's state while it is shown, for the sheet bar's presses to change.
+fn sheets_state(s: &mut Host) -> Option<(&mut usize, &mut bool)> {
+    match s.preview.as_mut().and_then(|f| f.drawn.as_mut()) {
+        Some(Drawn::Sheets { at, listed, .. }) => Some((at, listed)),
+        _ => None,
+    }
+}
+
+fn show_sheet(s: &mut Host, i: usize) {
+    if let Some((at, listed)) = sheets_state(s) {
+        *at = i;
+        *listed = false;
+        s.version += 1;
+    }
+}
+
+fn sheets_view(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
     let grid = match sheets.get(at) {
         Some(sheet) => sheet_grid(p, sheet),
         None => rune::el(),
     };
-    let tabs = (sheets.len() > 1).then(|| {
-        row()
-            .key("office-sheet-tabs")
-            .w_full()
-            .scroll_x()
-            .px(8.0)
-            .py(4.0)
-            .gap(4.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
-            .fill(p.layer1)
-            .children(sheets.iter().enumerate().map(|(i, sheet)| {
-                let on = i == at;
-                row()
-                    .key(format!("office-sheet-tab-{i}"))
-                    .role("tab")
-                    .label(sheet.name.clone())
-                    .px(10.0)
-                    .h(26.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(if on { p.layer3 } else { p.layer1 })
-                    .hover(crate::shell::soft(p))
-                    .child(text(sheet.name.clone()).font(TextStyle::new(12.5, if on { 600.0 } else { 400.0 })).color(if on { p.text } else { p.muted }))
-                    .on_press(move |s: &mut Host| {
-                        if let Some(Drawn::Sheets { at, .. }) = s.preview.as_mut().and_then(|f| f.drawn.as_mut()) {
-                            *at = i;
-                            s.version += 1;
-                        }
-                    })
-            }))
-    });
-    col().key("office-sheets").w_full().grow(1.0).min_h(0.0).child(grid).children(tabs)
+    let bar = (sheets.len() > 1).then(|| sheet_bar(p, sheets, at, listed));
+    col().key("office-sheets").w_full().grow(1.0).min_h(0.0).child(grid).children(bar)
+}
+
+/// Every sheet under the grid, as a workbook's program shows them: a list of them all, with the shown one ticked,
+/// for a workbook of many, and a tab for each, the shown one raised.
+fn sheet_bar(p: &Pal, sheets: &[Sheet], at: usize, listed: bool) -> El {
+    let names: Vec<String> = sheets.iter().map(|sheet| sheet.name.clone()).collect();
+    let current = names.get(at).cloned();
+    let list = rune_kit::Select::new("office-sheet-list", &names)
+        .label(t!("preview_sheets"))
+        .help(t!("preview_sheets"))
+        .current(current.as_deref())
+        .appearance(rune_kit::SelectAppearance::Inline)
+        .open(listed)
+        .on_toggle(|s: &mut Host| {
+            if let Some((_, listed)) = sheets_state(s) {
+                *listed = !*listed;
+                s.version += 1;
+            }
+        })
+        .on_close(|s: &mut Host| {
+            if let Some((_, listed)) = sheets_state(s) {
+                *listed = false;
+                s.version += 1;
+            }
+        })
+        .on_choose(move |s: &mut Host, chosen: &str, _tx: &mut rune::Tx| {
+            if let Some(i) = names.iter().position(|name| name == chosen) {
+                show_sheet(s, i);
+            }
+        });
+    let tabs = row().key("office-sheet-tabs").grow(1.0).min_w(0.0).scroll_x().gap(2.0).center_y().children(sheets.iter().enumerate().map(|(i, sheet)| {
+        let on = i == at;
+        let tab = row()
+            .key(format!("office-sheet-tab-{i}"))
+            .role("tab")
+            .label(sheet.name.clone())
+            .px(12.0)
+            .h(28.0)
+            .center_y()
+            .radius(7.0)
+            .child(
+                text(sheet.name.clone())
+                    .font(TextStyle::new(12.5, if on { 600.0 } else { 450.0 }))
+                    .color(if on { p.text } else { p.muted })
+                    .truncate()
+                    .max_w(220.0),
+            )
+            .on_press(move |s: &mut Host| show_sheet(s, i));
+        if on { tab.fill(p.layer3).border(1.0, p.border) } else { tab.hover(crate::shell::soft(p)) }
+    }));
+    row()
+        .key("office-sheet-bar")
+        .w_full()
+        .h(40.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
+        .fill(p.layer1)
+        .child(crate::bot_form::mounted(p, list).shrink().max_w(240.0))
+        .child(rune::el().key("office-sheet-rule").w(1.0).h(20.0).fill(p.border_muted))
+        .child(tabs)
 }
 
 fn sheet_grid(p: &Pal, sheet: &Sheet) -> El {
