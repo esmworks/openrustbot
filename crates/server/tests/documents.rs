@@ -171,7 +171,8 @@ async fn a_pdf_is_printed_from_blocks_or_the_bots_page_and_reaches_nothing_else(
 
 #[tokio::test]
 async fn a_word_file_is_converted_to_a_pdf_by_libreoffice_where_it_is_installed() {
-    let dir = tempfile::tempdir().unwrap();
+    // Not in /tmp: LibreOffice makes its pipe there, and Landlock keeps the folders above the hidden data closed to it.
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let s = Server::start(dir.path()).await;
     let (key, _chat, bot) = caller(&s).await;
     let folder = dir.path().join("workspaces").join(&bot);

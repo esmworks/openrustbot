@@ -120,7 +120,7 @@ async fn run(app: &App, soffice: &Path, work: &Path, input: &Path, filter: &str)
         .env("HOME", work)
         .env("TMPDIR", work)
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     engine::platform::own_group(command.kill_on_drop(true));
     let child = command.spawn().context("LibreOffice did not start")?;
@@ -129,8 +129,9 @@ async fn run(app: &App, soffice: &Path, work: &Path, input: &Path, filter: &str)
         Ok(out) => {
             let out = out?;
             if !out.status.success() {
-                let said: String = String::from_utf8_lossy(&out.stderr).chars().take(400).collect();
-                bail!("LibreOffice could not convert the file: {}", said.trim());
+                // LibreOffice tells why a file could not be read on its output, and other troubles on its errors.
+                let said: String = [&out.stderr, &out.stdout].iter().map(|b| String::from_utf8_lossy(b)).collect::<Vec<_>>().join("\n").trim().chars().take(400).collect();
+                bail!("LibreOffice could not convert the file ({}): {said}", out.status);
             }
             Ok(())
         }
