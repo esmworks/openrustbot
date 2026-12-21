@@ -202,6 +202,22 @@ pub struct WhatsAppDrafts {
     pub drafts: Vec<WhatsAppDraft>,
 }
 
+/// The most numbers a routine may write to without a card.
+pub const WHATSAPP_RECIPIENTS_MAX: usize = 20;
+
+/// `GET`/`PUT /api/routines/{routine}/whatsapp-recipients`: the numbers a run of the routine may write to from `link`
+/// without a card. Only the person sets them; empty, every message waits for the person as before. A `PUT` replaces
+/// the whole list; numbers come back as digits with their country code.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WhatsAppRecipients {
+    /// The link the numbers are written to from; empty when the list is.
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub numbers: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
