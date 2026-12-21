@@ -32,6 +32,9 @@ start.
 
 ### Changed
 
+- Settings › Memory shows each note as one line that opens to the whole note and what can be done with it, the first
+  six until all are asked for, with a search over them. A bot's own notes, how notes are updated and their history
+  are under its advanced row, and a bot's page no longer lists its notes.
 - "Always allow" and "Allow for 12 hours" on a command keep it for the folder the bot works in
   (`Bash(npm test) in /home/me/app`): the same words run another project's own scripts elsewhere. A rule written
   without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
