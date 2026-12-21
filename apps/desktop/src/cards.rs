@@ -392,7 +392,7 @@ impl Host {
         // An id no option has is the person's own words, which the answer keeps as they are.
         let typed = written_answer(questions, &values, "", "");
         let chat = card.place().to_owned();
-        self.send_in(chat, typed);
+        self.send_from_outside(chat, typed);
     }
 }
 
