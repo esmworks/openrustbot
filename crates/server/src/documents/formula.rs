@@ -8,6 +8,8 @@ use serde_json::Value;
 
 /// How deep formulas may lean on formulas, and how many cells one range may hold.
 const DEPTH: usize = 32;
+/// The most brackets and signs one formula nests: each is a step down the stack, which a deep one would overflow.
+const NEST: usize = 64;
 const CELLS: usize = 100_000;
 
 /// The cells a sheet's formulas may read in all, so that formulas leaning on many others end: those after it is
@@ -37,7 +39,7 @@ fn eval(formula: &str, rows: &[Vec<Value>], depth: usize, budget: &Budget) -> Op
     }
     budget.spend()?;
     let tokens = tokens(formula)?;
-    let mut p = Parser { tokens, at: 0, rows, depth, budget };
+    let mut p = Parser { tokens, at: 0, rows, depth, budget, nest: 0 };
     let v = p.expr()?;
     (p.at == p.tokens.len() && v.is_finite()).then_some(v)
 }
@@ -104,6 +106,7 @@ struct Parser<'a> {
     rows: &'a [Vec<Value>],
     depth: usize,
     budget: &'a Budget,
+    nest: usize,
 }
 
 impl Parser<'_> {
@@ -151,6 +154,13 @@ impl Parser<'_> {
     }
 
     fn unary(&mut self) -> Option<f64> {
+        self.nest += 1;
+        let v = if self.nest > NEST { None } else { self.operand() };
+        self.nest -= 1;
+        v
+    }
+
+    fn operand(&mut self) -> Option<f64> {
         if self.eat('-') {
             return Some(-self.unary()?);
         }
@@ -300,5 +310,13 @@ mod tests {
         assert_eq!(value("A1", &looping), None, "a loop ends");
         let spent = Budget(std::cell::Cell::new(3));
         assert_eq!(super::value("SUM(B2:B4)", &rows, &spent), None, "a spent budget works nothing more out");
+    }
+
+    #[test]
+    fn a_formula_nested_deeper_than_the_stack_takes_is_left_to_the_program() {
+        let deep = format!("{}1{}", "(".repeat(200_000), ")".repeat(200_000));
+        assert_eq!(value(&deep, &rows()), None);
+        assert_eq!(value(&format!("{}1", "-".repeat(200_000)), &rows()), None);
+        assert_eq!(value("((-1))", &rows()), Some(-1.0));
     }
 }

@@ -324,6 +324,12 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .child(shell::sidebar(s, p, leading))
         .child(stage)
         .children(wide.then(|| shell::right_panel(s, p)).flatten());
+    // A picture, diagram or tool's details opened from the chat cover the window, so the native view, drawn above
+    // everything, steps back while one is open.
+    let overlays = session_view::overlays(s, p, cx);
+    if !overlays.is_empty() {
+        web_pane::set_shown(false);
+    }
     el().key("root")
         .w_full()
         .h_full()
@@ -347,6 +353,6 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .children(plan_meter::menu(s, p))
         .children(shell::account_menu(s, p))
         .children(palette::view(s, p, view_h))
-        .children(session_view::overlays(s, p, cx))
+        .children(overlays)
         .children(ui::top(s, p))
 }

@@ -232,7 +232,8 @@ pub async fn look(app: &App, port: u16, draft: Draft, ask: &Ask) -> anyhow::Resu
 pub(crate) struct Browser {
     pub cdp: Cdp,
     child: tokio::process::Child,
-    pid: u32,
+    /// The browser's process group, until it is ended: its number may then be another's.
+    pid: Option<u32>,
     profile: std::path::PathBuf,
     refusing: tokio::task::JoinHandle<()>,
     _turn: tokio::sync::SemaphorePermit<'static>,
@@ -251,7 +252,7 @@ impl Browser {
         let (proxy, refusing) = refuser().await?;
         let network = [format!("--proxy-server=http://127.0.0.1:{proxy}"), format!("--proxy-bypass-list={}", direct(port))];
         match start(&binary, &profile, page, &network).await {
-            Ok((child, pid, cdp)) => Ok(Browser { cdp, child, pid, profile, refusing, _turn: turn }),
+            Ok((child, pid, cdp)) => Ok(Browser { cdp, child, pid: Some(pid), profile, refusing, _turn: turn }),
             Err(e) => {
                 refusing.abort();
                 let _ = tokio::fs::remove_dir_all(&profile).await;
@@ -261,7 +262,9 @@ impl Browser {
     }
 
     pub(crate) async fn close(mut self) {
-        engine::platform::kill_group(self.pid);
+        if let Some(pid) = self.pid.take() {
+            engine::platform::kill_group(pid);
+        }
         let _ = self.child.kill().await;
         let _ = self.child.wait().await;
     }
@@ -271,7 +274,9 @@ impl Browser {
 /// the profile go with it.
 impl Drop for Browser {
     fn drop(&mut self) {
-        engine::platform::kill_group(self.pid);
+        if let Some(pid) = self.pid.take() {
+            engine::platform::kill_group(pid);
+        }
         let _ = self.child.start_kill();
         self.refusing.abort();
         let _ = std::fs::remove_dir_all(&self.profile);
@@ -373,10 +378,15 @@ pub(crate) struct Cdp {
 
 impl Cdp {
     pub(crate) async fn call(&mut self, method: &str, params: Value) -> anyhow::Result<Value> {
+        self.call_within(method, params, Duration::from_secs(30)).await
+    }
+
+    /// A call that may take up to `wait`, such as printing a long document.
+    pub(crate) async fn call_within(&mut self, method: &str, params: Value, wait: Duration) -> anyhow::Result<Value> {
         self.next += 1;
         let id = self.next;
         self.ws.send(Message::Text(json!({ "id": id, "method": method, "params": params }).to_string().into())).await?;
-        let end = Instant::now() + Duration::from_secs(30);
+        let end = Instant::now() + wait;
         loop {
             let Some(msg) = self.read(end).await? else { bail!("The browser did not answer {method}.") };
             if msg.get("id").and_then(Value::as_u64) == Some(id) {

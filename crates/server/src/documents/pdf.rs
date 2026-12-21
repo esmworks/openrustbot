@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// How long the page's pictures and fonts are waited for before it is printed as it is.
 const READY: u64 = 8000;
+/// How long printing may take: a document of hundreds of pages takes the browser well over a usual call's time.
+const PRINTING: Duration = Duration::from_secs(300);
 
 /// Waits for the page's fonts and pictures, at most [`READY`] milliseconds.
 const READY_SCRIPT: &str = r#"Promise.race([
@@ -65,7 +67,7 @@ async fn run(browser: &mut Browser, html: &str, paper: &Paper, numbers: bool) ->
             ),
         );
     }
-    let printed = cdp.call("Page.printToPDF", ask).await?;
+    let printed = cdp.call_within("Page.printToPDF", ask, PRINTING).await?;
     let stream = printed.get("stream").and_then(Value::as_str).context("The browser gave no PDF.")?.to_owned();
     let mut pdf = Vec::new();
     loop {

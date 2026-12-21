@@ -283,6 +283,8 @@ fn sheet_xml(sheet: &Sheet, first: bool, styles: &mut Styles) -> anyhow::Result<
                         let _ = write!(s, r#"<c r="{at}"{s_attr}><v>{day}</v></c>"#);
                     }
                     None => {
+                        // A leading ' keeps the text from being taken for a formula, as in Excel, and is not shown.
+                        let text = text.strip_prefix('\'').filter(|t| t.starts_with('=')).unwrap_or(text);
                         let _ = write!(s, r#"<c r="{at}"{s_attr} t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#, esc(text));
                     }
                 },
@@ -404,6 +406,9 @@ mod tests {
         assert!(xml.contains(r#"<c r="C2"><f>SUM(B2:B2)</f><v>1200.5</v></c>"#), "{xml}");
         assert!(xml.contains(r#"<c r="B3" s="3" t="b"><v>1</v></c>"#) && xml.contains("&lt;a&amp;b&gt;"), "{xml}");
         assert!(xml.contains(r#"state="frozen""#) && xml.contains(r#"<autoFilter ref="A1:C3"/>"#));
+        let quoted = Sheet { rows: vec![vec![json!("'=HYPERLINK(\"https://x.test\")")]], header: Some(false), ..Sheet::default() };
+        let xml = sheet_xml(&quoted, true, &mut Styles { formats: vec![] }).unwrap();
+        assert!(xml.contains(r#"t="inlineStr"><is><t xml:space="preserve">=HYPERLINK(&quot;https://x.test&quot;)</t>"#) && !xml.contains("<f>"), "{xml}");
         assert_eq!(styles.formats, ["dd.mm.yyyy", "#,##0.00"]);
         let bytes = write("t", &sheets, "E0ECE1").unwrap();
         assert_eq!(bytes.get(..4), Some(&b"PK\x03\x04"[..]));

@@ -100,7 +100,9 @@ fn made() -> Vec<Tool> {
                           Use it whenever the person asks for an Excel file, a table to download or a list to work on. \
                           Each sheet is rows of cells: write numbers as JSON numbers so they add up, a formula as text \
                           starting with = (\"=SUM(B2:B10)\"), which the program opening the file works out, and a date \
-                          as \"2026-12-21\" in a column formatted as a date. The first row is a header unless header is \
+                          as \"2026-12-21\" in a column formatted as a date. Text that starts with = but is not your \
+                          own formula, such as a name or a value from an email or a page, is written with ' before it \
+                          (\"'=…\"), so it stays text and cannot run as a formula. The first row is a header unless header is \
                           false: bold, kept in sight while scrolling, with filters. Columns can have a width (in \
                           characters) and a format: date, datetime, time, integer, number, money, percent, percent1, \
                           text, or an Excel format code such as \"#,##0.00 \\\"₺\\\"\".",
@@ -193,29 +195,31 @@ async fn document(app: &App, caller: &Caller, title: &str, format: &str, args: &
     if given != 1 {
         bail!("Give the document as one of blocks, html or path.");
     }
+    // The bot's own page is held to a size; one made from blocks is as large as its pictures, which blocks limits.
     let (page, blocks, own) = match (given_html, given_path, given_blocks) {
-        (Some(h), _, _) => (h.to_owned(), None, true),
-        (_, Some(p), _) => (own_page(app, caller, p).await?, None, true),
-        (_, _, Some(b)) => {
-            let blocks = blocks::read(app, caller, b).await?;
-            (html::page(title, &blocks, accent), Some(blocks), false)
-        }
+        (Some(h), _, _) if h.len() > MAX_HTML => bail!("The page is {} bytes; at most {MAX_HTML} can be made into a document.", h.len()),
+        (Some(h), _, _) => (Some(h.to_owned()), None, true),
+        (_, Some(p), _) => (Some(own_page(app, caller, p).await?), None, true),
+        (_, _, Some(b)) => (None, Some(blocks::read(app, caller, b).await?), false),
         _ => bail!("Give the document as one of blocks, html or path."),
     };
-    if page.len() > MAX_HTML {
-        bail!("The page is {} bytes; at most {MAX_HTML} can be made into a document.", page.len());
-    }
+    // Only a PDF and an HTML file are made from the page.
+    let page = || match (&page, &blocks) {
+        (Some(page), _) => page.clone(),
+        (None, Some(blocks)) => html::page(title, blocks, accent),
+        (None, None) => String::new(),
+    };
     let stem = crate::slides::file_stem(title, "document");
     let (bytes, mime, ext, what) = match format {
         "pdf" => {
             let numbers = args.get("page_numbers").and_then(Value::as_bool).unwrap_or(!own);
-            (pdf::print(app, &page, &paper, numbers).await?, "application/pdf", "pdf", "the PDF")
+            (pdf::print(app, &page(), &paper, numbers).await?, "application/pdf", "pdf", "the PDF")
         }
         "docx" => {
-            let blocks = blocks.context("A Word file is made from blocks; write the document as blocks, or make a PDF or HTML file from the page.")?;
-            (docx::write(title, &blocks, &paper, accent)?, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx", "the Word document")
+            let blocks = blocks.as_ref().context("A Word file is made from blocks; write the document as blocks, or make a PDF or HTML file from the page.")?;
+            (docx::write(title, blocks, &paper, accent)?, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx", "the Word document")
         }
-        _ => (page.into_bytes(), "text/html", "html", "the HTML file"),
+        _ => (page().into_bytes(), "text/html", "html", "the HTML file"),
     };
     let (shown, path) = crate::made_files::hand_over(app, caller, &format!("{stem}.{ext}"), mime, bytes.into()).await?;
     Ok(crate::made_files::handed(what, shown, &path))

@@ -125,6 +125,7 @@ pub fn cell_text(v: &Value) -> String {
 /// star with a space after it as in "5 * 3", is kept as written.
 pub fn runs(text: &str) -> Vec<Run> {
     let chars: Vec<char> = text.chars().collect();
+    let next = Next::of(&chars);
     let at = |i: usize| chars.get(i).copied();
     let mut out: Vec<Run> = vec![];
     let mut words = String::new();
@@ -136,14 +137,14 @@ pub fn runs(text: &str) -> Vec<Run> {
     };
     let mut i = 0;
     while let Some(c) = at(i) {
-        if c == '*' && at(i + 1) == Some('*') && (bold || find(&chars, i + 2, "**").is_some()) {
+        if c == '*' && at(i + 1) == Some('*') && (bold || next.at(&next.double_star, i + 2).is_some()) {
             flush(&mut out, &mut words, bold, italic);
             bold = !bold;
             i += 2;
             continue;
         }
         if c == '*' {
-            let opens = !italic && at(i + 1).is_some_and(|n| !n.is_whitespace() && n != '*') && closing_star(&chars, i + 1).is_some();
+            let opens = !italic && at(i + 1).is_some_and(|n| !n.is_whitespace() && n != '*') && next.at(&next.closing_star, i + 2).is_some();
             let closes = italic && i > 0 && at(i - 1).is_some_and(|p| !p.is_whitespace());
             if opens || closes {
                 flush(&mut out, &mut words, bold, italic);
@@ -153,8 +154,8 @@ pub fn runs(text: &str) -> Vec<Run> {
             }
         }
         if c == '['
-            && let Some(close) = find(&chars, i + 1, "](")
-            && let Some(end) = find(&chars, close + 2, ")")
+            && let Some(close) = next.at(&next.label_end, i + 1)
+            && let Some(end) = next.at(&next.paren, close + 2)
         {
             let label: String = chars.get(i + 1..close).unwrap_or_default().iter().collect();
             let url: String = chars.get(close + 2..end).unwrap_or_default().iter().collect();
@@ -173,15 +174,48 @@ pub fn runs(text: &str) -> Vec<Run> {
     out
 }
 
-/// Where `what` next starts in `chars`, from `from`.
-fn find(chars: &[char], from: usize, what: &str) -> Option<usize> {
-    let what: Vec<char> = what.chars().collect();
-    (from..chars.len()).find(|&i| chars.get(i..i + what.len()) == Some(&what[..]))
+/// Where each mark next starts from every place in the text, found in one pass from its end, so that reading a long
+/// text full of marks takes as long as the text and not its square.
+struct Next {
+    /// `**`.
+    double_star: Vec<Option<usize>>,
+    /// A star that can end italic text: one with a word, not a space or another star, before it.
+    closing_star: Vec<Option<usize>>,
+    /// `](`.
+    label_end: Vec<Option<usize>>,
+    /// `)`.
+    paren: Vec<Option<usize>>,
 }
 
-/// A star after `from` that can end italic text: one with a word, not a space or another star, before it.
-fn closing_star(chars: &[char], from: usize) -> Option<usize> {
-    (from + 1..chars.len()).find(|&i| chars.get(i) == Some(&'*') && chars.get(i - 1).is_some_and(|p| !p.is_whitespace() && *p != '*'))
+impl Next {
+    fn of(chars: &[char]) -> Next {
+        let n = chars.len();
+        let mut next = Next { double_star: vec![None; n + 1], closing_star: vec![None; n + 1], label_end: vec![None; n + 1], paren: vec![None; n + 1] };
+        for i in (0..n).rev() {
+            let (c, after) = (chars.get(i).copied(), chars.get(i + 1).copied());
+            let before = i.checked_sub(1).and_then(|b| chars.get(b));
+            let here = |hit: bool, list: &[Option<usize>]| if hit { Some(i) } else { list.get(i + 1).copied().flatten() };
+            let set = |list: &mut Vec<Option<usize>>, v: Option<usize>| {
+                if let Some(slot) = list.get_mut(i) {
+                    *slot = v;
+                }
+            };
+            let v = here(c == Some('*') && after == Some('*'), &next.double_star);
+            set(&mut next.double_star, v);
+            let v = here(c == Some('*') && before.is_some_and(|p| !p.is_whitespace() && *p != '*'), &next.closing_star);
+            set(&mut next.closing_star, v);
+            let v = here(c == Some(']') && after == Some('('), &next.label_end);
+            set(&mut next.label_end, v);
+            let v = here(c == Some(')'), &next.paren);
+            set(&mut next.paren, v);
+        }
+        next
+    }
+
+    /// The first place at or after `from` in `list`.
+    fn at(&self, list: &[Option<usize>], from: usize) -> Option<usize> {
+        list.get(from).copied().flatten()
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +245,14 @@ mod tests {
         assert_eq!(runs("**yarım"), [r("**yarım", false, false)]);
         assert_eq!(runs("a*b"), [r("a*b", false, false)]);
         assert_eq!(plain(&runs("[x](javascript:alert(1))")), "[x](javascript:alert(1))");
+    }
+
+    #[test]
+    fn a_long_text_full_of_unpaired_marks_is_read_in_one_pass() {
+        let text = format!("{}](x", "[".repeat(300_000));
+        let started = std::time::Instant::now();
+        assert_eq!(plain(&runs(&text)), text);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]
