@@ -128,6 +128,10 @@ pub struct Prefs {
     pub suggest_next: bool,
     /// The tone of the accent (`accent`).
     pub accent: crate::accent::Accent,
+    /// The shade of the dark look (`surface`).
+    pub surface: crate::surface::Surface,
+    /// The colour of the app's icon in the Dock (`app_icon`).
+    pub app_icon: crate::app_icon::AppIcon,
     /// The bots that may use this Mac's screen without asking (`this_mac`), by id.
     pub screen_bots: Vec<String>,
     /// Whether the person's bots may ask to use this Mac's screen (`this_mac`).
@@ -148,7 +152,7 @@ pub fn sidebar_width(dragged: f32) -> f32 {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, file_w: None, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, screen_bots: Vec::new(), this_mac: true }
+        Self { width: ChatWidth::Normal, send: SendKey::Enter, density: Density::Comfortable, zoom: 1.0, sidebar: SIDEBAR, file_w: None, all: false, language: None, notify: Notify::All, library: false, route: false, wallpaper_dim: crate::wallpaper::DIM_DEFAULT, wallpaper_blur: true, island: true, seen_version: None, speech: Speech::Normal, suggest_next: false, accent: crate::accent::Accent::Green, surface: crate::surface::Surface::Graphite, app_icon: crate::app_icon::AppIcon::Rust, screen_bots: Vec::new(), this_mac: true }
     }
 }
 
@@ -200,6 +204,8 @@ impl Prefs {
                 ("screen-bot", id) if !id.is_empty() && !prefs.screen_bots.iter().any(|b| b == id) => prefs.screen_bots.push(id.to_owned()),
                 ("next", "yes") => prefs.suggest_next = true,
                 ("accent", a) => prefs.accent = crate::accent::Accent::from_key(a).unwrap_or_default(),
+                ("surface", v) => prefs.surface = crate::surface::Surface::from_key(v).unwrap_or_default(),
+                ("app-icon", v) => prefs.app_icon = crate::app_icon::AppIcon::from_key(v).unwrap_or_default(),
                 ("speech", v) => prefs.speech = Speech::ALL.into_iter().find(|s| s.key() == v).unwrap_or_default(),
                 ("language", id) => prefs.language = crate::text::languages().iter().map(|l| l.id()).find(|l| *l == id),
                 ("zoom", z) => {
@@ -263,6 +269,12 @@ impl Prefs {
         if self.accent != crate::accent::Accent::Green {
             out.push_str(&format!("accent={}\n", self.accent.key()));
         }
+        if self.surface != crate::surface::Surface::Graphite {
+            out.push_str(&format!("surface={}\n", self.surface.key()));
+        }
+        if self.app_icon != crate::app_icon::AppIcon::Rust {
+            out.push_str(&format!("app-icon={}\n", self.app_icon.key()));
+        }
         if self.speech != Speech::Normal {
             out.push_str(&format!("speech={}\n", self.speech.key()));
         }
@@ -305,7 +317,7 @@ mod tests {
 
     #[test]
     fn saved_choices_come_back_as_they_were_written() {
-        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, file_w: Some(700.0), all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
+        let prefs = Prefs { width: ChatWidth::Full, send: SendKey::Mod, density: Density::Compact, zoom: 1.25, sidebar: 412.0, file_w: Some(700.0), all: true, language: Some("de"), notify: Notify::NeedsYou, library: true, route: true, wallpaper_dim: 75, wallpaper_blur: false, island: false, seen_version: Some([0, 18, 0]), speech: Speech::Faster, suggest_next: true, accent: crate::accent::Accent::Teal, surface: crate::surface::Surface::Dusk, app_icon: crate::app_icon::AppIcon::Ocean, screen_bots: vec!["bot-a".into(), "bot-b".into()], this_mac: false };
         assert_eq!(Prefs::parse(&prefs.render()), prefs);
         assert_eq!(Prefs::parse(&Prefs::default().render()), Prefs::default());
         let narrow = Prefs { width: ChatWidth::Narrow, ..Prefs::default() };

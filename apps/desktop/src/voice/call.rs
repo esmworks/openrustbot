@@ -4,7 +4,8 @@
 //!
 //! This computer cancels no echo, so while the voice speaks, and a moment after, the microphone sends silence: on
 //! speakers the voice would hear itself and answer itself. Talking over the voice therefore waits for it to finish.
-//! The call ends when the person leaves the chat.
+//! A call from the composer ends when the person leaves the chat. One started from the strip at the top of the screen
+//! (`island`) belongs to no window: it goes on whatever the window shows, and closed, until the person ends it there.
 
 use super::AUDIO_LINES;
 use crate::Host;
@@ -36,10 +37,12 @@ const ECHO_TAIL: Duration = Duration::from_millis(300);
 /// A call in progress.
 pub(crate) struct Call {
     chat: String,
+    /// It was started from the strip, which shows it and says how it ended.
+    strip: bool,
     line: CallLine,
     shared: Arc<Mutex<Shared>>,
-    /// When it began, in the window's seconds.
-    began: f64,
+    /// When it began, in Unix milliseconds.
+    began: i64,
     output: AudioOutput,
     voice: Playback,
     tasks: Vec<tokio::task::JoinHandle<()>>,
@@ -64,6 +67,84 @@ struct Shared {
     asked: u32,
     answered: u32,
     ended: Option<Result<(CallEnd, Option<String>), String>>,
+    /// What was said last, and whether the person said it.
+    words: String,
+    by_person: bool,
+}
+
+/// The most of the last words kept, in characters: more than the strip shows.
+const WORDS_KEPT: usize = 600;
+
+impl Shared {
+    /// A piece of what one side says: it goes on with that side's words, or begins them once the other had spoken.
+    fn say(&mut self, by_person: bool, piece: &str) {
+        if self.by_person != by_person {
+            self.words.clear();
+            self.by_person = by_person;
+        }
+        self.words.push_str(piece);
+        let over = self.words.chars().count().saturating_sub(WORDS_KEPT);
+        if over > 0 {
+            self.words = self.words.chars().skip(over).collect();
+        }
+    }
+
+    fn doing(&self, speaking: bool) -> &'static str {
+        if !self.ready {
+            t!("call_connecting")
+        } else if self.asked > self.answered {
+            t!("call_working")
+        } else if speaking {
+            t!("call_speaking")
+        } else {
+            t!("call_listening")
+        }
+    }
+}
+
+/// A call as the strip follows it, on its own clock: the window may be closed.
+#[derive(Clone)]
+pub(crate) struct Live {
+    pub(crate) chat: String,
+    shared: Arc<Mutex<Shared>>,
+    voice: Playback,
+    began: i64,
+}
+
+/// What the strip shows of a call at a moment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Look {
+    pub(crate) clock: String,
+    pub(crate) doing: &'static str,
+    pub(crate) speaking: bool,
+    pub(crate) words: String,
+    pub(crate) by_person: bool,
+}
+
+impl Live {
+    pub(crate) fn look(&self, now_ms: i64) -> Look {
+        let speaking = self.voice.playing();
+        let shared = self.shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Look {
+            clock: super::clock((now_ms - self.began) as f64 / 1000.0),
+            doing: shared.doing(speaking),
+            speaking,
+            words: shared.words.trim().to_owned(),
+            by_person: shared.by_person,
+        }
+    }
+}
+
+impl PartialEq for Live {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
+}
+
+impl std::fmt::Debug for Live {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Live").field("chat", &self.chat).finish_non_exhaustive()
+    }
 }
 
 impl Call {
@@ -117,15 +198,7 @@ pub(crate) fn button(s: &Host, p: &Pal) -> Option<El> {
 fn bar(s: &Host, p: &Pal, call: &Call) -> El {
     let shared = call.lock();
     let speaking = call.voice.playing();
-    let doing = if !shared.ready {
-        t!("call_connecting").to_owned()
-    } else if shared.asked > shared.answered {
-        t!("call_working").to_owned()
-    } else if speaking {
-        t!("call_speaking").to_owned()
-    } else {
-        t!("call_listening").to_owned()
-    };
+    let doing = shared.doing(speaking).to_owned();
     drop(shared);
     let label = t!("call_end");
     row()
@@ -138,7 +211,7 @@ fn bar(s: &Host, p: &Pal, call: &Call) -> El {
         .center_y()
         .fill(p.layer3)
         .child(icon(&AUDIO_LINES, 16.0).color(if speaking { p.accent } else { p.icon }))
-        .child(text(super::clock(s.now_ms as f64 / 1000.0 - call.began)).color(p.icon))
+        .child(text(super::clock((s.now_ms - call.began) as f64 / 1000.0)).color(p.icon))
         .child(text(doing).color(p.muted))
         .child(
             row()
@@ -258,15 +331,47 @@ fn ended_words(ended: &Result<(CallEnd, Option<String>), String>) -> Option<Stri
 impl Host {
     /// Starts a call in the chat on screen.
     fn call_start(&mut self) {
-        if self.voice.call.is_some() || self.voice.on.is_some() {
+        if let Some(chat) = self.chat.clone() {
+            self.call_in(chat, false);
+        }
+    }
+
+    /// The call the strip shows.
+    pub(crate) fn strip_live(&self) -> Option<Live> {
+        let call = self.voice.call.as_ref().filter(|c| c.strip)?;
+        Some(Live { chat: call.chat.clone(), shared: call.shared.clone(), voice: call.voice.clone(), began: call.began })
+    }
+
+    /// Whether the microphone is in use here, by a call or a recording.
+    pub(crate) fn mic_busy(&self) -> bool {
+        self.voice.call.is_some() || self.voice.on.is_some()
+    }
+
+    /// Whether a live voice is chosen; not known until the settings have come, and the server says it then.
+    pub(crate) fn no_live_voice(&self) -> bool {
+        self.voice.settings.as_ref().is_some_and(|v| v.live.is_empty())
+    }
+
+    /// Says why a call did not start or how it ended, where it was started.
+    fn call_say(&mut self, strip: bool, words: String) {
+        if strip {
+            crate::island::say(words, false);
+        } else {
+            self.voice_say(words);
+        }
+    }
+
+    /// Starts a call in `chat`, from the strip or from the chat's composer.
+    pub(crate) fn call_in(&mut self, chat: String, strip: bool) {
+        if self.mic_busy() {
             return;
         }
-        let (Some(rt), Some(waker), Some(chat)) = (&self.runtime, self.waker.clone(), self.chat.clone()) else { return };
+        let (Some(rt), Some(waker)) = (self.runtime.as_ref().map(|r| r.handle().clone()), self.waker.clone()) else { return };
         match rune::Recorder::permission() {
-            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.voice_say(t!("voice_mic_denied").into()),
+            rune::MicPermission::Denied | rune::MicPermission::Restricted => return self.call_say(strip, t!("voice_mic_denied").into()),
             // The first call asks for the microphone; `call_poll` starts it once the person answered.
             rune::MicPermission::Undetermined => {
-                self.voice.call_asked = Some(chat);
+                self.voice.call_asked = Some((chat, strip));
                 rune::Recorder::request_permission(move |_| waker());
                 return;
             }
@@ -274,11 +379,11 @@ impl Host {
         }
         let output = match AudioOutput::open(AudioOutputSpec::new(SampleFormat::I16, protocol::CALL_RATE, 1).app_name("OpenRustBot").stream_name("Call")) {
             Ok(o) => o,
-            Err(e) => return self.voice_say(t!("call_failed", why = e)),
+            Err(e) => return self.call_say(strip, t!("call_failed", why = e)),
         };
         let mic = match AudioInputStream::open(AudioInputConfig::new(protocol::CALL_RATE, 1)) {
             Ok(m) => m,
-            Err(e) => return self.voice_say(t!("call_failed", why = e)),
+            Err(e) => return self.call_say(strip, t!("call_failed", why = e)),
         };
         output.play();
         let (line, feed) = CallLine::new();
@@ -324,6 +429,8 @@ impl Host {
                     CallEvent::Said(CallSays::Asked { .. }) => tell(&|s| s.asked += 1),
                     CallEvent::Said(CallSays::Answered { .. }) => tell(&|s| s.answered += 1),
                     CallEvent::Said(CallSays::Ended { reason, detail }) => tell(&|s| s.ended = Some(Ok((reason, detail.clone())))),
+                    CallEvent::Said(CallSays::Heard { text }) => tell(&|s| s.say(true, &text)),
+                    CallEvent::Said(CallSays::Spoken { text }) => tell(&|s| s.say(false, &text)),
                     CallEvent::Said(_) => {}
                 })
                 .await;
@@ -336,17 +443,19 @@ impl Host {
                 }
             });
         });
-        self.voice.call = Some(Call { chat, line, shared, began: self.now_ms as f64 / 1000.0, output, voice, tasks: vec![pump, task] });
+        self.voice.call = Some(Call { chat, strip, line, shared, began: crate::now_ms(), output, voice, tasks: vec![pump, task] });
+        crate::island::feed(self);
         self.rebuild();
     }
 
     /// Hangs up, and says why the call ended when the person did not end it.
-    fn call_end(&mut self, ended: Option<Result<(CallEnd, Option<String>), String>>) {
-        if self.voice.call.take().is_none() {
-            return;
-        }
+    pub(crate) fn call_end(&mut self, ended: Option<Result<(CallEnd, Option<String>), String>>) {
+        let Some(call) = self.voice.call.take() else { return };
+        let strip = call.strip;
+        drop(call);
+        crate::island::feed(self);
         if let Some(words) = ended.as_ref().and_then(ended_words) {
-            self.note_here(words);
+            self.call_say(strip, words);
         }
         self.rebuild();
     }
@@ -354,15 +463,18 @@ impl Host {
     /// Ends a call that ended, or whose chat the person left; keeps its clock moving. Whether anything changed.
     pub(crate) fn call_poll(&mut self, now: f64, tx: &mut Tx) -> bool {
         if self.voice.call_asked.is_some() && rune::Recorder::permission() != rune::MicPermission::Undetermined {
-            // Called from the chat it was asked in, still on screen; a refusal is said by `call_start`.
-            if self.voice.call_asked.take() == self.chat && self.screen == crate::panels::Screen::Chat {
-                self.call_start();
+            // Started from the strip, or from the chat it was asked in, still on screen; `call_in` says a refusal.
+            if let Some((chat, strip)) = self.voice.call_asked.take()
+                && (strip || (Some(&chat) == self.chat.as_ref() && self.screen == crate::panels::Screen::Chat))
+            {
+                self.call_in(chat, strip);
             }
             return true;
         }
         let Some(call) = &self.voice.call else { return false };
         let ended = call.lock().ended.take();
-        let left = self.screen != crate::panels::Screen::Chat || !call.in_chat(self.chat.as_deref());
+        // A call on the strip is seen and ended there, so it does not outlive the strip.
+        let left = if call.strip { !self.prefs.island } else { self.screen != crate::panels::Screen::Chat || !call.in_chat(self.chat.as_deref()) };
         if let Some(ended) = ended {
             self.call_end(Some(ended));
             return true;
@@ -394,6 +506,18 @@ mod tests {
     #[test]
     fn the_microphone_is_sent_as_sixteen_bit_little_endian_samples() {
         assert_eq!(pcm(&[0.0, 1.0, -1.0, 2.0]), vec![0, 0, 0xff, 0x7f, 0x01, 0x80, 0xff, 0x7f]);
+    }
+
+    #[test]
+    fn the_last_words_are_one_sides_and_go_on_until_the_other_speaks() {
+        let mut shared = Shared::default();
+        shared.say(true, "Read my ");
+        shared.say(true, "mail");
+        assert_eq!((shared.words.as_str(), shared.by_person), ("Read my mail", true));
+        shared.say(false, "Two came");
+        assert_eq!((shared.words.as_str(), shared.by_person), ("Two came", false));
+        shared.say(false, &"é".repeat(WORDS_KEPT));
+        assert_eq!(shared.words.chars().count(), WORDS_KEPT);
     }
 
     #[test]

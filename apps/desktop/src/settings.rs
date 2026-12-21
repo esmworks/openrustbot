@@ -41,6 +41,7 @@ impl Sections {
         vec![
             Section { tab: Tab::Profile, name: t!("settings_section_profile"), group: "", icon: &shell::USER_ROUND, words: t!("settings_words_profile") },
             Section { tab: Tab::General, name: t!("settings_section_general"), group: "", icon: &shell::SLIDERS, words: t!("settings_words_general") },
+            Section { tab: Tab::Look, name: t!("look_section"), group: "", icon: &shell::PALETTE, words: t!("look_words") },
             Section { tab: Tab::Providers, name: t!("settings_section_providers"), group: ai, icon: &shell::CPU, words: t!("settings_words_providers") },
             Section { tab: Tab::Services, name: t!("settings_section_services"), group: ai, icon: &crate::voice::AUDIO_LINES, words: t!("settings_words_services") },
             Section { tab: Tab::Memory, name: t!("settings_section_memory"), group: ai, icon: &shell::BRAIN, words: t!("settings_words_memory") },
@@ -224,6 +225,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
     let sections = match f.tab {
         Tab::Profile => profile(s, p),
         Tab::General => crate::general::view(s, p),
+        Tab::Look => crate::look::view(s, p),
         // The subscriptions are how bots reach their models too, so they sit with the providers, under the model
         // choices that use them; Claude's added accounts are on its own page, opened from its row.
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
@@ -1016,29 +1018,7 @@ fn about(s: &Host, p: &Pal) -> Vec<El> {
     ]
 }
 
-/// Where the look chosen here is kept between runs: the app's own data folder, also when it talks to another server.
-fn theme_file() -> std::path::PathBuf {
-    client::local::default_data_dir().join("desktop-theme")
-}
-
-/// The look chosen in the settings before, if any.
-pub fn saved_theme() -> Option<String> {
-    std::fs::read_to_string(theme_file()).ok().map(|t| t.trim().to_owned())
-}
-
 impl Host {
-    pub(crate) fn set_theme(&mut self, dark: bool) {
-        self.dark = dark;
-        self.follow_system = false;
-        self.save_theme(if dark { "dark" } else { "light" });
-    }
-
-    /// The look follows the computer's own light or dark setting from now on.
-    pub(crate) fn follow_system_theme(&mut self) {
-        self.follow_system = true;
-        self.save_theme("system");
-    }
-
     /// Keeps this computer's choices for the next run; a failed save says the choice lasts until then.
     /// Shows the app in `picked` (a language's id), or in the computer's language for `None`, and asks the server's
     /// texts in it from now on. What was read in the last language (the catalog's words) is read again.
@@ -1054,14 +1034,6 @@ impl Host {
     pub(crate) fn save_prefs(&mut self) {
         if let Err(e) = self.prefs.save() {
             self.said = Some(t!("settings_pref_unsaved", error = e));
-        }
-    }
-
-    fn save_theme(&mut self, theme: &str) {
-        let file = theme_file();
-        let saved = file.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&file, theme));
-        if let Err(e) = saved {
-            self.said = Some(t!("settings_theme_unsaved", error = e));
         }
     }
 

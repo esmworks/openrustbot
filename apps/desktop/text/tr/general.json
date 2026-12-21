@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Gelişmiş",
-  "general_advanced_hint": "Sohbetlerin ve listenin yerleşimi. Çoğu kişinin bunları değiştirmesi gerekmez.",
   "general_clock": "Saat",
   "general_island": "Ekranın üstünde göster",
   "general_island_hint": "Bir bot bir şey sorduğunda ya da çalışırken ekranın üst ortasında küçük bir şerit çıkar; soruyu OpenRustBot'u açmadan oradan yanıtlarsınız.",

@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Erweitert",
-  "general_advanced_hint": "Wie Chats und die Liste angeordnet sind. Die meisten müssen hier nichts ändern.",
   "general_clock": "Uhrzeit",
   "general_island": "Oben auf dem Bildschirm zeigen",
   "general_island_hint": "Ein kleiner Streifen oben auf dem Bildschirm zeigt, wenn ein Bot etwas fragt oder arbeitet, und du antwortest dort, ohne OpenRustBot zu öffnen.",

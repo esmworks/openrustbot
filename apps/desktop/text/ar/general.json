@@ -1,6 +1,4 @@
 {
-  "general_advanced": "متقدم",
-  "general_advanced_hint": "ترتيب المحادثات والقائمة. لا يحتاج معظم الناس إلى تغييرها.",
   "general_clock": "الوقت",
   "general_island": "إظهار أعلى الشاشة",
   "general_island_hint": "يظهر شريط صغير أعلى الشاشة عندما يسأل بوت عن شيء أو يعمل، فتجيب هناك دون فتح OpenRustBot.",

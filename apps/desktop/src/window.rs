@@ -95,7 +95,7 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         static DOCK_ICON: std::sync::Once = std::sync::Once::new();
         DOCK_ICON.call_once(|| {
             if !rune::is_headless() {
-                set_dock_icon();
+                crate::app_icon::set_dock_icon(s.prefs.app_icon);
             }
         });
     }
@@ -208,8 +208,8 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     web_pane::set_shown(s.desk.full.is_none() && (apps::page_in_sight(s) || file_preview::in_sight(s)));
     session_view::scroller::set_device_scale(cx.env().scale);
     s.desk.device_scale.set(cx.env().scale);
-    shell::register_theme();
-    session_view::themes::set_active(&s.prefs.accent.theme());
+    shell::register_theme(s.prefs.accent, s.prefs.surface);
+    session_view::themes::set_active(shell::THEME);
     let p: &Pal = &pal(if s.follow_system { cx.system_dark() } else { s.dark });
     if arriving::shown(s) {
         // Nothing of a server is shown until the one the window stays on has answered.

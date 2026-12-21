@@ -1,17 +1,13 @@
 //! Settings › Genel. The page people who know little about computers open first, so it holds what anyone may want to
-//! change, in plain words: the language, light or dark, how big the words are, how a message is sent, whether Leaf
-//! Bot starts with the computer and, for whoever runs the server, the time its routines keep. The rest of how the app
-//! looks is folded under Gelişmiş, out of the way until asked for.
+//! change, in plain words: the language, how a message is sent, whether OpenRustBot starts with the computer and, for
+//! whoever runs the server, the time its routines keep. How the app looks has a page of its own (`look`).
 
-use crate::prefs::{ChatWidth, Density, SendKey, ZOOMS};
+use crate::prefs::SendKey;
 use crate::settings::{card, choose, item, label_at};
 use crate::text::t;
 use crate::{Host, shell};
 use protocol::EditServerSettings;
-use rune::tok::type_;
-use crate::wallpaper::{DIM_DEFAULT, DIMS};
-use rune::{El, TextStyle, Tx, col, icon, row, text};
-use session_view::dock::{Variant, button};
+use rune::El;
 use session_view::palette::Pal;
 
 use crate::panels::Loaded;
@@ -78,41 +74,17 @@ fn zone_of(chosen: &str, here: &str) -> String {
 }
 
 pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {
-    let mut out = vec![look(s, p), background(s, p), typing(s, p), start(s, p)];
+    let mut out = vec![language(s, p), typing(s, p), start(s, p)];
     out.extend(clock(s, p));
     out.extend(crate::mail_settings::card_of(s, p));
     out.extend(crate::person_rules::card(s, p));
     out.extend(crate::bot_mail::relay_card(s, p));
     out.extend(crate::doctor::card(s, p));
-    out.push(advanced(s, p));
     out
 }
 
-fn look(s: &Host, p: &Pal) -> El {
-    let themes = [t!("settings_theme_system"), t!("settings_theme_light"), t!("settings_theme_dark")];
-    let theme = if s.follow_system {
-        0
-    } else if s.dark {
-        2
-    } else {
-        1
-    };
-    let theme = choose(s, p, "theme", t!("settings_theme"), &themes, label_at(&themes, theme), |s, chosen| {
-        if chosen == t!("settings_theme_system") {
-            s.follow_system_theme()
-        } else if chosen == t!("settings_theme_light") {
-            s.set_theme(false)
-        } else {
-            s.set_theme(true)
-        }
-    });
-    let zooms: Vec<String> = ZOOMS.iter().map(|z| t!("settings_zoom_percent", value = (z * 100.0).round())).collect();
-    let at = ZOOMS.iter().position(|z| (z - s.prefs.zoom).abs() < 0.001).unwrap_or(3);
-    let zoom = choose(s, p, "zoom", t!("general_size"), &zooms, zooms.get(at).map_or("", String::as_str), |s, chosen| {
-        let percent = chosen.trim_matches(|c: char| !c.is_ascii_digit()).parse::<f32>().unwrap_or(100.0);
-        s.prefs.zoom = ZOOMS.iter().copied().find(|z| (z * 100.0).round() == percent).unwrap_or(1.0);
-        s.save_prefs();
-    });
+/// The language the app and the server's messages come in.
+fn language(s: &Host, p: &Pal) -> El {
     // The first choice follows the computer; the others are each language in its own name, so a person who cannot read
     // the language now shown still finds theirs.
     let mut languages: Vec<&str> = vec![t!("settings_language_system")];
@@ -127,49 +99,11 @@ fn look(s: &Host, p: &Pal) -> El {
     });
     card(
         p,
-        "general-look",
-        Some(t!("settings_look")),
+        "general-language",
         None,
-        vec![
-            item(p, "language", None, t!("settings_language"), Some(t!("settings_language_hint").into()), vec![language]),
-            item(p, "theme", None, t!("settings_theme"), None, vec![theme]),
-            item(p, "accent", None, t!("accent_label"), Some(t!("accent_hint").into()), vec![crate::accent::swatches(s, p)]),
-            item(p, "zoom", None, t!("general_size"), Some(t!("general_size_hint").into()), vec![zoom]),
-        ],
+        None,
+        vec![item(p, "language", None, t!("settings_language"), Some(t!("settings_language_hint").into()), vec![language])],
     )
-}
-
-/// The person's own picture behind the window, and, once there is one, how much it is dimmed and whether the side
-/// panes frost it.
-fn background(s: &Host, p: &Pal) -> El {
-    let w = &s.wallpaper;
-    let pick = button(p, "wallpaper-choose", if w.on { t!("general_wallpaper_change") } else { t!("general_wallpaper_choose") }, Variant::Neutral, None, !w.busy)
-        .on_press(|s: &mut Host, tx: &mut Tx| s.choose_wallpaper(tx));
-    let mut controls = vec![pick];
-    if w.on {
-        controls.push(
-            crate::botpage::round(p, "wallpaper-remove", &shell::TRASH, t!("general_wallpaper_remove")).on_press(|s: &mut Host| s.remove_wallpaper()),
-        );
-    }
-    let mut rows = vec![item(p, "wallpaper", None, t!("general_wallpaper"), Some(t!("general_wallpaper_hint").into()), vec![row().key("wallpaper-controls").gap(8.0).center_y().children(controls)])];
-    if w.on {
-        let dims: Vec<String> = DIMS.iter().map(|d| t!("settings_zoom_percent", value = d)).collect();
-        let at = DIMS.iter().position(|d| *d == s.prefs.wallpaper_dim).unwrap_or(0);
-        let dim = choose(s, p, "wallpaper-dim", t!("general_wallpaper_dim"), &dims, dims.get(at).map_or("", String::as_str), |s, chosen| {
-            let percent = chosen.trim_matches(|c: char| !c.is_ascii_digit()).parse::<u8>().unwrap_or(DIM_DEFAULT);
-            s.prefs.wallpaper_dim = DIMS.iter().copied().find(|d| *d == percent).unwrap_or(DIM_DEFAULT);
-            s.save_prefs();
-        });
-        let blur = s.prefs.wallpaper_blur;
-        rows.push(item(p, "wallpaper-dim", None, t!("general_wallpaper_dim"), Some(t!("general_wallpaper_dim_hint").into()), vec![dim]));
-        rows.push(item(p, "wallpaper-blur", None, t!("general_wallpaper_blur"), Some(t!("general_wallpaper_blur_hint").into()), vec![
-            shell::switch(p, "wallpaper-blur-switch", blur).on_press(move |s: &mut Host| {
-                s.prefs.wallpaper_blur = !blur;
-                s.save_prefs();
-            }),
-        ]));
-    }
-    card(p, "general-background", Some(t!("general_wallpaper")), None, rows)
 }
 
 fn typing(s: &Host, p: &Pal) -> El {
@@ -244,70 +178,6 @@ fn clock(s: &Host, p: &Pal) -> Option<El> {
         None,
         vec![item(p, "zone", None, t!("general_zone"), Some(t!("general_zone_hint").into()), vec![zone])],
     ))
-}
-
-/// How the chats and the list are laid out and how much of a bot's work shows: folded until asked for.
-fn advanced(s: &Host, p: &Pal) -> El {
-    let open = s.settings.general_advanced;
-    let toggle = row()
-        .key("general-advanced-toggle")
-        .role("button")
-        .label(t!("general_advanced"))
-        .w_full()
-        .px(4.0)
-        .py(4.0)
-        .gap(12.0)
-        .center_y()
-        .child(
-            col()
-                .key("general-advanced-words")
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(t!("general_advanced")).font(TextStyle::new(14.0, 500.0)).color(p.text))
-                .child(text(t!("general_advanced_hint")).font(type_::LABEL).color(p.muted).wrap()),
-        )
-        .child(icon(&shell::CHEVRON_DOWN, 16.0).color(p.muted).rotate(if open { std::f32::consts::PI } else { 0.0 }))
-        .on_press(|s: &mut Host| s.settings.general_advanced = !s.settings.general_advanced);
-    let mut out = col().key("general-advanced").w_full().gap(6.0).child(toggle);
-    if open {
-        out = out.child(card(p, "general-advanced-rows", None, None, advanced_rows(s, p)));
-    }
-    out
-}
-
-fn advanced_rows(s: &Host, p: &Pal) -> Vec<El> {
-    let prefs = &s.prefs;
-    // In the order of `ChatWidth`, which picks the one shown.
-    let widths = [t!("settings_width_narrow"), t!("settings_width_reading"), t!("settings_width_wide"), t!("settings_width_full")];
-    let width = choose(s, p, "chat-width", t!("settings_chat_width"), &widths, label_at(&widths, prefs.width as usize), |s, chosen| {
-        s.prefs.width = if chosen == t!("settings_width_narrow") {
-            ChatWidth::Narrow
-        } else if chosen == t!("settings_width_wide") {
-            ChatWidth::Wide
-        } else if chosen == t!("settings_width_full") {
-            ChatWidth::Full
-        } else {
-            ChatWidth::Normal
-        };
-        s.save_prefs();
-    });
-    let densities = [t!("settings_density_last"), t!("settings_density_compact")];
-    let density = choose(s, p, "density", t!("settings_sidebar"), &densities, label_at(&densities, prefs.density as usize), |s, chosen| {
-        s.prefs.density = if chosen == t!("settings_density_compact") { Density::Compact } else { Density::Comfortable };
-        s.save_prefs();
-    });
-    let turn_views = [t!("settings_turns_answer"), t!("settings_turns_all")];
-    let turns = choose(s, p, "turns", t!("settings_turns_while"), &turn_views, label_at(&turn_views, prefs.all as usize), |s, chosen| {
-        s.prefs.all = chosen == t!("settings_turns_all");
-        s.save_prefs();
-        s.rebuild();
-    });
-    vec![
-        item(p, "chat-width", None, t!("settings_chat_width"), Some(t!("settings_chat_width_hint").into()), vec![width]),
-        item(p, "density", None, t!("settings_sidebar"), Some(t!("settings_sidebar_hint").into()), vec![density]),
-        item(p, "turns", None, t!("settings_turns"), Some(t!("settings_turns_hint").into()), vec![turns]),
-    ]
 }
 
 impl Host {
