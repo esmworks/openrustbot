@@ -134,7 +134,7 @@ async fn a_turn_with_a_step_open_is_not_cut() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
-    s.send(&chat, "n1", "permit Bash \"ls\" say \"waiting to be allowed\"").await;
+    s.send(&chat, "n1", "permit Bash \"make deploy\" say \"waiting to be allowed\"").await;
     for _ in 0..500 {
         let cards: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cards WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
         if cards > 0 {

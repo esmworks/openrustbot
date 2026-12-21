@@ -23,6 +23,15 @@ start.
   with LibreOffice, now part of the server; it runs kept out of the server's data and fetches nothing.
 - The desktop app opens a file beside the chat, which stays in sight: Word, Excel and PowerPoint files as Quick Look
   draws them, and HTML pages drawn without their scripts or anything from the network.
+- A bot that asks first runs a shell command that only reads files of its own folders (`ls -la`, `cat notes.md`,
+  `grep -rn todo src | head`) without a card, as its read tools already did; a command that writes, runs a program,
+  names a file outside its folders or matches an always-ask rule is asked about as before.
+
+### Changed
+
+- "Always allow" and "Allow for 12 hours" on a command keep it for the folder the bot works in
+  (`Bash(npm test) in /home/me/app`): the same words run another project's own scripts elsewhere. A rule written
+  without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
 
 ## 0.60.0 — 2026-12-21
 

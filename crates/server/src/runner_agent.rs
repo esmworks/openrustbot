@@ -123,34 +123,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     if chat.guest.is_some() && !matches!(agent, Agent::Claude(_) | Agent::Script) {
         return (Driver::Unavailable(format!("This chat is with a guest, and only a bot on Claude talks with guests; {} is not.", chat.engine)), None);
     }
-    // A bot with full access gets a gate for the steps that need two people's yes, where its engine can ask.
-    let second = crate::second_yes::gates_full_access(app, &chat.bot.id, &chat.engine).await;
-    let gate = |secrets: Vec<String>| {
-        if chat.guest.is_some() {
-            return Some(engine::Gate(Arc::new(crate::chatapp_guests::NoSteps)));
-        }
-        (chat.bot.approval.is_some() || look.is_some() || outside || second).then(|| {
-            let app = app.runners.app().map(|a| Arc::downgrade(&a)).unwrap_or_default();
-            crate::approvals::Gate::for_engine(app, &chat.id, &chat.bot.id, &chat.owner, secrets)
-        })
-    };
-    if matches!(agent, Agent::Script) {
-        // The model and account the agent would be started on, so a test can ask the script which one a turn ran on.
-        let shown = account.map(|(key, c)| (key, c.map_or("sign-in", |c| if c.kind == engine::CredentialKind::ApiKey { "api_key" } else { "token" }).to_owned()));
-        return (Driver::Script(engine::script::Script::with_gate(gate(vec![])).with_model(model).with_account(shown)), None);
-    }
     let data = &app.config.data_dir;
-    // A group chat's agents get none of the server's tools and none of the owner's connections (the other people in
-    // the chat would reach them through the bot), and work in a folder of the chat's own, not the bot's.
-    // A guest's chat gets them neither.
-    let apart = chat.group || chat.guest.is_some();
-    let connections = if apart { vec![] } else { crate::connections::for_chat(app, &chat.owner, &chat.bot.id).await };
-    let key = app.mcp_url.get().filter(|_| !apart).map(|url| {
-        let caller = crate::mcp::Caller { chat: chat.id.clone(), bot: chat.bot.id.clone(), person: chat.owner.clone() };
-        // The tools are listed for the model the agent runs on, which a routine or the fallback may have changed.
-        let runs_on = crate::mcp::RunsOn { engine: chat.engine.clone(), model: model.clone() };
-        (url.clone(), McpKey(app, app.mcp_keys.issue_on(caller, Some(runs_on))))
-    });
     let (place, private_dir) = if chat.guest.is_some() {
         // An empty folder of the chat's own: the agent reads nothing outside its folder.
         let place = crate::project_dir::Place { workdir: data.join("guest-workspaces").join(&chat.id), extra: vec![], note: None };
@@ -166,6 +139,40 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         Some(sub) => private_dir.join(sub),
         None => private_dir,
     };
+    // What the gate reads and keeps rules for: the folders the agent works in and reaches, the ones it keeps as they
+    // are among them.
+    let locked: Vec<std::path::PathBuf> = if chat.guest.is_some() { vec![] } else { chat.bot.locked_dirs.iter().map(std::path::PathBuf::from).collect() };
+    let folders = crate::plain_reads::Folders {
+        work: place.workdir.clone(),
+        reach: std::iter::once(place.workdir.clone()).chain(place.extra.iter().cloned()).chain(locked.iter().cloned()).collect(),
+    };
+    // A bot with full access gets a gate for the steps that need two people's yes, where its engine can ask.
+    let second = crate::second_yes::gates_full_access(app, &chat.bot.id, &chat.engine).await;
+    let gate = |secrets: Vec<String>| {
+        if chat.guest.is_some() {
+            return Some(engine::Gate(Arc::new(crate::chatapp_guests::NoSteps)));
+        }
+        (chat.bot.approval.is_some() || look.is_some() || outside || second).then(|| {
+            let app = app.runners.app().map(|a| Arc::downgrade(&a)).unwrap_or_default();
+            crate::approvals::Gate::for_engine(app, &chat.id, &chat.bot.id, &chat.owner, secrets, Some(folders.clone()))
+        })
+    };
+    if matches!(agent, Agent::Script) {
+        // The model and account the agent would be started on, so a test can ask the script which one a turn ran on.
+        let shown = account.map(|(key, c)| (key, c.map_or("sign-in", |c| if c.kind == engine::CredentialKind::ApiKey { "api_key" } else { "token" }).to_owned()));
+        return (Driver::Script(engine::script::Script::with_gate(gate(vec![])).with_model(model).with_account(shown)), None);
+    }
+    // A group chat's agents get none of the server's tools and none of the owner's connections (the other people in
+    // the chat would reach them through the bot), and work in a folder of the chat's own, not the bot's.
+    // A guest's chat gets them neither.
+    let apart = chat.group || chat.guest.is_some();
+    let connections = if apart { vec![] } else { crate::connections::for_chat(app, &chat.owner, &chat.bot.id).await };
+    let key = app.mcp_url.get().filter(|_| !apart).map(|url| {
+        let caller = crate::mcp::Caller { chat: chat.id.clone(), bot: chat.bot.id.clone(), person: chat.owner.clone() };
+        // The tools are listed for the model the agent runs on, which a routine or the fallback may have changed.
+        let runs_on = crate::mcp::RunsOn { engine: chat.engine.clone(), model: model.clone() };
+        (url.clone(), McpKey(app, app.mcp_keys.issue_on(caller, Some(runs_on))))
+    });
     let project = place.workdir != crate::project_dir::bot_dir(data, &chat.bot.id) && !apart;
     let whole_computer = crate::project_dir::whole_computer(app, chat, look.is_some() || outside);
     // A fallback run is another model in a session of its own, and a run on a named model is not the bot's own.
@@ -185,7 +192,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         permissions: gate(key.iter().map(|(_, k)| k.1.clone()).collect()),
         workdir: place.workdir,
         extra_dirs: place.extra,
-        locked_dirs: if chat.guest.is_some() { vec![] } else { chat.bot.locked_dirs.iter().map(std::path::PathBuf::from).collect() },
+        locked_dirs: locked,
         whole_computer,
         project,
         private_dir,

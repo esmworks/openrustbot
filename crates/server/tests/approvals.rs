@@ -67,10 +67,14 @@ async fn a_card_is_answered_allow_deny_or_always_and_always_is_remembered() {
     s.send(&chat, "n1", "run permit Bash \"git status -s\"").await;
     let card = pending(&mut feed).await;
     let q = question(&card);
+    // "Always" keeps the command for the folder the bot works in; "never" refuses it everywhere.
+    let folder = s.app.config.data_dir.join("workspaces").join(&bot);
+    let kept = format!("Bash(git status -s) in {}", folder.display());
     assert_eq!(q.id, "approval");
     assert!(q.question.contains("Bash: git status -s"), "{}", q.question);
     assert_eq!(q.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(), [("allow", "Allow"), ("deny", "Deny"), ("always", "Always allow"), ("never", "Never allow"), ("hours", "Allow for 12 hours")]);
-    assert_eq!(q.options[2].description.as_deref(), Some("Remembered as Bash(git status -s)"));
+    assert_eq!(q.options[2].description.as_deref(), Some(format!("Remembered as {kept}").as_str()));
+    assert_eq!(q.options[3].description.as_deref(), Some("Refused from now on, without asking: Bash(git status -s)"));
     assert_eq!(answer_with(&s, &card, "allow").await.0, 200);
     let said = text_of(&bot_message(&mut feed).await);
     assert!(said.contains("permit: allowed"), "{said}");
@@ -86,7 +90,7 @@ async fn a_card_is_answered_allow_deny_or_always_and_always_is_remembered() {
     let card = pending(&mut feed).await;
     assert_eq!(answer_with(&s, &card, "always").await.0, 200);
     assert!(text_of(&bot_message(&mut feed).await).contains("permit: allowed"));
-    assert_eq!(current(&s, &bot).await.allow_rules, ["Bash(git status -s)"]);
+    assert_eq!(current(&s, &bot).await.allow_rules, [kept]);
 
     // The rule now allows the command without a card, but not a longer line that adds one.
     s.send(&chat, "n4", "now permit Bash \"git  status -s\"").await;
@@ -114,6 +118,38 @@ async fn a_card_is_answered_allow_deny_or_always_and_always_is_remembered() {
     s.send(&chat, "n6", "ask permit Bash \"git status\"").await;
     let card = pending(&mut feed).await;
     assert_eq!(answer_with(&s, &card, "allow").await.0, 200);
+    bot_message(&mut feed).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_command_that_only_reads_the_bots_own_files_needs_no_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (chat, bot) = asking(&s).await;
+    let folder = s.app.config.data_dir.join("workspaces").join(&bot);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.md"), "one\ntwo\n").unwrap();
+    let mut feed = s.connect(None).await;
+
+    for (nonce, command) in [("r1", "ls -la"), ("r2", "cat notes.md | head -1"), ("r3", &format!("wc -l {}", folder.join("notes.md").display()))] {
+        s.send(&chat, nonce, &format!("look permit Bash \"{command}\"")).await;
+        let said = text_of(&bot_message(&mut feed).await);
+        assert!(said.contains("permit: allowed"), "{command}: {said}");
+    }
+    // A file outside its folders, or a command that does more than read, is asked about as before.
+    for (nonce, command) in [("r4", "cat /etc/hosts"), ("r5", "cat notes.md > copy.md")] {
+        s.send(&chat, nonce, &format!("look permit Bash \"{command}\"")).await;
+        let card = pending(&mut feed).await;
+        assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
+        bot_message(&mut feed).await;
+    }
+    // An always-ask rule still asks.
+    let (status, body) = patch_bot(&s, &bot, json!({ "askRules": ["Bash(ls *)"] })).await;
+    assert_eq!(status, 200, "{body}");
+    s.send(&chat, "r6", "look permit Bash \"ls -la\"").await;
+    let card = pending(&mut feed).await;
+    assert_eq!(answer_with(&s, &card, "deny").await.0, 200);
     bot_message(&mut feed).await;
     s.shutdown().await;
 }
@@ -337,7 +373,7 @@ async fn a_group_member_cannot_answer_a_card_that_goes_to_the_owner() {
         let (s, chat) = (&s, chat.id.clone());
         async move { s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&json!({ "clientNonce": nonce, "text": text }).to_string()), &[("Authorization", auth)]).await }
     };
-    assert_eq!(say(ADA, "a1", "@Kodcu permit Bash \"ls\"").await.0, 200);
+    assert_eq!(say(ADA, "a1", "@Kodcu permit Bash \"make deploy\"").await.0, 200);
     let card = pending(&mut owner_feed).await;
     let (status, _) = s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&json!({ "values": [{ "id": "approval", "values": ["allow"] }] }).to_string()), &[("Authorization", ADA)]).await;
     assert_eq!(status, 403);
