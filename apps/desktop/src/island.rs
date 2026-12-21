@@ -167,6 +167,8 @@ pub struct Island {
     /// What `Mode::Note` says, and whether it offers the page to choose a live voice on.
     note: (String, bool),
     peek: Option<String>,
+    /// The cards answered here or put aside during a talk, which do not open by themselves again.
+    aside: HashSet<String>,
     /// Only a card made after the app started is news; one that was there before, or came back after the server did,
     /// was seen or can be found in the app.
     since: i64,
@@ -358,6 +360,7 @@ impl Island {
             look: Look::default(),
             note: Default::default(),
             peek: None,
+            aside: HashSet::new(),
             since,
             peeked: HashSet::new(),
             picks: Vec::new(),
@@ -420,8 +423,21 @@ impl Island {
         }
         if feed.live != self.feed.live {
             self.look = Look::default();
+            self.aside.clear();
         }
         self.feed = feed;
+        self.raise();
+    }
+
+    /// While the person talks, a card the bot waits on stays open below the talk until it is answered or put aside:
+    /// the bot takes no spoken request meanwhile and spoken words cannot answer it, so a talk with the card out of
+    /// sight would seem to do nothing.
+    fn raise(&mut self) {
+        let Some(live) = self.feed.live.as_ref().filter(|_| matches!(self.mode, Mode::Compact | Mode::Peek)) else { return };
+        let waits = self.feed.cards.iter().find(|c| c.chat == live.chat && !self.aside.contains(&c.card));
+        if let Some(card) = waits.map(|c| c.card.clone()) {
+            self.open_card(Some(card));
+        }
     }
 
     fn open_card(&mut self, card: Option<String>) {
@@ -437,6 +453,7 @@ impl Island {
     }
 
     fn fold(&mut self) {
+        self.aside.extend(self.open.clone());
         self.open_card(None);
         self.settle();
     }
@@ -528,6 +545,7 @@ impl Island {
     fn answer(&mut self, values: Vec<CardValue>, words: bool) {
         let Some((_, card)) = self.current() else { return };
         let card = card.card.clone();
+        self.aside.insert(card.clone());
         self.ask(if words { Out::Words { card, values } } else { Out::Answer { card, values } });
         self.open = None;
         self.picks.clear();
@@ -540,6 +558,7 @@ impl Island {
     /// The answer that was said to have gone did not: the strip says so for a moment instead.
     fn answer_failed(&mut self) {
         self.mode = Mode::NotSent;
+        self.aside.clear();
         self.arm = Some(NOT_SENT);
     }
 
@@ -560,6 +579,7 @@ impl Island {
         if now >= self.until {
             self.mode = Mode::Compact;
             self.peek = None;
+            self.raise();
             return (true, None);
         }
         (false, Some(self.until))
@@ -618,9 +638,10 @@ fn hung(shape: El) -> El {
 fn view(st: &Island, _: &mut Cx<Island>) -> El {
     let root = col().key("island").w_full().h_full().items_center();
     let f = &st.feed;
+    let talk = f.live.as_ref().map(|live| talk::view(st, live));
     match st.mode {
-        Mode::Sent => return root.child(hung(sent(f))),
-        Mode::NotSent => return root.child(hung(not_sent(f))),
+        Mode::Sent => return root.child(hung(sent(f))).children(talk),
+        Mode::NotSent => return root.child(hung(not_sent(f))).children(talk),
         Mode::Note => return root.child(hung(menu::small(st))).child(talk::note(st)),
         _ if f.cards.is_empty() && f.work.is_empty() && f.talk.is_none() && f.live.is_none() => return root,
         _ => {}
@@ -629,9 +650,9 @@ fn view(st: &Island, _: &mut Cx<Island>) -> El {
         Mode::Open => st.current().map(|(at, card)| open(st, at, card)),
         Mode::Peek => st.peek.as_ref().and_then(|p| f.cards.iter().find(|c| &c.card == p)).map(peek),
         Mode::Menu => Some(menu::view(st)),
-        _ => f.live.as_ref().map(|live| talk::view(st, live)),
+        _ => None,
     };
-    root.child(hung(menu::small(st))).children(below)
+    root.child(hung(menu::small(st))).children(talk.filter(|_| st.mode != Mode::Menu)).children(below)
 }
 
 fn small_width(f: &Feed) -> f32 {
@@ -808,7 +829,7 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
                 }),
         );
     }
-    menu::dropped("island-open-card", OPEN_WIDTH).child(body.child(foot))
+    menu::dropped("island-open-card", if st.feed.live.is_some() { menu::MENU_WIDTH } else { OPEN_WIDTH }).child(body.child(foot))
 }
 
 /// The box for the person's own words on the open card's question at `at`; Return sends the card once every
@@ -977,6 +998,29 @@ mod tests {
         st.open_card(Some("a".into()));
         st.take(fed(vec![asking("b", 2)]));
         assert_eq!((st.mode, st.open.as_deref()), (Mode::Open, Some("b")));
+    }
+
+    #[test]
+    fn a_card_stays_open_below_a_talk_until_it_is_answered_or_put_aside() {
+        let live = Live::silent("chat-a");
+        let talking = |cards| Feed { live: Some(live.clone()), ..fed(cards) };
+        // Asked before the talk, or of another chat, or asked during it: only the talk's own card opens.
+        let mut st = Island::new(None, 100);
+        st.take(talking(vec![asking("a", 1), asking("b", 2)]));
+        assert_eq!((st.mode, st.open.as_deref()), (Mode::Open, Some("a")));
+        st.fold();
+        st.take(talking(vec![asking("a", 1), asking("b", 2)]));
+        assert_eq!(st.mode, Mode::Compact, "put aside, it does not open by itself again");
+        // One answered and still on its way does not open again either; when it did not go, it does.
+        st.press_open(Some("a".into()));
+        st.answer(Vec::new(), false);
+        st.tick(1.0);
+        st.tick(1.0 + SENT);
+        assert_eq!(st.mode, Mode::Compact);
+        st.answer_failed();
+        st.tick(5.0);
+        st.tick(5.0 + NOT_SENT);
+        assert_eq!((st.mode, st.open.as_deref()), (Mode::Open, Some("a")));
     }
 
     #[test]
