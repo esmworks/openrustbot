@@ -48,19 +48,25 @@ fn theme(s: &Host, p: &Pal) -> El {
     let accent = rune::color::hex(s.prefs.accent.colors().0).unwrap_or(p.accent);
     let mut tiles = row().key("look-tiles").w_full().px(16.0).py(16.0).gap(12.0).flex_wrap();
     for shade in Surface::ALL {
-        let on = dark_now && s.prefs.surface == shade;
+        // Followed, the shade kept for the dark is ringed in the light too, so picking one then shows.
+        let on = (dark_now || following) && s.prefs.surface == shade;
         tiles = tiles.child(tile(p, &format!("look-{}", shade.key()), shade.label(), shade.hint(), Sample::dark(shade), accent, on).on_press(move |s: &mut Host| {
             s.prefs.surface = shade;
             s.save_prefs();
-            // Following the computer while it is dark, the shade changes and the following stays; otherwise the
+            // Following the computer, only the shade changes: it shows whenever the computer is dark. Otherwise the
             // card is a plain choice of this look.
-            if !(following && dark_now) {
+            if !following {
                 s.set_theme(true);
             }
         }));
     }
     tiles = tiles.child(
-        tile(p, "look-light", t!("look_light"), t!("look_light_hint"), Sample::light(), accent, !dark_now).on_press(|s: &mut Host| s.set_theme(false)),
+        tile(p, "look-light", t!("look_light"), t!("look_light_hint"), Sample::light(), accent, !dark_now).on_press(move |s: &mut Host| {
+            // Already light because the computer is, there is nothing to choose and the following stays.
+            if dark_now || !following {
+                s.set_theme(false);
+            }
+        }),
     );
     let follow = item(p, "look-follow", None, t!("look_follow"), Some(t!("look_follow_hint").into()), vec![
         shell::switch(p, "look-follow-switch", following).on_press(move |s: &mut Host| {
@@ -105,9 +111,11 @@ fn tile(p: &Pal, key: &str, name: &str, hint: &str, sample: Sample, accent: Colo
         .gap(6.0)
         .radius(12.0)
         .fill(sample.window)
-        .border(if on { 2.0 } else { 1.0 }, if on { p.text } else { p.border })
+        .border(1.0, p.border)
         .child(dots)
         .child(column);
+    // The ring stands a little off the picture: laid on its edge, a dark ring is lost on a dark look's card.
+    let ringed = row().key("ring").w_full().px(3.0).py(3.0).radius(15.0).border(2.0, if on { p.text } else { Color::TRANSPARENT }).child(picture);
     col()
         .key(key.to_owned())
         .role("button")
@@ -116,7 +124,7 @@ fn tile(p: &Pal, key: &str, name: &str, hint: &str, sample: Sample, accent: Colo
         .flex_basis(TILE_MIN)
         .min_w(TILE_MIN)
         .gap(6.0)
-        .child(picture)
+        .child(ringed)
         .child(text(name.to_owned()).color(p.text).truncate())
         .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).truncate())
 }

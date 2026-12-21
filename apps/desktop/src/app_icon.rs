@@ -179,9 +179,10 @@ fn thumb(tone: AppIcon) -> Option<Pixels> {
     })
 }
 
-/// A picture of each colour; the one in use is ringed.
+/// A picture of each colour; the one in use is ringed. They wrap where the card is narrower than the row, so the last
+/// ones stay in reach.
 pub(crate) fn swatches(s: &Host, p: &Pal) -> El {
-    let mut out = row().key("app-icons").gap(6.0).center_y();
+    let mut out = row().key("app-icons").shrink().gap(6.0).center_y().flex_wrap();
     for tone in AppIcon::ALL {
         let on = s.prefs.app_icon == tone;
         let mut tile = rune::el()

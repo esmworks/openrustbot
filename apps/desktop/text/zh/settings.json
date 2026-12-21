@@ -275,7 +275,7 @@
   "settings_words_about": "版本 许可证 version license",
   "settings_words_connection": "手机 二维码 配对 设备 会话 地址 服务器 远程 添加 这台电脑 phone qr pair device session address servers remote server",
   "settings_words_connections": "mcp gmail 邮箱 邮件 服务器 工具 oauth 登录 token 集成 server tool sign-in integration",
-  "settings_words_general": "主题 深色 浅色 系统 外观 语言 theme dark light system look language appearance",
+  "settings_words_general": "语言 language",
   "settings_words_groups": "文件夹 空间 分组 归档 布局 folder space group archive layout",
   "settings_words_import": "导入 备份 leaf bot 迁移 import backup leaf bot move",
   "settings_words_memory": "笔记 关于我 上下文 记忆 note about me context",
