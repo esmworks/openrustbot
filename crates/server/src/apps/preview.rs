@@ -281,7 +281,7 @@ impl Drop for Browser {
 /// A proxy that takes each connection and closes it at once. The look's browser sends it everything but the page's own
 /// server and the hosts its policy loads from ([`direct`]), so a page reaches nothing else from the server: not by a
 /// name, not by an address, and not through the connections a browser opens ahead of a request it expects.
-async fn refuser() -> anyhow::Result<(u16, tokio::task::JoinHandle<()>)> {
+pub(crate) async fn refuser() -> anyhow::Result<(u16, tokio::task::JoinHandle<()>)> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let port = listener.local_addr()?.port();
     let task = tokio::spawn(async move {

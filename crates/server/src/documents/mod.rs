@@ -1,7 +1,8 @@
 //! The files a bot makes on the server from what it writes, offered together: a deck of slides (`crate::slides`), and
 //! here `document_create` and `spreadsheet_create`, a document (PDF, Word or HTML) or a workbook (Excel or CSV). Each is
 //! shown to the person in the chat as a file to open or download, a copy kept in the bot's folder. Any bot can make
-//! one, with a computer of its own or without.
+//! one, with a computer of its own or without. Where LibreOffice is installed, `file_convert` turns a file of the
+//! bot's folders into another format (`convert`).
 //!
 //! A document is written as blocks, drawn alike in every format, or for a PDF or HTML file as a whole HTML page of
 //! the bot's own (an invoice, a certificate, a styled report) or an .html file in its folders, such as a page it
@@ -13,6 +14,7 @@ use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
 mod blocks;
+mod convert;
 mod docx;
 mod formula;
 mod html;
@@ -28,10 +30,18 @@ const ACCENT: &str = "2E7D32";
 const MAX_HTML: usize = 5 << 20;
 
 pub fn is_tool(name: &str) -> bool {
-    matches!(name, DOCUMENT | SPREADSHEET | crate::slides::NAME)
+    matches!(name, DOCUMENT | SPREADSHEET | crate::slides::NAME | convert::NAME)
 }
 
 pub fn tools() -> Vec<Tool> {
+    let mut tools = made();
+    if convert::offered() {
+        tools.push(convert::tool());
+    }
+    tools
+}
+
+fn made() -> Vec<Tool> {
     vec![
         crate::slides::tool(),
         Tool {
@@ -149,8 +159,10 @@ fn accent(args: &Value) -> anyhow::Result<String> {
 }
 
 pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<String> {
-    if name == crate::slides::NAME {
-        return crate::slides::call(app, caller, args).await;
+    match name {
+        crate::slides::NAME => return crate::slides::call(app, caller, args).await,
+        convert::NAME => return convert::call(app, caller, args).await,
+        _ => {}
     }
     let title = args.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).context("title is needed")?;
     let format = args.get("format").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty());

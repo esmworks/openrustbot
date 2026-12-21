@@ -24,7 +24,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 # The agents' shell tools: git, ripgrep and the usual commands a bot runs. Chromium is the bots' own browser (the
 # `browser_*` tools), with fonts that draw Turkish, Chinese, Japanese, Korean, other scripts and emoji on the pages it
 # reads and shows, where those would otherwise be empty boxes. poppler
-# draws a PDF's pages for `pdf_read`, so a scanned page is read as a picture. libssl3t64 holds the libcrypto the
+# draws a PDF's pages for `pdf_read`, so a scanned page is read as a picture. LibreOffice, without its windows, turns
+# Word, Excel and PowerPoint files into PDFs and other formats for `file_convert`, with Carlito and Caladea, which
+# take the room Calibri and Cambria take, so an Office document keeps its lines and pages. libssl3t64 holds the libcrypto the
 # server's SQLCipher encrypts the database file with; named so it stays when curl no longer brings it. The base image
 # is upgraded as it is built, so a build gets the security fixes published since that image was made.
 RUN apt-get update \
@@ -32,6 +34,7 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
        bash ca-certificates curl git less procps ripgrep tini unzip xz-utils poppler-utils libssl3t64 \
        chromium fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
+       libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-crosextra-carlito fonts-crosextra-caladea \
     && rm -rf /var/lib/apt/lists/*
 # The server and the agents run as one user; the container is the boundary. Codezal, which runs its tools in its own
 # process, is kept out of /data but for the chat's folders by Landlock, which needs no privilege here.

@@ -307,12 +307,19 @@ ensure_base_packages() {
 # What the server and its agents run, the same as the server image's: git, ripgrep and the usual commands a bot runs;
 # poppler draws a PDF's pages for `pdf_read`; bubblewrap and socat for Claude Code's and Codex's sandboxes; the fonts
 # draw Turkish, Chinese, Japanese, Korean, other scripts and emoji in the pages the browser reads. libcrypto is the
-# one the server's SQLCipher links: libssl3t64 on Ubuntu 24.04 and Debian 13, libssl3 before them.
+# one the server's SQLCipher links: libssl3t64 on Ubuntu 24.04 and Debian 13, libssl3 before them. LibreOffice turns
+# Office files into PDFs and other formats for `file_convert`, without its windows where the system has that build,
+# with fonts that take the room Calibri and Cambria take.
 server_packages() {
   local ssl=libssl3
   apt_has libssl3t64 && ssl=libssl3t64
   apt_install "$ssl" bash git less procps ripgrep unzip xz-utils poppler-utils bubblewrap socat \
-    fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core
+    fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-crosextra-carlito fonts-crosextra-caladea
+  if apt_has libreoffice-writer-nogui; then
+    apt_install libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
+  else
+    apt_install libreoffice-writer libreoffice-calc libreoffice-impress
+  fi
 }
 
 # A signed apt repository of its own: its key in /etc/apt/keyrings as given, named in the list. NAME is the list's

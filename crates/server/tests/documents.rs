@@ -168,3 +168,29 @@ async fn a_pdf_is_printed_from_blocks_or_the_bots_page_and_reaches_nothing_else(
         assert!(!text.contains("LEAK") && !text.contains("localhost"), "{text}");
     }
 }
+
+#[tokio::test]
+async fn a_word_file_is_converted_to_a_pdf_by_libreoffice_where_it_is_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _chat, bot) = caller(&s).await;
+    let folder = dir.path().join("workspaces").join(&bot);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("leaf.png"), PNG).unwrap();
+    let (failed, said) = call(&s, &key, "document_create", json!({ "title": "Teklif", "format": "docx", "blocks": blocks() })).await;
+    assert!(!failed, "{said}");
+    let made = folder.join("attachments").join(&s.app.owner.id).join("made");
+    let docx = made.join("Teklif.docx");
+    let (failed, said) = call(&s, &key, "file_convert", json!({ "path": docx, "to": "pdf" })).await;
+    if said.contains("unknown tool") || said.contains("not installed") {
+        println!("skipped: no LibreOffice here ({said})");
+        return;
+    }
+    assert!(!failed && said.contains("Teklif.pdf"), "{said}");
+    let pdf = std::fs::read(made.join("Teklif.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    keep("Teklif.pdf", &pdf);
+    let (failed, said) = call(&s, &key, "file_convert", json!({ "path": docx, "to": "docx" })).await;
+    assert!(failed && said.contains("already"), "{said}");
+    assert!(std::fs::read_dir(dir.path().join("tmp")).unwrap().next().is_none(), "the conversion's folder is gone");
+}
