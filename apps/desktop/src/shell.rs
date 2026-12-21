@@ -108,6 +108,7 @@ mod icons;
 mod lively;
 mod panel;
 mod pinned;
+mod rail;
 mod sidebar;
 mod words;
 pub(crate) use account::*;
@@ -116,6 +117,7 @@ pub(crate) use faces::*;
 pub(crate) use fit::{ITEM_WORDS, Room, SETTINGS_NAV_MIN, SETTINGS_PAGE_MIN, zoom as fit_zoom};
 pub(crate) use icons::*;
 use pinned::*;
+use rail::*;
 pub(crate) use sidebar::*;
 pub(crate) use words::*;
 

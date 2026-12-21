@@ -102,7 +102,7 @@ pub struct Prefs {
     pub send: SendKey,
     pub density: Density,
     pub zoom: f32,
-    /// The bot list's width, from [`SIDEBAR_MIN`] to [`SIDEBAR_MAX`].
+    /// The bot list's width, from [`SIDEBAR_MIN`] to [`SIDEBAR_MAX`], or [`SIDEBAR_RAIL`] while folded to faces.
     pub sidebar: f32,
     /// Every turn shows its tool calls, thinking and in-between words, not only its answer.
     pub all: bool,
@@ -135,6 +135,14 @@ pub struct Prefs {
 pub const SIDEBAR: f32 = 340.0;
 pub const SIDEBAR_MIN: f32 = 240.0;
 pub const SIDEBAR_MAX: f32 = 480.0;
+/// The list folded to a column of faces, so the chat gets the room while every bot stays a press away.
+pub const SIDEBAR_RAIL: f32 = 96.0;
+
+/// The width the list's edge, dragged to `dragged`, leaves: past the middle of the gap under the narrowest width it
+/// folds to the faces, otherwise it keeps within the limits.
+pub fn sidebar_width(dragged: f32) -> f32 {
+    if dragged < (SIDEBAR_RAIL + SIDEBAR_MIN) / 2.0 { SIDEBAR_RAIL } else { dragged.clamp(SIDEBAR_MIN, SIDEBAR_MAX).round() }
+}
 
 impl Default for Prefs {
     fn default() -> Self {
@@ -143,6 +151,11 @@ impl Default for Prefs {
 }
 
 impl Prefs {
+    /// Whether the list is folded to its column of faces.
+    pub fn rail(&self) -> bool {
+        self.sidebar <= SIDEBAR_RAIL
+    }
+
     /// The widest the chat column may be; `None` for the whole window, which only the window bounds.
     pub fn column(&self) -> Option<f32> {
         match self.width {
@@ -193,7 +206,7 @@ impl Prefs {
                     }
                 }
                 ("sidebar", w) => {
-                    if let Some(w) = w.parse::<f32>().ok().filter(|w| (SIDEBAR_MIN..=SIDEBAR_MAX).contains(w)) {
+                    if let Some(w) = w.parse::<f32>().ok().filter(|w| (w - SIDEBAR_RAIL).abs() < 0.5 || (SIDEBAR_MIN..=SIDEBAR_MAX).contains(w)) {
                         prefs.sidebar = w;
                     }
                 }
@@ -298,5 +311,23 @@ mod tests {
     fn a_broken_or_unknown_line_keeps_the_default() {
         let prefs = Prefs::parse("width=huge\nzoom=7\nsend\ndensity=compact\nsidebar=900\nlanguage=xx\nwallpaper-dim=50\n");
         assert_eq!(prefs, Prefs { density: Density::Compact, ..Prefs::default() });
+        // Between the folded list and the narrowest width is no width the edge leaves, so none is taken.
+        assert_eq!(Prefs::parse("sidebar=150\n").sidebar, SIDEBAR);
+    }
+
+    #[test]
+    fn a_folded_list_stays_folded() {
+        let folded = Prefs { sidebar: SIDEBAR_RAIL, ..Prefs::default() };
+        assert_eq!(Prefs::parse(&folded.render()), folded);
+        assert!(folded.rail() && !Prefs::default().rail());
+    }
+
+    #[test]
+    fn the_edge_folds_the_list_past_the_middle_of_the_gap() {
+        assert_eq!(sidebar_width(40.0), SIDEBAR_RAIL);
+        assert_eq!(sidebar_width(167.0), SIDEBAR_RAIL);
+        assert_eq!(sidebar_width(168.0), SIDEBAR_MIN);
+        assert_eq!(sidebar_width(300.4), 300.0);
+        assert_eq!(sidebar_width(900.0), SIDEBAR_MAX);
     }
 }

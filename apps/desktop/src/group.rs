@@ -269,6 +269,43 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
     Some(list)
 }
 
+/// The group chats of the side shown in the folded list: each one's faces in a `cell` square, its title in the
+/// tooltip, since the column has no room for it. None while there is no group chat.
+pub(crate) fn rail(s: &Host, p: &Pal, cell: f32, side: f32) -> Option<El> {
+    let shown_side = s.shown_side();
+    let shown: Vec<&Chat> = chats(s).into_iter().filter(|c| shown_side.is_none_or(|x| s.chat_side(c) == x)).collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let mut list = col().key("rail-groups").gap(4.0).items_center();
+    for chat in shown {
+        let selected = s.screen == Screen::Chat && s.chat.as_deref() == Some(chat.id.as_str());
+        let mut mark = cluster(s, p, chat, side);
+        if s.unread(&chat.id) {
+            mark = mark.child(el().key("unread").pin(Some(-2.0), Some(-2.0), None, None).w(10.0).h(10.0).radius(5.0).fill(hex("#0ea5e9")).border(2.0, p.bg_deep));
+        }
+        if chat.running_turn.is_some() || s.store.live(&chat.id).is_some() {
+            mark = mark.child(el().key("working").pin(None, None, Some(-2.0), Some(-2.0)).w(12.0).h(12.0).radius(6.0).fill(hex("#10b981")).border(2.0, p.bg_deep));
+        }
+        let id = chat.id.clone();
+        list = list.child(
+            el().key(format!("rail-group-{}", chat.id))
+                .role("button")
+                .label(chat.title.clone())
+                .help(chat.title.clone())
+                .w(cell)
+                .h(cell)
+                .radius(16.0)
+                .center()
+                .fill(if selected { p.layer3 } else { rune::Color::TRANSPARENT })
+                .hover(if selected { p.layer3 } else { p.layer2 })
+                .child(mark)
+                .on_press(move |s: &mut Host| s.select(&id)),
+        );
+    }
+    Some(list)
+}
+
 /// The middle of the chat's header: the group's name and who is in it; pressed, it shows or hides the members.
 pub(crate) fn chip(s: &Host, p: &Pal, chat: &Chat) -> El {
     row()
