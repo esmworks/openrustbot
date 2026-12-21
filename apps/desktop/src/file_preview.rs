@@ -219,6 +219,14 @@ impl Host {
     }
 }
 
+/// Whether a file opened is on screen as it will stay: a document with a page drawn, anything else once read.
+pub(crate) fn shown(preview: &Preview) -> bool {
+    match &preview.drawn {
+        Some(crate::office_view::Drawn::Pages(pages)) => pages.any_drawn(),
+        _ => true,
+    }
+}
+
 /// A web page read, as far as it is drawn.
 fn page_words(at: &std::path::Path) -> Option<String> {
     let bytes = std::fs::read(at).ok()?;

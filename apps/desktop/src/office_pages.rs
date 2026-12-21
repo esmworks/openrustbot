@@ -152,6 +152,10 @@ impl Pages {
         want.into_iter().take(free).map(|(i, scale, _)| (i, scale)).collect()
     }
 
+    pub fn any_drawn(&self) -> bool {
+        !self.drawn.is_empty()
+    }
+
     /// The bytes page `i` holds drawn at `scale`.
     fn bytes(&self, i: usize, scale: f32) -> usize {
         let (w, h) = self.book.sizes.get(i).copied().unwrap_or((1.0, 1.0));
@@ -274,8 +278,9 @@ pub fn zoom_tool(p: &Pal, pages: &Pages) -> El {
 pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
     let room = width - 2.0 * GAP;
     let paper = rune::Color::WHITE;
+    // Keyed by the document, so another one's pages come on screen anew and say so.
     col()
-        .key("office-pages")
+        .key(format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize))
         .w_full()
         .grow(1.0)
         .min_h(0.0)

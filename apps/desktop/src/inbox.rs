@@ -98,6 +98,11 @@ impl Host {
                         }
                         Some("log") => self.action_log = self.chat.clone(),
                         Some("plan") => self.plan_menu = true,
+                        Some(m) if m.starts_with("file:") => {
+                            if let Some((id, name)) = m["file:".len()..].split_once(':') {
+                                self.open_file(crate::file_preview::Source::Sent(id.to_owned()), name.to_owned());
+                            }
+                        }
                         Some(m) if m.starts_with("side:") => {
                             let title = &m["side:".len()..];
                             if let Some(c) = self.store.chats().iter().find(|c| c.title == title) {

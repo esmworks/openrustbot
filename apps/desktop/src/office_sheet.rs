@@ -1,9 +1,9 @@
 //! A workbook's sheets as a workbook's program shows them: a grid with its column letters and row numbers, a cell
 //! picked with its name and what was typed in it above, and a tab for each sheet below.
 //!
-//! A sheet takes the app's look: its cells keep their own fills, toned down on a dark look, and any text that would not
-//! read on its cell takes the look's own. The grid is built once for each sheet shown; a press on a cell only moves
-//! the frame laid over it.
+//! A sheet takes the app's look: its cells keep their own fills, turned to their dark shade on a dark look, and any text
+//! that would not read on its cell takes the look's own. Each row is built once for each sheet shown; a press on a cell
+//! builds again only the rows it leaves and comes to, and moves the frame laid over it.
 
 use std::sync::Arc;
 
@@ -254,6 +254,39 @@ fn rgb([r, g, b]: [u8; 3]) -> rune::Color {
     rune::Color::srgb_u8(r, g, b)
 }
 
+/// A fill's shade on a dark look, as a dark theme turns a page's colours: the same hue, its lightness turned over and
+/// kept low, so a pale heading stays a faint tint of its colour and a strong one a deep one.
+fn dark_shade([r, g, b]: [u8; 3]) -> [u8; 3] {
+    let [r, g, b] = [r, g, b].map(|c| f32::from(c) / 255.0);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let l = (max + min) / 2.0;
+    let d = max - min;
+    let sat = if d == 0.0 { 0.0 } else { d / (1.0 - (2.0 * l - 1.0).abs()) };
+    let hue = if d == 0.0 {
+        0.0
+    } else if max == r {
+        ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    let (l, sat) = (0.11 + (1.0 - l) * 0.3, sat * 0.6);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * sat;
+    let x = c * (1.0 - (hue.rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match hue as u8 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    let byte = |v: f32| ((v + m).clamp(0.0, 1.0) * 255.0).round() as u8;
+    [byte(r), byte(g), byte(b)]
+}
+
 /// Light as the eye takes it, from linear channels.
 fn light(c: rune::Color) -> f32 {
     0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -271,6 +304,9 @@ struct Look {
     line: rune::Color,
     head: rune::Color,
     head_ink: rune::Color,
+    /// A heading of the picked cell's column or row, and its letters.
+    lit: rune::Color,
+    lit_ink: rune::Color,
     ink: rune::Color,
     dark: bool,
 }
@@ -278,24 +314,35 @@ struct Look {
 impl Look {
     fn of(p: &Pal) -> Look {
         if p.dark {
-            Look { ground: p.layer1, line: p.border_muted, head: p.layer2, head_ink: p.muted, ink: p.text, dark: true }
+            Look {
+                ground: p.layer1,
+                line: p.border_muted,
+                head: p.layer2,
+                head_ink: p.muted,
+                lit: p.layer2.mix(p.accent, 0.22),
+                lit_ink: p.text,
+                ink: p.text,
+                dark: true,
+            }
         } else {
             Look {
                 ground: rune::Color::WHITE,
                 line: rgb([222, 224, 228]),
                 head: rgb([244, 245, 247]),
                 head_ink: rgb([96, 100, 108]),
+                lit: rgb([244, 245, 247]).mix(p.accent, 0.18),
+                lit_ink: rgb([33, 33, 33]),
                 ink: rgb([33, 33, 33]),
                 dark: false,
             }
         }
     }
 
-    /// A cell's ground and its text's colour: its own fill, toned toward a dark ground so it stays a tint, and its own
+    /// A cell's ground and its text's colour: its own fill, in its dark shade on a dark look, and its own
     /// text colour where that reads, else whichever of dark or light ink does.
     fn cell(&self, cell: &Cell) -> (rune::Color, rune::Color) {
         let ground = match cell.fill {
-            Some(fill) if self.dark => rgb(fill).mix(self.ground, 0.72),
+            Some(fill) if self.dark => rgb(dark_shade(fill)),
             Some(fill) => rgb(fill),
             None => self.ground,
         };
@@ -400,12 +447,6 @@ fn cell_rect(sheet: &Sheet, row: usize, col: usize) -> [f32; 4] {
 fn grid(p: &Pal, book: &Book, sheet: &Sheet, picked: Option<(usize, usize)>, width: f32) -> El {
     let look = Look::of(p);
     let more_cols = filling_cols(sheet, width);
-    // Built again only for another sheet, look or number of filling columns: a press moves only the frame.
-    let cells = rune::memo(
-        "office-grid-cells",
-        (Arc::as_ptr(&book.sheets) as usize, book.at, p.dark, more_cols.len()),
-        || cells(&look, sheet, &more_cols),
-    );
     let frame = picked.map(|(r, c)| {
         let [x, y, w, h] = cell_rect(sheet, r, c);
         rune::el().key("office-grid-picked").pin(Some(x - 1.0), Some(y - 1.0), None, None).w(w + 1.0).h(h + 1.0).border(2.0, p.accent).a11y_hidden()
@@ -420,89 +461,106 @@ fn grid(p: &Pal, book: &Book, sheet: &Sheet, picked: Option<(usize, usize)>, wid
         .child(
             col()
                 .key("office-grid-rows")
-                .child(cells)
+                .child(cells(&look, (Arc::as_ptr(&book.sheets) as usize, book.at), sheet, &more_cols, picked))
                 .children(frame)
                 .children(sheet.cut.then(|| row().padding(10.0).child(cut_note(p)))),
         )
 }
 
-fn cells(look: &Look, sheet: &Sheet, more_cols: &[(String, f32)]) -> El {
+/// A heading cell: a column's letters, or a row's number, lit for the picked cell's.
+fn head(look: &Look, key: String, w: f32, words: String, lit: bool) -> El {
+    row()
+        .key(key)
+        .w(w)
+        .h(HEAD_H)
+        .center_y()
+        .justify_center()
+        .fill(if lit { look.lit } else { look.head })
+        .border_sides([0.0, 1.0, 1.0, 0.0], look.line)
+        .child(text(words).font(TextStyle::new(11.5, if lit { 600.0 } else { 500.0 })).color(if lit { look.lit_ink } else { look.head_ink }))
+}
+
+/// The grid's cells under their headings. Each row is kept built for its sheet and look until the picked cell comes to
+/// it or leaves it, so a press builds two rows again rather than the whole sheet.
+fn cells(look: &Look, shown: (usize, usize), sheet: &Sheet, more_cols: &[(String, f32)], picked: Option<(usize, usize)>) -> El {
     let line = look.line;
-    let head = |key: String, w: f32, words: String| {
-        row()
-            .key(key)
-            .w(w)
-            .h(HEAD_H)
-            .center_y()
-            .justify_center()
-            .fill(look.head)
-            .border_sides([0.0, 1.0, 1.0, 0.0], line)
-            .child(text(words).font(TextStyle::new(11.5, 500.0)).color(look.head_ink))
-    };
     let empty = |key: String, w: f32, h: f32| rune::el().key(key).w(w).h(h).border_sides([0.0, 1.0, 1.0, 0.0], line);
+    let (picked_row, picked_col) = (picked.map(|p| p.0), picked.map(|p| p.1));
     let heading = row()
         .key("office-grid-head")
         .sticky_top(0.0)
-        .child(head("office-grid-corner".into(), NUMBERS_W, String::new()).sticky_left(0.0))
-        .children(sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (name, w))| head(format!("office-grid-col-{i}"), *w, name.clone())));
+        .child(head(look, "office-grid-corner".into(), NUMBERS_W, String::new(), false).sticky_left(0.0))
+        .children(
+            sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (name, w))| head(look, format!("office-grid-col-{i}"), *w, name.clone(), picked_col == Some(i))),
+        );
     let own = sheet.cols.len();
+    let version = (shown, look.dark, more_cols.len());
     let rows = sheet.rows.iter().enumerate().map(|(ri, r)| {
-        row()
-            .key(format!("office-grid-row-{}", r.number))
-            .child(head(format!("office-grid-n-{}", r.number), NUMBERS_W, r.number.to_string()).h(r.h).sticky_left(0.0))
-            .children(r.cells.iter().zip(&sheet.cols).enumerate().map(|(ci, (cell, (_, w)))| {
-                let mut font = TextStyle::new(cell.px(), if cell.bold { 700.0 } else { 400.0 });
-                if cell.italic {
-                    font = font.italic();
-                }
-                let (ground, ink) = look.cell(cell);
-                let words = text(cell.words.clone()).font(font).color(ink).shrink().min_w(0.0);
-                let words = if cell.wrap {
-                    words.wrap().grow(1.0).align(match cell.align {
-                        Align::Left => rune::Align::Start,
-                        Align::Center => rune::Align::Center,
-                        Align::Right => rune::Align::End,
-                    })
-                } else {
-                    words.truncate()
-                };
-                let place = row()
-                    .key(format!("office-grid-c-{ci}"))
-                    .w(*w)
-                    .h(r.h)
-                    .px(CELL_PAD)
-                    .py(2.0)
-                    .fill(ground)
-                    .border_sides([0.0, 1.0, 1.0, 0.0], line)
-                    .on_press(move |s: &mut Host| pick(s, ri, ci))
-                    .child(words);
-                // The lines a wrapped cell's height was worked out for are a guess: any more stay inside it.
-                let place = if cell.wrap { place.clip_rounded(0.0) } else { place };
-                let place = match cell.high {
-                    High::Top => place.items_start(),
-                    High::Middle => place.center_y(),
-                    High::Bottom => place.items_end(),
-                };
-                match cell.align {
-                    Align::Left => place,
-                    Align::Center => place.justify_center(),
-                    Align::Right => place.justify_end(),
-                }
-            }))
-            .children(more_cols.iter().enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{}", own + i), *w, r.h)))
+        let key = format!("office-grid-row-{}", r.number);
+        let lit = picked_row == Some(ri);
+        rune::memo(key.clone(), (version, lit), || {
+            row()
+                .key(key)
+                .child(head(look, format!("office-grid-n-{}", r.number), NUMBERS_W, r.number.to_string(), lit).h(r.h).sticky_left(0.0))
+                .children(r.cells.iter().zip(&sheet.cols).enumerate().map(|(ci, (cell, (_, w)))| cell_place(look, cell, *w, r.h, ri, ci)))
+                .children(more_cols.iter().enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{}", own + i), *w, r.h)))
+        })
     });
     // A sheet cut short ends at its note; another goes on in empty rows, as far as a window shows.
-    let shown = u32::try_from(sheet.rows.len()).unwrap_or(u32::MAX);
-    let empty_rows = if sheet.cut { 0 } else { ROWS_SHOWN.saturating_sub(shown) };
-    let more_rows = (0..empty_rows).map(|k| {
-        let number = sheet.next_row + k + 1;
-        let h = sheet.row_h.max(16.0);
-        row()
-            .key(format!("office-grid-row-{number}"))
-            .child(head(format!("office-grid-n-{number}"), NUMBERS_W, number.to_string()).h(h).sticky_left(0.0))
-            .children(sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{i}"), *w, h)))
+    let count = u32::try_from(sheet.rows.len()).unwrap_or(u32::MAX);
+    let empty_rows = if sheet.cut { 0 } else { ROWS_SHOWN.saturating_sub(count) };
+    let more_rows = rune::memo("office-grid-more", version, || {
+        col().key("office-grid-more").children((0..empty_rows).map(|k| {
+            let number = sheet.next_row + k + 1;
+            let h = sheet.row_h.max(16.0);
+            row()
+                .key(format!("office-grid-row-{number}"))
+                .child(head(look, format!("office-grid-n-{number}"), NUMBERS_W, number.to_string(), false).h(h).sticky_left(0.0))
+                .children(sheet.cols.iter().chain(more_cols).enumerate().map(|(i, (_, w))| empty(format!("office-grid-c-{i}"), *w, h)))
+        }))
     });
-    col().key("office-grid-body").child(heading).children(rows).children(more_rows)
+    col().key("office-grid-body").child(heading).children(rows).child(more_rows)
+}
+
+/// One of the sheet's own cells, `w` wide and `h` high, at row `ri` and column `ci`.
+fn cell_place(look: &Look, cell: &Cell, w: f32, h: f32, ri: usize, ci: usize) -> El {
+    let mut font = TextStyle::new(cell.px(), if cell.bold { 700.0 } else { 400.0 });
+    if cell.italic {
+        font = font.italic();
+    }
+    let (ground, ink) = look.cell(cell);
+    let words = text(cell.words.clone()).font(font).color(ink).shrink().min_w(0.0);
+    let words = if cell.wrap {
+        words.wrap().grow(1.0).align(match cell.align {
+            Align::Left => rune::Align::Start,
+            Align::Center => rune::Align::Center,
+            Align::Right => rune::Align::End,
+        })
+    } else {
+        words.truncate()
+    };
+    let place = row()
+        .key(format!("office-grid-c-{ci}"))
+        .w(w)
+        .h(h)
+        .px(CELL_PAD)
+        .py(2.0)
+        .fill(ground)
+        .border_sides([0.0, 1.0, 1.0, 0.0], look.line)
+        .on_press(move |s: &mut Host| pick(s, ri, ci))
+        .child(words);
+    // The lines a wrapped cell's height was worked out for are a guess: any more stay inside it.
+    let place = if cell.wrap { place.clip_rounded(0.0) } else { place };
+    let place = match cell.high {
+        High::Top => place.items_start(),
+        High::Middle => place.center_y(),
+        High::Bottom => place.items_end(),
+    };
+    match cell.align {
+        Align::Left => place,
+        Align::Center => place.justify_center(),
+        Align::Right => place.justify_end(),
+    }
 }
 
 /// Every sheet under the grid, as a workbook's program shows them: a list of them all, with the shown one ticked,
@@ -578,7 +636,16 @@ mod tests {
 
     #[test]
     fn a_cells_text_takes_a_colour_that_reads_on_its_ground() {
-        let dark = Look { ground: rgb([20, 20, 20]), line: rgb([60, 60, 60]), head: rgb([30, 30, 30]), head_ink: rgb([150, 150, 150]), ink: rgb([230, 230, 230]), dark: true };
+        let dark = Look {
+            ground: rgb([20, 20, 20]),
+            line: rgb([60, 60, 60]),
+            head: rgb([30, 30, 30]),
+            head_ink: rgb([150, 150, 150]),
+            lit: rgb([30, 60, 40]),
+            lit_ink: rgb([230, 230, 230]),
+            ink: rgb([230, 230, 230]),
+            dark: true,
+        };
         let black = Cell { color: Some([0, 0, 0]), ..Default::default() };
         assert_eq!(dark.cell(&black).1, rgb([230, 230, 230]), "black text on a dark ground takes the look's ink");
         let red = Cell { color: Some([255, 80, 80]), ..Default::default() };
@@ -586,6 +653,16 @@ mod tests {
         let light = Look { ground: rune::Color::WHITE, dark: false, ..dark };
         let yellow_fill = Cell { fill: Some([255, 230, 0]), ..Default::default() };
         assert_eq!(light.cell(&yellow_fill), (rgb([255, 230, 0]), rgb([33, 33, 33])), "light ink on a light fill turns dark");
+    }
+
+    #[test]
+    fn a_pale_fill_turns_to_a_faint_dark_tint_of_its_hue_on_a_dark_look() {
+        let [r, g, b] = dark_shade([232, 238, 247]);
+        assert!(r.max(g).max(b) < 50 && b > r, "a pale blue heading is dark and still bluish: {r} {g} {b}");
+        let [r, g, b] = dark_shade([255, 255, 255]);
+        assert!(r == g && g == b && r < 35, "white turns near black: {r}");
+        let [r, g, _] = dark_shade([255, 199, 206]);
+        assert!(r > g && r < 90, "a pale red stays a red, deep: {r} {g}");
     }
 
     #[test]
