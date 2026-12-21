@@ -26,6 +26,10 @@ start.
 - A bot that asks first runs a shell command that only reads files of its own folders (`ls -la`, `cat notes.md`,
   `grep -rn todo src | head`) without a card, as its read tools already did; a command that writes, runs a program,
   names a file outside its folders or matches an always-ask rule is asked about as before.
+- While you use a Mac or Windows computer where OpenRustBot shows your bots' news, your phones stay quiet; they hear of
+  it once you have not touched the computer for 30 seconds. News you were there for is not repeated on the phone, and a
+  question still waiting when you leave is sent. How long, or to have the phones told at once as before, is chosen
+  under Settings > Notifications in the desktop app and on the iPhone.
 
 ### Changed
 

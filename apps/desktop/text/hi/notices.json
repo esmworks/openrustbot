@@ -1,5 +1,10 @@
 {
   "notices_added": "जोड़ा गया: {{when}}",
+  "notices_away_hint": "खबर पहले कंप्यूटर पर दिखती है; इतनी देर तक कंप्यूटर न छूने पर फ़ोन पर जाती है। तब तक रुका हुआ सवाल भी भेजा जाता है।",
+  "notices_away_minutes": "जाने के {{n}} मिनट बाद",
+  "notices_away_never": "फ़ोन पर भी भेजें",
+  "notices_away_row": "जब आप कंप्यूटर पर हों",
+  "notices_away_seconds": "जाने के {{n}} सेकंड बाद",
   "notices_level_all": "सभी",
   "notices_level_needs": "जब मेरी ज़रूरत हो",
   "notices_level_off": "बंद",

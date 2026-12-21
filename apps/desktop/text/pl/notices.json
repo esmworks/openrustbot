@@ -1,5 +1,10 @@
 {
   "notices_added": "Dodano: {{when}}",
+  "notices_away_hint": "Wiadomości pojawiają się najpierw na komputerze; telefony dostają je, gdy nie dotykasz go przez ten czas. Pytanie, które nadal czeka, też zostanie wysłane.",
+  "notices_away_minutes": "{{n}} min po odejściu",
+  "notices_away_never": "Powiadamiaj też telefony",
+  "notices_away_row": "Gdy jesteś przy komputerze",
+  "notices_away_seconds": "{{n}} s po odejściu",
   "notices_level_all": "Wszystkie",
   "notices_level_needs": "Potrzebują mnie",
   "notices_level_off": "Wyłączone",

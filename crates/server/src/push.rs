@@ -243,7 +243,8 @@ pub async fn list(app: &App, caller: &Caller) -> Result<PushDevices, Failure> {
         Ok(_) => (true, None),
         Err(why) => (false, Some(why.render(app.locale_of(&caller.person.id)))),
     };
-    Ok(PushDevices { available, reason, devices, mutes })
+    let away = Some(crate::push_away::chosen(app, &caller.person.id).await?);
+    Ok(PushDevices { available, reason, devices, mutes, away })
 }
 
 /// `PUT /api/push/device`: registers the phone with the relay and keeps the name it gives.
@@ -666,6 +667,9 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 _ => return,
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
+            if !crate::push_away::reaches_phones(app, &chat.owner, PushKind::NeedsYou, card.place(), Some(&card.id)).await {
+                return;
+            }
             let title = Said::Text(Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]));
             // Opened where it shows: a card asked between bots shows where the person reads.
             if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &Said::Plain(question)).await {
@@ -717,6 +721,9 @@ async fn on_message(app: &App, m: &ChatMessage) {
             Said::Plain(words)
         }
     };
+    if !crate::push_away::reaches_phones(app, &chat.owner, kind, &m.chat, None).await {
+        return;
+    }
     if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), &Said::Plain(name.clone()), &body).await {
         tracing::debug!("an answer's notice did not go: {e}");
     }

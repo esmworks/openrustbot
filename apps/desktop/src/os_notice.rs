@@ -27,6 +27,11 @@ pub fn available() -> bool {
     imp::available()
 }
 
+/// Whether the person lets this app's notifications show, as last heard from the system; asks it again for next time.
+pub fn allowed() -> bool {
+    imp::allowed()
+}
+
 fn opened(chat: String) {
     if let Some(open) = OPEN.get() {
         open(chat);
@@ -56,6 +61,7 @@ mod imp {
         UNNotificationResponse, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
     use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     define_class!(
         #[unsafe(super(NSObject))]
@@ -105,8 +111,25 @@ mod imp {
             DelegateCell(unsafe { msg_send![super(this), init] })
         });
         center.setDelegate(Some(ProtocolObject::from_ref(&*delegate.0)));
-        let done = block2::RcBlock::new(|_granted: objc2::runtime::Bool, _error: *mut objc2_foundation::NSError| {});
+        ask(&center);
+    }
+
+    static ALLOWED: AtomicBool = AtomicBool::new(false);
+
+    /// The system asks the person the first time only, and later answers with what they chose, or changed it to since.
+    fn ask(center: &UNUserNotificationCenter) {
+        let done = block2::RcBlock::new(|granted: objc2::runtime::Bool, _error: *mut objc2_foundation::NSError| {
+            ALLOWED.store(granted.as_bool(), Ordering::Relaxed);
+        });
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &done);
+    }
+
+    pub fn allowed() -> bool {
+        if !available() {
+            return false;
+        }
+        ask(&UNUserNotificationCenter::currentNotificationCenter());
+        ALLOWED.load(Ordering::Relaxed)
     }
 
     pub fn post(id: &str, title: &str, body: &str, chat: &str) {
@@ -134,6 +157,10 @@ mod imp {
 
     pub fn available() -> bool {
         READY.load(Ordering::Relaxed)
+    }
+
+    pub fn allowed() -> bool {
+        available()
     }
 
     pub fn start() {

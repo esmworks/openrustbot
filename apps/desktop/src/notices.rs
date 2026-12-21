@@ -44,6 +44,27 @@ fn this_mac(s: &Host, p: &Pal) -> El {
     card(p, "this-mac", Some(title), Some(hint.into()), vec![row])
 }
 
+/// The waits offered, in seconds; none tells the phones at once.
+const AWAY: [Option<u32>; 6] = [Some(30), Some(60), Some(120), Some(300), Some(600), None];
+
+fn away_words(after: Option<u32>) -> String {
+    match after {
+        None => t!("notices_away_never").into(),
+        Some(s) if s % 60 == 0 => t!("notices_away_minutes", n = s / 60),
+        Some(s) => t!("notices_away_seconds", n = s),
+    }
+}
+
+/// When the phones are told while the person is at a computer.
+fn away_choice(s: &Host, p: &Pal, now: protocol::PushAway) -> El {
+    let words = AWAY.map(away_words);
+    crate::settings::choose(s, p, "push-away-choice", t!("notices_away_row"), &words, &away_words(now.after_seconds), |s: &mut Host, chosen| {
+        if let Some(after) = AWAY.into_iter().find(|a| away_words(*a) == chosen) {
+            s.set_push_away(after);
+        }
+    })
+}
+
 pub fn section(s: &Host, p: &Pal) -> Vec<El> {
     let mut out = vec![this_mac(s, p)];
     let Some(push) = &s.settings.push else {
@@ -89,6 +110,9 @@ pub fn section(s: &Host, p: &Pal) -> Vec<El> {
         .collect();
     if phones.is_empty() {
         phones.push(empty(p, "phones-none", t!("notices_phones_none")));
+    }
+    if let Some(away) = push.away {
+        phones.push(item(p, "push-away", None, t!("notices_away_row"), Some(t!("notices_away_hint").into()), vec![away_choice(s, p, away)]));
     }
     let test = button(p, "push-test", t!("notices_test_send"), Variant::Neutral, None, push.available && !push.devices.is_empty())
         .on_press(|s: &mut Host| s.push_test());
@@ -139,6 +163,16 @@ impl Host {
         let api = self.api.clone();
         self.job(async move {
             api.set_push_level(&device, level).await?;
+            Ok(Loaded::Push(api.push().await?))
+        });
+    }
+
+    fn set_push_away(&self, after_seconds: Option<u32>) {
+        let api = self.api.clone();
+        let again = self.at_this.again();
+        self.job(async move {
+            api.set_push_away(protocol::PushAway { after_seconds }).await?;
+            again();
             Ok(Loaded::Push(api.push().await?))
         });
     }

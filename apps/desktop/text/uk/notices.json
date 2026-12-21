@@ -1,5 +1,10 @@
 {
   "notices_added": "Додано: {{when}}",
+  "notices_away_hint": "Новини спершу з’являються на комп’ютері; на телефони вони надходять, якщо ви не торкалися його цей час. Запитання, яке досі чекає, теж надійде.",
+  "notices_away_minutes": "Через {{n}} хв після відходу",
+  "notices_away_never": "Сповіщати й телефони",
+  "notices_away_row": "Коли ви за комп’ютером",
+  "notices_away_seconds": "Через {{n}} с після відходу",
   "notices_level_all": "Усі",
   "notices_level_needs": "Потрібен я",
   "notices_level_off": "Вимкнено",

@@ -6837,12 +6837,15 @@ public struct PushDevices: Codable, Sendable, Equatable {
     public var reason: String?
     public var devices: [PushDevice]
     public var mutes: [PushMute]?
+    /// When the phones are told while the person is at a computer; none from a server that does not look at that.
+    public var away: PushAway?
 
-    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil) {
+    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil, away: PushAway? = nil) {
         self.available = available
         self.reason = reason
         self.devices = devices
         self.mutes = mutes
+        self.away = away
     }
 }
 
@@ -6857,12 +6860,43 @@ public struct PushMute: Codable, Sendable, Equatable {
     }
 }
 
+/// `PUT /api/push/away`: a person at a computer that shows their bots' news hears it there, and their phones are told
+/// once they have not touched it for `afterSeconds` (30 to 600). None tells the phones at once, wherever they are.
+public struct PushAway: Codable, Sendable, Equatable {
+    public var afterSeconds: UInt32?
+
+    public init(afterSeconds: UInt32? = nil) {
+        self.afterSeconds = afterSeconds
+    }
+}
+
 /// `PATCH /api/push/devices/{id}`.
 public struct EditPushDevice: Codable, Sendable, Equatable {
     public var level: PushLevel
 
     public init(level: PushLevel) {
         self.level = level
+    }
+}
+
+/// `POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level
+/// `shows` itself; `off` when it shows none, which leaves all of it to the phones.
+public struct AtComputer: Codable, Sendable, Equatable {
+    public var idleSeconds: UInt32
+    public var shows: PushLevel
+
+    public init(idleSeconds: UInt32, shows: PushLevel) {
+        self.idleSeconds = idleSeconds
+        self.shows = shows
+    }
+}
+
+/// `phones` is false when no phone of the person's waits for this, so the app need not say it again for a while.
+public struct AtComputerKept: Codable, Sendable, Equatable {
+    public var phones: Bool
+
+    public init(phones: Bool) {
+        self.phones = phones
     }
 }
 

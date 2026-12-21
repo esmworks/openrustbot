@@ -72,6 +72,34 @@ pub struct PushDevices {
     pub devices: Vec<PushDevice>,
     #[serde(default)]
     pub mutes: Vec<PushMute>,
+    /// When the phones are told while the person is at a computer; none from a server that does not look at that.
+    #[serde(default)]
+    pub away: Option<PushAway>,
+}
+
+/// `PUT /api/push/away`: a person at a computer that shows their bots' news hears it there, and their phones are told
+/// once they have not touched it for `afterSeconds` (30 to 600). None tells the phones at once, wherever they are.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PushAway {
+    #[serde(default)]
+    pub after_seconds: Option<u32>,
+}
+
+/// `POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level
+/// `shows` itself; `off` when it shows none, which leaves all of it to the phones.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AtComputer {
+    pub idle_seconds: u32,
+    pub shows: PushLevel,
+}
+
+/// `phones` is false when no phone of the person's waits for this, so the app need not say it again for a while.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AtComputerKept {
+    pub phones: bool,
 }
 
 /// `PATCH /api/push/devices/{id}`.

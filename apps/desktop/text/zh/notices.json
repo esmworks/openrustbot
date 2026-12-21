@@ -1,5 +1,10 @@
 {
   "notices_added": "添加时间：{{when}}",
+  "notices_away_hint": "消息先显示在电脑上；你这么久没有碰电脑后，才会通知手机。那时仍在等待的问题也会发送。",
+  "notices_away_minutes": "离开 {{n}} 分钟后",
+  "notices_away_never": "也通知手机",
+  "notices_away_row": "当你在电脑前时",
+  "notices_away_seconds": "离开 {{n}} 秒后",
   "notices_level_all": "全部",
   "notices_level_needs": "需要我",
   "notices_level_off": "关闭",

@@ -75,6 +75,15 @@ struct NoticeSettings: View {
             }
         }
         .task { await load() }
+        if let away = push?.away {
+            PageSection(footer: String(localized: "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.")) {
+                MenuRow(label: String(localized: "When you are at a computer"), value: awayWords(away.afterSeconds)) {
+                    ForEach(Self.waits, id: \.self) { wait in
+                        Button(awayWords(wait)) { tell(after: wait) }
+                    }
+                }
+            }
+        }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let mutes = (push?.mutes ?? []).filter { ($0.until ?? .max) > now }
         if !mutes.isEmpty {
@@ -86,6 +95,27 @@ struct NoticeSettings: View {
                             symbol: .bellOff)
                         .swipeToDelete(String(localized: "Unmute")) { unmute(m.bot) }
                 }
+            }
+        }
+    }
+
+    /// The waits offered, in seconds; none tells the phones at once.
+    static let waits: [UInt32?] = [30, 60, 120, 300, 600, nil]
+
+    func awayWords(_ after: UInt32?) -> String {
+        guard let after else { return String(localized: "Tell the phones too") }
+        return after % 60 == 0
+            ? String(localized: "\(Int(after / 60)) min after you leave")
+            : String(localized: "\(Int(after)) s after you leave")
+    }
+
+    func tell(after: UInt32?) {
+        Task {
+            do {
+                push?.away = try await api.setPushAway(afterSeconds: after)
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
             }
         }
     }

@@ -1,5 +1,10 @@
 {
   "notices_added": "Aggiunto: {{when}}",
+  "notices_away_hint": "Le novità appaiono prima sul computer; i telefoni le ricevono quando non lo tocchi da questo tempo. Viene inviata anche una domanda ancora in attesa.",
+  "notices_away_minutes": "{{n}} min dopo che te ne vai",
+  "notices_away_never": "Avvisa anche i telefoni",
+  "notices_away_row": "Quando sei al computer",
+  "notices_away_seconds": "{{n}} s dopo che te ne vai",
   "notices_level_all": "Tutte",
   "notices_level_needs": "Serve io",
   "notices_level_off": "Disattivato",

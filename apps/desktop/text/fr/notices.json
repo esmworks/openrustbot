@@ -1,5 +1,10 @@
 {
   "notices_added": "Ajouté : {{when}}",
+  "notices_away_hint": "Les nouvelles s'affichent d'abord sur l'ordinateur ; les téléphones les reçoivent quand tu n'y as pas touché pendant ce temps. Une question encore en attente est envoyée aussi.",
+  "notices_away_minutes": "{{n}} min après ton départ",
+  "notices_away_never": "Prévenir aussi les téléphones",
+  "notices_away_row": "Quand tu es devant un ordinateur",
+  "notices_away_seconds": "{{n}} s après ton départ",
   "notices_level_all": "Toutes",
   "notices_level_needs": "Quand il me faut",
   "notices_level_off": "Désactivé",

@@ -1,5 +1,10 @@
 {
   "notices_added": "Eklendi: {{when}}",
+  "notices_away_hint": "Haber önce bilgisayarda görünür; bilgisayara bu süre dokunmazsan telefonlara gider. O sırada hâlâ bekleyen soru da gider.",
+  "notices_away_minutes": "Kalkınca, {{n}} dk sonra",
+  "notices_away_never": "Telefonlara da gelsin",
+  "notices_away_row": "Bilgisayar başındayken",
+  "notices_away_seconds": "Kalkınca, {{n}} sn sonra",
   "notices_level_all": "Hepsi",
   "notices_level_needs": "Beni bekleyenler",
   "notices_level_off": "Kapalı",

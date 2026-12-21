@@ -20,6 +20,7 @@ mod today;
 mod voice;
 mod whatsapp;
 mod feed;
+mod push;
 
 pub use feed::{Update, connect, connect_following};
 pub use store::ChatStore;
@@ -1363,35 +1364,6 @@ impl Api {
 
     pub async fn leafbot_import(&self) -> anyhow::Result<protocol::LeafbotImport> {
         self.call(self.http.get(self.url("/api/import/leafbot"))).await
-    }
-
-    /// The person's phones that get notices, their muted bots, and whether the server can send.
-    pub async fn push(&self) -> anyhow::Result<protocol::PushDevices> {
-        self.call(self.http.get(self.url("/api/push"))).await
-    }
-
-    pub async fn set_push_level(&self, device: &str, level: protocol::PushLevel) -> anyhow::Result<()> {
-        self.call_empty(self.http.patch(self.url(&format!("/api/push/devices/{device}"))).json(&protocol::EditPushDevice { level })).await
-    }
-
-    pub async fn remove_push_device(&self, device: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.delete(self.url(&format!("/api/push/devices/{device}")))).await
-    }
-
-    /// Mutes a bot's answers until `until` (unix milliseconds), or for good.
-    pub async fn mute_bot(&self, bot: &str, until: Option<i64>) -> anyhow::Result<()> {
-        let body = protocol::PushMute { bot: bot.to_owned(), until };
-        self.call_empty(self.http.put(self.url(&format!("/api/push/mutes/{bot}"))).json(&body)).await
-    }
-
-    pub async fn unmute_bot(&self, bot: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.delete(self.url(&format!("/api/push/mutes/{bot}")))).await
-    }
-
-    /// Sends a test notice to the person's phones; how many took it.
-    pub async fn push_test(&self) -> anyhow::Result<u32> {
-        let v: serde_json::Value = self.call(self.http.post(self.url("/api/push/test"))).await?;
-        Ok(v.get("sent").and_then(serde_json::Value::as_u64).unwrap_or(0) as u32)
     }
 
     /// A short-lived code a phone trades for a session of its own; its link goes in a QR code.

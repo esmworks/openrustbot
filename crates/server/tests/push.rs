@@ -310,6 +310,99 @@ async fn each_phone_hears_in_its_own_language_and_the_last_used_speaks_for_the_p
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_phone_stays_quiet_while_its_person_is_at_a_computer_that_shows_the_news() {
+    let (apns, seen) = fake_apns().await;
+    let (account, mail, _account_dir) = account_service(&apns).await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let base = base_of(&s);
+    link_server(&account, &mail, &base).await;
+    let key = Some(KEY);
+    let seal_key = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, [3u8; 32]);
+    let at = async |idle: u32, shows: &str| -> bool {
+        let (status, text) = call(&base, "POST", "/api/push/computer", key, Some(json!({ "idleSeconds": idle, "shows": shows }))).await;
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str::<protocol::AtComputerKept>(&text).unwrap().phones
+    };
+    assert!(!at(0, "all").await, "there is no phone to keep quiet");
+    let (status, text) = call(&base, "PUT", "/api/push/device", key, Some(json!({ "token": "ab".repeat(32), "sealKey": seal_key }))).await;
+    assert_eq!(status, 200, "{text}");
+    let (_, text) = call(&base, "GET", "/api/push", key, None).await;
+    assert_eq!(serde_json::from_str::<protocol::PushDevices>(&text).unwrap().away, Some(protocol::PushAway { after_seconds: Some(30) }));
+    let chat = s.chat().await;
+    let told = || alerts(&seen).len();
+    let answered = async |nonce: &str| {
+        let mut feed = s.connect(None).await;
+        s.send(&chat, nonce, "selam").await;
+        feed.until_bot_message().await;
+    };
+
+    // Two seconds short of being away: the answer waits, and as nobody touched the computer after it, it goes then.
+    assert!(at(28, "all").await);
+    answered("q-1").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(told(), 0, "the person may still be there");
+    until("the answer once they are away", async || told() == 1).await;
+
+    // A touch after the answer says they were there for it.
+    at(28, "all").await;
+    answered("q-2").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    at(0, "all").await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(told(), 1, "an answer they were there for");
+
+    // A question goes once they are away, unless it was answered meanwhile. One of the bot's own turns asks both.
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.runners.close_all().await;
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let mcp_key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let ask = |question: &'static str| {
+        let (url, mcp_key) = (format!("{base}/mcp"), mcp_key.clone());
+        tokio::spawn(async move {
+            let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "ask_user", "arguments": { "questions": [{ "question": question }] } } });
+            reqwest::Client::new().post(url).bearer_auth(mcp_key).json(&body).send().await.map(|_| ())
+        })
+    };
+    let waiting = async || s.app.hub.waiting_cards(&chat).await.unwrap();
+    at(27, "needsYou").await;
+    let first = ask("Hangi gün?");
+    until("the first question", async || !waiting().await.is_empty()).await;
+    let card = waiting().await.remove(0);
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    let answer = json!({ "values": [{ "id": questions[0].id, "values": ["salı"] }] });
+    let (status, text) = call(&base, "POST", &format!("/api/cards/{}/answer", card.id), key, Some(answer)).await;
+    assert_eq!(status, 200, "{text}");
+    first.await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert_eq!(told(), 1, "a question answered at the computer");
+    at(28, "needsYou").await;
+    let second = ask("Saat kaçta?");
+    until("the second question", async || !waiting().await.is_empty()).await;
+    assert_eq!(told(), 1);
+    until("the question still waiting once they are away", async || told() == 2).await;
+    second.abort();
+    s.app.runners.close_all().await;
+
+    // A computer that shows only questions leaves answers to the phones, one that shows nothing leaves all of them.
+    let other = s.app.hub.create_bot(&row.owner, &protocol::CreateBot { name: "Bora".into(), ..Default::default() }, "script").await.unwrap().chat.id;
+    for (n, shows) in ["needsYou", "off"].into_iter().enumerate() {
+        at(0, shows).await;
+        s.send(&other, &format!("q-3{n}"), "selam").await;
+        until("an answer the computer does not show", async || told() == 3 + n).await;
+    }
+
+    // Asked for, the phones hear at once whatever the person is at; a wait nobody could mean is held to its bounds.
+    let choose = async |after: Value| call(&base, "PUT", "/api/push/away", key, Some(json!({ "afterSeconds": after }))).await.1;
+    assert_eq!(serde_json::from_str::<protocol::PushAway>(&choose(json!(5)).await).unwrap().after_seconds, Some(30));
+    assert_eq!(serde_json::from_str::<protocol::PushAway>(&choose(json!(null)).await).unwrap().after_seconds, None);
+    assert!(!at(0, "all").await, "the computer keeps no phone quiet");
+    s.send(&other, "q-4", "selam").await;
+    until("the answer at once", async || told() == 5).await;
+    s.shutdown().await;
+}
+
 fn base_of(s: &Server) -> String {
     format!("http://{}", s.addr)
 }

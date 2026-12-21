@@ -10586,6 +10586,18 @@
             "$ref": "#/$defs/PushMute"
           },
           "default": []
+        },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PushAway"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the phones are told while the person is at a computer; none from a server that does not look at that.",
+          "default": null
         }
       },
       "required": [
@@ -10614,6 +10626,21 @@
       ],
       "description": "A bot whose answers send no notices, until `until` (unix milliseconds) or for good. Its cards still do."
     },
+    "PushAway": {
+      "type": "object",
+      "properties": {
+        "afterSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        }
+      },
+      "description": "`PUT /api/push/away`: a person at a computer that shows their bots' news hears it there, and their phones are told\nonce they have not touched it for `afterSeconds` (30 to 600). None tells the phones at once, wherever they are."
+    },
     "EditPushDevice": {
       "type": "object",
       "properties": {
@@ -10625,6 +10652,36 @@
         "level"
       ],
       "description": "`PATCH /api/push/devices/{id}`."
+    },
+    "AtComputer": {
+      "type": "object",
+      "properties": {
+        "idleSeconds": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "shows": {
+          "$ref": "#/$defs/PushLevel"
+        }
+      },
+      "required": [
+        "idleSeconds",
+        "shows"
+      ],
+      "description": "`POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level\n`shows` itself; `off` when it shows none, which leaves all of it to the phones."
+    },
+    "AtComputerKept": {
+      "type": "object",
+      "properties": {
+        "phones": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "phones"
+      ],
+      "description": "`phones` is false when no phone of the person's waits for this, so the app need not say it again for a while."
     },
     "ActivityStart": {
       "type": "object",

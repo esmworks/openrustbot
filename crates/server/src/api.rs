@@ -199,6 +199,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/push/device", axum::routing::put(push_register))
         .route("/api/push/devices/{device}", axum::routing::patch(push_level).delete(push_remove))
         .route("/api/push/mutes/{bot}", axum::routing::put(push_mute).delete(push_unmute))
+        .route("/api/push/away", axum::routing::put(push_away))
+        .route("/api/push/computer", post(push_computer))
         .route("/api/push/test", post(push_test))
         .route("/api/chats/{chat}/activity", axum::routing::put(start_activity))
         .route("/api/people/{person}/limits", get(person_limits).put(set_person_limits))

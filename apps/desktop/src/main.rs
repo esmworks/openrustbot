@@ -97,6 +97,7 @@ mod vault_seal;
 mod vault_managers;
 mod leafbot_import;
 mod ask_keys;
+mod at_computer;
 mod assistant_import;
 mod link_preview;
 mod links;
@@ -372,6 +373,7 @@ struct Host {
     keys: keys::Keys,
     exit: home_exit::Exit,
     this_mac: this_mac::ThisMac,
+    at_this: at_computer::AtThis,
     #[cfg(target_os = "macos")]
     engine: engine::Engine,
     /// Everyone on the server, for sharing.
@@ -620,6 +622,7 @@ impl Host {
             keys: keys::Keys::default(),
             exit: home_exit::Exit::default(),
             this_mac: this_mac::ThisMac::default(),
+            at_this: at_computer::AtThis::default(),
             #[cfg(target_os = "macos")]
             engine: engine::Engine::default(),
             people: Vec::new(),
@@ -733,6 +736,7 @@ impl Host {
         self.keys_sync();
         self.exit_sync();
         self.this_mac_sync();
+        self.at_computer_sync();
         #[cfg(target_os = "macos")]
         self.engine_sync();
     }
