@@ -26,23 +26,7 @@ pub(super) fn person(s: &Host, p: &Pal) -> El {
         }
         None => (s.server_name(&s.open), "…".to_owned(), Some(t!("shell_connecting").to_owned())),
     };
-    let face = el()
-        .key("initials")
-        .w(36.0)
-        .h(36.0)
-        .radius(18.0)
-        .fill(p.layer3)
-        .center()
-        .child(text(initials).font(style(14.0, 600.0)).color(p.text))
-        .child(
-            el().key("presence")
-                .pin(None, None, Some(-2.0), Some(-2.0))
-                .w(10.0)
-                .h(10.0)
-                .radius(5.0)
-                .fill(if s.connected { hex("#10b981") } else { hex("#f59e0b") })
-                .border(2.0, p.bg_deep),
-        );
+    let face = initials_face(s, p, initials);
     el().key("person-box").w_full().px(8.0).pb(8.0).pt(2.0).child(
         row()
             .key("person")
@@ -66,13 +50,55 @@ pub(super) fn person(s: &Host, p: &Pal) -> El {
                     .children(under.map(|r| text(r).font(style(13.0, 400.0)).color(p.muted).truncate())),
             )
             .child(icon(&CHEVRONS_UP_DOWN, 16.0).color(p.muted))
-            .on_press(|s: &mut Host| {
-                s.account_menu = !s.account_menu;
-                if s.account_menu {
-                    s.check_here();
-                }
-            }),
+            .on_press(toggle_account_menu),
     )
+}
+
+/// The person in the folded list: their initials alone, their name in the tooltip; it opens the same menu.
+pub(super) fn rail_person(s: &Host, p: &Pal) -> El {
+    let (name, initials) = match &s.me {
+        Some(me) => (me.name.clone(), me.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase()),
+        None => (s.server_name(&s.open), "…".to_owned()),
+    };
+    el().key("person")
+        .role("button")
+        .label(t!("shell_account"))
+        .help(name)
+        .w(48.0)
+        .h(48.0)
+        .radius(16.0)
+        .center()
+        .fill(if s.account_menu { soft(p) } else { Color::TRANSPARENT })
+        .hover(soft(p))
+        .child(initials_face(s, p, initials))
+        .on_press(toggle_account_menu)
+}
+
+fn toggle_account_menu(s: &mut Host) {
+    s.account_menu = !s.account_menu;
+    if s.account_menu {
+        s.check_here();
+    }
+}
+
+/// The person's initials in a circle, with a dot for whether the server answers.
+fn initials_face(s: &Host, p: &Pal, initials: String) -> El {
+    el().key("initials")
+        .w(36.0)
+        .h(36.0)
+        .radius(18.0)
+        .fill(p.layer3)
+        .center()
+        .child(text(initials).font(style(14.0, 600.0)).color(p.text))
+        .child(
+            el().key("presence")
+                .pin(None, None, Some(-2.0), Some(-2.0))
+                .w(10.0)
+                .h(10.0)
+                .radius(5.0)
+                .fill(if s.connected { hex("#10b981") } else { hex("#f59e0b") })
+                .border(2.0, p.bg_deep),
+        )
 }
 
 /// The person's menu above their row: the servers, then the profile and the settings.
@@ -123,7 +149,8 @@ pub fn account_menu(s: &Host, p: &Pal) -> Option<El> {
     };
     let mut menu = col()
         .key("account-list")
-        .w(s.prefs.sidebar - 16.0)
+        // The folded list is too narrow to hold it, so there it takes the list's first width.
+        .w(if s.prefs.rail() { crate::prefs::SIDEBAR } else { s.sidebar_w() } - 16.0)
         .padding(6.0)
         .gap(2.0)
         .radius(16.0)
@@ -169,5 +196,7 @@ pub fn account_menu(s: &Host, p: &Pal) -> Option<El> {
         .key("account-scrim")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .on_press(|s: &mut Host| s.account_menu = false);
-    Some(scrim.child(el().key("account-place").pin(Some(8.0), None, None, Some(68.0)).child(menu)))
+    // Over the person's row in the list; beside the folded list, which it would cover.
+    let (left, bottom) = if s.prefs.rail() { (crate::prefs::SIDEBAR_RAIL + 8.0, 8.0) } else { (8.0, 68.0) };
+    Some(scrim.child(el().key("account-place").pin(Some(left), None, None, Some(bottom)).child(menu)))
 }

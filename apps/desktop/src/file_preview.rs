@@ -196,7 +196,7 @@ pub(crate) fn in_sight(s: &Host) -> bool {
 /// list leaves, within bounds, the chat keeping its least.
 pub(crate) fn beside(s: &Host) -> Option<f32> {
     s.preview.as_ref().filter(|_| s.screen == Screen::Chat)?;
-    let room = s.window_w.get() - s.prefs.sidebar;
+    let room = s.window.get().w - s.sidebar_w();
     let width = (room * 0.5).clamp(BESIDE_MIN, BESIDE_MAX);
     (room - width >= crate::side_chat::CHAT_MIN).then_some(width)
 }
@@ -236,7 +236,7 @@ pub fn view(p: &Pal, preview: &Preview, beside: bool) -> El {
         .min_h(0.0)
         .fill(p.layer1)
         .on_layout_tx(|s: &mut Host, rect, tx| {
-            crate::web_pane::place(rect, s.prefs.zoom);
+            crate::web_pane::place(rect, s.zoom_now());
             tx.live_only();
         });
     col().key("file-preview").w_full().grow(1.0).min_h(0.0).child(bar).child(place)

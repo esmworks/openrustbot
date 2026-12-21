@@ -238,7 +238,7 @@ fn chip(p: &Pal, key: String, words: &str, on: bool) -> El {
 fn one(p: &Pal, i: usize, r: &Row) -> El {
     let k = format!("chk-{i}");
     let mut c = col().key(k.clone()).w_full().gap(10.0).px(12.0).py(10.0).radius(12.0).fill(p.layer1).border(1.0, p.border);
-    let mut head = row().key("head").w_full().gap(6.0).center_y().wrap();
+    let mut head = row().key("head").w_full().gap(6.0).center_y().flex_wrap();
     let editable = [CheckKind::Page, CheckKind::File, CheckKind::Mail, CheckKind::Whatsapp, CheckKind::Number, CheckKind::Command];
     if editable.contains(&r.kind) {
         for kind in editable {
@@ -293,7 +293,7 @@ fn one(p: &Pal, i: usize, r: &Row) -> El {
                 .child(field(p, format!("{k}-contains"), t!("routine_checks_output_contains"), t!("routine_checks_contains_example"), &r.contains, i, |r| &mut r.contains));
         }
         CheckKind::Number => {
-            let mut rules = row().key(format!("{k}-rules")).gap(6.0).wrap();
+            let mut rules = row().key(format!("{k}-rules")).gap(6.0).flex_wrap();
             for (rule, words) in [(Rule::Above, t!("routine_checks_above")), (Rule::Below, t!("routine_checks_below")), (Rule::Away, t!("routine_checks_away"))] {
                 rules = rules.child(chip(p, format!("{k}-rule-{words}"), words, r.rule == rule).on_press(move |s: &mut Host| with_row(s, i, |r| r.rule = rule)));
             }

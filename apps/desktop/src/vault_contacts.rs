@@ -168,7 +168,7 @@ fn form(s: &Host, p: &Pal) -> El {
         ))
         .child(panels::field(p, "contact-note", t!("contacts_note"), &f.note, false, |s| &mut s.settings.connect.contacts.note));
     if let Some(c) = f.editing.as_ref().filter(|c| !c.sites.is_empty()) {
-        let mut sites = row().key("contact-sites-list").w_full().gap(8.0).wrap();
+        let mut sites = row().key("contact-sites-list").w_full().gap(8.0).flex_wrap();
         for site in &c.sites {
             let gone = f.forget.contains(site);
             let site_ = site.clone();

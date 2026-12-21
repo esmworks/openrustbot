@@ -155,7 +155,7 @@ fn open_view(p: &Pal, open: &OpenApp) -> El {
         .min_h(0.0)
         .fill(p.layer1)
         .on_layout_tx(|s: &mut Host, rect, tx| {
-            crate::web_pane::place(rect, s.prefs.zoom);
+            crate::web_pane::place(rect, s.zoom_now());
             tx.live_only();
         });
     // Like the other pages, it takes what the list leaves beside it: a full-width column would be the window's width

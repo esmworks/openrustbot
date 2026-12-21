@@ -57,7 +57,7 @@ pub fn picker(s: &Host, p: &Pal) -> El {
     let d = &s.routine_page.set;
     let written = protocol::hook_app_of(&d.hook_filter.text);
     let app = chosen(s);
-    let mut apps = row().key("hook-apps").w_full().gap(6.0).wrap();
+    let mut apps = row().key("hook-apps").w_full().gap(6.0).flex_wrap();
     for a in HOOK_APPS {
         let on = app.is_some_and(|x| x.app == a.app);
         apps = apps.child(button(p, &format!("hook-app-{}", a.app), a.name, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| {
@@ -72,7 +72,7 @@ pub fn picker(s: &Host, p: &Pal) -> El {
         .child(text(t!("routine_hook_apps")).font(TextStyle::new(13.0, 500.0)).color(p.muted))
         .child(apps);
     let Some(a) = app else { return out };
-    let mut events = row().key("hook-events").w_full().gap(6.0).wrap();
+    let mut events = row().key("hook-events").w_full().gap(6.0).flex_wrap();
     for e in a.events {
         let on = written.is_some_and(|(x, y)| x.app == a.app && y.id == e.id);
         let (app_id, event_id) = (a.app, e.id);

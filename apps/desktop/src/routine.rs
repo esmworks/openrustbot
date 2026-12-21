@@ -1585,7 +1585,7 @@ fn days(p: &Pal, f: &RoutinePage) -> El {
 
 /// A chip for each day of the week; a press turns the day on or off in what `pick` gives.
 fn day_chips(p: &Pal, key: &str, label: &str, chosen: &[u8], pick: fn(&mut Host) -> &mut Vec<u8>) -> El {
-    let mut chips = row().key(format!("{key}-chips")).gap(6.0).wrap();
+    let mut chips = row().key(format!("{key}-chips")).gap(6.0).flex_wrap();
     for (name, n) in week_days() {
         let on = chosen.contains(&n);
         chips = chips.child(

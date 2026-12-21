@@ -193,8 +193,13 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
-    cx.zoom(s.prefs.zoom);
-    cx.titlebar_height(shell::TOP_ROW * s.prefs.zoom);
+    // A window too narrow for the chosen text size at the list's narrowest beside a chat draws a smaller one.
+    let (window_w, window_h) = cx.window_size();
+    let zoom = shell::fit_zoom(s.prefs.zoom, window_w);
+    let (view_w, view_h) = (window_w / zoom, window_h / zoom);
+    s.window.set(shell::Room { w: view_w, h: view_h, zoom });
+    cx.zoom(zoom);
+    cx.titlebar_height(shell::TOP_ROW * zoom);
     // The open app's page is a view of its own laid over the window: it shows only while its place is drawn and
     // nothing is drawn over it. The bot's computer over the whole window hides its place on every screen.
     web_pane::set_shown(s.desk.full.is_none() && (apps::page_in_sight(s) || file_preview::in_sight(s)));
@@ -205,8 +210,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     let p: &Pal = &pal(if s.follow_system { cx.system_dark() } else { s.dark });
     if arriving::shown(s) {
         // Nothing of a server is shown until the one the window stays on has answered.
-        let width = cx.window_size().0 / s.prefs.zoom.max(0.5);
-        return el().key("root").w_full().h_full().child(arriving::view(p, width)).children(ui::top(s, p));
+        return el().key("root").w_full().h_full().child(arriving::view(p, view_w)).children(ui::top(s, p));
     }
     let leading = cx.chrome_insets().leading;
     if setup::shown(s) {
@@ -222,14 +226,12 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     }
     // The panel needs room beside the list and a readable chat, and beside a chat open next to it; a narrower window
     // shows it again once widened.
-    s.window_w.set(cx.window_size().0 / s.prefs.zoom.max(0.5));
     let file_beside = file_preview::beside(s);
-    let beside = file_beside.or(side_chat::shown(s).map(|_| side_chat::SIDE_W)).unwrap_or(0.0);
-    let wide = cx.window_size().0 >= s.prefs.sidebar + shell::PANEL_W + 520.0 + beside;
+    let wide = s.panel_fits();
     // A panel too narrow to show keeps no screen open for its hidden card.
     s.desk.unseen();
     // Always dark, like a screen: the computer's own colours read best on black, and its buttons with them.
-    if let Some(full) = computer::full_screen(s, &pal(true), (cx.window_size().0 / s.prefs.zoom.max(0.5), cx.window_size().1 / s.prefs.zoom.max(0.5))) {
+    if let Some(full) = computer::full_screen(s, &pal(true), (view_w, view_h)) {
         // The bot's computer over the whole window, until Collapse or Escape puts it back in its card.
         return el().key("root").w_full().h_full().on_paste(computer::paste).child(full).children(session_view::overlays(s, p, cx)).children(ui::top(s, p));
     }
@@ -240,20 +242,20 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             .w_full()
             .h_full()
             .child(settings::window(s, p, leading))
-            .children(palette::view(s, p, cx.window_size().1))
+            .children(palette::view(s, p, view_h))
             .children(session_view::overlays(s, p, cx))
             .children(ui::top(s, p));
     }
     if s.screen == panels::Screen::Routine && s.routine_page.full && s.routine_page.view == routine::View::Flow {
         // The flow canvas over the whole window, until its button or Escape puts it back on the page.
-        let (w, h) = (cx.window_size().0 / s.prefs.zoom.max(0.5), cx.window_size().1 / s.prefs.zoom.max(0.5));
+        let (w, h) = (view_w, view_h);
         s.flow_room.set((w, h));
         return el()
             .key("root")
             .w_full()
             .h_full()
             .child(routine::view(s, p, w, leading))
-            .children(palette::view(s, p, cx.window_size().1))
+            .children(palette::view(s, p, view_h))
             .children(session_view::overlays(s, p, cx))
             .children(ui::top(s, p));
     }
@@ -262,7 +264,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         panels::Screen::Group(_) => group::view(s, p),
         panels::Screen::Settings => el(),
         panels::Screen::Routine => {
-            let (w, h) = (cx.window_size().0 / s.prefs.zoom.max(0.5) - s.prefs.sidebar - 2.0, cx.window_size().1 / s.prefs.zoom.max(0.5));
+            let (w, h) = (view_w - s.sidebar_w() - 2.0, view_h);
             s.flow_room.set((w, h));
             routine::view(s, p, w, 0.0)
         }
@@ -321,7 +323,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .h_full()
         .child(shell::sidebar(s, p, leading))
         .child(stage)
-        .children((wide && file_beside.is_none()).then(|| shell::right_panel(s, p)).flatten());
+        .children(wide.then(|| shell::right_panel(s, p)).flatten());
     el().key("root")
         .w_full()
         .h_full()
@@ -344,7 +346,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .children(models::menu(s, p))
         .children(plan_meter::menu(s, p))
         .children(shell::account_menu(s, p))
-        .children(palette::view(s, p, cx.window_size().1))
+        .children(palette::view(s, p, view_h))
         .children(session_view::overlays(s, p, cx))
         .children(ui::top(s, p))
 }

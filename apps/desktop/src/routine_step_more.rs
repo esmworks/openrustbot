@@ -83,7 +83,7 @@ fn wait_label(on: Option<WaitOn>) -> &'static str {
 /// time shows.
 pub fn wait_fields(p: &Pal, d: &StepDraft, time: El) -> El {
     let m = &d.more;
-    let mut kinds = row().key("step-wait-on").gap(8.0).wrap();
+    let mut kinds = row().key("step-wait-on").gap(8.0).flex_wrap();
     for on in [None, Some(WaitOn::Mail), Some(WaitOn::Reply), Some(WaitOn::Webhook)] {
         let picked = m.on == on;
         let key = format!("step-wait-on-{}", on.map_or("time", |o| match o {
