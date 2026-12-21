@@ -7,5 +7,9 @@
   "preview_fit": "Vừa chiều rộng",
   "preview_percent": "{{n}}%",
   "preview_zoom": "Thu phóng",
-  "preview_cell": "Ô"
+  "preview_cell": "Ô",
+  "preview_show_page": "Trang",
+  "preview_show_code": "Mã nguồn",
+  "preview_copy_code": "Sao chép mã nguồn",
+  "preview_code_copied": "Đã sao chép mã nguồn"
 }

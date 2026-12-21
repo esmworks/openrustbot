@@ -7,5 +7,9 @@
   "preview_fit": "Sığdır",
   "preview_percent": "%{{n}}",
   "preview_zoom": "Yakınlaştırma",
-  "preview_cell": "Hücre"
+  "preview_cell": "Hücre",
+  "preview_show_page": "Sayfa",
+  "preview_show_code": "Kaynak",
+  "preview_copy_code": "Kaynağı kopyala",
+  "preview_code_copied": "Kaynak kopyalandı"
 }

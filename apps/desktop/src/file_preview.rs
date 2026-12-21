@@ -13,7 +13,7 @@ use session_view::palette::Pal;
 
 use crate::Host;
 use crate::panels::{Loaded, Screen};
-use crate::shell::{CHEVRON_LEFT, DOWNLOAD, EXTERNAL_LINK, X};
+use crate::shell::{BRACES, CHEVRON_LEFT, COPY, DOWNLOAD, EXTERNAL_LINK, EYE, X};
 use crate::text::t;
 
 /// The most of a file of words or a table read into its page.
@@ -71,6 +71,8 @@ pub struct Preview {
     pub at: PathBuf,
     /// The file drawn here, for a Word document or a workbook that could be read; the web view shows the rest.
     pub drawn: Option<crate::office_view::Drawn>,
+    /// For a web page, whether its source is shown rather than the page.
+    pub code: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -162,7 +164,7 @@ impl Host {
                 }
                 None => None,
             };
-            Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn })))
+            Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn, code: false })))
         });
     }
 
@@ -182,10 +184,7 @@ impl Host {
         let shown = match kind(&preview.name) {
             Some(Kind::Itself) => crate::web_pane::load_file(&preview.at),
             Some(Kind::Look) => crate::web_pane::load_look(&preview.at),
-            Some(Kind::Page) => match std::fs::read(&preview.at) {
-                Ok(b) => crate::web_pane::load_html(&still(&String::from_utf8_lossy(b.get(..PAGE_MAX).unwrap_or(&b)))),
-                Err(_) => false,
-            },
+            Some(Kind::Page) => show_page(&preview),
             Some(k) => {
                 let words = std::fs::read(&preview.at).map(|b| String::from_utf8_lossy(b.get(..WORDS_MAX).unwrap_or(&b)).into_owned());
                 match words {
@@ -204,11 +203,61 @@ impl Host {
         self.version += 1;
     }
 
+    /// Shows a web page's source, or the page again.
+    fn page_code(&mut self, code: bool) {
+        let Some(preview) = self.preview.as_mut().filter(|f| f.code != code) else { return };
+        preview.code = code;
+        if show_page(preview) {
+            self.version += 1;
+        }
+    }
+
     pub(crate) fn close_preview(&mut self) {
         self.preview = None;
         crate::web_pane::close();
         self.version += 1;
     }
+}
+
+/// A web page read, as far as it is drawn.
+fn page_words(at: &std::path::Path) -> Option<String> {
+    let bytes = std::fs::read(at).ok()?;
+    Some(String::from_utf8_lossy(bytes.get(..PAGE_MAX).unwrap_or(&bytes)).into_owned())
+}
+
+/// A web page in the web view: the page, drawn without what it would run, or its source as words.
+fn show_page(preview: &Preview) -> bool {
+    match page_words(&preview.at) {
+        Some(words) if preview.code => crate::web_pane::load_html(&page(&preview.name, &words, false)),
+        Some(words) => crate::web_pane::load_html(&still(&words)),
+        None => false,
+    }
+}
+
+/// For a web page, the bar's choice of the page or its source, and a press that copies the source.
+fn page_tools(p: &Pal, preview: &Preview) -> Option<El> {
+    if kind(&preview.name) != Some(Kind::Page) {
+        return None;
+    }
+    let mode = |key: &str, what: &'static rune::Icon, label: &str, code: bool| {
+        let b = crate::botpage::round(p, key, what, label).on_press(move |s: &mut Host| s.page_code(code));
+        if preview.code == code { b.fill(p.layer3) } else { b }
+    };
+    let at = preview.at.clone();
+    Some(
+        row()
+            .key("file-preview-page-tools")
+            .gap(2.0)
+            .center_y()
+            .child(mode("file-preview-show-page", &EYE, t!("preview_show_page"), false))
+            .child(mode("file-preview-show-code", &BRACES, t!("preview_show_code"), true))
+            .child(crate::botpage::round(p, "file-preview-copy", &COPY, t!("preview_copy_code")).on_press(move |s: &mut Host, tx: &mut rune::Tx| {
+                if let Some(words) = page_words(&at) {
+                    tx.copy(words);
+                    s.say(t!("preview_code_copied"), None);
+                }
+            })),
+    )
 }
 
 /// Opens a fetched file in its own program; one that would run a program is shown in its folder, with a word why.
@@ -299,6 +348,7 @@ pub fn view(p: &Pal, preview: &Preview, beside: bool, width: f32) -> El {
         .children((!beside).then(|| crate::botpage::round(p, "file-preview-back", &CHEVRON_LEFT, t!("preview_back")).on_press(|s: &mut Host| s.close_preview())))
         .child(text(preview.name.clone()).font(TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
         .children(preview.drawn.as_ref().and_then(|drawn| crate::office_view::tools(p, drawn)))
+        .children(page_tools(p, preview))
         .child(
             crate::botpage::round(p, "file-preview-outside", &EXTERNAL_LINK, t!("preview_open_outside"))
                 .on_press(move |s: &mut Host| open_outside(s, &open_at, &open_name)),

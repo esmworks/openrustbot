@@ -7,5 +7,9 @@
   "preview_fit": "По ширине",
   "preview_percent": "{{n}}%",
   "preview_zoom": "Масштаб",
-  "preview_cell": "Ячейка"
+  "preview_cell": "Ячейка",
+  "preview_show_page": "Страница",
+  "preview_show_code": "Исходный код",
+  "preview_copy_code": "Копировать код",
+  "preview_code_copied": "Код скопирован"
 }

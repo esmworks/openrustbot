@@ -7,5 +7,9 @@
   "preview_fit": "Ajustar à largura",
   "preview_percent": "{{n}}%",
   "preview_zoom": "Zoom",
-  "preview_cell": "Célula"
+  "preview_cell": "Célula",
+  "preview_show_page": "Página",
+  "preview_show_code": "Código-fonte",
+  "preview_copy_code": "Copiar código-fonte",
+  "preview_code_copied": "Código-fonte copiado"
 }

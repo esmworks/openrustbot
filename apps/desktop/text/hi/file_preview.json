@@ -7,5 +7,9 @@
   "preview_fit": "चौड़ाई में फ़िट",
   "preview_percent": "{{n}}%",
   "preview_zoom": "ज़ूम",
-  "preview_cell": "सेल"
+  "preview_cell": "सेल",
+  "preview_show_page": "पेज",
+  "preview_show_code": "सोर्स",
+  "preview_copy_code": "सोर्स कॉपी करें",
+  "preview_code_copied": "सोर्स कॉपी हुआ"
 }

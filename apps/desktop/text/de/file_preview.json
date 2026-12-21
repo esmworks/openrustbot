@@ -7,5 +7,9 @@
   "preview_fit": "An Breite anpassen",
   "preview_percent": "{{n}} %",
   "preview_zoom": "Zoom",
-  "preview_cell": "Zelle"
+  "preview_cell": "Zelle",
+  "preview_show_page": "Seite",
+  "preview_show_code": "Quelltext",
+  "preview_copy_code": "Quelltext kopieren",
+  "preview_code_copied": "Quelltext kopiert"
 }

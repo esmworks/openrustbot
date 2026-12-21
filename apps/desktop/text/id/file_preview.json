@@ -7,5 +7,9 @@
   "preview_fit": "Sesuaikan lebar",
   "preview_percent": "{{n}}%",
   "preview_zoom": "Perbesar",
-  "preview_cell": "Sel"
+  "preview_cell": "Sel",
+  "preview_show_page": "Halaman",
+  "preview_show_code": "Sumber",
+  "preview_copy_code": "Salin sumber",
+  "preview_code_copied": "Sumber disalin"
 }

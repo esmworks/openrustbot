@@ -7,5 +7,9 @@
   "preview_fit": "ملاءمة العرض",
   "preview_percent": "{{n}}٪",
   "preview_zoom": "التكبير",
-  "preview_cell": "الخلية"
+  "preview_cell": "الخلية",
+  "preview_show_page": "الصفحة",
+  "preview_show_code": "المصدر",
+  "preview_copy_code": "نسخ المصدر",
+  "preview_code_copied": "تم نسخ المصدر"
 }
