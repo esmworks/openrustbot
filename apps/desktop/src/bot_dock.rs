@@ -23,6 +23,7 @@ mod chat;
 mod choices;
 pub(crate) mod page;
 mod strip;
+mod wall;
 
 pub(crate) use choices::Choices;
 use choices::{Screen, Side};

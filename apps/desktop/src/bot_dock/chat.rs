@@ -4,7 +4,7 @@
 
 use super::strip::{amber, style, white};
 use super::{Beside, Dock, Line, Out, Talk};
-use crate::glass::glass;
+use crate::glass::dark;
 use crate::island::{Answer, Waiting};
 use crate::shell::{self, ARROW_UP, MAXIMIZE, X};
 use crate::text::t;
@@ -55,7 +55,7 @@ pub(super) fn view(st: &Dock) -> Option<El> {
     let writes = !card.is_some_and(|c| c.answer == Answer::InApp);
     let name = bot.name.clone();
     let foot = if writes { composer(st, &name) } else { el().key("dock-no-box").h(14.0) };
-    let panel = glass(col().key("dock-chat").hit().w(WIDTH).h(HEIGHT).radius(20.0));
+    let panel = dark(col().key("dock-chat").hit().w(WIDTH).h(HEIGHT).radius(20.0));
     Some(panel.child(head).child(body).children(stuck).child(foot))
 }
 

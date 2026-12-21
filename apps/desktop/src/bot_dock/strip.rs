@@ -2,8 +2,8 @@
 //! and what can be done with one that is there. Out of sight, only a thin line of it takes the pointer.
 
 use super::choices::Side;
-use super::{Beside, Dock, Face, Out, chat, state};
-use crate::glass::glass;
+use super::{Beside, Dock, Face, Out, chat, state, wall};
+use crate::glass::{dark, glass};
 use crate::shell::{self, MAXIMIZE, PLUS, SLIDERS, X};
 use crate::text::t;
 use rune::{Color, El, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, spacer, text};
@@ -15,7 +15,7 @@ const DOT: f32 = 10.0;
 /// Around the cells.
 const PAD: f32 = 5.0;
 /// The strip's corners away from the edge.
-const RADIUS: f32 = 16.0;
+const RADIUS: f32 = 18.0;
 /// Between the strip and what is open beside it.
 const GAP: f32 = 8.0;
 const MENU_WIDTH: f32 = 240.0;
@@ -64,7 +64,7 @@ fn scale(st: &Dock) -> f32 {
 
 /// How tall the strip is with `faces` on it, the plus below them, in the room the dock has.
 fn height(faces: usize, scale: f32) -> f32 {
-    ((faces + 1) as f32 * CELL * scale + 2.0 * PAD).min(super::ROOM.1 - 40.0)
+    ((faces + 1) as f32 * CELL * scale + 2.0 * PAD).min(super::ROOM.1 - 2.0 * (wall::FLARE + 2.0))
 }
 
 fn strip(st: &Dock) -> El {
@@ -111,7 +111,11 @@ fn strip(st: &Dock) -> El {
         Side::Left => base.ml(-RADIUS).pl(PAD + RADIUS).pr(PAD),
         Side::Right => base.mr(-RADIUS).pr(PAD + RADIUS).pl(PAD),
     };
-    glass(base.w(wide).py(PAD).radius(RADIUS)).child(list).child(add)
+    let side = st.feed.choices.side;
+    let edge = if side == Side::Left { RADIUS } else { wide - RADIUS };
+    let outline = wall::outline(side, edge, wide - RADIUS, tall, RADIUS);
+    // The outline draws the border too, as it leaves the box at the edge.
+    glass(base.w(wide).py(PAD).radius(RADIUS)).border(0.0, Color::TRANSPARENT).child(outline).child(list).child(add)
 }
 
 fn one(st: &Dock, f: &Face, cell: f32, size: f32) -> El {
@@ -157,7 +161,7 @@ fn one(st: &Dock, f: &Face, cell: f32, size: f32) -> El {
 }
 
 fn menu(key: &str) -> El {
-    glass(col().key(key.to_owned()).hit().w(MENU_WIDTH).padding(6.0).gap(2.0).radius(16.0))
+    dark(col().key(key.to_owned()).hit().w(MENU_WIDTH).padding(6.0).gap(2.0).radius(16.0))
 }
 
 fn item(key: String, lead: El, words: String) -> El {
@@ -236,7 +240,7 @@ mod tests {
     fn the_strip_grows_with_its_bots_and_stays_within_its_room() {
         assert_eq!(height(1, 1.0), 2.0 * CELL + 2.0 * PAD);
         assert_eq!(height(2, 0.5) - height(1, 0.5), CELL * 0.5);
-        assert_eq!(height(60, 1.6), super::super::ROOM.1 - 40.0);
+        assert_eq!(height(60, 1.6), super::super::ROOM.1 - 2.0 * (wall::FLARE + 2.0));
         // The largest strip and an open chat fit beside each other.
         assert!(CELL * 1.6 + 2.0 * PAD + GAP + chat::WIDTH <= super::super::ROOM.0);
     }
