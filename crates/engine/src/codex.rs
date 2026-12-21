@@ -513,7 +513,7 @@ impl Codex {
         };
         if self.tools.insert(id.clone()) {
             self.separate_next = true;
-            self.queue.push_back(Event::ToolStarted { id: id.clone(), name });
+            self.queue.extend(std::iter::once(Event::ToolStarted { id: id.clone(), name }).chain(crate::step_input::of_codex(&id, item)));
             if kind == "commandExecution" {
                 let command = item["command"].as_str().unwrap_or_default();
                 for (skill, path) in crate::skill_loads::in_command(command) {

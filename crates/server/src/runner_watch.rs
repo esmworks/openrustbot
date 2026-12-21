@@ -149,9 +149,11 @@ pub(crate) struct FailStreak {
     errors: HashMap<String, String>,
     /// The end of what the last counted failure said went wrong, scrubbed of secrets.
     last_error: Option<String>,
+    /// The same call working again and again.
+    repeats: crate::repeat_watch::Repeats,
 }
 
-/// What the run of failures calls for now.
+/// What the run of failures, or of the same call working again and again, calls for now.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Streak {
     /// Tell the agent this way does not work, with the text to send into its turn.
@@ -167,8 +169,10 @@ impl FailStreak {
         use engine::Event;
         match event {
             Event::ToolStarted { id, name } => {
+                self.repeats.started(id, name);
                 self.open.insert(id.clone(), (name.clone(), self.failed));
             }
+            Event::ToolAsked { id, digest } => self.repeats.asked(id, *digest),
             Event::ToolError { id, error } => {
                 self.errors.insert(id.clone(), error.clone());
             }
@@ -179,10 +183,11 @@ impl FailStreak {
             }
             Event::ToolEnded { id, failed } => {
                 let error = self.errors.remove(id);
+                let again = self.repeats.ended(id, *failed);
                 let (step, started_at) = self.open.remove(id)?;
                 if !failed {
                     (self.last, self.count, self.last_error) = (None, 0, None);
-                    return None;
+                    return again.map(Streak::Hint);
                 }
                 self.failed += 1;
                 let same = self.last.as_deref() == Some(step.as_str());
@@ -218,7 +223,7 @@ pub(crate) async fn act_on(chat: &str, driver: &mut engine::Driver, streak: Opti
     match streak? {
         Streak::Hint(hint) => {
             let told = driver.steer(&hint);
-            tracing::info!(chat, told, "the same step keeps failing; the agent is told to try another way");
+            tracing::info!(chat, told, "the same step keeps failing or repeating; the agent is told so");
             None
         }
         Streak::Stop(why) => {

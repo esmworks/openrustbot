@@ -688,7 +688,7 @@ impl Parser {
                         self.agents.insert(id, (title, 0));
                     }
                     out.extend(titles);
-                    out.extend(skill_loads(&v));
+                    out.extend(skill_loads(&v).into_iter().chain(crate::step_input::of_claude(&v).into_iter().map(Output::Event)));
                 } else if let Some(parent) = v.get("parent_tool_use_id").and_then(Value::as_str)
                     && let Some(step) = agent_step(&v)
                     && let Some((own, steps)) = self.agents.get_mut(parent)

@@ -428,6 +428,7 @@ impl Stream {
             self.titles.insert(id.to_owned(), title.to_owned());
             queue.push_back(Event::ToolTitled { id: id.to_owned(), title: title.to_owned() });
         }
+        queue.extend(crate::step_input::of_acp(id, u));
         // Only a step that reads counts: a shell command that shows the file, or a read of it, not an edit or a search.
         let input = u.get("rawInput").unwrap_or(&Value::Null);
         let mut found: Vec<(String, String)> = match name.as_str() {

@@ -28,6 +28,7 @@ pub mod sign_in;
 pub mod skill_loads;
 pub mod step_paths;
 mod step_error;
+mod step_input;
 mod step_unread;
 pub use step_error::step_error;
 pub mod trouble;
@@ -50,6 +51,8 @@ pub enum Event {
     ToolStarted { id: String, name: String },
     /// What the model says it does with a tool call it started ("Checking the disk space"), in its own words.
     ToolTitled { id: String, title: String },
+    /// What a tool call was asked, as a digest of its input: the same call made again has the same one.
+    ToolAsked { id: String, digest: u64 },
     /// Why a tool call failed, in its tool's words, sent just before the `ToolEnded` that says it failed.
     ToolError { id: String, error: String },
     ToolEnded { id: String, failed: bool },
@@ -524,6 +527,9 @@ impl Driver {
         }
     }
 }
+
+/// How the line that tells a turn what time it is begins, ahead of everything else the turn is sent.
+pub const NOW: &str = "[Now: ";
 
 /// `text` with what was said so far before it, for an agent session that started again and remembers nothing of the
 /// chat. `said` is the exchange, oldest first.

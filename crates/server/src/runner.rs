@@ -1190,8 +1190,8 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
     let chat = row.id.as_str();
     let result = match &event {
         Event::Usage(usage) => crate::usage::record(app, row, usage).await,
-        // Checked against the turn's limit before it gets here.
-        Event::Spent(_) => Ok(()),
+        // Looked at before they get here: the turn's limit, and the same call made again.
+        Event::Spent(_) | Event::ToolAsked { .. } => Ok(()),
         // The turn runs on the account the runner starts it on: the bot's first that does not rest.
         // A Codex turn tells its login's limits, which are the bots' one ChatGPT plan.
         Event::Plan(windows) => {

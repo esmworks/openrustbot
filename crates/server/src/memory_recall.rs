@@ -45,8 +45,13 @@ const COMMON: &[&str] = &[
 /// `text`, the person's words, with the notes that fit them before it; `text` as it is when none do, when `asked` is
 /// false (a turn the person did not start) or in a chat that gets no notes. What the person said lately in their other
 /// chats goes before both (`earlier_today`), and the chat open beside this one before the words (`beside_chat`): they
-/// are handed on the same turns, so they are asked for here.
+/// are handed on the same turns, so they are asked for here. The time goes before all of it (`clock`).
 pub async fn with(app: &App, chat: &ChatRow, asked: bool, plain: &str, text: String) -> String {
+    let text = with_notes(app, chat, asked, plain, text).await;
+    if asked { crate::clock::with(app, chat, plain, text).await } else { text }
+}
+
+async fn with_notes(app: &App, chat: &ChatRow, asked: bool, plain: &str, text: String) -> String {
     let text = crate::beside_chat::with(app, chat, asked, text).await;
     let text = crate::earlier_today::with(app, chat, asked, text).await;
     if !asked || chat.group || chat.guest.is_some() {

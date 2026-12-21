@@ -86,6 +86,8 @@ impl Script {
         // words this script reads, and `recall` gives all of it.
         let told = text;
         let text = text.rsplit_once(crate::TOLD_END).map_or(text, |(_, asked)| asked.trim_start());
+        // Nor is what time it is, which goes before everything else.
+        let text = text.strip_prefix(crate::NOW).and_then(|t| t.split_once("\n\n")).map_or(text, |(_, asked)| asked);
         self.step = if text.contains("slowest") {
             Duration::from_secs(3)
         } else if text.contains("slow") {
@@ -157,6 +159,15 @@ impl Script {
                 self.queue.push_back(Event::ToolTitled { id: id.clone(), title: "make test".into() });
                 self.queue.push_back(Event::ToolError { id: id.clone(), error: "make: *** [test] Error 1".into() });
                 self.queue.push_back(Event::ToolEnded { id, failed: true });
+            }
+        }
+        // `looking 3`: the same command run three times in a row, working each time.
+        if let Some(times) = text.split_once("looking ").and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<usize>().ok()) {
+            for i in 0..times {
+                let id = format!("looking-{i}");
+                self.queue.push_back(Event::ToolStarted { id: id.clone(), name: "Bash".into() });
+                self.queue.push_back(Event::ToolAsked { id: id.clone(), digest: 7 });
+                self.queue.push_back(Event::ToolEnded { id, failed: false });
             }
         }
         if text.contains("tool") {
@@ -272,7 +283,7 @@ mod tests {
             match s.next_event().await.unwrap() {
                 Event::Text(t) => text.push_str(&t),
                 Event::ToolStarted { .. } => tools += 1,
-                Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
+                Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::ToolAsked { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
                 Event::Usage(u) => assert_eq!(u.models[0].cost_usd, Some(0.01)),
                 Event::Ended(end) => {
                     assert_eq!(end, End::Done);

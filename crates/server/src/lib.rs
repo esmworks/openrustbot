@@ -187,6 +187,8 @@ pub mod routine_health;
 mod routine_mend;
 pub mod routine_queue;
 pub mod routine_repeats;
+mod repeat_watch;
+mod clock;
 pub mod routine_session;
 pub mod routine_backoff;
 pub mod routine_pause;

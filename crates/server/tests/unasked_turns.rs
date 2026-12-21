@@ -38,7 +38,7 @@ while IFS= read -r line; do
       say "started"
       ( sleep 1; kill $$ ) & ;;
     *)
-      say "answered: $(printf '%s' "$line" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p')" ;;
+      say "answered: $(printf '%s' "$line" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p' | sed 's/.*\\n//')" ;;
   esac
 done
 "#;
