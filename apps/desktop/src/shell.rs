@@ -107,6 +107,7 @@ mod icons;
 mod lively;
 mod panel;
 mod pinned;
+mod rail;
 mod sidebar;
 mod words;
 pub(crate) use account::*;
@@ -114,6 +115,7 @@ pub(crate) use chat_column::*;
 pub(crate) use faces::*;
 pub(crate) use icons::*;
 use pinned::*;
+use rail::*;
 pub(crate) use sidebar::*;
 pub(crate) use words::*;
 

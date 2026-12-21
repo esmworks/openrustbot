@@ -171,7 +171,7 @@ impl Host {
     }
 
     /// Whether something on `side` waits: unread, or a bot waiting for an answer.
-    fn side_unread(&self, side: Side) -> bool {
+    pub(crate) fn side_unread(&self, side: Side) -> bool {
         let bots = self.store.bots().iter().filter(|b| b.archived != Some(true) && self.side_of(b) == side).any(|b| self.bot_unread(&b.id) || self.waiting(&b.id).is_some());
         bots || self.store.chats().iter().any(|c| c.group.is_some() && self.chat_side(c) == side && self.unread(&c.id))
     }

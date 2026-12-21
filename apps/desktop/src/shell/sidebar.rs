@@ -68,6 +68,9 @@ pub(crate) fn bot_order(s: &Host) -> Vec<String> {
 }
 
 pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
+    if s.prefs.rail() {
+        return rail(s, p, leading);
+    }
     let top = strip(s, p, leading);
     let wanted = s.bot_search.as_ref().map(|e| e.text.trim().to_lowercase()).filter(|q| !q.is_empty());
     let live = |b: &&Bot| {
@@ -228,9 +231,10 @@ pub(super) fn toolbar(s: &Host, p: &Pal) -> El {
 /// lights are centred in, so they line up with the rows' buttons.
 pub const TOP_ROW: f32 = 56.0;
 
-/// The list's right edge, dragged to widen or narrow the list; a double click gives it its first width back.
+/// The list's right edge, dragged to widen or narrow the list, or far enough left to fold it to its faces; a double
+/// click gives it its first width back.
 pub(super) fn sidebar_edge() -> El {
-    use crate::prefs::{SIDEBAR, SIDEBAR_MAX, SIDEBAR_MIN};
+    use crate::prefs::{SIDEBAR, sidebar_width};
     el().key("sidebar-edge")
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .w(6.0)
@@ -240,7 +244,14 @@ pub(super) fn sidebar_edge() -> El {
             tx.instant();
             match d.phase {
                 rune::Phase::Down => d.data = s.prefs.sidebar,
-                rune::Phase::Move => s.prefs.sidebar = (d.data + d.dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX).round(),
+                rune::Phase::Move => {
+                    s.prefs.sidebar = sidebar_width(d.data + d.dx);
+                    // The folded list has no search field or unread switch to show them by, so it lists every bot.
+                    if s.prefs.rail() {
+                        s.bot_search = None;
+                        s.only_unread = false;
+                    }
+                }
                 rune::Phase::Up if d.cancelled() => s.prefs.sidebar = d.data,
                 rune::Phase::Up => s.save_prefs(),
             }
