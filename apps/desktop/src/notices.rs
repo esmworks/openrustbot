@@ -169,7 +169,7 @@ impl Host {
 
     fn set_push_away(&self, after_seconds: Option<u32>) {
         let api = self.api.clone();
-        let again = self.at_this.again();
+        let again = self.this_mac.at.again();
         self.job(async move {
             api.set_push_away(protocol::PushAway { after_seconds }).await?;
             again();

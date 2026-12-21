@@ -54,7 +54,7 @@ impl crate::Host {
     /// Starts the reports for the server in the window, and keeps them to what this computer shows.
     pub(crate) fn at_computer_sync(&mut self) {
         let shows = level(self.prefs.notify);
-        if let Some(told) = &self.at_this.0 {
+        if let Some(told) = &self.this_mac.at.0 {
             told.send_if_modified(|now| std::mem::replace(&mut now.0, shows) != shows);
             return;
         }
@@ -64,7 +64,7 @@ impl crate::Host {
         let Some(rt) = &self.runtime else { return };
         let (tell, told) = watch::channel((shows, 0));
         rt.spawn(report(self.api.clone(), told));
-        self.at_this.0 = Some(tell);
+        self.this_mac.at.0 = Some(tell);
     }
 }
 
