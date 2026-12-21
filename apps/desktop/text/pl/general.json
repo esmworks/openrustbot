@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Zaawansowane",
-  "general_advanced_hint": "Układ czatów i listy. Większość osób nie musi tego zmieniać.",
   "general_clock": "Czas",
   "general_island": "Pokazuj u góry ekranu",
   "general_island_hint": "Mały pasek u góry ekranu pojawia się, gdy bot o coś pyta lub pracuje, a odpowiadasz tam bez otwierania OpenRustBot.",

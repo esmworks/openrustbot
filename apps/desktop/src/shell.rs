@@ -35,54 +35,59 @@ pub(crate) fn hex(s: &str) -> Color {
     rune::color::hex(s).unwrap_or(Color::WHITE)
 }
 
-/// Near-black greys and the green accent laid over the timeline's own colours, so the chat, the composer and the
-/// columns beside them read as one surface.
-pub fn register_theme() {
-    static DONE: OnceLock<()> = OnceLock::new();
-    // One theme for each accent tone; the person's choice says which is drawn.
-    DONE.get_or_init(|| for tone in crate::accent::Accent::ALL {
-        let (fill, on_dark, on_light) = tone.colors();
-        let c = |l: f32| rune::oklch(l, 0.0, 0.0).hex();
-        let a = |l: f32, alpha: f32| rune::oklch(l, 0.0, 0.0).alpha(alpha).hex();
-        let map = |pairs: Vec<(&str, String)>| {
-            pairs.into_iter().map(|(k, v)| (k.to_owned(), serde_json::Value::String(v))).collect()
-        };
-        let dark = map(vec![
-            ("background-bg-deep", c(0.11)),
-            ("background-bg-base", c(0.13)),
-            ("background-bg-layer-01", c(0.18)),
-            ("background-bg-layer-02", c(0.2)),
-            ("background-bg-layer-03", c(0.22)),
-            ("background-bg-layer-04", c(0.24)),
-            ("background-bg-contrast", c(0.24)),
-            ("border-border-base", a(1.0, 0.09)),
-            ("border-border-muted", a(1.0, 0.07)),
-            ("border-border-strong", a(1.0, 0.16)),
-            ("text-text-base", c(0.95)),
-            ("text-text-muted", c(0.65)),
-            ("text-text-faint", c(0.52)),
-            ("icon-icon-base", c(0.95)),
-            ("icon-icon-muted", c(0.65)),
-            ("icon-icon-faint", c(0.52)),
-            ("background-bg-accent", fill.into()),
-            ("text-text-accent", on_dark.into()),
-        ]);
-        let light = map(vec![
-            ("background-bg-deep", c(0.97)),
-            ("background-bg-base", c(0.985)),
-            ("background-bg-layer-01", c(1.0)),
-            ("background-bg-layer-02", c(0.97)),
-            ("background-bg-layer-03", c(0.955)),
-            ("background-bg-layer-04", c(0.94)),
-            ("border-border-base", c(0.91)),
-            ("text-text-base", c(0.18)),
-            ("text-text-muted", c(0.5)),
-            ("background-bg-accent", fill.into()),
-            ("text-text-accent", on_light.into()),
-        ]);
-        let id = tone.theme();
-        session_view::themes::register(&id, &id, [light, dark]);
-    });
+/// The theme the window is drawn in: the dark shade and the accent the person chose laid over the timeline's own
+/// colours, so the chat, the composer and the columns beside them read as one surface.
+pub const THEME: &str = "openrustbot";
+
+/// Registers `THEME` in the person's shade and accent. One theme whose colours are replaced when the choice changes,
+/// rather than one for every pairing, which would keep dozens of full colour tables for the one shown.
+pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surface) {
+    static SHOWN: Mutex<Option<(crate::accent::Accent, crate::surface::Surface)>> = Mutex::new(None);
+    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if *shown == Some((tone, shade)) {
+        return;
+    }
+    *shown = Some((tone, shade));
+    let (fill, on_dark, on_light) = tone.colors();
+    let g = |l: f32| shade.ground(l).hex();
+    let ink = |l: f32| shade.ink(l).hex();
+    let c = |l: f32| rune::oklch(l, 0.0, 0.0).hex();
+    let a = |l: f32, alpha: f32| rune::oklch(l, 0.0, 0.0).alpha(alpha).hex();
+    let map = |pairs: Vec<(&str, String)>| pairs.into_iter().map(|(k, v)| (k.to_owned(), serde_json::Value::String(v))).collect();
+    let dark = map(vec![
+        ("background-bg-deep", g(0.11)),
+        ("background-bg-base", g(0.13)),
+        ("background-bg-layer-01", g(0.18)),
+        ("background-bg-layer-02", g(0.2)),
+        ("background-bg-layer-03", g(0.22)),
+        ("background-bg-layer-04", g(0.24)),
+        ("background-bg-contrast", g(0.24)),
+        ("border-border-base", a(1.0, 0.09)),
+        ("border-border-muted", a(1.0, 0.07)),
+        ("border-border-strong", a(1.0, 0.16)),
+        ("text-text-base", ink(0.95)),
+        ("text-text-muted", ink(0.65)),
+        ("text-text-faint", ink(0.52)),
+        ("icon-icon-base", ink(0.95)),
+        ("icon-icon-muted", ink(0.65)),
+        ("icon-icon-faint", ink(0.52)),
+        ("background-bg-accent", fill.into()),
+        ("text-text-accent", on_dark.into()),
+    ]);
+    let light = map(vec![
+        ("background-bg-deep", c(0.97)),
+        ("background-bg-base", c(0.985)),
+        ("background-bg-layer-01", c(1.0)),
+        ("background-bg-layer-02", c(0.97)),
+        ("background-bg-layer-03", c(0.955)),
+        ("background-bg-layer-04", c(0.94)),
+        ("border-border-base", c(0.91)),
+        ("text-text-base", c(0.18)),
+        ("text-text-muted", c(0.5)),
+        ("background-bg-accent", fill.into()),
+        ("text-text-accent", on_light.into()),
+    ]);
+    session_view::themes::register(THEME, THEME, [light, dark]);
 }
 
 /// A Lucide icon: its outline drawn with Lucide's stroke.

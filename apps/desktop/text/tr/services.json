@@ -41,5 +41,12 @@
   "services_live_hint": "Sohbetten bir botu arayıp onunla konuşun. Bu ses yalnızca dinler ve konuşur: istediğiniz şey sohbete mesajınız olarak gider, işi bot orada yapar, ses de yanıtını söyler. Görüşmenin sesi anahtarınızla bu sağlayıcıya gider; sohbetten ya da botun notlarından hiçbir şey gitmez.",
   "services_live_no_provider": "Botlarınızı aramak için Sağlayıcılar'a bir Google Gemini ya da OpenAI anahtarı ekleyin.",
   "services_live_model": "Model, ör. gemini-4-live ya da gpt-live-1.1",
-  "services_live_voice_hint": "Konuşacağı ses; Gemini için Kore, OpenAI için marin gibi. Boşsa sağlayıcının kendi sesi. Değişiklik bir sonraki aramada geçerli olur."
+  "services_live_voice_hint": "Konuşacağı ses; Gemini için Kore, OpenAI için marin gibi. Boşsa sağlayıcının kendi sesi. Değişiklik bir sonraki aramada geçerli olur.",
+  "services_live_voice_default": "OpenAI'ın kendi sesi",
+  "services_live_voice_other": "Başka bir ses yaz…",
+  "services_voice_female": "Kadın",
+  "services_voice_male": "Erkek",
+  "services_live_voice_own": "Ses adı",
+  "services_live_voice_own_hint": "OpenAI'ın eklediği ama listede henüz olmayan bir ses için: OpenAI konsolunda göründüğü adı.",
+  "services_live_voice_own_placeholder": "ör. marin"
 }

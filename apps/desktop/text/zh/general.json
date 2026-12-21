@@ -1,6 +1,4 @@
 {
-  "general_advanced": "高级",
-  "general_advanced_hint": "聊天和列表的布局。大多数人无需更改。",
   "general_clock": "时间",
   "general_island": "在屏幕顶部显示",
   "general_island_hint": "当机器人提问或工作时，屏幕顶部会出现一条小横条，你无需打开 OpenRustBot 就能在那里回答。",

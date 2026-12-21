@@ -7,7 +7,7 @@
 use crate::panels::Loaded;
 use crate::settings::{card, empty, inline_field, item};
 use crate::text::t;
-use crate::{Host, ui};
+use crate::{Host, live_voices, ui};
 use protocol::{EditMediaSettings, EditVoiceSettings};
 use rune::tok::type_;
 use rune::{El, TextEdit, Tx, row, spacer, text};
@@ -89,13 +89,15 @@ pub struct Service {
     pub provider: String,
     pub model: TextEdit,
     pub voice: TextEdit,
+    /// The live voice is being written rather than picked from the list.
+    pub own_voice: bool,
 }
 
 impl Service {
     /// The fields of a saved `provider/model`.
     fn from_saved(model: &str, voice: &str) -> Service {
         let (provider, id) = model.split_once('/').unwrap_or(("", ""));
-        Service { provider: provider.to_owned(), model: TextEdit::new(id), voice: TextEdit::new(voice) }
+        Service { provider: provider.to_owned(), model: TextEdit::new(id), voice: TextEdit::new(voice), own_voice: false }
     }
 
     /// The `provider/model` to save; empty, which is off, unless both are given.
@@ -220,7 +222,20 @@ fn service_card(s: &Host, p: &Pal, kind: Kind, title: &str, hint: &str) -> El {
         Kind::Video => t!("services_video_model"),
     };
     rows.push(item(p, "model", None, t!("services_model"), None, vec![inline_field(p, &format!("{}-model", kind.key()), placeholder, &f.model, model_get, save)]));
-    if matches!(kind, Kind::Speech | Kind::Live) {
+    // OpenAI's live voices are picked from a list, as its console offers them; others are written by name.
+    if kind == Kind::Live && f.provider == "openai" {
+        rows.push(item(p, "voice", None, t!("services_voice"), Some(t!("services_live_voice_hint").into()), vec![live_voices::select(s, p)]));
+        if live_voices::writes_own(f.own_voice, &f.voice.text) {
+            rows.push(item(
+                p,
+                "voice-own",
+                None,
+                t!("services_live_voice_own"),
+                Some(t!("services_live_voice_own_hint").into()),
+                vec![inline_field(p, &format!("{}-voice", kind.key()), t!("services_live_voice_own_placeholder"), &f.voice, voice_get, save)],
+            ));
+        }
+    } else if matches!(kind, Kind::Speech | Kind::Live) {
         let hint = if kind == Kind::Live { t!("services_live_voice_hint") } else { t!("services_voice_hint") };
         rows.push(item(
             p,
@@ -396,7 +411,7 @@ mod tests {
         // A model id may hold slashes of its own.
         assert_eq!(Service::from_saved("openrouter/openai/gpt-4o-mini-tts", "").written(), "openrouter/openai/gpt-4o-mini-tts");
         assert_eq!(Service::from_saved("", "").written(), "");
-        let half = Service { provider: "openai".into(), model: TextEdit::new("  "), voice: TextEdit::new("") };
+        let half = Service { provider: "openai".into(), model: TextEdit::new("  "), ..Service::default() };
         assert_eq!(half.written(), "", "a provider without a model is off");
     }
 

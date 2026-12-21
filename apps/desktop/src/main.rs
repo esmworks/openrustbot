@@ -60,6 +60,9 @@ mod routine_days;
 mod routine_watch_tool;
 mod emoji_pick;
 mod accent;
+mod app_icon;
+mod look;
+mod surface;
 mod memory_flags;
 mod early_upload;
 mod selection_bar;
@@ -150,6 +153,7 @@ mod memory_settings;
 mod person_invite;
 mod profile_page;
 mod ai_services;
+mod live_voices;
 mod defaults;
 mod read_aloud;
 mod reply_more;
@@ -585,7 +589,7 @@ impl Host {
             team_side: spaces::load_team_side(),
             dark: match arg("--theme") {
                 Some(theme) => theme != "light",
-                None => settings::saved_theme() != Some("light".into()),
+                None => look::saved_theme() != Some("light".into()),
             },
             drop_over: false,
             card_picks: Default::default(),
@@ -593,7 +597,7 @@ impl Host {
             card_draft: TextEdit::new(""),
             form_edits: Default::default(),
             form_open: None,
-            follow_system: arg("--theme").is_none() && settings::saved_theme().as_deref() == Some("system"),
+            follow_system: arg("--theme").is_none() && look::saved_theme().as_deref() == Some("system"),
             files: Vec::new(),
             drafts: Default::default(),
             ask_draft: None,
@@ -844,18 +848,6 @@ fn tray_icon() -> rune::TrayIcon {
         (16, 16, dot.collect())
     });
     rune::TrayIcon::rgba(width, height, pixels).template(true)
-}
-
-/// The Dock's icon. An app bundle names its icon in its Info.plist; run as a bare program, as from a build, the
-/// app would get the system's blank one instead. Set once AppKit has finished launching, which sets its own.
-#[cfg(target_os = "macos")]
-fn set_dock_icon() {
-    use objc2::AllocAnyThread;
-    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
-    let data = objc2_foundation::NSData::with_bytes(include_bytes!("../../../assets/icon/icon.png"));
-    let Some(image) = objc2_app_kit::NSImage::initWithData(objc2_app_kit::NSImage::alloc(), &data) else { return };
-    // SAFETY: on the main thread, with an image that lives as long as the app holds it.
-    unsafe { objc2_app_kit::NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
 }
 
 fn main() {

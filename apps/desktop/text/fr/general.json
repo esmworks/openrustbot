@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Avancé",
-  "general_advanced_hint": "La disposition des conversations et de la liste. La plupart des gens n’ont pas besoin d’y toucher.",
   "general_clock": "Heure",
   "general_island": "Afficher en haut de l’écran",
   "general_island_hint": "Une petite bande en haut de l’écran apparaît quand un bot pose une question ou travaille, et vous répondez là sans ouvrir OpenRustBot.",

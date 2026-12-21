@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Avanzado",
-  "general_advanced_hint": "Cómo se disponen los chats y la lista. Casi nadie necesita cambiarlo.",
   "general_clock": "Hora",
   "general_island": "Mostrar en la parte superior de la pantalla",
   "general_island_hint": "Una pequeña franja en la parte superior de la pantalla aparece cuando un bot pregunta algo o trabaja, y respondes allí sin abrir OpenRustBot.",

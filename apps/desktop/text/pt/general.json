@@ -1,6 +1,4 @@
 {
-  "general_advanced": "Avançado",
-  "general_advanced_hint": "Como as conversas e a lista são dispostas. A maioria das pessoas não precisa mudar isso.",
   "general_clock": "Hora",
   "general_island": "Mostrar no topo da tela",
   "general_island_hint": "Uma pequena faixa no topo da tela aparece quando um bot pergunta algo ou trabalha, e você responde ali sem abrir o OpenRustBot.",
