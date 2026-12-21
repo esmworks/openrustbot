@@ -212,6 +212,10 @@ pub fn parse_rule(raw: &str, allow: bool) -> Result<Rule, Text> {
         if !path.is_absolute() || folder.chars().count() > FOLDER_MAX || folder.chars().any(char::is_control) || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             return Err(bad(Key::ApprovalRuleEmpty));
         }
+        // Only a yes is kept for a folder: an ask or block rule holds everywhere.
+        if !allow {
+            return Err(bad(Key::ApprovalRuleEmpty));
+        }
         return match parse_rule(&format!("{rule})"), allow)? {
             command @ (Rule::Command(_) | Rule::Prefix(_)) => Ok(Rule::In { folder: folder.to_owned(), rule: Box::new(command) }),
             _ => Err(bad(Key::ApprovalRuleEmpty)),
@@ -713,6 +717,7 @@ async fn decide(
         && second.is_none()
         && imitates.is_none()
         && request.tool == SHELL
+        && request.input.get("dangerouslyDisableSandbox").and_then(Value::as_bool) != Some(true)
         && !asked_by(&current.ask_rules, &request, here)
         && let (Some(folders), Some(command)) = (folders, request.command.as_deref())
         && crate::plain_reads::only_reads_inside(command, request.input.get("cwd").and_then(Value::as_str).map(Path::new), folders)
@@ -952,6 +957,7 @@ mod tests {
             assert!(parse_rule(bad, true).is_err(), "{bad}");
         }
         assert!(parse_rule("mcp__pay__refund(amount > 5) in /x", false).is_err());
+        assert!(parse_rule("Bash(npm test) in /x", false).is_err(), "an ask or block rule holds everywhere");
         // A long folder does not take the command's room.
         let deep = format!("/{}", "d".repeat(300));
         let long = format!("echo {}", "a".repeat(180));

@@ -7,7 +7,8 @@
 //!   that follows links out of a folder (`grep -R`, `rg -L`), runs a program (`rg --pre`, `rg -z`), follows a file
 //!   forever (`tail -f`), reads a list of names or patterns from a file (`grep -f`, `wc --files0-from`) or writes
 //!   (`sed -i`, `sort -o`); `sed` only prints lines (`sed -n '1,20p'`);
-//! - commands are joined by `&&`, `;` or `|` and nothing else; `cd` into a folder of the chat may come first;
+//! - commands are joined by `&&`, `;` or `|` and nothing else; `cd` into a folder of the chat, written whole, may come
+//!   first; the line may be handed to a shell whole (`bash -lc '…'`);
 //! - every word is plain or quoted whole: no variable, substitution, glob, `~`, brace, backslash, history mark,
 //!   variable set for the command, or redirection but the output joined or dropped (`2>&1`, `2>/dev/null`);
 //! - every file named is inside the chat's folders: an absolute path once links are followed (one that does not exist
@@ -317,37 +318,52 @@ pub fn only_reads_inside(line: &str, cwd: Option<&Path>, folders: &Folders) -> b
         return false;
     }
     let Some(commands) = commands(line) else { return false };
-    let mut cwd: Option<PathBuf> = match cwd {
+    let cwd: Option<PathBuf> = match cwd {
         Some(c) => match c.canonicalize() {
             Ok(real) if roots.iter().any(|r| real.starts_with(r)) => Some(real),
             _ => return false,
         },
         None => None,
     };
+    // A shell started to run the line (`bash -lc '…'`, as one engine sends every command) runs what it is given.
+    if let [(Join::Start, words)] = commands.as_slice()
+        && let [shell, flag, script] = words.as_slice()
+        && WRAPPING_SHELLS.contains(&shell.as_str())
+        && matches!(flag.as_str(), "-c" | "-lc")
+    {
+        return script_reads_inside(script, cwd, &roots);
+    }
+    script_reads_inside(line, cwd, &roots)
+}
+
+/// The shells an engine may wrap a command in, by the names it gives them.
+const WRAPPING_SHELLS: &[&str] = &["bash", "zsh", "sh", "/bin/bash", "/bin/zsh", "/bin/sh", "/usr/bin/bash", "/usr/bin/zsh", "/usr/bin/sh"];
+
+/// [`only_reads_inside`] for the line a shell runs, with the folders followed and the place it runs in, when known.
+fn script_reads_inside(line: &str, mut cwd: Option<PathBuf>, roots: &[PathBuf]) -> bool {
+    let Some(commands) = commands(line) else { return false };
     let count = commands.len();
     for (i, (join, words)) in commands.iter().enumerate() {
+        // zsh reads a word that starts with `=` as the path of the program it names.
+        if words.iter().any(|w| w.starts_with('=')) {
+            return false;
+        }
         let Some((program, args)) = words.split_first() else { return false };
         if program == "cd" {
-            // Only first, into one folder of the chat, before what runs there; never in a pipe.
+            // Only first, into one folder of the chat written whole, before what runs there; never in a pipe. A
+            // relative folder could be found through `CDPATH`, and `-` is the folder before.
             let piped = *join == Join::Pipe || commands.get(i + 1).is_some_and(|(j, _)| *j == Join::Pipe);
             let [dir] = args else { return false };
-            if i != 0 || piped || i + 1 == count || !inside(dir, cwd.as_deref(), &roots) {
+            if i != 0 || piped || i + 1 == count || !Path::new(dir).is_absolute() || !inside(dir, None, roots) {
                 return false;
             }
-            let path = Path::new(dir);
-            cwd = match (path.is_absolute(), &cwd) {
-                (true, _) => path.canonicalize().ok(),
-                (false, Some(c)) => c.join(path).canonicalize().ok(),
-                (false, None) => None,
-            };
-            if (path.is_absolute() || cwd.is_some()) && cwd.is_none() {
-                return false;
-            }
+            let Ok(real) = Path::new(dir).canonicalize() else { return false };
+            cwd = Some(real);
             continue;
         }
         let Some(reader) = READERS.iter().find(|r| r.name == program) else { return false };
         let Some(files) = named_files(reader, args) else { return false };
-        if !files.iter().all(|f| inside(f, cwd.as_deref(), &roots)) {
+        if !files.iter().all(|f| inside(f, cwd.as_deref(), roots)) {
             return false;
         }
     }
@@ -388,7 +404,8 @@ mod tests {
             "rg --files src",
             "sed -n '1,20p' notes.md",
             "sed -n 5p notes.md",
-            "cd src && ls -la",
+            "bash -lc 'ls -la'",
+            "/bin/zsh -c 'cat notes.md | head -3'",
             "cat notes.md 2>/dev/null | sort | uniq -c",
             "cat notes.md 2>&1 | head",
             "pwd; ls",
@@ -444,6 +461,13 @@ mod tests {
             "cd ..",
             "ls | cd src",
             "cd src",
+            "cd src && ls -la",
+            "cd - && ls",
+            "cat =ls",
+            "bash -lc 'cat /etc/passwd'",
+            "bash -c 'ls' extra",
+            "bash -i 'ls'",
+            "ls && bash -lc 'ls'",
             "ls {a,b}",
             "cat notes.md # comment",
             "cat notes.md\nrm notes.md",
