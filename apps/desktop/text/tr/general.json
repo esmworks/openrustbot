@@ -1,7 +1,7 @@
 {
   "general_clock": "Saat",
   "general_island": "Ekranın üstünde göster",
-  "general_island_hint": "Bir bot bir şey sorduğunda ya da çalışırken ekranın üst ortasında küçük bir şerit çıkar; soruyu OpenRustBot'u açmadan oradan yanıtlarsınız.",
+  "general_island_hint": "Ekranın üst ortasında küçük bir şerit durur. Botlarınızın sorularını OpenRustBot'u açmadan oradan yanıtlar, botunuzla oradan konuşursunuz.",
   "general_login": "Bilgisayar açılınca başlat",
   "general_login_failed": "Ayar değiştirilemedi: {{error}}",
   "general_login_hint": "Bilgisayarınızı açtığınızda OpenRustBot kendiliğinden başlar; rutinler ve bildirimler siz açmadan çalışır.",

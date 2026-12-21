@@ -715,7 +715,7 @@ pub(crate) fn spoken(markdown: &str) -> String {
 }
 
 /// `[words](address)` read as its words.
-fn unlink(line: &str) -> String {
+pub(crate) fn unlink(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
     while let Some(open) = rest.find('[') {

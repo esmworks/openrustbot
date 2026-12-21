@@ -4,7 +4,7 @@
 //! Pressed, it opens a card hung below it with what waits on the person and the bots at work, or the word that nothing
 //! does, and the row that starts talking to a bot; pressed again, it folds.
 
-use super::{Island, Mode, Out, doing, face, first_line, hex_amber, shape, small_radius, small_width, style, white, working_dot};
+use super::{Island, Mode, Out, Rest, doing, face, first_line, hex_amber, pressed, shape, small_height, style, white, working_dot};
 use crate::text::{plural, t};
 use crate::voice::{AUDIO_LINES, MIC};
 use protocol::Bot;
@@ -52,10 +52,14 @@ pub(super) fn shoulder(right: bool) -> El {
 /// A card hung below the small shape. The desktop shows through it, blurred by the system and darkened enough to read
 /// white words on; where the system blurs nothing, the darkening alone is drawn.
 pub(super) fn dropped(key: &str, width: f32) -> El {
+    card(key).w(width)
+}
+
+/// [`dropped`], as wide as what it holds.
+pub(super) fn card(key: &str) -> El {
     col()
         .key(key.to_owned())
         .hit()
-        .w(width)
         .mt(GAP)
         .radius(16.0)
         .fill(Color { r: 0.02, g: 0.02, b: 0.03, a: 0.55 })
@@ -67,9 +71,13 @@ pub(super) fn dropped(key: &str, width: f32) -> El {
 /// The small shape.
 pub(super) fn small(st: &Island) -> El {
     let f = &st.feed;
-    let h = f.bar;
-    let size = (h - 14.0).clamp(14.0, 20.0);
-    let first = f.cards.first().map(|c| &c.bot).or(f.work.first().map(|w| &w.bot)).or(f.talk.as_ref());
+    let h = small_height(f);
+    let size = (h - 14.0).clamp(14.0, 28.0);
+    let busy = f.cards.first().map(|c| &c.bot).or(f.work.first().map(|w| &w.bot));
+    let mark = match (busy, f.choices.rest) {
+        (None, Rest::App) => crate::app_icon::thumb(f.icon).map(|px| el().w(size + 2.0).h(size + 2.0).pixels(&px)),
+        (bot, _) => bot.or(f.talk.as_ref()).map(|b| face(b, size)),
+    };
     let (says, sign) = if !f.cards.is_empty() {
         let count = text(f.cards.len().to_string()).font(style(12.0, 600.0)).color(hex_amber());
         (plural!("island_summary", f.cards.len()), row().h(18.0).min_w(18.0).px(5.0).radius(9.0).center().fill(hex_amber().alpha(0.18)).child(count))
@@ -85,13 +93,13 @@ pub(super) fn small(st: &Island) -> El {
         let clock = text(st.look.clock.clone()).font(style(13.0, 600.0)).color(Color::WHITE);
         (st.look.doing.to_owned(), Some(icon(glyph, 15.0).color(Color::WHITE)), clock)
     } else {
-        (says, first.map(|b| face(b, size)), sign)
+        (says, mark, sign)
     };
     let content = row().key("island-small").w_full().h(h).px(14.0).center_y().children(left).child(spacer()).child(sign);
-    shape("island-shape", small_width(f), h, small_radius(f)).role("button").label(says).child(content).on_press(|st: &mut Island, tx: &mut Tx| {
+    shape(f).role("button").label(says).child(content).on_press(pressed(|st: &mut Island, tx: &mut Tx| {
         st.press_small();
         tx.instant();
-    })
+    }))
 }
 
 fn item(key: String) -> El {
@@ -122,10 +130,10 @@ pub(super) fn view(st: &Island) -> El {
         list = list.child(
             about(format!("island-menu-card-{}", c.card), &c.bot, first_line(&c.question))
                 .child(el().w(7.0).h(7.0).radius(3.5).fill(hex_amber()))
-                .on_press(move |st: &mut Island, tx: &mut Tx| {
+                .on_press(pressed(move |st: &mut Island, tx: &mut Tx| {
                     st.press_open(Some(card.clone()));
                     tx.instant();
-                }),
+                })),
         );
     }
     for w in &f.work {
@@ -133,7 +141,7 @@ pub(super) fn view(st: &Island) -> El {
         list = list.child(
             about(format!("island-menu-work-{}", w.bot.id), &w.bot, doing(w.screen).to_owned())
                 .child(working_dot())
-                .on_press(move |st: &mut Island| st.open_in_app(chat.clone())),
+                .on_press(pressed(move |st: &mut Island, _| st.open_in_app(chat.clone()))),
         );
     }
     if let Some(bot) = f.talk.as_ref().filter(|_| f.live.is_none()) {
@@ -142,7 +150,7 @@ pub(super) fn view(st: &Island) -> El {
             item("island-talk".into())
                 .child(icon(&MIC, 15.0).color(white(0.8)))
                 .child(text(t!("island_talk", bot = bot.name.clone())).font(style(13.0, 500.0)).color(Color::WHITE).truncate().min_w(0.0))
-                .on_press(move |st: &mut Island| st.talk(id.clone())),
+                .on_press(pressed(move |st: &mut Island, _| st.talk(id.clone()))),
         );
     }
     dropped("island-menu-card", MENU_WIDTH).child(list)

@@ -64,6 +64,8 @@ lucide!(REPLY, "lb-reply", r#"<path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 1
 lucide!(GIT_BRANCH, "lb-git-branch", r#"<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>"#);
 lucide!(HISTORY, "lb-history", r#"<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>"#);
 lucide!(CLOCK, "lb-clock", r#"<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>"#);
+// A screen with a camera notch in its top edge.
+lucide!(NOTCH, "lb-notch", r#"<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M8 4v2a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V4"/>"#);
 lucide!(MONITOR, "lb-monitor", r#"<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>"#);
 lucide!(
     SERVER,

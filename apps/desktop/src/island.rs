@@ -19,15 +19,18 @@ use crate::text::t;
 use crate::voice::call::{Live, Look};
 use protocol::{Bot, CardSpec, CardValue};
 use rune::{
-    AppHandle, Color, Cx, El, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlaySpec, TextEdit,
+    AppHandle, Color, Cx, El, Haptic, ImpactStrength, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlaySpec, TextEdit,
     TextStyle, Tx, col, el, icon, row, spacer, text, text_input,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+mod answer;
+mod choices;
 mod menu;
 mod talk;
 
+pub(crate) use choices::{Choices, HEIGHTS, Rest, WIDTHS};
 pub(crate) use talk::say;
 
 /// Room for the shape at its largest; the surface is see-through around it.
@@ -50,6 +53,8 @@ const WING: f32 = 54.0;
 /// The small shape on a display with no notch.
 const PLAIN_WIDTH: f32 = 148.0;
 const OPEN_WIDTH: f32 = 520.0;
+/// Between the capsule on a plain menu bar and the bar's edges.
+const CAPSULE_GAP: f32 = 2.0;
 
 const INK: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
 
@@ -116,6 +121,21 @@ pub struct Feed {
     pub talk: Option<Bot>,
     /// The talk started from the strip that goes on now.
     pub live: Option<Live>,
+    /// The person's last request in the talk that the bot answered, and the answer.
+    pub answer: Option<(String, String)>,
+    /// The app's window is in front, so a card that comes is seen there.
+    pub front: bool,
+    pub(crate) choices: Choices,
+    /// The app's icon, for a strip that shows it at rest.
+    pub icon: crate::app_icon::AppIcon,
+}
+
+impl Feed {
+    /// Whether the strip is on screen: with something to show, or at rest where it may rest.
+    fn shown(&self) -> bool {
+        let rests = self.talk.is_some() && (self.notch || self.choices.plain);
+        rests || !self.cards.is_empty() || !self.work.is_empty() || self.live.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +152,8 @@ enum Mode {
     NotSent,
     /// Why a talk did not start or how it ended (`note`), for a moment.
     Note,
+    /// A made-up card, for a person who looks at how one comes.
+    Sample,
 }
 
 /// What the strip asks of the app.
@@ -167,6 +189,8 @@ pub struct Island {
     /// What `Mode::Note` says, and whether it offers the page to choose a live voice on.
     note: (String, bool),
     peek: Option<String>,
+    /// The request whose answer the person closed.
+    read: Option<String>,
     /// The cards answered here or put aside during a talk, which do not open by themselves again.
     aside: HashSet<String>,
     /// Only a card made after the app started is news; one that was there before, or came back after the server did,
@@ -234,6 +258,19 @@ pub fn answer_failed() {
     });
 }
 
+/// Shows how a card comes, with one that asks nothing.
+pub(crate) fn sample() {
+    with_handle(|h| {
+        h.update(|st: &mut Island, tx: &mut Tx| {
+            st.mode = Mode::Sample;
+            st.arm = Some(PEEK);
+            st.settle();
+            tx.request_poll();
+            tx.instant();
+        })
+    });
+}
+
 /// Gives the strip what waits now, when that changed since it was last given.
 pub fn feed(s: &Host) {
     if HANDLE.with_borrow(Option::is_none) {
@@ -246,7 +283,7 @@ pub fn feed(s: &Host) {
         return;
     }
     LAST.with_borrow_mut(|last| *last = Some(feed.clone()));
-    if feed.cards.is_empty() && feed.work.is_empty() && feed.talk.is_none() && !live {
+    if !feed.shown() {
         // Nothing to show; an answer that just went still says so before the strip goes.
         with_handle(|h| h.update(move |st: &mut Island, tx: &mut Tx| taken(st, feed, tx)));
         return;
@@ -288,8 +325,14 @@ fn gather(s: &Host) -> Feed {
     for w in &mut work {
         w.screen = users.contains(&w.bot.id);
     }
+    let choices = s.prefs.strip.clone();
+    // A bot that uses the person's screen is shown whatever they chose, as they should know.
+    work.retain(|w| choices.work || w.screen);
     let (bar, notch) = menu_bar();
-    Feed { cards, work, bar, notch, talk: talk_bot(s), live: s.strip_live() }
+    let live = s.strip_live();
+    let answered = live.as_ref().filter(|_| choices.answers).and_then(|l| Some((&l.chat, l.answer_to()?)));
+    let answer = answered.and_then(|(chat, asked)| Some((asked.clone(), answer::to(store.messages(chat), &asked)?)));
+    Feed { cards, work, bar, notch, talk: talk_bot(s), live, answer, front: s.window_focused, choices, icon: s.prefs.app_icon }
 }
 
 fn waiting(card: &protocol::Card, bot: Bot) -> Option<Waiting> {
@@ -360,6 +403,7 @@ impl Island {
             look: Look::default(),
             note: Default::default(),
             peek: None,
+            read: None,
             aside: HashSet::new(),
             since,
             peeked: HashSet::new(),
@@ -406,6 +450,8 @@ impl Island {
     fn take(&mut self, feed: Feed) {
         let newest = feed.cards.iter().rev().find(|c| c.created_at > self.since && !self.peeked.contains(&c.card));
         if let Some(newest) = newest
+            && feed.choices.cards
+            && !feed.front
             && !matches!(self.mode, Mode::Open | Mode::Menu)
         {
             self.peek = Some(newest.card.clone());
@@ -460,9 +506,17 @@ impl Island {
 
     /// Hides the strip once it has nothing left to show.
     fn settle(&self) {
-        let f = &self.feed;
-        let something = !f.cards.is_empty() || !f.work.is_empty() || f.talk.is_some() || f.live.is_some();
-        show(something || matches!(self.mode, Mode::Sent | Mode::NotSent | Mode::Note));
+        show(self.feed.shown() || self.held());
+    }
+
+    /// Whether what is open keeps the strip on screen with nothing in the feed to show.
+    fn held(&self) -> bool {
+        matches!(self.mode, Mode::Sent | Mode::NotSent | Mode::Note | Mode::Sample) || (self.mode == Mode::Menu && self.feed.talk.is_some())
+    }
+
+    /// The answer to show below the talk: the bot's last one, unless the person closed it.
+    fn told(&self) -> Option<&str> {
+        self.feed.answer.as_ref().filter(|(asked, _)| self.read.as_ref() != Some(asked)).map(|(_, words)| words.as_str())
     }
 
     fn current(&self) -> Option<(usize, &Waiting)> {
@@ -573,7 +627,7 @@ impl Island {
         if let Some(lasts) = self.arm.take() {
             self.until = now + lasts;
         }
-        if !matches!(self.mode, Mode::Peek | Mode::Sent | Mode::NotSent | Mode::Note) {
+        if !matches!(self.mode, Mode::Peek | Mode::Sent | Mode::NotSent | Mode::Note | Mode::Sample) {
             return (false, None);
         }
         if now >= self.until {
@@ -624,43 +678,77 @@ fn white(a: f32) -> Color {
     Color::WHITE.alpha(a)
 }
 
-/// The small shape: its own top corners sit above the screen, so only the lower ones show round.
-fn shape(key: &str, width: f32, height: f32, radius: f32) -> El {
-    col().key(key.to_owned()).hit().w(width).h(height + radius).mt(-radius).pt(radius).radius(radius).fill(INK).clip_rounded(radius)
+/// A press in the strip: the trackpad taps back, as the shape itself does not move under the finger.
+fn pressed(f: impl Fn(&mut Island, &mut Tx) + 'static) -> impl Fn(&mut Island, &mut Tx) + 'static {
+    move |st, tx| {
+        if st.feed.choices.haptics {
+            tx.haptic(Haptic::Impact(ImpactStrength::Medium));
+        }
+        f(st, tx);
+    }
 }
 
-/// The small shape hung from the top edge, with a shoulder on each side that curves it out into the edge, as the
-/// camera notch's own corners do.
-fn hung(shape: El) -> El {
+/// The small shape. Around a camera notch its own top corners sit above the screen, so only the lower ones show
+/// round; on a plain menu bar it is a capsule inside the bar.
+fn shape(f: &Feed) -> El {
+    let (width, height) = (small_width(f), small_height(f));
+    let radius = if f.notch { (height / 2.0).min(16.0) } else { height / 2.0 };
+    let shape = col().key("island-shape").hit().w(width).radius(radius).fill(INK).clip_rounded(radius);
+    if f.notch { shape.h(height + radius).mt(-radius).pt(radius) } else { shape.h(height).mt(CAPSULE_GAP) }
+}
+
+/// The small shape in its place: around a camera notch, with a shoulder on each side that curves it out into the top
+/// edge, as the notch's own corners do.
+fn hung(st: &Island) -> El {
+    let shape = menu::small(st);
+    if !st.feed.notch {
+        return shape;
+    }
     row().key("island-hung").items_start().child(menu::shoulder(false)).child(shape).child(menu::shoulder(true))
 }
 
 fn view(st: &Island, _: &mut Cx<Island>) -> El {
     let root = col().key("island").w_full().h_full().items_center();
     let f = &st.feed;
-    let talk = f.live.as_ref().map(|live| talk::view(st, live));
-    match st.mode {
-        Mode::Sent => return root.child(hung(sent(f))).children(talk),
-        Mode::NotSent => return root.child(hung(not_sent(f))).children(talk),
-        Mode::Note => return root.child(hung(menu::small(st))).child(talk::note(st)),
-        _ if f.cards.is_empty() && f.work.is_empty() && f.talk.is_none() && f.live.is_none() => return root,
-        _ => {}
+    if !f.shown() && !st.held() {
+        return root;
     }
+    let root = root.child(hung(st));
+    let talk = f.live.as_ref().map(|live| talk::view(st, live));
     let below = match st.mode {
         Mode::Open => st.current().map(|(at, card)| open(st, at, card)),
-        Mode::Peek => st.peek.as_ref().and_then(|p| f.cards.iter().find(|c| &c.card == p)).map(peek),
-        Mode::Menu => Some(menu::view(st)),
-        _ => None,
+        Mode::Peek => st.peek.as_ref().and_then(|p| f.cards.iter().find(|c| &c.card == p)).map(|c| peek(c, false)),
+        Mode::Sample => Some(peek(&made_up(f), true)),
+        Mode::Menu => return root.child(menu::view(st)),
+        Mode::Note => return root.child(talk::note(st)),
+        Mode::Sent => return root.child(said(&CHECK, "#10b981", t!("island_sent"))).children(talk),
+        Mode::NotSent => return root.child(said(&X, "#ef4444", t!("island_not_sent"))).children(talk),
+        Mode::Compact => f.live.as_ref().and_then(|live| Some(answer::view(&live.chat, st.told()?))),
     };
-    root.child(hung(menu::small(st))).children(talk.filter(|_| st.mode != Mode::Menu)).children(below)
+    root.children(talk).children(below)
 }
 
+/// The small shape's width and height with these choices, on a display with a camera notch or one without: what
+/// Settings draws.
+pub(crate) fn small_size(choices: &Choices, notch: bool) -> (f32, f32) {
+    let f = Feed { bar: if notch { 37.0 } else { 24.0 }, notch, choices: choices.clone(), ..Feed::default() };
+    (small_width(&f), small_height(&f))
+}
+
+/// The small shape's width in the size the person chose. Around a camera notch only its two sides take the change, as
+/// the notch keeps its own; and they keep room for a talk's length, which is wider than a face.
 fn small_width(f: &Feed) -> f32 {
-    if f.notch { NOTCH_WIDTH + 2.0 * WING } else { PLAIN_WIDTH }
+    let scale = f32::from(f.choices.width) / 100.0;
+    if !f.notch {
+        return PLAIN_WIDTH * scale;
+    }
+    let wing = WING * scale;
+    NOTCH_WIDTH + 2.0 * if f.live.is_some() { wing.max(WING) } else { wing }
 }
 
-fn small_radius(f: &Feed) -> f32 {
-    (f.bar / 2.0).min(16.0)
+fn small_height(f: &Feed) -> f32 {
+    let height = f.bar * f32::from(f.choices.height) / 100.0;
+    if f.notch { height } else { height - 2.0 * CAPSULE_GAP }
 }
 
 fn face(bot: &Bot, size: f32) -> El {
@@ -675,7 +763,15 @@ fn working_dot() -> El {
     el().w(6.0).h(6.0).radius(3.0).fill(shell::hex("#10b981"))
 }
 
-fn peek(card: &Waiting) -> El {
+/// A card made up to show how one comes.
+fn made_up(f: &Feed) -> Waiting {
+    let bot = f.talk.clone().unwrap_or_else(|| Bot { name: "OpenRustBot".into(), ..Bot::default() });
+    let question = t!("notch_test_words").to_owned();
+    Waiting { card: String::new(), chat: String::new(), bot, question, detail: None, answer: Answer::InApp, created_at: 0 }
+}
+
+/// A card that just came. A press opens it, or only folds a `sample`.
+fn peek(card: &Waiting, sample: bool) -> El {
     let who = row()
         .gap(6.0)
         .center_y()
@@ -685,39 +781,31 @@ fn peek(card: &Waiting) -> El {
     let words = col().gap(2.0).grow(1.0).min_w(0.0).child(who).child(text(first_line(&card.question)).font(style(13.0, 400.0)).color(white(0.75)).truncate());
     let content = row().key("island-peek").w_full().px(14.0).py(11.0).gap(10.0).center_y().child(face(&card.bot, 26.0)).child(words);
     let id = card.card.clone();
-    menu::dropped("island-peek-card", menu::MENU_WIDTH).child(content).on_press(move |st: &mut Island, tx: &mut Tx| {
-        st.press_open(Some(id.clone()));
+    menu::dropped("island-peek-card", menu::MENU_WIDTH).child(content).on_press(pressed(move |st: &mut Island, tx: &mut Tx| {
+        if sample {
+            st.fold();
+        } else {
+            st.press_open(Some(id.clone()));
+        }
         tx.instant();
-    })
+    }))
 }
 
 fn first_line(words: &str) -> String {
     words.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().to_owned()
 }
 
-fn sent(f: &Feed) -> El {
-    let h = f.bar.max(BAR);
-    let check = icon(&CHECK, 14.0).color(shell::hex("#10b981"));
-    let words = text(t!("island_sent")).font(style(12.0, 500.0)).color(white(0.9));
-    // Beside the notch the mark and the word go on either side of it; on a plain bar they sit together.
-    let content = if f.notch {
-        row().key("island-sent").w_full().h(h).px(14.0).center_y().child(check).child(spacer()).child(words)
-    } else {
-        row().key("island-sent").w_full().h(h).px(14.0).gap(6.0).center().child(check).child(words)
-    };
-    shape("island-shape", small_width(f), h, small_radius(f)).child(content)
-}
-
-fn not_sent(f: &Feed) -> El {
-    let h = f.bar.max(BAR);
-    let mark = icon(&X, 14.0).color(shell::hex("#ef4444"));
-    let words = text(t!("island_not_sent")).font(style(12.0, 500.0)).color(white(0.9));
-    let content = if f.notch {
-        row().key("island-not-sent").w_full().h(h).px(14.0).center_y().child(mark).child(spacer()).child(words)
-    } else {
-        row().key("island-not-sent").w_full().h(h).px(14.0).gap(6.0).center().child(mark).child(words)
-    };
-    shape("island-shape", small_width(f), h, small_radius(f)).child(content)
+/// A word on what became of an answer, below the small shape: beside the camera notch there is no room for it.
+fn said(mark: &'static rune::Icon, color: &str, words: &str) -> El {
+    let content = row()
+        .key("island-said")
+        .px(14.0)
+        .py(9.0)
+        .gap(8.0)
+        .center_y()
+        .child(icon(mark, 14.0).color(shell::hex(color)))
+        .child(text(words.to_owned()).font(style(13.0, 500.0)).color(white(0.9)));
+    menu::card("island-said-card").child(content)
 }
 
 fn pill(key: String, words: String, on: bool) -> El {
@@ -762,11 +850,11 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
         .child(spacer());
     if total > 1 {
         head = head
-            .child(round_button("island-prev", &CHEVRON_LEFT, t!("island_previous").into()).on_press(|st: &mut Island| st.step(-1)))
+            .child(round_button("island-prev", &CHEVRON_LEFT, t!("island_previous").into()).on_press(pressed(|st, _| st.step(-1))))
             .child(text(format!("{}/{}", at + 1, total)).font(style(12.0, 500.0)).color(white(0.6)))
-            .child(round_button("island-next", &CHEVRON_RIGHT, t!("island_next").into()).on_press(|st: &mut Island| st.step(1)));
+            .child(round_button("island-next", &CHEVRON_RIGHT, t!("island_next").into()).on_press(pressed(|st, _| st.step(1))));
     }
-    head = head.child(round_button("island-close", &X, t!("island_later").into()).on_press(|st: &mut Island| st.fold()));
+    head = head.child(round_button("island-close", &X, t!("island_later").into()).on_press(pressed(|st, _| st.fold())));
     let mut body = col()
         .key(format!("island-card-{}", card.card))
         .w_full()
@@ -791,14 +879,14 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
             for (id, label) in &q.options {
                 let on = st.picked(&q.id).contains(id);
                 let (question, option, many) = (q.id.clone(), id.clone(), q.multiple);
-                one = one.child(pill(format!("option-{}-{id}", q.id), label.clone(), on).on_press(move |st: &mut Island, tx: &mut Tx| {
+                one = one.child(pill(format!("option-{}-{id}", q.id), label.clone(), on).on_press(pressed(move |st, tx| {
                     if at_a_press && st.written(0).is_empty() {
                         st.answer(vec![CardValue { id: question.clone(), values: vec![option.clone()] }], false);
                     } else {
                         st.toggle(&question, &option, many);
                     }
                     tx.instant();
-                }));
+                })));
             }
             body = body.child(one.child(words_box(st, at)));
         }
@@ -809,9 +897,9 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(quiet_button("island-later", t!("island_later").into()).on_press(|st: &mut Island| st.fold()))
+        .child(quiet_button("island-later", t!("island_later").into()).on_press(pressed(|st, _| st.fold())))
         .child(spacer())
-        .child(quiet_button("island-open", t!("island_open").into()).on_press(move |st: &mut Island| st.open_in_app(chat.clone())));
+        .child(quiet_button("island-open", t!("island_open").into()).on_press(pressed(move |st, _| st.open_in_app(chat.clone()))));
     if matches!(card.answer, Answer::Ask(_)) {
         let ready = st.gathered().is_some();
         foot = foot.child(
@@ -822,11 +910,11 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
                 .radius(10.0)
                 .fill(if ready { Color::WHITE } else { white(0.12) })
                 .child(text(t!("island_send")).font(style(13.0, 600.0)).color(if ready { INK } else { white(0.45) }))
-                .on_press(|st: &mut Island, tx: &mut Tx| {
+                .on_press(pressed(|st, tx| {
                     if st.send() {
                         tx.instant();
                     }
-                }),
+                })),
         );
     }
     menu::dropped("island-open-card", if st.feed.live.is_some() { menu::MENU_WIDTH } else { OPEN_WIDTH }).child(body.child(foot))
@@ -949,7 +1037,7 @@ mod tests {
     }
 
     fn fed(cards: Vec<Waiting>) -> Feed {
-        Feed { cards, work: Vec::new(), bar: 24.0, notch: false, talk: None, live: None }
+        Feed { cards, bar: 24.0, ..Feed::default() }
     }
 
     #[test]
@@ -968,6 +1056,49 @@ mod tests {
         st.take(fed(vec![]));
         st.take(fed(vec![asking("old", 50), asking("new", 150)]));
         assert_eq!(st.mode, Mode::Compact);
+    }
+
+    #[test]
+    fn a_card_drops_down_only_away_from_the_app_and_when_the_person_wants_it() {
+        let front = Feed { front: true, ..fed(vec![asking("c", 1)]) };
+        let mut st = Island::new(None, 0);
+        st.take(front);
+        assert_eq!(st.mode, Mode::Compact);
+        st.take(fed(vec![asking("c", 1)]));
+        assert_eq!(st.mode, Mode::Compact, "seen in the app, it is not news once the app is left");
+        let mut st = Island::new(None, 0);
+        st.take(Feed { choices: Choices { cards: false, ..Choices::default() }, ..fed(vec![asking("c", 1)]) });
+        assert_eq!(st.mode, Mode::Compact);
+    }
+
+    #[test]
+    fn on_a_plain_menu_bar_the_strip_rests_only_when_the_person_wants_it() {
+        let quiet = Choices { plain: false, ..Choices::default() };
+        let rest = Feed { talk: Some(Bot::default()), choices: quiet, ..fed(vec![]) };
+        assert!(!rest.shown());
+        assert!(Feed { notch: true, ..rest.clone() }.shown());
+        assert!(Feed { choices: Choices::default(), ..rest.clone() }.shown());
+        assert!(Feed { cards: vec![asking("c", 1)], ..rest }.shown());
+    }
+
+    #[test]
+    fn narrow_the_strip_still_clears_the_camera_notch_and_holds_a_talks_length() {
+        let narrow = Choices { width: *WIDTHS.start(), ..Choices::default() };
+        let f = Feed { notch: true, bar: 37.0, choices: narrow, ..Feed::default() };
+        assert!(small_width(&f) >= NOTCH_WIDTH + 2.0 * 36.0);
+        let live = Feed { live: Some(Live::silent("c")), ..f };
+        assert_eq!(small_width(&live), NOTCH_WIDTH + 2.0 * WING);
+    }
+
+    #[test]
+    fn an_answer_the_person_closed_stays_closed_until_the_next_one() {
+        let mut st = Island::new(None, 0);
+        st.feed.answer = Some(("1".into(), "Two came.".into()));
+        assert_eq!(st.told(), Some("Two came."));
+        st.read = Some("1".into());
+        assert_eq!(st.told(), None);
+        st.feed.answer = Some(("2".into(), "None.".into()));
+        assert_eq!(st.told(), Some("None."));
     }
 
     #[test]

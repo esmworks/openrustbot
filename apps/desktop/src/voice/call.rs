@@ -70,6 +70,8 @@ struct Shared {
     /// What was said last, and whether the person said it.
     words: String,
     by_person: bool,
+    /// The person's message the bot answered last, until they ask again.
+    answer_to: Option<String>,
 }
 
 /// The most of the last words kept, in characters: more than the strip shows.
@@ -126,6 +128,11 @@ impl Live {
     #[cfg(test)]
     pub(crate) fn silent(chat: &str) -> Self {
         Live { chat: chat.to_owned(), shared: Arc::default(), voice: Playback::new(), began: 0 }
+    }
+
+    /// The person's message the bot answered last, until they ask again.
+    pub(crate) fn answer_to(&self) -> Option<String> {
+        self.shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner).answer_to.clone()
     }
 
     pub(crate) fn look(&self, now_ms: i64) -> Look {
@@ -432,8 +439,14 @@ impl Host {
                     }
                     CallEvent::Said(CallSays::Ready) => tell(&|s| s.ready = true),
                     CallEvent::Said(CallSays::Interrupted) => heard.stop(&played),
-                    CallEvent::Said(CallSays::Asked { .. }) => tell(&|s| s.asked += 1),
-                    CallEvent::Said(CallSays::Answered { .. }) => tell(&|s| s.answered += 1),
+                    CallEvent::Said(CallSays::Asked { .. }) => tell(&|s| {
+                        s.asked += 1;
+                        s.answer_to = None;
+                    }),
+                    CallEvent::Said(CallSays::Answered { message }) => tell(&|s| {
+                        s.answered += 1;
+                        s.answer_to = Some(message.clone());
+                    }),
                     CallEvent::Said(CallSays::Ended { reason, detail }) => tell(&|s| s.ended = Some(Ok((reason, detail.clone())))),
                     CallEvent::Said(CallSays::Heard { text }) => tell(&|s| s.say(true, &text)),
                     CallEvent::Said(CallSays::Spoken { text }) => tell(&|s| s.say(false, &text)),
@@ -479,6 +492,7 @@ impl Host {
         }
         let Some(call) = &self.voice.call else { return false };
         let ended = call.lock().ended.take();
+        let strip = call.strip;
         // A call on the strip is seen and ended there, so it does not outlive the strip.
         let left = if call.strip { !self.prefs.island } else { self.screen != crate::panels::Screen::Chat || !call.in_chat(self.chat.as_deref()) };
         if let Some(ended) = ended {
@@ -488,6 +502,10 @@ impl Host {
         if left {
             self.call_end(Some(Ok((CallEnd::HungUp, None))));
             return true;
+        }
+        // The strip writes the bot's answer below the talk, and the talk is where it learns that there is one.
+        if strip {
+            crate::island::feed(self);
         }
         tx.wake_at(now + 0.5);
         true

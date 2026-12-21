@@ -163,7 +163,7 @@ fn rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
 }
 
 /// A small picture of the icon in `tone` for the settings, made once.
-fn thumb(tone: AppIcon) -> Option<Pixels> {
+pub(crate) fn thumb(tone: AppIcon) -> Option<Pixels> {
     thread_local! {
         static MADE: RefCell<HashMap<&'static str, Option<Pixels>>> = RefCell::new(HashMap::new());
     }
