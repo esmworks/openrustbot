@@ -603,3 +603,4 @@ mod tests {
         assert_eq!(on_disk("apps/ios/OrbKit/Sources/OrbKit/Protocol.swift"), swift::swift(&schema).expect("schema fits the generator"), "{hint}");
     }
 }
+
