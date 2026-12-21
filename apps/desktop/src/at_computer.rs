@@ -10,10 +10,17 @@ use protocol::{AtComputer, PushLevel};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
-/// How often the count is read; a report goes only when something was used since the last one.
-const LOOK_EVERY: Duration = Duration::from_secs(8);
-/// How long it says nothing after the server answered that no phone waits for it, or did not take it.
-const NO_PHONE: Duration = Duration::from_secs(5 * 60);
+/// How often the count is read, so the first touch after a pause is told before the server takes the person for gone.
+const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// A report goes only when something was used since the last one, and not sooner after it than this.
+const SAY_EVERY: Duration = Duration::from_secs(8);
+/// The same while no phone waits for it. Shorter than the least time a person may choose, so the server knows of them
+/// already when a phone is added or the choice made on one.
+const NO_PHONE: Duration = Duration::from_secs(20);
+/// How long a server from before this is not asked again.
+const OLD_SERVER: Duration = Duration::from_secs(5 * 60);
+/// How long a report may take: less than the lateness the server allows for a touch (`push_away`).
+const ANSWER_WITHIN: Duration = Duration::from_secs(4);
 /// A press of a bot's own and the system's count of it are this close together.
 const BOTS_OWN: Duration = Duration::from_secs(1);
 
@@ -51,6 +58,12 @@ fn to_report(idle: Duration, bot: Option<Duration>, reported: Option<Duration>) 
 }
 
 impl crate::Host {
+    /// Starts the reports over, for a changed `api`: the task under way speaks for the one it was started with.
+    pub(crate) fn at_computer_anew(&mut self) {
+        self.this_mac.at = AtThis::default();
+        self.at_computer_sync();
+    }
+
     /// Starts the reports for the server in the window, and keeps them to what this computer shows.
     pub(crate) fn at_computer_sync(&mut self) {
         let shows = level(self.prefs.notify);
@@ -69,6 +82,7 @@ impl crate::Host {
 }
 
 async fn report(api: client::Api, mut told: watch::Receiver<(PushLevel, u64)>) {
+    let computer = tokio::task::spawn_blocking(crate::servers::device_name).await.ok();
     let mut last: Option<(Instant, PushLevel)> = None;
     let mut quiet_until: Option<Instant> = None;
     loop {
@@ -85,28 +99,31 @@ async fn report(api: client::Api, mut told: watch::Receiver<(PushLevel, u64)>) {
             continue;
         }
         let wanted = told.borrow_and_update().0;
-        let shows = if crate::os_notice::allowed() { wanted } else { PushLevel::Off };
+        let said = |level: PushLevel| last.filter(|(_, l)| *l == level).map(|(at, _)| at.elapsed());
+        let touched = imp::idle().and_then(|idle| to_report(idle, crate::mac_control::since_press(), said(wanted)));
         // That it shows nothing is said once, whoever is at it; what it shows only stands while it is used.
-        let same = last.filter(|(_, level)| *level == shows);
-        let idle_seconds = if shows == PushLevel::Off {
-            if same.is_some() {
-                continue;
-            }
-            0
-        } else {
-            let Some(idle) = imp::idle() else { continue };
-            let Some(seconds) = to_report(idle, crate::mac_control::since_press(), same.map(|(at, _)| at.elapsed())) else { continue };
-            seconds
+        let (idle_seconds, shows) = match touched {
+            _ if wanted == PushLevel::Off => (0, PushLevel::Off),
+            Some(_) if !crate::os_notice::allowed() => (0, PushLevel::Off),
+            Some(seconds) => (seconds, wanted),
+            None => continue,
         };
-        let now = Instant::now();
-        match api.at_computer(AtComputer { idle_seconds, shows }).await {
-            Ok(phones) => {
-                last = Some((now, shows));
-                quiet_until = (!phones && shows != PushLevel::Off).then(|| now + NO_PHONE);
-            }
-            // A server from before this, or one that cannot be reached now.
-            Err(_) => quiet_until = Some(now + NO_PHONE),
+        if shows == PushLevel::Off && said(PushLevel::Off).is_some() {
+            continue;
         }
+        let now = Instant::now();
+        let at = AtComputer { idle_seconds, shows, computer: computer.clone() };
+        // A connection that died while the computer slept may never answer, nor fail.
+        let wait = match tokio::time::timeout(ANSWER_WITHIN, api.at_computer(&at)).await {
+            Ok(Ok(Some(phones))) => {
+                last = Some((now, shows));
+                if phones || shows == PushLevel::Off { SAY_EVERY } else { NO_PHONE }
+            }
+            Ok(Ok(None)) => OLD_SERVER,
+            // Not taken now, as while the server starts again: the same touch is said at the next turn.
+            Ok(Err(_)) | Err(_) => SAY_EVERY,
+        };
+        quiet_until = Some(now + wait);
     }
 }
 

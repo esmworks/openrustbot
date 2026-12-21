@@ -6880,14 +6880,17 @@ public struct EditPushDevice: Codable, Sendable, Equatable {
 }
 
 /// `POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level
-/// `shows` itself; `off` when it shows none, which leaves all of it to the phones.
+/// `shows` itself; `off` when it shows none, which leaves all of it to the phones. `computer` is a name the app makes
+/// for itself, which tells apart computers that all came in with the access key.
 public struct AtComputer: Codable, Sendable, Equatable {
     public var idleSeconds: UInt32
     public var shows: PushLevel
+    public var computer: String?
 
-    public init(idleSeconds: UInt32, shows: PushLevel) {
+    public init(idleSeconds: UInt32, shows: PushLevel, computer: String? = nil) {
         self.idleSeconds = idleSeconds
         self.shows = shows
+        self.computer = computer
     }
 }
 

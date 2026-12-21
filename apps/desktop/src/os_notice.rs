@@ -27,7 +27,7 @@ pub fn available() -> bool {
     imp::available()
 }
 
-/// Whether the person lets this app's notifications show, as last heard from the system; asks it again for next time.
+/// Whether the system puts this app's notifications on the screen, as last heard from it; asks it again for next time.
 pub fn allowed() -> bool {
     imp::allowed()
 }
@@ -57,9 +57,11 @@ mod imp {
     use objc2::{AllocAnyThread, define_class, msg_send};
     use objc2_foundation::{NSBundle, NSString};
     use objc2_user_notifications::{
-        UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions, UNNotificationRequest,
-        UNNotificationResponse, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+        UNAlertStyle, UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
+        UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse, UNNotificationSettings, UNNotificationSound,
+        UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
+    use std::ptr::NonNull;
     use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -116,19 +118,29 @@ mod imp {
 
     static ALLOWED: AtomicBool = AtomicBool::new(false);
 
-    /// The system asks the person the first time only, and later answers with what they chose, or changed it to since.
+    /// The system asks the person the first time only.
     fn ask(center: &UNUserNotificationCenter) {
-        let done = block2::RcBlock::new(|granted: objc2::runtime::Bool, _error: *mut objc2_foundation::NSError| {
-            ALLOWED.store(granted.as_bool(), Ordering::Relaxed);
-        });
+        let done = block2::RcBlock::new(|_granted: objc2::runtime::Bool, _error: *mut objc2_foundation::NSError| read());
         center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &done);
+    }
+
+    /// Reads what the person chose in the system's settings. Permission alone is not enough: with the alert style set
+    /// to none, a notification only goes to the list nobody is looking at.
+    fn read() {
+        let done = block2::RcBlock::new(|settings: NonNull<UNNotificationSettings>| {
+            // SAFETY: the centre hands over a settings object that lives for the call.
+            let settings = unsafe { settings.as_ref() };
+            let shown = settings.authorizationStatus() == UNAuthorizationStatus::Authorized && settings.alertStyle() != UNAlertStyle::None;
+            ALLOWED.store(shown, Ordering::Relaxed);
+        });
+        UNUserNotificationCenter::currentNotificationCenter().getNotificationSettingsWithCompletionHandler(&done);
     }
 
     pub fn allowed() -> bool {
         if !available() {
             return false;
         }
-        ask(&UNUserNotificationCenter::currentNotificationCenter());
+        read();
         ALLOWED.load(Ordering::Relaxed)
     }
 
@@ -154,13 +166,21 @@ mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static READY: AtomicBool = AtomicBool::new(false);
+    static ALLOWED: AtomicBool = AtomicBool::new(false);
 
     pub fn available() -> bool {
         READY.load(Ordering::Relaxed)
     }
 
     pub fn allowed() -> bool {
-        available()
+        // The system may take a moment to answer, and the caller must not wait for it.
+        std::thread::spawn(read);
+        available() && ALLOWED.load(Ordering::Relaxed)
+    }
+
+    /// Whether the person turned this app's notifications, or all of them, off in the system's settings.
+    fn read() {
+        rune_notify::permission(|p| ALLOWED.store(p.is_allowed(), Ordering::Relaxed));
     }
 
     pub fn start() {
@@ -174,7 +194,10 @@ mod imp {
                 super::opened(chat.to_string());
             }
         });
-        std::thread::spawn(|| READY.store(rune_notify::available(), Ordering::Relaxed));
+        std::thread::spawn(|| {
+            READY.store(rune_notify::available(), Ordering::Relaxed);
+            read();
+        });
     }
 
     pub fn post(id: &str, title: &str, body: &str, chat: &str) {

@@ -10663,13 +10663,20 @@
         },
         "shows": {
           "$ref": "#/$defs/PushLevel"
+        },
+        "computer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
         "idleSeconds",
         "shows"
       ],
-      "description": "`POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level\n`shows` itself; `off` when it shows none, which leaves all of it to the phones."
+      "description": "`POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level\n`shows` itself; `off` when it shows none, which leaves all of it to the phones. `computer` is a name the app makes\nfor itself, which tells apart computers that all came in with the access key."
     },
     "AtComputerKept": {
       "type": "object",

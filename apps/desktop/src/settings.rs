@@ -933,6 +933,7 @@ impl Host {
         self.prefs.language = picked;
         let id = crate::text::choose(picked);
         self.api = self.api.clone().with_language(id);
+        self.at_computer_anew();
         self.discover.catalog = None;
         self.save_prefs();
         self.rebuild();

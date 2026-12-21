@@ -31,10 +31,15 @@ impl Api {
         self.call_empty(self.http.put(self.url("/api/push/away")).json(&away)).await
     }
 
-    /// Says this computer was used `at.idle_seconds` ago; whether that keeps any of the person's phones quiet.
-    pub async fn at_computer(&self, at: protocol::AtComputer) -> anyhow::Result<bool> {
-        let kept: protocol::AtComputerKept = self.call(self.http.post(self.url("/api/push/computer")).json(&at)).await?;
-        Ok(kept.phones)
+    /// Says this computer was used `at.idle_seconds` ago; whether that keeps any of the person's phones quiet. None from
+    /// a server too old to be told.
+    pub async fn at_computer(&self, at: &protocol::AtComputer) -> anyhow::Result<Option<bool>> {
+        let res = self.sent(self.http.post(self.url("/api/push/computer")).json(at)).await?;
+        match res.status() {
+            reqwest::StatusCode::NOT_FOUND => Ok(None),
+            s if s.is_success() => Ok(Some(res.json::<protocol::AtComputerKept>().await?.phones)),
+            _ => Err(crate::refusal(res).await),
+        }
     }
 
     /// Sends a test notice to the person's phones; how many took it.

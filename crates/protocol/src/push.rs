@@ -87,12 +87,15 @@ pub struct PushAway {
 }
 
 /// `POST /api/push/computer`: the person used this computer `idleSeconds` ago, and it shows them news of the level
-/// `shows` itself; `off` when it shows none, which leaves all of it to the phones.
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+/// `shows` itself; `off` when it shows none, which leaves all of it to the phones. `computer` is a name the app makes
+/// for itself, which tells apart computers that all came in with the access key.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AtComputer {
     pub idle_seconds: u32,
     pub shows: PushLevel,
+    #[serde(default)]
+    pub computer: Option<String>,
 }
 
 /// `phones` is false when no phone of the person's waits for this, so the app need not say it again for a while.
