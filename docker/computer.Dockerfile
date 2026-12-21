@@ -43,7 +43,7 @@ RUN printf 'path-include /usr/share/locale/tr/*\n' > /etc/dpkg/dpkg.cfg.d/zz-orb
     adwaita-icon-theme gnome-themes-extra-data \
     google-chrome-stable \
     libreoffice-calc libreoffice-writer libreoffice-impress libreoffice-gtk3 libreoffice-l10n-tr \
-    python3 python3-openpyxl python3-docx xdotool scrot socat git openssh-client postgresql-client \
+    python3 python3-openpyxl python3-docx nodejs xdotool scrot socat git openssh-client postgresql-client \
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
     bubblewrap passt iproute2 nftables tini \
  && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/google-chrome.* \

@@ -222,10 +222,8 @@ impl Drop for Doing<'_> {
 /// Opens `url` in the bot's browser and reads it.
 pub(crate) async fn open_page(s: &mut Session, url: &str) -> anyhow::Result<String> {
     s.quiet().await?;
-    let r = s.call("Page.navigate", json!({ "url": url })).await?;
-    if let Some(e) = r.get("errorText").and_then(Value::as_str) {
-        // The browser swaps in its error page; let it settle so the next call finds a page.
-        s.wait_loaded(Duration::from_secs(5)).await?;
+    let failed = crate::browser_retry::open_twice(crate::browser_retry::PAUSE, &mut Navigate { s: &mut *s, url }).await?;
+    if let Some(e) = failed {
         // Some browsers end the load there instead of showing the site's error page.
         if e.contains("ERR_INVALID_AUTH_CREDENTIALS") {
             s.http_sign_in = Some(url.to_owned());
@@ -236,6 +234,22 @@ pub(crate) async fn open_page(s: &mut Session, url: &str) -> anyhow::Result<Stri
     let shown = s.settle(Duration::ZERO).await?;
     s.seen = None;
     page(s, shown).await
+}
+
+/// One try at opening `url` in the bot's browser.
+struct Navigate<'a> {
+    s: &'a mut Session,
+    url: &'a str,
+}
+
+impl crate::browser_retry::Open for Navigate<'_> {
+    async fn open(&mut self) -> anyhow::Result<Option<String>> {
+        let r = self.s.call("Page.navigate", json!({ "url": self.url })).await?;
+        let Some(e) = r.get("errorText").and_then(Value::as_str) else { return Ok(None) };
+        // The browser swaps in its error page; let it settle so the next call finds a page.
+        self.s.wait_loaded(Duration::from_secs(5)).await?;
+        Ok(Some(e.to_owned()))
+    }
 }
 
 /// Opens `url` again in the browser the bot browses in now (`browser_move`).

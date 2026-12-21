@@ -194,13 +194,18 @@ impl Host {
         self.job(async move { Ok(Loaded::RoutineTables(bot.clone(), api.bot_tables(&bot).await.map(|l| l.tables).unwrap_or_default())) });
     }
 
-    /// Reads the person's WhatsApp accounts, which the WhatsApp trigger chooses from.
+    /// Reads the person's WhatsApp accounts, which the WhatsApp trigger chooses from, and the numbers a saved routine
+    /// may write to (`routine_recipients`).
     pub(crate) fn load_routine_whatsapp(&self) {
-        let api = self.api.clone();
-        self.job(async move { Ok(Loaded::RoutineWhatsApp(api.whatsapp().await.map(|l| l.links).unwrap_or_default())) });
+        let (api, routine) = (self.api.clone(), self.routine_page.saved.as_ref().map(|r| r.id.clone()));
+        self.job(async move {
+            let links = api.whatsapp().await.map(|l| l.links).unwrap_or_default();
+            Ok(Loaded::RoutineWhatsApp(links, crate::routine_recipients::Read::of(&api, routine).await))
+        });
     }
 
-    pub(crate) fn routine_whatsapp_loaded(&mut self, links: Vec<WhatsAppStatus>) {
+    pub(crate) fn routine_whatsapp_loaded(&mut self, links: Vec<WhatsAppStatus>, read: Option<crate::routine_recipients::Read>) {
+        self.routine_recipients_loaded(read, &links);
         let d = &mut self.routine_page.set.triggers;
         // With one account there is nothing to choose.
         if d.wa_link.is_empty()

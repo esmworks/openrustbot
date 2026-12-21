@@ -199,6 +199,10 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
                 Some(note) => format!("{text}\n\n{note}"),
                 None => text,
             };
+            let text = match crate::shell_tools::note() {
+                Some(note) => format!("{text}\n\n{note}"),
+                None => text,
+            };
             let text = if whole_computer { format!("{text}\n\n{}", engine::reach::WHOLE_COMPUTER_NOTE) } else { text };
             match crate::project_dir::locked_note(&chat.bot.locked_dirs) {
                 Some(note) => format!("{text}\n\n{note}"),

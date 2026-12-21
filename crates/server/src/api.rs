@@ -107,6 +107,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/routines/{routine}/trials", get(routine_trials).post(start_routine_trial))
         .route("/api/routines/{routine}/waiting", post(answer_routine))
         .route("/api/routines/{routine}/webhook", post(new_routine_webhook).delete(drop_routine_webhook))
+        .route("/api/routines/{routine}/whatsapp-recipients", get(crate::whatsapp::recipients::get).put(crate::whatsapp::recipients::put))
         .route("/api/access-log", get(access_log))
         .route("/api/routine-feed", get(routine_feed).post(new_routine_feed).delete(drop_routine_feed))
         .route("/api/meetings", get(list_meetings).post(new_meeting))

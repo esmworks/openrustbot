@@ -23,16 +23,17 @@ FROM debian:trixie-slim
 ARG DEBIAN_FRONTEND=noninteractive
 # The agents' shell tools: git, ripgrep and the usual commands a bot runs. Chromium is the bots' own browser (the
 # `browser_*` tools), with fonts that draw Turkish, Chinese, Japanese, Korean, other scripts and emoji on the pages it
-# reads and shows, where those would otherwise be empty boxes. poppler
-# draws a PDF's pages for `pdf_read`, so a scanned page is read as a picture. LibreOffice, without its windows, turns
-# Word, Excel and PowerPoint files into PDFs and other formats for `file_convert`, with Carlito and Caladea, which
-# take the room Calibri and Cambria take, so an Office document keeps its lines and pages. libssl3t64 holds the libcrypto the
+# reads and shows, where those would otherwise be empty boxes. python3 and nodejs: the interpreters bots write
+# scripts for (a spreadsheet read, a PDF made from HTML), which fail without them. poppler draws a PDF's pages for
+# `pdf_read`, so a scanned page is read as a picture. LibreOffice, without its windows, turns Word, Excel and
+# PowerPoint files into PDFs and other formats for `file_convert`, with Carlito and Caladea, which take the room
+# Calibri and Cambria take, so an Office document keeps its lines and pages. libssl3t64 holds the libcrypto the
 # server's SQLCipher encrypts the database file with; named so it stays when curl no longer brings it. The base image
 # is upgraded as it is built, so a build gets the security fixes published since that image was made.
 RUN apt-get update \
     && apt-get upgrade --yes \
     && apt-get install --yes --no-install-recommends \
-       bash ca-certificates curl git less procps ripgrep tini unzip xz-utils poppler-utils libssl3t64 \
+       bash ca-certificates curl git less procps ripgrep tini unzip xz-utils poppler-utils libssl3t64 python3 nodejs \
        chromium fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-crosextra-carlito fonts-crosextra-caladea \
     && rm -rf /var/lib/apt/lists/*

@@ -165,6 +165,7 @@ mod routine_flow;
 mod routine_canvas;
 mod routine_checks;
 mod routine_hook_apps;
+mod routine_recipients;
 mod routine_settings;
 mod routine_step_more;
 mod routine_steps;

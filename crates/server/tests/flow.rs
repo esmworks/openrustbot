@@ -561,6 +561,8 @@ async fn a_turn_whose_same_step_keeps_failing_is_stopped_and_says_why() {
     }
     let error = error.expect("the turn was stopped");
     assert!(error.contains("(Bash make test) failed 5 times in a row"), "{error}");
+    // What the step last said went wrong is told with the stop, so the person need not open the step to see it.
+    assert!(error.ends_with("The last error was:\nmake: *** [test] Error 1"), "{error}");
     s.shutdown().await;
 }
 

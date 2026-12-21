@@ -6,7 +6,7 @@
 //! A run walks its own copy of the steps: a bot step is a turn of the run's chat (or a question to another of the
 //! person's bots, whose answer is copied into the chat), a notify step writes its words there without a bot.
 //! Each step reads what the last bot step before it gave. A bot that answers only [`QUIET`] has nothing to report:
-//! the run ends there, quietly, and its prompt and that answer leave the chat.
+//! the run ends there, quietly, and the prompts of its steps and its bot's answers leave the chat.
 //!
 //! A slot is run once (`UNIQUE(routine, slot)`). A slot that comes while the previous run still goes is skipped,
 //! not queued. After the server was off, a slot missed by less than [`LATE_GRACE`] still runs; an older one runs once

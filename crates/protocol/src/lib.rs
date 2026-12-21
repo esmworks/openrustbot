@@ -522,8 +522,8 @@ pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, Not
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
-    LinkWhatsApp, SetWhatsAppChat, UpdateWhatsApp, WhatsAppChat, WhatsAppChats, WhatsAppDraft, WhatsAppDraftState, WhatsAppDrafts, WhatsAppLinks, WhatsAppReads,
-    WhatsAppRule, WhatsAppState, WhatsAppStatus,
+    LinkWhatsApp, SetWhatsAppChat, UpdateWhatsApp, WHATSAPP_RECIPIENTS_MAX, WhatsAppChat, WhatsAppChats, WhatsAppDraft, WhatsAppDraftState, WhatsAppDrafts,
+    WhatsAppLinks, WhatsAppReads, WhatsAppRecipients, WhatsAppRule, WhatsAppState, WhatsAppStatus,
 };
 pub use spaces::{AnswerSpaceRequest, JoinState, Joined, SetSpaceMembers, SpaceKind};
 

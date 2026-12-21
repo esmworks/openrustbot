@@ -634,6 +634,7 @@
   "whatsapp_send_confirm": "{bot} wants to send this WhatsApp message from {account} to {chat}.",
   "whatsapp_send": "Send",
   "whatsapp_dont_send": "Don't send",
+  "whatsapp_recipients": "A routine may write without a card to at most {max} numbers, each a person's number with its country code, like +90 532 123 45 67; not a group.",
   "routine_trigger_whatsapp": "Choose one of your linked WhatsApp accounts.",
   "routine_trigger_whatsapp_chat": "Write the chat as a number with its country code, or a group's address ending @g.us.",
   "browser_profile_unknown": "There is no such browser profile.",

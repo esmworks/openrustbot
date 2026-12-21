@@ -634,6 +634,7 @@
   "whatsapp_send_confirm": "{bot} bu WhatsApp mesajını {account} hesabından {chat} kişisine göndermek istiyor.",
   "whatsapp_send": "Gönder",
   "whatsapp_dont_send": "Gönderme",
+  "whatsapp_recipients": "Bir rutin kartsız en fazla {max} numaraya yazabilir; her biri ülke koduyla bir kişinin numarası olmalı, örneğin +90 532 123 45 67. Grup olamaz.",
   "routine_trigger_whatsapp": "Bağlı WhatsApp hesaplarınızdan birini seçin.",
   "routine_trigger_whatsapp_chat": "Sohbeti ülke koduyla bir numara ya da @g.us ile biten bir grup adresi olarak yazın.",
   "browser_profile_unknown": "Böyle bir tarayıcı profili yok.",
