@@ -103,6 +103,20 @@ async fn the_manner_is_a_note_given_to_bots_until_the_person_makes_it_theirs() {
     due_again(&s).await;
     assert_eq!(voice(&s, &owner).await[0].text, "Signs off with Selamlar");
 
+    // Words changed on a card go when WhatsApp's own messages of that age do.
+    let old = server::now_ms() - (server::whatsapp::inbox::KEEP_DAYS + 1) * 86_400_000;
+    sqlx::query("INSERT INTO writing_voice_edits (id, person, before, after, at) VALUES ('old', ?, 'a', 'b', ?), ('new', ?, 'c', 'd', ?)")
+        .bind(&owner)
+        .bind(old)
+        .bind(&owner)
+        .bind(server::now_ms())
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    due_again(&s).await;
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM writing_voice_edits").fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(left, ["new"]);
+
     // Forgotten: not written again.
     notes::delete(&s.app.hub, &note.id, "person").await.unwrap();
     due_again(&s).await;

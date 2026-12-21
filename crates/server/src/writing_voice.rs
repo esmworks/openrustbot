@@ -44,8 +44,10 @@ const CHAT_MESSAGES: usize = 60;
 /// Of one WhatsApp chat, so that the one they write most in does not stand for all.
 const PER_CHAT: i64 = 8;
 const EDITS: i64 = 12;
-/// Edits and digests kept: a mail is read back at most this long after it went.
-const KEEP_MS: i64 = 180 * DAY_MS;
+/// The words a person changed on a card are kept no longer than the WhatsApp messages they may have been in.
+const KEEP_EDITS_MS: i64 = crate::whatsapp::inbox::KEEP_DAYS * DAY_MS;
+/// Digests hold no words, and are kept for as long as a sent mail may be read back.
+const KEEP_PRINTS_MS: i64 = 180 * DAY_MS;
 const SAMPLE_CHARS: usize = 600;
 const SAMPLES_CHARS: usize = 20_000;
 /// One learned field, and the whole note in bytes, a part of what a person's always given notes may take together.
@@ -88,8 +90,8 @@ async fn pass(app: &App) -> anyhow::Result<()> {
     let now = crate::now_ms();
     {
         let mut w = app.hub.writer().await;
-        sqlx::query("DELETE FROM writing_voice_edits WHERE at < ?").bind(now - KEEP_MS).execute(&mut *w).await?;
-        sqlx::query("DELETE FROM writing_voice_prints WHERE at < ?").bind(now - KEEP_MS).execute(&mut *w).await?;
+        sqlx::query("DELETE FROM writing_voice_edits WHERE at < ?").bind(now - KEEP_EDITS_MS).execute(&mut *w).await?;
+        sqlx::query("DELETE FROM writing_voice_prints WHERE at < ?").bind(now - KEEP_PRINTS_MS).execute(&mut *w).await?;
     }
     // A person who turned the reviews of their notes off has nothing learned about them here either.
     let due: Vec<String> = sqlx::query_scalar(
@@ -155,6 +157,10 @@ async fn learn(app: &App, person: &str, locale: i18n::Locale) -> anyhow::Result<
         return Ok(false);
     }
     let Some(chat) = crate::memory_tidy::own_chat(app, person).await? else { return Ok(false) };
+    // An agent that answers nothing on the side would have the person's mail read every day for nothing.
+    if !crate::loose_ends::has_side_model(app, &chat) {
+        return Ok(true);
+    }
     let samples = samples(app, person, &chat.bot.id).await?;
     let edits = edits(app, person).await?;
     if samples.len() + edits.len() < MIN_SAMPLES {

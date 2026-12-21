@@ -115,7 +115,7 @@ pub fn just_acknowledges(text: &str) -> bool {
 
 /// Whether the server can ask a model on the side for `chat`'s bot (`one_shot`): other agents' chats are not sent to a
 /// provider their bot never uses, so they are not looked at, and spend none of the day's looks.
-fn has_side_model(app: &App, chat: &ChatRow) -> bool {
+pub(crate) fn has_side_model(app: &App, chat: &ChatRow) -> bool {
     matches!((&app.config.engine, chat.engine.as_str()), (crate::EngineChoice::Script, _) | (_, "codezal") | (crate::EngineChoice::Claude(_), "claude"))
 }
 
