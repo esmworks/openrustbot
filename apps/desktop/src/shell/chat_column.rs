@@ -135,26 +135,30 @@ pub fn empty_chat(s: &Host, p: &Pal, chat: &str) -> Option<El> {
         .clone()
         .filter(|d| !d.trim().is_empty())
         .unwrap_or_else(|| t!("shell_empty_start").into());
+    // A low window (a large text size leaves few points of height) draws the welcome small, and what still does not
+    // fit scrolls in the chat's own place instead of running on behind the composer.
+    let (top, face) = if s.short() { (16.0, 48.0) } else { (96.0, 72.0) };
     Some(
-        col()
-            .key("empty-chat")
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .items_center()
-            .gap(12.0)
-            .pt(96.0)
-            .px(24.0)
-            .child(moving_face(s, bot, 72.0, Doing::Idle, "empty"))
-            .child(
-                col()
-                    .key("empty-words")
-                    .max_w(448.0)
-                    .items_center()
-                    .gap(4.0)
-                    .child(text(bot.name.clone()).font(style(20.0, 600.0)).color(p.text))
-                    .child(text(hint).font(style(14.0, 400.0)).color(p.muted).wrap().align(rune::Align::Center)),
-            )
+        col().key("empty-chat").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(
+            col()
+                .key("empty-welcome")
+                .w_full()
+                .items_center()
+                .gap(12.0)
+                .pt(top)
+                .pb(16.0)
+                .px(24.0)
+                .child(moving_face(s, bot, face, Doing::Idle, "empty"))
+                .child(
+                    col()
+                        .key("empty-words")
+                        .max_w(448.0)
+                        .items_center()
+                        .gap(4.0)
+                        .child(text(bot.name.clone()).font(style(20.0, 600.0)).color(p.text))
+                        .child(text(hint).font(style(14.0, 400.0)).color(p.muted).wrap().align(rune::Align::Center)),
+                ),
+        ),
     )
 }
 

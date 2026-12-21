@@ -197,7 +197,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     let (window_w, window_h) = cx.window_size();
     let zoom = shell::fit_zoom(s.prefs.zoom, window_w);
     let (view_w, view_h) = (window_w / zoom, window_h / zoom);
-    s.window.set(shell::Room { w: view_w, zoom });
+    s.window.set(shell::Room { w: view_w, h: view_h, zoom });
     cx.zoom(zoom);
     cx.titlebar_height(shell::TOP_ROW * zoom);
     // The open app's page is a view of its own laid over the window: it shows only while its place is drawn and

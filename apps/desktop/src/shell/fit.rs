@@ -19,6 +19,9 @@ pub const HEADER_FULL: f32 = 560.0;
 /// still choose it.
 pub const HEADER_MODEL: f32 = 420.0;
 
+/// Below this view height an empty chat's welcome is drawn small, so the bot's name stays above the composer.
+pub const SHORT_VIEW: f32 = 560.0;
+
 /// The settings' list at its narrowest, and the room it leaves the page before it narrows: a window drawn at a large
 /// text size gives the page its width first.
 pub const SETTINGS_NAV_MIN: f32 = 180.0;
@@ -32,15 +35,16 @@ pub const ITEM_WORDS: f32 = 240.0;
 /// The window as it was last drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
-    /// The view's width, in its own points.
+    /// The view's width and height, in its own points.
     pub w: f32,
+    pub h: f32,
     /// The text size the window was drawn at: the one chosen, or a smaller one a narrow window needs.
     pub zoom: f32,
 }
 
 impl Default for Room {
     fn default() -> Self {
-        Self { w: 0.0, zoom: 1.0 }
+        Self { w: 0.0, h: 0.0, zoom: 1.0 }
     }
 }
 
@@ -80,6 +84,12 @@ impl Host {
     /// A side column's width in the window as last drawn: `chosen`, narrowed down to `least` so `keep` is left beside it.
     pub(crate) fn side_w(&self, chosen: f32, least: f32, keep: f32) -> f32 {
         share(chosen, least, keep, self.window.get().w)
+    }
+
+    /// Whether the window as last drawn is too low for things drawn at their full height.
+    pub(crate) fn short(&self) -> bool {
+        let h = self.window.get().h;
+        h > 0.0 && h < SHORT_VIEW
     }
 
     /// The text size the window is drawn at.
