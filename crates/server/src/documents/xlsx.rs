@@ -15,7 +15,7 @@ pub const MAX_ROWS: usize = 50_000;
 pub const MAX_COLUMNS: usize = 200;
 const MAX_CELLS: usize = 1_000_000;
 const CT: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
-const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+pub const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 /// One sheet as the bot wrote it.
 #[derive(serde::Deserialize, Default)]
@@ -91,7 +91,7 @@ fn format_code(given: &str) -> String {
 }
 
 /// Whether a format shows a date or a time: day, month, year or hour letters outside quotes, and no digits' places.
-fn is_date(code: &str) -> bool {
+pub fn is_date(code: &str) -> bool {
     let mut quoted = false;
     let mut dated = false;
     for c in code.chars() {
@@ -118,7 +118,7 @@ fn days(y: i64, m: i64, d: i64) -> i64 {
 
 /// A date written as `2026-12-21` or `21.12.2026`, with `14:30` or `14:30:15` after it if it has a time, as the
 /// spreadsheet's day number (days since 1899-12-30, the time a part of a day). A time alone is a part of a day.
-fn serial(text: &str) -> Option<f64> {
+pub fn serial(text: &str) -> Option<f64> {
     let text = text.trim();
     let (day, time) = match text.split_once([' ', 'T']) {
         Some((d, t)) => (d, Some(t)),

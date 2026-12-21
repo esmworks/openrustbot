@@ -195,3 +195,34 @@ async fn a_word_file_is_converted_to_a_pdf_by_libreoffice_where_it_is_installed(
     assert!(failed && said.contains("already"), "{said}");
     assert!(std::fs::read_dir(dir.path().join("tmp")).unwrap().next().is_none(), "the conversion's folder is gone");
 }
+
+#[tokio::test]
+async fn a_file_the_person_has_is_changed_into_a_new_one_and_stays_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot) = caller(&s).await;
+    let sheets = json!([{ "name": "Ocak", "rows": [["Kalem", "Tutar"], ["Vida", 2], ["Toplam", "=SUM(B2:B2)"]] }]);
+    call(&s, &key, "spreadsheet_create", json!({ "title": "Liste", "sheets": sheets })).await;
+    let made = bot_files(&s, &chat, &bot).await[0]["name"].as_str().unwrap().to_owned();
+    let folder = dir.path().join("workspaces").join(&bot).join("attachments").join(&s.app.owner.id).join("made");
+    let path = folder.join(&made);
+    let before = std::fs::read(&path).unwrap();
+
+    let (failed, said) = call(&s, &key, "office_read", json!({ "path": path })).await;
+    assert!(!failed && said.contains("A2=Vida | B2=2"), "{said}");
+    let (failed, said) = call(&s, &key, "office_edit", json!({ "path": path, "edits": [{ "op": "set_cells", "cells": { "B2": 7 } }] })).await;
+    assert!(!failed && said.contains("1 cells written on Ocak"), "{said}");
+    let files = bot_files(&s, &chat, &bot).await;
+    assert_eq!(files.len(), 2);
+    let new = folder.join(files[1]["name"].as_str().unwrap());
+    assert!(new != path && std::fs::read(&path).unwrap() == before, "the file it was given is not written over");
+    let (_, said) = call(&s, &key, "office_read", json!({ "path": new, "range": "B1:B3" })).await;
+    assert!(said.contains("B2=7") && !said.contains("Vida"), "{said}");
+
+    // A file outside the bot's folders is not read, and a wrong edit makes no file.
+    std::fs::write(dir.path().join("gizli.xlsx"), &before).unwrap();
+    assert!(call(&s, &key, "office_read", json!({ "path": dir.path().join("gizli.xlsx") })).await.0);
+    let (failed, said) = call(&s, &key, "office_edit", json!({ "path": path, "edits": [{ "op": "set_cells", "cells": { "??": 7 } }] })).await;
+    assert!(failed && said.contains("Nothing was changed"), "{said}");
+    assert_eq!(bot_files(&s, &chat, &bot).await.len(), 2);
+}

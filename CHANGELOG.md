@@ -37,6 +37,14 @@ start.
 - The desktop app keeps the bots a person picks on a strip at the edge of the screen, over whatever app they are in: a
   face opens a small chat to write in and to answer what the bot asks, and a dot tells who waits, wrote or works. It is
   off until turned on under Settings, which also has its side, screen, size and whether it hides.
+- A bot changes a Word, Excel or PowerPoint file there already is: `office_read` lists its text and cells and
+  `office_edit` changes only what is named (words, paragraphs, table rows, cells, rows, sheets, slides) and keeps the
+  rest of the file as it was, its look, formulas, tables and charts included. The changed file is a new one.
+- A bot makes a picture out of pictures there already are: `image_create` takes up to five files to work from, so a
+  logo can be recoloured or a photo put on another background.
+- A bot knows the date, the time and the person's time zone at every turn.
+- A bot that makes the same call again and again without a word in between is told so, so it tries something else
+  before it uses up the plan.
 
 ### Changed
 
@@ -48,6 +56,8 @@ start.
   without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
 - The shell of a Claude bot that asks first comes back to its working folder after each command, so a command is judged
   by the folder it really runs in; a `cd` holds only for the line it is written in.
+- A command on a bot's computer that outruns its time is no longer cut off: it goes on in the background, and the bot
+  is told how to look at its output and how to stop it.
 
 ### Fixed
 
