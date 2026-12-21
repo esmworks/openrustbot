@@ -3,5 +3,8 @@
   "preview_open_outside": "Открыть в своей программе",
   "preview_close": "Закрыть файл",
   "preview_cut": "Здесь показано только начало файла; откройте его в своей программе, чтобы увидеть всё.",
-  "preview_sheets": "Листы"
+  "preview_sheets": "Листы",
+  "preview_fit": "По ширине",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "Масштаб"
 }

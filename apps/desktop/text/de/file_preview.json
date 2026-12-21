@@ -3,5 +3,8 @@
   "preview_open_outside": "Im eigenen Programm öffnen",
   "preview_close": "Datei schließen",
   "preview_cut": "Hier wird nur der Anfang der Datei gezeigt; öffne sie in ihrem eigenen Programm, um alles zu sehen.",
-  "preview_sheets": "Tabellenblätter"
+  "preview_sheets": "Tabellenblätter",
+  "preview_fit": "An Breite anpassen",
+  "preview_percent": "{{n}} %",
+  "preview_zoom": "Zoom"
 }

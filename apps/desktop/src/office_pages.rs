@@ -1,0 +1,322 @@
+//! A document's pages drawn as paper: a Word document laid out as Word prints it, or a PDF. A page is drawn when it
+//! comes in sight, a few at a time on threads of their own, and only the pages in sight and beside them are kept: a
+//! long document drawn whole would hold hundreds of megabytes of pixels.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use rune::{El, SurfaceFit, col};
+use session_view::palette::Pal;
+
+use crate::Host;
+use crate::panels::Loaded;
+use crate::text::t;
+
+/// The most pages laid out in the place; a longer document says it goes on.
+const PAGES_MAX: usize = 500;
+/// Room around and between the pages.
+const GAP: f32 = 16.0;
+/// Pages drawn at once, and how many beside those in sight stay drawn.
+const DRAWING_MAX: usize = 3;
+const KEPT_BESIDE: usize = 2;
+/// The longest side a page is drawn to, in pixels.
+const SIDE_MAX: f32 = 6000.0;
+/// The sizes the pages are shown at: the place's width, or a share of their printed size.
+const PERCENTS: [u16; 7] = [50, 75, 100, 125, 150, 200, 300];
+
+/// What draws a document's pages: each page's size in points, known at once, and the page drawn when asked.
+pub struct Book {
+    sizes: Vec<(f32, f32)>,
+    cut: bool,
+    draw: Box<dyn Fn(usize, f32) -> Option<rune::Pixels> + Send + Sync>,
+}
+
+impl std::fmt::Debug for Book {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Book({} pages)", self.sizes.len())
+    }
+}
+
+/// A Word document, laid out into its pages.
+pub fn word(bytes: &[u8]) -> anyhow::Result<Book> {
+    anyhow::ensure!(!wordcraft_docx::is_encrypted(bytes), "the document is locked with a password");
+    let doc = wordcraft_docx::read(bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let options = wordcraft_layout::LayoutOptions { output_page_refs: true, ..Default::default() };
+    let laid = wordcraft_layout::layout(&doc, &mut wordcraft_layout::LayoutCache::new(), &options);
+    anyhow::ensure!(!laid.pages.is_empty(), "the document has no pages");
+    // Headers and footers at full strength, as printed; an editor dims them.
+    let mut look = wordcraft_render::RenderOptions::default();
+    look.display.dim_header = false;
+    let sizes = laid.pages.iter().take(PAGES_MAX).map(|page| (page.w, page.h)).collect();
+    Ok(Book {
+        sizes,
+        cut: laid.pages.len() > PAGES_MAX,
+        draw: Box::new(move |i, scale| {
+            let page = laid.pages.get(i)?;
+            let drawn = wordcraft_render::render_page(&doc, page, scale, &look);
+            Some(rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()))
+        }),
+    })
+}
+
+/// A PDF; one locked with a password, or that can't be read, is left to the system's viewer.
+pub fn pdf(bytes: Vec<u8>) -> anyhow::Result<Book> {
+    use hayro::hayro_interpret::InterpreterSettings;
+    use hayro::hayro_syntax::Pdf;
+    let pdf = Pdf::new(bytes).map_err(|e| anyhow::anyhow!("the PDF can't be read: {e:?}"))?;
+    let all = pdf.pages().len();
+    anyhow::ensure!(all > 0, "the PDF has no pages");
+    let sizes = pdf.pages().iter().take(PAGES_MAX).map(|page| page.render_dimensions()).collect();
+    Ok(Book {
+        sizes,
+        cut: all > PAGES_MAX,
+        draw: Box::new(move |i, scale| {
+            let page = pdf.pages().get(i)?;
+            let look = hayro::PixmapSettings { x_scale: scale, y_scale: scale, bg_color: hayro::vello_cpu::color::palette::css::WHITE };
+            let cache = hayro::RenderCache::new();
+            let drawn = hayro::render(page, &cache, &InterpreterSettings::default(), &hayro::RenderSettings::default(), &look);
+            // On a white ground every pixel is whole, so its premultiplied colour is its colour.
+            Some(rune::Pixels::from_rgba(u32::from(drawn.width()), u32::from(drawn.height()), drawn.data_as_u8_slice().to_vec()))
+        }),
+    })
+}
+
+/// How large the pages are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zoom {
+    /// As wide as the place.
+    Fit,
+    /// A share of the printed size, a point being a 72nd of an inch.
+    Percent(u16),
+}
+
+impl Zoom {
+    fn label(self) -> String {
+        match self {
+            Zoom::Fit => t!("preview_fit").to_owned(),
+            Zoom::Percent(n) => t!("preview_percent", n = n),
+        }
+    }
+}
+
+/// A document shown: its pages, those drawn and being drawn, those in sight, and the size they are shown at.
+#[derive(Clone)]
+pub struct Pages {
+    book: Arc<Book>,
+    drawn: BTreeMap<usize, (f32, rune::Pixels)>,
+    drawing: BTreeSet<usize>,
+    seen: BTreeSet<usize>,
+    pub zoom: Zoom,
+    pub zoom_open: bool,
+}
+
+impl Pages {
+    pub fn new(book: Book) -> Pages {
+        Pages { book: Arc::new(book), drawn: BTreeMap::new(), drawing: BTreeSet::new(), seen: BTreeSet::new(), zoom: Zoom::Fit, zoom_open: false }
+    }
+
+    /// Page `i`'s width on screen, in a place `room` wide.
+    fn shown_w(&self, i: usize, room: f32) -> f32 {
+        let w = self.book.sizes.get(i).map_or(1.0, |s| s.0.max(1.0));
+        match self.zoom {
+            Zoom::Fit => room.max(120.0),
+            Zoom::Percent(n) => w * 96.0 / 72.0 * f32::from(n) / 100.0,
+        }
+    }
+
+    /// How sharp page `i` is drawn: two pixels for each point it shows at, for a sharp screen, in half steps so a
+    /// place widened a little doesn't draw it again.
+    fn scale_for(&self, i: usize, room: f32) -> f32 {
+        let (w, h) = self.book.sizes.get(i).copied().unwrap_or((1.0, 1.0));
+        let wanted = (self.shown_w(i, room) / w.max(1.0) * 2.0 * 2.0).ceil() / 2.0;
+        wanted.clamp(1.0, SIDE_MAX / w.max(h).max(1.0))
+    }
+
+    /// The pages in sight that want drawing, first those not drawn at all, up to what may be drawn at once.
+    fn wanted(&self, room: f32) -> Vec<(usize, f32)> {
+        let free = DRAWING_MAX.saturating_sub(self.drawing.len());
+        let mut want: Vec<(usize, f32, bool)> = self
+            .seen
+            .iter()
+            .filter(|i| !self.drawing.contains(i))
+            .filter_map(|&i| {
+                let scale = self.scale_for(i, room);
+                match self.drawn.get(&i) {
+                    Some((had, _)) if *had >= scale - 0.01 => None,
+                    had => Some((i, scale, had.is_some())),
+                }
+            })
+            .collect();
+        want.sort_by_key(|(i, _, had)| (*had, *i));
+        want.into_iter().take(free).map(|(i, scale, _)| (i, scale)).collect()
+    }
+
+    /// Drops the drawn pages far from those in sight.
+    fn forget_far(&mut self) {
+        let (Some(&first), Some(&last)) = (self.seen.first(), self.seen.last()) else { return };
+        let near = first.saturating_sub(KEPT_BESIDE)..=last + KEPT_BESIDE;
+        self.drawn.retain(|i, _| near.contains(i));
+    }
+}
+
+impl Host {
+    fn pages_mut(&mut self) -> Option<&mut Pages> {
+        match self.preview.as_mut().and_then(|f| f.drawn.as_mut()) {
+            Some(crate::office_view::Drawn::Pages(pages)) => Some(pages),
+            _ => None,
+        }
+    }
+
+    /// The width the pages are laid in: the file's place, less the room around them.
+    fn pages_room(&self) -> f32 {
+        crate::file_preview::place_w(self) - 2.0 * GAP
+    }
+
+    /// Draws the pages in sight that want it, off the window's thread.
+    fn draw_seen(&mut self) {
+        let room = self.pages_room();
+        let Some(pages) = self.pages_mut() else { return };
+        let wanted = pages.wanted(room);
+        let book = pages.book.clone();
+        for (i, scale) in wanted {
+            if let Some(pages) = self.pages_mut() {
+                pages.drawing.insert(i);
+            }
+            let book = book.clone();
+            self.job(async move {
+                let from = book.clone();
+                let pixels = tokio::task::spawn_blocking(move || (from.draw)(i, scale)).await.ok().flatten();
+                Ok(Loaded::FilePreview(crate::file_preview::Arrived::Page { book, page: i, scale, pixels }))
+            });
+        }
+    }
+
+    fn page_seen(&mut self, i: usize, on: bool) {
+        let Some(pages) = self.pages_mut() else { return };
+        if on {
+            pages.seen.insert(i);
+        } else {
+            pages.seen.remove(&i);
+        }
+        self.draw_seen();
+    }
+
+    /// A page drawn, kept if its document is still shown.
+    pub(crate) fn page_drawn(&mut self, book: &Arc<Book>, page: usize, scale: f32, pixels: Option<rune::Pixels>) {
+        let Some(pages) = self.pages_mut().filter(|p| Arc::ptr_eq(&p.book, book)) else { return };
+        pages.drawing.remove(&page);
+        // One that could not be drawn stays blank paper rather than being asked for again and again.
+        let pixels = pixels.unwrap_or_else(|| rune::Pixels::from_rgba(1, 1, vec![255; 4]));
+        pages.drawn.insert(page, (scale, pixels));
+        pages.forget_far();
+        self.version += 1;
+        self.draw_seen();
+    }
+
+    fn set_zoom(&mut self, zoom: Zoom) {
+        let Some(pages) = self.pages_mut() else { return };
+        pages.zoom = zoom;
+        pages.zoom_open = false;
+        self.version += 1;
+        self.draw_seen();
+    }
+}
+
+/// The size the pages are shown at, for the file's bar.
+pub fn zoom_tool(p: &Pal, pages: &Pages) -> El {
+    let choices: Vec<Zoom> = std::iter::once(Zoom::Fit).chain(PERCENTS.iter().map(|&n| Zoom::Percent(n))).collect();
+    let labels: Vec<String> = choices.iter().map(|z| z.label()).collect();
+    let current = pages.zoom.label();
+    let select = rune_kit::Select::new("office-zoom", &labels)
+        .label(t!("preview_zoom"))
+        .current(Some(current.as_str()))
+        .appearance(rune_kit::SelectAppearance::Inline)
+        .open(pages.zoom_open)
+        .on_toggle(|s: &mut Host| {
+            if let Some(pages) = s.pages_mut() {
+                pages.zoom_open = !pages.zoom_open;
+                s.version += 1;
+            }
+        })
+        .on_close(|s: &mut Host| {
+            if let Some(pages) = s.pages_mut() {
+                pages.zoom_open = false;
+                s.version += 1;
+            }
+        })
+        .on_choose(move |s: &mut Host, chosen: &str, _tx: &mut rune::Tx| {
+            if let Some(&zoom) = labels.iter().position(|l| l == chosen).and_then(|i| choices.get(i)) {
+                s.set_zoom(zoom);
+            }
+        });
+    crate::bot_form::mounted(p, select)
+}
+
+/// The pages, one under another on a grey ground as a document's program shows them, in a place `width` wide.
+pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
+    let room = width - 2.0 * GAP;
+    let paper = rune::Color::WHITE;
+    col()
+        .key("office-pages")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll_xy()
+        .fill(p.layer2)
+        .child(
+            col()
+                .key("office-pages-list")
+                .min_w(width)
+                .padding(GAP)
+                .gap(GAP)
+                .items_center()
+                .children(pages.book.sizes.iter().enumerate().map(|(i, &(w, h))| {
+                    let shown = pages.shown_w(i, room);
+                    let mut page = rune::el()
+                        .key(format!("office-page-{i}"))
+                        .w(shown)
+                        .h(shown * h / w.max(1.0))
+                        .fill(paper)
+                        .shadow(1.0, 6.0, rune::Color::BLACK.alpha(if p.dark { 0.5 } else { 0.12 }))
+                        .on_visible(move |s: &mut Host, on, _tx: &mut rune::Tx| s.page_seen(i, on));
+                    if let Some((_, pixels)) = pages.drawn.get(&i) {
+                        page = page.pixels_fit(pixels, SurfaceFit::Fill);
+                    }
+                    page
+                }))
+                .children(pages.book.cut.then(|| crate::office_view::cut_note(p))),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book(pages: usize) -> Pages {
+        Pages::new(Book { sizes: vec![(600.0, 800.0); pages], cut: false, draw: Box::new(|_, _| None) })
+    }
+
+    #[test]
+    fn only_pages_in_sight_are_drawn_a_few_at_a_time_and_far_ones_let_go() {
+        let mut pages = book(40);
+        pages.seen.extend(10..16);
+        let wanted = pages.wanted(600.0);
+        assert_eq!(wanted.iter().map(|w| w.0).collect::<Vec<_>>(), vec![10, 11, 12]);
+        for i in [0, 10, 11, 12, 30] {
+            pages.drawn.insert(i, (2.0, rune::Pixels::from_rgba(1, 1, vec![255; 4])));
+        }
+        pages.forget_far();
+        assert_eq!(pages.drawn.keys().copied().collect::<Vec<_>>(), vec![10, 11, 12]);
+        assert_eq!(pages.wanted(600.0).iter().map(|w| w.0).collect::<Vec<_>>(), vec![13, 14, 15]);
+    }
+
+    #[test]
+    fn a_page_shown_larger_is_drawn_sharper_within_the_largest_side() {
+        let mut pages = book(1);
+        assert_eq!(pages.scale_for(0, 600.0), 2.0);
+        pages.zoom = Zoom::Percent(300);
+        assert_eq!(pages.scale_for(0, 600.0), SIDE_MAX / 800.0);
+        pages.zoom = Zoom::Percent(50);
+        assert_eq!(pages.scale_for(0, 600.0), 1.5);
+    }
+}

@@ -128,7 +128,22 @@ pub(crate) async fn write_whole(at: &std::path::Path, bytes: &[u8]) -> std::io::
     tokio::fs::rename(&part, at).await
 }
 
+/// What comes back for the file being looked at.
+pub enum Arrived {
+    /// The file, fetched and read.
+    File(Preview),
+    /// A page of a document shown, drawn at a scale.
+    Page { book: std::sync::Arc<crate::office_pages::Book>, page: usize, scale: f32, pixels: Option<rune::Pixels> },
+}
+
 impl Host {
+    pub(crate) fn file_arrived(&mut self, arrived: Arrived) {
+        match arrived {
+            Arrived::File(preview) => self.file_fetched(preview),
+            Arrived::Page { book, page, scale, pixels } => self.page_drawn(&book, page, scale, pixels),
+        }
+    }
+
     /// A press on a file in the chat: looked at here when it can be, else opened in its own program.
     pub(crate) fn open_file(&mut self, source: Source, name: String) {
         let office = crate::office_view::office(&name);
@@ -147,7 +162,7 @@ impl Host {
                 }
                 None => None,
             };
-            Ok(Loaded::FilePreview(Preview { chat, source, name, at, drawn }))
+            Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn })))
         });
     }
 
@@ -226,6 +241,11 @@ pub(crate) fn beside(s: &Host) -> Option<f32> {
     (width >= BESIDE_LEAST).then_some(width)
 }
 
+/// The width of the place the file is shown in, beside the chat or in its place.
+pub(crate) fn place_w(s: &Host) -> f32 {
+    beside(s).map_or_else(|| s.window.get().w - s.sidebar_w(), |w| w - 1.0)
+}
+
 /// The file beside the chat, `width` wide.
 pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
     // A rule of its own, as the list has on its edge: the native view laid over the place would cover a border.
@@ -278,6 +298,7 @@ pub fn view(p: &Pal, preview: &Preview, beside: bool, width: f32) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
         .children((!beside).then(|| crate::botpage::round(p, "file-preview-back", &CHEVRON_LEFT, t!("preview_back")).on_press(|s: &mut Host| s.close_preview())))
         .child(text(preview.name.clone()).font(TextStyle::new(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
+        .children(preview.drawn.as_ref().and_then(|drawn| crate::office_view::tools(p, drawn)))
         .child(
             crate::botpage::round(p, "file-preview-outside", &EXTERNAL_LINK, t!("preview_open_outside"))
                 .on_press(move |s: &mut Host| open_outside(s, &open_at, &open_name)),

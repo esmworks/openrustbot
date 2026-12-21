@@ -3,5 +3,8 @@
   "preview_open_outside": "इसके अपने प्रोग्राम में खोलें",
   "preview_close": "फ़ाइल बंद करें",
   "preview_cut": "यहाँ फ़ाइल का केवल शुरुआती हिस्सा दिखाया गया है; पूरी फ़ाइल देखने के लिए इसे इसके अपने प्रोग्राम में खोलें।",
-  "preview_sheets": "शीट"
+  "preview_sheets": "शीट",
+  "preview_fit": "चौड़ाई में फ़िट",
+  "preview_percent": "{{n}}%",
+  "preview_zoom": "ज़ूम"
 }

@@ -3,5 +3,8 @@
   "preview_open_outside": "Abrir en su programa",
   "preview_close": "Cerrar el archivo",
   "preview_cut": "Aquí solo se muestra el principio del archivo; ábrelo en su propio programa para verlo entero.",
-  "preview_sheets": "Hojas"
+  "preview_sheets": "Hojas",
+  "preview_fit": "Ajustar al ancho",
+  "preview_percent": "{{n}} %",
+  "preview_zoom": "Zoom"
 }

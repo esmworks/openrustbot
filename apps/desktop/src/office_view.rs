@@ -1,6 +1,6 @@
-//! A Word document or a workbook a bot sent, drawn here as the file itself: a document's pages laid out and drawn as
-//! Word prints them, a workbook's sheets as a grid with its column letters, row numbers and sheet tabs. Both are read
-//! on a thread of their own; a file that can't be read is left to Quick Look, as before.
+//! A Word document, a PDF or a workbook a bot sent, drawn here as the file itself: a document's pages as paper
+//! (`office_pages`), a workbook's sheets as a grid with its column letters, row numbers and sheet tabs. Each is read
+//! on a thread of their own; a file that can't be read is left to Quick Look or the system's viewer, as before.
 //!
 //! A document's pages are paper, white whatever the app's look, as printed. A sheet takes the app's look, as a
 //! workbook's program does: its cells keep their own fills, toned down on a dark look, and any text that would not
@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::{El, SurfaceFit, TextStyle, col, row, text};
+use rune::{El, TextStyle, col, row, text};
 use session_view::palette::Pal;
 
 use crate::Host;
@@ -17,12 +17,6 @@ use crate::text::t;
 
 /// The most of a file read: an office file a bot made is far smaller.
 const FILE_MAX: u64 = 50 * 1024 * 1024;
-/// The most pages drawn, and how sharp: pixels for each point of the page, enough for a page at its own size on a
-/// sharp screen.
-const PAGES_MAX: usize = 60;
-const PAGE_SCALE: f32 = 2.0;
-/// Room around and between the pages.
-const PAGE_GAP: f32 = 16.0;
 /// The most columns and cells of a sheet drawn; a sheet keeps at least `ROWS_LEAST` rows within the cells.
 const COLS_MAX: u32 = 60;
 const CELLS_MAX: u32 = 20_000;
@@ -35,6 +29,7 @@ const NUMBERS_W: f32 = 44.0;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Office {
     Document,
+    Pdf,
     Workbook,
 }
 
@@ -43,6 +38,7 @@ pub fn office(name: &str) -> Option<Office> {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "docx" => Some(Office::Document),
+        "pdf" => Some(Office::Pdf),
         "xlsx" | "xlsm" | "xls" | "ods" => Some(Office::Workbook),
         _ => None,
     }
@@ -51,7 +47,7 @@ pub fn office(name: &str) -> Option<Office> {
 /// A file read and drawn, ready to show.
 #[derive(Clone)]
 pub enum Drawn {
-    Pages { pages: Arc<Vec<Page>>, cut: bool },
+    Pages(crate::office_pages::Pages),
     /// A workbook's sheets, the one shown, and whether the list of them all is open.
     Sheets { sheets: Arc<Vec<Sheet>>, at: usize, listed: bool },
 }
@@ -59,18 +55,10 @@ pub enum Drawn {
 impl std::fmt::Debug for Drawn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Drawn::Pages { pages, cut } => write!(f, "Pages({}, cut: {cut})", pages.len()),
+            Drawn::Pages(_) => f.write_str("Pages"),
             Drawn::Sheets { sheets, at, .. } => write!(f, "Sheets({}, at: {at})", sheets.len()),
         }
     }
-}
-
-/// A page drawn, with its size in points.
-#[derive(Clone)]
-pub struct Page {
-    w: f32,
-    h: f32,
-    pixels: rune::Pixels,
 }
 
 /// A sheet's cells as they show, its hidden rows and columns left out.
@@ -120,7 +108,8 @@ pub fn draw(at: &Path, kind: Office) -> anyhow::Result<Drawn> {
     anyhow::ensure!(size <= FILE_MAX, "the file is too large to draw here");
     let bytes = std::fs::read(at)?;
     match kind {
-        Office::Document => document(&bytes),
+        Office::Document => Ok(Drawn::Pages(crate::office_pages::Pages::new(crate::office_pages::word(&bytes)?))),
+        Office::Pdf => Ok(Drawn::Pages(crate::office_pages::Pages::new(crate::office_pages::pdf(bytes)?))),
         Office::Workbook => {
             let ext = at.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let read = match ext.as_str() {
@@ -132,27 +121,6 @@ pub fn draw(at: &Path, kind: Office) -> anyhow::Result<Drawn> {
             Ok(Drawn::Sheets { sheets: Arc::new(sheets(&book)), at: 0, listed: false })
         }
     }
-}
-
-fn document(bytes: &[u8]) -> anyhow::Result<Drawn> {
-    anyhow::ensure!(!wordcraft_docx::is_encrypted(bytes), "the document is locked with a password");
-    let doc = wordcraft_docx::read(bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let options = wordcraft_layout::LayoutOptions { output_page_refs: true, ..Default::default() };
-    let laid = wordcraft_layout::layout(&doc, &mut wordcraft_layout::LayoutCache::new(), &options);
-    // Headers and footers at full strength, as printed; an editor dims them.
-    let mut look = wordcraft_render::RenderOptions::default();
-    look.display.dim_header = false;
-    let pages = laid
-        .pages
-        .iter()
-        .take(PAGES_MAX)
-        .map(|page| {
-            let drawn = wordcraft_render::render_page(&doc, page, PAGE_SCALE, &look);
-            Page { w: page.w, h: page.h, pixels: rune::Pixels::from_rgba(drawn.width, drawn.height, drawn.to_straight()) }
-        })
-        .collect::<Vec<_>>();
-    anyhow::ensure!(!pages.is_empty(), "the document has no pages");
-    Ok(Drawn::Pages { pages: Arc::new(pages), cut: laid.pages.len() > PAGES_MAX })
 }
 
 /// Column letters as a sheet names them: A to Z, then AA.
@@ -305,45 +273,22 @@ impl Look {
 /// The file drawn, filling the place under the file's bar that is `width` wide.
 pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
     match drawn {
-        Drawn::Pages { pages, cut } => pages_view(p, pages, *cut, width),
+        Drawn::Pages(pages) => crate::office_pages::view(p, pages, width),
         Drawn::Sheets { sheets, at, listed } => sheets_view(p, sheets, *at, *listed, width),
     }
 }
 
-/// A line under what is drawn when the file has more than is shown.
-fn cut_note(p: &Pal) -> El {
-    text(t!("preview_cut")).font(TextStyle::new(12.0, 400.0)).color(p.muted).wrap().w_full().align(rune::Align::Center)
+/// What the file's bar holds for the file drawn: the size a document's pages are shown at.
+pub fn tools(p: &Pal, drawn: &Drawn) -> Option<El> {
+    match drawn {
+        Drawn::Pages(pages) => Some(crate::office_pages::zoom_tool(p, pages)),
+        Drawn::Sheets { .. } => None,
+    }
 }
 
-fn pages_view(p: &Pal, pages: &[Page], cut: bool, width: f32) -> El {
-    let room = (width - 2.0 * PAGE_GAP).max(120.0);
-    col()
-        .key("office-pages")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec::default())
-        .fill(p.layer2)
-        .child(
-            col()
-                .key("office-pages-list")
-                .w_full()
-                .padding(PAGE_GAP)
-                .gap(PAGE_GAP)
-                .items_center()
-                .children(pages.iter().enumerate().map(|(i, page)| {
-                    // At most its own size, so its text stays as sharp as it was drawn.
-                    let w = room.min(page.w);
-                    rune::el()
-                        .key(format!("office-page-{i}"))
-                        .w(w)
-                        .h(w * page.h / page.w.max(1.0))
-                        .fill(rgb(PAPER))
-                        .border(1.0, p.border_muted)
-                        .pixels_fit(&page.pixels, SurfaceFit::Fill)
-                }))
-                .children(cut.then(|| cut_note(p))),
-        )
+/// A line under what is drawn when the file has more than is shown.
+pub(crate) fn cut_note(p: &Pal) -> El {
+    text(t!("preview_cut")).font(TextStyle::new(12.0, 400.0)).color(p.muted).wrap().w_full().align(rune::Align::Center)
 }
 
 /// The workbook's state while it is shown, for the sheet bar's presses to change.
@@ -533,8 +478,8 @@ mod tests {
     }
 
     #[test]
-    fn only_word_documents_and_workbooks_are_drawn_here() {
-        assert_eq!((office("a.DOCX"), office("b.xlsx"), office("c.ods"), office("d.doc"), office("e.pptx")), (Some(Office::Document), Some(Office::Workbook), Some(Office::Workbook), None, None));
+    fn only_word_documents_pdfs_and_workbooks_are_drawn_here() {
+        assert_eq!((office("a.DOCX"), office("b.xlsx"), office("c.ods"), office("d.doc"), office("e.pptx"), office("f.PDF")), (Some(Office::Document), Some(Office::Workbook), Some(Office::Workbook), None, None, Some(Office::Pdf)));
     }
 
     #[test]
