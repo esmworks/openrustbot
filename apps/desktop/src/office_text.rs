@@ -176,16 +176,24 @@ pub fn selected(texts: &BTreeMap<usize, Arc<PageText>>, a: Caret, b: Caret) -> S
             if let Some(before) = last_line.replace(line) {
                 out.push(if line.top < before.bottom - 1.0 && line.bottom > before.top + 1.0 { '\t' } else { '\n' });
             }
-            let taken: Vec<&str> = line.letters.get(start..end.max(start)).unwrap_or_default().iter().map(|l| l.text.as_str()).collect();
-            out.extend(read_order(taken));
+            let taken = line.letters.get(start..end.max(start)).unwrap_or_default();
+            let words: Vec<&str> = taken.iter().map(|l| l.text.as_str()).collect();
+            // A PDF's and a recognized page's letters lie left to right and are put in reading order here; a Word
+            // page's are in the order they were typed already.
+            if taken.windows(2).all(|w| w.first().map(|a| a.x0) <= w.get(1).map(|b| b.x0)) {
+                out.extend(read_order(words));
+            } else {
+                out.extend(words);
+            }
         }
     }
     out
 }
 
-/// Whether a letter is of a script written from right to left: Hebrew, Arabic and those after them.
+/// Whether a letter is of a script written from right to left: Hebrew, Arabic and those after them. Arabic's own
+/// digits are numbers, written from left to right as any others.
 fn right_to_left(text: &str) -> bool {
-    text.chars().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF))
+    text.chars().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) && !matches!(c as u32, 0x0660..=0x0669 | 0x06F0..=0x06F9))
 }
 
 /// Whether a letter reads one way or the other on its own: a letter or a digit, not a space or a sign between words.
@@ -202,7 +210,8 @@ fn read_order(letters: Vec<&str>) -> Vec<&str> {
     if rtl == 0 {
         return letters;
     }
-    let base_rtl = rtl * 2 > letters.iter().filter(|l| strong(l)).count();
+    // Letters decide a line's way, not the numbers in it.
+    let base_rtl = rtl * 2 > letters.iter().filter(|l| l.contains(char::is_alphabetic)).count();
     // The runs turned against the line's way: letters of the other way, and what lies between two of them.
     let other = |l: &str| if base_rtl { strong(l) && !right_to_left(l) } else { right_to_left(l) };
     let mut out = letters;
@@ -352,7 +361,8 @@ impl<'a> hayro::hayro_interpret::Device<'a> for Reader {
 /// The text of a Word document's page: its body, header and footer, line by line as they were laid out.
 pub fn word_page(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page) -> PageText {
     use wordcraft_doc::StoryRef;
-    let stories = [Some(StoryRef::Body), page.header_story.map(StoryRef::Part), page.footer_story.map(StoryRef::Part)];
+    // The header first and the footer last, as they lie on the page: a selection runs in the lines' order.
+    let stories = [page.header_story.map(StoryRef::Part), Some(StoryRef::Body), page.footer_story.map(StoryRef::Part)];
     let mut lines = Vec::new();
     for story in stories.into_iter().flatten() {
         for hit in wordcraft_layout::hit::page_lines(page, story) {
@@ -373,8 +383,6 @@ pub fn word_page(doc: &wordcraft_doc::Document, page: &wordcraft_layout::Page) -
             }
         }
     }
-    // The header first and the footer last, as they lie on the page: a selection runs in the lines' order.
-    lines.sort_by(|a, b| a.top.total_cmp(&b.top).then(a.left().total_cmp(&b.left())));
     PageText { lines }
 }
 
@@ -445,6 +453,14 @@ mod tests {
         assert_eq!(order("ا|ب| |A|B| |ج"), "ج AB با");
         assert_eq!(order("a|b| |ב|א| |c"), "ab אב c", "a left to right line keeps its way round its Hebrew word");
         assert_eq!(order("A|r|a|l|ı|k"), "Aralık");
+        assert_eq!(order("١|٢| |ب|ا"), "اب ١٢", "Arabic's digits keep their way");
+        let typed = |words: &str, left: f32, step: f32| Line {
+            top: 0.0,
+            bottom: 12.0,
+            letters: words.chars().enumerate().map(|(i, c)| Letter { text: c.to_string(), x0: left + i as f32 * step, x1: left + i as f32 * step + 10.0 }).collect(),
+        };
+        let texts = BTreeMap::from([(0, Arc::new(PageText { lines: vec![typed("שלום", 40.0, -10.0)] }))]);
+        assert_eq!(selected(&texts, Caret::default(), Caret { at: 4, ..Caret::default() }), "שלום", "a Word line, in the order it was typed, stays so");
     }
 
     #[test]

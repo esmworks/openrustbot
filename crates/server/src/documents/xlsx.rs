@@ -373,8 +373,8 @@ pub fn write(title: &str, sheets: &[Sheet], accent_tint: &str) -> anyhow::Result
 
 /// One sheet as CSV, with a byte order mark so that Excel reads its letters as UTF-8. Formulas are written as they
 /// are, which a spreadsheet program works out on opening. Text that starts with + - or @, which a spreadsheet program
-/// also takes for a formula in a CSV file, gets a ' before it unless it is a number, so a value copied from an email or
-/// a page cannot run as one.
+/// also takes for a formula in a CSV file, gets a ' before it when it names something (has a letter), so a value copied
+/// from an email or a page cannot call a function; a phone number or an amount stays as it is.
 pub fn csv(sheet: &Sheet) -> String {
     let mut out = String::from("\u{feff}");
     for row in &sheet.rows {
@@ -382,7 +382,7 @@ pub fn csv(sheet: &Sheet) -> String {
             .iter()
             .map(|v| {
                 let text = match v {
-                    Value::String(s) if s.starts_with(['+', '-', '@', '\t', '\r']) && s.trim().parse::<f64>().is_err() => format!("'{s}"),
+                    Value::String(s) if s.starts_with(['+', '-', '@', '\t', '\r']) && s.contains(char::is_alphabetic) => format!("'{s}"),
                     Value::String(s) => s.clone(),
                     Value::Null => String::new(),
                     other => other.to_string(),
@@ -460,7 +460,7 @@ mod tests {
     fn a_csv_quotes_what_would_break_its_rows() {
         let sheet = Sheet { rows: vec![vec![json!("a,b"), json!(3), json!("say \"hi\"")], vec![Value::Null, json!("satır\niki")]], ..Sheet::default() };
         assert_eq!(csv(&sheet), "\u{feff}\"a,b\",3,\"say \"\"hi\"\"\"\r\n,\"satır\niki\"\r\n");
-        let sheet = Sheet { rows: vec![vec![json!("+HYPERLINK(1)"), json!("@SUM(1)"), json!("-5"), json!("=SUM(A1)")]], ..Sheet::default() };
-        assert_eq!(csv(&sheet), "\u{feff}'+HYPERLINK(1),'@SUM(1),-5,=SUM(A1)\r\n", "only the bot's own formulas run");
+        let sheet = Sheet { rows: vec![vec![json!("+HYPERLINK(1)"), json!("@SUM(1)"), json!("-5"), json!("=SUM(A1)"), json!("+90 532 123 45 67"), json!("-5%"), json!("-")]], ..Sheet::default() };
+        assert_eq!(csv(&sheet), "\u{feff}'+HYPERLINK(1),'@SUM(1),-5,=SUM(A1),+90 532 123 45 67,-5%,-\r\n", "only the bot's own formulas run");
     }
 }
