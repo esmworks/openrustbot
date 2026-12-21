@@ -1,6 +1,6 @@
 //! The tone of the app's accent: the colour of what is chosen, sent and on. Green is the app's own; a person who
-//! sees the app all day may want another, and each tone is kept as a theme of its own so every part of the app that
-//! reads the accent from the palette follows it.
+//! sees the app all day may want another, and the tone is laid into the app's theme so every part of the app that
+//! reads the accent from the palette follows it (`shell::register_theme`).
 
 use rune::{Color, El, row};
 use session_view::palette::Pal;
@@ -38,14 +38,6 @@ impl Accent {
 
     pub fn from_key(key: &str) -> Option<Accent> {
         Accent::ALL.into_iter().find(|a| a.key() == key)
-    }
-
-    /// The theme it is drawn with; green keeps the theme the app always had.
-    pub fn theme(self) -> String {
-        match self {
-            Accent::Green => "openrustbot".to_owned(),
-            other => format!("openrustbot-{}", other.key()),
-        }
     }
 
     /// The filled accent, then its text on a dark and on a light background, each dark enough or light enough to
@@ -114,7 +106,6 @@ mod tests {
                 assert!(rune::color::hex(c).is_some(), "{c}");
             }
         }
-        assert_eq!(Accent::Green.theme(), "openrustbot");
         assert_eq!(Accent::from_key("rainbow"), None);
     }
 }

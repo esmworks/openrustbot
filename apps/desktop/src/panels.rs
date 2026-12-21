@@ -153,6 +153,7 @@ pub enum Tab {
     Profile,
     #[default]
     General,
+    Look,
     Providers,
     Services,
     Memory,
@@ -253,10 +254,8 @@ pub struct Settings {
     pub sessions: Option<Vec<protocol::ServerSession>>,
     /// The person's phones for notices and their muted bots.
     pub push: Option<protocol::PushDevices>,
-    /// Which of the General tab's lists is open, by its key.
+    /// Which of a settings page's lists is open, by its key.
     pub select_open: Option<&'static str>,
-    /// Whether Genel's Gelişmiş part is unfolded.
-    pub general_advanced: bool,
     /// The form adding a server, while open: its address or pairing link, its key, and whether it is being
     /// checked.
     pub server_form: bool,
