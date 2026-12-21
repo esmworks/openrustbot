@@ -116,7 +116,7 @@ impl Host {
     /// Whether a bot wrote in `chat` after it was last looked at (or after the app started).
     pub(crate) fn unread(&self, chat: &str) -> bool {
         let shown = self.chat.as_deref() == Some(chat) && self.screen == panels::Screen::Chat;
-        if shown || crate::side_chat::shown(self).is_some_and(|x| x.chat == chat) {
+        if shown || crate::side_chat::shown(self).is_some_and(|x| x.chat == chat) || crate::bot_dock::shown().as_deref() == Some(chat) {
             return false;
         }
         if self.marked_unread.contains(chat) {
@@ -181,7 +181,7 @@ pub(crate) fn own_chat(c: &Chat) -> bool {
 /// says it has some, and a routine's run writes only in its own chat, so opening the main one would leave the dot on
 /// with no way to its words. Then the person's own latest chat that is not put away; with none of their own, none,
 /// and a new one is made.
-pub(super) fn chat_to_open(chats: &[&Chat], unread: impl Fn(&str) -> bool, now: i64) -> Option<String> {
+pub(crate) fn chat_to_open(chats: &[&Chat], unread: impl Fn(&str) -> bool, now: i64) -> Option<String> {
     let own = |c: &&&Chat| own_chat(c);
     chats
         .iter()

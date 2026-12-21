@@ -8,7 +8,7 @@ use super::{Island, Mode, Out, Rest, doing, face, first_line, hex_amber, pressed
 use crate::text::{plural, t};
 use crate::voice::{AUDIO_LINES, MIC};
 use protocol::Bot;
-use rune::{Color, El, MacVisualEffectMaterial, MaterialParams, SystemMaterial, Tx, col, el, icon, row, spacer, text};
+use rune::{Color, El, Tx, col, el, icon, row, spacer, text};
 
 pub(super) const MENU_WIDTH: f32 = 340.0;
 /// Between the small shape and the card below it.
@@ -49,23 +49,14 @@ pub(super) fn shoulder(right: bool) -> El {
     icon(if right { &SHOULDER_RIGHT } else { &SHOULDER_LEFT }, SHOULDER).color(super::INK)
 }
 
-/// A card hung below the small shape. The desktop shows through it, blurred by the system and darkened enough to read
-/// white words on; where the system blurs nothing, the darkening alone is drawn.
+/// A card hung below the small shape, of the glass the dock is made of too.
 pub(super) fn dropped(key: &str, width: f32) -> El {
     card(key).w(width)
 }
 
 /// [`dropped`], as wide as what it holds.
 pub(super) fn card(key: &str) -> El {
-    col()
-        .key(key.to_owned())
-        .hit()
-        .mt(GAP)
-        .radius(16.0)
-        .fill(Color { r: 0.02, g: 0.02, b: 0.03, a: 0.55 })
-        .border(1.0, white(0.14))
-        .shadow(6.0, 22.0, Color::BLACK.alpha(0.3))
-        .system_material_with(SystemMaterial::Popover, MaterialParams::new().macos_material(MacVisualEffectMaterial::HudWindow))
+    crate::glass::glass(col().key(key.to_owned()).hit().mt(GAP).radius(16.0))
 }
 
 /// The small shape.

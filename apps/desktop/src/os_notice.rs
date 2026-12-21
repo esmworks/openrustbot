@@ -190,6 +190,10 @@ impl crate::Host {
             return None;
         }
         let in_sight = |chat: &str| {
+            // A chat open on the dock is over whatever app is in front.
+            if crate::bot_dock::shown().as_deref() == Some(chat) {
+                return true;
+            }
             self.window_focused
                 && ((self.chat.as_deref() == Some(chat) && self.screen == crate::panels::Screen::Chat)
                     || crate::side_chat::shown(self).is_some_and(|x| x.chat == chat))

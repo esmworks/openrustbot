@@ -26,6 +26,9 @@ start.
 - A bot that asks first runs a shell command that only reads files of its own folders (`ls -la`, `cat notes.md`,
   `grep -rn todo src | head`) without a card, as its read tools already did; a command that writes, runs a program,
   names a file outside its folders or matches an always-ask rule is asked about as before.
+- The desktop app keeps the bots a person picks on a strip at the edge of the screen, over whatever app they are in: a
+  face opens a small chat to write in and to answer what the bot asks, and a dot tells who waits, wrote or works. It is
+  off until turned on under Settings, which also has its side, screen, size and whether it hides.
 
 ### Changed
 
@@ -34,6 +37,11 @@ start.
   without a folder holds everywhere as before, and "Never allow" still refuses the command everywhere.
 - The shell of a Claude bot that asks first comes back to its working folder after each command, so a command is judged
   by the folder it really runs in; a `cd` holds only for the line it is written in.
+
+### Fixed
+
+- Answering a bot's question in words from the strip at the top of the screen no longer takes along the files and the
+  reply waiting in the window's composer.
 
 ## 0.60.0 — 2026-12-21
 

@@ -4,17 +4,18 @@
 
 use crate::text::{plural, t};
 use crate::panels::{self, Screen};
-use crate::ui::{self, Ask, YesFor};
+use crate::ui::{Ask, YesFor};
 use crate::{Host, shell};
 use rune::tok::type_;
 use rune::{Color, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
-use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+mod choose;
 pub(crate) mod note_rows;
 mod sections;
 
+pub(crate) use choose::{choose, label_at};
 pub use sections::{Tab, tab_named};
 pub(crate) use sections::SECTIONS;
 use sections::matches;
@@ -166,6 +167,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::General => crate::general::view(s, p),
         Tab::Look => crate::look::view(s, p),
         Tab::Notch => crate::notch::view(s, p),
+        Tab::BotDock => crate::bot_dock::page::view(s, p),
         // The subscriptions are how bots reach their models too, so they sit with the providers, under the model
         // choices that use them; Claude's added accounts are on its own page, opened from its row.
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
@@ -310,41 +312,6 @@ fn profile(s: &Host, p: &Pal) -> Vec<El> {
     let role = s.people.iter().find(|x| x.id == me.id).map_or("", |x| role_words(&x.role));
     let mine = s.store.bots().iter().filter(|b| b.owner.as_deref().is_none_or(|o| o == me.id)).count();
     crate::profile_page::view(s, p, role, plural!("settings_bots_count", mine))
-}
-
-/// A list of choices in a field, open while `key` is the open one; picking one closes it and runs `pick`.
-/// The option written at `at`; none shows as nothing chosen.
-pub(crate) fn label_at<'a>(options: &[&'a str], at: usize) -> &'a str {
-    options.get(at).copied().unwrap_or_default()
-}
-
-pub(crate) fn choose<O: AsRef<str>>(
-    s: &Host,
-    p: &Pal,
-    key: &'static str,
-    label: &str,
-    options: &[O],
-    current: &str,
-    pick: impl Fn(&mut Host, &str) + Clone + 'static,
-) -> El {
-    let select = Select::new(key, options)
-        .label(label)
-        .current(Some(current))
-        .appearance(SelectAppearance::Field)
-        .width(220.0)
-        .menu_width(220.0)
-        .open(s.settings.select_open == Some(key))
-        .on_toggle(move |s: &mut Host| {
-            s.settings.select_open = if s.settings.select_open == Some(key) { None } else { Some(key) }
-        })
-        .on_close(|s: &mut Host| s.settings.select_open = None)
-        .on_choose(move |s: &mut Host, chosen: &str, _: &mut Tx| {
-            s.settings.select_open = None;
-            pick(s, chosen);
-        });
-    let mut trigger = el();
-    ui::mount(p, |k, layer| trigger = select.build(k, layer));
-    trigger
 }
 
 /// The model providers codezal bots use: those with a key, then those that can be given one.

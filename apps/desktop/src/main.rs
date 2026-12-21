@@ -34,6 +34,7 @@
 //! `discover::open_for_snapshot` for its pages. `--open routine-new:<bot>` opens a new routine of that bot, and
 //! `routine-list:<name>`, `routine-settings:<name>`, `routine-versions:<name>` and `routine-step:<name>#<n>` a saved one
 //! in its list view, with its settings, with its versions and the newest one's changes, or with one step's window.
+//! `--dock` with `--desktop <backdrop>` draws the strip of bots at the screen's edge too, when `--prefs` turns it on.
 
 // A release build on Windows is a windowed program: started from the Start menu it opens no console beside it.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -73,6 +74,8 @@ mod browser_view;
 mod computer;
 mod wallpaper;
 mod island;
+mod bot_dock;
+mod glass;
 mod notch;
 mod screen_ask;
 mod screen_native;
@@ -942,6 +945,10 @@ fn main() {
             Ok(t) => tray_menu::keep(t, tray_menu::base()),
             Err(e) => tracing_note(&format!("menu bar icon failed: {e}")),
         }
+    }
+    // A headless run draws the strip only when it is asked for: it is a surface of its own, beside the window.
+    if !headless || std::env::args().any(|a| a == "--dock") {
+        bot_dock::install(&mut app);
     }
     if !headless {
         island::install(&mut app);
