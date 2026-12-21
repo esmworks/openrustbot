@@ -144,6 +144,7 @@ pub mod routine_finish;
 pub mod turn_skill;
 pub mod routine_alerts;
 pub mod send_edit;
+pub mod writing_voice;
 pub mod timed_allow;
 pub mod word_answer;
 mod pdf_read;

@@ -171,6 +171,11 @@ async fn asking_chat(app: &App, set: &Set) -> anyhow::Result<Option<ChatRow>> {
     }
 }
 
+/// The chat asked for what is about `person` rather than one bot's work.
+pub(crate) async fn own_chat(app: &App, person: &str) -> anyhow::Result<Option<ChatRow>> {
+    asking_chat(app, &Set { owner: person.into(), bot: String::new() }).await
+}
+
 /// Tidies one set; none when it could not be asked.
 async fn tidy(app: &App, set: &Set) -> anyhow::Result<Option<Tidied>> {
     let Some(chat) = asking_chat(app, set).await? else { return Ok(None) };

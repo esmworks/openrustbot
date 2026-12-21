@@ -95,15 +95,21 @@ pub(crate) async fn confirm(app: &App, caller: &Caller, question: &str, detail: 
     Ok(match cards::ask_here_within(app, caller, form, left).await? {
         Outcome::Answered(a) => match a.text {
             Some(t) => Choice::Wrote(t),
-            None => Choice::Send(
-                fields
-                    .iter()
-                    .filter_map(|f| {
-                        let given = a.values.iter().find(|v| v.id == f.id).and_then(|v| v.values.first()).cloned().unwrap_or_default();
-                        (given != f.value).then_some((f.id, given))
-                    })
-                    .collect(),
-            ),
+            None => {
+                let mut changed = vec![];
+                for f in &fields {
+                    let given = a.values.iter().find(|v| v.id == f.id).and_then(|v| v.values.first()).cloned().unwrap_or_default();
+                    if given == f.value {
+                        continue;
+                    }
+                    // The message's own words, not its subject or who gets a copy: they show how the person writes.
+                    if f.lines {
+                        crate::writing_voice::edited(app, caller, &f.value, &given).await;
+                    }
+                    changed.push((f.id, given));
+                }
+                Choice::Send(changed)
+            }
         },
         Outcome::Skipped => Choice::No,
         Outcome::Expired => Choice::Expired,

@@ -919,6 +919,9 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
     assert!(raw.contains("To: Ada <ada@example.com>") && raw.contains("Bcc: boss@example.com") && raw.contains("yeni teklif ekte"), "{raw}");
     assert!(!raw.contains("ekte teklif var"), "{raw}");
+    // The words changed, not the subject or the Bcc, show how the person writes.
+    let kept: Vec<(String, String)> = sqlx::query_as("SELECT before, after FROM writing_voice_edits").fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(kept, vec![("Merhaba Ada, ekte teklif var.".to_owned(), "Merhaba Ada, yeni teklif ekte.".to_owned())]);
     // Closing the form sends nothing.
     let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_message", mail.clone());
     let card = asked_card(&mut feed).await;

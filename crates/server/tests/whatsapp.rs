@@ -878,6 +878,9 @@ async fn the_person_may_change_the_words_on_the_card_before_they_go() {
     let said = said.unwrap();
     assert!(said.contains("as the person changed it") && said.contains("4.250"), "{said}");
     assert_eq!(fake.sent(), vec![(ali.to_owned(), "Fiyat 4.250 TL + KDV".to_owned())]);
+    // Kept, as it shows how the person writes where the bot does not.
+    let kept: Vec<(String, String)> = sqlx::query_as("SELECT before, after FROM writing_voice_edits").fetch_all(&s.app.hub.read).await.unwrap();
+    assert_eq!(kept, vec![("Fiyat 4.000 TL".to_owned(), "Fiyat 4.250 TL + KDV".to_owned())]);
     s.shutdown().await;
 }
 

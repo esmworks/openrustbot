@@ -263,7 +263,7 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     }
     let language = app.known_locale_of(&chat.owner);
     // The person's profile and the notes go with the turns (`turn_context`), so the prompt stays as it is when they change.
-    let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, Some(crate::turn_context::RULE.to_owned())].into_iter().flatten().collect();
+    let parts: Vec<String> = [Some(preamble(&chat.bot, language)), own, Some(crate::turn_context::RULE.to_owned()), Some(crate::writing_voice::RULE.to_owned())].into_iter().flatten().collect();
     Some(parts.join("\n\n"))
 }
 

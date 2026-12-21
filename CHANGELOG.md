@@ -14,6 +14,10 @@ start.
   and what they still have to see to, so a matter talked over in the morning is known at noon in another chat.
 - `search_chats` gives messages holding some of the words when none holds them all, keeps to the last hours when
   asked, and reaches the person's chats with their other bots; a bot is told to search before saying it was not told.
+- What a bot writes in the person's name is written the way they write: it looks at how they wrote to that same person
+  before, and once a week their bot's model learns their manner from the mails and WhatsApp messages they sent
+  themselves and from what they changed on a card before it went. What it learned is a note in Settings › Memory; one
+  they change or forget is not written over.
 - A message that corrects the bot ("I told you", "sana söylemiştim") has its chat reviewed at once, and the review
   writes the lesson as a note about the bot's work.
 - Every bot, with a computer or without, makes PDF, Word, Excel, CSV and HTML files the person downloads:

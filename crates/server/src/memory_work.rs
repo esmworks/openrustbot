@@ -79,6 +79,15 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
                     _ = crate::stopped(&mut stopping) => {}
                 }
             });
+            // How each person writes to others is learned again a week after the last look at what they sent.
+            let voice = app.clone();
+            tokio::spawn(async move {
+                let mut stopping = voice.stopping.subscribe();
+                tokio::select! {
+                    _ = crate::writing_voice::run_due(&voice) => {}
+                    _ = crate::stopped(&mut stopping) => {}
+                }
+            });
             // The pages notes were read from are looked at again a week after their last look.
             let pages = app.clone();
             tokio::spawn(async move {

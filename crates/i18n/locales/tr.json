@@ -733,5 +733,6 @@
   "routine_untimed_looks": "Yalnızca başlatılınca çalışan bir rutin sayfa izleyemez ve kontrol içeremez: bunlar rutinin saatlerinde okunur, onun saati yok. Saat verin ya da bunları kaldırın.",
   "this_mac_ask": "{bot} bu Mac'in ekranını kullanmak istiyor.",
   "this_mac_ask_detail": "Ekranınızı görür, burada açık uygulamalarda tıklar ve yazar. Menü çubuğundan istediğiniz an durdurabilirsiniz.",
-  "this_mac_allow_always": "Bu bota hep izin ver"
+  "this_mac_allow_always": "Bu bota hep izin ver",
+  "voice_note": "Başkalarına nasıl yazıyor (kendi gönderdiklerinden öğrenildi, onun adına giden mesajlar için):"
 }

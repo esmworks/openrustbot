@@ -260,6 +260,7 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
     let (raw, thread) = compose(client, &api, token, &m, &files).await?;
     match name {
         "create_draft" => {
+            crate::writing_voice::wrote(app, &row.owner, &m.body).await;
             let mut message = json!({ "raw": raw });
             if let (Some(t), Some(fields)) = (&thread, message.as_object_mut()) {
                 fields.insert("threadId".into(), json!(t));
@@ -289,6 +290,7 @@ async fn asked_send(
     thread: Option<String>,
 ) -> anyhow::Result<String> {
     let tool = if forwarding.is_some() { "forward_message" } else { "send_message" };
+    crate::writing_voice::wrote(app, &row.owner, &m.body).await;
     let recipients: Vec<Mailbox> = m.to.iter().chain(&m.cc).chain(&m.bcc).cloned().collect();
     if unasked(app, caller, row, &recipients).await? {
         let sent = send(client, api, token, raw, thread).await?;
@@ -346,6 +348,7 @@ async fn asked_send(
                 Ok(e) => e,
                 Err(e) => return Ok(not_sent(&format!("The person changed the mail on the card, and it could not go as changed: {e:#}"))),
             };
+            crate::writing_voice::wrote(app, &row.owner, &edited.body).await;
             let (raw, _) = compose(client, api, token, &edited, files).await?;
             let mut sent = send(client, api, token, raw, thread).await?;
             let recipients: Vec<Mailbox> = edited.to.iter().chain(&edited.cc).chain(&edited.bcc).cloned().collect();

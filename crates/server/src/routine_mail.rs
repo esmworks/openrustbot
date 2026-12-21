@@ -76,7 +76,7 @@ fn header(message: &Value, name: &str) -> String {
 }
 
 /// The first `text/plain` part's words, whole message or nested parts.
-fn plain_part(part: &Value) -> Option<String> {
+pub(crate) fn plain_part(part: &Value) -> Option<String> {
     if part["mimeType"].as_str() == Some("text/plain")
         && let Some(data) = part.pointer("/body/data").and_then(Value::as_str)
     {

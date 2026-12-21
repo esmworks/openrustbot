@@ -648,5 +648,6 @@
   "canary_moved_cannot_ask": "{bot} a été réglé pour demander avant chaque étape, ce que son moteur ne sait pas faire ; il ne tourne plus jusqu'à ce que vous lui rendiez l'accès complet ou le passiez sur un moteur qui demande.",
   "canary_not_moved": "{bot} n'a pas pu être réglé pour demander avant chaque étape : il a donc toujours un accès complet. Réglez-le vous-même pour qu'il demande avant de faire une autre étape.",
   "canary_key_tripped": "{bot} a tenté d'utiliser {key}, une clé piège qui ne protège rien ; rien de ce que vous demandez n'en a besoin. Un texte qu'il a lu le pilote peut-être, il a donc été arrêté. {then} Vérifiez ce qu'il a lu dans cette conversation avant de le laisser continuer.",
-  "note_changed_since": "La note a changé depuis ; ce changement ne peut pas être annulé."
+  "note_changed_since": "La note a changé depuis ; ce changement ne peut pas être annulé.",
+  "voice_note": "Comment la personne écrit aux autres, appris de ce qu'elle a envoyé elle-même, pour les messages qui partent en son nom :"
 }

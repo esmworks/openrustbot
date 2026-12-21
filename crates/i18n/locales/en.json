@@ -733,5 +733,6 @@
   "routine_untimed_looks": "A routine that runs only when started cannot watch a page or have checks: they are read at its times, and it has none. Give it times, or take them off.",
   "this_mac_ask": "{bot} wants to use this Mac's screen.",
   "this_mac_ask_detail": "It sees your screen and clicks and types in the apps open here. The menu bar can stop it at any time.",
-  "this_mac_allow_always": "Always for this bot"
+  "this_mac_allow_always": "Always for this bot",
+  "voice_note": "How they write to others, learned from what they sent themselves, for messages that go out in their name:"
 }
