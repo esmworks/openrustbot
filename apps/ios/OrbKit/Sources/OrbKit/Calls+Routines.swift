@@ -23,6 +23,11 @@ extension Api {
         try await get("/api/routines/\(id)/health")
     }
 
+    /// Closes an open alert the routine keeps: seen to, or one of a kind the person wants none of.
+    public func closeAlert(routine: String, _ close: CloseAlert) async throws {
+        _ = try await raw("POST", "/api/routines/\(routine)/alerts/close", body: try JSONEncoder().encode(close))
+    }
+
     /// The person's routines that need a look, the most pressing first.
     public func routinesHealth() async throws -> [RoutineAttention] {
         let list: RoutinesHealth = try await get("/api/routines/health")

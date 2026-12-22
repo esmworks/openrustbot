@@ -96059,91 +96059,91 @@
         }
       }
     },
-    "time zone clock language lock face id privacy" : {
+    "time zone clock language lock face id privacy assistant follow my work tasks" : {
       "extractionState" : "manual",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "saat dilimi saat dil kilit face id gizlilik"
+            "value" : "saat dilimi saat dil kilit face id gizlilik asistan işlerimi takip iş görev"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "zeitzone uhr sprache sperre face id datenschutz"
+            "value" : "zeitzone uhr sprache sperre face id datenschutz assistent arbeit verfolgen aufgaben"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "zona horaria reloj idioma bloqueo face id privacidad"
+            "value" : "zona horaria reloj idioma bloqueo face id privacidad asistente seguir mi trabajo tareas"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "fuseau horaire horloge langue verrouillage face id confidentialité"
+            "value" : "fuseau horaire horloge langue verrouillage face id confidentialité assistant suivre mon travail tâches"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "fuso orario orologio lingua blocco face id privacy"
+            "value" : "fuso orario orologio lingua blocco face id privacy assistente seguire il mio lavoro attività"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "fuso horário relógio idioma bloqueio face id privacidade"
+            "value" : "fuso horário relógio idioma bloqueio face id privacidade assistente acompanhar meu trabalho tarefas"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "strefa czasowa zegar język blokada face id prywatność"
+            "value" : "strefa czasowa zegar język blokada face id prywatność asystent praca sprawy zadania"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "часовой пояс часы язык блокировка face id конфиденциальность"
+            "value" : "часовой пояс часы язык блокировка face id конфиденциальность ассистент следить за делами работа задачи"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "часовий пояс годинник мова блокування face id конфіденційність"
+            "value" : "часовий пояс годинник мова блокування face id конфіденційність асистент стежити за справами робота завдання"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "المنطقة الزمنية الساعة اللغة القفل face id الخصوصية"
+            "value" : "المنطقة الزمنية الساعة اللغة القفل face id الخصوصية المساعد متابعة أعمالي المهام"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "समय क्षेत्र घड़ी भाषा लॉक face id गोपनीयता"
+            "value" : "समय क्षेत्र घड़ी भाषा लॉक face id गोपनीयता सहायक मेरे काम पर नज़र कार्य"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "zona waktu jam bahasa kunci face id privasi"
+            "value" : "zona waktu jam bahasa kunci face id privasi asisten memantau pekerjaan tugas"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "múi giờ đồng hồ ngôn ngữ khóa face id quyền riêng tư"
+            "value" : "múi giờ đồng hồ ngôn ngữ khóa face id quyền riêng tư trợ lý theo dõi công việc nhiệm vụ"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "时区 时钟 语言 锁定 face id 隐私"
+            "value" : "时区 时钟 语言 锁定 face id 隐私 助理 跟进 工作 任务"
           }
         }
       }
@@ -104332,6 +104332,540 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开机器人的浏览器"
+          }
+        }
+      }
+    },
+    "Assistant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistan"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistente"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistente"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asystent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ассистент"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Асистент"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المساعد"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सहायक"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asisten"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trợ lý"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "助理"
+          }
+        }
+      }
+    },
+    "Have my assistant follow my work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistanım işlerimi takip etsin"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mein Assistent soll meine Arbeit im Blick behalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que mi asistente siga mi trabajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que mon assistant suive mon travail"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fai seguire il mio lavoro al mio assistente"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixar meu assistente acompanhar meu trabalho"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niech mój asystent pilnuje moich spraw"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пусть ассистент следит за моими делами"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нехай асистент стежить за моїми справами"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اجعل مساعدي يتابع أعمالي"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मेरा सहायक मेरे काम पर नज़र रखे"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biarkan asisten saya memantau pekerjaan saya"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để trợ lý theo dõi công việc của tôi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "让助理跟进我的工作"
+          }
+        }
+      }
+    },
+    "On weekdays, in the morning, after noon and at 17:50, it goes over what you said to your bots and the apps you connected (mail, calendar, WhatsApp and others). It finds what is yours to do, prepares what it can, such as an answer or a search, and puts what is open on Today. It sends and changes nothing until you say so. It uses your AI allowance." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hafta içi sabah, öğle ve 17:50'de botlarla konuşurken söylediklerine ve bağladığın uygulamalara (mail, takvim, WhatsApp ve diğerleri) bakar. Sana düşen işleri çıkarır, cevap yazmak ya da araştırmak gibi hazırlayabildiğini hazırlar, açık olanları Bugün'e yazar. Sen \"yap\" demeden bir şey göndermez, değiştirmez. Yapay zekâ kotandan harcar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werktags morgens, nach Mittag und um 17:50 geht er durch, was du deinen Bots gesagt hast, und die Apps, die du verbunden hast (Mail, Kalender, WhatsApp und andere). Er findet, was du zu tun hast, bereitet vor, was er kann, etwa eine Antwort oder eine Recherche, und schreibt Offenes auf „Heute“. Er sendet und ändert nichts, bis du es sagst. Das verbraucht dein KI-Kontingent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los días laborables, por la mañana, después del mediodía y a las 17:50, repasa lo que dijiste a tus bots y las apps que conectaste (correo, calendario, WhatsApp y otras). Encuentra lo que te toca hacer, prepara lo que puede, como una respuesta o una búsqueda, y pone lo pendiente en Hoy. No envía ni cambia nada hasta que tú lo digas. Consume tu cuota de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En semaine, le matin, après midi et à 17:50, il passe en revue ce que vous avez dit à vos bots et les apps que vous avez connectées (mail, calendrier, WhatsApp et autres). Il trouve ce que vous avez à faire, prépare ce qu’il peut, comme une réponse ou une recherche, et met ce qui reste ouvert dans Aujourd’hui. Il n’envoie et ne change rien sans votre accord. Il utilise votre quota d’IA."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nei giorni feriali, al mattino, dopo mezzogiorno e alle 17:50, ripassa ciò che hai detto ai tuoi bot e le app che hai collegato (posta, calendario, WhatsApp e altre). Trova ciò che spetta a te, prepara ciò che può, come una risposta o una ricerca, e mette ciò che è aperto in Oggi. Non invia e non cambia nulla finché non lo dici tu. Usa la tua quota di IA."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nos dias úteis, de manhã, depois do meio-dia e às 17:50, ele revê o que você disse aos seus bots e os apps que você conectou (e-mail, calendário, WhatsApp e outros). Encontra o que cabe a você fazer, prepara o que pode, como uma resposta ou uma pesquisa, e põe o que está aberto em Hoje. Não envia nem muda nada até você mandar. Usa a sua cota de IA."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W dni robocze rano, po południu i o 17:50 przegląda to, co mówisz swoim botom, oraz połączone aplikacje (pocztę, kalendarz, WhatsApp i inne). Znajduje, co jest do zrobienia po Twojej stronie, przygotowuje, co może, na przykład odpowiedź lub wyszukanie, i zapisuje otwarte sprawy na stronie Dzisiaj. Niczego nie wysyła ani nie zmienia, dopóki nie powiesz. Zużywa Twój limit AI."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По будням утром, после полудня и в 17:50 он просматривает, что вы говорили ботам, и подключённые приложения (почту, календарь, WhatsApp и другие). Находит, что нужно сделать вам, готовит, что может, например ответ или поиск, и выносит открытое в «Сегодня». Ничего не отправляет и не меняет, пока вы не скажете. Расходует ваш лимит ИИ."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У будні вранці, після полудня та о 17:50 він переглядає, що ви казали ботам, і підключені застосунки (пошту, календар, WhatsApp та інші). Знаходить, що маєте зробити ви, готує, що може, наприклад відповідь чи пошук, і виносить відкрите в «Сьогодні». Нічого не надсилає й не змінює, доки ви не скажете. Витрачає ваш ліміт ШІ."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في أيام العمل، صباحًا وبعد الظهر وعند 17:50، يراجع ما قلته لبوتاتك والتطبيقات التي ربطتها (البريد والتقويم وWhatsApp وغيرها). يجد ما عليك فعله، ويحضّر ما يستطيع، مثل رد أو بحث، ويضع ما بقي مفتوحًا في «اليوم». لا يرسل شيئًا ولا يغيّره حتى تطلب ذلك. يستهلك حصتك من الذكاء الاصطناعي."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कामकाजी दिनों में सुबह, दोपहर के बाद और 17:50 पर वह देखता है कि आपने अपने बॉट से क्या कहा और आपके जोड़े ऐप्स (मेल, कैलेंडर, WhatsApp और अन्य) में क्या आया। वह आपके करने के काम ढूँढता है, जो तैयार कर सकता है, जैसे जवाब या खोज, उसे तैयार करता है, और खुले काम “आज” में रखता है। आपके कहने तक वह न कुछ भेजता है, न बदलता है। यह आपके AI कोटे से खर्च होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pada hari kerja, di pagi hari, setelah tengah hari, dan pukul 17:50, ia meninjau apa yang Anda katakan kepada bot dan aplikasi yang Anda hubungkan (email, kalender, WhatsApp, dan lainnya). Ia menemukan apa yang perlu Anda kerjakan, menyiapkan yang ia bisa, seperti jawaban atau pencarian, dan menaruh yang masih terbuka di Hari ini. Ia tidak mengirim atau mengubah apa pun sampai Anda memintanya. Ini memakai kuota AI Anda."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vào ngày làm việc, buổi sáng, sau buổi trưa và lúc 17:50, trợ lý xem lại những gì bạn nói với các bot và các ứng dụng bạn đã kết nối (thư, lịch, WhatsApp và các ứng dụng khác). Trợ lý tìm việc bạn cần làm, chuẩn bị những gì có thể, như một câu trả lời hay một lượt tìm kiếm, và đưa việc còn mở vào Hôm nay. Trợ lý không gửi hay thay đổi gì cho đến khi bạn yêu cầu. Việc này dùng hạn mức AI của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作日的早上、午后和 17:50，它会查看你对机器人说过的话和你连接的应用（邮件、日历、WhatsApp 等）。它找出需要你做的事，准备好它能准备的内容，例如回复或搜索，并把未完成的放到“今天”。在你同意之前，它不会发送或更改任何内容。它会使用你的 AI 额度。"
+          }
+        }
+      }
+    },
+    "Routine alerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutin uyarıları"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routine-Hinweise"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisos de rutinas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertes des routines"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvisi delle routine"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas das rotinas"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alerty rutyn"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оповещения рутин"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сповіщення рутин"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تنبيهات الروتينات"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रूटीन की सूचनाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peringatan rutin"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cảnh báo của quy trình"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例程提醒"
+          }
+        }
+      }
+    },
+    "None like this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Böylelerini gösterme"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine solchen mehr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No mostrar más así"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus en montrer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non mostrarne più"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não mostrar mais assim"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie pokazuj takich"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показывать такие"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показувати такі"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تُظهر مثل هذا"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐसी न दिखाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jangan tampilkan seperti ini"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đừng hiện loại này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不再显示此类"
+          }
+        }
+      }
+    },
+    "%@ · due %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · son tarih %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · fällig %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · vence %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · échéance %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · scadenza %2$@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · prazo %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · termin %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · срок %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · термін %2$@"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · الموعد %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · समय-सीमा %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · tenggat %2$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · hạn %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 截止 %2$@"
           }
         }
       }

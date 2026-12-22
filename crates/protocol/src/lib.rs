@@ -298,6 +298,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<RoutineHealth>();
     generator.subschema_for::<RoutinesHealth>();
     generator.subschema_for::<FindingAction>();
+    generator.subschema_for::<CloseAlert>();
     generator.subschema_for::<RoutineTrials>();
     generator.subschema_for::<StartTrial>();
     generator.subschema_for::<RoutineVersions>();

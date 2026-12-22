@@ -21,6 +21,7 @@ struct TodayView: View {
                 summary(today)
                 waitingSection(today)
                 looseEndsSection(today)
+                AlertsSection(alerts: today.alerts ?? [], store: store, api: api, openChat: openChat, openRoutine: openRoutine)
                 attentionSection
                 botsSection(today)
                 runsSection(today)

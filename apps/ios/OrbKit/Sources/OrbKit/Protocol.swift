@@ -5046,6 +5046,19 @@ public struct FindingAction: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /api/routines/{routine}/alerts/close`: the person closes an open alert, and the routine's later runs leave it
+/// closed.
+public struct CloseAlert: Codable, Sendable, Equatable {
+    public var key: String
+    /// They want none like it, rather than having seen to it.
+    public var unwanted: Bool?
+
+    public init(key: String, unwanted: Bool? = nil) {
+        self.key = key
+        self.unwanted = unwanted
+    }
+}
+
 /// `GET /api/routines/{routine}/trials`, newest first.
 public struct RoutineTrials: Codable, Sendable, Equatable {
     public var trials: [RoutineTrial]

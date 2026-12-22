@@ -6,6 +6,18 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- The phone has "Have my assistant follow my work" too, in Settings › General, and Today there shows the open alerts of
+  the person's routines, what the assistant found to do among them, with where each comes from and what was prepared;
+  "Done" and "None like this" close one as on the desktop.
+
+### Fixed
+
+- A day that cost nothing reads "$0.00" on Today, not "-$0.00".
+
 ## 0.62.0 — 2026-12-22
 
 ### Added

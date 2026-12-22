@@ -7554,6 +7554,23 @@
       ],
       "description": "`POST /api/routines/{routine}/findings`: hides a finding for 30 days, or does what mends it where that is plain\n(`wait-times-out`: the step waits twice as long, at most 30 days)."
     },
+    "CloseAlert": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "unwanted": {
+          "type": "boolean",
+          "description": "They want none like it, rather than having seen to it.",
+          "default": false
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "`POST /api/routines/{routine}/alerts/close`: the person closes an open alert, and the routine's later runs leave it\nclosed."
+    },
     "RoutineTrials": {
       "type": "object",
       "properties": {
