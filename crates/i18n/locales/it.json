@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} vuole inviare questa bozza da {account}.",
   "mail_plain_differs": "Versione in solo testo, che è diversa",
   "mail_attachments": "Allegati",
+  "mail_answers_elsewhere": "Il messaggio chiede di rispondere a questo indirizzo, non a quello del mittente: {sender}",
   "mail_forwarding": "Inoltra: {message}",
   "task_delete_confirm": "{bot} vuole eliminare l’attività n. {number} “{title}”.",
   "task_delete_detail": "Ha {comments} commenti, che vanno con lei.",

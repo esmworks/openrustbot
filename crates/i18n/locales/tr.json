@@ -233,6 +233,7 @@
   "mail_draft_confirm": "{bot} bu taslağı {account} hesabından göndermek istiyor.",
   "mail_plain_differs": "Düz metin sürümü (farklı)",
   "mail_attachments": "Ekler",
+  "mail_answers_elsewhere": "Posta, cevabı gönderenin adresine ({sender}) değil buraya istiyor",
   "mail_forwarding": "İletilen: {message}",
   "mail_send": "Gönder",
   "mail_dont_send": "Gönderme",

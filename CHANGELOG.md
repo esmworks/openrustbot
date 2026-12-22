@@ -31,6 +31,11 @@ start.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
+- An answer to a mail goes where the mail asks for it (`Reply-To`), as with a site's contact form that writes from an
+  address nobody reads. It went to that address. The card says so; where no card is shown, the bot is told the address
+  and sends again. A bot reading its own mailbox is told it too.
+- A model's answer is read when the words around it hold braces of their own. It was thrown away, and with it a look
+  over the notes, over what is left to do or over how the person writes.
 
 ## 0.63.0 — 2026-12-22
 

@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} यह ड्राफ़्ट {account} से भेजना चाहता है।",
   "mail_plain_differs": "सादा-टेक्स्ट संस्करण, जो अलग है",
   "mail_attachments": "अटैचमेंट",
+  "mail_answers_elsewhere": "यह मेल जवाब इसी पते पर माँगता है, भेजने वाले के पते पर नहीं: {sender}",
   "mail_forwarding": "आगे भेजता है: {message}",
   "task_delete_confirm": "{bot} कार्य #{number} “{title}” हटाना चाहता है।",
   "task_delete_detail": "इसमें {comments} टिप्पणियाँ हैं, जो इसके साथ चली जाती हैं।",

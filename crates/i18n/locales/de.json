@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} möchte diesen Entwurf von {account} senden.",
   "mail_plain_differs": "Klartext-Version, die abweicht",
   "mail_attachments": "Anhänge",
+  "mail_answers_elsewhere": "Die Mail bittet um Antworten an diese Adresse, nicht an die des Absenders: {sender}",
   "mail_forwarding": "Leitet weiter: {message}",
   "task_delete_confirm": "{bot} möchte die Aufgabe #{number} „{title}“ löschen.",
   "task_delete_detail": "Sie hat {comments} Kommentare, die mit ihr gehen.",
