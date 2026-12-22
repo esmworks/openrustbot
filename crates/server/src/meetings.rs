@@ -436,8 +436,7 @@ pub fn parse_minutes(answer: &str) -> Option<MeetingMinutes> {
     if text.is_empty() {
         return None;
     }
-    let object = text.find('{').zip(text.rfind('}')).filter(|(a, b)| a < b).and_then(|(a, b)| serde_json::from_str::<Value>(&text[a..=b]).ok()).filter(Value::is_object);
-    let Some(v) = object else { return Some(plain(text)) };
+    let Some(v) = crate::one_shot::json_in(text) else { return Some(plain(text)) };
     let strings = |key: &str| -> Vec<String> {
         v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str()).map(|s| cut(s, LINE_MAX)).filter(|s| !s.is_empty()).take(ITEMS_MAX).collect()).unwrap_or_default()
     };
