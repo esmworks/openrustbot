@@ -72,9 +72,12 @@ fn round_button(key: &str, glyph: &'static rune::Icon, label: &str) -> El {
 fn line(l: &Line) -> El {
     let key = format!("dock-line-{}", l.id);
     if l.mine {
-        // The words hold the limit, not the bubble: it would wrap them at its own width, over its padding.
-        let words = text(l.words.clone()).font(style(14.0, 400.0)).color(Color::WHITE).wrap().max_w(WIDTH * 0.7);
-        return row().key(key).w_full().child(spacer()).child(el().px(12.0).py(8.0).radius(16.0).fill(white(0.18)).child(words));
+        // The words hold a limit of their own, as the bubble would wrap them at its width, over its padding; the bubble
+        // holds one too, as it is otherwise as wide as its words on one line, and runs out of the chat.
+        let wide = WIDTH * 0.7;
+        let words = text(l.words.clone()).font(style(14.0, 400.0)).color(Color::WHITE).wrap().max_w(wide);
+        let bubble = el().key("dock-mine").max_w(wide + 24.0).min_w(0.0).px(12.0).py(8.0).radius(16.0).fill(white(0.18));
+        return row().key(key).w_full().child(spacer()).child(bubble.child(words.key("dock-mine-words")));
     }
     let kit = &session_view::palette::kit(&session_view::palette::pal(true));
     let words = rune_kit::markdown::Markdown::new(l.words.clone()).selectable(true).build(kit);
@@ -165,4 +168,37 @@ fn composer(st: &Dock, name: &str) -> El {
         .child(input.grow(1.0).max_h(120.0))
         .child(button);
     el().key("dock-composer").w_full().padding(12.0).child(boxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    /// Where the person's bubble and the words in it are, as x and width, in a chat as wide as the dock's.
+    fn laid_out(words: &str) -> [(f32, f32); 2] {
+        fn view(l: &Line, _: &mut Cx<Line>) -> El {
+            col().w(WIDTH).h(HEIGHT).child(col().w_full().px(14.0).child(line(l)))
+        }
+        let l = Line { id: "1".into(), mine: true, words: words.into() };
+        let mut rt = Runtime::new(l, view, (WIDTH, HEIGHT), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let all = rt.elements();
+        ["dock-mine", "dock-mine-words"].map(|key| {
+            let e = all.iter().find(|e| e.key.as_deref() == Some(key)).unwrap();
+            let [x, _, w, _] = e.target;
+            (x, w)
+        })
+    }
+
+    #[test]
+    fn a_bubble_of_ones_own_ends_at_the_same_place_however_long_its_words() {
+        for words in ["Selam", "Bana bu geçmiş siparişleri sormana gerek yok kendin gönderebilirsin, eksik stok mailinide aynı şekilde"] {
+            let [bubble, inner] = laid_out(words);
+            assert!((bubble.0 + bubble.1 - (WIDTH - 14.0)).abs() < 1.0, "{words}: {bubble:?}");
+            assert!(bubble.0 >= 14.0 + 40.0, "{words}: {bubble:?}");
+            // Its padding is kept on both sides.
+            assert!((inner.0 - bubble.0 - 12.0).abs() < 1.0 && inner.1 <= bubble.1 - 23.0, "{words}: {bubble:?} {inner:?}");
+        }
+    }
 }
