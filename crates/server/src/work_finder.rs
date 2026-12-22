@@ -103,7 +103,7 @@ pub(crate) async fn starting(app: &App, routine: &str, timezone: &str, run: &str
 }
 
 /// How far back the look `run` reads, and that it keeps what it finds. The time of the last look is the server's, as a
-/// look guessed it wrong by hours.
+/// look guessed it wrong by hours: in the person's zone as the run's own time is, and in UTC as the tools give theirs.
 pub async fn look_note(app: &App, routine: &str, timezone: &str, run: &str) -> anyhow::Result<String> {
     let last: Option<i64> = sqlx::query_scalar("SELECT MAX(started_at) FROM routine_runs WHERE routine = ? AND id != ? AND status = 'done'")
         .bind(routine)
@@ -112,8 +112,9 @@ pub async fn look_note(app: &App, routine: &str, timezone: &str, run: &str) -> a
         .await?;
     let reach = match last {
         Some(last) if !wide(app, routine, timezone, run, crate::now_ms()).await? => format!(
-            "Your last look began at {}. Read only what came after that and what your open alerts need: leave a chat, \
+            "Your last look began at {} ({}). Read only what came after that and what your open alerts need: leave a chat, \
              mail or page with nothing newer unread, as what waits there is in the alerts already.",
+            crate::routine_walk::local_time(last, &jiff::tz::TimeZone::get(timezone).unwrap_or(jiff::tz::TimeZone::UTC)),
             crate::tools::iso(last)
         ),
         _ => WIDE_NOTE.to_owned(),
