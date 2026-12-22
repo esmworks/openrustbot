@@ -12,3 +12,9 @@ incremental = false
 # their symbols; the shipped binaries are stripped as before.
 [profile.release.build-override]
 strip = false
+
+# A build without optimizations keeps room on the stack for every tool in the function that picks one, so a call through
+# the server came within a hair of the 2 MB a test's thread has, and over it on CI's Linux. The optimized build that
+# ships takes far less and keeps its own threads' size.
+[env]
+RUST_MIN_STACK = "8388608"

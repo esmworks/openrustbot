@@ -84,8 +84,10 @@ impl Script {
         self.running = true;
         // What a new session is told of what came before is not what it is asked: only what follows it holds the
         // words this script reads, and `recall` gives all of it.
-        let told = text;
-        let text = text.rsplit_once(crate::TOLD_END).map_or(text, |(_, asked)| asked.trim_start());
+        // How a routine's run writes its answer is only named in both: whole, it would fill what is kept of a step.
+        let text = text.replace(crate::REPORT_NOTE, "[report note]");
+        let told = text.as_str();
+        let text = told.rsplit_once(crate::TOLD_END).map_or(told, |(_, asked)| asked.trim_start());
         // Nor is what time it is, which goes before everything else.
         let text = text.strip_prefix(crate::NOW).and_then(|t| t.split_once("\n\n")).map_or(text, |(_, asked)| asked);
         self.step = if text.contains("slowest") {
