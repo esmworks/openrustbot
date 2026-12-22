@@ -8,6 +8,7 @@ pub(crate) fn under(s: &Host, p: &Pal) -> Vec<El> {
     let mut out: Vec<El> = [crate::updates::too_old_bar(s, p), crate::shell::paused_bar(s, p)].into_iter().flatten().collect();
     out.extend(crate::together::ask_bar(s, p));
     out.extend(crate::sub_agents::bar(s, p));
+    out.extend(crate::background_bar::bar(s, p));
     out.extend([
         crate::outbox::bar(s, p),
         crate::mac_denied::bar(s, p),

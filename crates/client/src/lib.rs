@@ -5,6 +5,7 @@
 //! app does, so both clients show the same chat.
 
 pub mod browser_view;
+mod background;
 mod library;
 mod message_actions;
 mod link;
@@ -875,11 +876,6 @@ impl Api {
     /// The threads opened from a chat, the oldest first.
     pub async fn threads(&self, chat: &str) -> anyhow::Result<protocol::Threads> {
         self.call(self.http.get(self.url(&format!("/api/chats/{chat}/threads")))).await
-    }
-
-    /// Stops the turn of a thread, which then ends as stopped.
-    pub async fn stop_thread(&self, id: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.post(self.url(&format!("/api/threads/{id}/stop")))).await
     }
 
     /// The follow-ups a bot keeps for itself, the soonest first.

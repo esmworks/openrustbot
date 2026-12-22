@@ -36,6 +36,9 @@ start.
 - The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
   chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
   button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
+- Work a Claude bot leaves running in the background (a command, a sub-agent) shows over the message field on the
+  desktop and the phone, each with a Stop of its own. It went on unseen before, and Stop, which ends an answer, did not
+  reach it.
 
 ### Changed
 
@@ -84,6 +87,8 @@ start.
   over the notes, over what is left to do or over how the person writes.
 - An app whose sign-in server refuses tokens that renew themselves connects. The registration asked for them always, and
   such a server turned the whole registration down; it is asked again without them.
+- On Linux an agent and what it left running in the background end with the server when it crashes or is killed. They
+  went on with nobody reading them.
 
 ## 0.63.0 — 2026-12-22
 

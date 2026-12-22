@@ -302,6 +302,16 @@ public struct ServerMsgPlan: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgBackground: Codable, Sendable, Equatable {
+    public var chat: String
+    public var work: [BackgroundWork]
+
+    public init(chat: String, work: [BackgroundWork]) {
+        self.chat = chat
+        self.work = work
+    }
+}
+
 /// From the server to a client, over the WebSocket.
 public enum ServerMsg: Codable, Sendable, Equatable {
     /// The first message after `subscribe`: the `rev` of the last change it sends this client now (or `since`, when
@@ -372,6 +382,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// bots' logins, sent to everyone as every bot on it runs against it; or `opencode-go:<person>` for a person's
     /// OpenCode Go key, sent to that person alone. A client that connects is sent the last one of each it may see.
     case plan(ServerMsgPlan)
+    /// The work a chat's bot left running in the background, whole each time it changes and empty once none runs;
+    /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
+    case background(ServerMsgBackground)
     /// A `type` this app does not know yet.
     case unknown(String)
 
@@ -407,6 +420,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "notice_choices.changed": self = .noticeChoicesChanged(try ServerMsgNoticeChoicesChanged(from: decoder))
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
+        case "background": self = .background(try ServerMsgBackground(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -441,6 +455,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .noticeChoicesChanged(let v): try c.encode("notice_choices.changed", forKey: .tag); try v.encode(to: encoder)
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
+        case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }
@@ -3082,6 +3097,22 @@ public struct PlanWindow: Codable, Sendable, Equatable {
         self.label = label
         self.used = used
         self.resetsAt = resetsAt
+    }
+}
+
+/// Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`
+/// ends it.
+public struct BackgroundWork: Codable, Sendable, Equatable {
+    public var id: String
+    /// What it does, in the bot's words; empty when it did not say.
+    public var what: String
+    /// When it began, in milliseconds since the epoch.
+    public var since: Int64?
+
+    public init(id: String, what: String, since: Int64? = nil) {
+        self.id = id
+        self.what = what
+        self.since = since
     }
 }
 

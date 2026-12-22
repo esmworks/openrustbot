@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use protocol::{ChatMessage, MessageStatus};
+use protocol::{BackgroundWork, ChatMessage, MessageStatus, ServerMsg};
 
 /// A Claude CLI that starts "background work" and answers about it on its own when it ends, as the real one does:
 /// a `task_notification`, a new `init`, the answer and a `result`, with no line written to it. `quiet` work ends
@@ -15,7 +15,11 @@ const BACKGROUND_CLAUDE: &str = r#"#!/bin/sh
 say() { echo "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"$1\"}]}}"; echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"$1\",\"num_turns\":1}"; }
 tasks() { echo "{\"type\":\"system\",\"subtype\":\"background_tasks_changed\",\"tasks\":$1}"; }
 while IFS= read -r line; do
-  case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
+  case "$line" in
+    *'"stop_task"'*) tasks '[]'; echo '{"type":"system","subtype":"task_notification","task_id":"b1","status":"stopped"}'; continue ;;
+    *'"type":"user"'*) ;;
+    *) continue ;;
+  esac
   echo '{"type":"system","subtype":"init","session_id":"fake"}'
   case "$line" in
     *build-slowly*)
@@ -28,6 +32,9 @@ while IFS= read -r line; do
       say "started"
       ( sleep 1; tasks '[]'; echo '{"type":"system","subtype":"task_notification","task_id":"b1","status":"completed"}'
         echo '{"type":"system","subtype":"init","session_id":"fake"}'; say "the build finished" ) & ;;
+    *serve*)
+      tasks '[{"task_id":"b1","description":"Serve the page","start_time":7}]'
+      say "started" ;;
     *quiet*)
       say "started"
       ( sleep 1; echo '{"type":"system","subtype":"task_summary","detail":null}'; tasks '[]' ) & ;;
@@ -120,6 +127,50 @@ async fn background_work_that_ends_without_an_answer_or_takes_the_agent_with_it_
         let next = answer(&mut feed, &chat).await;
         // A message the agent's own turn left would have come first.
         assert_eq!(text_of(&next), "answered: hello", "{words}: {:?}", next.error);
+    }
+    s.shutdown().await;
+}
+
+/// What the feed says next runs in the background of `chat`.
+async fn background(feed: &mut Feed, chat: &str) -> Vec<BackgroundWork> {
+    loop {
+        if let ServerMsg::Background { chat: of, work } = feed.next().await
+            && of == chat
+        {
+            return work;
+        }
+    }
+}
+
+#[tokio::test]
+async fn work_left_running_is_shown_until_the_person_ends_it_though_no_turn_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", "serve it").await;
+    let left = vec![BackgroundWork { id: "b1".into(), what: "Serve the page".into(), since: Some(7) }];
+    assert_eq!(background(&mut feed, &chat).await, left);
+    while s.app.hub.running_turn(&chat).await.is_some() {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    // An app that connects later is told of it too.
+    let mut late = s.connect(None).await;
+    assert_eq!(background(&mut late, &chat).await, left);
+
+    let stop = format!("/api/chats/{chat}/background/b1/stop");
+    assert_eq!(s.http("POST", &stop, None, &[]).await.0, 204);
+    assert!(background(&mut feed, &chat).await.is_empty());
+    assert!(s.app.left_running.all().is_empty());
+    // Pressed again, or for work that ended by itself: nothing is left to end, which is what was asked.
+    assert_eq!(s.http("POST", &stop, None, &[]).await.0, 204);
+    s.send(&chat, "n2", "thanks").await;
+    loop {
+        let m = answer(&mut feed, &chat).await;
+        if text_of(&m) != "started" {
+            assert_eq!(text_of(&m), "answered: thanks");
+            break;
+        }
     }
     s.shutdown().await;
 }

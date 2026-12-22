@@ -5,6 +5,7 @@
 use crate::turn_info::TurnInfo;
 use crate::turn_trouble::Recovery;
 use crate::{App, hub::ChatRow};
+pub use crate::runner_command::Command;
 pub(crate) use crate::runner_agent::{Plan, codezal_provider, make_driver, make_driver_with, unrunnable, write_in};
 use engine::{Driver, End, Event};
 use protocol::ToolStatus;
@@ -22,52 +23,6 @@ pub fn runnable(engine: &str) -> bool {
 
 /// What a turn started by "Continue" tells the agent.
 const CONTINUE_PROMPT: &str = "The previous turn was cut off before it finished. Continue from where it stopped.";
-
-#[derive(Debug)]
-pub enum Command {
-    /// A person's message, already saved.
-    Message(String),
-    /// A person's message, already saved as `message`: until a turn takes it, deleting it takes it back. With
-    /// `steer`, it may go into the person's running turn; a script that waits for the turn answering it is not
-    /// steered, since no turn would start after it.
-    Said { text: String, message: String, steer: bool },
-    /// Takes the saved message back from the queue, if no turn took it yet; `done` learns whether it did.
-    Unqueue { message: String, done: tokio::sync::oneshot::Sender<bool> },
-    /// Another bot's message, already saved; `prompt` is what the agent reads.
-    FromBot { prompt: String, from: Box<FromBot> },
-    /// A run of a routine, its prompt already saved; the run learns how the turn ended.
-    Routine { prompt: String, run: String },
-    /// Work on a task, its prompt already saved; the task learns how the turn ended.
-    Task { prompt: String, task: String },
-    /// A bot's own follow-up came due: the bot is woken in the chat it set it in. Nobody is waiting on the turn, so
-    /// it may not ask the person anything, and nobody learns how it ended.
-    /// Work that comes back to the bot (a follow-up, a task's or a thread's report); `asked` when words sent with an
-    /// ask key started it (`asked_words`).
-    Wake { prompt: String, asked: bool },
-    /// A [`Command::Wake`] the person's own act started just now (a button, a connection they made): their plan's last
-    /// share is kept for them, so `plan_gate` does not hold it.
-    Pressed { prompt: String, asked: bool },
-    /// The minutes of a meeting are written; the meeting learns how the turn ended.
-    Meeting { prompt: String, meeting: String },
-    /// A trial of a routine (a rehearsal or advice), in the routine's trial chat.
-    Trial { prompt: String, trial: String },
-    /// A thread's task, its text already saved in the thread's chat; the thread learns how the turn ended.
-    Thread { prompt: String, thread: String, asked: bool },
-    /// The person's emoji on a bot's message, told to the bot (`reactions`); an answer of only the quiet word goes.
-    Reaction { prompt: String },
-    /// A person's message in a group chat, already saved: the bots it names answer it (see `group_chats`).
-    GroupSaid(Box<protocol::ChatMessage>),
-    Stop,
-    Continue,
-    /// A person's turn that ran out of steps goes on (`out_of_steps`): before anything queued after it, so a message
-    /// written meanwhile does not take its place.
-    GoOn,
-    /// The bot changed (instructions, model): the agent is started again with them once no turn runs.
-    Reload(Box<ChatRow>),
-    /// Too many agents sit open without a turn: this chat's closes, unless a turn runs; the next message starts it again.
-    Release,
-    Close,
-}
 
 /// Who learns how a turn ended, beyond the chat itself.
 #[derive(Debug, Default)]
@@ -293,11 +248,16 @@ impl Runners {
 
     /// Stops the turn running in a chat, if it has a runner; a chat without one runs nothing.
     pub async fn stop(&self, chat: &str) {
+        self.tell(chat, Command::Stop).await;
+    }
+
+    /// Hands `cmd` to a chat's runner, if it has one; none is started for it.
+    pub async fn tell(&self, chat: &str, cmd: Command) {
         let map = self.map.lock().await;
         if let Some((tx, task)) = map.get(chat)
             && !task.is_finished()
         {
-            let _ = tx.send(Command::Stop);
+            let _ = tx.send(cmd);
         }
     }
 
@@ -601,6 +561,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         }
         // One whose background work still runs is not idle: its end is answered only by the process that started it.
         app.runners.note_idle(&chat.id, !running && driver.is_open() && !driver.works_in_background()).await;
+        app.left_running.told(&app, &chat.id, parked.as_ref().unwrap_or(&driver).background());
         // Codezal keeps a person's turn's cache alive for a while after it, and needs its process for that.
         let idle_for = driver.idle_close(idle);
         let sum_up = resting.due(&app, &driver, running && parked.is_none());
@@ -678,8 +639,12 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         tracing::warn!(chat = chat.id, "stop failed: {e:#}");
                     }
                 }
+                Some(Command::StopBackground(id)) => {
+                    parked.as_mut().unwrap_or(&mut driver).stop_background(&id);
+                }
                 Some(Command::Close) | None => {
                     crate::second_yes::stop_chat(&app, &chat.id).await;
+                    app.left_running.told(&app, &chat.id, &[]);
                     app.runners.note_idle(&chat.id, false).await;
                     driver.close().await;
                     if let Some(mut own) = parked.take() {
@@ -699,6 +664,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             next = crate::runner_unasked::next(&mut driver, running), if running || (!paused && held.is_none() && !draining && parked.is_none()) => {
                 let event = match next {
                     crate::runner_unasked::Next::Event(event) => event,
+                    crate::runner_unasked::Next::Background => continue,
                     crate::runner_unasked::Next::Unasked => {
                         if crate::runner_unasked::open(&app, &chat, &mut driver).await {
                             crate::card_place::settle_unasked(&app, &chat).await;

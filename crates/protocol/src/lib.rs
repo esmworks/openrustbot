@@ -137,6 +137,10 @@ pub enum ServerMsg {
     /// OpenCode Go key, sent to that person alone. A client that connects is sent the last one of each it may see.
     #[serde(rename = "plan")]
     Plan { account: String, plan: plan::PlanUsage },
+    /// The work a chat's bot left running in the background, whole each time it changes and empty once none runs;
+    /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
+    #[serde(rename = "background")]
+    Background { chat: String, work: Vec<BackgroundWork> },
     /// A type this version does not know.
     #[serde(other)]
     #[schemars(skip)]
@@ -174,6 +178,7 @@ impl ServerMsg {
             | ServerMsg::NoticeChoicesChanged { .. }
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
+            | ServerMsg::Background { .. }
             | ServerMsg::Unknown => None,
         }
     }

@@ -24,6 +24,17 @@ struct StoreTests {
         #expect(store.resumableTurn == "t2")
     }
 
+    @Test func whatRunsInTheBackgroundIsReplacedWholeAndForgottenOnConnectingAgain() {
+        let store = ChatStore()
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[{"id":"b1","what":"Build it","since":7}]}"#.utf8))
+        #expect(store.background["c1"] == [BackgroundWork(id: "b1", what: "Build it", since: 7)])
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[]}"#.utf8))
+        #expect(store.background["c1"] == nil)
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[{"id":"b2","what":""}]}"#.utf8))
+        store.apply(.hello(ServerMsgHello(rev: 0, minApp: "0.1.0", serverVersion: "0.1.0")))
+        #expect(store.background.isEmpty)
+    }
+
     @Test func liveTurnStreamsAndGivesWayToTheSavedMessage() throws {
         let store = ChatStore()
         store.select(chat: "c1")

@@ -5,6 +5,7 @@
 //! what comes between turns (summaries of the work, the list of background tasks, the end of the last turn) is let go.
 
 use super::Claude;
+use crate::BackgroundWork;
 use std::collections::VecDeque;
 
 /// The most lines kept between turns; older ones are let go.
@@ -14,8 +15,8 @@ const KEPT: usize = 500;
 /// by the process that started it.
 pub const BACKGROUND_IDLE: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
 
-/// Whether background work runs, as the CLI's list of it says; none when the line is not that list.
-fn background_listed(line: &str) -> Option<bool> {
+/// The work running in the background, as the CLI's list of it says; none when the line is not that list.
+fn background_listed(line: &str) -> Option<Vec<BackgroundWork>> {
     if !line.contains("background_tasks_changed") {
         return None;
     }
@@ -23,7 +24,18 @@ fn background_listed(line: &str) -> Option<bool> {
     if v.get("subtype").and_then(serde_json::Value::as_str) != Some("background_tasks_changed") {
         return None;
     }
-    Some(v.get("tasks").and_then(serde_json::Value::as_array).is_some_and(|t| !t.is_empty()))
+    let words = |t: &serde_json::Value, key: &str| t.get(key).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+    let tasks = v.get("tasks").and_then(serde_json::Value::as_array);
+    Some(tasks.into_iter().flatten().map(|t| BackgroundWork { id: words(t, "task_id"), what: words(t, "description"), since: t.get("start_time").and_then(serde_json::Value::as_i64) }).collect())
+}
+
+/// What ended a wait between turns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Woke {
+    /// The agent started answering on its own; the driver runs that answer as a turn.
+    Answer,
+    /// Work in the background began or ended, and no turn runs.
+    Background,
 }
 
 /// How long after the CLI says background work ended its answer is waited for before a turn of the person's starts;
@@ -59,7 +71,10 @@ fn kind(line: &str) -> Kind {
     let top_level = v.get("parent_tool_use_id").is_none_or(serde_json::Value::is_null);
     match v.get("type").and_then(serde_json::Value::as_str) {
         Some("assistant" | "stream_event") if top_level => Kind::Answer,
-        Some("system") if v.get("subtype").and_then(serde_json::Value::as_str) == Some("task_notification") => Kind::Notified,
+        // Work the person stopped is not answered about, so no answer is waited for.
+        Some("system") if v.get("subtype").and_then(serde_json::Value::as_str) == Some("task_notification") => {
+            if v.get("status").and_then(serde_json::Value::as_str) == Some("stopped") { Kind::Other } else { Kind::Notified }
+        }
         Some("result") => Kind::Result,
         _ => Kind::Other,
     }
@@ -69,19 +84,20 @@ impl Claude {
     /// How long the process may sit without a turn before it is closed: longer while work it started in the
     /// background runs, so its end is still answered.
     pub fn idle_close(&self, idle: std::time::Duration) -> std::time::Duration {
-        if self.background { idle.max(BACKGROUND_IDLE) } else { idle }
+        if self.works_in_background() { idle.max(BACKGROUND_IDLE) } else { idle }
     }
 
-    /// Notes from a line of the CLI whether background work runs.
+    /// Notes from a line of the CLI what runs in the background.
     pub(super) fn note_background(&mut self, line: &str) {
         if let Some(open) = background_listed(line) {
             self.background = open;
         }
     }
 
-    /// Waits, while no turn runs, until the agent starts answering on its own; the driver then runs that answer as
-    /// a turn, and `next_event` gives its events. Never ends for a driver with no process.
-    pub async fn unasked(&mut self) {
+    /// Waits, while no turn runs, until the agent starts answering on its own, or what it left running in the
+    /// background changes. The driver then runs the answer as a turn, and `next_event` gives its events. Never ends
+    /// for a driver with no process.
+    pub async fn unasked(&mut self) -> Woke {
         loop {
             if self.running {
                 return std::future::pending().await;
@@ -89,16 +105,22 @@ impl Claude {
             let Some(process) = self.process.as_mut() else { return std::future::pending().await };
             match process.lines.recv().await {
                 Some(line) => {
+                    let before = self.background.clone();
                     if self.hold_between(line) {
-                        return;
+                        return Woke::Answer;
+                    }
+                    if self.background != before {
+                        return Woke::Background;
                     }
                 }
                 None => {
                     // The process ended between turns; the next turn starts another, resuming the session.
                     tracing::warn!("claude exited between turns; starting it again at the next turn");
                     self.process = None;
-                    self.background = false;
                     self.between = Between::default();
+                    if !std::mem::take(&mut self.background).is_empty() {
+                        return Woke::Background;
+                    }
                 }
             }
         }
@@ -135,7 +157,7 @@ impl Claude {
                 }
                 None => {
                     self.process = None;
-                    self.background = false;
+                    self.background.clear();
                     self.between = Between::default();
                     return false;
                 }
@@ -153,7 +175,33 @@ impl Claude {
 
     /// Whether work the agent started in the background still runs.
     pub fn works_in_background(&self) -> bool {
-        self.background
+        !self.background.is_empty()
+    }
+
+    /// The work the agent started in the background that still runs, the oldest first.
+    pub fn background(&self) -> &[BackgroundWork] {
+        &self.background
+    }
+
+    /// Ends the work `id` of the background with all it started, a turn running or not. The CLI then lists what is
+    /// left, and does not answer about what was stopped. False when no such work runs.
+    pub fn stop_background(&mut self, id: &str) -> bool {
+        if id.is_empty() || !self.background.iter().any(|w| w.id == id) {
+            return false;
+        }
+        self.send(serde_json::json!({
+            "type": "control_request", "request_id": format!("stop-background-{}", uuid::Uuid::new_v4()),
+            "request": { "subtype": "stop_task", "task_id": id }
+        }));
+        true
+    }
+
+    /// Asks for everything in the background to end, before the process is closed: the CLI waits for that work after
+    /// its input is closed, and the shells it runs lead groups of their own, which ending the CLI's group does not reach.
+    pub(super) fn stop_all_background(&mut self) {
+        for id in self.background.iter().map(|w| w.id.clone()).collect::<Vec<_>>() {
+            self.stop_background(&id);
+        }
     }
 
     /// Lets go of what was read between turns as a turn of the person's starts.
@@ -230,8 +278,10 @@ mod tests {
         assert_eq!(kind(r#"{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"content":[]}}"#), Kind::Other);
         assert_eq!(kind(r#"{"type":"system","subtype":"task_notification","status":"completed"}"#), Kind::Notified);
         assert_eq!(kind(r#"{"type":"result","subtype":"success"}"#), Kind::Result);
-        assert_eq!(background_listed(r#"{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1"}]}"#), Some(true));
-        assert_eq!(background_listed(r#"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#), Some(false));
+        assert_eq!(kind(r#"{"type":"system","subtype":"task_notification","status":"stopped"}"#), Kind::Other);
+        let listed = r#"{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"Build it","start_time":1797978660515}]}"#;
+        assert_eq!(background_listed(listed), Some(vec![BackgroundWork { id: "b1".into(), what: "Build it".into(), since: Some(1797978660515) }]));
+        assert_eq!(background_listed(r#"{"type":"system","subtype":"background_tasks_changed","tasks":[]}"#), Some(vec![]));
         assert_eq!(background_listed(r#"{"type":"system","subtype":"init"}"#), None);
         for other in [r#"{"type":"system","subtype":"init"}"#, r#"{"type":"system","subtype":"task_summary"}"#, r#"{"type":"rate_limit_event"}"#, "not json"] {
             assert_eq!(kind(other), Kind::Other, "{other}");

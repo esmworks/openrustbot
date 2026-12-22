@@ -48,6 +48,8 @@ pub struct ChatStore {
     computers: HashMap<String, ComputerState>,
     /// How much of each Claude account's usage limits is used, as the server last said, by account id.
     plans: HashMap<String, protocol::plan::PlanUsage>,
+    /// The work each chat's bot left running in the background, as the server last said.
+    pub(crate) background: HashMap<String, Vec<protocol::BackgroundWork>>,
     /// The lists were read from `GET /api/state` and the feed has not caught up since: they are newer than the
     /// changes it brings again from before it connected.
     catalog_fresh: bool,
@@ -291,6 +293,7 @@ impl ChatStore {
                 | ServerMsg::TurnSnapshot { .. }
                 | ServerMsg::Computer { .. }
                 | ServerMsg::Plan { .. }
+                | ServerMsg::Background { .. }
         ) {
             self.changes += 1;
         }
@@ -335,6 +338,7 @@ impl ChatStore {
                 self.people_seen += 1;
                 self.min_app = Some(min_app).filter(|v| !v.is_empty());
                 self.live.clear();
+                self.background.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
                 self.connected_at = (rev > self.last_rev.unwrap_or(0)).then_some(rev);
                 if self.connected_at.is_none() {
@@ -441,6 +445,7 @@ impl ChatStore {
             ServerMsg::Plan { account, plan } => {
                 self.plans.insert(account, plan);
             }
+            ServerMsg::Background { chat, work } => self.set_background(chat, work),
             ServerMsg::Unknown => {}
         }
     }

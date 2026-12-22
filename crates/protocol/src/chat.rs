@@ -277,6 +277,19 @@ pub struct Chat {
     pub readers: Vec<String>,
 }
 
+/// Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`
+/// ends it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundWork {
+    pub id: String,
+    /// What it does, in the bot's words; empty when it did not say.
+    pub what: String,
+    /// When it began, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+}
+
 /// Who is in a group chat. Members may not be able to see the owner's bots otherwise, so the bots come with what a
 /// client needs to draw them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

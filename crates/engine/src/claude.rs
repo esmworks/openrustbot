@@ -16,7 +16,7 @@ mod context;
 mod settings;
 mod steer;
 mod totals;
-mod unasked;
+pub mod unasked;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
 use serde_json::{Value, json};
@@ -76,8 +76,8 @@ pub struct Claude {
     stop_by: Option<tokio::time::Instant>,
     /// What the CLI wrote while no turn ran (see [`unasked`]).
     between: unasked::Between,
-    /// Work the agent started in the background still runs.
-    background: bool,
+    /// The work the agent started in the background that still runs.
+    background: Vec<crate::BackgroundWork>,
     /// The process was started with the five-minute prompt cache and a person's turn comes: the next turn starts a
     /// process with the hour-long one, as they may well write again within it.
     respawn: bool,
@@ -115,7 +115,7 @@ impl Claude {
             plain_turn: false,
             stop_by: None,
             between: Default::default(),
-            background: false,
+            background: vec![],
             respawn: false,
         }
     }
@@ -148,7 +148,7 @@ impl Claude {
         anyhow::ensure!(!self.running, "a turn is already running");
         // Work the agent left running in the background would end with the process: it is started again at the
         // first turn that comes after that work.
-        if (self.respawn || self.walls_moved()) && !self.background {
+        if (self.respawn || self.walls_moved()) && !self.works_in_background() {
             self.close().await;
         }
         self.forget_exited();
@@ -278,7 +278,7 @@ impl Claude {
         let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
         tracing::warn!(?status, stderr = %crate::output::logged(&tail), "claude exited between turns; starting it again");
         self.process = None;
-        self.background = false;
+        self.background.clear();
     }
 
     pub async fn stop(&mut self) -> anyhow::Result<()> {
@@ -318,12 +318,12 @@ impl Claude {
     }
 
     pub async fn close(&mut self) {
+        self.stop_all_background();
         let Some(mut process) = self.process.take() else { return };
-        self.background = false;
+        self.background.clear();
         self.between = Default::default();
         drop(process.to_cli);
-        // The CLI leads its own process group; this also ends the helpers it shares the group with. Shell commands
-        // it starts lead groups of their own and are not reached (an open item).
+        // The CLI leads its own process group; this also ends the helpers it shares the group with.
         crate::platform::close_led(&mut process.child).await;
         if self.running {
             self.running = false;

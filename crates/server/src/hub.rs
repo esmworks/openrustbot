@@ -217,6 +217,7 @@ impl Hub {
             | ServerMsg::Thought { chat, .. }
             | ServerMsg::Tool { chat, .. }
             | ServerMsg::TurnSnapshot { chat, .. }
+            | ServerMsg::Background { chat, .. }
             | ServerMsg::MessagesDeleted { chat, .. } => owners.sees(person, chat),
             ServerMsg::Chat { chat, .. } => owners.sees(person, &chat.id),
             ServerMsg::Card { card, .. } => owners.sees(person, &card.chat),

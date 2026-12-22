@@ -30,6 +30,12 @@ answered by those with something to say.
 - Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without tools,
   so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
 
+## Work left in the background
+
+A Claude bot can start a command or a sub-agent that goes on after its answer. While one runs, a line over the message
+field says what it does and has a Stop; the Stop of the composer ends only the answer being written. What was started
+this way also ends when the chat's agent is closed or the server stops.
+
 ## Files
 
 A file goes up on its own and then with a message (up to ten, 25 MB each):

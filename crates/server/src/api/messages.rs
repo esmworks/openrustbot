@@ -350,6 +350,18 @@ pub(super) async fn stop(State(app): State<AppState>, axum::Extension(me): axum:
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /api/chats/{chat}/background/{work}/stop`: ends work the bot left running in the background. Work that ended
+/// meanwhile is as the person wanted it, so it is no refusal.
+pub(super) async fn stop_background(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path((chat, work)): Path<(String, String)>,
+) -> Result<StatusCode, Failure> {
+    let chat = member_chat(&app, &me, &chat).await?;
+    app.runners.tell(&chat.id, Command::StopBackground(work)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(super) async fn continue_turn(
     State(app): State<AppState>,
     axum::Extension(me): axum::Extension<Person>,
