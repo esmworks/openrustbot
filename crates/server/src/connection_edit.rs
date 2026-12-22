@@ -2,14 +2,14 @@
 //! that see it change together or not at all. Also its status, which the person's apps are told of when it changes.
 
 use crate::App;
-use crate::connections::{Row, status_str};
+use crate::connections::{Row, StoredTool, status_str};
 use protocol::{ConnectionStatus, ServerMsg};
 
 /// Writes `row`'s edited fields and, when given, the bots that see it in place of those before.
 pub(crate) async fn save(app: &App, row: &Row, bots: Option<Vec<String>>) -> anyhow::Result<()> {
     let mut conn = app.hub.writer().await;
     let mut w = sqlx::Connection::begin(&mut *conn).await?;
-    sqlx::query("UPDATE connections SET name = ?, all_bots = ?, tools = ?, updated_at = ? WHERE id = ?")
+    sqlx::query("UPDATE connections SET name = ?1, all_bots = ?2, tools = ?3, updated_at = ?4, opened_at = ?4 WHERE id = ?5")
         .bind(&row.name)
         .bind(row.all_bots as i64)
         .bind(serde_json::to_string(&row.tools)?)
@@ -30,19 +30,40 @@ pub(crate) async fn save(app: &App, row: &Row, bots: Option<Vec<String>>) -> any
     Ok(())
 }
 
+/// Notes that the person signed the connection in, maybe to another account: what waits there is new to their bots.
+pub(crate) async fn opened(app: &App, id: &str) -> anyhow::Result<()> {
+    sqlx::query("UPDATE connections SET opened_at = ? WHERE id = ?").bind(crate::now_ms()).bind(id).execute(&mut *app.hub.writer().await).await?;
+    Ok(())
+}
+
+/// Keeps the tools a connection's service listed: it answers, so it is connected, and opened when it was not before.
+pub(crate) async fn connected(app: &App, id: &str, tools: &[StoredTool]) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE connections SET tools = ?1, opened_at = CASE status WHEN 'connected' THEN opened_at ELSE ?2 END, status = 'connected', error = NULL, updated_at = ?2
+         WHERE id = ?3",
+    )
+    .bind(serde_json::to_string(tools)?)
+    .bind(crate::now_ms())
+    .bind(id)
+    .execute(&mut *app.hub.writer().await)
+    .await?;
+    Ok(())
+}
+
 /// Keeps a connection's status and why; a change of either is told to its owner's apps.
 pub(crate) async fn set_status(app: &App, id: &str, status: ConnectionStatus, error: Option<&str>) -> anyhow::Result<()> {
     let changed: Option<String> = {
         let mut w = app.hub.writer().await;
-        sqlx::query_scalar("UPDATE connections SET status = ?, error = ?, updated_at = ? WHERE id = ? AND (status IS NOT ? OR error IS NOT ?) RETURNING owner")
-            .bind(status_str(status))
-            .bind(error)
-            .bind(crate::now_ms())
-            .bind(id)
-            .bind(status_str(status))
-            .bind(error)
-            .fetch_optional(&mut *w)
-            .await?
+        sqlx::query_scalar(
+            "UPDATE connections SET status = ?1, error = ?2, updated_at = ?3, opened_at = CASE WHEN ?1 = 'connected' AND status != ?1 THEN ?3 ELSE opened_at END
+             WHERE id = ?4 AND (status IS NOT ?1 OR error IS NOT ?2) RETURNING owner",
+        )
+        .bind(status_str(status))
+        .bind(error)
+        .bind(crate::now_ms())
+        .bind(id)
+        .fetch_optional(&mut *w)
+        .await?
     };
     // Often changed outside the person's requests (a call the service refused), which their apps would not hear of.
     if let Some(owner) = changed {

@@ -121,9 +121,18 @@ impl Followed {
         true
     }
 
+    /// Runs a statement on the server's database.
+    async fn sql(&mut self, sql: &str) {
+        sqlx::raw_sql(sql).execute(&mut self.db).await.unwrap();
+    }
+
     /// A signed-in connection of the person's to `catalog`'s service, or to one of their own.
     async fn connect(&mut self, slug: &str, catalog: Option<&str>, tools: Value) {
-        let (id, owner) = (server::new_id(), self.s.app.owner.id.clone());
+        self.connect_of(&self.s.app.owner.id.clone(), slug, catalog, tools).await;
+    }
+
+    async fn connect_of(&mut self, owner: &str, slug: &str, catalog: Option<&str>, tools: Value) {
+        let id = server::new_id();
         let sealed = self.s.app.secrets.seal(&json!({ "token": "tok-0001" }).to_string(), format!("connection:{id}:{owner}").as_bytes());
         sqlx::query(
             "INSERT INTO connections (id, owner, slug, name, catalog, url, auth, secrets, status, tools, all_bots, created_at, updated_at)
@@ -211,7 +220,11 @@ async fn google(s: &Server) -> Arc<Mutex<Google>> {
         let mut g = g.lock().unwrap();
         g.asked.push(uri.to_string());
         let found = if uri.path().starts_with("/gmail") { &g.mail } else { &g.events };
-        if found.is_null() { axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response() } else { axum::Json(found.clone()).into_response() }
+        match found {
+            Value::Null => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            Value::String(page) => page.clone().into_response(),
+            found => axum::Json(found.clone()).into_response(),
+        }
     }
     let g = Arc::new(Mutex::new(Google { mail: json!({ "resultSizeEstimate": 0 }), events: json!({ "items": [] }), asked: vec![] }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -245,11 +258,20 @@ async fn new_mail_a_changed_event_and_what_cannot_be_told_let_a_look_go() {
         ("an event", none().0, json!({ "items": [{ "id": "e", "status": "cancelled" }] })),
         ("an empty page with more to come", none().0, json!({ "items": [], "nextPageToken": "p2" })),
         ("a read that failed", Value::Null, none().1),
+        ("an answer that is no JSON", json!("<html>Sign in to the network</html>"), none().1),
     ] {
         set(mail, events);
         assert!(f.goes().await, "{what}");
     }
     set(none().0, none().1);
+    assert!(!f.goes().await);
+
+    // What waited in a mailbox before the person opened it to their bots is older than the look, and new to it.
+    let id: String = sqlx::query_scalar("SELECT id FROM connections WHERE slug = 'gmail'").fetch_one(&mut f.db).await.unwrap();
+    let (status, text) = f.s.http("PATCH", &format!("/api/connections/{id}"), Some(&json!({ "allBots": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(f.goes().await);
+    f.looked(0).await;
     assert!(!f.goes().await);
 
     // Another service with a tool a look may call can hold anything; one with none, or only looked up in, cannot.
@@ -259,5 +281,95 @@ async fn new_mail_a_changed_event_and_what_cannot_be_told_let_a_look_go() {
         assert_eq!(f.goes().await, goes, "{catalog:?} {tools}");
         f.disconnect("other").await;
     }
+    f.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn what_waits_on_the_server_and_settings_of_the_person_s_own_let_a_look_go() {
+    let mut f = Followed::start().await;
+    f.looked(0).await;
+    assert!(!f.goes().await);
+
+    let (status, text) = f.s.http("POST", "/api/tasks", Some(&json!({ "title": "Teklifi bugün gönder" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(f.goes().await, "a task on the person's board");
+    f.looked(0).await;
+    assert!(!f.goes().await);
+
+    let bot = f.shown().await.bot;
+    let owner = f.s.app.owner.id.clone();
+    f.sql(&format!(
+        "INSERT INTO people (id, name, created_at) VALUES ('p2', 'Ayşe', 0);
+         INSERT INTO chats (id, owner, bot, title, session_id, created_at, group_chat) VALUES ('g', '{owner}', '{bot}', 'g', 'g', 0, 1);"
+    ))
+    .await;
+    let now = server::now_ms();
+    f.sql(&format!(
+        "INSERT INTO turns (id, chat, bot, status, started_at) VALUES ('t', 'g', '{bot}', 'running', 0);
+         INSERT INTO cards (id, chat, turn, bot, spec, state, created_at) VALUES ('k', 'g', 't', '{bot}', '{{}}', 'pending', {now});"
+    ))
+    .await;
+    assert!(f.goes().await, "a bot's question that waits");
+    f.looked(0).await;
+    assert!(!f.goes().await, "one that waited at the last look is not new");
+
+    let now = server::now_ms();
+    f.sql(&format!(
+        "INSERT INTO messages (id, chat, author_kind, author_id, parts, text, status, client_nonce, created_at, rev)
+         VALUES ('m', 'g', 'person', 'p2', '[]', 'Sözleşmeyi bugün gönderir misin?', 'done', 'n', {now}, 0);"
+    ))
+    .await;
+    assert!(f.goes().await, "words of someone else in a group chat");
+    f.looked(0).await;
+    assert!(!f.goes().await);
+
+    // A chat app link that cannot be opened does not say that the assistant is in none.
+    f.sql(&format!("INSERT INTO chat_app_links (bot, kind, token, account_id, name, person, paired_user, created_at) VALUES ('{bot}', 'slack', x'00', 'a', 'a', '{owner}', 'u', 0);")).await;
+    assert!(f.goes().await);
+    f.sql("DELETE FROM chat_app_links;").await;
+    assert!(!f.goes().await);
+
+    f.sql("UPDATE routines SET settings = json_set(settings, '$.carryReport', json('true')) WHERE id IN (SELECT work_finder FROM people);").await;
+    assert!(f.goes().await, "settings of the person's own");
+    f.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn everyone_s_looks_are_asked_about_at_once() {
+    /// Gives an empty mailbox only once both people's are asked for.
+    async fn both(State(b): State<Arc<tokio::sync::Barrier>>) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        match tokio::time::timeout(Duration::from_secs(5), b.wait()).await {
+            Ok(_) => axum::Json(json!({})).into_response(),
+            Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    }
+    let mut f = Followed::start().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = format!("http://{}", listener.local_addr().unwrap());
+    let router = axum::Router::new().fallback(both).with_state(Arc::new(tokio::sync::Barrier::new(2)));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    f.s.app.connections.set_gmail(server::connections::GmailAddresses { api, ..Default::default() });
+
+    let first = f.routine.clone();
+    f.sql(&format!(
+        "INSERT INTO people (id, name, created_at, work_finder) VALUES ('p2', 'Ayşe', 0, 'r2');
+         CREATE TEMP TABLE copied AS SELECT * FROM routines WHERE id = '{first}';
+         UPDATE copied SET id = 'r2', owner = 'p2';
+         INSERT INTO routines SELECT * FROM copied;"
+    ))
+    .await;
+    f.connect("gmail", Some("gmail"), json!([])).await;
+    f.connect_of("p2", "gmail", Some("gmail"), json!([])).await;
+    f.looked(0).await;
+    f.routine = "r2".into();
+    f.looked(0).await;
+
+    let now = server::now_ms();
+    f.sql(&format!("UPDATE routines SET next_run_at = {now};")).await;
+    server::routines::tick(&f.s.app, now).await.unwrap();
+    assert_eq!(f.newest().await.0, "skipped");
+    f.routine = first;
+    assert_eq!(f.newest().await.0, "skipped");
     f.s.shutdown().await;
 }

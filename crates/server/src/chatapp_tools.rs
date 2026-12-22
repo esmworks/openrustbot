@@ -105,9 +105,15 @@ async fn links(app: &App, bot: &str) -> Vec<Link> {
     out
 }
 
-/// Whether the bot is paired in a chat app, where `chat_app_history` reads what others wrote.
-pub(crate) async fn in_any(app: &App, bot: &str) -> bool {
-    !links(app, bot).await.is_empty()
+/// Whether the bot is paired in a chat app, where `chat_app_history` reads what others wrote; an error when a link
+/// cannot be read, which [`links`] passes over.
+pub(crate) async fn in_any(app: &App, bot: &str) -> anyhow::Result<bool> {
+    for kind in KINDS {
+        if load(app, bot, kind).await?.is_some_and(|l| l.paired_user.is_some()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A place the bot talks in: its app, id and what to call it.

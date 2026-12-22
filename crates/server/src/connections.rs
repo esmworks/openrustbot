@@ -748,6 +748,7 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         return Err(row.mask(&format!("{e:#}")));
     }
     save_secrets(app, &row, &secrets).await.map_err(|e| format!("{e:#}"))?;
+    crate::connection_edit::opened(app, &row.id).await.map_err(|e| format!("{e:#}"))?;
     drop(held);
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
     let read = read_tools(app, &row.id).await;
@@ -910,13 +911,7 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
                 let enabled = row.tools.iter().find(|o| o.name == t.name).is_none_or(|o| o.enabled);
                 kept.push(StoredTool { enabled, ..t });
             }
-            let mut w = app.hub.writer().await;
-            sqlx::query("UPDATE connections SET tools = ?, status = 'connected', error = NULL, updated_at = ? WHERE id = ?")
-                .bind(serde_json::to_string(&kept)?)
-                .bind(crate::now_ms())
-                .bind(id)
-                .execute(&mut *w)
-                .await?;
+            crate::connection_edit::connected(app, id, &kept).await?;
         }
         Err(mcp_client::Failure::Unauthorized { insufficient_scope, resource_metadata, .. }) => {
             // A server added as needing no sign-in that answers with its OAuth metadata wants one: without the

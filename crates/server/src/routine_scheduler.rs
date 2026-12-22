@@ -55,9 +55,6 @@ fn look_again(minutes: Option<u32>, first: i64, now: i64, regular: Option<i64>) 
 /// Why a run at its time `slot` does not go, by what it checks first with no AI: none when it goes. The numbers its
 /// checks read are added to the run's inputs.
 async fn checked_before(app: &App, owner: &str, routine: &Routine, slot: i64, inputs: &mut Vec<RoutineInput>) -> Option<String> {
-    if let Some(why) = crate::work_news::holds_back(app, owner, routine, now_ms()).await {
-        return Some(why);
-    }
     let s = &routine.settings;
     if let Some(url) = s.check_url.as_deref() {
         match crate::fetch::read(app, owner, url).await {
@@ -283,7 +280,7 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         .await?;
     let read_at: std::collections::HashMap<String, i64> = due.iter().map(|r| (r.get::<String, _>(0), r.get::<i64, _>("updated_at"))).collect();
     let due = due.iter().map(from_row).collect::<anyhow::Result<Vec<_>>>()?;
-    let mut watched_pages = read_watched(app, now, &due).await;
+    let (mut watched_pages, quiet) = tokio::join!(read_watched(app, now, &due), crate::work_news::quiet_looks(app, now, &due));
     for (owner, mut routine) in due {
         let slot = routine.next_run_at.unwrap_or(now);
         // The time it was first due, while the page it checks first keeps holding it back; one older than the hour
@@ -346,6 +343,7 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
             };
             let held_back = match held_back {
                 Some(why) => Some(why),
+                None if quiet.contains(&routine.id) => Some(crate::work_news::NOTHING_NEW.to_owned()),
                 None => match checked_before(app, &owner, &routine, first, &mut with.inputs).await {
                     None => None,
                     Some(why) => {

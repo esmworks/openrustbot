@@ -58,10 +58,15 @@ Keep the open matters with routine_alerts, with quiet true: the same key each ti
 
 Your answer reaches me as a notification. Write one only when there is something new I should know: as a person would, in two or three sentences, what happened, what you prepared and what you need from me, with any text you prepared below. Do not repeat what you told me before.";
 
-/// Whether `routine` still looks as it was made to: words the person gave it may ask for something at each look that
-/// has nothing to do with what came.
+/// What its routine is made with.
+fn settings() -> RoutineSettings {
+    RoutineSettings { report_only: true, ..Default::default() }
+}
+
+/// Whether `routine` still looks as it was made to: words or settings the person gave it (a page it watches) may ask
+/// for something at a look that has nothing to do with what came.
 pub(crate) fn as_made(routine: &protocol::Routine) -> bool {
-    [PROMPT_TR, PROMPT_EN].contains(&routine.prompt.as_str()) && routine.steps.is_empty()
+    [PROMPT_TR, PROMPT_EN].contains(&routine.prompt.as_str()) && routine.steps.is_empty() && routine.settings == settings()
 }
 
 /// Whether the person's work is followed: their routine for it is there and on.
@@ -106,7 +111,7 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
         timezone: zone,
         enabled: Some(true),
         steps: None,
-        settings: Some(RoutineSettings { report_only: true, ..Default::default() }),
+        settings: Some(settings()),
         layout: None,
         notes: None,
     };

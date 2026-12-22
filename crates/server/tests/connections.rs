@@ -728,6 +728,11 @@ async fn an_oauth_connection_signs_in_with_pkce_and_refreshes() {
     assert_eq!(all.connections[0].status, protocol::ConnectionStatus::Connected, "{text}");
     assert!(!text.contains("at-one-0001") && !text.contains("rt-one-0001"));
 
+    // Its bots may read it from now on, which a renewed token does not move.
+    let opened = "SELECT opened_at FROM connections WHERE id = ?";
+    let at: Option<i64> = sqlx::query_scalar(opened).bind(&c.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(at.is_some());
+
     // A state used once does not sign in again.
     let again = reqwest::get(format!("http://{}/api/connections/oauth/callback?code=c1&state=nope", s.addr)).await.unwrap();
     assert_eq!(again.status(), 400);
@@ -738,6 +743,7 @@ async fn an_oauth_connection_signs_in_with_pkce_and_refreshes() {
     let got = call_tool(&s, &key, &format!("/mcp/c/{}", c.slug), "echo", json!({ "text": "hi" })).await.unwrap();
     assert_eq!(got, "hi via - with Bearer [secret]", "{got}");
     assert_eq!(f.lock().unwrap().refreshed, 1);
+    assert_eq!(sqlx::query_scalar::<_, Option<i64>>(opened).bind(&c.id).fetch_one(&s.app.hub.read).await.unwrap(), at);
 
     // An authorization server that fails in itself says nothing of the sign-in: the call fails, the connection stays.
     {

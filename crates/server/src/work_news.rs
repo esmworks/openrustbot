@@ -12,11 +12,12 @@ use crate::App;
 use crate::connections::Row;
 use protocol::{ConnectionStatus, Routine};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// Why a look was left out, as its history keeps it. `routines::COLUMNS` reads it too: such a time counts as a look.
 pub(crate) const NOTHING_NEW: &str = "Nothing new came since the last look.";
-/// How long all the reads may take: the scheduler's other routines wait meanwhile.
+/// How long the reads of one look may take: the scheduler's other routines wait meanwhile.
 const READS: Duration = Duration::from_secs(20);
 /// Gmail may show a mail a while after its date, so mail from a little before the last look counts as new.
 const MAIL_OVERLAP: i64 = 5 * 60_000;
@@ -26,21 +27,25 @@ const LOOKED_UP: &[&str] = &[
     "microsoft-learn", "semrush", "similarweb", "tavily",
 ];
 
-/// Why the look due at `now` does not go: none when it goes, as for every routine that does not follow the work.
-pub(crate) async fn holds_back(app: &App, owner: &str, routine: &Routine, now: i64) -> Option<String> {
-    if !routine.follows_work {
-        return None;
-    }
+/// The looks among the routines `due` at `now` that do not go, by routine. They are asked about all at once, as
+/// everyone's looks have the same times and a slow service would hold up the other routines once for each person.
+pub(crate) async fn quiet_looks(app: &App, now: i64, due: &[(String, Routine)]) -> HashSet<String> {
+    let looks = due.iter().filter(|(_, r)| r.follows_work && r.next_run_at.is_none_or(|slot| now - slot <= crate::routines::LATE_GRACE));
+    let asked = looks.map(|(owner, r)| async move { holds_back(app, owner, r, now).await.then(|| r.id.clone()) });
+    futures_util::future::join_all(asked).await.into_iter().flatten().collect()
+}
+
+/// Whether the look due at `now` does not go.
+async fn holds_back(app: &App, owner: &str, routine: &Routine, now: i64) -> bool {
     match tokio::time::timeout(READS, quiet(app, owner, routine, now)).await {
-        Ok(Ok(true)) => Some(NOTHING_NEW.to_owned()),
-        Ok(Ok(false)) => None,
+        Ok(Ok(quiet)) => quiet,
         Ok(Err(e)) => {
             tracing::info!(routine = routine.id, "cannot tell whether anything came since the last look, so it goes: {e:#}");
-            None
+            false
         }
         Err(_) => {
             tracing::info!(routine = routine.id, "what came since the last look was not read in time, so it goes");
-            None
+            false
         }
     }
 }
@@ -56,7 +61,7 @@ async fn quiet(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::R
     if day(since)? != day(now)? || came_here(app, owner, &routine.bot, since).await? {
         return Ok(false);
     }
-    if crate::chatapp_tools::in_any(app, &routine.bot).await {
+    if crate::chatapp_tools::in_any(app, &routine.bot).await? {
         return Ok(false);
     }
     let rows = crate::connections::of_person(app, owner).await?;
@@ -83,20 +88,26 @@ async fn last_look(app: &App, routine: &str) -> anyhow::Result<Option<i64>> {
     Ok(at)
 }
 
-/// Whether something came on this server: words the person wrote to a bot (a routine's instructions stand in a chat as
+/// Whether something came on this server: words the person wrote to a bot, or others wrote in a group chat of theirs
+/// that `bot` reads (a routine's instructions stand in a chat as
 /// theirs, under the run's id, and a script's under an ask key: neither was said by them), a WhatsApp message of anyone's
-/// (one of their own may hold what they said they would do), a mail to the assistant's own address, or a meeting's
-/// minutes.
+/// (one of their own may hold what they said they would do), a mail to the assistant's own address, a meeting's
+/// minutes, a task of their board made, changed or commented on, a bot's question that waits for them, or a connection
+/// opened to their bots, where what waited before is older than the last look and still new to it.
 async fn came_here(app: &App, owner: &str, bot: &str, since: i64) -> anyhow::Result<bool> {
     let came = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON c.id = m.chat
-                  WHERE c.owner = ?1 AND m.author_kind = 'person' AND m.author_id = ?1 AND m.created_at > ?2
+                  WHERE c.owner = ?1 AND m.author_kind = 'person' AND (m.author_id = ?1 OR (c.group_chat = 1 AND c.bot = ?4)) AND m.created_at > ?2
                     AND (m.client_nonce IS NULL OR (m.client_nonce NOT LIKE ?3 || '%' AND NOT EXISTS (SELECT 1 FROM routine_runs r
                          WHERE r.id = substr(m.client_nonce || ':', 1, instr(m.client_nonce || ':', ':') - 1)))))
              OR EXISTS(SELECT 1 FROM whatsapp_messages w JOIN whatsapp_links l ON l.id = w.link
                   WHERE l.person = ?1 AND COALESCE(w.kept_at, w.at) > ?2)
              OR EXISTS(SELECT 1 FROM bot_mails WHERE bot = ?4 AND received_at > ?2)
-             OR EXISTS(SELECT 1 FROM meetings WHERE owner = ?1 AND status = 'ready' AND updated_at > ?2)",
+             OR EXISTS(SELECT 1 FROM meetings WHERE owner = ?1 AND status = 'ready' AND updated_at > ?2)
+             OR EXISTS(SELECT 1 FROM tasks WHERE owner = ?1 AND updated_at > ?2)
+             OR EXISTS(SELECT 1 FROM cards k JOIN chats c ON c.id = k.chat JOIN turns t ON t.id = k.turn AND t.status = 'running'
+                  WHERE c.owner = ?1 AND k.state = 'pending' AND k.created_at > ?2)
+             OR EXISTS(SELECT 1 FROM connections WHERE owner = ?1 AND status = 'connected' AND MAX(created_at, COALESCE(opened_at, 0)) > ?2)",
     )
     .bind(owner)
     .bind(since)
@@ -132,6 +143,8 @@ async fn came_in(app: &App, row: &Row, since: i64, now: i64) -> anyhow::Result<b
     };
     let token = crate::connections::bearer(app, row).await?;
     let found = crate::gmail::gmail(&crate::connections::client_of(app, row), &token, reqwest::Method::GET, &url, None).await?;
+    // An answer cut short, or a page of something in between, reads as null: it does not say that nothing came.
+    anyhow::ensure!(found.is_object(), "Google's answer could not be read");
     Ok(holds_any(&found, list))
 }
 
