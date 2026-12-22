@@ -643,6 +643,7 @@
   "second_push_title": "{name} juga butuh persetujuan Anda",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Pengelola lain juga harus mengizinkannya sebelum dijalankan.",
+  "approval_spends_credits": "Ini memakai kredit {service} Anda.",
   "canary_step": "langkah {tool} memuatnya",
   "canary_reply": "balasannya memuatnya, dan sudah dihapus",
   "canary_moved": "{bot} kini bertanya sebelum setiap langkah.",

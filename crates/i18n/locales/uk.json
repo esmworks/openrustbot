@@ -643,6 +643,7 @@
   "second_push_title": "{name} чекає й на ваше «так»",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Перш ніж крок виконається, його має дозволити ще один адміністратор.",
+  "approval_spends_credits": "Це витратить ваші кредити в {service}.",
   "canary_step": "крок {tool} містив її",
   "canary_reply": "його відповідь містила її, і її прибрано",
   "canary_moved": "{bot} тепер питає перед кожним кроком.",

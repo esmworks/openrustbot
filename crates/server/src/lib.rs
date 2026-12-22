@@ -290,6 +290,7 @@ mod chatapp_tools;
 mod waits;
 mod teams;
 pub mod instructions_doc;
+mod credits;
 pub mod left_running;
 mod step_search;
 pub mod library;

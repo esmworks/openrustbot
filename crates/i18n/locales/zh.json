@@ -643,6 +643,7 @@
   "second_push_title": "{name} 也需要你的同意",
   "second_push_body": "{bot}：{what}",
   "approval_needs_second": "运行前还需要另一位管理员允许。",
+  "approval_spends_credits": "这会消耗你在 {service} 的积分。",
   "canary_step": "步骤 {tool} 包含了它",
   "canary_reply": "它的回复包含了它，已被移除",
   "canary_moved": "{bot} 现在每一步前都会询问。",

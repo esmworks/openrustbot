@@ -643,6 +643,7 @@
   "second_push_title": "{name} braucht auch dein Ja",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Ein weiterer Verwalter muss es ebenfalls erlauben, bevor es läuft.",
+  "approval_spends_credits": "Das verbraucht dein Guthaben bei {service}.",
   "canary_step": "der Schritt {tool} enthielt sie",
   "canary_reply": "seine Antwort enthielt sie, und sie wurde entfernt",
   "canary_moved": "{bot} fragt jetzt vor jedem Schritt.",

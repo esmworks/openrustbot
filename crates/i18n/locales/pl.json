@@ -643,6 +643,7 @@
   "second_push_title": "{name} potrzebuje też Twojego „tak”",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Zanim się wykona, inny administrator też musi na to zezwolić.",
+  "approval_spends_credits": "To zużyje twoje kredyty w {service}.",
   "canary_step": "krok {tool} ją zawierał",
   "canary_reply": "jego odpowiedź ją zawierała i została usunięta",
   "canary_moved": "{bot} pyta teraz przed każdym krokiem.",

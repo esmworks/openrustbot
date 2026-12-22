@@ -643,6 +643,7 @@
   "second_push_title": "{name} ждёт и вашего «да»",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Прежде чем шаг выполнится, его должен разрешить ещё один администратор.",
+  "approval_spends_credits": "Это потратит ваши кредиты в {service}.",
   "canary_step": "шаг {tool} содержал её",
   "canary_reply": "его ответ содержал её, и она была удалена",
   "canary_moved": "{bot} теперь спрашивает перед каждым шагом.",

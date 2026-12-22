@@ -643,6 +643,7 @@
   "second_push_title": "{name} também precisa do seu sim",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Outro administrador também precisa permitir antes de rodar.",
+  "approval_spends_credits": "Isso gasta seus créditos do {service}.",
   "canary_step": "o passo {tool} a continha",
   "canary_reply": "a resposta dele a continha, e ela foi removida",
   "canary_moved": "{bot} agora pergunta antes de cada passo.",

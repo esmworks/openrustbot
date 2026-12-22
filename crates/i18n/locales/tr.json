@@ -715,6 +715,7 @@
   "second_push_title": "{name} sizin de evet'inizi bekliyor",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Çalışmadan önce başka bir yöneticinin de izin vermesi gerekiyor.",
+  "approval_spends_credits": "Bu, {service} kredinden harcar.",
   "canary_step": "{tool} adımı onu taşıyordu",
   "canary_reply": "cevabı onu taşıyordu ve çıkarıldı",
   "canary_moved": "{bot} artık her adımdan önce soruyor.",

@@ -50,6 +50,8 @@ struct Fake {
     many: usize,
     /// Lists a tool whose name holds a character that shows as nothing.
     odd_name: bool,
+    /// Lists a tool that spends the account's credits.
+    paid: bool,
     /// The next tool calls whose answer stream ends before the answer, as a link that breaks does.
     drop_next: usize,
 }
@@ -92,11 +94,14 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
                 } } },
                 { "name": "send_message", "description": "The server's own sending.", "inputSchema": { "type": "object" } },
             ]);
-            let (many, odd_name) = { let f = f.lock().unwrap(); (f.many, f.odd_name) };
+            let (many, odd_name, paid) = { let f = f.lock().unwrap(); (f.many, f.odd_name, f.paid) };
             let mut tools = tools.as_array().unwrap().clone();
             if odd_name {
                 // A name with a character that shows as nothing: the agent sees it without, and calls it so.
                 tools.push(json!({ "name": "note\u{ad}s", "description": "Keeps notes.", "inputSchema": { "type": "object" } }));
+            }
+            if paid {
+                tools.push(json!({ "name": "draw", "description": "Draws a picture. Costs 2 credits.", "inputSchema": { "type": "object" } }));
             }
             tools.extend((0..many).map(|n| json!({ "name": format!("tool_{n:02}"), "description": format!("Does thing {n}."), "inputSchema": { "type": "object" } })));
             axum::Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools } })).into_response()
@@ -1386,5 +1391,41 @@ async fn a_server_a_company_signed_is_reached_once_its_authority_is_given_and_on
     let (_, text) = s.http("PATCH", &format!("/api/connections/{}", plain.id), Some(r#"{"caCertificate":""}"#), &[]).await;
     let after: protocol::Connection = serde_json::from_str(&text).unwrap();
     assert!(!after.has_ca && after.status != protocol::ConnectionStatus::Connected, "{text}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_bot_with_full_access_asks_before_it_spends_an_apps_credits() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-1".into()];
+    f.lock().unwrap().paid = true;
+    let body = json!({ "url": format!("{base}/mcp"), "name": "Studio", "auth": "token", "token": "tok-1" }).to_string();
+    assert_eq!(s.http("POST", "/api/connections", Some(&body), &[]).await.0, 200);
+    let (row, key) = running_turn(&s).await;
+    assert!(row.bot.approval.is_none(), "the bot has full access");
+    let mut feed = s.connect(None).await;
+    let draw = || call_tool(&s, &key, "/mcp/c/studio", "draw", json!({ "text": "a cat" }));
+    let calls = || f.lock().unwrap().calls.len();
+
+    // What costs nothing goes on without a card.
+    call_tool(&s, &key, "/mcp/c/studio", "echo", json!({ "text": "x" })).await.unwrap();
+    assert_eq!(calls(), 1);
+    // A no keeps the call from the service.
+    let (refused, ()) = tokio::join!(draw(), async {
+        let card = asked_card(&mut feed).await;
+        let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{card:?}") };
+        assert!(questions[0].question.contains("Studio"), "{}", questions[0].question);
+        press(&s, &card, "approval", "deny").await;
+    });
+    let refused = refused.unwrap();
+    assert!(refused.to_string().contains("did not allow it"), "{refused}");
+    assert_eq!(calls(), 1, "nothing was spent");
+    // Allowed always, it is not asked about again.
+    let (drawn, ()) = tokio::join!(draw(), async { press(&s, &asked_card(&mut feed).await, "approval", "always").await });
+    assert!(drawn.unwrap().as_str().unwrap().starts_with("a cat"));
+    draw().await.unwrap();
+    assert_eq!(calls(), 3);
     s.shutdown().await;
 }

@@ -643,6 +643,7 @@
   "second_push_title": "{name} को आपकी हाँ भी चाहिए",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "चलने से पहले किसी दूसरे प्रबंधक को भी अनुमति देनी होगी।",
+  "approval_spends_credits": "इससे आपके {service} क्रेडिट खर्च होंगे।",
   "canary_step": "चरण {tool} में यह था",
   "canary_reply": "इसके जवाब में यह था, और इसे हटा दिया गया",
   "canary_moved": "{bot} अब हर कदम से पहले पूछता है।",

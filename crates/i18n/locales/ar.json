@@ -643,6 +643,7 @@
   "second_push_title": "{name} يحتاج موافقتك أيضًا",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "يجب أن يسمح بها مدير آخر أيضًا قبل تنفيذها.",
+  "approval_spends_credits": "سيستهلك هذا من رصيدك في {service}.",
   "canary_step": "الخطوة {tool} كانت تحمله",
   "canary_reply": "ردّه كان يحمله، وأُزيل",
   "canary_moved": "صار {bot} يسأل قبل كل خطوة.",

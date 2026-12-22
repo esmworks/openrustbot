@@ -715,6 +715,7 @@
   "second_push_title": "{name} needs your yes too",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Another manager must also allow it before it runs.",
+  "approval_spends_credits": "This spends your {service} credits.",
   "canary_step": "the step {tool} carried it",
   "canary_reply": "its reply carried it, and it was taken out",
   "canary_moved": "{bot} now asks first before each step.",

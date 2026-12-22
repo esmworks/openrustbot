@@ -643,6 +643,7 @@
   "second_push_title": "{name} también necesita tu sí",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Otro administrador también debe permitirlo antes de que se ejecute.",
+  "approval_spends_credits": "Esto gasta tus créditos de {service}.",
   "canary_step": "el paso {tool} la contenía",
   "canary_reply": "su respuesta la contenía y se quitó",
   "canary_moved": "{bot} ahora pregunta antes de cada paso.",

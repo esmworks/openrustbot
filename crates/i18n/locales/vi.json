@@ -643,6 +643,7 @@
   "second_push_title": "{name} cũng cần bạn đồng ý",
   "second_push_body": "{bot}: {what}",
   "approval_needs_second": "Một quản trị viên khác cũng phải cho phép trước khi chạy.",
+  "approval_spends_credits": "Việc này dùng tín dụng {service} của bạn.",
   "canary_step": "bước {tool} có chứa nó",
   "canary_reply": "câu trả lời có chứa nó, và đã được gỡ",
   "canary_moved": "{bot} giờ hỏi trước mỗi bước.",

@@ -67,6 +67,9 @@ start.
   for the summary nor pays for reading the chat anew.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
   list already says it is connecting.
+- A bot asks before a connected app's tool spends credits there, whatever its mode: one with full access asks too, and one
+  that decides by itself does not decide this. A tool counts when its own description says a call costs credits. "Always
+  allow" on the card, or for 12 hours, lets that tool go on; a routine whose step uses such a tool asks once this way.
 
 ### Fixed
 

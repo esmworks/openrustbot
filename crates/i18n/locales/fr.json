@@ -643,6 +643,7 @@
   "second_push_title": "{name} a aussi besoin de votre oui",
   "second_push_body": "{bot} : {what}",
   "approval_needs_second": "Un autre administrateur doit aussi l'autoriser avant qu'elle ne s'exécute.",
+  "approval_spends_credits": "Cela dépense vos crédits {service}.",
   "canary_step": "l'étape {tool} la contenait",
   "canary_reply": "sa réponse la contenait, et elle a été retirée",
   "canary_moved": "{bot} demande désormais avant chaque étape.",
