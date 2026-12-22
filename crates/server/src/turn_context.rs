@@ -102,9 +102,11 @@ pub(crate) async fn sent(app: &App, chat: &str, unsent: &Unsent) {
 }
 
 /// The chat's agent summed its conversation up, which may have left the block, the notes handed with turns and what
-/// it was told of the person's other chats out: the next turn tells it again, and they may be handed again.
+/// it was told of the person's other chats out: the next turn tells it again, and they may be handed again. So may
+/// what it was given of a page in its browser, which is given whole again.
 pub(crate) async fn forget(app: &App, chat: &str) {
     crate::beside_chat::forget(chat);
+    app.browsers.readers.summed_up(chat);
     if let Err(e) = sqlx::query("UPDATE chats SET context_sent = NULL, recalled = NULL, day_told = NULL WHERE id = ?").bind(chat).execute(&mut *app.hub.writer().await).await {
         tracing::error!(chat, "cannot clear what the session was told of its notes: {e:#}");
     }

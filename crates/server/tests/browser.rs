@@ -117,6 +117,16 @@ async fn site() -> String {
         )
         .route("/broken", axum::routing::post(|| async { (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "no") }))
         .route(
+            "/basket",
+            get(|| async {
+                let rows: String = (0..90).map(|i| format!("<li><a href='/item/{i}'>Item number {i} of the shop</a></li>")).collect();
+                Html(format!(
+                    "<html><head><title>Basket</title></head><body><button onclick=\"this.textContent = 'In the basket'; document.title = 'Added'\">Add it</button><ul>{rows}</ul>\
+                     <button onclick=\"document.title = 'Paid'\">Pay</button></body></html>"
+                ))
+            }),
+        )
+        .route(
             "/clicks",
             get(|| async {
                 Html(
@@ -1238,6 +1248,31 @@ async fn a_box_is_ticked_once_and_a_control_held_where_a_hand_would_but_a_puzzle
     assert!(!failed, "{page}");
     assert!(page.starts_with("[bot-check] status=check mark=puzzle") && page.contains("Ask the person to open your browser"), "{page}");
     assert!(!page.contains("Title: Clicked"), "{page}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn after_a_step_on_a_long_page_only_the_elements_that_changed_are_given_and_the_others_keep_their_numbers() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/basket") })).await;
+    assert!(!failed && page.matches("Item number").count() >= 180, "the whole page: {page}");
+    let (failed, after) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "button \"Add it\"") })).await;
+    assert!(!failed && after.contains("Title: Added") && after.contains("button \"In the basket\""), "{after}");
+    let list = after.split_once("Interactive elements:").unwrap().1;
+    assert!(!list.contains("Item number") && list.contains("91 more are as they were"), "{after}");
+    // An element that was not told again is pressed by the number given before.
+    let (failed, paid) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "button \"Pay\"") })).await;
+    assert!(!failed && paid.contains("Title: Paid") && paid.contains("button \"Pay\" focused") && !paid.contains("Item number"), "{paid}");
+    let (_, whole) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(whole.contains("[") && whole.matches("Item number").count() >= 180, "a read gives everything: {whole}");
     s.shutdown().await;
 }
 

@@ -72,6 +72,7 @@ mod browser_press;
 pub mod browser_requests;
 pub mod browser_steps;
 pub mod browser_tabs;
+mod browser_seen;
 mod browser_watch;
 pub mod browser_tools;
 mod browser_retry;
