@@ -54,7 +54,12 @@ pub(crate) async fn trial_ended(app: &App, trial: &RoutineTrial) {
         }
         let (_, bot) = app.hub.bot(&routine.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
         let chat = crate::run_place::chat_for_run(app, &owner, &routine).await?;
-        let text = i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone())]).render(app.locale_of(&owner));
+        let text = if routine.follows_work {
+            i18n::Text::from(i18n::Key::WorkFinderMendAdvice)
+        } else {
+            i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone())])
+        };
+        let text = text.render(app.locale_of(&owner));
         app.hub.add_bot_message(&chat, &bot, &text).await?;
         Ok(())
     };

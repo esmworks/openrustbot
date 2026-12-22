@@ -121,6 +121,13 @@ struct MainView: View {
         // Back from a chat opened before they arrived, the list is not covered again.
         .onChange(of: path.isEmpty) { if !path.isEmpty { running = false; waitedEnough = true } }
         .task { await connect() }
+        // The system's question about notices waits until the figures are in, rather than cover them. The view's own
+        // task: one started by hand went on waiting for them after the phone had opened another server.
+        .task(id: reached && !running) {
+            guard reached, !running else { return }
+            await Notices.shared.ask()
+            await register()
+        }
         .task {
             try? await Task.sleep(for: .seconds(15))
             waitedEnough = true
@@ -295,12 +302,6 @@ struct MainView: View {
                     await refreshCatalog()
                 }
                 Task { await refreshSuggestions() }
-                Task {
-                    // The system's question waits until the figures are in, rather than cover them.
-                    while running, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
-                    await Notices.shared.ask()
-                    await register()
-                }
                 if let tasks = try? await api.tasks() { store.setTasks(tasks) }
                 // What was shared to the server while the app was away goes once the server answers.
                 await Shares.send(server: server, api: api)

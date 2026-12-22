@@ -70,6 +70,10 @@ pub struct RoutineAlert {
     /// When a run first raised it.
     pub since: i64,
     pub updated_at: i64,
+    /// The chat the routine's last run wrote in, where the person reads about it. Only the server knows it: a run
+    /// keeps out of a main chat that is archived or that a chat app writes into. None from a server too old to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<String>,
 }
 
 /// `POST /api/routines/{routine}/alerts/close`: the person closes an open alert, and the routine's later runs leave it

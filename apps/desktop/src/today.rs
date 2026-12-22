@@ -482,7 +482,11 @@ fn alerts(s: &Host, p: &Pal, key: &'static str, list: &[&protocol::RoutineAlert]
         let mut line = panels::line(format!("alert-{}-{}", a.routine, a.key)).radius(12.0).hover(p.layer2);
         if let Some(r) = routines.iter().find(|r| r.id == a.routine) {
             let (id, bot) = (r.id.clone(), r.bot.clone());
-            line = line.role("button").label(if r.follows_work { t!("today_open_chat") } else { t!("today_open_routine") }).on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot));
+            let wrote_in = a.chat.clone().filter(|_| r.follows_work);
+            line = line.role("button").label(if r.follows_work { t!("today_open_chat") } else { t!("today_open_routine") }).on_press(move |s: &mut Host| match &wrote_in {
+                Some(chat) => s.open_looked_in(chat),
+                None => s.open_routine(Some(&id), &bot),
+            });
         }
         let button = |key: &str, label: &str, unwanted: bool| {
             let (routine, matter) = (a.routine.clone(), a.key.clone());

@@ -26,10 +26,10 @@ struct AlertsSection: View {
     }
 
     func row(_ alert: RoutineAlert) -> some View {
-        // Runs write in the bot's main chat; the routine's own holds only what came to its address.
+        // The chat its last run wrote in, which only the server knows; one too old to say leaves the bot's latest chat.
         let routine = store.routines.first { $0.id == alert.routine }
         return VStack(alignment: .leading, spacing: 2) {
-            Button { if let routine { openChat(listedChats(store, bot: routine.bot).first?.id ?? routine.chat) } } label: {
+            Button { if let routine { openChat(alert.chat ?? listedChats(store, bot: routine.bot).first?.id ?? routine.chat) } } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(alert.title).font(.system(size: 17)).foregroundStyle(late(alert) ? Palette.destructive : Palette.foreground)
                     Text(from(alert)).font(.system(size: 15)).foregroundStyle(Palette.mutedText)

@@ -60,6 +60,7 @@ impl Host {
                     self.store.set_catalog(state.bots, state.groups, state.chats);
                     self.store.set_routines(state.routines);
                     self.load_routines_health();
+                    self.ask_work_finder_quietly();
                     self.store.set_places(state.places);
                     self.people = state.people;
                     let known = |id: &String| self.store.chats().iter().any(|c| &c.id == id);
@@ -209,23 +210,15 @@ impl Host {
                 Incoming::Update(Update::Connected) => {
                     self.connected = true;
                     self.send_written_offline();
-                    if let Some(note) = self.disconnected.take() {
-                        self.notes.retain(|n| *n != note);
-                    }
                 }
                 Incoming::Update(Update::Moved(endpoint)) => {
                     self.api.set_endpoint(endpoint.clone());
                     self.endpoint = endpoint;
                 }
                 Incoming::Update(Update::Disconnected(why)) => {
-                    if self.connected || self.notes.is_empty() {
-                        if let Some(note) = self.disconnected.take() {
-                            self.notes.retain(|n| *n != note);
-                        }
-                        let note = t!("main_disconnected", why = why);
-                        self.notes.push(note.clone());
-                        self.disconnected = Some(note);
-                    }
+                    // The foot of the left column and the chat's header say it is connecting; a line among the messages
+                    // would only repeat that, so the reason goes to the log.
+                    eprintln!("openrustbot-desktop: the connection to the server ended: {why}");
                     self.connected = false;
                 }
                 Incoming::Update(Update::Event(event)) => {

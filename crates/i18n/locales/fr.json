@@ -359,6 +359,7 @@
   "mail_draft_confirm": "{bot} veut envoyer ce brouillon depuis {account}.",
   "mail_plain_differs": "Version en texte brut, qui diffère",
   "mail_attachments": "Pièces jointes",
+  "mail_answers_elsewhere": "Le message demande de répondre à cette adresse, pas à celle de l’expéditeur : {sender}",
   "mail_forwarding": "Transfère : {message}",
   "task_delete_confirm": "{bot} veut supprimer la tâche n° {number} « {title} ».",
   "task_delete_detail": "Elle a {comments} commentaires, qui partent avec elle.",

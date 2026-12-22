@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "{{count}} तालिकाएँ CSV के रूप में कॉपी करें",
   "main_copy_table_markdown.one": "तालिका को Markdown के रूप में कॉपी करें",
   "main_copy_table_markdown.other": "{{count}} तालिकाएँ Markdown के रूप में कॉपी करें",
-  "main_disconnected": "कनेक्शन टूट गया, दोबारा कोशिश कर रहे हैं ({{why}})।",
   "main_file_no_place": "{{name}} के लिए कोई जगह नहीं मिली",
   "main_file_open_failed": "फ़ाइल खोली नहीं जा सकी: {{why}}",
   "main_file_shown_not_run": "{{name}} खोलने पर कोई प्रोग्राम चलाता है, इसलिए इसे उसके फ़ोल्डर में दिखाया गया है",

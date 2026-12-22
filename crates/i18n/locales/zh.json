@@ -359,6 +359,7 @@
   "mail_draft_confirm": "{bot} 想用 {account} 发送这份草稿。",
   "mail_plain_differs": "纯文本版本，与上面不同",
   "mail_attachments": "附件",
+  "mail_answers_elsewhere": "该邮件要求回复到此地址，而不是发件人的地址：{sender}",
   "mail_forwarding": "转发：{message}",
   "task_delete_confirm": "{bot} 想删除任务 #{number}“{title}”。",
   "task_delete_detail": "它有 {comments} 条评论，会一并删除。",

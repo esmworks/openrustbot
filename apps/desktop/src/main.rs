@@ -287,13 +287,10 @@ struct Host {
     updates: updates::Updates,
     me: Option<protocol::Person>,
     connected: bool,
-    /// Problems to show under every chat (a lost connection, a server that would not start).
+    /// Problems to show under every chat (a server that would not start).
     notes: Vec<String>,
     /// Problems to show under one chat (a message that did not go, a command that failed there).
     chat_notes: chat_notes::ChatNotes,
-    /// The lost-connection note among `notes`, kept as it was written: it is found by this, not by its words, which
-    /// are another language's once the person picks one while the connection is down.
-    disconnected: Option<String>,
     talk: Transcript,
     /// What `talk` and the side chat's transcript were built from, so a drain of only a running turn's news rebuilds
     /// that turn alone (`talk`).
@@ -574,7 +571,6 @@ impl Host {
             connected: false,
             notes,
             chat_notes: Default::default(),
-            disconnected: None,
             talk: Transcript::default(),
             talk_kept: None,
             side_kept: None,

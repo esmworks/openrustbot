@@ -136,4 +136,19 @@ struct CacheTests {
         ])
         #expect(store.chats(of: "b").map(\.id) == ["own"])
     }
+
+    @Test func theFollowUpsOwnChatIsListedOnceAReportIsInIt() {
+        let store = ChatStore()
+        store.setCatalog(bots: [], groups: [], chats: [
+            Chat(id: "own", title: "Own", bot: "b"),
+            Chat(id: "work", title: "Work", bot: "b"),
+        ], routines: [
+            Routine(id: "r", bot: "b", chat: "work", name: "Work", prompt: "", schedule: .cron(ScheduleCron(expr: "50 7 * * *")), timezone: "UTC", enabled: true, followsWork: true),
+        ])
+        store.apply(.hello(ServerMsgHello(rev: 1, minApp: "0", serverVersion: "1")))
+        #expect(store.chats(of: "b").map(\.id) == ["own"])
+        // The main chat is archived or a chat app writes into it, so the server puts the report here.
+        store.apply(.message(ServerMsgMessage(rev: 2, message: message("m1", chat: "work", at: 10))))
+        #expect(store.chats(of: "b").map(\.id) == ["work", "own"])
+    }
 }

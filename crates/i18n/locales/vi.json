@@ -359,6 +359,7 @@
   "mail_draft_confirm": "{bot} muốn gửi bản nháp này từ {account}.",
   "mail_plain_differs": "Bản văn bản thuần, khác với bản trên",
   "mail_attachments": "Tệp đính kèm",
+  "mail_answers_elsewhere": "Thư yêu cầu trả lời đến địa chỉ này, không phải địa chỉ người gửi: {sender}",
   "mail_forwarding": "Chuyển tiếp: {message}",
   "task_delete_confirm": "{bot} muốn xóa nhiệm vụ #{number} “{title}”.",
   "task_delete_detail": "Nó có {comments} bình luận, sẽ bị xóa cùng.",

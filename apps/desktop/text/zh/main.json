@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "将 {{count}} 个表格复制为 CSV",
   "main_copy_table_markdown.one": "将表格复制为 Markdown",
   "main_copy_table_markdown.other": "将 {{count}} 个表格复制为 Markdown",
-  "main_disconnected": "连接已断开，正在重试（{{why}}）。",
   "main_file_no_place": "找不到放置 {{name}} 的位置",
   "main_file_open_failed": "无法打开文件：{{why}}",
   "main_file_shown_not_run": "{{name}} 打开时会运行程序，因此改为在其文件夹中显示",

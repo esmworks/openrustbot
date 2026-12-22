@@ -215,10 +215,6 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity)
                             .multilineTextAlignment(.center)
                     }
-                    if !store.connected, let problem = store.problem {
-                        Text("Connection lost: \(problem)").font(.system(size: 13)).foregroundStyle(Palette.mutedText)
-                            .frame(maxWidth: .infinity)
-                    }
                     Color.clear.frame(height: 1)
                 }
                 .padding(12)

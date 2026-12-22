@@ -359,6 +359,7 @@
   "mail_draft_confirm": "{bot} хоче надіслати цю чернетку з {account}.",
   "mail_plain_differs": "Версія простим текстом, яка відрізняється",
   "mail_attachments": "Вкладення",
+  "mail_answers_elsewhere": "Лист просить відповідати на цю адресу, а не на адресу відправника: {sender}",
   "mail_forwarding": "Пересилає: {message}",
   "task_delete_confirm": "{bot} хоче видалити завдання #{number} «{title}».",
   "task_delete_detail": "У ньому {comments} коментарів, які зникнуть разом із ним.",
