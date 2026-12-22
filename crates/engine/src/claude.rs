@@ -13,6 +13,7 @@
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
 mod settings;
+mod steering;
 mod unasked;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
@@ -275,27 +276,6 @@ impl Claude {
         tracing::warn!(?status, stderr = %crate::output::logged(&tail), "claude exited between turns; starting it again");
         self.process = None;
         self.background = false;
-    }
-
-    /// Sends a person's words into the running turn, for the agent to take up as soon as the step it is on ends;
-    /// false when no turn runs to take them (or it is being stopped), and they wait for a turn of their own.
-    pub fn steer(&mut self, text: &str) -> bool {
-        // A turn whose end is read but not yet taken is over: words sent now would start a turn of the CLI's own,
-        // whose answer nobody waits for. Refused, they wait for the next turn instead.
-        let ended = self.queue.iter().any(|e| matches!(e, Event::Ended(_)));
-        if !self.running || ended || self.process.is_none() || self.parser.stop_requested {
-            return false;
-        }
-        let id = uuid::Uuid::new_v4().to_string();
-        let mut line = user_line(text, &self.setup.workdir);
-        if let Some(fields) = line.as_object_mut() {
-            fields.insert("priority".into(), json!("now"));
-            fields.insert("uuid".into(), json!(id));
-        }
-        self.parser.steered(&id);
-        self.turn_text = format!("{}\n\n{text}", self.turn_text);
-        self.send(line);
-        true
     }
 
     pub async fn stop(&mut self) -> anyhow::Result<()> {
@@ -608,10 +588,12 @@ pub struct Parser {
     /// The tool servers that did not start were told, once for the process.
     tools_told: bool,
     turns: u64,
-    /// Words sent into the running turn (`Claude::steer`), by the id they went with, and whether the CLI has
+    /// Words sent into the running turn (`steering`), by the id they went with, and whether the CLI has
     /// started on them. The CLI ends what it was doing with a `result` of its own before it starts on them, so a
     /// `result` while one has not started does not end the turn.
     steers: Vec<(String, bool)>,
+    /// What a word sent in now would cut off.
+    doing: steering::Doing,
     /// The answer's text told so far, so a whole block fills in pieces the stream left out.
     words: crate::claude_words::Words,
     /// What this process had used per model at its last `result`. The CLI reports totals since the process
@@ -636,17 +618,8 @@ impl Parser {
         self.named = None;
         self.retry_told = false;
         self.steers.clear();
+        self.doing = Default::default();
         self.words = Default::default();
-    }
-
-    /// Words with id `id` were sent into the running turn.
-    pub fn steered(&mut self, id: &str) {
-        self.steers.push((id.to_owned(), false));
-    }
-
-    /// Words sent into the turn that the CLI has not started on yet.
-    fn steer_waits(&self) -> bool {
-        self.steers.iter().any(|(_, started)| !started)
     }
 
     pub fn feed(&mut self, line: &str) -> Vec<Output> {
@@ -656,6 +629,9 @@ impl Parser {
         };
         // Events of sub-agents carry their parent tool call; only the main conversation is shown for now.
         let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
+        if top_level {
+            self.doing.heard(&v);
+        }
         match v.get("type").and_then(Value::as_str).unwrap_or("") {
             "stream_event" if top_level => self.stream_event(v.get("event").unwrap_or(&Value::Null)),
             "user" if top_level => {
