@@ -22,6 +22,11 @@ struct UsageSettings: View {
                 RowDivider()
                 PageRow(label: String(localized: "Last 30 days"), value: dollars(report.total.costUsd),
                         detail: String(localized: "\(Int(report.total.turns)) turns"))
+                if let plans = report.plans, plans.monthUsd > 0 {
+                    RowDivider()
+                    PageRow(label: String(localized: "Worth of the plans this month"), value: dollars(plans.monthUsd),
+                            detail: plans.feeUsd.map { String(localized: "At API prices; the plans cost \(dollars($0))") } ?? String(localized: "At API prices"))
+                }
             } else {
                 PageRow(label: problem ?? String(localized: "Loading…"))
             }

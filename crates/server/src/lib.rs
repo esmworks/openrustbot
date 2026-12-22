@@ -167,6 +167,7 @@ mod slides;
 pub mod plain_reads;
 pub mod plan;
 pub mod plan_gate;
+mod plan_value;
 pub mod project_dir;
 pub mod push;
 pub mod push_away;

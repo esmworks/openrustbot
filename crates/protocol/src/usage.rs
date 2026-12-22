@@ -65,6 +65,20 @@ pub struct UsageReport {
     /// What each routine's runs in these days cost, the costliest first.
     #[serde(default)]
     pub routines: Vec<RoutineUsage>,
+    /// What the plans were worth this month; only for `everyone`.
+    #[serde(default)]
+    pub plans: Option<PlanValue>,
+}
+
+/// What the work done on the plans people pay by the month (Claude, ChatGPT and the like) was worth this month.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanValue {
+    /// What it would have cost at API prices, in US dollars.
+    pub month_usd: f64,
+    /// What the plans cost a month together, once someone said it.
+    #[serde(default)]
+    pub fee_usd: Option<f64>,
 }
 
 /// What one routine's runs cost in a usage report's days.

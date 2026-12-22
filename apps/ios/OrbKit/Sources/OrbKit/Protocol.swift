@@ -6047,8 +6047,10 @@ public struct UsageReport: Codable, Sendable, Equatable {
     public var skills: [SkillUse]?
     /// What each routine's runs in these days cost, the costliest first.
     public var routines: [RoutineUsage]?
+    /// What the plans were worth this month; only for `everyone`.
+    public var plans: PlanValue?
 
-    public init(days: UInt32, timezone: String, everyone: Bool, total: UsageTotal, bots: [BotUsage]? = nil, models: [ModelUse]? = nil, daily: [DayUsage]? = nil, people: [PersonUsage]? = nil, today: Spend, month: Spend, skills: [SkillUse]? = nil, routines: [RoutineUsage]? = nil) {
+    public init(days: UInt32, timezone: String, everyone: Bool, total: UsageTotal, bots: [BotUsage]? = nil, models: [ModelUse]? = nil, daily: [DayUsage]? = nil, people: [PersonUsage]? = nil, today: Spend, month: Spend, skills: [SkillUse]? = nil, routines: [RoutineUsage]? = nil, plans: PlanValue? = nil) {
         self.days = days
         self.timezone = timezone
         self.everyone = everyone
@@ -6061,6 +6063,7 @@ public struct UsageReport: Codable, Sendable, Equatable {
         self.month = month
         self.skills = skills
         self.routines = routines
+        self.plans = plans
     }
 }
 
@@ -6203,6 +6206,19 @@ public struct RoutineUsage: Codable, Sendable, Equatable {
     }
 }
 
+/// What the work done on the plans people pay by the month (Claude, ChatGPT and the like) was worth this month.
+public struct PlanValue: Codable, Sendable, Equatable {
+    /// What it would have cost at API prices, in US dollars.
+    public var monthUsd: Double
+    /// What the plans cost a month together, once someone said it.
+    public var feeUsd: Double?
+
+    public init(monthUsd: Double, feeUsd: Double? = nil) {
+        self.monthUsd = monthUsd
+        self.feeUsd = feeUsd
+    }
+}
+
 /// `GET /api/search?q=…&limit=…`: messages holding every word looked for, best match first, from the chats the
 /// person can see (their own and the group chats they are in). A word also finds the longer words it begins; letters
 /// are matched without case or diacritics, and every Turkish i matches every other.
@@ -6285,8 +6301,11 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var promptCacheHour: Bool?
     /// The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).
     public var contextLimitTokens: UInt64?
+    /// What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done
+    /// on them would have cost at API prices.
+    public var plansMonthlyUsd: Double?
 
-    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
+    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6297,6 +6316,7 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         self.newBotModel = newBotModel
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
+        self.plansMonthlyUsd = plansMonthlyUsd
     }
 }
 
@@ -6318,8 +6338,10 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
     public var promptCacheHour: Bool?
     /// 0 goes back to the server's default; otherwise between 20K and 1M tokens.
     public var contextLimitTokens: UInt64?
+    /// 0 removes it.
+    public var plansMonthlyUsd: Double?
 
-    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
+    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6330,6 +6352,7 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
         self.newBotModel = newBotModel
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
+        self.plansMonthlyUsd = plansMonthlyUsd
     }
 }
 

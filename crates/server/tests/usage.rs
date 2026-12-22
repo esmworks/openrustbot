@@ -399,3 +399,28 @@ async fn the_prompt_cache_and_the_context_limit_are_kept_and_reach_the_agents_se
     assert_eq!(server::usage::agent_cache(&s.app).await, (false, engine::DEFAULT_CONTEXT_LIMIT));
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn work_on_a_plan_is_set_against_what_the_plans_cost() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let ada = member(&s, dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    // Billed by use: the account has told of no plan.
+    s.send(&chat, "a", "spend 0.25 please").await;
+    feed.until_bot_message().await;
+    let window = engine::plan::PlanWindow { kind: "five_hour".into(), label: None, used: Some(0.2), resets_at: Some(server::now_ms() + 3_600_000) };
+    s.app.plan.take(&s.app, protocol::DEFAULT_ACCOUNT, vec![window], false);
+    s.send(&chat, "b", "spend 0.50 please").await;
+    feed.until_bot_message().await;
+    let plans = |r: UsageReport| r.plans.map(|p| (p.month_usd, p.fee_usd));
+    assert_eq!(plans(get(&s, "/api/usage?days=7", None).await), Some((0.5, None)));
+
+    let (status, body) = call(&s, "PATCH", "/api/settings", Some(json!({ "plansMonthlyUsd": 20 })), None).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(plans(get(&s, "/api/usage?days=7", None).await), Some((0.5, Some(20.0))));
+    assert_eq!(get::<ServerSettings>(&s, "/api/settings", None).await.monthly_limit_usd, None);
+    assert_eq!(plans(get(&s, "/api/usage?days=7", Some(&ada)).await), None, "a member sees their own spending alone");
+    s.shutdown().await;
+}

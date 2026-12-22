@@ -9234,6 +9234,18 @@
           },
           "description": "What each routine's runs in these days cost, the costliest first.",
           "default": []
+        },
+        "plans": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the plans were worth this month; only for `everyone`.",
+          "default": null
         }
       },
       "required": [
@@ -9517,6 +9529,29 @@
       ],
       "description": "What one routine's runs cost in a usage report's days."
     },
+    "PlanValue": {
+      "type": "object",
+      "properties": {
+        "monthUsd": {
+          "type": "number",
+          "format": "double",
+          "description": "What it would have cost at API prices, in US dollars."
+        },
+        "feeUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What the plans cost a month together, once someone said it.",
+          "default": null
+        }
+      },
+      "required": [
+        "monthUsd"
+      ],
+      "description": "What the work done on the plans people pay by the month (Claude, ChatGPT and the like) was worth this month."
+    },
     "MessageHits": {
       "type": "object",
       "properties": {
@@ -9661,6 +9696,15 @@
           "minimum": 0,
           "description": "The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).",
           "default": 0
+        },
+        "plansMonthlyUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done\non them would have cost at API prices.",
+          "default": null
         }
       },
       "required": [
@@ -9748,6 +9792,15 @@
           "format": "uint64",
           "minimum": 0,
           "description": "0 goes back to the server's default; otherwise between 20K and 1M tokens.",
+          "default": null
+        },
+        "plansMonthlyUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "0 removes it.",
           "default": null
         }
       },
