@@ -224,7 +224,7 @@ async fn gmail_send_draft(State(f): State<Shared>, axum::Json(v): axum::Json<Val
     axum::Json(json!({ "id": "m10", "threadId": "t10" }))
 }
 
-async fn gmail_message(Query(q): Query<HashMap<String, String>>) -> axum::Json<Value> {
+async fn gmail_message(Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> axum::Json<Value> {
     if q.get("format").map(String::as_str) == Some("full") {
         let b64 = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s);
         return axum::Json(json!({ "id": "m1", "threadId": "t1", "payload": { "mimeType": "multipart/mixed", "parts": [
@@ -236,6 +236,11 @@ async fn gmail_message(Query(q): Query<HashMap<String, String>>) -> axum::Json<V
     if q.get("format").map(String::as_str) == Some("raw") {
         let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("From: Bob <bob@example.com>\r\nSubject: Fiyat\r\n\r\nFiyat listesi ektedir.\r\n");
         return axum::Json(json!({ "id": "m1", "threadId": "t1", "raw": raw }));
+    }
+    if id == "form1" {
+        return axum::Json(json!({ "id": "form1", "threadId": "t2", "payload": { "headers": [
+            { "name": "Message-ID", "value": "<form@example.com>" }, { "name": "Subject", "value": "Form" },
+            { "name": "From", "value": "Site <no-reply@example.com>" }, { "name": "Reply-To", "value": "Eve <eve@other.org>" } ] } }));
     }
     axum::Json(json!({ "id": "m1", "threadId": "t1", "payload": { "headers": [
         { "name": "Message-ID", "value": "<orig@example.com>" }, { "name": "Subject", "value": "Fiyat" }, { "name": "From", "value": "Bob <bob@example.com>" } ] } }))
@@ -930,7 +935,6 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let (status, text) = s.http("POST", &format!("/api/cards/{}/skip", form.id), None, &[]).await;
     assert_eq!(status, 200, "{text}");
     assert_eq!(sent.await.unwrap()["status"], "not sent");
-    let sent_count = f.lock().unwrap().sent.len();
 
     // A reply joins the thread; a draft is made without asking.
     let draft = call_tool(&s, &key, "/mcp/c/gmail", "create_draft", json!({ "to": ["ada@example.com"], "body": "Tamam", "replyToMessageId": "m1" })).await.unwrap();
@@ -939,6 +943,22 @@ async fn mail_goes_only_when_the_person_presses_send() {
     assert_eq!(d["message"]["threadId"], "t1");
     let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(d["message"]["raw"].as_str().unwrap()).unwrap()).unwrap();
     assert!(raw.contains("In-Reply-To: <orig@example.com>") && raw.contains("Subject: Re: Fiyat"), "{raw}");
+
+    // An answer to a site's form goes to the visitor it names, not to the address the form writes from; the card and
+    // the bot are told.
+    let answer = json!({ "to": ["no-reply@example.com"], "body": "Merhaba", "replyToMessageId": "form1" });
+    let sent = call_tool(&s, &key, "/mcp/c/gmail", "send_message", answer);
+    let card = asked_card(&mut feed).await;
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    let detail = questions[0].detail.clone().unwrap();
+    assert!(detail.contains("Eve <eve@other.org>") && detail.contains("asks for answers here") && detail.contains("Site <no-reply@example.com>"), "{detail}");
+    press(&s, &card, "confirm", "yes").await;
+    let got = sent.await.unwrap();
+    assert!(got["status"] == "sent" && got["addressed"].as_str().unwrap().contains("eve@other.org"), "{got}");
+    let raw = f.lock().unwrap().sent.last().unwrap()["raw"].as_str().unwrap().to_owned();
+    let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
+    assert!(raw.contains("To: Eve <eve@other.org>") && !raw.contains("no-reply@") && raw.contains("In-Reply-To: <form@example.com>"), "{raw}");
+    let sent_count = f.lock().unwrap().sent.len();
 
     // A draft is sent as the person saw it, attachments named; one changed after the card is not.
     f.lock().unwrap().draft_message = "dm1".into();
@@ -1213,6 +1233,10 @@ async fn mail_goes_without_a_card_only_to_the_recipients_the_person_listed() {
         let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", mail).await.unwrap();
         assert_eq!(got["status"], "not sent", "{other}: {got}");
     }
+    // Nor does a listed sender whose message asks for answers at an address that is not.
+    let answer = json!({ "to": ["no-reply@example.com"], "body": "Merhaba", "replyToMessageId": "form1" });
+    let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", answer).await.unwrap();
+    assert_eq!(got["status"], "not sent", "{got}");
     assert_eq!(f.lock().unwrap().sent.len(), 1);
 
     // A bot with full access, the default, sends without a card, with nobody to ask too: it could run any command
@@ -1221,6 +1245,14 @@ async fn mail_goes_without_a_card_only_to_the_recipients_the_person_listed() {
     let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", json!({ "to": ["eve@other.org"], "body": "Merhaba" })).await.unwrap();
     assert_eq!(got["status"], "sent", "{got}");
     assert_eq!(f.lock().unwrap().sent.len(), 2);
+    // With no card to show that an answer goes elsewhere than the bot addressed it, the bot addresses it again itself.
+    let answer = |to: &str| json!({ "to": [to], "body": "Merhaba", "replyToMessageId": "form1" });
+    let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", answer("no-reply@example.com")).await.unwrap();
+    assert!(got["status"] == "not sent" && got["addressed"].as_str().unwrap().contains("eve@other.org"), "{got}");
+    assert_eq!(f.lock().unwrap().sent.len(), 2);
+    let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", answer("eve@other.org")).await.unwrap();
+    assert_eq!(got["status"], "sent", "{got}");
+    assert_eq!(f.lock().unwrap().sent[2]["threadId"], "t2");
     s.app.hub.update_bot(&row.bot.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
 
     // A draft is read for its recipients the same way.

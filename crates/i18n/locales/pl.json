@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} chce wysłać ten szkic z konta {account}.",
   "mail_plain_differs": "Wersja tekstowa, która się różni",
   "mail_attachments": "Załączniki",
+  "mail_answers_elsewhere": "Wiadomość prosi o odpowiedź na ten adres, a nie na adres nadawcy: {sender}",
   "mail_forwarding": "Przekazuje: {message}",
   "task_delete_confirm": "{bot} chce usunąć zadanie #{number} „{title}”.",
   "task_delete_detail": "Ma {comments} komentarzy, które znikną razem z nim.",
