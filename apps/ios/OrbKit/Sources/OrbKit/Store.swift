@@ -103,6 +103,11 @@ public final class ChatStore {
         self.chat = chat
     }
 
+    /// Chats with words that came while the app was not running, which the feed brings without saying they are new.
+    public func markUnread(_ waiting: Set<String>) {
+        unread.formUnion(waiting.filter { $0 != chat || !showing })
+    }
+
     /// The open chat went off screen: what a bot writes in it from now on is new.
     public func hide(chat: String) {
         guard chat == self.chat, showing else { return }

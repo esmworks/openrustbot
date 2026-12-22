@@ -38,6 +38,7 @@ struct BotList: View {
         }
         .background(Palette.sidebar)
         .task(id: ready) { if ready { await readMutes() } }
+        .onChange(of: muted) { Muted.shared.bots = muted }
     }
 
     var folded: Set<String> { Set(foldedIds.split(separator: ",").map(String.init)) }
