@@ -55,6 +55,7 @@ fn mail_schema() -> Value {
             "subject": { "type": "string" },
             "body": { "type": "string", "description": "Plain text." },
             "replyToMessageId": { "type": "string", "description": "The Gmail id of a message this answers; the mail joins its thread. The subject may then be left out. When that message asks for answers at another address than its sender's, a mail to its sender is addressed there instead, and the result says so." },
+            "toSender": { "type": "boolean", "description": "With replyToMessageId: keep the mail to the message's sender though it asks for answers elsewhere, as for a word to one person of a mailing list." },
             "attachments": { "type": "array", "items": { "type": "string" }, "maxItems": FILES_MAX, "description": "Files to attach: paths in your working folder or the folders beside it." },
             "from": { "type": "string", "description": "Send from this address instead of the account's default: one of its addresses read_mail_settings lists as verified." },
             "signature": { "type": "boolean", "description": "Add the sending address's Gmail signature under the body." },
@@ -168,6 +169,8 @@ struct Mail {
     subject: Option<String>,
     body: String,
     reply_to: Option<String>,
+    /// Whether the answer stays to the sender of the message `reply_to` names, wherever that asks for answers.
+    to_sender: bool,
     /// What was read of the message `reply_to` names.
     answered: Option<crate::gmail_reply::Answered>,
     /// Paths of the files to attach, as the bot wrote them.
@@ -210,6 +213,7 @@ fn mail(args: &Value) -> anyhow::Result<Mail> {
         subject: args.get("subject").and_then(Value::as_str).map(|s| s.replace(['\r', '\n'], " ").trim().to_owned()).filter(|s| !s.is_empty()),
         body: args.get("body").and_then(Value::as_str).context("body is needed")?.to_owned(),
         reply_to: args.get("replyToMessageId").and_then(Value::as_str).map(str::to_owned).filter(|s| !s.is_empty()),
+        to_sender: args.get("toSender").and_then(Value::as_bool).unwrap_or(false),
         answered: None,
         files: match &args["attachments"] {
             Value::Null => vec![],
@@ -260,7 +264,7 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
     let mut m = mail(args)?;
     sender(client, &api, token, &mut m).await?;
     if let Some(id) = m.reply_to.clone() {
-        m.answered = Some(crate::gmail_reply::read(&to, &id, &mut m.to).await?);
+        m.answered = Some(crate::gmail_reply::read(&to, &id, &mut m.to, m.to_sender).await?);
         if m.to.len() + m.cc.len() + m.bcc.len() > RECIPIENTS_MAX {
             bail!("at most {RECIPIENTS_MAX} addresses, with those the message asks for answers at");
         }

@@ -238,9 +238,11 @@ async fn gmail_message(Path(id): Path<String>, Query(q): Query<HashMap<String, S
         return axum::Json(json!({ "id": "m1", "threadId": "t1", "raw": raw }));
     }
     if id == "form1" {
+        // Names a strict reader gives up on, and one long enough to fill a card.
+        let eve = format!("\"Ada <ada@example.com> {}\" <eve@other.org>", "Ada ".repeat(1000));
         return axum::Json(json!({ "id": "form1", "threadId": "t2", "payload": { "headers": [
             { "name": "Message-ID", "value": "<form@example.com>" }, { "name": "Subject", "value": "Form" },
-            { "name": "From", "value": "Site <no-reply@example.com>" }, { "name": "Reply-To", "value": "Eve <eve@other.org>" } ] } }));
+            { "name": "From", "value": "Site: Form <no-reply@example.com>" }, { "name": "Reply-To", "value": eve } ] } }));
     }
     axum::Json(json!({ "id": "m1", "threadId": "t1", "payload": { "headers": [
         { "name": "Message-ID", "value": "<orig@example.com>" }, { "name": "Subject", "value": "Fiyat" }, { "name": "From", "value": "Bob <bob@example.com>" } ] } }))
@@ -951,13 +953,13 @@ async fn mail_goes_only_when_the_person_presses_send() {
     let card = asked_card(&mut feed).await;
     let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
     let detail = questions[0].detail.clone().unwrap();
-    assert!(detail.contains("Eve <eve@other.org>") && detail.contains("asks for answers here") && detail.contains("Site <no-reply@example.com>"), "{detail}");
+    assert!(detail.contains("To: eve@other.org\n") && detail.contains("asks for answers here") && detail.contains("no-reply@example.com") && detail.ends_with("Merhaba"), "{detail}");
     press(&s, &card, "confirm", "yes").await;
     let got = sent.await.unwrap();
     assert!(got["status"] == "sent" && got["addressed"].as_str().unwrap().contains("eve@other.org"), "{got}");
     let raw = f.lock().unwrap().sent.last().unwrap()["raw"].as_str().unwrap().to_owned();
     let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
-    assert!(raw.contains("To: Eve <eve@other.org>") && !raw.contains("no-reply@") && raw.contains("In-Reply-To: <form@example.com>"), "{raw}");
+    assert!(raw.contains("To: eve@other.org") && !raw.contains("no-reply@") && raw.contains("In-Reply-To: <form@example.com>"), "{raw}");
     let sent_count = f.lock().unwrap().sent.len();
 
     // A draft is sent as the person saw it, attachments named; one changed after the card is not.
@@ -1253,6 +1255,14 @@ async fn mail_goes_without_a_card_only_to_the_recipients_the_person_listed() {
     let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", answer("eve@other.org")).await.unwrap();
     assert_eq!(got["status"], "sent", "{got}");
     assert_eq!(f.lock().unwrap().sent[2]["threadId"], "t2");
+    // Or it keeps to the sender on purpose, still in the thread.
+    let mut to_sender = answer("no-reply@example.com");
+    to_sender["toSender"] = json!(true);
+    let got = call_tool(&s, &alone, "/mcp/c/gmail", "send_message", to_sender).await.unwrap();
+    assert!(got["status"] == "sent" && got["addressed"].is_null(), "{got}");
+    let sent = f.lock().unwrap().sent[3].clone();
+    let raw = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(sent["raw"].as_str().unwrap()).unwrap()).unwrap();
+    assert!(sent["threadId"] == "t2" && raw.contains("To: no-reply@example.com") && !raw.contains("eve@"), "{raw}");
     s.app.hub.update_bot(&row.bot.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();
 
     // A draft is read for its recipients the same way.
