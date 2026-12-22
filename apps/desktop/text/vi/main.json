@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "Sao chép {{count}} bảng dưới dạng CSV",
   "main_copy_table_markdown.one": "Sao chép bảng dưới dạng Markdown",
   "main_copy_table_markdown.other": "Sao chép {{count}} bảng dưới dạng Markdown",
-  "main_disconnected": "Mất kết nối, đang thử lại ({{why}}).",
   "main_file_no_place": "Không tìm thấy chỗ cho {{name}}",
   "main_file_open_failed": "Không thể mở tệp: {{why}}",
   "main_file_shown_not_run": "{{name}} sẽ chạy một chương trình khi mở, nên được hiển thị trong thư mục của nó",
