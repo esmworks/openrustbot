@@ -12,6 +12,31 @@ const MOST: usize = 3;
 /// How much of a box's words are given: enough to tell what it is.
 const WORDS: usize = 200;
 
+/// Whether an element is an opened dialog a person sees now: it is in the window, and the page's own hit-testing finds
+/// it on top at one of a few points. Some sites mark such a dialog, or what holds it, as kept from screen readers
+/// (`aria-hidden`) while it is on the screen, so what is in it is read and pressed all the same. One under another box
+/// is not, as a page rightly marks it.
+pub(crate) const OPENED: &str = r#"(e => {
+  const open = e.tagName === 'DIALOG' && e.hasAttribute('open') || ['dialog', 'alertdialog'].includes((e.getAttribute('role') || '').toLowerCase()) || e.getAttribute('aria-modal') === 'true';
+  if (!open) return false;
+  const r = e.getBoundingClientRect();
+  const [l, t, w, h] = [Math.max(r.left, 0), Math.max(r.top, 0), Math.min(r.right, innerWidth) - Math.max(r.left, 0), Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)];
+  if (w <= 1 || h <= 1) return false;
+  return [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].some(([x, y]) => {
+    let hit = document.elementFromPoint(l + x * w, t + y * h);
+    while (hit && hit.shadowRoot) { const inner = hit.shadowRoot.elementFromPoint(l + x * w, t + y * h); if (!inner || inner === hit) break; hit = inner; }
+    for (; hit; hit = hit.parentElement || (hit.getRootNode && hit.getRootNode().host) || null) if (hit === e) return true;
+    return false;
+  });
+})"#;
+
+/// Whether an element is kept from screen readers by itself or by something around it, up to an [`OPENED`] dialog.
+pub(crate) fn kept_back() -> String {
+    format!(
+        "(e => {{ const opened = {OPENED}; for (let c = e; c; c = c.parentElement || (c.getRootNode && c.getRootNode().host) || null) {{ if (opened(c)) return false; if (c.getAttribute('aria-hidden') === 'true') return true; }} return false; }})"
+    )
+}
+
 /// The note on the boxes over the page, empty when there are none. Run after the page is read, so that the numbers it
 /// gives are that read's. A page that cannot be looked at gives none rather than holding the read.
 pub(crate) async fn note(s: &mut Session) -> String {
