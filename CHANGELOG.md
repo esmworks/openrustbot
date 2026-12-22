@@ -20,7 +20,8 @@ start.
 
 - The following of the person's work no longer shows as a routine, which they never made: it is left out of the
   routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
-  own switch, the chat says "Looking over your work", and what it found has a list of its own on Today.
+  own switch, the chat says "Looking over your work", and what it found has a list of its own on Today. When the
+  assistant's sign-in is refused, the notice says it cannot look over the work, not that a routine waits.
 
 ### Fixed
 

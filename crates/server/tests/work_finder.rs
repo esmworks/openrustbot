@@ -300,3 +300,29 @@ async fn an_alert_the_person_closed_stays_closed_and_the_next_run_is_told() {
     }
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_refused_sign_in_is_told_without_calling_it_a_routine() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    s.chat().await;
+    switch(&s, true).await;
+    let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
+    end_first_look(&s, &id).await;
+
+    let failing = json!({ "prompt": "fail-saying: invalid api key" }).to_string();
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&failing), &[]).await.0, 200);
+    let (status, text) = s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let mut texts: Vec<String> = vec![];
+    for _ in 0..500 {
+        texts = sqlx::query_scalar("SELECT text FROM messages").fetch_all(&s.app.hub.read).await.unwrap();
+        // The switch was turned on in Turkish, so the person is told in it.
+        if let Some(told) = texts.iter().find(|t| t.contains("oturumu reddedildi")) {
+            assert!(told.contains("işlerine bakamıyor") && !told.to_lowercase().contains("rutin"), "{told}");
+            return s.shutdown().await;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the person was not told: {texts:?}");
+}

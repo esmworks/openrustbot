@@ -440,6 +440,8 @@
   "routine_watch_tool": "İzlenen bağlantı aracı, bu botun gördüğü, açık ve yalnızca okuyan bir araç olmalı; izlenen sayfayla birlikte olmaz.",
   "routine_check_file": "Koşudan önce denetlenen dosya, botun klasöründe bir yol olmalı; örneğin inbox/ ya da rapor.csv.",
   "work_finder_no_bot": "Asistanın şu an işlerini takip edemiyor: duraklatıldıysa sürdür, yapay zekâsı olarak da Claude, Codex ya da codezal seç.",
+  "work_finder_signin_lost": "Asistanın işlerine bakamıyor: oturumu reddedildi, bu yüzden birkaç saat bakmayacak. Ayarlarından yeniden oturum aç, sonra Şimdi bak'a bas.",
+  "push_work_finder_signed_out_body": "Asistanın işlerine bakamıyor: oturumu reddedildi. Devam etmesi için yeniden oturum aç.",
   "routine_check_arrived": "Koşunun gelmesini beklediği şey mail, whatsapp, waiting, failed ya da stuck olabilir.",
   "routine_trigger_filter": "Tetikleyicinin süzgeci yanlış: {why}",
   "routine_trigger_table": "Tetikleyicinin tablosu senin tablolarından biri değil.",

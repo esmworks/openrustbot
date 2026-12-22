@@ -137,9 +137,11 @@ async fn signin_lost(app: &App, owner: &str, routine: &str, bot: &str, now: i64)
         let (_, r) = crate::routines::get(app, routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
         let (_, b) = app.hub.bot(bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
         let chat = crate::run_place::chat_for_run(app, owner, &r).await?;
-        let text = Text::with(Key::RoutineSigninLost, [("routine", r.name.clone())]).render(app.locale_of(owner));
+        // What follows the person's work is no routine to them, so these words name none.
+        let text = if r.follows_work { Text::from(Key::WorkFinderSigninLost) } else { Text::with(Key::RoutineSigninLost, [("routine", r.name.clone())]) };
+        let text = text.render(app.locale_of(owner));
         app.hub.add_bot_message(&chat, &b, &text).await?;
-        crate::push::routine_signed_out(app, &chat, &r.name).await;
+        crate::push::routine_signed_out(app, &chat, &r).await;
         anyhow::Ok(())
     };
     if let Err(e) = said.await {

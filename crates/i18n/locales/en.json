@@ -440,6 +440,8 @@
   "routine_watch_tool": "The watched connection tool must be one this bot sees, that is on and that only reads; not with a watched page.",
   "routine_check_file": "The file checked before a run is a path inside the bot's folder, such as inbox/ or report.csv.",
   "work_finder_no_bot": "Your assistant cannot follow your work now: resume it if it is paused, and choose Claude, Codex or codezal for it.",
+  "work_finder_signin_lost": "Your assistant cannot look over your work: its sign-in was refused, so it skips its looks for a few hours. Sign in again in its settings, then press Look now.",
+  "push_work_finder_signed_out_body": "Your assistant cannot look over your work: its sign-in was refused. Sign in again to let it go on.",
   "routine_check_arrived": "What a run waits to arrive is mail, whatsapp, waiting, failed or stuck.",
   "routine_trigger_filter": "The trigger's filter is wrong: {why}",
   "routine_trigger_table": "The table of the trigger is not one of yours.",

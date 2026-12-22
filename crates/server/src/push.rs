@@ -752,9 +752,13 @@ pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions
 
 /// Tells the owner of a routine that its bot's sign-in was refused, so its runs wait: a notice, as the chat line alone
 /// is read only by someone who opens it.
-pub(crate) async fn routine_signed_out(app: &App, chat: &str, routine: &str) {
+pub(crate) async fn routine_signed_out(app: &App, chat: &str, routine: &protocol::Routine) {
     let Ok(Some(found)) = app.hub.chat(chat).await else { return };
-    let body = Said::Text(Text::with(Key::PushRoutineSignedOutBody, [("name", routine.to_owned())]));
+    let body = Said::Text(if routine.follows_work {
+        Text::from(Key::PushWorkFinderSignedOutBody)
+    } else {
+        Text::with(Key::PushRoutineSignedOutBody, [("name", routine.name.clone())])
+    });
     if let Err(e) = notify(app, &found.owner, PushKind::Error, Some(chat), Some(&found.bot.id), &Said::Plain(found.bot.name.clone()), &body).await {
         tracing::debug!("a routine's notice did not go: {e}");
     }
