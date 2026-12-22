@@ -13,6 +13,8 @@ start.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
 - The phone opens with the figures running in under the name, as the desktop does.
+- On the desktop a picture or a video pressed in a chat or the library opens large over the window, with arrows (and the
+  arrow keys) to the others there. Animated GIF, WebP and PNG pictures play.
 
 ### Changed
 
