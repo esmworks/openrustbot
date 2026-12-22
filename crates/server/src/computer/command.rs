@@ -53,6 +53,9 @@ printf '%s' "$1 left" >&2"#
     )
 });
 
+/// Says `ended` when job `$1` has, or is not known. Read from its files, as only the desktop's image has `orb-job`.
+pub(super) const JOB_ENDED: &str = r#"f=/root/.orb-jobs/$1; if [ ! -f "$f.start" ] || [ -f "$f.exit" ]; then echo ended; fi"#;
+
 impl Computers {
     pub(super) async fn run_command(&self, app: &App, bot: &str, command: &str, seconds: u64) -> anyhow::Result<String> {
         let id = screen_tools::job_id();

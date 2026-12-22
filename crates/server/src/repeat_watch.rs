@@ -11,9 +11,10 @@ const TOLD_AT: [u32; 3] = [3, 5, 8];
 /// act on a page or a screen once more (the next page, the same key).
 const MEANT_AGAIN: [&str; 7] = ["wait", "job", "output", "status", "browser_", "screen", "sleep"];
 
+/// `run_tool` runs any of the server's tools for an agent given them that way, and does not say here which one it ran.
 fn meant_again(tool: &str) -> bool {
     let bare = tool.rsplit("__").next().unwrap_or(tool).to_lowercase();
-    MEANT_AGAIN.iter().any(|w| bare.contains(w)) || bare.starts_with("computer_") && !matches!(bare.as_str(), "computer_run" | "computer_read_file")
+    bare == "run_tool" || MEANT_AGAIN.iter().any(|w| bare.contains(w)) || bare.starts_with("computer_") && !matches!(bare.as_str(), "computer_run" | "computer_read_file")
 }
 
 /// The same call made back to back, counted across a turn. Calls sent together, before the agent could read any of
@@ -111,7 +112,7 @@ mod tests {
             r.asked(&i.to_string(), 1);
         }
         assert!((0..6).all(|i| r.ended(&i.to_string(), false).is_none()));
-        for tool in ["mcp__openrustbot__computer_job", "mcp__openrustbot__wait_for_card", "mcp__openrustbot__browser_press", "BashOutput", "mcp__openrustbot__computer_key"] {
+        for tool in ["mcp__openrustbot__computer_job", "mcp__openrustbot__wait_for_card", "mcp__openrustbot__browser_press", "BashOutput", "mcp__openrustbot__computer_key", "mcp__openrustbot__run_tool"] {
             let mut r = Repeats::default();
             assert!((0..9).all(|i| !call(&mut r, &i.to_string(), tool, Some(1), false)), "{tool}");
         }

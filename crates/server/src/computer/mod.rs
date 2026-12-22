@@ -682,9 +682,8 @@ impl Computers {
         }
         let (Ok(bin), Ok(name)) = (self.bin(), container_name(bot)) else { return };
         for job in jobs {
-            let Ok(out) = Run::new(&bin, &["exec", &name, "orb-job", "status", &job], QUICK).go().await else { continue };
-            let gone = out.code == Some(3);
-            if gone || (out.ok() && out.stdout.text().starts_with("exit")) {
+            let Ok(out) = Run::new(&bin, &["exec", &name, "sh", "-c", command::JOB_ENDED, "sh", &job], QUICK).go().await else { continue };
+            if out.ok() && out.stdout.text().trim() == "ended" {
                 self.job_ended(bot, &job);
             }
         }

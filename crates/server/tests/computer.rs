@@ -142,13 +142,15 @@ case "$cmd" in
     if [ "$(cat "$D/running")" != true ]; then echo "Error response from daemon: Container x is not running" >&2; exit 1; fi
     case "$1" in
       orb-shot) cat "$D/shot.png"; exit 0 ;;
-      orb-job) if [ "$2" = status ]; then if [ -f "$D/job_done" ]; then echo "exit 0"; else echo "running 5"; fi; fi; exit 0 ;;
+      orb-job)
+        if [ "$2" = start ]; then mkdir -p "$D/home/.orb-jobs"; touch "$D/home/.orb-jobs/$3.start"; echo "$3" > "$D/job"; fi
+        if [ "$2" = status ]; then if [ -f "$D/job_done" ]; then echo "exit 0"; else echo "running 5"; fi; fi; exit 0 ;;
       xdotool) exit 0 ;;
     esac
     if [ "$1" = cat ]; then
       if [ -f "$D/fs$3" ]; then cat "$D/fs$3"; else echo "cat: $3: No such file or directory" >&2; exit 1; fi
     else
-      case "$3" in *'d=/root/.orb-jobs'*) s=$(printf '%s' "$3" | sed "s#/root/#$D/home/#g"); shift 3; exec sh -c "$s" "$@" ;; esac
+      case "$3" in *'d=/root/.orb-jobs'*|*'f=/root/.orb-jobs'*) s=$(printf '%s' "$3" | sed "s#/root/#$D/home/#g"); shift 3; exec sh -c "$s" "$@" ;; esac
       case "$3" in
         *mkdir*) mkdir -p "$D/fs$(dirname "$5")"; cat > "$D/fs$5" ;;
         *"wc -c"*) if [ -f "$D/fs$5" ]; then wc -c < "$D/fs$5"; else exit 3; fi ;;
@@ -375,6 +377,20 @@ async fn a_command_that_overruns_goes_on_in_the_background_with_its_output_kept(
     fake.set("job_done", "");
     let (_, told) = call(&s, &key, "computer_job", json!({ "id": id })).await;
     assert!(told.starts_with("exit code: 0") && told.contains("careful"), "{told}");
+
+    // One nobody asks about again lets the computer sleep once it ended, without the desktop's `orb-job`.
+    let (_, said) = call(&s, &key, "computer_run", json!({ "command": "sleep 2", "timeout_s": 1 })).await;
+    let id = said.split("as job ").nth(1).unwrap().split(';').next().unwrap().to_owned();
+    s.app.computers.stop_idle(&s.app, std::time::Duration::ZERO).await;
+    assert_eq!(fake.count("stop "), 0, "it still runs: {:?}", fake.log());
+    for _ in 0..100 {
+        if jobs.join(format!("{id}.exit")).exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    s.app.computers.stop_idle(&s.app, std::time::Duration::ZERO).await;
+    assert_eq!(fake.count("stop "), 1, "{:?}", fake.log());
     s.shutdown().await;
 }
 
@@ -573,7 +589,8 @@ async fn a_background_command_keeps_the_computer_awake_only_while_it_runs() {
     assert_eq!(fake.count("stop "), 0, "the command still runs: {:?}", fake.log());
 
     // It ended and the bot never asked about it again: the computer is asked, and goes to sleep.
-    fake.set("job_done", "");
+    let job = std::fs::read_to_string(fake.dir.join("job")).unwrap();
+    fake.set(&format!("home/.orb-jobs/{}.exit", job.trim()), "0");
     s.app.computers.stop_idle(&s.app, std::time::Duration::ZERO).await;
     assert_eq!(fake.count("stop "), 1, "{:?}", fake.log());
     s.shutdown().await;
