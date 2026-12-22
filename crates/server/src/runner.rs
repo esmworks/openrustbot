@@ -1179,19 +1179,10 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             note_free_step(app, row, id, name).await;
             app.hub.tool(chat, id, Some(name), ToolStatus::Running).await
         }
-        Event::ToolTitled { id, title } => {
-            // A step that carries the bot's private line ran already (full access shows nothing before); the turn
-            // stops so it takes no other.
-            if crate::canary::leaks(app, &row.bot.id, title).await {
-                crate::canary::trip(app, chat, &row.bot.id, crate::canary::Tripped::Step(title.split(':').next().unwrap_or("a step"))).await;
-                app.runners.stop(chat).await;
-            } else if let Some(key) = crate::canary::trap_reached(app, &row.owner, &crate::canary::addresses_in("Bash", Some(title), &serde_json::Value::Null)).await {
-                crate::canary::trip(app, chat, &row.bot.id, crate::canary::Tripped::Key(&key)).await;
-                app.runners.stop(chat).await;
-            }
-            let title = &crate::canary::scrub(title);
-            crate::bot_actions::titled(app, row, id, title).await;
-            app.hub.tool_title(chat, id, title).await
+        Event::ToolTitled { id, title } => crate::runner_titled::titled(app, row, id, title).await,
+        Event::Writing { id, path, lines, text } => {
+            app.hub.writing(chat, id, path, *lines, text).await;
+            Ok(())
         }
         // Kept on the step, and told with the `ToolEnded` that follows.
         Event::ToolError { id, error } => app.hub.tool_error(chat, id, &crate::canary::scrub(error)).await,

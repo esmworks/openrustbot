@@ -6,6 +6,8 @@ public struct LiveTurn: Equatable, Sendable {
     public var turn: String
     public var bot: String
     public var parts: [Part]
+    /// The file it is writing now, until the call that writes it ends or another begins.
+    public var writing: ServerMsgWriting?
 }
 
 /// Every chat as the server describes it, the open one shown. The rules match the desktop's store (`crates/client`): `hello`
@@ -324,6 +326,7 @@ public final class ChatStore {
             lives[d.chat] = l
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
+            if let w = l.writing, w.id != t.id || t.status != .running { l.writing = nil }
             if let i = l.parts.firstIndex(where: { if case .tool(let p) = $0 { p.id == t.id } else { false } }) {
                 // A title or an error once said stays; a later word on the call's status does not take it away.
                 if case .tool(let p) = l.parts[i] {
@@ -414,6 +417,8 @@ public final class ChatStore {
             break
         case .background(let b):
             background[b.chat] = b.work.isEmpty ? nil : b.work
+        case .writing(let w):
+            if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
         case .unknown:
             break
         }

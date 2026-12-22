@@ -55,6 +55,9 @@ pub enum Event {
     ToolStarted { id: String, name: String },
     /// What the model says it does with a tool call it started ("Checking the disk space"), in its own words.
     ToolTitled { id: String, title: String },
+    /// How far a call that writes a file is, now and then while the model still writes it: the file's path, how many
+    /// lines there are and the last of them.
+    Writing { id: String, path: String, lines: u32, text: String },
     /// What a tool call was asked, as a digest of its input: the same call made again has the same one.
     ToolAsked { id: String, digest: u64 },
     /// Why a tool call failed, in its tool's words, sent just before the `ToolEnded` that says it failed.

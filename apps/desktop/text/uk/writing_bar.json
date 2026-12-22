@@ -1,0 +1,8 @@
+{
+  "writing_hide": "Сховати, що пишеться",
+  "writing_show": "Показати, що пишеться",
+  "writing_lines.one": "{{count}} рядок",
+  "writing_lines.few": "{{count}} рядки",
+  "writing_lines.many": "{{count}} рядків",
+  "writing_lines.other": "{{count}} рядка"
+}

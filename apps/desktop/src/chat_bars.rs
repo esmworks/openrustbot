@@ -9,6 +9,7 @@ pub(crate) fn under(s: &Host, p: &Pal) -> Vec<El> {
     out.extend(crate::together::ask_bar(s, p));
     out.extend(crate::sub_agents::bar(s, p));
     out.extend(crate::background_bar::bar(s, p));
+    out.extend(crate::writing_bar::bar(s, p));
     out.extend([
         crate::outbox::bar(s, p),
         crate::mac_denied::bar(s, p),

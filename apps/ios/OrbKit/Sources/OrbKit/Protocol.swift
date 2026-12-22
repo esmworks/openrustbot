@@ -312,6 +312,24 @@ public struct ServerMsgBackground: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgWriting: Codable, Sendable, Equatable {
+    public var chat: String
+    public var turn: String
+    public var id: String
+    public var path: String
+    public var lines: UInt32
+    public var text: String
+
+    public init(chat: String, turn: String, id: String, path: String, lines: UInt32, text: String) {
+        self.chat = chat
+        self.turn = turn
+        self.id = id
+        self.path = path
+        self.lines = lines
+        self.text = text
+    }
+}
+
 /// From the server to a client, over the WebSocket.
 public enum ServerMsg: Codable, Sendable, Equatable {
     /// The first message after `subscribe`: the `rev` of the last change it sends this client now (or `since`, when
@@ -385,6 +403,10 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The work a chat's bot left running in the background, whole each time it changes and empty once none runs;
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     case background(ServerMsgBackground)
+    /// The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is
+    /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
+    /// is over when that call ends, another begins or the turn ends.
+    case writing(ServerMsgWriting)
     /// A `type` this app does not know yet.
     case unknown(String)
 
@@ -421,6 +443,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         case "background": self = .background(try ServerMsgBackground(from: decoder))
+        case "writing": self = .writing(try ServerMsgWriting(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -456,6 +479,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
+        case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }

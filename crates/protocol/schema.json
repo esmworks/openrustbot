@@ -708,6 +708,45 @@
             "work"
           ],
           "description": "The work a chat's bot left running in the background, whole each time it changes and empty once none runs;\ncarries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "lines": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "writing"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "turn",
+            "id",
+            "path",
+            "lines",
+            "text"
+          ],
+          "description": "The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is\nnot sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It\nis over when that call ends, another begins or the turn ends."
         }
       ],
       "description": "From the server to a client, over the WebSocket."

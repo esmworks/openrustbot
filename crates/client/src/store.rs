@@ -8,12 +8,16 @@
 use protocol::{Bot, BotPlace, Card, CardState, Chat, ChatMessage, ComputerState, Group, Part, Routine, ServerMsg, Task};
 use std::collections::HashMap;
 
+mod writing;
+
 /// A turn being written now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveTurn {
     pub turn: String,
     pub bot: String,
     pub parts: Vec<Part>,
+    /// The file it is writing now.
+    pub writing: Option<writing::Writing>,
 }
 
 #[derive(Debug, Default)]
@@ -294,6 +298,7 @@ impl ChatStore {
                 | ServerMsg::Computer { .. }
                 | ServerMsg::Plan { .. }
                 | ServerMsg::Background { .. }
+                | ServerMsg::Writing { .. }
         ) {
             self.changes += 1;
         }
@@ -364,10 +369,10 @@ impl ChatStore {
                 }
             }
             ServerMsg::TurnStarted { chat, turn, bot } => {
-                self.live.insert(chat, LiveTurn { turn, bot, parts: vec![] });
+                self.live.insert(chat, LiveTurn { turn, bot, parts: vec![], writing: None });
             }
             ServerMsg::TurnSnapshot { chat, turn, bot, parts } => {
-                self.live.insert(chat, LiveTurn { turn, bot, parts });
+                self.live.insert(chat, LiveTurn { turn, bot, parts, writing: None });
             }
             ServerMsg::Delta { chat, turn, text } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
@@ -388,6 +393,7 @@ impl ChatStore {
             }
             ServerMsg::Tool { chat, turn, id, name, status, title, error } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
+                    live.step_changed(&id, status);
                     close_thought(&mut live.parts);
                     let existing = live.parts.iter_mut().find_map(|p| match p {
                         Part::Tool { id: i, status: s, title: t, error: e, .. } if *i == id => Some((s, t, e)),
@@ -446,6 +452,7 @@ impl ChatStore {
                 self.plans.insert(account, plan);
             }
             ServerMsg::Background { chat, work } => self.set_background(chat, work),
+            ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),
             ServerMsg::Unknown => {}
         }
     }

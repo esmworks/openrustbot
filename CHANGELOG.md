@@ -45,6 +45,9 @@ start.
   what was said, so what it had done without speaking of it was not found, and could be done again.
 - Settings, Providers on the desktop gives many bots a source, a model and an effort at once: pick them, leave out the
   bots that keep theirs, and press once. Before, each bot's page had to be opened when a model changed.
+- While a Claude bot writes or edits a file, a line over the message field on the desktop and the phone names it and counts
+  its lines as they come; a press shows the last of them. A long file showed nothing until it was done, so one that went
+  the wrong way could not be stopped sooner.
 
 ### Changed
 

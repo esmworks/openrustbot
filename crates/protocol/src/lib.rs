@@ -141,6 +141,11 @@ pub enum ServerMsg {
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     #[serde(rename = "background")]
     Background { chat: String, work: Vec<BackgroundWork> },
+    /// The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is
+    /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
+    /// is over when that call ends, another begins or the turn ends.
+    #[serde(rename = "writing")]
+    Writing { chat: String, turn: String, id: String, path: String, lines: u32, text: String },
     /// A type this version does not know.
     #[serde(other)]
     #[schemars(skip)]
@@ -179,6 +184,7 @@ impl ServerMsg {
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
             | ServerMsg::Background { .. }
+            | ServerMsg::Writing { .. }
             | ServerMsg::Unknown => None,
         }
     }

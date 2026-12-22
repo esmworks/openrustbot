@@ -102,6 +102,7 @@ struct ChatView: View {
             }
             threadLines
             backgroundLines
+            if let w = store.live?.writing { WritingLines(writing: w) }
             if let bot, chat?.group == nil, bot.owner == nil || bot.owner == me.id {
                 BrowserCard(store: store, api: api, bot: bot).id(store.chat)
             }

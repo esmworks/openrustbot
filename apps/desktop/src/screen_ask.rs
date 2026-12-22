@@ -884,7 +884,7 @@ mod tests {
     #[test]
     fn the_panel_shows_the_main_chat_only_from_its_own_first_question_on() {
         let older = [said(true, "Merhaba", Some("old")), said(false, "Merhaba Erhan!", None)];
-        let live = LiveTurn { turn: "t".into(), bot: "b".into(), parts: vec![Part::Text { text: "Yazıyor".into() }] };
+        let live = LiveTurn { turn: "t".into(), bot: "b".into(), parts: vec![Part::Text { text: "Yazıyor".into() }], writing: None };
         // The first question is not in the chat yet: the older talk and its running turn stay out of the panel.
         assert_eq!(talk_of(older.iter(), Some(&live), "n"), (Vec::new(), false));
         let asked = compose("Ne değişti?", Some("Takvim"), None);

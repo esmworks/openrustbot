@@ -35,6 +35,19 @@ struct StoreTests {
         #expect(store.background.isEmpty)
     }
 
+    @Test func aFileBeingWrittenShowsUntilItsStepEnds() {
+        let store = ChatStore()
+        store.select(chat: "c1")
+        store.apply(json: Data(#"{"type":"turn.started","chat":"c1","turn":"t1","bot":"b1"}"#.utf8))
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Write","status":"running"}"#.utf8))
+        store.apply(json: Data(#"{"type":"writing","chat":"c1","turn":"another","id":"x","path":"a.txt","lines":9,"text":"no"}"#.utf8))
+        #expect(store.live?.writing == nil)
+        store.apply(json: Data(#"{"type":"writing","chat":"c1","turn":"t1","id":"x","path":"a.txt","lines":2,"text":"one\ntwo"}"#.utf8))
+        #expect(store.live?.writing?.lines == 2)
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Write","status":"completed"}"#.utf8))
+        #expect(store.live?.writing == nil)
+    }
+
     @Test func liveTurnStreamsAndGivesWayToTheSavedMessage() throws {
         let store = ChatStore()
         store.select(chat: "c1")

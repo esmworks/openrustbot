@@ -30,6 +30,12 @@ answered by those with something to say.
 - Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without tools,
   so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
 
+## A file being written
+
+While a Claude bot writes or edits a file, a line over the message field names the file and says how many lines there are
+so far. Press it to see the last of them as they come, and Stop when it goes the wrong way: the file is changed only once
+all of it is written.
+
 ## Work left in the background
 
 A Claude bot can start a command or a sub-agent that goes on after its answer. While one runs, a line over the message

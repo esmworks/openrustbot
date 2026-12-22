@@ -232,6 +232,7 @@ mod quiet_hold;
 pub mod reactions;
 mod runner_agent;
 mod runner_command;
+mod runner_titled;
 mod runner_unasked;
 pub mod restart_turns;
 mod runner_watch;
