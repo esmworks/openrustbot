@@ -69,8 +69,9 @@ struct State {
     waiting: Vec<(String, Instant)>,
     /// The requests waiting for the bot's answer, by Google's id.
     asked: Vec<String>,
-    /// Answers no connection took (one was being set up, or the send failed), told as new words once one listens.
-    unsaid: Vec<String>,
+    /// What no connection took (one was being set up, or the send failed), as the new words it is told in once one
+    /// listens.
+    unsaid: Vec<Value>,
     /// The requests Google took back (`toolCallCancellation`), and those of an earlier connection, which a resumed
     /// session may not know: their answers are told as new words instead.
     cancelled: Vec<String>,
@@ -111,18 +112,18 @@ async fn connection(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc:
                     Say::Audio(pcm) if state.ready => (audio(&pcm), None),
                     Say::Audio(_) => continue,
                     Say::Meanwhile { text, .. } if !state.ready => {
-                        state.unsaid.push(text);
+                        state.unsaid.push(meanwhile(&text));
                         continue;
                     }
                     // The tool's answer ends its request, so words before it go as new ones.
-                    Say::Meanwhile { text, .. } => (meanwhile(&text), Some(text)),
+                    Say::Meanwhile { text, .. } => (meanwhile(&text), Some(meanwhile(&text))),
                     Say::Answer { text, .. } if !state.ready => {
-                        state.unsaid.push(text);
+                        state.unsaid.push(told(&text));
                         continue;
                     }
                     Say::Answer { id, text } => {
                         state.asked.retain(|a| *a != id);
-                        (if state.cancelled.contains(&id) { told(&text) } else { answer(&id, &text) }, Some(text))
+                        (if state.cancelled.contains(&id) { told(&text) } else { answer(&id, &text) }, Some(told(&text)))
                     }
                 };
                 if ws.send(Message::Text(out.to_string().into())).await.is_err() {
@@ -155,13 +156,11 @@ async fn connection(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc:
                         return Ended::Call;
                     }
                 }
-                if state.ready && !state.unsaid.is_empty() {
-                    for text in std::mem::take(&mut state.unsaid) {
-                        if ws.send(Message::Text(told(&text).to_string().into())).await.is_err() {
-                            state.unsaid.push(text);
-                            return Ended::Lost(None);
-                        }
+                while state.ready && let Some(words) = state.unsaid.first() {
+                    if ws.send(Message::Text(words.to_string().into())).await.is_err() {
+                        return Ended::Lost(None);
                     }
+                    state.unsaid.remove(0);
                 }
                 if v.get("goAway").is_some() && state.handle.is_some() {
                     let _ = ws.close(None).await;
