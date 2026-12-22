@@ -29,7 +29,7 @@ use budget::{PARKED_PIXEL_BUDGET, Pin, StoreSlot, ViewingPin};
 pub use budget::{MediaBytes, stream_sources, total_bytes};
 pub use budgets::{inline_images, prepare_images};
 use budgets::each_attachment_slice_rev;
-pub use cache::Media;
+pub use cache::{Media, moving};
 use cache::{
     PIXEL_BUDGET, REF_BYTES_BUDGET, RefSlot, Retention, SINGLE_THUMB_MAX_PT, THUMB_MAX_PT, Thumb,
     TileKey, cap_map, decode_thumb, dimensions, display_scale, load_full, scaled_weight, target_px,

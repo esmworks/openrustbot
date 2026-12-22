@@ -54,7 +54,7 @@ pub enum Kind {
 pub fn kind(name: &str) -> Option<Kind> {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "bmp" => Some(Kind::Picture),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" => Some(Kind::Picture),
         "mp4" | "mov" | "m4v" => Some(Kind::Video),
         _ => None,
     }
@@ -103,9 +103,10 @@ impl ChatMedia {
         }
     }
 
-    /// Whether the chat asked for a file and it could not be had, so nothing of it is shown.
-    pub(crate) fn missing(&self, source: &Source) -> bool {
-        matches!(self.get(&source.place()), Some(Shown::Missing))
+    /// Whether a file a bot named could not be had, so nothing of it is shown. A sent file that could not be is still
+    /// in the chat, as a card that opens it.
+    pub(crate) fn unseen(&self, source: &Source) -> bool {
+        matches!(source, Source::Named { .. }) && matches!(self.get(&source.place()), Some(Shown::Missing))
     }
 
     fn get(&self, key: &str) -> Option<Shown> {
@@ -282,7 +283,7 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
                 }
                 let bytes = api.download_small(id, KEPT_PX).await?;
                 // Only a copy for the next time: one that cannot be written is brought again then.
-                let _ = crate::file_preview::write_whole(&at, &bytes).await;
+                let _ = crate::file_preview::write_whole(&at, bytes.clone()).await;
                 return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
             }
             Kind::Video => {
@@ -311,7 +312,7 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         Kind::Video => {
             // The frame is read from a file: the copy the preview opens later.
             let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
-            crate::file_preview::write_whole(&at, &bytes).await?;
+            crate::file_preview::write_whole(&at, bytes.clone()).await?;
             tokio::task::spawn_blocking(move || first_frame(at)).await?
         }
     }
@@ -324,6 +325,10 @@ const SMALL_COPY: &str = ".shown-small";
 pub(crate) fn upright(bytes: &[u8]) -> anyhow::Result<image::DynamicImage> {
     use image::ImageDecoder;
     let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
+    // What `decode` checks first, and `from_decoder` does not: a small file can say it is a picture larger than memory.
+    let mut limits = image::Limits::default();
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
     let turn = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut img = image::DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(turn);
@@ -507,5 +512,29 @@ mod tests {
         assert_eq!(fitted(Some((1920, 1080)), 272.0, 256.0), (272.0, 153.0));
         assert_eq!(fitted(Some((1080, 1920)), 272.0, 256.0), (144.0, 256.0));
         assert_eq!(fitted(Some((100, 50)), 256.0, 224.0), (100.0, 50.0));
+    }
+
+    #[test]
+    fn a_picture_said_to_be_larger_than_memory_is_refused_before_it_is_read() {
+        // A BMP's header alone: 30000 by 30000 pixels of 24 bits, with none of them there.
+        let mut bmp = b"BM".to_vec();
+        for n in [54u32, 0, 54, 40, 30_000, 30_000] {
+            bmp.extend(n.to_le_bytes());
+        }
+        bmp.extend([1, 0, 24, 0]);
+        bmp.extend([0; 24]);
+        let refused = upright(&bmp).unwrap_err();
+        assert!(matches!(refused.downcast_ref(), Some(image::ImageError::Limits(_))), "{refused:#}");
+    }
+
+    #[test]
+    fn only_a_named_file_that_could_not_be_had_is_out_of_sight() {
+        let media = ChatMedia::default();
+        let (sent, named) = (Source::Sent("f1".into()), Source::Named { chat: "c1".into(), path: "out/a.png".into() });
+        for source in [&sent, &named] {
+            media.shown.borrow_mut().insert(source.place(), Shown::Missing);
+        }
+        assert!(media.unseen(&named));
+        assert!(!media.unseen(&sent), "its card still opens it");
     }
 }

@@ -529,6 +529,17 @@ pub(crate) fn load_full(cache: &ImageCache, bytes: Arc<[u8]>, display: Retention
     cache.load(bytes)
 }
 
+/// The picture as it moves, when `bytes` are an animated GIF, WebP or PNG that reads as one; for a host that shows
+/// a picture over its window. Blocks until it is decoded, so it is called off the window's thread.
+pub fn moving(cache: &ImageCache, bytes: &[u8]) -> Option<Image> {
+    if !is_animated_bytes(bytes, "") {
+        return None;
+    }
+    let image = cache.load_with_limits(bytes.to_vec(), ANIM_STREAM_LIMITS);
+    image.wait().ok()?;
+    image.is_animated().then_some(image)
+}
+
 /// Unified per-ref entry state inside `MediaStore`.
 pub(crate) enum RefSlot {
     /// Encoded bytes kept without decoded CPU pixels; re-decodes without refetching.

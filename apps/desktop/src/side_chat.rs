@@ -24,7 +24,7 @@ pub(crate) const SIDE_W: f32 = 440.0;
 /// The least the chat on screen keeps beside the list while the pane is open.
 pub(crate) const CHAT_MIN: f32 = 480.0;
 /// The text box of the side chat.
-const PROMPT: &str = "side-prompt";
+pub(crate) const PROMPT: &str = "side-prompt";
 
 pub(crate) struct Side {
     pub(crate) chat: String,

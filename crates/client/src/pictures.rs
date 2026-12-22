@@ -1,7 +1,8 @@
 //! Pictures sent whole as data URLs: the person's own, and the bots' faces, which a bot's avatar names by the hash the
 //! server keeps them under.
 
-use crate::{Api, query_name, refusal};
+use crate::refused::refusal;
+use crate::{Api, query_name};
 
 impl Api {
     /// The person's picture as a data URL.

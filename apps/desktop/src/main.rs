@@ -878,6 +878,7 @@ fn main() {
         .font_smoothing(type_look::text_rendering())
         .settle_ready(Duration::from_secs(60), Host::ready)
         .on_open_url(Host::link_opened)
+        .on_close(media_viewer::window_closed)
         .on_focus(|s: &mut Host, focused, _| {
             s.window_focused = focused;
             if focused {

@@ -80,3 +80,55 @@ fn a_picture_is_shrunk_only_past_what_is_drawn_as_one() {
     let k = shrink(8000, 8000);
     assert!(k < 1.0 && (8000.0 * k) * (8000.0 * k) <= PIXELS_MAX as f64 + 1.0);
 }
+
+/// A PNG of `frames` frames, two by two.
+fn png_of(frames: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 2, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    if frames > 1 {
+        encoder.set_animated(frames, 0).unwrap();
+        encoder.set_frame_delay(1, 10).unwrap();
+    }
+    let mut writer = encoder.write_header().unwrap();
+    for n in 0..frames {
+        writer.write_image_data(&[n as u8 * 80; 16]).unwrap();
+    }
+    writer.finish().unwrap();
+    out
+}
+
+#[test]
+fn an_animated_picture_is_drawn_moving_and_a_still_one_is_not() {
+    let cache = ImageCache::new(Arc::new(|| {}));
+    assert!(session_view::images::moving(&cache, &png_of(3)).is_some());
+    assert!(session_view::images::moving(&cache, &png_of(1)).is_none());
+    assert_eq!(drawn(png_of(3), Some(&cache)).unwrap().1, (2, 2));
+}
+
+#[test]
+fn what_opens_over_the_window_is_told_from_what_was_open_before() {
+    let chat = Around { screen: Screen::Chat, front: false, finder: false, find: true };
+    assert!(!chat.opened_since(&chat));
+    assert!(Around { finder: true, ..chat.clone() }.opened_since(&chat));
+    assert!(Around { screen: Screen::Settings, ..chat.clone() }.opened_since(&chat));
+    assert!(!Around { find: false, ..chat.clone() }.opened_since(&chat), "closing a search opens nothing");
+}
+
+#[test]
+fn a_photo_is_copied_as_a_picture_and_as_its_file() {
+    let at = std::env::temp_dir().join(format!("openrustbot-copy-{}.jpg", std::process::id()));
+    image::RgbImage::new(4, 3).save(&at).unwrap();
+    let copied = to_copy(&at);
+    std::fs::remove_file(&at).unwrap();
+    let copied = copied.unwrap();
+    assert_eq!(copied.image().map(ClipboardImage::size), Some((4, 3)));
+    assert_eq!(copied.files(), [at]);
+}
+
+#[test]
+fn the_keyboard_goes_back_to_the_chat_the_picture_was_in() {
+    assert_eq!(back_to(Some("side"), Some("main"), Some("side")), crate::side_chat::PROMPT);
+    assert_eq!(back_to(Some("main"), Some("main"), Some("side")), PROMPT);
+    assert_eq!(back_to(None, Some("main"), None), PROMPT);
+}

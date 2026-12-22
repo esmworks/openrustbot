@@ -21,8 +21,10 @@ mod voice;
 mod whatsapp;
 mod feed;
 mod push;
+mod refused;
 
 pub use feed::{Update, connect, connect_following};
+pub use refused::{not_there, unreached};
 pub use store::ChatStore;
 pub use voice::{CallEvent, CallFeed, CallLine};
 
@@ -355,7 +357,7 @@ impl Api {
         match res.status() {
             reqwest::StatusCode::NOT_FOUND => Ok(None),
             s if s.is_success() => Ok(Some(res.json().await?)),
-            _ => Err(refusal(res).await),
+            _ => Err(refused::refusal(res).await),
         }
     }
 
@@ -1489,7 +1491,7 @@ impl Api {
         if res.status().is_success() {
             return Ok(res);
         }
-        Err(refusal(res).await)
+        Err(refused::refusal(res).await)
     }
 
     /// The request sent with the key and the app's language, whatever the answer.
@@ -1500,41 +1502,6 @@ impl Api {
         };
         let key = self.endpoint.read().unwrap_or_else(std::sync::PoisonError::into_inner).key.clone();
         Ok(req.bearer_auth(key).send().await?)
-    }
-}
-
-/// Whether a request failed for want of reaching the server (no network, no answer in time, or a proxy in front of it
-/// saying it is away, as while it is rebuilt) rather than by the server's answer: what failed that way may simply be
-/// sent again later.
-pub fn unreached(e: &anyhow::Error) -> bool {
-    e.chain().any(|c| {
-        c.downcast_ref::<reqwest::Error>().is_some_and(|r| r.is_connect() || r.is_timeout() || r.is_request())
-            || c.downcast_ref::<Away>().is_some()
-    })
-}
-
-/// A gateway's answer with none of the server's own words (502, 503 or 504): the server behind it is away.
-#[derive(Debug)]
-struct Away(reqwest::StatusCode, String);
-
-impl std::fmt::Display for Away {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the server answered {} for {}", self.0, self.1)
-    }
-}
-
-impl std::error::Error for Away {}
-
-/// Why the server refused a request, in its own words when it gave any.
-async fn refusal(res: reqwest::Response) -> anyhow::Error {
-    let status = res.status();
-    // Which call it was, without its query: an answer with no words of the server's own (a route this server does
-    // not have, a proxy in between) says nothing else that tells one failing call from another.
-    let path = res.url().path().to_owned();
-    match res.json::<protocol::ApiError>().await {
-        Ok(e) => anyhow::anyhow!("{} ({status})", e.message),
-        Err(_) if matches!(status.as_u16(), 502..=504) => anyhow::Error::new(Away(status, path)),
-        Err(_) => anyhow::anyhow!("the server answered {status} for {path}"),
     }
 }
 

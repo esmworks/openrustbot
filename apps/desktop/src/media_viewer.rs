@@ -4,21 +4,23 @@
 //! order they came; in a bot's library, the ones its list shows.
 //!
 //! A picture is shown at once as the chat holds it, small, and sharpens when the file itself has come; it zooms and
-//! moves as the ones in a reply do. A video plays with its own controls. A kind neither can show (an animated or a
-//! HEIC picture) keeps opening in the pane (`file_preview`).
+//! moves as the ones in a reply do, and an animated one plays. A video plays with its own controls. A kind neither can
+//! show (a HEIC picture, also one named as another kind) opens in the pane (`file_preview`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use rune::{ClipboardContent, ClipboardImage, Color, Cx, El, Key, KeyEvent, Pixels, Player, PlayerState, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{ClipboardContent, ClipboardImage, Color, Cx, El, ImageCache, Key, KeyEvent, Pixels, Player, PlayerState, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{ImageZoom, Loader, Preview, PreviewFrame};
 use session_view::Film;
 use session_view::palette::{Pal, kit, pal};
 
-use crate::Host;
+use crate::{Host, Incoming};
 use crate::chat_media::{self, Kind};
 use crate::file_preview::{self, Arrived, Source};
-use crate::panels::Loaded;
+use crate::panels::{Loaded, Screen};
 use crate::shell::{CHEVRON_LEFT, CHEVRON_RIGHT, COPY, DOWNLOAD, EXTERNAL_LINK};
 use crate::text::t;
 
@@ -29,9 +31,13 @@ const PIXELS_MAX: u64 = 32_000_000;
 /// The arrows at the sides, and their distance from the window's edge.
 const ARROW: f32 = 44.0;
 const ARROW_IN: f32 = 16.0;
+/// The key of the chat's message box.
+const PROMPT: &str = "prompt";
 /// The room kept around a video: the bar under it, the name over it and the arrows beside it.
 const FILM_X: f32 = ARROW + 2.0 * ARROW_IN;
 const FILM_Y: f32 = 64.0;
+/// How long one gone to with an arrow stays before it is fetched: those only passed on the way are not.
+const PASSING: Duration = Duration::from_millis(120);
 
 /// A picture or a video that can be gone to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,8 +63,10 @@ pub struct Fetched {
 /// Why a file could not be looked at.
 pub struct Lost {
     why: String,
-    /// The server answered that there is no such file to show; false when it could not be asked.
+    /// The server answered that a file a bot named is not there; any other failure is one to tell.
     gone: bool,
+    /// The file came, but is not a picture that can be drawn here.
+    unread: Option<PathBuf>,
 }
 
 enum Content {
@@ -75,6 +83,10 @@ struct Open {
     at: usize,
     /// The way it was come to from the one before, 0 when it was pressed itself.
     by: isize,
+    /// The message box the keyboard goes back to: the one of the chat it was opened from.
+    back: &'static str,
+    /// Its file on the way. Dropped with it when something else is looked at, which gives the fetch up.
+    _fetch: tokio::sync::oneshot::Sender<()>,
     content: Content,
 }
 
@@ -84,13 +96,37 @@ impl Open {
     }
 }
 
+/// What the window has open under or over what is looked at.
+#[derive(Clone, PartialEq)]
+struct Around {
+    screen: Screen,
+    front: bool,
+    finder: bool,
+    find: bool,
+}
+
+impl Around {
+    fn of(s: &Host) -> Around {
+        Around { screen: s.screen.clone(), front: s.front_open(), finder: s.finder_open, find: s.find.is_open() }
+    }
+
+    /// Whether something was opened since `before`: another page, or a box, a menu or a search.
+    fn opened_since(&self, before: &Around) -> bool {
+        self.screen != before.screen || (self.front && !before.front) || (self.finder && !before.finder) || (self.find && !before.find)
+    }
+}
+
 /// What is looked at now, if anything.
 #[derive(Default)]
 pub struct Viewer {
     open: Option<Open>,
     zoom: ImageZoom,
-    /// The files on their way, by their place: one gone back to is not fetched twice at once into the same copy.
-    coming: HashSet<String>,
+    /// What the window had open at the last frame.
+    around: Option<Around>,
+    /// The frames of animated pictures, made with the first picture looked at.
+    moving: Option<Arc<ImageCache>>,
+    /// A picture made ready for the clipboard, which takes it at the next frame.
+    to_copy: Option<ClipboardContent>,
 }
 
 impl Viewer {
@@ -150,6 +186,12 @@ fn passed_over(mut set: Vec<Item>, at: usize, by: isize) -> Option<(Vec<Item>, u
     Some((set, to.min(last)))
 }
 
+/// The box the person goes on writing in after looking at something of `chat`: the side chat's when it is the one
+/// beside the main one, else the main one's.
+fn back_to(chat: Option<&str>, main: Option<&str>, beside: Option<&str>) -> &'static str {
+    if chat.is_some() && chat == beside && chat != main { crate::side_chat::PROMPT } else { PROMPT }
+}
+
 /// How much a picture of `w` by `h` is shrunk to be drawn, 1 when it is not.
 fn shrink(w: u32, h: u32) -> f64 {
     let side = f64::from(SIDE_MAX) / f64::from(w.max(h).max(1));
@@ -157,21 +199,31 @@ fn shrink(w: u32, h: u32) -> f64 {
     side.min(area).min(1.0)
 }
 
-async fn fetched(api: &client::Api, item: &Item) -> anyhow::Result<Fetched> {
-    let at = file_preview::fetch(api, &item.source, &item.name, false).await?;
-    let picture = match item.kind {
-        Kind::Video => None,
-        Kind::Picture => {
-            let bytes = tokio::fs::read(&at).await?;
-            Some(tokio::task::spawn_blocking(move || drawn(&bytes)).await??)
-        }
-    };
-    Ok(Fetched { at, picture })
+async fn fetched(api: &client::Api, item: &Item, moving: Option<Arc<ImageCache>>) -> Result<Fetched, Lost> {
+    let at = file_preview::fetch(api, &item.source, &item.name, false).await.map_err(|e| Lost {
+        why: format!("{e:#}"),
+        gone: matches!(item.source, Source::Named { .. }) && client::not_there(&e),
+        unread: None,
+    })?;
+    if item.kind == Kind::Video {
+        return Ok(Fetched { at, picture: None });
+    }
+    let from = at.clone();
+    let read = tokio::task::spawn_blocking(move || drawn(std::fs::read(from)?, moving.as_deref())).await;
+    match read.map_err(anyhow::Error::from).and_then(|drawn| drawn) {
+        Ok(picture) => Ok(Fetched { at, picture: Some(picture) }),
+        Err(e) => Err(Lost { why: format!("{e:#}"), gone: false, unread: Some(at) }),
+    }
 }
 
-/// A picture's pixels as they are drawn, and the size it has.
-fn drawn(bytes: &[u8]) -> anyhow::Result<(Pixels, (u32, u32))> {
-    let img = chat_media::upright(bytes)?;
+/// A picture's pixels as they are drawn, an animated one's as they move, and the size it has.
+fn drawn(bytes: Vec<u8>, moving: Option<&ImageCache>) -> anyhow::Result<(Pixels, (u32, u32))> {
+    if let Some(image) = moving.and_then(|cache| session_view::images::moving(cache, &bytes))
+        && let Some([w, h]) = image.size()
+    {
+        return Ok((image.pixels().clone(), (w, h)));
+    }
+    let img = chat_media::upright(&bytes)?;
     let size = (img.width(), img.height());
     let k = shrink(size.0, size.1);
     let img = if k < 1.0 {
@@ -184,16 +236,21 @@ fn drawn(bytes: &[u8]) -> anyhow::Result<(Pixels, (u32, u32))> {
 }
 
 /// A picture's file as the clipboard takes it: the picture itself, and its file for a program that pastes files.
-fn to_copy(at: &Path) -> Option<ClipboardContent> {
-    let bytes = std::fs::read(at).ok()?;
+fn to_copy(at: &Path) -> anyhow::Result<ClipboardContent> {
+    let bytes = std::fs::read(at)?;
     let png = if bytes.starts_with(b"\x89PNG") {
         bytes
     } else {
         let mut out = std::io::Cursor::new(Vec::new());
-        chat_media::upright(&bytes).ok()?.write_to(&mut out, image::ImageFormat::Png).ok()?;
+        chat_media::upright(&bytes)?.write_to(&mut out, image::ImageFormat::Png)?;
         out.into_inner()
     };
-    Some(ClipboardContent::new("").with_image(ClipboardImage::from_png(png)?).with_files([at.to_path_buf()]))
+    let content = ClipboardContent::new("").with_files([at.to_path_buf()]);
+    // One too large for the clipboard as a picture is still pasted as its file.
+    Ok(match ClipboardImage::from_png(png) {
+        Some(picture) => content.with_image(picture),
+        None => content,
+    })
 }
 
 impl Host {
@@ -201,52 +258,65 @@ impl Host {
     pub(crate) fn look_at(&mut self, item: Item) {
         let beside = self.side.as_ref().map(|s| s.chat.clone());
         let named = if let Source::Named { chat, .. } = &item.source { Some(chat.clone()) } else { None };
-        let set = [named, self.chat.clone(), beside]
+        let found = [named, self.chat.clone(), beside.clone()]
             .into_iter()
             .flatten()
-            .map(|chat| of_chat(&chat, self.store.messages(&chat)))
-            .find(|set| set.iter().any(|i| i.source == item.source));
-        let mut set = set.unwrap_or_default();
+            .map(|chat| (of_chat(&chat, self.store.messages(&chat)), chat))
+            .find(|(set, _)| set.iter().any(|i| i.source == item.source));
+        let (mut set, chat) = found.map_or_else(Default::default, |(set, chat)| (set, Some(chat)));
         // A file a bot named that is not there is not shown in the chat, so the arrows do not lead to it either.
-        set.retain(|i| i.source == item.source || !self.media.missing(&i.source));
-        self.look_through(set, item);
+        set.retain(|i| i.source == item.source || !self.media.unseen(&i.source));
+        let back = back_to(chat.as_deref(), self.chat.as_deref(), beside.as_deref());
+        self.look_from(set, item, back);
     }
 
     /// Opens `item` with `set` to go through; alone when it is not among them.
     pub(crate) fn look_through(&mut self, set: Vec<Item>, item: Item) {
+        self.look_from(set, item, PROMPT);
+    }
+
+    fn look_from(&mut self, set: Vec<Item>, item: Item, back: &'static str) {
         let (set, at) = match set.iter().position(|i| i.source == item.source) {
             Some(at) => (set, at),
             None => (vec![item], 0),
         };
-        self.look(set, at, 0);
+        self.media.viewer.around = Some(Around::of(self));
+        self.look(set, at, 0, back);
         // The keys go to the viewer itself, so Space plays and stops a video instead of pressing its close button.
         self.focus_soon = Some(rune_kit::image_zoom::KEY.into());
     }
 
-    fn look(&mut self, set: Vec<Item>, at: usize, by: isize) {
+    fn look(&mut self, set: Vec<Item>, at: usize, by: isize, back: &'static str) {
         let Some(item) = set.get(at).cloned() else { return };
+        let wake = self.waker.clone();
         let viewer = &mut self.media.viewer;
         viewer.zoom.reset();
-        // What was shown goes first: a video left behind stops.
-        viewer.open = Some(Open { set, at, by, content: Content::Coming });
-        let place = item.source.place();
-        if viewer.coming.insert(place.clone()) {
-            let api = self.api.clone();
-            self.job(async move {
-                let came = fetched(&api, &item).await.map_err(|e| Lost {
-                    why: format!("{e:#}"),
-                    gone: matches!(item.source, Source::Named { .. }) && !client::unreached(&e),
-                });
-                Ok(Loaded::FilePreview(Arrived::Looked(place, came)))
-            });
+        if viewer.moving.is_none() {
+            viewer.moving = wake.map(|wake| Arc::new(ImageCache::new(wake)));
         }
+        let (fetch, given_up) = tokio::sync::oneshot::channel::<()>();
+        // What was shown goes first: a video left behind stops, and a file still on its way is given up.
+        viewer.open = Some(Open { set, at, by, back, _fetch: fetch, content: Content::Coming });
+        let (api, moving) = (self.api.clone(), viewer.moving.clone());
+        self.spawn(async move {
+            let fetch = async {
+                if by != 0 {
+                    tokio::time::sleep(PASSING).await;
+                }
+                fetched(&api, &item, moving).await
+            };
+            tokio::select! {
+                came = fetch => Some(Incoming::Panel(Loaded::FilePreview(Arrived::Looked(item.source.place(), came)))),
+                _ = given_up => None,
+            }
+        });
         self.version += 1;
     }
 
     fn look_on(&mut self, by: isize) {
         let Some(open) = self.media.viewer.open.take() else { return };
         match stepped(open.at, by, open.set.len()) {
-            Some(to) => self.look(open.set, to, by),
+            Some(to) => self.look(open.set, to, by, open.back),
             None => self.media.viewer.open = Some(open),
         }
     }
@@ -255,20 +325,29 @@ impl Host {
     /// an arrow led to it: the chat does not show it, and the person asked for the next one that can be seen.
     pub(crate) fn looked(&mut self, place: &str, came: Result<Fetched, Lost>) {
         let wake = self.waker.clone();
-        let viewer = &mut self.media.viewer;
-        viewer.coming.remove(place);
-        let Some(open) = viewer.open.as_mut() else { return };
+        let Some(open) = self.media.viewer.open.as_mut() else { return };
         if !matches!(open.content, Content::Coming) || open.item().is_none_or(|i| i.source.place() != place) {
             return;
         }
         if open.by != 0 && came.as_ref().is_err_and(|lost| lost.gone) {
-            let (set, at, by) = (std::mem::take(&mut open.set), open.at, open.by);
+            let (set, at, by, back) = (std::mem::take(&mut open.set), open.at, open.by, open.back);
             match passed_over(set, at, by) {
-                Some((set, to)) => self.look(set, to, by),
+                Some((set, to)) => self.look(set, to, by, back),
                 None => self.stop_looking(),
             }
             return;
         }
+        // Pressed itself, one that cannot be drawn here opens where the web view reads it by what it is. One an arrow
+        // led to says so instead: the person is looking through the others.
+        if open.by == 0
+            && let Some(item) = open.item().cloned()
+            && let Err(Lost { unread: Some(at), .. }) = &came
+            && self.show_beside(item.source, item.name, at.clone())
+        {
+            self.stop_looking();
+            return;
+        }
+        let Some(open) = self.media.viewer.open.as_mut() else { return };
         open.content = match came {
             Ok(Fetched { at, picture: Some((pixels, size)) }) => Content::Picture { pixels, size, at },
             Ok(Fetched { at, picture: None }) => {
@@ -291,10 +370,41 @@ impl Host {
             self.version += 1;
         }
     }
+
+    /// Copies a picture. A photo is made a PNG for it, which takes seconds for a large one, so not on the window's
+    /// thread.
+    fn copy_picture(&self, at: PathBuf) {
+        self.job(async move {
+            let picture = tokio::task::spawn_blocking(move || to_copy(&at)).await??;
+            Ok(Loaded::FilePreview(Arrived::PictureCopied(picture)))
+        });
+    }
+
+    pub(crate) fn picture_copied(&mut self, picture: ClipboardContent) {
+        self.media.viewer.to_copy = Some(picture);
+    }
+}
+
+/// The app goes on without its window, where nothing could stop a video left playing.
+pub(crate) fn window_closed(s: &mut Host, _: &mut Tx) {
+    s.stop_looking();
 }
 
 /// Moves a zoom along and a video's controls with it; whether what is drawn changed.
 pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
+    if let Some(picture) = s.media.viewer.to_copy.take() {
+        tx.copy_rich(picture);
+    }
+    if !s.media.viewer.is_open() {
+        return false;
+    }
+    // What a shortcut or a link opened would be under it, out of sight: it makes way.
+    let around = Around::of(s);
+    let before = s.media.viewer.around.replace(around.clone());
+    if before.is_some_and(|before| around.opened_since(&before)) {
+        s.stop_looking();
+        return true;
+    }
     let viewer = &mut s.media.viewer;
     let Some(open) = &viewer.open else { return false };
     let film = if let Content::Film(film) = &open.content { film.poll(tx) } else { false };
@@ -371,11 +481,7 @@ fn tools(p: &Pal, open: &Open, item: &Item) -> El {
         .gap(4.0)
         .center_y()
         .children(copy.map(|at| {
-            button(p, "viewer-copy", &COPY, opencode_i18n::t!("rune.image.copy"), 32.0).on_press(move |_: &mut Host, tx: &mut Tx| {
-                if let Some(picture) = to_copy(&at) {
-                    tx.copy_rich(picture);
-                }
-            })
+            button(p, "viewer-copy", &COPY, opencode_i18n::t!("rune.image.copy"), 32.0).on_press(move |s: &mut Host| s.copy_picture(at.clone()))
         }))
         .child(button(p, "viewer-outside", &EXTERNAL_LINK, t!("preview_open_outside"), 32.0).on_press(fetch(false)))
         .child(button(p, "viewer-save", &DOWNLOAD, &t!("cards_save_file", name = item.name), 32.0).on_press(fetch(true)))
@@ -418,7 +524,7 @@ pub(crate) fn view(s: &Host, cx: &Cx<Host>) -> Vec<El> {
             .trailing(tools(p, open, item))
             .label(item.name.clone())
             // Closed, the keyboard is back in the message box rather than on whatever stands first in the chat.
-            .focus_return("prompt")
+            .focus_return(open.back)
             .on_key(on_key)
             .on_close(close)
             .build(&s.media.viewer.zoom, k, [room.w, room.h], cx.is_reduced_motion())
@@ -437,7 +543,7 @@ pub(crate) fn view(s: &Host, cx: &Cx<Host>) -> Vec<El> {
             .leading(counter(p, open))
             .trailing(tools(p, open, item))
             .label(item.name.clone())
-            .focus_return("prompt")
+            .focus_return(open.back)
             .on_key(on_key)
             .on_close(close)
             .build(k)
