@@ -36,6 +36,8 @@ start.
 - The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
   chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
   button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
+- Settings › Providers on the desktop lists the person's bots with the connection, the model and the effort of each, to
+  change in one place, and gives all of them the same model or effort at once.
 
 ### Changed
 

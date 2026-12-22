@@ -176,6 +176,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
         Tab::Providers => crate::defaults::cards(s, p)
             .into_iter()
+            .chain(crate::bot_models::cards(s, p))
             .chain(crate::subscriptions::section(s, p))
             .chain(providers(s, p))
             .collect(),
@@ -873,6 +874,7 @@ impl Host {
                 self.load_subscriptions_quietly();
                 self.load_accounts();
                 self.load_defaults();
+                self.load_bot_models();
             }
             Tab::Connections => self.load_connections(),
             Tab::Vault => self.load_vault(),

@@ -1,0 +1,18 @@
+{
+  "bot_models_title": "Botlarının modelleri",
+  "bot_models_hint": "Her botun bağlantısı, modeli ve eforu. Değişiklik hemen kaydedilir ve botun bütün sohbetlerinde geçerli olur.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Bağlantı",
+  "bot_models_model": "Model",
+  "bot_models_all": "Bütün botlar",
+  "bot_models_keeps": "Olduğu gibi",
+  "bot_models_give": "Hepsine ver",
+  "bot_models_give_title.one": "{{count}} bot değişsin mi?",
+  "bot_models_give_title.other": "{{count}} bot değişsin mi?",
+  "bot_models_give_words": "Seçim şu botlara verilir: {{bots}}.",
+  "bot_models_give_words_moves": "Seçim şu botlara verilir: {{bots}}. Başka bir bağlantıya geçenlerin sohbet oturumları yeniden başlar; mesajlar kalır.",
+  "bot_models_given.one": "{{count}} bot değişti.",
+  "bot_models_given.other": "{{count}} bot değişti.",
+  "bot_models_not_given": "Değişmeyen: {{why}}",
+  "bot_models_same_already": "Bütün botların zaten böyle."
+}
