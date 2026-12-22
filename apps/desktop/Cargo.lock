@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.62.0"
+version = "0.63.0"
 dependencies = [
  "anyhow",
  "egress",
@@ -1863,7 +1863,7 @@ dependencies = [
 
 [[package]]
 name = "egress"
-version = "0.62.0"
+version = "0.63.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4466,7 +4466,7 @@ dependencies = [
 
 [[package]]
 name = "openrustbot-desktop"
-version = "0.62.0"
+version = "0.63.0"
 dependencies = [
  "anyhow",
  "authenticator",
@@ -5052,7 +5052,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protocol"
-version = "0.62.0"
+version = "0.63.0"
 dependencies = [
  "schemars",
  "serde",
@@ -5522,7 +5522,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "relay"
-version = "0.62.0"
+version = "0.63.0"
 dependencies = [
  "anyhow",
  "async-trait",
