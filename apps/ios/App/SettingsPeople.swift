@@ -75,6 +75,7 @@ struct NoticeSettings: View {
             }
         }
         .task { await load() }
+        .onChange(of: store.noticeChoicesChanges) { Task { await load() } }
         if let away = push?.away {
             PageSection(title: String(localized: "When you are at a computer"), footer: String(localized: "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.")) {
                 MenuRow(label: String(localized: "Tell the phones"), value: awayWords(away.afterSeconds)) {
@@ -83,6 +84,9 @@ struct NoticeSettings: View {
                     }
                 }
             }
+        }
+        if let choices = push?.choices {
+            NoticeKinds(bots: store.bots, api: api, choices: choices) { push?.choices = $0 }
         }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let mutes = (push?.mutes ?? []).filter { ($0.until ?? .max) > now }

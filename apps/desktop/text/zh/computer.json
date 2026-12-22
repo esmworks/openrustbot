@@ -51,5 +51,9 @@
   "browser_reply_close": "关闭",
   "browser_chat_show": "显示聊天",
   "browser_chat_hide": "隐藏聊天",
-  "browser_chat_empty": "在这里给机器人发消息；它的回复也会显示在这里。"
+  "browser_chat_empty": "在这里给机器人发消息；它的回复也会显示在这里。",
+  "browser_point": "指出页面的某一处",
+  "browser_point_stop": "停止指出",
+  "browser_point_forget": "与这一处无关",
+  "browser_point_part": "标出的位置"
 }

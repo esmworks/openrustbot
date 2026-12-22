@@ -460,22 +460,31 @@ pub async fn settle(app: &App, person: &str, id: &str, values: Option<&[CardValu
     finish(app, &card, state, outcome).await
 }
 
-/// Words the person wrote in the chat while `card` waited answer it.
-pub async fn answer_with_text(app: &App, card: &protocol::Card, chat: &str, text: &str) -> anyhow::Result<bool> {
+/// Words the person wrote in the chat while `card` waited answer it. `about`, what they were looking at as they wrote,
+/// goes before the words for whoever waits, and not into the card's saved answer.
+pub async fn answer_with_text(app: &App, card: &protocol::Card, chat: &str, text: &str, about: Option<&str>) -> anyhow::Result<bool> {
     // A plain yes or no answers an approval as its buttons would, where nothing else is in doubt (`word_answer`).
     if let Some(choice) = crate::word_answer::approval_choice(app, card, chat, text).await {
         let answer = CardAnswer { values: vec![CardValue { id: APPROVAL.into(), values: vec![choice.into()] }], text: None };
         return Ok(finish(app, card, CardState::Answered, Outcome::Answered(answer)).await?.is_ok());
     }
-    let answer = CardAnswer { values: vec![], text: Some(text.chars().take(ANSWER_MAX).collect()) };
-    Ok(finish(app, card, CardState::Answered, Outcome::Answered(answer)).await?.is_ok())
+    let words: String = text.chars().take(ANSWER_MAX).collect();
+    let saved = CardAnswer { values: vec![], text: Some(words.clone()) };
+    let told = CardAnswer { values: vec![], text: Some(format!("{}{words}", about.unwrap_or_default())) };
+    Ok(finish_as(app, card, CardState::Answered, Some(&saved), Outcome::Answered(told)).await?.is_ok())
 }
 
 async fn finish(app: &App, card: &protocol::Card, state: CardState, outcome: Outcome) -> anyhow::Result<Result<protocol::Card, Refused>> {
-    let keep = match &outcome {
-        Outcome::Answered(a) => Some(kept(&card.spec, a)),
+    let answer = match &outcome {
+        Outcome::Answered(a) => Some(a.clone()),
         _ => None,
     };
+    finish_as(app, card, state, answer.as_ref(), outcome).await
+}
+
+/// Closes the card with `answer` saved on it, less its secrets, and gives `outcome` to whoever waits.
+async fn finish_as(app: &App, card: &protocol::Card, state: CardState, answer: Option<&CardAnswer>, outcome: Outcome) -> anyhow::Result<Result<protocol::Card, Refused>> {
+    let keep = answer.map(|a| kept(&card.spec, a));
     match app.hub.settle_card(&card.id, state, keep.as_ref()).await? {
         Some(saved) => {
             app.hub.cards.resolve(&card.id, outcome);

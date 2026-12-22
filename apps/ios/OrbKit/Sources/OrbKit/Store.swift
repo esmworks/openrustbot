@@ -72,6 +72,8 @@ public final class ChatStore {
     /// How many times the list of people may have changed: the server said so, or the feed connected, as what it said
     /// while the phone was away is not said again. A screen that shows them reads `GET /api/people` when it moves.
     public private(set) var peopleChanges = 0
+    /// How many times the server said that what the person hears of changed, on this phone or elsewhere.
+    public private(set) var noticeChoicesChanges = 0
     public var connected = false
     public var problem: String?
     /// The newest message in each chat that a list can show a line of, so a bot's row says what was last written. The
@@ -101,6 +103,11 @@ public final class ChatStore {
         unread.remove(chat)
         showing = true
         self.chat = chat
+    }
+
+    /// Chats with words that came while the app was not running, which the feed brings without saying they are new.
+    public func markUnread(_ waiting: Set<String>) {
+        unread.formUnion(waiting.filter { $0 != chat || !showing })
     }
 
     /// The open chat went off screen: what a bot writes in it from now on is new.
@@ -389,6 +396,8 @@ public final class ChatStore {
             advance(c.rev)
         case .peopleChanged:
             peopleChanges += 1
+        case .noticeChoicesChanged:
+            noticeChoicesChanges += 1
         case .thought:
             // The phone does not show what a bot thinks yet; its answer follows as text.
             break

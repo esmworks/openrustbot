@@ -201,6 +201,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/push/devices/{device}", axum::routing::patch(push_level).delete(push_remove))
         .route("/api/push/mutes/{bot}", axum::routing::put(push_mute).delete(push_unmute))
         .route("/api/push/away", axum::routing::put(push_away))
+        .route("/api/push/choices", axum::routing::put(push_choices))
         .route(PUSH_COMPUTER, post(push_computer))
         .route("/api/push/test", post(push_test))
         .route("/api/chats/{chat}/activity", axum::routing::put(start_activity))

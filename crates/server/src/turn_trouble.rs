@@ -62,6 +62,21 @@ pub fn all_rest_until(resting: &Resting, bot: &protocol::Bot, now_ms: i64) -> Op
     chain(bot).iter().map(|a| resting.until(a, now_ms)).collect::<Option<Vec<_>>>()?.into_iter().min()
 }
 
+/// How long what is written to `chat` waits: while every account of its Claude bot rests and no fallback model would
+/// answer instead.
+pub(crate) async fn hold_for(app: &App, chat: &ChatRow) -> Option<std::time::Duration> {
+    if chat.engine != "claude" {
+        return None;
+    }
+    let now = crate::now_ms();
+    let until = all_rest_until(&app.runners.resting, &chat.bot, now)?;
+    let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().unwrap_or_default();
+    if !fallback.trim().is_empty() {
+        return None;
+    }
+    Some(std::time::Duration::from_millis(u64::try_from(until - now).unwrap_or(0)))
+}
+
 /// When an account that failed at `now_ms` may be tried again: its reset time (Unix seconds) and a little more, or an
 /// hour when the provider gave none or one already past.
 pub fn rest_until(now_ms: i64, resets_at: Option<i64>) -> i64 {
@@ -313,6 +328,8 @@ pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
         .any(|n| lower.contains(n))
     {
         Some(SessionTrouble::Full)
+    } else if REFUSED_HISTORY.iter().any(|n| lower.contains(n)) {
+        Some(SessionTrouble::Refused)
     } else {
         None
     }
@@ -322,7 +339,33 @@ pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
 pub enum SessionTrouble {
     Lost,
     Full,
+    /// The model's service will not read what the session holds.
+    Refused,
 }
+
+impl SessionTrouble {
+    /// What the chat is told when the bot called `bot` goes on in a new session for it.
+    pub fn line(self, bot: &str, locale: i18n::Locale) -> String {
+        let key = match self {
+            SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
+            SessionTrouble::Full => i18n::Key::SessionRenewedFull,
+            SessionTrouble::Refused => i18n::Key::SessionRenewedRefused,
+        };
+        i18n::Text::with(key, [("bot", bot.trim().to_owned())]).render(locale)
+    }
+}
+
+/// How a model's service refuses a session's history: a step's result twice, one without the other, or a kind of
+/// record it does not take. The history is sent with every turn, so each one after it is refused as well.
+const REFUSED_HISTORY: [&str; 7] = [
+    "duplicate function_call_output",
+    "no tool output found for function call",
+    "no tool call found for function call output",
+    "unsupported content type 'mcp_tool_use'",
+    "`tool_use` ids were found without `tool_result`",
+    "unexpected `tool_use_id` found in `tool_result`",
+    "tool_use` ids must be unique",
+];
 
 /// Whether `why` says a secure connection failed on a certificate this computer does not trust, as a network that
 /// looks inside secure connections causes.
@@ -371,6 +414,8 @@ mod tests {
         assert_eq!(session_cannot_go_on("Codex ran out of room in the model's context window."), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("413 request_too_large: Request exceeds the maximum size"), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."), Some(SessionTrouble::Full));
+        assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("API Error: 400 messages.3.content.1: unsupported content type 'mcp_tool_use'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("The script was asked to fail."), None);
     }
 

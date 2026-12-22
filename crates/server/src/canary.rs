@@ -339,7 +339,8 @@ pub async fn trip(app: &App, chat: &str, bot: &str, what: Tripped<'_>) {
         tracing::error!(chat, "cannot tell the chat a wire tripped: {e:#}");
     }
     let title = Text::with(Key::CanaryPushTitle, [("bot", current.name.clone())]).render(locale);
-    crate::push::needs_you(app, &owner, &title, &words).await;
+    // A sign that someone steers the bot is told whatever kinds of news the person turned off.
+    crate::push::needs_you(app, &owner, None, &title, &words).await;
     let step = crate::bot_actions::Step { bot, chat: Some(chat), step: None, tool: "private line", what: None, how: crate::bot_actions::How::Blocked("private line") };
     crate::bot_actions::record(app, step).await;
 }

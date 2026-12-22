@@ -39,6 +39,16 @@ impl QuietHold {
                 Pass::Go { held: None, event: Event::Text(std::mem::take(&mut self.held)) }
             }
             event @ Event::Text(_) => Pass::Go { held: None, event },
+            // Words taken back before they went out are only forgotten here. What comes in their place is a new
+            // beginning, which may be the quiet word again.
+            Event::TakenBack(t) if self.holding => {
+                self.held.truncate(self.held.strip_suffix(t.as_str()).map_or(self.held.len(), str::len));
+                Pass::Hold
+            }
+            event @ Event::TakenBack(_) => {
+                self.holding = true;
+                Pass::Go { held: None, event }
+            }
             // What the engine tells of the turn apart from its parts (its usage just before the end, a notice) leaves
             // the words held as they are.
             event @ (Event::Usage(_) | Event::Spent(_) | Event::Plan(_) | Event::Trouble(_) | Event::Notice(_)) => Pass::Go { held: None, event },
@@ -76,6 +86,17 @@ mod tests {
         assert_eq!(h.pass(text("NO")), Pass::Hold);
         assert_eq!(h.pass(text("NE found")), Pass::Go { held: None, event: text("NONE found") });
         assert_eq!(h.pass(text(" today")), Pass::Go { held: None, event: text(" today") });
+
+        // Words taken back are forgotten while held, and taken out once shown; the message comes anew either way.
+        let back = |t: &str| Event::TakenBack(t.into());
+        let mut h = QuietHold::default();
+        assert_eq!(h.pass(text("NO_RE")), Pass::Hold);
+        assert_eq!(h.pass(back("NO_RE")), Pass::Hold);
+        assert_eq!(h.pass(text("Two mails")), Pass::Go { held: None, event: text("Two mails") });
+        assert_eq!(h.pass(back("Two mails")), Pass::Go { held: None, event: back("Two mails") });
+        assert_eq!(h.pass(text("NO_REPLY")), Pass::Hold);
+        let mut h = QuietHold::default();
+        h.pass(text("NONE found"));
 
         // After a step, the next words are held again; a stopped turn shows what was held.
         let step = Event::ToolEnded { id: "t".into(), failed: false };

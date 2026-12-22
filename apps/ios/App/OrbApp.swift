@@ -17,6 +17,10 @@ struct OrbApp: App {
     /// A connect code that came in a link waits here until the person agrees to sign in with it.
     @State private var connecting: String?
 
+    init() {
+        Opening.open = { Notices.shared.opened = $0 }
+    }
+
     var body: some Scene {
         WindowGroup {
             SwiftUI.Group {

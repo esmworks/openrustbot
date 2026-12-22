@@ -51,5 +51,9 @@
   "browser_reply_close": "Schließen",
   "browser_chat_show": "Chat anzeigen",
   "browser_chat_hide": "Chat ausblenden",
-  "browser_chat_empty": "Schreib dem Bot hier; seine Antwort erscheint auch hier."
+  "browser_chat_empty": "Schreib dem Bot hier; seine Antwort erscheint auch hier.",
+  "browser_point": "Auf eine Stelle der Seite zeigen",
+  "browser_point_stop": "Nicht mehr zeigen",
+  "browser_point_forget": "Nicht zu dieser Stelle",
+  "browser_point_part": "Die markierte Stelle"
 }

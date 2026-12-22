@@ -7,6 +7,8 @@ import WidgetKit
 struct TurnWidgets: WidgetBundle {
     var body: some Widget {
         TurnLiveActivity()
+        BotsWidget()
+        OpenBotControl()
     }
 }
 

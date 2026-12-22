@@ -51,5 +51,9 @@
   "browser_reply_close": "Cerrar",
   "browser_chat_show": "Mostrar el chat",
   "browser_chat_hide": "Ocultar el chat",
-  "browser_chat_empty": "Escribe al bot aquí; su respuesta también aparece aquí."
+  "browser_chat_empty": "Escribe al bot aquí; su respuesta también aparece aquí.",
+  "browser_point": "Señalar una parte de la página",
+  "browser_point_stop": "Dejar de señalar",
+  "browser_point_forget": "No es sobre esta parte",
+  "browser_point_part": "La parte marcada"
 }

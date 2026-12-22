@@ -36,11 +36,13 @@
 //! Codex names a thread itself. The chat keeps that name in its private folder and resumes the thread with it in
 //! the next process; a thread that is gone is started again.
 
+mod answer;
 mod commands;
 mod errors;
+mod spending;
 mod steps;
 
-use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, ModelUsage, PASSED_ENV, Usage, write_private};
+use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, PASSED_ENV, Usage, write_private};
 use errors::{error_text, named_trouble, thread_gone};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
@@ -136,31 +138,6 @@ enum Deadline {
     Stop,
 }
 
-/// Token counts as Codex adds them up for a thread. Input includes what was read from and written to the cache.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Totals {
-    input: u64,
-    cached: u64,
-    cache_write: u64,
-    output: u64,
-}
-
-impl Totals {
-    fn of(v: &Value) -> Totals {
-        let n = |k: &str| v[k].as_u64().unwrap_or(0);
-        Totals { input: n("inputTokens"), cached: n("cachedInputTokens"), cache_write: n("cacheWriteInputTokens"), output: n("outputTokens") }
-    }
-
-    fn since(self, before: Totals) -> Totals {
-        Totals {
-            input: self.input.saturating_sub(before.input),
-            cached: self.cached.saturating_sub(before.cached),
-            cache_write: self.cache_write.saturating_sub(before.cache_write),
-            output: self.output.saturating_sub(before.output),
-        }
-    }
-}
-
 pub struct Codex {
     config: CodexConfig,
     setup: ChatSetup,
@@ -182,15 +159,8 @@ pub struct Codex {
     interrupt_due: bool,
     /// Tool items of the turn that began, so one that is only reported done is still shown.
     tools: HashSet<String>,
-    /// Whether the turn wrote text, and whether the next text starts a paragraph (it follows a tool or opens
-    /// another message).
-    wrote: bool,
-    separate_next: bool,
-    /// The turn's own totals so far, and the totals before it: the last the thread had reached (its previous turn,
-    /// or what Codex repeats when a thread is resumed).
-    ours: Option<Totals>,
-    before: Option<Totals>,
-    carried: Option<Totals>,
+    answer: answer::Answer,
+    spending: spending::Spending,
     failure: Option<String>,
     /// The kind of trouble Codex named on the turn's error, which says it more surely than its words.
     named: Option<crate::trouble::Kind>,
@@ -243,11 +213,8 @@ impl Codex {
             turn: None,
             interrupt_due: false,
             tools: HashSet::new(),
-            wrote: false,
-            separate_next: false,
-            ours: None,
-            before: None,
-            carried: None,
+            answer: Default::default(),
+            spending: Default::default(),
             failure: None,
             named: None,
             retry_told: false,
@@ -281,9 +248,7 @@ impl Codex {
         self.turn = None;
         self.interrupt_due = false;
         self.tools.clear();
-        self.wrote = false;
-        self.separate_next = false;
-        self.ours = None;
+        self.answer = Default::default();
         self.failure = None;
         self.named = None;
         self.retry_told = false;
@@ -292,11 +257,10 @@ impl Codex {
         self.gave_up = None;
         self.commands.clear();
         self.forget_exited();
-        self.before = self.carried;
+        self.spending.turn_starts();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
-            self.carried = None;
-            self.before = None;
+            self.spending.new_process();
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
             let id = self.request(
                 "initialize",
@@ -355,7 +319,6 @@ impl Codex {
                 None => {
                     let Some(mut process) = self.process.take() else { continue };
                     self.phase = Phase::Ready { start: None };
-                    self.carried = None;
                     let status = tokio::time::timeout(Duration::from_secs(5), process.child.wait()).await;
                     let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
                     tracing::warn!(?status, stderr = %crate::output::logged(&tail), "codex exited during a turn");
@@ -407,28 +370,28 @@ impl Codex {
             return;
         }
         if method == "thread/tokenUsage/updated" {
-            if p["threadId"].as_str() != self.thread.as_deref() {
-                return;
-            }
-            let total = Totals::of(p.pointer("/tokenUsage/total").unwrap_or(&Value::Null));
-            if self.turn.is_some() && p["turnId"].as_str() == self.turn.as_deref() {
-                self.ours = Some(total);
-                // What the running turn has used so far, so a limit on one turn can stop it as it goes.
-                if let Some(usage) = self.usage() {
-                    self.queue.push_back(Event::Spent(usage));
-                }
-            } else if self.ours.is_none() {
-                self.before = Some(total);
+            // What the running turn has used so far, so a limit on one turn can stop it as it goes.
+            if self.spending.heard(p, self.thread.as_deref(), self.turn.as_deref()) && let Some(usage) = self.usage() {
+                self.queue.push_back(Event::Spent(usage));
             }
             return;
         }
         if method == "error" {
-            if p["turnId"].as_str() == self.turn.as_deref() && p["willRetry"].as_bool() == Some(false) {
-                self.failure = Some(error_text(&p["error"]));
-                self.named = named_trouble(p.pointer("/error/codexErrorInfo").unwrap_or(&Value::Null));
-            } else if p["turnId"].as_str() == self.turn.as_deref() && p["willRetry"].as_bool() == Some(true) && !self.retry_told {
-                self.retry_told = true;
-                self.queue.push_back(Event::Notice(crate::Notice::Retrying { tries: None, reachable: true }));
+            if p["turnId"].as_str() != self.turn.as_deref() {
+                return;
+            }
+            match p["willRetry"].as_bool() {
+                Some(false) => {
+                    self.failure = Some(error_text(&p["error"]));
+                    self.named = named_trouble(p.pointer("/error/codexErrorInfo").unwrap_or(&Value::Null));
+                }
+                Some(true) => {
+                    self.queue.extend(self.answer.cut());
+                    if !std::mem::replace(&mut self.retry_told, true) {
+                        self.queue.push_back(Event::Notice(crate::Notice::Retrying { tries: None, reachable: true }));
+                    }
+                }
+                None => {}
             }
             return;
         }
@@ -465,6 +428,7 @@ impl Codex {
         if self.running {
             self.commands.heard(method, p);
         }
+        self.spending.step(&p["item"]);
         let turn = p["turnId"].as_str().or_else(|| p.pointer("/turn/id").and_then(Value::as_str));
         if !self.running || self.turn.is_none() || turn != self.turn.as_deref() {
             return;
@@ -475,10 +439,8 @@ impl Codex {
         match method {
             "item/agentMessage/delta" => {
                 let Some(text) = p["delta"].as_str().filter(|t| !t.is_empty()) else { return };
-                let text = if self.separate_next && self.wrote { format!("\n\n{text}") } else { text.to_owned() };
-                self.separate_next = false;
-                self.wrote = true;
-                self.queue.push_back(Event::Text(text));
+                let text = self.answer.more(p["itemId"].as_str().unwrap_or_default(), text);
+                self.queue.push_back(text);
             }
             "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
                 if let Some(text) = p["delta"].as_str().filter(|t| !t.is_empty()) {
@@ -501,9 +463,10 @@ impl Codex {
         let kind = item["type"].as_str().unwrap_or("");
         let id = item["id"].as_str().unwrap_or_default().to_owned();
         if kind == "agentMessage" {
-            // A message after tools, or after another message, is a paragraph of its own.
-            if !done {
-                self.separate_next = true;
+            if done {
+                self.answer.complete();
+            } else {
+                self.answer.separate();
             }
             return;
         }
@@ -522,7 +485,7 @@ impl Codex {
             _ => return,
         };
         if self.tools.insert(id.clone()) {
-            self.separate_next = true;
+            self.answer.separate();
             self.queue.extend(std::iter::once(Event::ToolStarted { id: id.clone(), name }).chain(crate::step_input::of_codex(&id, item)));
             if kind == "commandExecution" {
                 let command = item["command"].as_str().unwrap_or_default();
@@ -580,7 +543,7 @@ impl Codex {
         if let Some(usage) = self.usage() {
             self.queue.push_back(Event::Usage(usage));
         }
-        self.carried = self.ours.or(self.carried);
+        self.spending.turn_ended();
         self.phase = Phase::Ready { start: None };
         self.deadline = None;
         if turn["status"].as_str() == Some("interrupted") {
@@ -596,21 +559,10 @@ impl Codex {
         }
     }
 
-    /// The turn's tokens: what the thread's totals rose by. Codex counts cached input inside `inputTokens`; here it
-    /// is taken out, so the four counts do not overlap, as the other engines report them. Reasoning tokens are not
-    /// added to the output: they are taken to be part of it.
+    /// What the turn has used, the chat's model being the one set, or else the one Codex named.
     fn usage(&self) -> Option<Usage> {
-        let now = self.ours?;
-        let t = now.since(self.before.unwrap_or_default());
-        let m = ModelUsage {
-            model: self.setup.model.clone().filter(|m| !m.trim().is_empty()).or_else(|| self.model.clone()).unwrap_or_default(),
-            input_tokens: t.input.saturating_sub(t.cached + t.cache_write),
-            output_tokens: t.output,
-            cache_read_tokens: t.cached,
-            cache_write_tokens: t.cache_write,
-            cost_usd: None,
-        };
-        (!m.is_empty()).then(|| Usage { models: vec![m] })
+        let set = self.setup.model.as_deref().filter(|m| !m.trim().is_empty());
+        self.spending.usage(set.or(self.model.as_deref()).unwrap_or_default())
     }
 
     async fn response(&mut self, id: u64, v: &Value) {
@@ -802,7 +754,6 @@ impl Codex {
 
     fn forget_thread(&mut self) {
         self.thread = None;
-        self.carried = None;
         let _ = std::fs::remove_file(self.thread_file());
     }
 
@@ -823,7 +774,6 @@ impl Codex {
         give_back_login(&self.config, process);
         self.process = None;
         self.phase = Phase::Ready { start: None };
-        self.carried = None;
     }
 
     pub async fn stop(&mut self) -> anyhow::Result<()> {
@@ -862,7 +812,6 @@ impl Codex {
     async fn close_process(&mut self) {
         self.phase = Phase::Ready { start: None };
         self.deadline = None;
-        self.carried = None;
         let Some(mut process) = self.process.take() else { return };
         end_process(&self.config, &mut process).await;
     }

@@ -285,6 +285,15 @@ async fn a_bot_changes_and_runs_its_routine_from_the_chat_and_the_run_comes_afte
     let answer_at = all.iter().position(|m| m.event.is_none() && server::runner::answer_text(m) == "şimdi çalıştırıyorum").unwrap();
     let run_at = all.iter().position(|m| matches!(m.event, Some(ChatEvent::RoutineRun { .. }))).unwrap();
     assert!(answer_at < run_at, "the run's line is under the answer that started it");
+    // The apps are told whose turn each answer ended, which the chat's order of messages does not say.
+    let mut feed = s.connect(Some(0)).await;
+    let mut news = std::collections::HashMap::new();
+    while news.len() < 2 {
+        if let protocol::ServerMsg::Message { message, about: Some(about), .. } = feed.next().await {
+            news.insert(server::runner::answer_text(&message), about);
+        }
+    }
+    assert_eq!((news["şimdi çalıştırıyorum"], news["rapor hazır"]), (protocol::NoticeKind::Reply, protocol::NoticeKind::Routine));
 
     // A run's own turn cannot start a run, so two routines cannot keep starting each other.
     let (_, body) = s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;

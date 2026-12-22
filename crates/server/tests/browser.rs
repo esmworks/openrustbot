@@ -117,6 +117,25 @@ async fn site() -> String {
         )
         .route("/broken", axum::routing::post(|| async { (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "no") }))
         .route(
+            "/basket",
+            get(|| async {
+                let rows: String = (0..90).map(|i| format!("<li><a href='/item/{i}'>Item number {i} of the shop</a></li>")).collect();
+                Html(format!(
+                    "<html><head><title>Basket</title></head><body><button onclick=\"this.textContent = 'In the basket'; document.title = 'Added'\">Add it</button><ul>{rows}</ul>\
+                     <button onclick=\"document.title = 'Paid'\">Pay</button></body></html>"
+                ))
+            }),
+        )
+        .route(
+            "/ledger",
+            get(|| async {
+                let rows: String = (0..400).map(|i| format!("<p style='height:40px;margin:0'><button>Open row {i} of the ledger</button></p>")).collect();
+                Html(format!(
+                    "<html><head><title>Ledger</title></head><body><div>{rows}</div><button style='position:fixed;top:0;right:0' onclick=\"const d = document.querySelector('div'); d.append(...[...d.children].reverse())\">Newest first</button></body></html>"
+                ))
+            }),
+        )
+        .route(
             "/clicks",
             get(|| async {
                 Html(
@@ -1242,6 +1261,60 @@ async fn a_box_is_ticked_once_and_a_control_held_where_a_hand_would_but_a_puzzle
 }
 
 #[tokio::test]
+async fn after_a_step_on_a_long_page_only_the_elements_that_changed_are_given_and_the_others_keep_their_numbers() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/basket") })).await;
+    assert!(!failed && page.matches("Item number").count() >= 180, "the whole page: {page}");
+    let (failed, after) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "button \"Add it\"") })).await;
+    assert!(!failed && after.contains("Title: Added") && after.contains("button \"In the basket\""), "{after}");
+    let list = after.split_once("Interactive elements:").unwrap().1;
+    assert!(!list.contains("Item number") && list.contains("91 more are as they were"), "{after}");
+    // An element that was not told again is pressed by the number given before.
+    let (failed, paid) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "button \"Pay\"") })).await;
+    assert!(!failed && paid.contains("Title: Paid") && paid.contains("button \"Pay\" focused") && !paid.contains("Item number"), "{paid}");
+    let (_, whole) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(whole.contains("[") && whole.matches("Item number").count() >= 180, "a read gives everything: {whole}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_element_scrolled_away_is_not_told_as_gone_and_a_list_sorted_anew_is_given_whole() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/ledger") })).await;
+    assert!(!failed && page.contains("\"Open row 0 of the ledger\""), "{page}");
+    // Far enough that the first rows leave the numbered part, and near enough that most of it stays.
+    let mut said = String::new();
+    for _ in 0..10 {
+        let (failed, now) = call(&s, &key, "browser_scroll", json!({ "direction": "down" })).await;
+        assert!(!failed && !now.contains("No longer there"), "{now}");
+        said = now;
+        if said.contains("Still on the page, but too far") {
+            break;
+        }
+    }
+    assert!(said.contains("Still on the page, but too far"), "{said}");
+    let (failed, sorted) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "button \"Newest first\"") })).await;
+    assert!(!failed && !sorted.contains("None of them changed") && !sorted.contains("Nothing of its text changed"), "{sorted}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_bot_reads_types_clicks_goes_back_and_takes_a_picture_and_no_browser_outlives_the_server() {
     if let Err(why) = server::browser::find_binary() {
         println!("skipped: no browser to drive here ({why:?})");
@@ -1893,13 +1966,68 @@ async fn words_written_while_watching_the_browser_tell_the_bot_the_page_the_pers
         tokio::time::timeout(std::time::Duration::from_secs(20), shown).await.expect("the watched page is shown");
         ws
     };
-    let ws = open().await;
+    let mut ws = open().await;
 
     let mut feed = s.connect(None).await;
     s.send(&chat, "w1", "what are the prices?").await;
     let (_, answer) = feed.until_bot_message().await;
     let told = common::text_of(&answer);
     assert!(told.contains("looking at your browser") && told.contains("/by-hand") && told.ends_with("what are the prices?"), "{told}");
+
+    // The part of the page they press to point at is told with their next words, once.
+    let pointed = async |ws: &mut tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, some: bool| {
+        let seen = async {
+            loop {
+                if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap()
+                    && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
+                    && v.pointed.is_some() == some
+                {
+                    return v.pointed;
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), seen).await.expect("the part pointed at is shown")
+    };
+    let ask = serde_json::to_string(&protocol::computer::BrowserAsk::Point { x: 200.0, y: 130.0 }).unwrap();
+    futures_util::SinkExt::send(&mut ws, tungstenite::Message::Text(ask.into())).await.unwrap();
+    let part = pointed(&mut ws, true).await.unwrap();
+    assert_eq!((part.what.as_str(), part.label.as_str(), part.place), ("button", "Hand button", [100.0, 100.0, 200.0, 60.0]));
+    s.send(&chat, "w4", "make this blue").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("pointed at one part of it") && told.contains("button \"Hand button\"") && told.ends_with("make this blue"), "{told}");
+    pointed(&mut ws, false).await;
+    s.send(&chat, "w5", "and now?").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("looking at your browser") && !told.contains("pointed at"), "{told}");
+
+    // Words that answer a waiting card carry it too: the bot that asked "which one?" learns which. The card keeps the
+    // person's own words.
+    let ask = serde_json::to_string(&protocol::computer::BrowserAsk::Point { x: 200.0, y: 130.0 }).unwrap();
+    futures_util::SinkExt::send(&mut ws, tungstenite::Message::Text(ask.into())).await.unwrap();
+    pointed(&mut ws, true).await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let asking = call(&s, &key, "ask_user", json!({ "questions": [{ "question": "Which button?" }] }));
+    let answering = async {
+        let card = loop {
+            if let Some(card) = s.app.hub.waiting_card(&chat).await.unwrap() {
+                break card;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        };
+        s.send(&chat, "w6", "this one").await;
+        card
+    };
+    let ((_, got), card) = tokio::join!(asking, answering);
+    let got: Value = serde_json::from_str(&got).unwrap();
+    let told = got["text"].as_str().unwrap();
+    assert!(told.contains("button \"Hand button\"") && told.ends_with("this one"), "{told}");
+    assert_eq!(s.app.hub.card(&card.id).await.unwrap().unwrap().answer.and_then(|a| a.text).as_deref(), Some("this one"));
+    pointed(&mut ws, false).await;
+    s.app.hub.end_turn(&chat, &engine::End::Done).await.unwrap();
+    feed.until_bot_message().await;
 
     // One who stops watching leaves the page told while another still looks at it.
     let other = open().await;

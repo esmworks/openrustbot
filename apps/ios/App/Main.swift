@@ -149,6 +149,7 @@ struct MainView: View {
             // pulled down, which end nothing.
             if scenePhase == .background { keep() } else if scenePhase == .active, reached { Task { await Shares.send(server: server, api: api) } }
             if scenePhase == .active {
+                Glances.takeUp(server: server, store: store)
                 Notices.shared.clearVisible()
                 // Back on the screen, the server is asked again now rather than at the end of a wait grown while away.
                 retry?.cancel()
@@ -166,6 +167,9 @@ struct MainView: View {
             if store.catalogStale { Task { await refreshCatalog() } }
         }
         .onChange(of: store.bots) { if store.caughtUp { keep() } }
+        .onAppear { Glances.takeUp(server: server, store: store) }
+        .onChange(of: store.unread) { if store.caughtUp { glance() } }
+        .onChange(of: Muted.shared.bots) { if store.caughtUp { glance() } }
         // The socket's task outlives the view; a phone that opened another server must not keep this one's connection.
         .onDisappear {
             keep()
@@ -367,6 +371,13 @@ struct MainView: View {
         }
         QuickActions.update(store)
         Shares.publish(server: server, store: store, latestChat: latestChat(of:))
+        glance()
+    }
+
+    /// Shows the bots and what waits to be read on the widgets and the app's icon.
+    func glance() {
+        guard phone.list.servers.contains(where: { $0.id == server.id }), phone.current?.id == server.id else { return }
+        Glances.publish(server: server, store: store, me: me?.id, latestChat: latestChat(of:))
     }
 
     /// The skills bots proposed, read again; a server that does not know them has nothing to show.

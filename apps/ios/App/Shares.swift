@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 enum Shares {
     private static var sending = false
+    /// The bots' names Siri was last given since the app started.
+    private static var spoken: [String]?
 
     /// Puts the open server's bots, each with its chat with the latest words, where the extension reads them.
     static func publish(server: SavedServer, store: ChatStore, latestChat: (String) -> String?) {
@@ -19,6 +21,16 @@ enum Shares {
             .map(\.0)
         ShareDirectory(server: server.id, serverName: server.name, bots: bots).save()
         ShareKey.save(server: server.id, credentials: server.credentials)
+        tellSiri(bots.map(\.name))
+    }
+
+    /// Siri knows a bot by name only once it is told that the list has changed: it reads the list when the app is
+    /// installed, before any server is paired.
+    private static func tellSiri(_ names: [String]) {
+        let names = names.sorted()
+        guard spoken != names else { return }
+        spoken = names
+        BotShortcuts.updateAppShortcutParameters()
     }
 
     /// Sends the shares waiting for this server, one after another. One that fails stays for the next time the app
@@ -43,6 +55,7 @@ enum Shares {
         if ShareDirectory.load()?.server == server {
             ShareDirectory.forget()
             ShareKey.forget()
+            tellSiri([])
         }
     }
 }

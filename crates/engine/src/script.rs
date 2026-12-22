@@ -153,6 +153,11 @@ impl Script {
         if text.contains("retrying") {
             self.queue.push_back(Event::Notice(crate::Notice::Retrying { tries: Some((1, 10)), reachable: true }));
         }
+        // `cut off`: a message lost in the middle, which comes anew.
+        if text.contains("cut off") {
+            self.queue.push_back(Event::Text("You wro".into()));
+            self.queue.push_back(Event::TakenBack("You wro".into()));
+        }
         // `failing 6`: the same command failing the same way six times in a row.
         if let Some(times) = text.split_once("failing ").and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<usize>().ok()) {
             for i in 0..times {
@@ -285,7 +290,7 @@ mod tests {
             match s.next_event().await.unwrap() {
                 Event::Text(t) => text.push_str(&t),
                 Event::ToolStarted { .. } => tools += 1,
-                Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::ToolAsked { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
+                Event::TakenBack(_) | Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::ToolAsked { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SkillLoaded { .. } => {}
                 Event::Usage(u) => assert_eq!(u.models[0].cost_usd, Some(0.01)),
                 Event::Ended(end) => {
                     assert_eq!(end, End::Done);

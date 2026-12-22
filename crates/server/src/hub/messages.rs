@@ -69,7 +69,7 @@ impl Hub {
         let mut message = load_message(&mut inner.conn, id).await?;
         message.reaction = emoji.map(str::to_owned);
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
-        let event = write_event(&mut tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone() }).await?;
+        let event = write_event(&mut tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about: None }).await?;
         let ServerMsg::Message { rev, .. } = event else { unreachable!() };
         // The message's earlier entries in the change log go: a client catching up gets it once, as it is now.
         sqlx::query(
@@ -327,7 +327,14 @@ pub(super) async fn after_last(tx: &mut SqliteConnection, message: &mut ChatMess
 
 /// Writes a message, its change-log entry and its search row. The caller commits and broadcasts.
 pub(super) async fn write_message(tx: &mut SqliteConnection, message: &ChatMessage) -> anyhow::Result<(u64, ServerMsg)> {
-    let event = write_event(tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone() }).await?;
+    let about = match &message.turn {
+        Some(turn) if matches!(message.author, Author::Bot { .. }) => {
+            let routine: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM routine_run_turns WHERE turn = ?)").bind(turn).fetch_one(&mut *tx).await?;
+            Some(if routine { protocol::NoticeKind::Routine } else { protocol::NoticeKind::Reply })
+        }
+        _ => None,
+    };
+    let event = write_event(tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about }).await?;
     let ServerMsg::Message { rev, .. } = event else { unreachable!() };
     let rev = rev as i64;
     let text = plain_text(&message.parts);

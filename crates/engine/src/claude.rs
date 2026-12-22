@@ -12,8 +12,10 @@
 //! computer ([`crate::reach`]) has the file tools go anywhere but the server's data, which the driver refuses, and
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
+mod context;
 mod settings;
 mod steer;
+mod totals;
 mod unasked;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
@@ -152,7 +154,7 @@ impl Claude {
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
-            self.parser.new_process();
+            self.parser.totals.new_process(self.setup.resume);
             self.respawn = false;
         }
         if let Some(process) = self.process.as_mut() {
@@ -228,7 +230,7 @@ impl Claude {
                         match self.spawn() {
                             Ok(p) => {
                                 self.process = Some(p);
-                                self.parser.new_process();
+                                self.parser.totals.new_process(self.setup.resume);
                                 // Words steered into the turn are in its text now; the new process never saw
                                 // them go, so none of its results waits for them.
                                 self.parser.steers.clear();
@@ -595,9 +597,8 @@ pub struct Parser {
     steers: steer::Steers,
     /// The answer's text told so far, so a whole block fills in pieces the stream left out.
     words: crate::claude_words::Words,
-    /// What this process had used per model at its last `result`. The CLI reports totals since the process
-    /// started, so a turn's share is the difference.
-    used: std::collections::HashMap<String, ModelUsage>,
+    totals: totals::Totals,
+    context: context::Context,
     /// What each model call of this turn used, by the call's message id: the CLI can repeat a message, with its
     /// usage, once for each of its blocks.
     spent: std::collections::HashMap<String, ModelUsage>,
@@ -625,11 +626,14 @@ impl Parser {
             tracing::debug!(line, "claude printed a line that is not JSON");
             return vec![];
         };
+        // Events of sub-agents carry their parent tool call; only the main conversation is shown for now.
+        let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
+        if top_level {
+            self.context.heard(&v);
+        }
         if let Some(request) = self.steers.heard(&v) {
             return vec![request];
         }
-        // Events of sub-agents carry their parent tool call; only the main conversation is shown for now.
-        let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
         match v.get("type").and_then(Value::as_str).unwrap_or("") {
             "stream_event" if top_level => self.stream_event(v.get("event").unwrap_or(&Value::Null)),
             "user" if top_level => {
@@ -720,7 +724,7 @@ impl Parser {
             }
             "result" => {
                 let mut out = vec![];
-                if let Some(usage) = self.usage(&v) {
+                if let Some(usage) = self.totals.share(&v, self.spent.values()) {
                     out.push(Output::Event(Event::Usage(usage)));
                 }
                 // What the turn was doing ended to take up words sent into it; the turn goes on with them. A stop
@@ -772,11 +776,6 @@ impl Parser {
         }
     }
 
-    /// A new process reports its totals from zero.
-    pub fn new_process(&mut self) {
-        self.used.clear();
-    }
-
     /// What the turn has used so far, once a model call's message tells more of it.
     fn spending(&mut self, message: &Value) -> Vec<Output> {
         let (Some(id), Some(model)) = (message["id"].as_str(), message["model"].as_str()) else { return vec![] };
@@ -794,60 +793,8 @@ impl Parser {
             return vec![];
         }
         self.spent.insert(id.to_owned(), call);
-        let mut models: Vec<ModelUsage> = vec![];
-        for c in self.spent.values() {
-            match models.iter_mut().find(|m| m.model == c.model) {
-                Some(m) => {
-                    m.input_tokens += c.input_tokens;
-                    m.output_tokens += c.output_tokens;
-                    m.cache_read_tokens += c.cache_read_tokens;
-                    m.cache_write_tokens += c.cache_write_tokens;
-                }
-                None => models.push(c.clone()),
-            }
-        }
-        models.sort_by(|a, b| a.model.cmp(&b.model));
+        let models = totals::by_model(self.spent.values());
         vec![Output::Event(Event::Spent(Usage { models }))]
-    }
-
-    /// The turn's share of the totals in a `result` line: each model's totals less those at the last one. A total
-    /// smaller than the one kept means the counting started over, so it is the turn's share whole.
-    fn usage(&mut self, v: &Value) -> Option<Usage> {
-        let totals = v["modelUsage"].as_object()?;
-        let mut models = vec![];
-        for (model, t) in totals {
-            let n = |k: &str| t[k].as_u64().unwrap_or(0);
-            let now = ModelUsage {
-                model: model.clone(),
-                input_tokens: n("inputTokens"),
-                output_tokens: n("outputTokens"),
-                cache_read_tokens: n("cacheReadInputTokens"),
-                cache_write_tokens: n("cacheCreationInputTokens"),
-                cost_usd: t["costUSD"].as_f64(),
-            };
-            let before = self.used.insert(model.clone(), now.clone()).unwrap_or_default();
-            let started_over = now.input_tokens < before.input_tokens
-                || now.output_tokens < before.output_tokens
-                || now.cache_read_tokens < before.cache_read_tokens
-                || now.cache_write_tokens < before.cache_write_tokens
-                || now.cost_usd.unwrap_or(0.0) < before.cost_usd.unwrap_or(0.0) - 1e-9;
-            let share = if started_over {
-                now
-            } else {
-                ModelUsage {
-                    model: model.clone(),
-                    input_tokens: now.input_tokens - before.input_tokens,
-                    output_tokens: now.output_tokens - before.output_tokens,
-                    cache_read_tokens: now.cache_read_tokens - before.cache_read_tokens,
-                    cache_write_tokens: now.cache_write_tokens - before.cache_write_tokens,
-                    cost_usd: now.cost_usd.map(|c| (c - before.cost_usd.unwrap_or(0.0)).max(0.0)),
-                }
-            };
-            if !share.is_empty() {
-                models.push(share);
-            }
-        }
-        (!models.is_empty()).then_some(Usage { models })
     }
 
     /// Why a failed `result` failed: a refusal the CLI reported, else the provider's status it carries, else its text.
@@ -1138,7 +1085,7 @@ mod tests {
         };
         assert_eq!(cost(&mut p, line(0.5, 10)), Some(0.5));
         assert_eq!(cost(&mut p, line(0.75, 20)), Some(0.25));
-        p.new_process();
+        p.totals.new_process(false);
         assert_eq!(cost(&mut p, line(0.1, 5)), Some(0.1));
     }
 

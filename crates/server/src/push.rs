@@ -22,7 +22,7 @@ use i18n::{Key, Text};
 use protocol::account::{ActivityPhase, HostActivity, HostActivityResult, HostPush, HostPushResult, PushDeviceMade, PushDeviceNew, PushKind};
 use protocol::{
     ActivityStart, ActivityStarted, Author, CardSpec, CardState, ChatMessage, ErrorCode, MessageStatus, Part, PushDevice, PushDevices,
-    PushLevel, PushMute, PushRegister, ServerMsg,
+    NoticeKind, PushLevel, PushMute, PushRegister, ServerMsg,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -247,7 +247,8 @@ pub async fn list(app: &App, caller: &Caller) -> Result<PushDevices, Failure> {
         Err(why) => (false, Some(why.render(app.locale_of(&caller.person.id)))),
     };
     let away = Some(crate::push_away::chosen(app, &caller.person.id).await?);
-    Ok(PushDevices { available, reason, devices, mutes, away })
+    let choices = Some(crate::push_kinds::chosen(app, &caller.person.id).await?);
+    Ok(PushDevices { available, reason, devices, mutes, away, choices })
 }
 
 /// `PUT /api/push/device`: registers the phone with the relay and keeps the name it gives.
@@ -369,9 +370,14 @@ pub async fn test(app: &App, caller: &Caller) -> Result<u32, Failure> {
     Ok(sent)
 }
 
-/// Sends one notice to a person's phones that want it; how many took it.
-/// Tells `person` that something waits for them outside their own chats; a notice that does not go is logged.
-pub async fn needs_you(app: &App, person: &str, title: &str, body: &str) {
+/// Tells `person` that something waits for them outside their own chats: news of a kind they may not want from a bot, or
+/// (`about` none) what they are told whatever they chose. A notice that does not go is logged.
+pub async fn needs_you(app: &App, person: &str, about: Option<(NoticeKind, &str)>, title: &str, body: &str) {
+    if let Some((kind, bot)) = about
+        && !crate::push_kinds::told(app, person, kind, Some(bot)).await
+    {
+        return;
+    }
     if let Err(e) = notify(app, person, PushKind::NeedsYou, None, None, &Said::Plain(title.into()), &Said::Plain(body.into())).await {
         tracing::debug!("a notice did not go: {e}");
     }
@@ -392,6 +398,7 @@ impl Said {
     }
 }
 
+/// Sends one notice to a person's phones that want it; how many took it.
 async fn notify(app: &App, person: &str, kind: PushKind, chat: Option<&str>, bot: Option<&str>, title: &Said, body: &Said) -> Result<u32, String> {
     let now = now_ms();
     if let Some(bot) = bot
@@ -674,6 +681,10 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 _ => return,
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
+            let about = if crate::cards::is_approval(card) { NoticeKind::Approval } else { NoticeKind::Question };
+            if !crate::push_kinds::told(app, &chat.owner, about, Some(&card.bot)).await {
+                return;
+            }
             if !crate::push_away::reaches_phones(app, &chat.owner, PushKind::NeedsYou, card.place(), News::Question(&card.id)).await {
                 return;
             }
@@ -732,7 +743,10 @@ async fn on_message(app: &App, m: &ChatMessage) {
             Said::Plain(words)
         }
     };
-    if !crate::push_away::reaches_phones(app, &chat.owner, kind, &m.chat, News::Answer(&m.id)).await {
+    let about = if kind == PushKind::Error { NoticeKind::Error } else { crate::push_kinds::of_answer(app, m.turn.as_deref()).await };
+    if !crate::push_kinds::told(app, &chat.owner, about, Some(bot)).await
+        || !crate::push_away::reaches_phones(app, &chat.owner, kind, &m.chat, News::Answer(&m.id)).await
+    {
         return;
     }
     if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), &Said::Plain(name.clone()), &body).await {
@@ -744,6 +758,9 @@ async fn on_message(app: &App, m: &ChatMessage) {
 /// The notice holds only their own questions and the guest's name, nothing the model wrote.
 pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions: &str) {
     let Ok(Some(found)) = app.hub.chat(chat).await else { return };
+    if !crate::push_kinds::told(app, &found.owner, NoticeKind::Question, Some(&found.bot.id)).await {
+        return;
+    }
     let body = Said::Text(Text::with(Key::ReviewFlaggedBody, [("guest", guest.to_owned()), ("questions", questions.to_owned())]));
     if let Err(e) = notify(app, &found.owner, PushKind::NeedsYou, Some(chat), Some(&found.bot.id), &Said::Plain(found.bot.name.clone()), &body).await {
         tracing::debug!("a review's notice did not go: {e}");
@@ -754,6 +771,9 @@ pub(crate) async fn review_flagged(app: &App, chat: &str, guest: &str, questions
 /// is read only by someone who opens it.
 pub(crate) async fn routine_signed_out(app: &App, chat: &str, routine: &protocol::Routine) {
     let Ok(Some(found)) = app.hub.chat(chat).await else { return };
+    if !crate::push_kinds::told(app, &found.owner, NoticeKind::Error, Some(&found.bot.id)).await {
+        return;
+    }
     let body = Said::Text(if routine.follows_work {
         Text::from(Key::PushWorkFinderSignedOutBody)
     } else {

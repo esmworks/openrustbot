@@ -1,5 +1,5 @@
 //! What the server says has changed without sending it: the lists read beside the feed (the skills bots proposed, the
-//! connections, the person's profile, who is on the server) are read again when it says so, so none of them waits for
+//! connections, the person's profile, who is on the server, what the person hears of) are read again when it says so, so none of them waits for
 //! the app to be opened again.
 
 use crate::Host;
@@ -13,6 +13,7 @@ pub(crate) struct Told {
     connections: u64,
     profile: u64,
     people: u64,
+    notice_choices: u64,
 }
 
 impl Host {
@@ -46,6 +47,12 @@ impl Host {
             self.told.people = version;
             let api = self.api.clone();
             self.spawn(async move { api.people().await.ok().map(Incoming::People) });
+        }
+        // What they hear of was chosen on a phone: this computer's notices go by it too, whichever page is open.
+        let version = self.store.notice_choices_changes();
+        if self.told.notice_choices != version {
+            self.told.notice_choices = version;
+            self.load_push();
         }
     }
 }

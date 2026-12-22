@@ -40,6 +40,10 @@ pub struct ServerSettings {
     /// The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).
     #[serde(default)]
     pub context_limit_tokens: u64,
+    /// What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done
+    /// on them would have cost at API prices.
+    #[serde(default)]
+    pub plans_monthly_usd: Option<f64>,
 }
 
 /// `PATCH /api/settings`: only what is given changes. A limit of 0 removes it; an empty time zone goes back to the
@@ -72,4 +76,7 @@ pub struct EditServerSettings {
     /// 0 goes back to the server's default; otherwise between 20K and 1M tokens.
     #[serde(default)]
     pub context_limit_tokens: Option<u64>,
+    /// 0 removes it.
+    #[serde(default)]
+    pub plans_monthly_usd: Option<f64>,
 }

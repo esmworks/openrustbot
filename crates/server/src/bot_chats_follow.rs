@@ -42,7 +42,15 @@ pub(crate) async fn follow(app: &App, bot: &str, paused: Option<bool>, paused_at
 /// server stopped with the words waiting. Words that wait together are answered in one turn.
 pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since: i64) -> anyhow::Result<()> {
     app.this_mac.handing_held(&chat.id);
-    for (author, parts) in crate::asked_words::held_words(app, &chat.id, since).await? {
+    let held = crate::asked_words::held_words(app, &chat.id, since).await?;
+    // A part of the page they pointed at while the bot was paused still waits for the bot to be told of it.
+    // Only the bot's owner watches its browser.
+    let theirs = chat.bot.owner.as_deref().is_none_or(|o| o == chat.owner) && held.iter().any(|(author, _)| *author == chat.owner);
+    let mut pointed = (theirs && app.browsers.pointed(&chat.bot.id)).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
+    if pointed.is_some() {
+        app.browsers.point(&chat.bot.id, None);
+    }
+    for (author, parts) in held {
         let mut words = vec![];
         let mut files = vec![];
         for part in parts {
@@ -53,7 +61,9 @@ pub(crate) async fn hand_held_words(app: &App, chat: &crate::hub::ChatRow, since
             }
         }
         let handed = crate::files::hand_to_agent(app, chat, &author, &files).await?;
-        app.runners.send(chat, Command::Message(format!("{}{handed}", words.join("\n")).trim_start().to_owned())).await;
+        let about = if author == chat.owner { pointed.take() } else { None }.unwrap_or_default();
+        let said = format!("{}{handed}", words.join("\n"));
+        app.runners.send(chat, Command::Message(format!("{about}{}", said.trim_start()))).await;
     }
     Ok(())
 }

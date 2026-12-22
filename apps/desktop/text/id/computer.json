@@ -51,5 +51,9 @@
   "browser_reply_close": "Tutup",
   "browser_chat_show": "Tampilkan obrolan",
   "browser_chat_hide": "Sembunyikan obrolan",
-  "browser_chat_empty": "Tulis ke bot di sini; jawabannya juga muncul di sini."
+  "browser_chat_empty": "Tulis ke bot di sini; jawabannya juga muncul di sini.",
+  "browser_point": "Tunjuk satu bagian halaman",
+  "browser_point_stop": "Berhenti menunjuk",
+  "browser_point_forget": "Bukan tentang bagian ini",
+  "browser_point_part": "Bagian yang ditandai"
 }

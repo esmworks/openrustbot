@@ -510,7 +510,9 @@ impl Codezal {
                 self.deadline = None;
                 let reason = v.pointer("/result/stopReason").and_then(Value::as_str);
                 let end = acp::end_of(error, reason, self.stop_requested);
-                if let Some(usage) = self.usage(v.pointer("/result/usage").unwrap_or(&Value::Null)) {
+                // A turn that failed has what it used with its error.
+                let used = v.pointer("/result/usage").or_else(|| v.pointer("/error/data/usage")).unwrap_or(&Value::Null);
+                if let Some(usage) = self.usage(used) {
                     self.queue.push_back(Event::Usage(usage));
                 }
                 if end == End::Done
@@ -791,6 +793,16 @@ mod tests {
         assert_eq!(at("https://api.openai.com:443/v1/"), "_openai-responses");
         assert_eq!(at("http://localhost:11434/v1"), "openai");
         assert_eq!(at("https://api.openai.com.example.net/v1"), "openai");
+    }
+
+    #[tokio::test]
+    async fn a_turn_that_failed_is_counted_by_the_usage_in_its_error() {
+        let mut c = Codezal::new(CodezalConfig::default(), ChatSetup::default(), Provider { id: "openrouter".into(), api_key: "k".into(), base_url: None });
+        c.phase = Phase::Ready { prompt: Some(7) };
+        let error = json!({ "code": -32603, "message": "Internal error", "data": { "details": "HTTP 500", "usage": { "inputTokens": 1000, "outputTokens": 50, "totalTokens": 1050 } } });
+        c.response(7, &json!({ "error": error })).await;
+        assert!(matches!(c.queue.pop_front(), Some(Event::Usage(u)) if (u.models[0].input_tokens, u.models[0].output_tokens) == (1000, 50)));
+        assert!(matches!(c.queue.pop_front(), Some(Event::Ended(End::Failed(why))) if why.ends_with("HTTP 500")));
     }
 
     #[test]

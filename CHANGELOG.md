@@ -28,6 +28,14 @@ start.
 - A cell of an Excel file open beside the chat is changed by hand: select it and type, or press it twice. The totals
   follow at once. The changed file goes with the person's next message, so the bot sees what they changed, and the file
   they opened stays as it was.
+- Pointing at a part of the page: in the desktop's view of the bot's browser, a press marks a button, a picture or a
+  paragraph, and the next message tells the bot which one is meant.
+- Each person chooses which kinds of news they are told of, on the desktop and the phone.
+- Usage says what the work done on AI plans would have cost by the call this month. Turns from before this version are
+  not counted, as it was not kept whether they ran on a plan.
+- The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
+  chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
+  button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
 
 ### Changed
 
@@ -40,6 +48,9 @@ start.
   name and last words, or the question it waits on, where only the name showed.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
+- After a step in the browser the bot is given what changed on a long page, not the whole page again.
+- A long chat is summed up while it rests, before the model's cache of it runs out, so the next message neither waits
+  for the summary nor pays for reading the chat anew.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
   list already says it is connecting.
 
@@ -52,8 +63,12 @@ start.
   first look of a week goes over the whole last week, WhatsApp chats not answered among it; the others read only what
   came since the one before. Today shows the first six, with "Show all" for the rest.
 - Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
-- A message written to a Claude bot while a tool runs no longer cuts the tool off. The bot reads it when the tool is
-  done, and a long command goes on in the background so that it need not wait long.
+- A message written to a Claude bot while a tool runs or an answer is being written no longer cuts it off. The bot reads
+  it when that is done, and a long command or a sub-agent goes on in the background so that it need not wait long.
+- A Codex turn's usage counts its sub-agents, and a chat whose Codex thread is broken goes on in a new one.
+- A codezal turn that failed is counted in the usage.
+- A Claude session taken up again no longer has its earlier use counted a second time. What was counted before this
+  version stays as it was recorded.
 - An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
 - An answer to a mail goes where the mail asks for it (`Reply-To`), as with a site's contact form that writes from an
   address nobody reads. It went to that address. The card says so; where no card is shown, the bot is told the address

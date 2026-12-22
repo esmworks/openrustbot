@@ -14,6 +14,7 @@ use crate::Host;
 use crate::text::t;
 
 pub(crate) mod glance;
+mod point;
 
 /// The bot's browser as this window watches it.
 pub struct Watched {
@@ -31,6 +32,8 @@ pub struct Watched {
     /// shown over the page is one that came after it.
     pub(crate) replied_after: Option<String>,
     pointer: Pointer,
+    /// The next press on the page marks what is there for the bot instead of reaching it.
+    pointing: bool,
 }
 
 /// The bot's mouse as the page drawn by the engine shows it: gliding to where it moved, and a ring where it clicked.
@@ -91,6 +94,7 @@ impl Default for Watched {
             edited: false,
             replied_after: None,
             pointer: Pointer::default(),
+            pointing: false,
         }
     }
 }
@@ -181,7 +185,11 @@ pub(crate) fn stage(s: &Host, p: &Pal, bot: &str, window: (f32, f32)) -> El {
     let working = mine && s.chat.as_deref().is_some_and(|chat| s.store.live(chat).is_some());
     let page = match engine {
         Some(page) => el().key("page").w_full().grow(1.0).min_h(0.0).child(page),
-        None => el().key("page").w_full().grow(1.0).min_h(0.0).center().child(crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0))),
+        None => {
+            let screen = crate::computer::screen_in(s, p, bot, held, ring, (room, window.1 - bars - 16.0));
+            let scale = s.desk.drawn.get().0 / crate::computer::SCREEN_W;
+            el().key("page").w_full().grow(1.0).min_h(0.0).center().child(screen.children(point::over(w, scale)))
+        }
     };
     let foot = (!shared).then(|| foot(s, p, w, bot, side));
     let stage = col()
@@ -255,7 +263,7 @@ fn engine_page(s: &Host, p: &Pal, bot: &str) -> Option<El> {
             s.desk.watched.typing = false;
         },
     );
-    Some(el().key("engine-frame").w_full().h_full().fill(crate::shell::hex("#151517")).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)))
+    Some(el().key("engine-frame").w_full().h_full().fill(crate::shell::hex("#151517")).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)).children(point::over(&s.desk.watched, 1.0 / zoom)))
 }
 
 static ARROW: Icon = Icon {
@@ -529,6 +537,7 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>, status: Option<
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
         .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
         .children(status.map(|status| status.ml(8.0).max_w(260.0)))
+        .children(point::toggle(p, w, side.is_some()))
         .children(side.filter(|shown| !shown).map(|_| chat_toggle(p, false)))
 }
 
@@ -647,7 +656,16 @@ fn note(p: &Pal, w: &Watched, width: Option<f32>) -> El {
         .radius(22.0)
         .fill(rune::Color::WHITE.alpha(0.08))
         .border(1.0, rune::Color::WHITE.alpha(0.14))
-        .child(row().key("browser-note-value").w_full().min_w(0.0).clip_rounded(0.0).child(field.grow(1.0).shrink().min_w(0.0)))
+        .child(
+            row()
+                .key("browser-note-value")
+                .w_full()
+                .min_w(0.0)
+                .center_y()
+                .clip_rounded(0.0)
+                .children(w.view.as_ref().and_then(|v| v.pointed.as_ref()).map(|part| point::chip(p, part)))
+                .child(field.grow(1.0).shrink().min_w(0.0)),
+        )
 }
 
 impl Host {
