@@ -65,6 +65,8 @@ start.
 
 - A bot uses the buttons and fields of a dialog open on a web page that the site marks as hidden from screen readers, as
   some sign-in windows are. It saw the dialog's words and could press nothing in it.
+- One tool refused for a permission no longer signs the whole connection out. The others go on working, the bot says
+  what is missing, and signing in again in Settings › Connections asks for that permission too.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen

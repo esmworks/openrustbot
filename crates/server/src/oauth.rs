@@ -25,6 +25,12 @@ pub struct State {
     /// The scopes asked for; none leaves them to the server.
     #[serde(default)]
     pub scope: Option<String>,
+    /// Scopes the service named when it refused a call for want of them: the next sign-in asks for them too.
+    #[serde(default)]
+    pub wanted: Option<String>,
+    /// The scopes the authorization server said its last token has: what the sign-in got when it named none itself.
+    #[serde(default)]
+    pub granted: Option<String>,
     pub client_id: String,
     #[serde(default)]
     pub client_secret: Option<String>,
@@ -139,6 +145,8 @@ pub async fn prepare(
         token_endpoint: token_ep,
         revocation_endpoint: revoke_ep,
         scope,
+        wanted: None,
+        granted: None,
         client_id,
         client_secret,
         secret_basic,
@@ -367,6 +375,9 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
     };
     let access = v.get("access_token").and_then(Value::as_str).context("the authorization server gave no access token")?;
     state.access_token = Some(access.to_owned());
+    if let Some(s) = v.get("scope").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+        state.granted = Some(s.to_owned());
+    }
     // A server that rotates refresh tokens gives a new one; one that does not keeps the old one valid.
     if let Some(r) = v.get("refresh_token").and_then(Value::as_str) {
         state.refresh_token = Some(r.to_owned());

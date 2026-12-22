@@ -52,6 +52,10 @@ struct Fake {
     odd_name: bool,
     /// The next tool calls whose answer stream ends before the answer, as a link that breaks does.
     drop_next: usize,
+    /// A scope the tools want that the sign-in lacks: calls are refused for it.
+    lacks: Option<String>,
+    /// The scopes the last sign-in asked for.
+    asked_scope: Option<String>,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -102,6 +106,10 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
             axum::Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools } })).into_response()
         }
         "tools/call" => {
+            if let Some(scope) = f.lock().unwrap().lacks.clone() {
+                let header = format!(r#"Bearer error="insufficient_scope", scope="{scope}""#);
+                return (StatusCode::FORBIDDEN, [("www-authenticate", header)]).into_response();
+            }
             f.lock().unwrap().calls.push(msg["params"].clone());
             let dropped = { let mut f = f.lock().unwrap(); let d = f.drop_next > 0; f.drop_next = f.drop_next.saturating_sub(1); d };
             if dropped {
@@ -148,6 +156,7 @@ async fn authorize(State(f): State<Shared>, Query(q): Query<HashMap<String, Stri
     fake.challenge = Some(q["code_challenge"].clone());
     fake.redirect = Some(q["redirect_uri"].clone());
     fake.resource = q.get("resource").cloned();
+    fake.asked_scope = q.get("scope").cloned();
     let to = format!("{}?code=c1&state={}", q["redirect_uri"], q["state"]);
     (StatusCode::FOUND, [("location", to)]).into_response()
 }
@@ -773,6 +782,48 @@ async fn an_oauth_connection_signs_in_with_pkce_and_refreshes() {
     assert!(got["error"].as_str().unwrap().contains("sign"), "{got}");
     let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
     assert!(text.contains("signed_out"), "{text}");
+    s.shutdown().await;
+}
+
+/// One call refused for a permission takes nothing from the connection's other tools, and the next sign-in asks for that
+/// permission, once: a provider that blocks the sign-in for it lets the person in at the try after.
+#[tokio::test]
+async fn a_call_refused_for_a_permission_keeps_the_connection_and_the_next_sign_in_asks_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    let c = made(&s, json!({ "url": format!("{base}/mcp"), "auth": "oauth" })).await;
+    sign_in(&s, &c.id).await;
+    assert_eq!(f.lock().unwrap().asked_scope.as_deref(), Some("tools.read"));
+
+    let (_, key) = running_turn(&s).await;
+    let echo = || call_tool(&s, &key, &format!("/mcp/c/{}", c.slug), "echo", json!({ "text": "hi" }));
+    f.lock().unwrap().lacks = Some("tools.write".into());
+    let got = echo().await.unwrap().to_string();
+    assert!(got.contains("needs a permission") && got.contains("asks for that permission too"), "{got}");
+    let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
+    assert!(text.contains("\"connected\"") && !text.contains("signed_out"), "{text}");
+    f.lock().unwrap().lacks = None;
+    let got = echo().await.unwrap().to_string();
+    assert!(got.contains("hi via"), "{got}");
+
+    f.lock().unwrap().lacks = Some("tools.write".into());
+    echo().await.unwrap();
+    // Started and left, as when the provider's page refuses it: the one after asks for what it did at first.
+    let scope_of = async || {
+        let (_, text) = s.http("POST", &format!("/api/connections/{}/signin", c.id), None, &[]).await;
+        let url: reqwest::Url = serde_json::from_str::<Value>(&text).unwrap()["url"].as_str().unwrap().parse().unwrap();
+        url.query_pairs().find(|(k, _)| k == "scope").map(|(_, v)| v.into_owned())
+    };
+    assert_eq!(scope_of().await.as_deref(), Some("tools.read tools.write"));
+    assert_eq!(scope_of().await.as_deref(), Some("tools.read"));
+
+    // Made, the sign-in keeps it: a later one asks for both, and a refusal for it now is not one signing in mends.
+    echo().await.unwrap();
+    sign_in(&s, &c.id).await;
+    assert_eq!(scope_of().await.as_deref(), Some("tools.read tools.write"));
+    let got = echo().await.unwrap().to_string();
+    assert!(got.contains("did not get that permission"), "{got}");
     s.shutdown().await;
 }
 
