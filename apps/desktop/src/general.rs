@@ -193,6 +193,7 @@ mod tests {
 
     #[test]
     fn the_computers_zone_comes_first_then_the_servers_and_none_twice() {
+        crate::text::for_tests();
         let list = zone_choices("Europe/Istanbul", "Asia/Tokyo");
         assert_eq!(list.first().map(String::as_str), Some(t!("general_zone_here", zone = "Europe/Istanbul").as_ref()));
         assert_eq!(list.get(1).map(String::as_str), Some("Asia/Tokyo"));
@@ -204,6 +205,7 @@ mod tests {
 
     #[test]
     fn the_computers_line_stands_for_its_zone_and_any_other_for_itself() {
+        crate::text::for_tests();
         let here = t!("general_zone_here", zone = "Europe/Istanbul").to_string();
         assert_eq!(zone_of(&here, "Europe/Istanbul"), "Europe/Istanbul");
         assert_eq!(zone_of("Asia/Tokyo", "Europe/Istanbul"), "Asia/Tokyo");
