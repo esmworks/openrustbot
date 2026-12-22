@@ -7,17 +7,20 @@ struct NoticeKinds: View {
     let api: Api
     let choices: [NoticeChoice]
     let changed: ([NoticeChoice]) -> Void
-    @State private var bot: String?
+    @State private var picked: String?
     @State private var problem: String?
 
     static let kinds: [NoticeKind] = [.question, .approval, .error, .routine, .reply]
 
+    /// The bot whose exceptions are shown; none for all bots. One deleted since is no longer chosen.
+    private var bot: String? { picked.flatMap { id in bots.contains { $0.id == id } ? id : nil } }
+
     var body: some View {
         PageSection(title: String(localized: "What you hear of"), footer: String(localized: "Holds on your phones and your computers. Choose a bot to make an exception for it.")) {
             MenuRow(label: String(localized: "From"), value: bots.first { $0.id == bot }?.name ?? String(localized: "All bots")) {
-                MenuChoice(title: String(localized: "All bots"), picked: bot == nil) { bot = nil }
+                MenuChoice(title: String(localized: "All bots"), picked: bot == nil) { picked = nil }
                 ForEach(bots, id: \.id) { b in
-                    MenuChoice(title: b.name, picked: bot == b.id) { bot = b.id }
+                    MenuChoice(title: b.name, picked: bot == b.id) { picked = b.id }
                 }
             }
             ForEach(Array(Self.kinds.enumerated()), id: \.offset) { _, kind in

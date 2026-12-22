@@ -243,7 +243,11 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
         assert_eq!(status, 200, "{text}");
         serde_json::from_str::<Vec<protocol::NoticeChoice>>(&text).unwrap()
     };
+    let mut feed = s.connect(None).await;
     let kept = choose(json!({ "kind": "reply", "on": false })).await;
+    // The person's open apps are told, as they go by the choices themselves.
+    let told = async { while !matches!(feed.next().await, protocol::ServerMsg::NoticeChoicesChanged { .. }) {} };
+    tokio::time::timeout(Duration::from_secs(5), told).await.expect("the apps hear that the choices changed");
     assert_eq!(kept, [protocol::NoticeChoice { kind: protocol::NoticeKind::Reply, bot: None, on: false }]);
     let before = alerts(&seen).len();
     s.send(&chat, "k-1", "kapalı").await;

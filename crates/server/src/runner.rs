@@ -605,7 +605,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         let idle_for = driver.idle_close(idle);
         let sum_up = resting.due(&app, &driver, running && parked.is_none());
         tokio::select! {
-            cmd = rx.recv() => match cmd {
+            cmd = resting.next(&mut rx) => match cmd {
                 Some(Command::Message(text)) => queue.push_back((text, Origin::Person)),
                 Some(Command::Said { text, message, steer }) => {
                     // Words written while the bot answers the person go into that answer, taken up as soon as the
@@ -960,7 +960,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             _ = tokio::time::sleep_until(held.map_or_else(tokio::time::Instant::now, |h| h.min(tokio::time::Instant::now() + HOLD_CHECK))), if held.is_some() => {
                 held = None;
             }
-            _ = tokio::time::sleep_until(sum_up.unwrap_or(heard)), if sum_up.is_some() && !running && queue.is_empty() => resting.sum_up(&app, &chat, &mut driver).await,
+            _ = tokio::time::sleep_until(sum_up.unwrap_or(heard)), if sum_up.is_some() && !running && queue.is_empty() => resting.sum_up(&app, &chat, &mut driver, &mut rx).await,
             _ = tokio::time::sleep(idle_for), if !running && driver.is_open() => {
                 tracing::info!(chat = chat.id, "closing idle agent");
                 driver.close().await;
@@ -1040,6 +1040,7 @@ async fn recap(app: &App, chat: &str, person: bool, sent: &str, limit: i64) -> O
 /// the turn cannot even be saved, it is only logged. A turn that another bot or the person's emoji started (`for_bot`)
 /// does not stop for a plan; one whose answer is not for the person (`hushed`) is kept from the phone before it can end.
 pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool, took: &[String]) -> Result<(), Option<protocol::ChatMessage>> {
+    app.browsers.readers.turn_begins(&chat.id, driver.works_in_background());
     match app.hub.start_turn(chat, took).await {
         Ok(turn) if hushed => app.push.hush(&turn),
         Ok(_) => {}
@@ -1213,6 +1214,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         Event::TakenBack(t) => app.hub.take_back(chat, t).await,
         Event::Thought(t) => app.hub.thought(chat, t).await,
         Event::ToolStarted { id, name } => {
+            app.browsers.readers.starts(chat, name);
             note_free_step(app, row, id, name).await;
             app.hub.tool(chat, id, Some(name), ToolStatus::Running).await
         }
@@ -1325,10 +1327,7 @@ async fn note_free_step(app: &App, row: &ChatRow, step: &str, tool: &str) {
     }
     // A gate kept for the steps that need two people writes down the bot's other steps too.
     let gated = row.bot.approval.as_deref() == Some("plan") || crate::second_yes::gates_full_access(app, &row.bot.id, &row.engine).await;
-    if gated && crate::second_yes::has_rules(app, &row.bot.id).await {
-        return;
-    }
-    if !matches!(crate::routine_trials::look_of_chat(app, &row.id).await, Ok(None)) {
+    if (gated && crate::second_yes::has_rules(app, &row.bot.id).await) || !matches!(crate::routine_trials::look_of_chat(app, &row.id).await, Ok(None)) {
         return;
     }
     let what = crate::bot_actions::Step { bot: &row.bot.id, chat: Some(&row.id), step: Some(step), tool, what: None, how: crate::bot_actions::How::Free };

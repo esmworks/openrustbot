@@ -41,6 +41,16 @@
             "message": {
               "$ref": "#/$defs/ChatMessage"
             },
+            "about": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NoticeKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "type": {
               "type": "string",
               "const": "message"
@@ -51,7 +61,7 @@
             "rev",
             "message"
           ],
-          "description": "A saved message, new or changed."
+          "description": "A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or\nthe person's own words: the chat alone does not tell, as they may write in it while a run goes on."
         },
         {
           "type": "object",
@@ -619,6 +629,23 @@
             "type"
           ],
           "description": "Who is on the server changed: someone joined, left, or has another role or name; carries no `rev`, so a client\nfrom before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`\nagain, also on `hello`, as one sent while it was away is not sent again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notice_choices.changed"
+            }
+          },
+          "required": [
+            "type",
+            "person"
+          ],
+          "description": "What `person` hears of changed, on another of their devices as likely as on this one; carries no `rev`, as\n`people.changed`, and only that person is sent it. A client that goes by the choices reads `GET /api/push` again,\nalso when it connects."
         },
         {
           "type": "object",
@@ -1236,6 +1263,40 @@
           "description": "It turned itself off after failing too many times in a row."
         }
       ]
+    },
+    "NoticeKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "question",
+          "description": "A bot asks something, with a question or a form."
+        },
+        {
+          "type": "string",
+          "const": "approval",
+          "description": "A bot waits to be allowed a step."
+        },
+        {
+          "type": "string",
+          "const": "error",
+          "description": "Work that failed."
+        },
+        {
+          "type": "string",
+          "const": "routine",
+          "description": "What a routine wrote, or an alert it set."
+        },
+        {
+          "type": "string",
+          "const": "reply",
+          "description": "A bot's answer to the person."
+        }
+      ],
+      "description": "What a notice is about, for a person to choose which they hear of."
     },
     "Bot": {
       "type": "object",
@@ -10809,40 +10870,6 @@
         "on"
       ],
       "description": "Whether the person hears of one kind of news: from all their bots, or as an exception from `bot`."
-    },
-    "NoticeKind": {
-      "oneOf": [
-        {
-          "type": "string",
-          "enum": []
-        },
-        {
-          "type": "string",
-          "const": "question",
-          "description": "A bot asks something, with a question or a form."
-        },
-        {
-          "type": "string",
-          "const": "approval",
-          "description": "A bot waits to be allowed a step."
-        },
-        {
-          "type": "string",
-          "const": "error",
-          "description": "Work that failed."
-        },
-        {
-          "type": "string",
-          "const": "routine",
-          "description": "What a routine wrote, or an alert it set."
-        },
-        {
-          "type": "string",
-          "const": "reply",
-          "description": "A bot's answer to the person."
-        }
-      ],
-      "description": "What a notice is about, for a person to choose which they hear of."
     },
     "EditPushDevice": {
       "type": "object",

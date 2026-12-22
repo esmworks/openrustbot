@@ -456,6 +456,10 @@ impl Stream {
 /// `mcp__server__tool` (agents title them `server: tool` or `server_tool`), anything else by its title.
 pub fn tool_name(u: &Value) -> String {
     let title = u.get("title").and_then(Value::as_str).unwrap_or_default();
+    // A helper's title says what it is given to do; only the mark says that it is one.
+    if u.pointer("/_meta/codezal/subagent").and_then(Value::as_bool) == Some(true) {
+        return "agent".into();
+    }
     match u.get("kind").and_then(Value::as_str).unwrap_or("") {
         "execute" => "bash".into(),
         "read" => "read".into(),
@@ -631,6 +635,7 @@ mod tests {
         assert_eq!(tool_name(&json!({ "kind": "other", "title": "openrustbot: ask_user" })), "mcp__openrustbot__ask_user");
         assert_eq!(tool_name(&json!({ "kind": "other", "title": "openrustbot_ask_user" })), "mcp__openrustbot__ask_user");
         assert_eq!(tool_name(&json!({ "kind": "other", "title": "Plan the work" })), "Plan the work");
+        assert_eq!(tool_name(&json!({ "kind": "other", "title": "explore · Find the config", "_meta": { "codezal": { "subagent": true } } })), "agent");
         assert_eq!(tool_name(&json!({ "kind": "search", "title": "List ." })), "list");
         assert_eq!(tool_name(&json!({ "kind": "search", "title": "Find *.rs in src" })), "glob");
         assert_eq!(tool_name(&json!({ "kind": "search", "title": "Grep fn in src" })), "grep");

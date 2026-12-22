@@ -423,6 +423,10 @@ pub(crate) async fn read_into(s: &mut Session, read: &mut Value) {
         if let Some(list) = read.get_mut("elements").and_then(Value::as_array_mut) {
             list.extend(elements);
         }
+        let away = got.get("away").and_then(Value::as_array).cloned().unwrap_or_default();
+        if let Some(list) = read.get_mut("away").and_then(Value::as_array_mut) {
+            list.extend(away);
+        }
         let words = got.get("text").and_then(Value::as_str).unwrap_or_default().trim();
         if !words.is_empty() {
             let before = read.get("text").and_then(Value::as_str).unwrap_or_default().to_owned();

@@ -1240,15 +1240,15 @@ const READ: &str = r#"(() => {
   // Parts of a page drawn inside components (open shadow roots) are read as the page shows them.
   const roots = [document];
   for (let i = 0; i < roots.length && roots.length < 500; i++) for (const e of roots[i].querySelectorAll('*')) if (e.shadowRoot) roots.push(e.shadowRoot);
-  // On a page with more than MAX, the ones nearest the part in view are numbered, so scrolling brings others.
-  let found = roots.flatMap(r => [...r.querySelectorAll(selector)]).filter(shown);
-  if (found.length > MAX) {
-    const away = e => { const r = e.getBoundingClientRect(); return r.bottom < 0 ? -r.bottom : r.top > innerHeight ? r.top - innerHeight : 0; };
-    const near = new Set(found.map(e => [e, away(e)]).sort((a, b) => a[1] - b[1]).slice(0, MAX).map(p => p[0]));
-    found = found.filter(e => near.has(e));
-  }
   // An element keeps its number while it stays on the page; one new to the page takes a number never given before.
   const ids = globalThis.orbIds = globalThis.orbIds || new WeakMap();
+  // On a page with more than MAX, the ones nearest the part in view are numbered, so scrolling brings others.
+  let found = roots.flatMap(r => [...r.querySelectorAll(selector)]).filter(shown), away = [];
+  if (found.length > MAX) {
+    const far = e => { const r = e.getBoundingClientRect(); return r.bottom < 0 ? -r.bottom : r.top > innerHeight ? r.top - innerHeight : 0; };
+    const near = new Set(found.map(e => [e, far(e)]).sort((a, b) => a[1] - b[1]).slice(0, MAX).map(p => p[0]));
+    [away, found] = [found.filter(e => !near.has(e) && ids.has(e)).map(e => ids.get(e)), found.filter(e => near.has(e))];
+  }
   let next = BASE;
   const elements = [];
   for (const e of found) {
@@ -1322,7 +1322,7 @@ const READ: &str = r#"(() => {
   }
   if (line.trim()) lines.push(line.trim());
   const text = lines.join('\n');
-  return JSON.stringify({ title: document.title, url: location.href, text, elements, next });
+  return JSON.stringify({ title: document.title, url: location.href, text, elements, away, next });
 })()"#;
 
 pub(crate) async fn page(s: &mut Session, loaded: bool) -> anyhow::Result<String> {

@@ -56,6 +56,8 @@ pub async fn choose(app: &App, caller: &Caller, given: protocol::EditNoticeChoic
         };
         done.map_err(anyhow::Error::from)?;
     }
+    // Their open apps go by the choices themselves, whichever of them this one was made in.
+    app.hub.publish(protocol::ServerMsg::NoticeChoicesChanged { person: person.clone() });
     Ok(chosen(app, person).await?)
 }
 

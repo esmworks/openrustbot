@@ -134,11 +134,15 @@ const POINT: &str = r#"(() => {
     root = inner;
   }
   if (!e || e.localName === 'html' || e.localName === 'body') return null;
-  e = e.closest('a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option]') || e;
+  const control = e.closest('a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], [role=option]');
+  e = control || e;
   const kind = e => e.localName === 'a' ? 'link' : e.localName === 'input' ? `input (${e.type || 'text'})` : e.getAttribute('role') || e.localName;
   const name = e => clean(e.getAttribute('aria-label') || (e.labels && e.labels[0] ? e.labels[0].innerText : '') || (['input', 'textarea', 'select'].includes(e.localName) ? (['submit', 'button', 'reset'].includes(e.type) ? e.value : e.placeholder) : e.innerText) || e.title || e.alt, 160);
   const what = kind(e), label = name(e);
-  const like = [...e.getRootNode().querySelectorAll(e.localName)].slice(0, 2000).filter(o => kind(o) === what && name(o) === label);
+  // Parts that hold others are not counted: boxes lie within boxes, and reading the words of each would read the page
+  // over and over, which stops a large one for seconds.
+  const single = o => control || !o.childElementCount;
+  const like = single(e) ? [...e.getRootNode().querySelectorAll(e.localName)].slice(0, 2000).filter(o => kind(o) === what && single(o) && name(o) === label) : [];
   const box = e.parentElement && e.parentElement.closest('li, tr, article, section, form, fieldset, dialog, nav, figure, header, footer, main, div');
   globalThis.orbPointed = { e, frames };
   return { what, label, nth: like.indexOf(e) + 1 || 1, of: like.length || 1, around: box ? clean(box.innerText, 200) : '', place: PLACE };

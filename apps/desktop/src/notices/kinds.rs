@@ -23,10 +23,8 @@ fn words(kind: NoticeKind) -> (&'static str, &'static str) {
 /// The card, from a server that keeps the choices.
 pub(super) fn section(s: &Host, p: &Pal, push: &PushDevices) -> Option<El> {
     let choices = push.choices.as_ref()?;
-    // A bot deleted since is no longer chosen.
-    let bot = s.settings.notices.bot.as_deref().and_then(|id| s.store.bots().iter().find(|b| b.id == id));
-    let of = bot.map(|b| b.id.as_str());
-    let mut rows = vec![item(p, "notice-of", None, t!("notices_kinds_of"), Some(exceptions(s, choices)), vec![whose(s, p, bot.map(|b| b.name.as_str()))])];
+    let of = s.notices_of();
+    let mut rows = vec![item(p, "notice-of", None, t!("notices_kinds_of"), Some(exceptions(s, choices)), vec![whose(s, p, of)])];
     for kind in NoticeKind::ALL {
         let (label, hint) = words(kind);
         let on = notice_told(choices, kind, of);
@@ -57,17 +55,39 @@ fn exceptions(s: &Host, choices: &[NoticeChoice]) -> String {
 /// The list of all bots and each bot, to say whose notices the switches are about.
 fn whose(s: &Host, p: &Pal, now: Option<&str>) -> El {
     let all = t!("notices_kinds_all");
-    let mut options = vec![all.to_owned()];
-    options.extend(s.store.bots().iter().map(|b| b.name.clone()));
-    choose(s, p, "notice-of-choice", t!("notices_kinds_of"), &options, now.unwrap_or(all), move |s: &mut Host, chosen| {
-        s.settings.notices.bot = s.store.bots().iter().find(|b| b.name == chosen).map(|b| b.id.clone());
+    let bots = told_apart(all, s.store.bots().iter().map(|b| (b.id.as_str(), b.name.as_str())));
+    let shown = bots.iter().find(|(id, _)| Some(id.as_str()) == now).map_or(all, |(_, label)| label.as_str()).to_owned();
+    let options: Vec<String> = std::iter::once(all.to_owned()).chain(bots.iter().map(|(_, label)| label.clone())).collect();
+    choose(s, p, "notice-of-choice", t!("notices_kinds_of"), &options, &shown, move |s: &mut Host, chosen| {
+        s.settings.notices.bot = bots.iter().find(|(_, label)| label == chosen).map(|(id, _)| id.clone());
     })
 }
 
-/// What a bot's message is news of. The run a routine started stands before its answer as the person's message.
-pub(crate) fn about(message: &ChatMessage, before: &[ChatMessage]) -> NoticeKind {
+/// Each bot's id with the words the list shows it by. The list hands back only those words, so a name already in it
+/// (another bot's, or the words for all bots) gets a number.
+fn told_apart<'a>(all: &str, bots: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (id, name) in bots {
+        let taken = |label: &str| label == all || out.iter().any(|(_, l)| l == label);
+        let mut label = name.to_owned();
+        let mut n = 2;
+        while taken(&label) {
+            label = format!("{name} ({n})");
+            n += 1;
+        }
+        out.push((id.to_owned(), label));
+    }
+    out
+}
+
+/// What a bot's message is news of: what the server `said`, by the turn that wrote it. An older server says nothing;
+/// then the person's last message before it tells, as which the run a routine started stands before its answer.
+pub(crate) fn about(message: &ChatMessage, said: Option<NoticeKind>, before: &[ChatMessage]) -> NoticeKind {
     if message.error.is_some() {
         return NoticeKind::Error;
+    }
+    if let Some(said) = said {
+        return said;
     }
     let asked = before.iter().rev().find(|m| matches!(m.author, protocol::Author::Person { .. }) && m.created_at <= message.created_at);
     match asked.and_then(|m| m.event.as_ref()) {
@@ -82,9 +102,14 @@ impl Host {
         self.settings.notices.push.as_ref().and_then(|p| p.choices.as_ref()).is_none_or(|choices| notice_told(choices, kind, Some(bot)))
     }
 
+    /// The bot whose exceptions the card is about; none for all bots. One deleted since is no longer chosen.
+    fn notices_of(&self) -> Option<&str> {
+        self.settings.notices.bot.as_deref().filter(|id| self.store.bots().iter().any(|b| b.id == *id))
+    }
+
     fn choose_notice(&self, kind: NoticeKind, on: Option<bool>) {
         let api = self.api.clone();
-        let edit = EditNoticeChoice { kind, bot: self.settings.notices.bot.clone(), on };
+        let edit = EditNoticeChoice { kind, bot: self.notices_of().map(str::to_owned), on };
         self.job(async move {
             api.set_notice_choice(&edit).await?;
             Ok(Loaded::Push(api.push().await?))
@@ -116,10 +141,19 @@ mod tests {
         let person = |at, event| message(Author::Person { id: "p".into(), name: "Ada".into() }, at, event);
         let run = ChatEvent::RoutineRun { routine: "r".into(), run: "x".into(), name: "Morning".into() };
         let mut answer = message(Author::Bot { id: "b".into(), name: "Bora".into() }, 5, None);
-        assert_eq!(about(&answer, &[person(1, None), person(2, Some(run.clone()))]), NoticeKind::Routine);
+        assert_eq!(about(&answer, None, &[person(1, None), person(2, Some(run.clone()))]), NoticeKind::Routine);
         // Their own words in the routine's chat are answered to them.
-        assert_eq!(about(&answer, &[person(1, Some(run)), person(2, None)]), NoticeKind::Reply);
+        assert_eq!(about(&answer, None, &[person(1, Some(run.clone())), person(2, None)]), NoticeKind::Reply);
+        // Words written while the run goes on do not make its answer theirs: the server knows whose turn it was.
+        assert_eq!(about(&answer, Some(NoticeKind::Routine), &[person(1, Some(run)), person(2, None)]), NoticeKind::Routine);
         answer.error = Some("no".into());
-        assert_eq!(about(&answer, &[]), NoticeKind::Error);
+        assert_eq!(about(&answer, Some(NoticeKind::Reply), &[]), NoticeKind::Error);
+    }
+
+    #[test]
+    fn bots_of_one_name_are_told_apart_in_the_list() {
+        let bots = [("a", "Asistan"), ("b", "Asistan"), ("c", "Asistan (2)"), ("d", "All bots")];
+        let labels: Vec<String> = told_apart("All bots", bots.into_iter()).into_iter().map(|(_, label)| label).collect();
+        assert_eq!(labels, ["Asistan", "Asistan (2)", "Asistan (2) (2)", "All bots (2)"]);
     }
 }

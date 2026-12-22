@@ -75,6 +75,7 @@ struct NoticeSettings: View {
             }
         }
         .task { await load() }
+        .onChange(of: store.noticeChoicesChanges) { Task { await load() } }
         if let away = push?.away {
             PageSection(title: String(localized: "When you are at a computer"), footer: String(localized: "News shows on the computer first; the phones hear of it once you have not touched the computer for this long. A question still waiting then is sent too.")) {
                 MenuRow(label: String(localized: "Tell the phones"), value: awayWords(away.afterSeconds)) {

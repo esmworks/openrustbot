@@ -251,10 +251,10 @@ impl crate::Host {
         // A chat bots keep between themselves is not the person's to be called to.
         let between_bots = |chat: &str| self.store.chats().iter().find(|c| c.id == chat).is_none_or(|c| c.thread_of.is_some());
         match event {
-            ServerMsg::Message { message, .. } => {
+            ServerMsg::Message { message, about, .. } => {
                 let Author::Bot { id: bot, name } = &message.author else { return None };
                 let new = message.created_at > self.started_ms && !self.store.messages(&message.chat).iter().any(|m| m.id == message.id);
-                let about = crate::notices::about(message, self.store.messages(&message.chat));
+                let about = crate::notices::about(message, *about, self.store.messages(&message.chat));
                 if !new || self.prefs.notify != Notify::All || self.is_muted(bot) || !self.hears_of(about, bot) || in_sight(&message.chat) || between_bots(&message.chat) {
                     return None;
                 }

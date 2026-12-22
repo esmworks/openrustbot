@@ -17,10 +17,12 @@ public struct ServerMsgHello: Codable, Sendable, Equatable {
 public struct ServerMsgMessage: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var message: ChatMessage
+    public var about: NoticeKind?
 
-    public init(rev: UInt64, message: ChatMessage) {
+    public init(rev: UInt64, message: ChatMessage, about: NoticeKind? = nil) {
         self.rev = rev
         self.message = message
+        self.about = about
     }
 }
 
@@ -274,6 +276,14 @@ public struct ServerMsgPeopleChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgNoticeChoicesChanged: Codable, Sendable, Equatable {
+    public var person: String
+
+    public init(person: String) {
+        self.person = person
+    }
+}
+
 public struct ServerMsgComputer: Codable, Sendable, Equatable {
     public var state: ComputerState
 
@@ -298,7 +308,8 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// none), so a client knows when it has caught up. The changes after `since` follow, then the live stream. A
     /// client drops its live turn when it gets `hello`, since a snapshot follows.
     case hello(ServerMsgHello)
-    /// A saved message, new or changed.
+    /// A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or
+    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on.
     case message(ServerMsgMessage)
     /// A turn started; carries no `rev`.
     case turnStarted(ServerMsgTurnStarted)
@@ -349,6 +360,10 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// from before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`
     /// again, also on `hello`, as one sent while it was away is not sent again.
     case peopleChanged(ServerMsgPeopleChanged)
+    /// What `person` hears of changed, on another of their devices as likely as on this one; carries no `rev`, as
+    /// `people.changed`, and only that person is sent it. A client that goes by the choices reads `GET /api/push` again,
+    /// also when it connects.
+    case noticeChoicesChanged(ServerMsgNoticeChoicesChanged)
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     case computer(ServerMsgComputer)
@@ -389,6 +404,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
         case "people.changed": self = .peopleChanged(try ServerMsgPeopleChanged(from: decoder))
+        case "notice_choices.changed": self = .noticeChoicesChanged(try ServerMsgNoticeChoicesChanged(from: decoder))
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         default: self = .unknown(tag)
@@ -422,6 +438,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
         case .peopleChanged(let v): try c.encode("people.changed", forKey: .tag); try v.encode(to: encoder)
+        case .noticeChoicesChanged(let v): try c.encode("notice_choices.changed", forKey: .tag); try v.encode(to: encoder)
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
@@ -900,6 +917,41 @@ public enum RoutineChange: Codable, Sendable, Equatable {
         case .updated: try c.encode("updated")
         case .deleted: try c.encode("deleted")
         case .stopped: try c.encode("stopped")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// What a notice is about, for a person to choose which they hear of.
+public enum NoticeKind: Codable, Sendable, Equatable {
+    case question
+    case approval
+    case error
+    case routine
+    case reply
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "question": self = .question
+        case "approval": self = .approval
+        case "error": self = .error
+        case "routine": self = .routine
+        case "reply": self = .reply
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .question: try c.encode("question")
+        case .approval: try c.encode("approval")
+        case .error: try c.encode("error")
+        case .routine: try c.encode("routine")
+        case .reply: try c.encode("reply")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -6960,41 +7012,6 @@ public struct NoticeChoice: Codable, Sendable, Equatable {
         self.kind = kind
         self.bot = bot
         self.on = on
-    }
-}
-
-/// What a notice is about, for a person to choose which they hear of.
-public enum NoticeKind: Codable, Sendable, Equatable {
-    case question
-    case approval
-    case error
-    case routine
-    case reply
-    /// A value this app does not know yet.
-    case unknown(String)
-
-    public init(from decoder: any Decoder) throws {
-        let s = try decoder.singleValueContainer().decode(String.self)
-        switch s {
-        case "question": self = .question
-        case "approval": self = .approval
-        case "error": self = .error
-        case "routine": self = .routine
-        case "reply": self = .reply
-        default: self = .unknown(s)
-        }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .question: try c.encode("question")
-        case .approval: try c.encode("approval")
-        case .error: try c.encode("error")
-        case .routine: try c.encode("routine")
-        case .reply: try c.encode("reply")
-        case .unknown(let s): try c.encode(s)
-        }
     }
 }
 

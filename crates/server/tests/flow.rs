@@ -211,7 +211,7 @@ async fn reconnecting_with_since_brings_only_what_was_missed() {
     let mut revs = vec![];
     for _ in 0..2 {
         match feed.next().await {
-            ServerMsg::Message { rev, message } => {
+            ServerMsg::Message { rev, message, .. } => {
                 assert_ne!(message.id, first.id);
                 revs.push(rev);
             }

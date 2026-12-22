@@ -52,6 +52,7 @@ impl Totals {
         let totals = v["modelUsage"].as_object()?;
         let resumed = std::mem::take(&mut self.resumed);
         let calls = if resumed { by_model(calls) } else { vec![] };
+        let calls = as_in_totals(calls, totals);
         let main = calls.iter().max_by_key(|m| taken_in(m)).map(|m| m.model.clone());
         let mut models = vec![];
         for (model, t) in totals {
@@ -96,6 +97,20 @@ fn first_after_resuming(now: ModelUsage, rise: Option<ModelUsage>, made: Option<
     // The session's past is in the totals and was never read here: the turn is what its calls told, which the server
     // prices from its list.
     made.map(|m| ModelUsage { output_tokens: m.output_tokens.max(output), cost_usd: None, ..m.clone() })
+}
+
+/// `calls` under the names `totals` gives their models. The totals may name one with its variant, as in the `[1m]` of a
+/// longer context window, where the calls themselves do not.
+fn as_in_totals(mut calls: Vec<ModelUsage>, totals: &serde_json::Map<String, Value>) -> Vec<ModelUsage> {
+    fn bare(model: &str) -> &str {
+        model.split('[').next().unwrap_or(model)
+    }
+    for call in calls.iter_mut().filter(|c| !totals.contains_key(&c.model)) {
+        if let Some(named) = totals.keys().find(|t| bare(t) == bare(&call.model)) {
+            call.model.clone_from(named);
+        }
+    }
+    calls
 }
 
 /// The calls of a turn added up by model.
@@ -162,6 +177,16 @@ mod tests {
         let mut t = Totals::default();
         t.new_process(true);
         assert_eq!(share(&mut t, result((60_000, 9_000, 50, 0.5), 50), &[call(60_000, 9_000)]), (60_000, 9_000, 50, Some(0.5)));
+    }
+
+    #[test]
+    fn a_model_the_totals_name_with_its_variant_is_the_one_the_calls_name_without() {
+        let mut t = Totals::default();
+        t.new_process(true);
+        let mut v = result((61_333, 122_137, 529, 1.0), 212);
+        let of_m = v["modelUsage"]["m"].take();
+        v["modelUsage"] = json!({ "m[1m]": of_m });
+        assert_eq!(share(&mut t, v, &[call(150, 61_183)]), (150, 61_183, 212, None));
     }
 
     #[test]
