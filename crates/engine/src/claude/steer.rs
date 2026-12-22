@@ -194,7 +194,7 @@ mod tests {
         let done = |id: &str| json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": id, "content": "ok" }] } });
         assert!(!after(&[]).would_lose(), "nothing yet");
         assert!(!after(&[block("thinking")]).would_lose(), "a thought is taken up again");
-        assert!(after(&[tool.clone()]).would_lose(), "a call may run before its message is whole");
+        assert!(after(std::slice::from_ref(&tool)).would_lose(), "a call may run before its message is whole");
         assert!(after(&[block("text")]).would_lose());
         assert!(!after(&[block("text"), stop.clone()]).would_lose());
         assert!(after(&[tool, stop, call("a"), call("b"), done("a")]).would_lose(), "one of two still runs");
