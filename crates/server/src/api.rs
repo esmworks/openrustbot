@@ -235,6 +235,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/cards/{card}/answer", post(answer_card))
         .route("/api/cards/{card}/skip", post(skip_card))
         .route("/api/files/{file}", get(crate::file_download::download_file))
+        .route("/api/files/{file}/cells", post(crate::sheet_edit::change_cells))
         .route("/api/pair", post(new_pair_code))
         .route("/api/sessions", get(list_sessions))
         .route("/api/sessions/{session}", axum::routing::delete(end_session))

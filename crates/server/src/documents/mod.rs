@@ -20,7 +20,7 @@ mod docx;
 mod formula;
 mod html;
 mod mail_file;
-mod office;
+pub(crate) mod office;
 mod pdf;
 mod xlsx;
 

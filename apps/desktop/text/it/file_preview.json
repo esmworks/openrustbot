@@ -11,5 +11,6 @@
   "preview_show_page": "Pagina",
   "preview_show_code": "Sorgente",
   "preview_copy_code": "Copia sorgente",
-  "preview_code_copied": "Sorgente copiato"
+  "preview_code_copied": "Sorgente copiato",
+  "preview_cells_kept": "La copia modificata andrà con il tuo prossimo messaggio. Il file originale resta com’era."
 }

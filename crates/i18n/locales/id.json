@@ -52,6 +52,7 @@
   "no_such_chat": "Obrolan tidak ditemukan.",
   "no_such_message": "Pesan tidak ditemukan.",
   "no_such_file": "File tidak ditemukan.",
+  "cell_not_changed": "Sel ini tidak dapat diubah di sini: mungkin bagian dari sel gabungan atau rumus yang mencakup beberapa sel.",
   "no_such_group": "Grup tidak ditemukan.",
   "no_such_note": "Catatan tidak ditemukan.",
   "no_such_person": "Orang tidak ditemukan.",

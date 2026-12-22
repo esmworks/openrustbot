@@ -148,6 +148,8 @@ pub enum Arrived {
     Recognized { book: std::sync::Arc<crate::office_pages::Book>, page: usize, text: crate::office_text::PageText },
     /// The text of a document's selection, read in full.
     Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
+    /// A workbook with cells changed in it.
+    Changed(Box<crate::office_sheet::edit::Changed>),
 }
 
 impl Host {
@@ -156,6 +158,7 @@ impl Host {
             Arrived::File(preview) => self.file_fetched(preview),
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
             Arrived::Copy { book, words } => self.copy_read(&book, words),
+            Arrived::Changed(changed) => self.cells_changed(*changed),
             Arrived::Recognized { book, page, text } => self.page_recognized(&book, page, text),
         }
     }
@@ -227,6 +230,7 @@ impl Host {
     }
 
     pub(crate) fn close_preview(&mut self) {
+        crate::office_sheet::edit::keep(self);
         self.preview = None;
         crate::web_pane::close();
         self.version += 1;

@@ -52,6 +52,7 @@
   "no_such_chat": "No existe esa conversación.",
   "no_such_message": "No existe ese mensaje.",
   "no_such_file": "No existe ese archivo.",
+  "cell_not_changed": "Esta celda no se puede cambiar aquí: puede formar parte de una celda combinada o de una fórmula que abarca varias celdas.",
   "no_such_group": "No existe ese grupo.",
   "no_such_note": "No existe esa nota.",
   "no_such_person": "No existe esa persona.",

@@ -161,6 +161,7 @@ mod bot_pictures;
 mod video_create;
 mod media_settings;
 mod files_search;
+mod sheet_edit;
 mod slides;
 pub mod plain_reads;
 pub mod plan;

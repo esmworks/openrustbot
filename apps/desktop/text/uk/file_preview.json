@@ -11,5 +11,6 @@
   "preview_show_page": "Сторінка",
   "preview_show_code": "Вихідний код",
   "preview_copy_code": "Копіювати код",
-  "preview_code_copied": "Код скопійовано"
+  "preview_code_copied": "Код скопійовано",
+  "preview_cells_kept": "Змінена копія піде з наступним повідомленням. Сам файл залишився без змін."
 }

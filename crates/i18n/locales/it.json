@@ -52,6 +52,7 @@
   "no_such_chat": "Chat inesistente.",
   "no_such_message": "Messaggio inesistente.",
   "no_such_file": "File inesistente.",
+  "cell_not_changed": "Questa cella non può essere modificata qui: potrebbe far parte di una cella unita o di una formula estesa a più celle.",
   "no_such_group": "Gruppo inesistente.",
   "no_such_note": "Nota inesistente.",
   "no_such_person": "Persona inesistente.",

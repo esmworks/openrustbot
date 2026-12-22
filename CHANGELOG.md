@@ -19,6 +19,9 @@ start.
   (`openrustbot://mcp/install?name=…&config=…`). The form opens with the name and the address, says that a link filled
   it, and nothing is added until the person presses the button. A link that would run a command on the computer or
   brings a key of its own is refused.
+- A cell of an Excel file open beside the chat is changed by hand: select it and type, or press it twice. The totals
+  follow at once. The changed file goes with the person's next message, so the bot sees what they changed, and the file
+  they opened stays as it was.
 
 ### Changed
 

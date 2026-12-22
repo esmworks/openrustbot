@@ -63,6 +63,7 @@
   "no_such_chat": "Böyle bir sohbet yok.",
   "no_such_message": "Böyle bir mesaj yok.",
   "no_such_file": "Böyle bir dosya yok.",
+  "cell_not_changed": "Bu hücre buradan değiştirilemiyor: birleştirilmiş bir hücrenin ya da birkaç hücreye yayılan bir formülün parçası olabilir.",
   "no_such_group": "Böyle bir grup yok.",
   "no_such_note": "Böyle bir not yok.",
   "no_such_person": "Böyle bir kişi yok.",

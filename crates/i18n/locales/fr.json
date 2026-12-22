@@ -52,6 +52,7 @@
   "no_such_chat": "Cette conversation n’existe pas.",
   "no_such_message": "Ce message n’existe pas.",
   "no_such_file": "Ce fichier n’existe pas.",
+  "cell_not_changed": "Cette cellule ne peut pas être modifiée ici : elle fait peut-être partie d’une cellule fusionnée ou d’une formule portant sur plusieurs cellules.",
   "no_such_group": "Ce groupe n’existe pas.",
   "no_such_note": "Cette note n’existe pas.",
   "no_such_person": "Cette personne n’existe pas.",

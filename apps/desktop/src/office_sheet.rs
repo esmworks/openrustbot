@@ -1,5 +1,6 @@
 //! A workbook's sheets as a workbook's program shows them: a grid with its column letters and row numbers, a cell
-//! picked with its name and what was typed in it above, and a tab for each sheet below.
+//! picked with its name and what was typed in it above, where it can be changed (`edit`), and a tab for each sheet
+//! below.
 //!
 //! A sheet takes the app's look: its cells keep their own fills, turned to their dark shade on a dark look, and any text
 //! that would not read on its cell takes the look's own. Each row is built once for each sheet shown; a press on a cell
@@ -7,12 +8,14 @@
 
 use std::sync::Arc;
 
-use rune::{El, TextStyle, col, row, text};
+use rune::{El, TextEdit, TextStyle, col, row, text, text_input};
 use session_view::palette::Pal;
 
 use crate::Host;
 use crate::office_view::{Drawn, cut_note};
 use crate::text::t;
+
+pub(crate) mod edit;
 
 /// The most columns and cells of a sheet drawn; a sheet keeps at least `ROWS_LEAST` rows within the cells.
 const COLS_MAX: u32 = 60;
@@ -38,13 +41,19 @@ const CHAR_W: f32 = 0.56;
 
 /// A workbook shown: its sheets, the one shown, whether the list of them all is open, the cell picked, by its place
 /// among the rows and columns shown, and how many times a column was dragged wider or narrower.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Book {
     sheets: Arc<Vec<Sheet>>,
     at: usize,
     listed: bool,
     picked: Option<(usize, usize)>,
     widened: u32,
+    /// Whether its cells can be changed here, how it counts its days, what is in the box the picked cell is typed in,
+    /// and the changes on their way.
+    can: bool,
+    system: gridcraft_core::DateSystem,
+    typed: TextEdit,
+    edits: edit::Shared,
 }
 
 impl Book {
@@ -90,6 +99,8 @@ struct Cell {
     align: Align,
     high: High,
     wrap: bool,
+    /// Whether its number shows as a date.
+    dated: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -166,15 +177,26 @@ fn letters(mut col: u32) -> String {
 
 /// A workbook's sheets that show, read from the file's bytes; `ext` says which kind of workbook.
 pub fn read(bytes: &[u8], ext: &str) -> anyhow::Result<Book> {
+    read_with(bytes, ext, false)
+}
+
+/// [`read`], with every formula worked out `again` rather than shown as the file's program left it: after a change
+/// made here the file holds only what the server could work out.
+fn read_with(bytes: &[u8], ext: &str, again: bool) -> anyhow::Result<Book> {
     let read = match ext {
         "xls" => gridcraft_xlsx::read_xls(bytes),
         "ods" => gridcraft_xlsx::read_ods(bytes),
         _ => gridcraft_xlsx::read_xlsx(bytes),
     };
-    let (book, _) = read.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (mut book, _) = read.map_err(|e| anyhow::anyhow!("{e}"))?;
+    if again {
+        gridcraft_calc::Calc::new().recalc_all_with_saved_unavailable(&mut book);
+    }
     let sheets = sheets(&book);
     let picked = sheets.first().filter(|s| !s.rows.is_empty() && !s.cols.is_empty()).map(|_| (0, 0));
-    Ok(Book { sheets: Arc::new(sheets), at: 0, listed: false, picked, widened: 0 })
+    let mut shown = Book { sheets: Arc::new(sheets), can: edit::can(ext), system: book.date_system, ..Default::default() };
+    shown.pick(picked);
+    Ok(shown)
 }
 
 fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
@@ -227,6 +249,7 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
                                     VAlign::Bottom => High::Bottom,
                                 },
                                 wrap: style.align.wrap,
+                                dated: format.is_date(),
                                 words: shown.text,
                                 typed: sheet.input_text(at),
                                 bold: style.font.bold,
@@ -464,17 +487,20 @@ fn book_mut(s: &mut Host) -> Option<&mut Book> {
 }
 
 fn show_sheet(s: &mut Host, i: usize) {
+    edit::keep(s);
     if let Some(book) = book_mut(s) {
         book.at = i;
         book.listed = false;
-        book.picked = book.sheets.get(i).filter(|s| !s.rows.is_empty() && !s.cols.is_empty()).map(|_| (0, 0));
+        let first = book.sheets.get(i).filter(|s| !s.rows.is_empty() && !s.cols.is_empty()).map(|_| (0, 0));
+        book.pick(first);
         s.version += 1;
     }
 }
 
 fn pick(s: &mut Host, row: usize, col: usize) {
+    edit::keep(s);
     if let Some(book) = book_mut(s) {
-        book.picked = Some((row, col));
+        book.pick(Some((row, col)));
         s.version += 1;
     }
 }
@@ -500,11 +526,24 @@ fn sheet_key(s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
         tx.copy(sheet.rows.get(r).and_then(|row| row.cells.get(c)).map(|cell| cell.words.clone()).unwrap_or_default());
         return true;
     }
+    // As in a workbook's program: typing writes over the cell, Return or F2 goes into it, Delete empties it.
+    if !ev.mods.cmd && !ev.mods.ctrl {
+        match &ev.key {
+            rune::Key::Text(words) => return edit::start(s, Some(words), tx),
+            rune::Key::Enter | rune::Key::Function(2) => return edit::start(s, None, tx),
+            rune::Key::Delete | rune::Key::Backspace if book.can => {
+                book.typed = TextEdit::new("");
+                edit::keep(s);
+                return true;
+            }
+            _ => {}
+        }
+    }
     if ev.mods.cmd || ev.mods.shift {
         return false;
     }
     let Some(to) = moved((r, c), &ev.key, sheet.rows.len(), sheet.cols.len()) else { return false };
-    book.picked = Some(to);
+    book.pick(Some(to));
     s.version += 1;
     tx.instant();
     tx.scroll_into_view("office-grid-picked");
@@ -521,14 +560,16 @@ pub fn view(p: &Pal, book: &Book, width: f32) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(picked_bar(p, picked.map(|(_, c, r, (letters, _))| (format!("{letters}{}", r.number), r.cells.get(c).map_or("", |cell| cell.typed.as_str())))))
+        .child(picked_bar(p, book, picked.map(|(_, c, r, (letters, _))| (format!("{letters}{}", r.number), r.cells.get(c).map_or("", |cell| cell.typed.as_str())))))
         .child(grid(p, book, sheet, picked.map(|(r, c, _, _)| (r, c)), width))
         .children(bar)
 }
 
 /// The cell picked, by its name, and what was typed in it, above the grid as a workbook's program shows them.
-fn picked_bar(p: &Pal, picked: Option<(String, &str)>) -> El {
-    let (name, typed) = picked.unwrap_or_default();
+/// In a workbook that can be changed, the words are a box to type in.
+fn picked_bar(p: &Pal, book: &Book, picked: Option<(String, &str)>) -> El {
+    let words = if book.can && picked.is_some() { typed_box(p, book) } else { typed_words(p, picked.as_ref().map_or("", |(_, typed)| typed)) };
+    let (name, _) = picked.unwrap_or_default();
     row()
         .key("office-picked")
         .w_full()
@@ -550,7 +591,50 @@ fn picked_bar(p: &Pal, picked: Option<(String, &str)>) -> El {
                 .child(text(name).font(TextStyle::new(12.5, 500.0)).color(p.text).truncate()),
         )
         .child(text("fx").font(TextStyle::new(13.0, 500.0).italic()).color(p.muted))
-        .child(text(typed.to_owned()).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
+        .child(words)
+}
+
+fn typed_words(p: &Pal, typed: &str) -> El {
+    text(typed.to_owned()).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0)
+}
+
+/// The box the picked cell is typed in.
+fn typed_box(p: &Pal, book: &Book) -> El {
+    let input = text_input(&book.typed, TextStyle::new(13.0, 400.0))
+        .key(edit::INPUT)
+        .label(t!("preview_cell"))
+        .color(p.text)
+        .single_line()
+        .on_edit_opt(|s: &mut Host| book_mut(s).map(|b| &mut b.typed))
+        .on_input_key(|s: &mut Host, ev: &rune::KeyEvent, tx: &mut rune::Tx| {
+            if ev.key != rune::Key::Escape {
+                return false;
+            }
+            edit::leave(s);
+            tx.focus("office-grid", false);
+            tx.instant();
+            true
+        })
+        // A press elsewhere keeps what was typed, as in a workbook's program.
+        .on_focus_change(|s: &mut Host, focused: bool, _: &mut rune::Tx| {
+            if !focused {
+                edit::keep(s);
+            }
+        })
+        .on_submit(|s: &mut Host, tx: &mut rune::Tx| {
+            edit::keep(s);
+            if let Some(book) = book_mut(s)
+                && let Some((r, c)) = book.picked
+            {
+                let rows = book.sheets.get(book.at).map_or(0, |sheet| sheet.rows.len());
+                book.pick(Some(((r + 1).min(rows.saturating_sub(1)), c)));
+                s.version += 1;
+            }
+            tx.focus("office-grid", false);
+            tx.scroll_into_view("office-grid-picked");
+            tx.instant();
+        });
+    row().key("office-picked-value").min_w(0.0).shrink().grow(1.0).clip_rounded(0.0).child(input.grow(1.0).shrink().min_w(0.0))
 }
 
 /// Columns after the sheet's own, empty, to fill the place's `width`.
@@ -692,6 +776,10 @@ fn cell_place(look: &Look, cell: &Cell, w: f32, h: f32, ri: usize, ci: usize) ->
         .on_press(move |s: &mut Host, tx: &mut rune::Tx| {
             tx.focus("office-grid", false);
             pick(s, ri, ci);
+        })
+        .on_double_press(move |s: &mut Host, tx: &mut rune::Tx| {
+            pick(s, ri, ci);
+            edit::start(s, None, tx);
         })
         .child(words);
     // The lines a wrapped cell's height was worked out for are a guess: any more stay inside it.

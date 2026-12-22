@@ -11,5 +11,6 @@
   "preview_show_page": "Página",
   "preview_show_code": "Código-fonte",
   "preview_copy_code": "Copiar código-fonte",
-  "preview_code_copied": "Código-fonte copiado"
+  "preview_code_copied": "Código-fonte copiado",
+  "preview_cells_kept": "A cópia alterada vai com sua próxima mensagem. O arquivo original continua como estava."
 }

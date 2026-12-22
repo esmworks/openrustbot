@@ -63,6 +63,7 @@
   "no_such_chat": "No such chat.",
   "no_such_message": "No such message.",
   "no_such_file": "No such file.",
+  "cell_not_changed": "This cell can't be changed here: it may be part of a merged cell, or of a formula worked out over several cells.",
   "no_such_group": "No such group.",
   "no_such_note": "No such note.",
   "no_such_person": "No such person.",

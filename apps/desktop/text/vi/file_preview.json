@@ -11,5 +11,6 @@
   "preview_show_page": "Trang",
   "preview_show_code": "Mã nguồn",
   "preview_copy_code": "Sao chép mã nguồn",
-  "preview_code_copied": "Đã sao chép mã nguồn"
+  "preview_code_copied": "Đã sao chép mã nguồn",
+  "preview_cells_kept": "Bản sao đã sửa sẽ đi cùng tin nhắn tiếp theo của bạn. Tệp gốc vẫn giữ nguyên."
 }

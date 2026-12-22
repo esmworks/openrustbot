@@ -52,6 +52,7 @@
   "no_such_chat": "Diesen Chat gibt es nicht.",
   "no_such_message": "Diese Nachricht gibt es nicht.",
   "no_such_file": "Diese Datei gibt es nicht.",
+  "cell_not_changed": "Diese Zelle kann hier nicht geändert werden: Sie gehört vielleicht zu einer verbundenen Zelle oder zu einer Formel über mehrere Zellen.",
   "no_such_group": "Diese Gruppe gibt es nicht.",
   "no_such_note": "Diese Notiz gibt es nicht.",
   "no_such_person": "Diese Person gibt es nicht.",

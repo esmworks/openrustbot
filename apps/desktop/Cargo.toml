@@ -62,6 +62,7 @@ wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "8edd
 gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
+gridcraft-calc = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 # A PDF a bot sent, drawn here page by page as a Word document is, rather than in the system's own viewer.
 hayro = "0.10"

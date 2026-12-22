@@ -11,5 +11,6 @@
   "preview_show_page": "页面",
   "preview_show_code": "源代码",
   "preview_copy_code": "复制源代码",
-  "preview_code_copied": "已复制源代码"
+  "preview_code_copied": "已复制源代码",
+  "preview_cells_kept": "修改后的副本会随你的下一条消息发送。原文件保持不变。"
 }
