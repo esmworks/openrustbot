@@ -52,6 +52,7 @@ COPY --from=build /usr/local/bin/orb-docker /usr/local/bin/orb-docker
 # and every command would fail in it. The container is the boundary, and the server passes the CLIs no secrets in
 # their environment. Chromium's own sandbox needs user namespaces, which those limits refuse too, and a larger
 # /dev/shm than the container's: the browser runs without both, inside the same boundary.
+# OPENRUSTBOT_IN_IMAGE lets the server tell bots which programs are missing here (`shell_tools`).
 ENV LANG=C.UTF-8 \
     OPENRUSTBOT_BROWSER_SANDBOX=false \
     OPENRUSTBOT_CLAUDE_ENV_SCRUB=false \
@@ -60,6 +61,7 @@ ENV LANG=C.UTF-8 \
     OPENRUSTBOT_DATA_DIR=/data \
     OPENRUSTBOT_DRAIN_SECS=1500 \
     OPENRUSTBOT_DOCKER=/usr/local/bin/orb-docker \
+    OPENRUSTBOT_IN_IMAGE=true \
     OPENRUSTBOT_COMPUTER_SOCKET=/run/orb-computer/sock \
     OPENRUSTBOT_LISTEN=0.0.0.0:7420 \
     PATH=/data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
