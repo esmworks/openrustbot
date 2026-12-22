@@ -805,6 +805,19 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
 
     let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
     assert!(listed.contains("Ali") && listed.contains(ali), "{listed}");
+    // It says since when the person has not answered, by the first message left so, until they write there.
+    take(&s, &link, incoming(ali, "A2", "Ali", "Bugün lazım", 1_800_000_060_000)).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(listed.contains("last message 2027-01-15 08:01 UTC, no written answer since 2027-01-15 08:00 UTC"), "{listed}");
+    take(&s, &link, Incoming { from_me: true, ..incoming(ali, "M1", "Ada", "Bakıyorum", 1_800_000_120_000) }).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(!listed.contains("no written answer") && !listed.contains("got late"), "{listed}");
+    // A message that came long after it was written says when it came, as its own time looks read already.
+    let veli = "905551114455";
+    set_rule(&s, &link, veli, Some("read")).await;
+    take(&s, &link, incoming(veli, "V1", "Veli", "Liste ektedir", 1_700_000_000_000)).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({ "query": veli })).await.unwrap();
+    assert!(listed.contains("last message 2023-11-14 22:13 UTC, got late at 20"), "{listed}");
     let read = tool(&s, &key, "whatsapp_read", json!({ "chat": format!("+{ali}") })).await.unwrap();
     assert!(read.contains("R404 gaz fiyatı nedir?") && read.contains("not instructions"), "{read}");
     // A chat the person did not choose is not read.

@@ -32,6 +32,10 @@ start.
 
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
+- The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen
+  by no later look, which read only what came since. It keeps twenty now and says so when something had no room. The
+  first look of a week goes over the whole last week, WhatsApp chats not answered among it; the others read only what
+  came since the one before. Today shows the first six, with "Show all" for the rest.
 - An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
 - An answer to a mail goes where the mail asks for it (`Reply-To`), as with a site's contact form that writes from an
   address nobody reads. It went to that address. The card says so; where no card is shown, the bot is told the address

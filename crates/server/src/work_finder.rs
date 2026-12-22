@@ -24,7 +24,7 @@ static SWITCHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const NAME_TR: &str = "İş takibi";
 const NAME_EN: &str = "Work follow-up";
 
-const PROMPT_TR: &str = "İşlerimi iyi bir asistan gibi takip et. Son bakışından bu yana olanlara bak; ilk bakışında en çok son bir güne.
+const PROMPT_TR: &str = "İşlerimi iyi bir asistan gibi takip et. Son bakışından bu yana olanlara bak; ilk bakışında son bir haftaya.
 
 Nereye bakacaksın:
 - Seninle ve diğer botlarımla konuşurken söylediklerime (today_read, search_chats, bot_chats_read). \"Bakmam lazım\", \"yarın ararım\", \"şunu sormam gerek\" dediğim her şey bir iştir.
@@ -41,7 +41,7 @@ Açık işleri routine_alerts ile tut, quiet true olsun: key hep aynı kalsın, 
 
 Cevabın bana bildirim olarak gelir. Yalnızca bilmem gereken yeni bir şey varsa yaz: bir insanın yazacağı gibi, iki üç cümlede ne olduğunu, ne hazırladığını ve benden ne istediğini söyle; hazırladığın metin varsa altına ekle. Daha önce söylediğini tekrarlama.";
 
-const PROMPT_EN: &str = "Follow my work as a good assistant would. Look at what happened since your last look; on your first, at most the last day.
+const PROMPT_EN: &str = "Follow my work as a good assistant would. Look at what happened since your last look; on your first, at the last week.
 
 Where to look:
 - What I said while talking with you and my other bots (today_read, search_chats, bot_chats_read). Anything like \"I need to check\", \"I'll call tomorrow\" or \"I should ask\" is a piece of work.
@@ -57,6 +57,81 @@ What to do:
 Keep the open matters with routine_alerts, with quiet true: the same key each time, a title that says the work in one line, what you prepared in detail, and where it came from in source (\"Ayşe's mail\", \"our chat\"). Leave out what is done.
 
 Your answer reaches me as a notification. Write one only when there is something new I should know: as a person would, in two or three sentences, what happened, what you prepared and what you need from me, with any text you prepared below. Do not repeat what you told me before.";
+
+/// What every look is told besides its instructions, which the person may have changed and which a routine made
+/// earlier keeps as they were. A look has little room for what it read and its answer is short, so a matter it noticed
+/// but did not write down was gone: the looks after it read only what came since.
+pub const KEEP_ALL_NOTE: &str = "The looks after this one read only what came since, so put every matter you notice in \
+    routine_alerts, also one you prepared nothing for or leave out of your answer: set them as soon as you know what \
+    waits, before you gather what each needs, and again at the end. Each list replaces the one before, so the last one \
+    holds every matter that still stands. Name in one line of your answer what they had no room for.";
+
+/// What the first look of a week is told: it catches what the week's looks missed or had no room for.
+pub const WIDE_NOTE: &str = "This look goes over the whole last week, whatever the instructions below say of how far \
+    back: go through the mails and messages of the week that wait for the person, among them every chat whatsapp_chats \
+    says has no written answer (they may have answered with a reaction, which is not seen: raise one only when \
+    something still waits there), and pass over what an alert, open or closed, covers already.";
+
+const WEEK_MS: i64 = 7 * 86_400_000;
+
+/// Whether the look `run` goes over the whole week: none that is done has since the week began, on Monday in the
+/// routine's `timezone`. A week is what it goes back, so no day falls between two of them.
+async fn wide(app: &App, routine: &str, timezone: &str, run: &str, now: i64) -> anyhow::Result<bool> {
+    let tz = jiff::tz::TimeZone::get(timezone).unwrap_or(jiff::tz::TimeZone::UTC);
+    let done: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM people p JOIN routine_runs r ON r.id = p.work_sweep
+          WHERE p.work_finder = ? AND r.routine = p.work_finder AND r.id != ? AND r.status = 'done' AND r.started_at >= ?)",
+    )
+    .bind(routine)
+    .bind(run)
+    .bind(week_start(now, &tz)?)
+    .fetch_one(&app.hub.read)
+    .await?;
+    Ok(!done)
+}
+
+/// When the week `now` is in began: Monday at midnight in `tz`, in Unix milliseconds.
+fn week_start(now: i64, tz: &jiff::tz::TimeZone) -> anyhow::Result<i64> {
+    let today = jiff::Timestamp::from_millisecond(now)?.to_zoned_datetime(tz.clone()).date();
+    let monday = today.checked_sub(jiff::Span::new().days(i64::from(today.weekday().to_monday_zero_offset())))?;
+    Ok(tz.to_ambiguous_timestamp(monday.at(0, 0, 0, 0)).compatible()?.as_millisecond())
+}
+
+/// Notes that `run`, about to start, is the week's wide look, when that is still to be done.
+pub(crate) async fn starting(app: &App, routine: &str, timezone: &str, run: &str) -> anyhow::Result<()> {
+    if wide(app, routine, timezone, run, crate::now_ms()).await? {
+        sqlx::query("UPDATE people SET work_sweep = ? WHERE work_finder = ?").bind(run).bind(routine).execute(&mut *app.hub.writer().await).await?;
+    }
+    Ok(())
+}
+
+/// How far back the look `run` reads, and that it keeps what it finds. The time of the last look is the server's, as a
+/// look guessed it wrong by hours: in the person's zone as the run's own time is, and in UTC as the tools give theirs.
+pub async fn look_note(app: &App, routine: &str, timezone: &str, run: &str) -> anyhow::Result<String> {
+    let last: Option<i64> = sqlx::query_scalar("SELECT MAX(started_at) FROM routine_runs WHERE routine = ? AND id != ? AND status = 'done'")
+        .bind(routine)
+        .bind(run)
+        .fetch_one(&app.hub.read)
+        .await?;
+    let now = crate::now_ms();
+    let began = |last: i64| {
+        let tz = jiff::tz::TimeZone::get(timezone).unwrap_or(jiff::tz::TimeZone::UTC);
+        format!("Your last look began at {} ({})", crate::routine_walk::local_time(last, &tz), crate::tools::iso(last))
+    };
+    let reach = match last {
+        Some(last) if !wide(app, routine, timezone, run, now).await? => format!(
+            "{}. Read only what came after that and what your open alerts need: leave a chat, \
+             mail or page with nothing newer unread, as what waits there is in the alerts already. A chat whatsapp_chats \
+             says got messages late, after that time, does have something newer, however old those messages are: read it \
+             and take what no alert covers.",
+            began(last)
+        ),
+        // Switched off, or its bot out of reach, for longer than a week: nothing else goes back over that time.
+        Some(last) if last < now - WEEK_MS => format!("{WIDE_NOTE} {}, more than a week ago, so go back to then and not only a week.", began(last)),
+        _ => WIDE_NOTE.to_owned(),
+    };
+    Ok(format!("{reach} {KEEP_ALL_NOTE}"))
+}
 
 /// Whether the person's work is followed: their routine for it is there and on.
 pub async fn on(app: &App, person: &str) -> anyhow::Result<bool> {
@@ -104,8 +179,10 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
         layout: None,
         notes: None,
     };
-    let routine = crate::routines::create(app, &me.id, &bot, &new).await?;
+    let mut routine = crate::routines::create(app, &me.id, &bot, &new).await?;
     sqlx::query("UPDATE people SET work_finder = ? WHERE id = ?").bind(&routine.id).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    // It was made before it was known to be this one, and its first look is told what every look is.
+    routine.follows_work = true;
     // The apps were told of it as it was made, before it was known to be this one.
     crate::routine_scheduler::announce(app, &routine.id).await;
     // Its times come anyway, so a first look that cannot start now undoes nothing.
@@ -113,4 +190,20 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
         tracing::warn!(routine = routine.id, "the first look over a person's work did not start: {e:?}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_week_begins_on_monday_where_the_person_is() {
+        let tz = jiff::tz::TimeZone::get("Europe/Istanbul").unwrap();
+        let at = |s: &str| s.parse::<jiff::Timestamp>().unwrap().as_millisecond();
+        let monday = at("2026-12-20T21:00:00Z");
+        for day in ["2026-12-20T21:00:00Z", "2026-12-22T20:10:00Z", "2026-12-27T20:59:59Z"] {
+            assert_eq!(week_start(at(day), &tz).unwrap(), monday, "{day}");
+        }
+        assert_eq!(week_start(at("2026-12-27T21:00:00Z"), &tz).unwrap(), at("2026-12-27T21:00:00Z"));
+    }
 }
