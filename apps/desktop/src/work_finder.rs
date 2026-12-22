@@ -7,7 +7,7 @@ use crate::panels::Loaded;
 use crate::settings::{card, item};
 use crate::text::t;
 use crate::{Host, panels};
-use protocol::{Bot, ChatEvent, EditMemorySettings, Routine};
+use protocol::{Bot, ChatEvent, EditMemorySettings, MemorySettings, Routine};
 use rune::{El, TextStyle, col, row, spacer, text};
 use session_view::palette::Pal;
 
@@ -29,7 +29,7 @@ pub(crate) fn panel_section(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
         return None;
     }
     let followed = s.store.routines().iter().find(|r| r.follows_work && r.bot == bot.id);
-    let on = followed.is_some_and(|r| r.enabled);
+    let on = is_on(followed, s.settings.memory.as_ref());
     let small = TextStyle::new(13.0, 400.0);
     let mut head = row().key("work-head").w_full().h(32.0).center_y().child(text(t!("work_title")).font(TextStyle::new(14.0, 600.0)).color(p.text)).child(spacer());
     if let Some(id) = followed.filter(|r| r.enabled).map(|r| r.id.clone()) {
@@ -53,7 +53,7 @@ pub(crate) fn panel_section(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
         .min_w(0.0)
         .gap(2.0)
         .child(text(if on { t!("work_on") } else { t!("work_off") }).font(TextStyle::new(14.0, 500.0)).color(p.text));
-    for (i, (line, alarm)) in lines(followed, s.now_ms, followed.is_some_and(|r| s.routine_trouble(&r.id) == 2)).into_iter().enumerate() {
+    for (i, (line, alarm)) in lines(followed, on, s.now_ms, followed.is_some_and(|r| s.routine_trouble(&r.id) == 2)).into_iter().enumerate() {
         said = said.child(text(line).key(format!("work-line-{i}")).font(small).color(if alarm { p.danger } else { p.muted }).wrap());
     }
     let switch = row()
@@ -66,10 +66,18 @@ pub(crate) fn panel_section(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
     Some(col().key("work-section").w_full().gap(10.0).child(head).child(card))
 }
 
+/// Whether the work is followed. A server that does not say yet which routine it is still has the setting.
+fn is_on(followed: Option<&Routine>, memory: Option<&MemorySettings>) -> bool {
+    followed.map_or_else(|| memory.is_some_and(|m| m.work_finder), |r| r.enabled)
+}
+
 /// What the section says under its name, each with whether it is a warning: when it looked and looks next, or while it
-/// is off what it would do.
-fn lines(followed: Option<&Routine>, now: i64, failing: bool) -> Vec<(String, bool)> {
-    let Some(r) = followed.filter(|r| r.enabled) else { return vec![(t!("work_off_hint").to_owned(), false)] };
+/// is off what it would do. On with no routine known, its times are not known either.
+fn lines(followed: Option<&Routine>, on: bool, now: i64, failing: bool) -> Vec<(String, bool)> {
+    if !on {
+        return vec![(t!("work_off_hint").to_owned(), false)];
+    }
+    let Some(r) = followed else { return vec![] };
     let mut out = Vec::new();
     if failing {
         out.push((t!("work_failed").to_owned(), true));
@@ -115,6 +123,23 @@ impl Host {
         self.panel_open = true;
     }
 
+    /// Opens the chat its last look wrote in, which only the server knows, with the assistant's panel beside it.
+    pub(crate) fn open_looked_in(&mut self, chat: &str) {
+        self.open_waiting(chat);
+        self.panel_open = true;
+    }
+
+    /// Reads the setting when no routine is known to follow the work, saying nothing when it cannot: a server that
+    /// does not say yet which routine it is would otherwise show as not following.
+    pub(crate) fn ask_work_finder_quietly(&self) {
+        let known = self.settings.memory.is_some() || self.store.routines().iter().any(|r| r.follows_work);
+        if known || !self.store.bots().iter().any(|b| b.assistant) {
+            return;
+        }
+        let api = self.api.clone();
+        self.spawn(async move { api.memory_settings().await.ok().map(|m| crate::Incoming::Panel(Loaded::Memory(m))) });
+    }
+
     /// Its times are read on this computer's clock.
     fn set_work_finder(&self, on: bool) {
         let api = self.api.clone();
@@ -150,12 +175,20 @@ mod tests {
 
     #[test]
     fn it_says_when_it_looks_and_never_shows_the_schedule_behind_it() {
-        let said = |r: Option<&Routine>, failing| lines(r, 1_000, failing).into_iter().map(|(l, _)| l).collect::<Vec<_>>();
+        let said = |r: Option<&Routine>, failing| lines(r, is_on(r, None), 1_000, failing).into_iter().map(|(l, _)| l).collect::<Vec<_>>();
         let on = said(Some(&routine(true)), false);
         assert_eq!(on.len(), 2, "the last look and the next: {on:?}");
         assert!(on.iter().all(|l| !l.contains("50 7")), "{on:?}");
         assert_eq!(said(Some(&routine(true)), true).len(), 3, "a look that did not finish is told of too");
         assert_eq!(said(None, false), [t!("work_off_hint")]);
         assert_eq!(said(Some(&routine(false)), true), [t!("work_off_hint")], "switched off, it says what it would do");
+    }
+
+    #[test]
+    fn a_server_that_does_not_say_which_routine_it_is_still_shows_it_on() {
+        let setting = |work_finder| MemorySettings { work_finder, ..Default::default() };
+        assert!(is_on(None, Some(&setting(true))) && !is_on(None, Some(&setting(false))) && !is_on(None, None));
+        assert!(!is_on(Some(&routine(false)), Some(&setting(true))), "the routine is newer than the setting read before");
+        assert!(lines(None, true, 1_000, false).is_empty(), "on, it does not say what it would do");
     }
 }

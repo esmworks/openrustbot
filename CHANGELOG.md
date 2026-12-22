@@ -32,9 +32,12 @@ start.
 - The following of the person's work no longer shows as a routine, which they never made: it is left out of the
   routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
   own switch, the chat says "Looking over your work", and what it found has a list of its own on Today. When the
-  assistant's sign-in is refused, the notice says it cannot look over the work, not that a routine waits.
+  assistant's sign-in is refused, or its looks keep failing, the message says it cannot look over the work, not that a
+  routine waits or fails.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
+- A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
+  list already says it is connecting.
 
 ### Fixed
 
@@ -43,6 +46,12 @@ start.
 - Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
 - A message written to a Claude bot while a tool runs no longer cuts the tool off. The bot reads it when the tool is
   done, and a long command goes on in the background so that it need not wait long.
+- An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
+- An answer to a mail goes where the mail asks for it (`Reply-To`), as with a site's contact form that writes from an
+  address nobody reads. It went to that address. The card says so; where no card is shown, the bot is told the address
+  and sends again. A bot reading its own mailbox is told it too.
+- A model's answer is read when the words around it hold braces of their own. It was thrown away, and with it a look
+  over the notes, over what is left to do or over how the person writes.
 
 ## 0.63.0 — 2026-12-22
 

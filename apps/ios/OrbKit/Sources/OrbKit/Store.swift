@@ -132,9 +132,10 @@ public final class ChatStore {
     /// A bot's chats, newest first as the server keeps them in order of making.
     /// A meeting's chat lives on the meetings page and a thread's as a line in the chat it came from, so neither is listed.
     /// A chat in which another bot writes to this one opens from the line that names it, not as the bot's own.
-    /// What follows the person's work writes in the bot's main chat, so the chat made with it stays empty and is left out.
+    /// What follows the person's work writes in the bot's main chat, so the chat made with it is left out while it is
+    /// empty. With the main chat archived, or linked to a chat app, the server writes the reports there, and it is listed.
     public func chats(of bot: String) -> [Chat] {
-        let work = routines.first { $0.bot == bot && $0.followsWork == true }?.chat
+        let work = routines.first { $0.bot == bot && $0.followsWork == true && latest[$0.chat] == nil }?.chat
         return chats.filter { $0.id != work }.filter { $0.bot == bot && $0.meeting == nil && $0.threadOf == nil && $0.group == nil && $0.fromBot == nil }.reversed()
     }
 

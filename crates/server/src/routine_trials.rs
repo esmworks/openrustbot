@@ -339,10 +339,7 @@ fn steps_words(routine: &Routine, inside: &dyn Fn(&str, &str) -> String) -> Stri
 
 /// The advice in the bot's answer: one JSON object with `why` and a corrected `prompt` (or null to keep it).
 fn parse_advice(text: &str, current: &str, steps: &[protocol::RoutineStep]) -> Option<protocol::RoutineAdvice> {
-    let text = text.trim();
-    let start = text.find('{')?;
-    let end = text.rfind('}')?;
-    let v: serde_json::Value = serde_json::from_str(text.get(start..=end)?).ok()?;
+    let v = crate::one_shot::json_in(text)?;
     let why = v.get("why")?.as_str()?.trim().to_owned();
     let prompt = v.get("prompt").and_then(serde_json::Value::as_str).map(str::trim).filter(|p| !p.is_empty() && p.chars().count() <= PROMPT_MAX).unwrap_or(current).to_owned();
     // Only the routine's own bot steps, and only where the words change.

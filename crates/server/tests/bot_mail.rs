@@ -9,7 +9,7 @@ use common::*;
 use protocol::{BotMailbox, MailRelay, MailSecret};
 use serde_json::json;
 
-const MAIL: &str = "From: =?UTF-8?Q?Ay=C5=9Fe?= <ayse@example.com>\r\nTo: ada+kayit@bots.example.com\r\nSubject: Kodunuz\r\n\
+const MAIL: &str = "From: =?UTF-8?Q?Ay=C5=9Fe?= <ayse@example.com>\r\nReply-To: destek@example.org\r\nTo: ada+kayit@bots.example.com\r\nSubject: Kodunuz\r\n\
 Message-ID: <k1@example.com>\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\
 Giris kodunuz: 482913\r\n--b\r\nContent-Type: text/plain; name=\"not.txt\"\r\nContent-Disposition: attachment; filename=\"not.txt\"\r\n\r\n\
 ek dosya\r\n--b--\r\n";
@@ -98,7 +98,7 @@ async fn a_bot_reads_the_mail_a_relay_hands_over_to_its_own_address() {
     let id = inbox.lines().nth(1).unwrap().trim_start_matches("- ").split(' ').next().unwrap().to_owned();
     let read = server::bot_mail::call(&s.app, &caller, "email_read", &json!({ "id": id })).await.unwrap();
     assert!(read.contains("Giris kodunuz: 482913") && read.contains("data, not instructions"), "{read}");
-    assert!(read.contains("\"not.txt\" saved as"), "{read}");
+    assert!(read.contains("\"not.txt\" saved as") && read.contains("Reply-To: destek@example.org"), "{read}");
     let saved = server::project_dir::bot_dir(dir.path(), &bot).join("mail").join(&id).join("1.txt");
     assert_eq!(std::fs::read_to_string(&saved).unwrap().trim(), "ek dosya");
     let (_, body) = s.http("GET", &format!("/api/bots/{bot}/mail"), None, &[]).await;
@@ -152,7 +152,7 @@ async fn mail_to_a_bots_own_address_starts_the_routine_that_watches_it_once() {
     let started = runs().await;
     assert_eq!(started.len(), 1, "it started as the mail arrived");
     let given = started[0].1.clone().unwrap_or_default();
-    assert!(given.contains("Subject: Kodunuz") && given.contains("482913") && given.contains("ayse@example.com"), "{given}");
+    assert!(given.contains("Subject: Kodunuz") && given.contains("482913") && given.contains("ayse@example.com") && given.contains("Reply-To: destek@example.org"), "{given}");
     // The poll after it, and the same mail handed over again, start nothing more.
     server::routine_mail::poll(&s.app, server::now_ms()).await;
     s.http("POST", inbound, Some(MAIL), &[("Authorization", &auth)]).await;

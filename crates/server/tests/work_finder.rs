@@ -282,6 +282,11 @@ async fn an_alert_the_person_closed_stays_closed_and_the_next_run_is_told() {
     assert!(said.contains("3 open alert") && !said.contains("told"), "quiet sends no notice: {said}");
     let day: Today = get(&s, "/api/today").await;
     assert_eq!(day.alerts[0].source.as_deref(), Some("Ayşe'nin maili"));
+    // An alert opens the chat the run wrote in, not the one the person last wrote in.
+    let newer = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, text) = s.http("POST", &format!("/api/bots/{newer}/chats"), Some("{}"), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(get::<Today>(&s, "/api/today").await.alerts[0].chat.as_deref(), Some(chat.as_str()));
 
     let close = async |key: &str, unwanted: bool| s.http("POST", &format!("/api/routines/{id}/alerts/close"), Some(&json!({ "key": key, "unwanted": unwanted }).to_string()), &[]).await.0;
     assert_eq!((close("a", false).await, close("b", true).await), (204, 204));
@@ -325,4 +330,35 @@ async fn a_refused_sign_in_is_told_without_calling_it_a_routine() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the person was not told: {texts:?}");
+}
+
+#[tokio::test]
+async fn looks_that_keep_failing_are_told_without_a_routine_s_name_or_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    s.chat().await;
+    switch(&s, true).await;
+    let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
+    end_first_look(&s, &id).await;
+
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&json!({ "prompt": "fail" }).to_string()), &[]).await.0, 200);
+    for _ in 0..3 {
+        let (status, text) = s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;
+        assert_eq!(status, 200, "{text}");
+        ended(&s, &id).await;
+    }
+    // That it keeps failing, then that there is a suggestion: neither calls it a routine, which no list shows.
+    for said in ["bakışını tamamlayamadı", "bir öneri hazırladım"] {
+        let mut told = None;
+        for _ in 0..500 {
+            told = sqlx::query_scalar::<_, String>("SELECT text FROM messages WHERE instr(text, ?) > 0").bind(said).fetch_optional(&s.app.hub.read).await.unwrap();
+            if told.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let told = told.unwrap_or_else(|| panic!("the person was not told: {said}"));
+        assert!(!told.to_lowercase().contains("rutin") && !told.contains("İş takibi"), "{told}");
+    }
+    s.shutdown().await;
 }

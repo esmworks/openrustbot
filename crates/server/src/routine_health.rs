@@ -269,7 +269,13 @@ pub(crate) async fn tell_if_failing(app: &App, owner: &str, routine: &str, why: 
         let (_, bot) = app.hub.bot(&r.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
         let chat = crate::run_place::chat_for_run(app, owner, &r).await?;
         let why: String = why.chars().take(300).collect();
-        let text = i18n::Text::with(i18n::Key::RoutineKeepsFailing, [("routine", r.name.clone()), ("count", in_a_row.to_string()), ("why", why)]).render(app.locale_of(owner));
+        // What follows the person's work is on the assistant's panel, not among the routines.
+        let text = if r.follows_work {
+            i18n::Text::with(i18n::Key::WorkFinderKeepsFailing, [("count", in_a_row.to_string()), ("why", why)])
+        } else {
+            i18n::Text::with(i18n::Key::RoutineKeepsFailing, [("routine", r.name.clone()), ("count", in_a_row.to_string()), ("why", why)])
+        };
+        let text = text.render(app.locale_of(owner));
         app.hub.add_bot_message(&chat, &bot, &text).await?;
         crate::routine_mend::ask(app, owner, &r).await;
         anyhow::Ok(())

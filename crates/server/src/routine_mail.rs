@@ -135,14 +135,17 @@ fn own(routine: &Routine) -> bool {
     routine.settings.email.as_ref().is_some_and(|t| t.own)
 }
 
+/// A kept mail: its id, sender's address and name, recipient, subject, words, when it came and where it asks for answers.
+type Kept = (String, String, String, String, String, String, i64, String);
+
 /// The mail kept for the routine's bot since the trigger came on, oldest first, offered to its filter as Gmail's is.
 async fn poll_own(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<()> {
     let Some(since) = triggers::noted(app, &routine.id, "since:email").await else {
         triggers::note(app, &routine.id, "since:email", now).await;
         return Ok(());
     };
-    let rows: Vec<(String, String, String, String, String, String, i64)> = sqlx::query_as(
-        "SELECT id, from_addr, from_name, to_addr, subject, text, received_at FROM bot_mails WHERE bot = ? AND received_at >= ?
+    let rows: Vec<Kept> = sqlx::query_as(
+        "SELECT id, from_addr, from_name, to_addr, subject, text, received_at, reply_to FROM bot_mails WHERE bot = ? AND received_at >= ?
          ORDER BY received_at, rowid LIMIT ?",
     )
     .bind(&routine.bot)
@@ -152,7 +155,7 @@ async fn poll_own(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
     .await?;
     let filter = routine.settings.email.as_ref().map(|t| t.filter.as_str()).unwrap_or_default();
     let mut upto = since;
-    for (id, from_addr, from_name, to, subject, text, at) in rows {
+    for (id, from_addr, from_name, to, subject, text, at, reply_to) in rows {
         let key = format!("botmail:{id}");
         if !triggers::seen(app, &routine.id, &key).await {
             let from = if from_name.trim().is_empty() { from_addr } else { format!("{from_name} <{from_addr}>") };
@@ -160,7 +163,8 @@ async fn poll_own(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
             if !passes(filter, &mail) {
                 let _ = triggers::claim(app, &routine.id, &key).await;
             } else {
-                let given = triggers::cut(&format!("New email to your address\nFrom: {}\nTo: {}\nSubject: {}\n\n{}", mail.from, mail.to, mail.subject, mail.text));
+                let answers = crate::bot_mail::answers_line(&reply_to);
+                let given = triggers::cut(&format!("New email to your address\nFrom: {}\n{answers}To: {}\nSubject: {}\n\n{}", mail.from, mail.to, mail.subject, mail.text));
                 if triggers::fire(app, owner, routine, &key, given).await == Fired::Later {
                     // The previous run still goes: this mail and those after it are offered again later.
                     break;

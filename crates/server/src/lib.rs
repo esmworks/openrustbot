@@ -118,6 +118,7 @@ pub mod followups;
 pub mod gmail;
 mod gmail_files;
 mod gmail_mailbox;
+mod gmail_reply;
 mod gmail_settings;
 mod here_tools;
 mod mail_card;

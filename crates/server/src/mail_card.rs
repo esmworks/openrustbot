@@ -50,6 +50,10 @@ pub(crate) struct Mail {
     pub subject: Option<String>,
     pub body: String,
     pub reply_to: Option<String>,
+    /// Whether the answer stays to the sender of the message `reply_to` names, wherever that asks for answers.
+    pub to_sender: bool,
+    /// What was read of the message `reply_to` names, where the service leaves it to this server.
+    pub answered: Option<crate::gmail_reply::Answered>,
     /// Paths of the files to attach, as the bot wrote them.
     pub files: Vec<String>,
 }
@@ -98,6 +102,8 @@ pub(crate) fn read(args: &Value) -> anyhow::Result<Mail> {
         subject: args.get("subject").and_then(Value::as_str).and_then(subject),
         body: args.get("body").and_then(Value::as_str).context("body is needed")?.to_owned(),
         reply_to: args.get("replyToMessageId").and_then(Value::as_str).map(str::to_owned).filter(|s| !s.is_empty()),
+        to_sender: args.get("toSender").and_then(Value::as_bool).unwrap_or(false),
+        answered: None,
         files: match args.get("attachments") {
             None | Some(Value::Null) => vec![],
             Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect(),
@@ -227,17 +233,27 @@ pub(crate) enum Decision {
 pub(crate) async fn ask(app: &App, caller: &Caller, row: &Row, service: Service, m: &Mail, files: &[Attached], forwarding: Option<&str>) -> anyhow::Result<Decision> {
     let tool = if forwarding.is_some() { "forward_message" } else { "send_message" };
     crate::writing_voice::wrote(app, &row.owner, &m.body).await;
-    if unasked(app, caller, row, &m.recipients()).await? {
+    let unasked = unasked(app, caller, row, &m.recipients()).await?;
+    let instead_of = m.answered.as_ref().and_then(|a| a.instead_of.clone());
+    // Without a card nobody sees that the answer goes elsewhere than the bot addressed it (a list's address in place
+    // of one person's, say), so the bot addresses it again, knowing where.
+    if instead_of.is_some() && (unasked || cards::full_access(app, &caller.bot).await) {
+        return Ok(Decision::Not(not_sent(crate::gmail_reply::ADDRESS_AGAIN)));
+    }
+    if unasked {
         return Ok(Decision::Unasked);
     }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
     let locale = app.locale_of(&caller.person);
-    let list = |l: &[Mailbox]| l.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+    let list = crate::gmail_reply::list;
     let mut detail = String::new();
     if let Some(from) = &m.from {
         detail.push_str(&format!("{}: {from}\n", Text::from(Key::MailFrom).render(locale)));
     }
     detail.push_str(&format!("{}: {}", Text::from(Key::MailTo).render(locale), list(&m.to)));
+    if let Some(sender) = instead_of {
+        detail.push_str(&format!("\n{}", Text::with(Key::MailAnswersElsewhere, [("sender", sender)]).render(locale)));
+    }
     if !m.cc.is_empty() {
         detail.push_str(&format!("\nCc: {}", list(&m.cc)));
     }

@@ -359,6 +359,7 @@
   "mail_draft_confirm": "{bot} хочет отправить этот черновик с {account}.",
   "mail_plain_differs": "Версия простым текстом, которая отличается",
   "mail_attachments": "Вложения",
+  "mail_answers_elsewhere": "Письмо просит отвечать на этот адрес, а не на адрес отправителя: {sender}",
   "mail_forwarding": "Пересылает: {message}",
   "task_delete_confirm": "{bot} хочет удалить задачу №{number} «{title}».",
   "task_delete_detail": "В ней комментариев: {comments}; они удаляются вместе с ней.",

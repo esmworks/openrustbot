@@ -163,24 +163,34 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     ))
 }
 
-/// A row of `routine_alerts` with its routine's name, as `open` reads it.
-type AlertRow = (String, String, String, String, Option<String>, Option<i64>, Option<String>, i64, i64);
+/// A row of `routine_alerts` with its routine's name and the chat its last run wrote in, as `open` reads it.
+type AlertRow = (String, String, String, String, Option<String>, Option<i64>, Option<String>, i64, i64, Option<String>);
 
 /// The open alerts of the person's routines that are on, the soonest due first, then the newest: one switched off has
 /// no run left to resolve them, so they would stay on the Today page for good.
 pub async fn open(app: &App, person: &str) -> anyhow::Result<Vec<protocol::RoutineAlert>> {
     let rows: Vec<AlertRow> = sqlx::query_as(
-        "SELECT a.routine, r.name, a.key, a.title, a.detail, a.due, a.source, a.first_at, a.updated_at
+        "SELECT a.routine, r.name, a.key, a.title, a.detail, a.due, a.source, a.first_at, a.updated_at,
+                (SELECT u.chat FROM routine_runs u WHERE u.routine = a.routine AND u.chat IS NOT NULL ORDER BY u.started_at DESC LIMIT 1)
            FROM routine_alerts a JOIN routines r ON r.id = a.routine
           WHERE r.owner = ? AND r.enabled = 1 AND a.closed IS NULL ORDER BY a.due IS NULL, a.due, a.updated_at DESC",
     )
     .bind(person)
     .fetch_all(&app.hub.read)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(routine, routine_name, key, title, detail, due, source, since, updated_at)| protocol::RoutineAlert { routine, routine_name, key, title, detail, due, source, since, updated_at })
-        .collect())
+    let mut out = Vec::with_capacity(rows.len());
+    for (routine, routine_name, key, title, detail, due, source, since, updated_at, chat) in rows {
+        // The chat of its runs was deleted: the next one writes where this says.
+        let chat = match chat {
+            Some(chat) => Some(chat),
+            None => match crate::routines::get(app, &routine).await? {
+                Some((owner, r)) => Some(crate::run_place::chat_for_run(app, &owner, &r).await?),
+                None => None,
+            },
+        };
+        out.push(protocol::RoutineAlert { routine, routine_name, key, title, detail, due, source, since, updated_at, chat });
+    }
+    Ok(out)
 }
 
 /// The person closed an open alert of `routine`: seen to, or `unwanted` when they want none like it. Whether there was

@@ -14,7 +14,7 @@
 
 use crate::App;
 use crate::connections::{Row, StoredTool};
-use crate::mail_card::{self, Attached, BODY_MAX, Decision, FILE_BYTES_MAX, FILES_MAX, Mail, Service, not_sent};
+use crate::mail_card::{self, Attached, BODY_MAX, Decision, FILE_BYTES_MAX, FILES_MAX, Mail, RECIPIENTS_MAX, Service, not_sent};
 use crate::mcp::Caller;
 use crate::outbound;
 use anyhow::{Context, bail};
@@ -46,7 +46,8 @@ fn mail_schema() -> Value {
             "bcc": { "type": "array", "items": { "type": "string" } },
             "subject": { "type": "string" },
             "body": { "type": "string", "description": "Plain text." },
-            "replyToMessageId": { "type": "string", "description": "The Gmail id of a message this answers; the mail joins its thread. The subject may then be left out." },
+            "replyToMessageId": { "type": "string", "description": "The Gmail id of a message this answers; the mail joins its thread. The subject may then be left out. When that message asks for answers at another address than its sender's, a mail to its sender is addressed there instead, and the result says so." },
+            "toSender": { "type": "boolean", "description": "With replyToMessageId: keep the mail to the message's sender though it asks for answers elsewhere, as for a word to one person of a mailing list." },
             "attachments": { "type": "array", "items": { "type": "string" }, "maxItems": FILES_MAX, "description": "Files to attach: paths in your working folder or the folders beside it." },
             "from": { "type": "string", "description": "Send from this address instead of the account's default: one of its addresses read_mail_settings lists as verified." },
             "signature": { "type": "boolean", "description": "Add the sending address's Gmail signature under the body." },
@@ -181,9 +182,15 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
     }
     let mut m = mail(args)?;
     sender(client, &api, token, &mut m).await?;
+    if let Some(id) = m.reply_to.clone() {
+        m.answered = Some(crate::gmail_reply::read(&to, &id, &mut m.to, m.to_sender).await?);
+        if m.to.len() + m.cc.len() + m.bcc.len() > RECIPIENTS_MAX {
+            bail!("at most {RECIPIENTS_MAX} addresses, with those the message asks for answers at");
+        }
+    }
     let files = mail_card::attached(app, caller, &m.files).await?;
     let (raw, thread) = compose(client, &api, token, &m, &files).await?;
-    match name {
+    let answer = match name {
         "create_draft" => {
             crate::writing_voice::wrote(app, &row.owner, &m.body).await;
             let mut message = json!({ "raw": raw });
@@ -195,7 +202,8 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
         }
         "send_message" => asked_send(app, caller, row, client, &api, token, &m, &files, None, raw, thread).await,
         other => bail!("no tool {other}"),
-    }
+    }?;
+    Ok(crate::gmail_reply::told(answer, m.answered.as_ref(), &m.to))
 }
 
 /// Sends `m` once the person presses Send on a card that shows it, or at once when they let their bots mail all its
@@ -515,23 +523,14 @@ async fn compose(client: &reqwest::Client, api: &str, token: &str, m: &Mail, fil
     }
     let mut subject = m.subject.clone();
     let mut thread = None;
-    if let Some(id) = &m.reply_to {
-        let url = format!("{api}/messages/{id}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject");
-        let original = gmail(client, token, reqwest::Method::GET, &url, None).await?;
-        let header = |name: &str| {
-            original.pointer("/payload/headers")
-                .and_then(Value::as_array)
-                .and_then(|h| h.iter().find(|x| x.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name))))
-                .and_then(|x| x.get("value").and_then(Value::as_str))
-                .map(str::to_owned)
-        };
-        thread = original.get("threadId").and_then(Value::as_str).map(str::to_owned);
-        if let Some(mid) = header("Message-ID") {
-            let refs = header("References").map(|r| format!("{r} {mid}")).unwrap_or_else(|| mid.clone());
+    if let Some(original) = &m.answered {
+        thread = original.thread.clone();
+        if let Some(mid) = original.message_id.clone() {
+            let refs = original.references.as_ref().map(|r| format!("{r} {mid}")).unwrap_or_else(|| mid.clone());
             builder = builder.in_reply_to(mid).references(refs);
         }
         if subject.is_none()
-            && let Some(s) = header("Subject")
+            && let Some(s) = original.subject.clone()
         {
             subject = Some(if s.to_lowercase().starts_with("re:") { s } else { format!("Re: {s}") });
         }

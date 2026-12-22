@@ -20,7 +20,6 @@
   "main_copy_table_markdown.many": "Копіювати {{count}} таблиць як Markdown",
   "main_copy_table_markdown.one": "Копіювати таблицю як Markdown",
   "main_copy_table_markdown.other": "Копіювати {{count}} таблиці як Markdown",
-  "main_disconnected": "З’єднання втрачено, повторна спроба ({{why}}).",
   "main_file_no_place": "Не знайдено місця для {{name}}",
   "main_file_open_failed": "Не вдалося відкрити файл: {{why}}",
   "main_file_shown_not_run": "{{name}} під час відкриття запускає програму, тому його показано в теці",
