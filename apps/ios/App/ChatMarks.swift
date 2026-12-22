@@ -36,12 +36,28 @@ struct ChatMarkLine: View {
             ExchangeLine(message: message, event: b, store: store, openChat: openChat)
         } else {
             HStack(spacing: 6) {
-                Text(words.lead).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
-                target
+                Text(work ?? words.lead).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                if work == nil { target }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// The whole line when it is of the person's work being followed, which is no routine of theirs to name or open.
+    var work: String? {
+        let id: String? = switch message.event {
+        case .routineRun(let r): r.routine
+        case .routine(let r): r.routine
+        default: nil
+        }
+        guard store.routines.contains(where: { $0.id == id && $0.isWork }) else { return nil }
+        return switch words {
+        case .runGoing: String(localized: "Looking over your work")
+        case .runDone: String(localized: "Looked over your work")
+        case .routineStopped: String(localized: "Work follow-up stopped after failing again and again")
+        default: String(localized: "Work follow-up changed")
         }
     }
 

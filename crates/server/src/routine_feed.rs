@@ -50,11 +50,12 @@ pub async fn person_of(app: &App, token: &str) -> anyhow::Result<Option<String>>
     Ok(rows.into_iter().find(|(_, t)| crate::telegram::same(t, token)).map(|(p, _)| p))
 }
 
-/// The person's calendar now, of their switched-on routines of bots not archived.
+/// The person's calendar now, of their switched-on routines of bots not archived; without what follows their work
+/// (`work_finder`), which is no routine of theirs.
 pub async fn calendar(app: &App, person: &str, now: i64, name: &str) -> anyhow::Result<String> {
     let mut runs: Vec<(i64, Routine, String)> = Vec::new();
     for routine in crate::routines::list(app, person).await? {
-        if !routine.enabled {
+        if !routine.enabled || routine.follows_work {
             continue;
         }
         let Some((_, bot)) = app.hub.bot(&routine.bot).await? else { continue };

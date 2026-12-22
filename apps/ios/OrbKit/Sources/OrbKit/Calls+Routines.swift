@@ -8,6 +8,11 @@ extension Api {
         _ = try await raw("POST", "/api/routines/\(id)/run", body: try JSONEncoder().encode(run))
     }
 
+    /// Runs a routine now and gives the run, which says the chat it writes in.
+    public func startRoutine(_ id: String) async throws -> RoutineRun {
+        try await call("POST", "/api/routines/\(id)/run", body: Optional<RunRoutine>.none)
+    }
+
     /// Tries a failed run again from the step it stopped at.
     public func retryRoutineRun(_ id: String, run: String) async throws -> RoutineRun {
         try await call("POST", "/api/routines/\(id)/runs/\(run)/retry", body: Optional<RunRoutine>.none)

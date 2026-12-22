@@ -109,7 +109,7 @@ pub fn all(s: &Host, p: &Pal) -> Option<El> {
         .routines
         .iter()
         .filter_map(|a| {
-            let r = s.store.routines().iter().find(|r| r.id == a.routine)?;
+            let r = s.store.routines().iter().find(|r| r.id == a.routine && !r.follows_work)?;
             let said = a.findings.iter().map(|f| finding_words(f, None)).collect::<Vec<_>>().join(" · ");
             let (routine, bot) = (r.id.clone(), r.bot.clone());
             Some(crate::settings::item(p, &format!("needs-look-{}", a.routine), None, r.name.clone(), Some(said), vec![])
@@ -208,7 +208,7 @@ impl Host {
         list.routines.iter().any(|a| {
             !self.settings.routines_looked.contains(&a.routine)
                 && a.findings.iter().any(|f| matches!(f.code.as_str(), "failing" | "turned-off" | "step-fails" | "signed-out"))
-                && self.store.routines().iter().any(|r| r.id == a.routine && r.bot == bot)
+                && self.store.routines().iter().any(|r| r.id == a.routine && r.bot == bot && !r.follows_work)
         })
     }
 

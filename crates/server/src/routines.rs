@@ -77,7 +77,9 @@ pub(crate) fn given_cut(text: &str) -> String {
 }
 pub(crate) const QUESTION_MAX: usize = 2000;
 
-pub(crate) const COLUMNS: &str = "id, bot, chat, name, prompt, schedule, timezone, enabled, next_run_at, last_run_at, owner, steps, settings, webhook, layout, notes";
+pub(crate) const COLUMNS: &str = "id, bot, chat, name, prompt, schedule, timezone, enabled, next_run_at, last_run_at, owner, steps, settings, webhook, layout, notes, \
+    EXISTS(SELECT 1 FROM people WHERE work_finder = routines.id), \
+    (SELECT MAX(started_at) FROM routine_runs WHERE routine = routines.id AND status = 'done' AND routine IN (SELECT work_finder FROM people))";
 /// Routines of people removed from the server wait; their runs come again if the person does.
 pub(crate) const RUNNABLE: &str = "owner NOT IN (SELECT id FROM people WHERE removed_at IS NOT NULL)";
 
@@ -100,6 +102,8 @@ pub(crate) fn from_row(r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<(String, R
         webhook: r.get(13),
         layout: serde_json::from_str(r.get::<&str, _>(14)).unwrap_or_default(),
         notes: serde_json::from_str(r.get::<&str, _>(15)).unwrap_or_default(),
+        follows_work: r.get(16),
+        looked_at: r.get(17),
     };
     Ok((r.get(10), routine))
 }
@@ -337,6 +341,8 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
         webhook: None,
         layout,
         notes,
+        follows_work: false,
+        looked_at: None,
     };
     let now = now_ms();
     let mut conn = app.hub.writer().await;

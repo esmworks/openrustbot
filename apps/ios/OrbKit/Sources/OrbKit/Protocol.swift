@@ -1279,8 +1279,14 @@ public struct Routine: Codable, Sendable, Equatable {
     public var layout: [String: FlowPoint]?
     /// Notes written on its flow view for people; its bot and runs never read them.
     public var notes: [FlowNote]?
+    /// Whether this is what follows the person's work, which one switch turns on (`EditMemorySettings::work_finder`).
+    /// The person never made a routine, so apps show it as their assistant's doing and leave it out of the routines.
+    public var followsWork: Bool?
+    /// When it last looked over the person's work and finished, at its time or when asked, Unix milliseconds; only for
+    /// the one that follows it. `last_run_at` holds its times alone.
+    public var lookedAt: Int64?
 
-    public init(id: String, bot: String, chat: String, name: String, prompt: String, schedule: Schedule, timezone: String, enabled: Bool, nextRunAt: Int64? = nil, lastRunAt: Int64? = nil, steps: [RoutineStep]? = nil, settings: RoutineSettings? = nil, webhook: String? = nil, layout: [String: FlowPoint]? = nil, notes: [FlowNote]? = nil) {
+    public init(id: String, bot: String, chat: String, name: String, prompt: String, schedule: Schedule, timezone: String, enabled: Bool, nextRunAt: Int64? = nil, lastRunAt: Int64? = nil, steps: [RoutineStep]? = nil, settings: RoutineSettings? = nil, webhook: String? = nil, layout: [String: FlowPoint]? = nil, notes: [FlowNote]? = nil, followsWork: Bool? = nil, lookedAt: Int64? = nil) {
         self.id = id
         self.bot = bot
         self.chat = chat
@@ -1296,6 +1302,8 @@ public struct Routine: Codable, Sendable, Equatable {
         self.webhook = webhook
         self.layout = layout
         self.notes = notes
+        self.followsWork = followsWork
+        self.lookedAt = lookedAt
     }
 }
 

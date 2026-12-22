@@ -178,6 +178,7 @@ struct MainView: View {
         case .panel(let id):
             if let me, let bot = store.bots.first(where: { $0.id == id }) {
                 BotPanel(bot: bot, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
+                         openChat: { path.append(.chat($0)) },
                          edit: { path.append(.editBot(id)) },
                          openRoutine: { path.append(.routine(bot: id, id: $0)) },
                          openSource: { source in
@@ -226,6 +227,8 @@ struct MainView: View {
 
     func openRoutine(_ id: String) {
         guard let routine = store.routines.first(where: { $0.id == id }) else { return }
+        // What follows the person's work has no page of its own: it shows on the assistant's.
+        if routine.isWork { return path.append(.panel(routine.bot)) }
         path.append(.routine(bot: routine.bot, id: id))
     }
 

@@ -1,9 +1,9 @@
 //! The routine that follows the person's work as an assistant would, switched on and off with one setting. Three times
 //! a working day it goes over what the person said in their chats and what came in the apps they connected, finds what
 //! they have to see to, does what can be done by reading and writing words (an answer drafted, a price looked up), and
-//! keeps the open matters as its alerts on Today. It is a routine like any other, so its runs, times and words are the
-//! person's to see and change; the setting only spares them making it. It is the assistant's (`assistant`), the bot
-//! everyone has.
+//! keeps the open matters as its alerts on Today. Underneath it is a routine of the assistant's (`assistant`), the bot
+//! everyone has, but the person made no routine: the apps show it as the assistant following their work, and leave it
+//! out of the routines (`Routine::follows_work`). They change its times by asking the assistant.
 //!
 //! What it reads is written by anyone who can send the person a mail or a message, and nobody asked for the run, so it
 //! is held to reading (`Look::Assist`) whatever its bot's mode: a connection's tool runs only when it reads, and no
@@ -106,6 +106,8 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
     };
     let routine = crate::routines::create(app, &me.id, &bot, &new).await?;
     sqlx::query("UPDATE people SET work_finder = ? WHERE id = ?").bind(&routine.id).bind(&me.id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    // The apps were told of it as it was made, before it was known to be this one.
+    crate::routine_scheduler::announce(app, &routine.id).await;
     // Its times come anyway, so a first look that cannot start now undoes nothing.
     if let Err(e) = crate::routines::run_now(app, &me.id, &routine, &[], None).await {
         tracing::warn!(routine = routine.id, "the first look over a person's work did not start: {e:?}");

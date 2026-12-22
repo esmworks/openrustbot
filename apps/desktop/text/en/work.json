@@ -1,0 +1,15 @@
+{
+  "work_title": "Work follow-up",
+  "work_on": "Following your work",
+  "work_off": "Not following",
+  "work_off_hint": "Switched on, it goes over your chats and the apps you connected on weekdays, in the morning, after noon and at 17:50, and finds what is yours to do.",
+  "work_last": "Last look: {{when}}",
+  "work_next": "Next look: {{when}}",
+  "work_look_now": "Look now",
+  "work_failed": "Its last look over your work did not finish",
+  "work_found": "What your assistant is following",
+  "work_mark_going": "Looking over your work",
+  "work_mark_done": "Looked over your work",
+  "work_mark_changed": "Work follow-up changed",
+  "work_mark_stopped": "Work follow-up stopped after failing again and again"
+}

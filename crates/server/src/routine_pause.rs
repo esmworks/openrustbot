@@ -42,10 +42,11 @@ async fn held(app: &App, owner: &str) -> anyhow::Result<Vec<String>> {
     .await?)
 }
 
-/// Switches off every routine of the person that is on; gives their ids, for the app to switch them on again.
+/// Switches off every routine of the person that is on, but not what follows their work: the apps do not show that as a
+/// routine, and it has a switch of its own. Gives their ids, for the app to switch them on again.
 async fn pause_all(State(app): State<Arc<App>>, Extension(me): Extension<Person>) -> Result<Json<Vec<String>>, Failure> {
     let mut paused = vec![];
-    for routine in crate::routines::list(&app, &me.id).await?.into_iter().filter(|r| r.enabled) {
+    for routine in crate::routines::list(&app, &me.id).await?.into_iter().filter(|r| r.enabled && !r.follows_work) {
         let before = routine.clone();
         let change = protocol::EditRoutine { enabled: Some(false), ..Default::default() };
         match crate::routines::edit(&app, &me.id, routine, &change).await {

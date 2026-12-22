@@ -117,6 +117,10 @@ pub fn part(s: &Host, p: &Pal, body: &str) -> Option<El> {
     if let Some(ChatEvent::BotMessage { bot, chat: between, sent }) = m.event.as_ref() {
         return Some(exchange(s, p, chat, m, bot, between, *sent));
     }
+    if let Some(said) = m.event.as_ref().and_then(|e| crate::work_finder::mark(s, e, run_going(s, chat, at))) {
+        let line = text(said).font(style(13.0, 400.0)).color(p.muted);
+        return Some(row().key(format!("mark-{id}")).w_full().py(6.0).center().child(line));
+    }
     let lead = text(words(s, chat, at, m)).font(style(13.0, 400.0)).color(p.muted);
     let name = |words: String| text(words).font(style(13.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0);
     let target = match m.event.as_ref()? {

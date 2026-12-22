@@ -91,7 +91,7 @@ impl Host {
                 under: b.description.clone().filter(|d| !d.is_empty()),
             }
         }));
-        out.extend(self.store.routines().iter().filter(|r| hits(&r.name)).filter_map(|r| {
+        out.extend(self.store.routines().iter().filter(|r| !r.follows_work && hits(&r.name)).filter_map(|r| {
             let bot = live(&r.bot)?;
             Some(Found {
                 hit: Hit::Routine(r.id.clone()),

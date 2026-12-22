@@ -65,6 +65,7 @@ struct BotPanel: View {
     let me: Person
     let people: [PersonInfo]
     let routines: [Routine]
+    let openChat: (String) -> Void
     /// Opens the bot's editor; none hides the action.
     var edit: (() -> Void)?
     /// Opens a routine's editor, or with none a new routine's; none keeps the rows as they were, to read.
@@ -123,15 +124,19 @@ struct BotPanel: View {
                     }
                 }
             }
-            if !routines.isEmpty || (ownsBot && openRoutine != nil) {
+            if bot.assistant == true, ownsBot {
+                WorkFinderPanel(routine: routines.first(where: \.isWork), api: api, openChat: openChat)
+            }
+            let made = routines.filter { !$0.isWork }
+            if !made.isEmpty || (ownsBot && openRoutine != nil) {
                 PageSection(title: String(localized: "Routines")) {
-                    ForEach(Array(routines.enumerated()), id: \.element.id) { i, r in
+                    ForEach(Array(made.enumerated()), id: \.element.id) { i, r in
                         if i > 0 { RowDivider() }
                         PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"),
                                 action: routineAction(r.id))
                     }
                     if ownsBot, let openRoutine {
-                        if !routines.isEmpty { RowDivider() }
+                        if !made.isEmpty { RowDivider() }
                         PageRow(label: String(localized: "New routine"), symbol: .plus) { openRoutine(nil) }
                     }
                 }

@@ -78,17 +78,8 @@ pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
     )
 }
 
-/// The activity tab: the bot's computer, its routines in one card, its skills and place, and who else uses it.
-fn activity(s: &Host, p: &Pal, bot: &Bot) -> El {
-    let mut sections = col().key("panel-sections").w_full().px(16.0).pt(16.0).pb(24.0).gap(10.0);
-    // The routines in one card, the soonest first.
-    let mut routines: Vec<&protocol::Routine> = s.store.routines().iter().filter(|r| r.bot == bot.id).collect();
-    routines.sort_by_key(|r| (!r.enabled, r.next_run_at.unwrap_or(i64::MAX)));
-    // The bot's computer first, when it has one: one row with a small live picture of its screen that opens it full,
-    // seen at a glance before the list of routines, which can run long.
-    if let Some(computer) = crate::computer::card(s, p, bot) {
-        sections = sections.child(computer).child(el().key("computer-gap").h(8.0));
-    }
+/// Adds the bot's routines to `sections`: their head with the button that makes one, and the list in one card.
+fn routines_card(s: &Host, p: &Pal, bot: &Bot, routines: Vec<&protocol::Routine>, mut sections: El) -> El {
     let add_id = bot.id.clone();
     sections = sections.child(
         row()
@@ -161,6 +152,28 @@ fn activity(s: &Host, p: &Pal, bot: &Bot) -> El {
         );
     }
     sections = sections.child(card);
+    sections
+}
+
+/// The activity tab: the bot's computer, how the assistant follows the person's work, the bot's routines in one card, its skills and place, and who else uses it.
+fn activity(s: &Host, p: &Pal, bot: &Bot) -> El {
+    let mut sections = col().key("panel-sections").w_full().px(16.0).pt(16.0).pb(24.0).gap(10.0);
+    // The routines in one card, the soonest first.
+    let mut routines: Vec<&protocol::Routine> = s.store.routines().iter().filter(|r| r.bot == bot.id && !r.follows_work).collect();
+    routines.sort_by_key(|r| (!r.enabled, r.next_run_at.unwrap_or(i64::MAX)));
+    // The bot's computer first, when it has one: one row with a small live picture of its screen that opens it full,
+    // seen at a glance before the list of routines, which can run long.
+    if let Some(computer) = crate::computer::card(s, p, bot) {
+        sections = sections.child(computer).child(el().key("computer-gap").h(8.0));
+    }
+    sections = sections.children(crate::work_finder::panel_section(s, p, bot));
+    // The assistant works by itself without a routine, so an empty list of them would only read as if it did not.
+    if !(bot.assistant && routines.is_empty()) {
+        if bot.assistant {
+            sections = sections.child(el().key("work-gap").h(8.0));
+        }
+        sections = routines_card(s, p, bot, routines, sections);
+    }
     sections = sections.children(crate::skills::section(s, p, bot)).children(crate::skills::facts(s, p, bot));
     // Who else may talk to it.
     if !bot.shares.is_empty() {

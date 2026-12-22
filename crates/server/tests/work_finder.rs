@@ -143,6 +143,60 @@ async fn the_switch_makes_one_routine_and_then_only_turns_it_on_and_off() {
     s.shutdown().await;
 }
 
+/// Apps keep what follows the person's work out of their routines, so every word of it that reaches them, also after a
+/// look and after the switch, has to say which one it is; "Pause all" and the days ahead are of the routines alone.
+#[tokio::test]
+async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let new = json!({ "name": "Rapor", "prompt": "say .", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC" }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&new), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let own = serde_json::from_str::<Routine>(&text).unwrap().id;
+
+    let mut feed = s.connect(None).await;
+    switch(&s, true).await;
+    let id = get::<Vec<Routine>>(&s, "/api/routines").await.into_iter().find(|r| r.follows_work).unwrap().id;
+    end_first_look(&s, &id).await;
+    switch(&s, false).await;
+    switch(&s, true).await;
+    let mut told = vec![];
+    while told.iter().filter(|on: &&(bool, bool)| on.1).count() < 2 || told.last() != Some(&(true, true)) || !told.contains(&(false, true)) {
+        if let ServerMsg::Routine { routine, .. } = feed.next().await
+            && routine.id == id
+        {
+            told.push((routine.enabled, routine.follows_work));
+        }
+    }
+    // A look the person asked for counts as one too, and the word of its end brings when it was.
+    assert_eq!(get::<Vec<Routine>>(&s, "/api/routines").await.iter().filter_map(|r| r.looked_at).count(), 0, "the first was stopped");
+    let said = run(&s, &id, "Look.").await;
+    assert!(said.contains("follow the person's work") && !said.contains("your routine") && !said.contains("50 7"), "{said}");
+    run(&s, &own, "say .").await;
+    let looked = loop {
+        if let ServerMsg::Routine { routine, .. } = feed.next().await
+            && let Some(at) = routine.looked_at
+        {
+            break (routine.id, at);
+        }
+    };
+    assert_eq!((looked.0.as_str(), looked.1 > 0), (id.as_str(), true));
+    assert!(get::<Vec<Routine>>(&s, "/api/routines").await.iter().all(|r| r.looked_at.is_some() == r.follows_work));
+
+    // Only the word of its making, sent before it is known to be this one, may lack it.
+    assert!(told.iter().skip(1).all(|(_, follows)| *follows), "{told:?}");
+
+    let ahead = get::<protocol::UpcomingRuns>(&s, "/api/routines/upcoming").await.runs;
+    assert!(!ahead.is_empty() && ahead.iter().all(|r| r.routine == own), "{ahead:?}");
+    let (status, paused) = s.http("POST", "/api/routines/pause-all", None, &[]).await;
+    assert_eq!((status, serde_json::from_str::<Vec<String>>(&paused).unwrap()), (200, vec![own.clone()]));
+    let left: Vec<(bool, bool)> = get::<Vec<Routine>>(&s, "/api/routines").await.iter().map(|r| (r.follows_work, r.enabled)).collect();
+    assert_eq!(left, [(false, false), (true, true)]);
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn its_runs_read_connections_and_change_nothing_while_other_routines_that_look_do_not_reach_them() {
     let dir = tempfile::tempdir().unwrap();

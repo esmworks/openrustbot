@@ -1,0 +1,15 @@
+{
+  "work_title": "İş takibi",
+  "work_on": "İşlerini takip ediyor",
+  "work_off": "Takip kapalı",
+  "work_off_hint": "Açınca hafta içi sabah, öğle ve 17:50'de sohbetlerine ve bağladığın uygulamalara bakar, sana düşen işleri çıkarır.",
+  "work_last": "Son bakış: {{when}}",
+  "work_next": "Sıradaki bakış: {{when}}",
+  "work_look_now": "Şimdi bak",
+  "work_failed": "İşlerine son bakışını tamamlayamadı",
+  "work_found": "Asistanının takip ettikleri",
+  "work_mark_going": "İşlerine bakıyor",
+  "work_mark_done": "İşlerine baktı",
+  "work_mark_changed": "İş takibi güncellendi",
+  "work_mark_stopped": "Art arda tamamlayamadığı için iş takibi durdu"
+}

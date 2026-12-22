@@ -21,7 +21,11 @@ struct TodayView: View {
                 summary(today)
                 waitingSection(today)
                 looseEndsSection(today)
-                AlertsSection(alerts: today.alerts ?? [], store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                let alerts = today.alerts ?? []
+                AlertsSection(title: String(localized: "What your assistant is following"), alerts: alerts.filter { isWork($0.routine) },
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                AlertsSection(title: String(localized: "Routine alerts"), alerts: alerts.filter { !isWork($0.routine) },
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -61,7 +65,7 @@ struct TodayView: View {
 
     @ViewBuilder
     var attentionSection: some View {
-        let rows = attention.compactMap { a in store.routines.first { $0.id == a.routine }.map { (routine: $0, findings: a.findings) } }
+        let rows = attention.compactMap { a in store.routines.first { $0.id == a.routine && !$0.isWork }.map { (routine: $0, findings: a.findings) } }
         if !rows.isEmpty {
             PageSection(title: String(localized: "Routines that need a look")) {
                 ForEach(Array(rows.enumerated()), id: \.element.routine.id) { i, row in
@@ -74,11 +78,14 @@ struct TodayView: View {
         }
     }
 
+    /// Whether an alert or a run is of the person's work being followed rather than of a routine they made.
+    func isWork(_ routine: String) -> Bool { store.routines.contains { $0.id == routine && $0.isWork } }
+
     // MARK: Summary
 
     func summary(_ d: Today) -> some View {
         let turns = (d.bots ?? []).reduce(0) { $0 + Int($1.turns) }
-        let runs = (d.runs ?? []).count
+        let runs = (d.runs ?? []).filter { !isWork($0.routine) }.count
         let cost = dollars(d.costUsd ?? 0)
         return Text("So far today: \(turns) turns, \(runs) routine runs, \(cost) spent.")
             .font(.system(size: 16))
@@ -128,7 +135,7 @@ struct TodayView: View {
             }
             ForEach(Array(failing.enumerated()), id: \.element.id) { i, routine in
                 if i > 0 || !cards.isEmpty { RowDivider() }
-                PageRow(label: String(localized: "\(routine.name) failed on its last run"), detail: botName(routine.bot), symbol: .triangleAlert, destructive: true) {
+                PageRow(label: routine.isWork ? String(localized: "Its last look over your work did not finish") : String(localized: "\(routine.name) failed on its last run"), detail: botName(routine.bot), symbol: .triangleAlert, destructive: true) {
                     openRoutine(routine.id)
                 }
             }
@@ -246,7 +253,7 @@ struct TodayView: View {
     // MARK: Routines
 
     func runsSection(_ d: Today) -> some View {
-        let runs = (d.runs ?? []).compactMap { run in store.routines.first { $0.id == run.routine }.map { (run, $0) } }
+        let runs = (d.runs ?? []).compactMap { run in store.routines.first { $0.id == run.routine && !$0.isWork }.map { (run, $0) } }
         return PageSection(title: String(localized: "Routines")) {
             if runs.isEmpty {
                 PageRow(label: String(localized: "No routine has run today."))

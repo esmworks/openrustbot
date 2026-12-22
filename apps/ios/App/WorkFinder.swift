@@ -47,3 +47,75 @@ struct WorkFinderSection: View {
         }
     }
 }
+
+/// The same switch on the assistant's page, with when it last looked over the person's work and looks next. The server
+/// keeps a routine behind it, but the person made none, so it is not among the routines.
+struct WorkFinderPanel: View {
+    let routine: Routine?
+    let api: Api
+    let openChat: (String) -> Void
+    /// What the switch was just set to, until the server's word of it comes.
+    @State private var wanted: Bool?
+    @State private var looking = false
+    @State private var problem: String?
+
+    var body: some View {
+        let on = wanted ?? (routine?.enabled ?? false)
+        VStack(alignment: .leading, spacing: 8) {
+            PageSection(
+                title: String(localized: "Work follow-up"),
+                footer: on ? nil : String(localized: "Switched on, it goes over your chats and the apps you connected on weekdays, in the morning, after noon and at 17:50, and finds what is yours to do.")
+            ) {
+                ToggleRow(label: String(localized: "Have my assistant follow my work"),
+                          isOn: Binding(get: { on }, set: { to in Task { await save(to) } }))
+                    .disabled(wanted != nil)
+                if on, let routine {
+                    if let at = routine.lookedAt {
+                        RowDivider()
+                        PageRow(label: String(localized: "Last look"), value: when(at))
+                    }
+                    if let at = routine.nextRunAt {
+                        RowDivider()
+                        PageRow(label: String(localized: "Next look"), value: when(at))
+                    }
+                    RowDivider()
+                    PageRow(label: String(localized: "Look now")) { Task { await look(routine) } }
+                        .disabled(looking)
+                }
+            }
+            if let problem { SettingsNote(text: problem, failed: true) }
+        }
+    }
+
+    func when(_ at: Int64) -> String { DayLine.format.string(from: Date(timeIntervalSince1970: Double(at) / 1000)) }
+
+    /// Its times are read on this phone's clock. The switch goes back when the server refuses, with its reason.
+    func save(_ to: Bool) async {
+        wanted = to
+        problem = nil
+        do {
+            _ = try await api.editMemorySettings(EditMemorySettings(workFinder: to, timezone: TimeZone.current.identifier))
+        } catch {
+            problem = error.localizedDescription
+        }
+        wanted = nil
+    }
+
+    /// Has it look now, and opens the chat it writes in.
+    func look(_ routine: Routine) async {
+        looking = true
+        problem = nil
+        defer { looking = false }
+        do {
+            let run = try await api.startRoutine(routine.id)
+            openChat(run.chat ?? routine.chat)
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}
+
+extension Routine {
+    /// Whether it is what follows the person's work rather than a routine they made.
+    var isWork: Bool { followsWork == true }
+}

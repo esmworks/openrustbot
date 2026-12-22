@@ -543,8 +543,8 @@ pub(crate) fn when_words(ms: i64) -> String {
 }
 
 impl Host {
-    /// Opens a routine's page, or a new routine's for `bot`.
-    pub(crate) fn open_routine(&mut self, routine: Option<&str>, bot: &str) {
+    /// Opens the page of a routine the person made, or a new routine's for `bot`.
+    pub(crate) fn open_routine_page(&mut self, routine: Option<&str>, bot: &str) {
         self.mark_seen();
         if let Some(id) = routine {
             self.settings.routines_looked.insert(id.to_owned());
@@ -1738,6 +1738,8 @@ mod tests {
             webhook: None,
             layout: Default::default(),
             notes: Vec::new(),
+            follows_work: false,
+            looked_at: None,
         }
     }
 

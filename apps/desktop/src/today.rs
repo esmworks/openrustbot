@@ -202,9 +202,15 @@ fn day(s: &Host, p: &Pal) -> Vec<El> {
         out.push(section_title(p, "today-loose-ends-title", t!("today_loose_ends")));
         out.push(loose_ends(s, p, d));
     }
-    if !d.alerts.is_empty() {
+    // What the assistant found while following the person's work, then what the routines they made warn of.
+    let (found, warned): (Vec<_>, Vec<_>) = d.alerts.iter().partition(|a| s.follows_work(&a.routine));
+    if !found.is_empty() {
+        out.push(section_title(p, "today-work-title", t!("work_found")));
+        out.push(alerts(s, p, "today-work", &found));
+    }
+    if !warned.is_empty() {
         out.push(section_title(p, "today-alerts-title", t!("today_alerts")));
-        out.push(alerts(s, p, d));
+        out.push(alerts(s, p, "today-alerts", &warned));
     }
     if d.open_flags > 0 {
         // What the bots found missing waits on the person as a question does: the answers are in Memory.
@@ -291,8 +297,9 @@ fn summary(s: &Host, p: &Pal, d: &Today) -> El {
     if turns > 0 {
         parts.push(plural!("today_sum_turns", turns));
     }
-    if !d.runs.is_empty() {
-        parts.push(plural!("today_sum_runs", d.runs.len()));
+    let runs = d.runs.iter().filter(|r| !s.follows_work(&r.routine)).count();
+    if runs > 0 {
+        parts.push(plural!("today_sum_runs", runs));
     }
     if d.cost_usd > 0.0 {
         parts.push(t!("today_spent", cost = crate::usage::dollars(d.cost_usd)));
@@ -384,10 +391,10 @@ fn waiting(s: &Host, p: &Pal, d: &Today) -> El {
         b = b.child(
             panels::line(format!("failing-{}", r.id))
                 .role("button")
-                .label(t!("today_open_routine"))
+                .label(if r.follows_work { t!("today_open_chat") } else { t!("today_open_routine") })
                 .radius(12.0)
                 .hover(p.layer2)
-                .child(words(p, t!("today_failed_last", name = r.name), Some(bot_name(s, &r.bot)), true))
+                .child(words(p, if r.follows_work { t!("work_failed").to_owned() } else { t!("today_failed_last", name = r.name) }, Some(bot_name(s, &r.bot)), true))
                 .child(spacer())
                 .on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot)),
         );
@@ -458,10 +465,10 @@ fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
 
 /// The open alerts the person's routines keep, the soonest due first: each names its routine and when it is due, in
 /// red once that has passed, and opens the routine. The person closes one as seen to, or as a kind they want none of.
-fn alerts(s: &Host, p: &Pal, d: &Today) -> El {
-    let mut b = boxed("today-alerts", p);
+fn alerts(s: &Host, p: &Pal, key: &'static str, list: &[&protocol::RoutineAlert]) -> El {
+    let mut b = boxed(key, p);
     let routines = s.store.routines();
-    for a in &d.alerts {
+    for a in list {
         // Where it comes from says more than which routine found it.
         let from = a.source.clone().unwrap_or_else(|| a.routine_name.clone());
         let second = match a.due {
@@ -475,7 +482,7 @@ fn alerts(s: &Host, p: &Pal, d: &Today) -> El {
         let mut line = panels::line(format!("alert-{}-{}", a.routine, a.key)).radius(12.0).hover(p.layer2);
         if let Some(r) = routines.iter().find(|r| r.id == a.routine) {
             let (id, bot) = (r.id.clone(), r.bot.clone());
-            line = line.role("button").label(t!("today_open_routine")).on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot));
+            line = line.role("button").label(if r.follows_work { t!("today_open_chat") } else { t!("today_open_routine") }).on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot));
         }
         let button = |key: &str, label: &str, unwanted: bool| {
             let (routine, matter) = (a.routine.clone(), a.key.clone());
@@ -583,11 +590,12 @@ fn status_words(r: &RoutineRun) -> &'static str {
 
 fn runs(s: &Host, p: &Pal, d: &Today) -> El {
     let mut b = boxed("today-runs", p);
-    if d.runs.is_empty() {
+    let runs: Vec<_> = d.runs.iter().filter(|r| !s.follows_work(&r.routine)).collect();
+    if runs.is_empty() {
         return b.child(empty(p, "runs-none", t!("today_runs_none")));
     }
     let routines = s.store.routines();
-    for run in &d.runs {
+    for run in runs {
         let Some(r) = routines.iter().find(|r| r.id == run.routine) else { continue };
         let t = rune::LocalTime::at(run.started_at);
         let failed = run.status == RunStatus::Failed;

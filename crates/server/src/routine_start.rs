@@ -313,13 +313,16 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
         protocol::Schedule::Manual {} => schedule::describe(&routine.schedule),
         other => format!("{} ({})", schedule::describe(other), routine.timezone),
     };
-    let mut prompt = format!(
-        "This is a run of your routine \"{}\", which runs {runs}. It is now {when}. {place}; do the work and write \
-         the result. {QUIET_NOTE} {}",
-        routine.name,
-        engine::REPORT_NOTE,
-    );
-    if routine.settings.report_only {
+    // The person made no routine and sees none, so the bot must not speak of one to them either.
+    let what = if routine.follows_work {
+        "You follow the person's work by yourself, and this is one of your looks over it. It is no routine to them, so do not call it one or name its schedule".to_owned()
+    } else {
+        format!("This is a run of your routine \"{}\", which runs {runs}", routine.name)
+    };
+    let mut prompt = format!("{what}. It is now {when}. {place}; do the work and write the result. {QUIET_NOTE} {}", engine::REPORT_NOTE);
+    if routine.settings.report_only && routine.follows_work {
+        prompt.push_str(" You only look and prepare here: change nothing. A step that would change something is refused; offer it in words instead.");
+    } else if routine.settings.report_only {
         prompt.push_str(&format!(" {REPORT_ONLY_NOTE}"));
     }
     if let Some(alerts) = crate::routine_alerts::standing(app, &routine.id).await? {

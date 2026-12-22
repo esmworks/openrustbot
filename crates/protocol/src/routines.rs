@@ -81,6 +81,14 @@ pub struct Routine {
     /// Notes written on its flow view for people; its bot and runs never read them.
     #[serde(default)]
     pub notes: Vec<FlowNote>,
+    /// Whether this is what follows the person's work, which one switch turns on (`EditMemorySettings::work_finder`).
+    /// The person never made a routine, so apps show it as their assistant's doing and leave it out of the routines.
+    #[serde(default)]
+    pub follows_work: bool,
+    /// When it last looked over the person's work and finished, at its time or when asked, Unix milliseconds; only for
+    /// the one that follows it. `last_run_at` holds its times alone.
+    #[serde(default)]
+    pub looked_at: Option<i64>,
 }
 
 /// A spot on a routine's flow view, in points from its top left.

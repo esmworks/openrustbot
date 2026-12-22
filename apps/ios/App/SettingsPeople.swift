@@ -8,7 +8,7 @@ struct RoutineListSettings: View {
     let open: (MainView.Route) -> Void
 
     var body: some View {
-        let routines = store.routines.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let routines = store.routines.filter { !$0.isWork }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         PageSection(footer: String(localized: "A routine is made on its bot's page.")) {
             if routines.isEmpty {
                 PageRow(label: String(localized: "No routines yet."))

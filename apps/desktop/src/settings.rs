@@ -422,7 +422,7 @@ fn provider(s: &Host, p: &Pal, pr: &protocol::Provider) -> El {
 fn routines(s: &Host, p: &Pal) -> Vec<El> {
     // An archived bot's routines do not run (the server skips them) and come back with it.
     let archived = |r: &&protocol::Routine| s.store.bots().iter().any(|b| b.id == r.bot && b.archived == Some(true));
-    let mut list: Vec<&protocol::Routine> = s.store.routines().iter().filter(|r| !archived(r)).collect();
+    let mut list: Vec<&protocol::Routine> = s.store.routines().iter().filter(|r| !r.follows_work && !archived(r)).collect();
     let troubled = list.iter().filter(|r| s.routine_trouble(&r.id) > 0).count();
     let only = s.settings.routines_needing_look && troubled > 0;
     if only {
@@ -479,7 +479,7 @@ fn routines(s: &Host, p: &Pal) -> Vec<El> {
         })
         .collect();
     let mut out: Vec<El> = crate::routine_findings::all(s, p).into_iter().collect();
-    let any_on = s.store.routines().iter().any(|r| r.enabled);
+    let any_on = s.store.routines().iter().any(|r| r.enabled && !r.follows_work);
     // With none on, the routines "Pause all" switched off can be put back, however long ago; an archived bot's are not
     // shown here, so they do not count.
     let held = !any_on && s.store.routines().iter().filter(|r| !archived(r)).any(|r| s.settings.routines_held.contains(&r.id));

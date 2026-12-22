@@ -13,6 +13,14 @@ start.
 - The phone has "Have my assistant follow my work" too, in Settings › General, and Today there shows the open alerts of
   the person's routines, what the assistant found to do among them, with where each comes from and what was prepared;
   "Done" and "None like this" close one as on the desktop.
+- The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
+  and when it looks next, with the switch and "Look now".
+
+### Changed
+
+- The following of the person's work no longer shows as a routine, which they never made: it is left out of the
+  routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
+  own switch, the chat says "Looking over your work", and what it found has a list of its own on Today.
 
 ### Fixed
 

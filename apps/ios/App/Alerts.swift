@@ -1,9 +1,10 @@
 import OrbKit
 import SwiftUI
 
-/// The open alerts the person's routines keep, what the assistant found to do among them, the soonest due first. The
-/// person closes one as seen to, or as a kind they want none of.
+/// Open alerts under one title, the soonest due first: those of the person's routines, or what the assistant found while
+/// following their work. The person closes one as seen to, or as a kind they want none of.
 struct AlertsSection: View {
+    let title: String
     let alerts: [RoutineAlert]
     let store: ChatStore
     let api: Api
@@ -15,7 +16,7 @@ struct AlertsSection: View {
     var body: some View {
         let open = alerts.filter { !closed.contains($0.matter) }
         if !open.isEmpty {
-            PageSection(title: String(localized: "Routine alerts")) {
+            PageSection(title: title) {
                 ForEach(Array(open.enumerated()), id: \.element.matter) { i, alert in
                     if i > 0 { RowDivider() }
                     row(alert)
@@ -25,9 +26,10 @@ struct AlertsSection: View {
     }
 
     func row(_ alert: RoutineAlert) -> some View {
+        // Runs write in the bot's main chat; the routine's own holds only what came to its address.
         let routine = store.routines.first { $0.id == alert.routine }
         return VStack(alignment: .leading, spacing: 2) {
-            Button { if let routine { openChat(routine.chat) } } label: {
+            Button { if let routine { openChat(listedChats(store, bot: routine.bot).first?.id ?? routine.chat) } } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(alert.title).font(.system(size: 17)).foregroundStyle(late(alert) ? Palette.destructive : Palette.foreground)
                     Text(from(alert)).font(.system(size: 15)).foregroundStyle(Palette.mutedText)
@@ -52,7 +54,7 @@ struct AlertsSection: View {
         .padding(.top, 16)
         .padding(.bottom, 4)
         .contextMenu {
-            if let routine { Button("Open routine") { openRoutine(routine.id) } }
+            if let routine, !routine.isWork { Button("Open routine") { openRoutine(routine.id) } }
         }
     }
 

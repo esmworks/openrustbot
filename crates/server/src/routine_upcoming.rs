@@ -15,13 +15,14 @@ pub const DAYS_MAX: u32 = 31;
 const EACH_MAX: usize = 24;
 const ALL_MAX: usize = 400;
 
-/// The times of the person's switched-on routines of bots not archived, as their calendar feed has them.
+/// The times of the person's switched-on routines of bots not archived, as their calendar feed has them; what follows
+/// their work (`work_finder`) is no routine of theirs.
 pub async fn upcoming(app: &App, owner: &str, days: u32) -> anyhow::Result<UpcomingRuns> {
     let now = crate::now_ms();
     let until = now + i64::from(days.clamp(1, DAYS_MAX)) * 86_400_000;
     let mut out = UpcomingRuns::default();
     for r in crate::routines::list(app, owner).await? {
-        if !r.enabled || matches!(app.hub.bot(&r.bot).await?, Some((_, b)) if b.archived == Some(true)) {
+        if !r.enabled || r.follows_work || matches!(app.hub.bot(&r.bot).await?, Some((_, b)) if b.archived == Some(true)) {
             continue;
         }
         let times = crate::routine_feed::times(&r, now, until);

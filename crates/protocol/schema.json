@@ -1918,6 +1918,20 @@
           },
           "description": "Notes written on its flow view for people; its bot and runs never read them.",
           "default": []
+        },
+        "followsWork": {
+          "type": "boolean",
+          "description": "Whether this is what follows the person's work, which one switch turns on (`EditMemorySettings::work_finder`).\nThe person never made a routine, so apps show it as their assistant's doing and leave it out of the routines.",
+          "default": false
+        },
+        "lookedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it last looked over the person's work and finished, at its time or when asked, Unix milliseconds; only for\nthe one that follows it. `last_run_at` holds its times alone.",
+          "default": null
         }
       },
       "required": [

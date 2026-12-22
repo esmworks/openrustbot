@@ -387,6 +387,8 @@ impl Hub {
                 webhook: None,
                 layout: r.layout.clone(),
                 notes: r.notes.clone(),
+                follows_work: false,
+                looked_at: None,
             };
             crate::routines::keep_version(&mut tx, &routine).await?;
             events.push(write_event(&mut tx, None, Some(owner), |rev| ServerMsg::Routine { rev, routine: Box::new(routine) }).await?);

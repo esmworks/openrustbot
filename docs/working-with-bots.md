@@ -112,10 +112,11 @@ A routine is a prompt a bot runs on a schedule, in a chat of its own.
 - a row added to or changed in a table;
 - a Slack message, a Google Calendar event or WhatsApp messages.
 
-**One made for you.** "Have my assistant follow my work" in Settings › General gives your assistant, the bot at
-the head of your list, a routine that looks three times a working day at what you said in your chats and what came in
-the apps you connected, prepares what it can and keeps what is open on Today. Its runs only read; what it would send or
-change it offers, and does once you say so in the chat.
+**Without a routine.** Your assistant, the bot at the head of your list, can follow your work by itself: switch it on
+in its panel or in Settings › General. Three times a working day it looks at what you said in your chats and what came
+in the apps you connected, prepares what it can and keeps what is open on Today. It only reads; what it would send or
+change it offers, and does once you say so in the chat. Its panel says when it last looked and looks next; to change
+the times, ask it.
 
 **Steps and checks.** A routine can be split into steps whose conditions send the run on or back, and it can check a
 page, a file or a mail with no AI before a run at its time.
