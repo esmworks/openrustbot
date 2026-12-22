@@ -655,7 +655,8 @@ pub async fn person_costs(app: &App, person: &str, since: i64) -> anyhow::Result
         .fetch_all(&app.hub.read)
         .await?;
     let by_bot: HashMap<String, f64> = rows.iter().map(|r| (r.get::<String, _>(0), r.get::<Option<f64>, _>(1).unwrap_or(0.0))).collect();
-    Ok((by_bot.values().sum(), by_bot))
+    // Nothing summed is -0.0, which the apps would write as "-$0.00".
+    Ok((by_bot.values().fold(0.0, |all, cost| all + cost), by_bot))
 }
 
 #[cfg(test)]

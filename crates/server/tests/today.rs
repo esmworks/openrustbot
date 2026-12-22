@@ -106,6 +106,7 @@ async fn the_day_shows_what_waits_what_bots_did_and_how_routines_ran_to_its_pers
     // From a later time, only what waits now and what failed last stay.
     let later = today(&s, server::now_ms() + 60_000, None).await;
     assert!(later.bots.is_empty() && later.runs.is_empty(), "{later:?}");
+    assert!(later.cost_usd.is_sign_positive() && later.week.cost_usd.is_sign_positive(), "an empty day costs 0, not -0");
     assert_eq!((later.waiting.len(), later.failing.len()), (1, 1));
 
     // A routine switched off no longer waits on the person.
