@@ -448,6 +448,12 @@ async fn health() -> Json<serde_json::Value> {
 }
 
 async fn state(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<protocol::ServerState>, Failure> {
+    // Without one the rest of the state still stands, and the next read tries again.
+    if app.config.assistants
+        && let Err(e) = crate::assistant::ensure(&app, &me).await
+    {
+        tracing::warn!(person = me.id, "cannot give a person their assistant: {e:#}");
+    }
     Ok(Json(protocol::ServerState {
         bots: app.hub.bots(&me.id).await?,
         groups: app.hub.groups(&me.id).await?,

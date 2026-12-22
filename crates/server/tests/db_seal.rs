@@ -94,6 +94,7 @@ fn config(dir: &Path, secret_key: Option<String>) -> server::Config {
         card_waits: Default::default(),
         reaction_wait: server::reactions::WAIT,
         live_origin: None,
+        assistants: false,
         local: false,
         relay: None,
     }

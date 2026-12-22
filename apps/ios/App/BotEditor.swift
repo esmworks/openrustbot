@@ -151,7 +151,8 @@ struct BotEditor: View {
                 }
             }
             .disabled(!editable)
-            if mine, let current {
+            // The assistant is the person's alone, so there is nobody to share it with.
+            if mine, let current, current.assistant != true {
                 SharesSection(api: api, bot: current, me: me, people: people) { made = $0 }
             }
             if mine {
@@ -337,7 +338,7 @@ struct BotEditor: View {
     func pauseAndArchive(_ bot: Bot) -> some View {
         PageSection(footer: String(localized: "Its current work stopped and its routines are skipped; what you write starts again when you resume it.")) {
             ToggleRow(label: String(localized: "Paused"), isOn: $paused)
-            if mine {
+            if mine, bot.assistant != true {
                 RowDivider()
                 let archived = bot.archived == true
                 PageRow(label: archived ? String(localized: "Restore") : String(localized: "Archive"),

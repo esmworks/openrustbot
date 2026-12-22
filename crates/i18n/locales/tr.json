@@ -439,7 +439,7 @@
   "routine_check_url": "Koşudan önce denetlenen sayfa bir http ya da https adresi olmalı.",
   "routine_watch_tool": "İzlenen bağlantı aracı, bu botun gördüğü, açık ve yalnızca okuyan bir araç olmalı; izlenen sayfayla birlikte olmaz.",
   "routine_check_file": "Koşudan önce denetlenen dosya, botun klasöründe bir yol olmalı; örneğin inbox/ ya da rapor.csv.",
-  "work_finder_no_bot": "Önce kendine ait bir botun olmalı: kimseyle paylaşılmamış, Claude, Codex ya da codezal kullanan.",
+  "work_finder_no_bot": "Asistanın şu an işlerini takip edemiyor: duraklatıldıysa sürdür, yapay zekâsı olarak da Claude, Codex ya da codezal seç.",
   "routine_check_arrived": "Koşunun gelmesini beklediği şey mail, whatsapp, waiting, failed ya da stuck olabilir.",
   "routine_trigger_filter": "Tetikleyicinin süzgeci yanlış: {why}",
   "routine_trigger_table": "Tetikleyicinin tablosu senin tablolarından biri değil.",
@@ -736,5 +736,9 @@
   "this_mac_ask": "{bot} bu Mac'in ekranını kullanmak istiyor.",
   "this_mac_ask_detail": "Ekranınızı görür, burada açık uygulamalarda tıklar ve yazar. Menü çubuğundan istediğiniz an durdurabilirsiniz.",
   "this_mac_allow_always": "Bu bota hep izin ver",
-  "voice_note": "Başkalarına nasıl yazıyor (kendi gönderdiklerinden öğrenildi, onun adına giden mesajlar için):"
+  "voice_note": "Başkalarına nasıl yazıyor (kendi gönderdiklerinden öğrenildi, onun adına giden mesajlar için):",
+  "assistant_name": "Asistan",
+  "assistant_description": "Sohbetlerini ve uygulamalarını bilir.",
+  "assistant_stays": "Asistanın hep yanında durur, arşivlenmez. İstersen duraklatabilir ya da ayarlardan iş takibini kapatabilirsin.",
+  "assistant_private": "Asistanın yalnızca sana ait: paylaşılmaz, klasöre ya da alana taşınmaz."
 }

@@ -26,6 +26,7 @@ async fn open(dir: &Path, key: Option<&str>) -> std::sync::Arc<server::App> {
             card_waits: Default::default(),
             reaction_wait: server::reactions::WAIT,
             live_origin: None,
+            assistants: false,
             local: false,
             relay: None,
     })

@@ -35,6 +35,11 @@ impl Host {
         self.store.place(bot).is_some_and(|p| p.pinned)
     }
 
+    /// Whether it is the person's assistant, which stays among the pinned and in no section.
+    pub(crate) fn is_assistant(&self, bot: &str) -> bool {
+        self.store.bots().iter().any(|b| b.id == bot && b.assistant)
+    }
+
     /// `bots` in the person's order; bots never placed follow the placed ones, in the order they were made.
     pub(crate) fn in_order<'a>(&self, mut bots: Vec<&'a Bot>) -> Vec<&'a Bot> {
         bots.sort_by_key(|b| self.store.place(&b.id).map_or(i64::MAX, |p| p.position));

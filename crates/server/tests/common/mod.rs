@@ -49,6 +49,7 @@ impl Server {
             card_waits: Default::default(),
             reaction_wait: Duration::from_secs(3600),
             live_origin: None,
+            assistants: false,
             local: false,
             relay: None,
         };

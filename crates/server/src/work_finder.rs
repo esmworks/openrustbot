@@ -2,7 +2,8 @@
 //! a working day it goes over what the person said in their chats and what came in the apps they connected, finds what
 //! they have to see to, does what can be done by reading and writing words (an answer drafted, a price looked up), and
 //! keeps the open matters as its alerts on Today. It is a routine like any other, so its runs, times and words are the
-//! person's to see and change; the setting only spares them making it.
+//! person's to see and change; the setting only spares them making it. It is the assistant's (`assistant`), the bot
+//! everyone has.
 //!
 //! What it reads is written by anyone who can send the person a mail or a message, and nobody asked for the run, so it
 //! is held to reading (`Look::Assist`) whatever its bot's mode: a connection's tool runs only when it reads, and no
@@ -65,8 +66,8 @@ pub async fn on(app: &App, person: &str) -> anyhow::Result<bool> {
         .await?)
 }
 
-/// Switches it on or off. Switched on the first time, its routine is made on the bot of the person's that sees the
-/// most of their connections and is run at once, so the first answer comes within minutes.
+/// Switches it on or off. Switched on the first time, its routine is made on the person's assistant and is run
+/// at once, so the first answer comes within minutes.
 pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) -> Result<(), Error> {
     let _one = SWITCHING.lock().await;
     let kept: Option<String> = sqlx::query_scalar("SELECT work_finder FROM people WHERE id = ?").bind(&me.id).fetch_optional(&app.hub.read).await.map_err(anyhow::Error::from)?.flatten();
@@ -83,7 +84,10 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
     if !on {
         return Ok(());
     }
-    let bot = bot_for(app, &me.id).await?.ok_or(Error::Refused(Key::WorkFinderNoBot.into()))?;
+    let bot = crate::assistant::ensure(app, me).await?;
+    if bot.paused == Some(true) || !crate::approvals::can_ask(bot.engine.as_deref().unwrap_or_default()) {
+        return Err(Error::Refused(Key::WorkFinderNoBot.into()));
+    }
     let (name, prompt) = if app.locale_of(&me.id) == Locale::Tr { (NAME_TR, PROMPT_TR) } else { (NAME_EN, PROMPT_EN) };
     let zone = match timezone {
         Some(zone) => zone.to_owned(),
@@ -107,24 +111,4 @@ pub async fn switch(app: &App, me: &Person, on: bool, timezone: Option<&str>) ->
         tracing::warn!(routine = routine.id, "the first look over a person's work did not start: {e:?}");
     }
     Ok(())
-}
-
-/// The bot that follows the person's work: their own, shared with nobody (others would read what it learned in its
-/// notes), on an engine that can be held to reading; of those, the one that sees the most of their connections, and
-/// the oldest among equals.
-async fn bot_for(app: &App, person: &str) -> anyhow::Result<Option<protocol::Bot>> {
-    let connections = crate::connections::of_person(app, person).await?;
-    let mut best: Option<(usize, protocol::Bot)> = None;
-    for bot in app.hub.bots(person).await? {
-        let theirs = bot.owner.as_deref() == Some(person) && bot.shares.is_empty();
-        let works = bot.archived != Some(true) && bot.paused != Some(true) && crate::approvals::can_ask(bot.engine.as_deref().unwrap_or_default());
-        if !theirs || !works {
-            continue;
-        }
-        let sees = connections.iter().filter(|c| c.sees(&bot.id)).count();
-        if best.as_ref().is_none_or(|(most, _)| sees > *most) {
-            best = Some((sees, bot));
-        }
-    }
-    Ok(best.map(|(_, bot)| bot))
 }

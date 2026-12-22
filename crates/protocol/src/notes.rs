@@ -105,8 +105,8 @@ pub struct MemorySettings {
     /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
     #[serde(default = "yes")]
     pub loose_ends: bool,
-    /// A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps
-    /// what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
+    /// The person's assistant goes over their chats and connected apps three times a working day, prepares what it can
+    /// and keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
     #[serde(default)]
     pub work_finder: bool,
 }

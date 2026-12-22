@@ -239,7 +239,8 @@ impl Hub {
     }
 
     /// The owner, with one bot and one chat on a new database. The bot wears the app's own green figure, as a bot made
-    /// in the apps is given one, rather than the drawn face kept only for bots from before the figures.
+    /// in the apps is given one, rather than the drawn face kept only for bots from before the figures. It becomes the
+    /// owner's assistant once their app comes (`assistant`).
     pub async fn ensure_owner(&self, script: bool) -> anyhow::Result<Person> {
         let mut inner = self.inner.lock().await;
         let conn = &mut inner.conn;
@@ -257,10 +258,12 @@ impl Hub {
             .bind(now)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("INSERT INTO bots (id, owner, name, engine, avatar, created_at) VALUES (?, ?, 'Claude', ?, 'object:mascot-forest', ?)")
+        sqlx::query("INSERT INTO bots (id, owner, name, engine, avatar, created_at) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(&bot)
             .bind(&person.id)
+            .bind(crate::assistant::FIRST_NAME)
             .bind(engine)
+            .bind(crate::assistant::FACE)
             .bind(now)
             .execute(&mut *tx)
             .await?;

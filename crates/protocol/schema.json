@@ -1445,6 +1445,10 @@
           },
           "description": "Who else may use it, besides the owner.",
           "default": []
+        },
+        "assistant": {
+          "type": "boolean",
+          "description": "The person's assistant, the one bot everyone has: it is not archived, shared or put in a folder, and stays\namong the pinned."
         }
       },
       "required": [
@@ -6414,7 +6418,7 @@
         },
         "workFinder": {
           "type": "boolean",
-          "description": "A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps\nwhat waits for them on Today. Kept as a routine of theirs, which this switches on and off.",
+          "description": "The person's assistant goes over their chats and connected apps three times a working day, prepares what it can\nand keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.",
           "default": false
         }
       },

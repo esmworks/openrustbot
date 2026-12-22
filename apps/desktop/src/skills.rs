@@ -610,10 +610,10 @@ fn form(p: &Pal, f: &SkillForm) -> El {
         )
 }
 
-/// "Bot": where the bot sits in the list, for a bot of the person's own.
+/// "Bot": where the bot sits in the list, for a bot of the person's own; the assistant's place is not theirs to choose.
 pub(crate) fn facts(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     let me = s.me.as_ref().map(|m| m.id.as_str());
-    if !bot.owner.as_deref().is_none_or(|o| Some(o) == me) {
+    if bot.assistant || !bot.owner.as_deref().is_none_or(|o| Some(o) == me) {
         return Vec::new();
     }
     let groups = s.store.groups();

@@ -10,8 +10,11 @@ start.
 
 ### Added
 
+- Everyone has an assistant: a bot at the head of the list that is there from the start, is theirs alone, and is not
+  archived, shared or put in a folder. A new server's first bot is it; anyone with bots of their own gets it beside
+  them, on the AI those run on. It sees every connection open to all bots, not one kept for some of them.
 - "Have my assistant follow my work" in Settings › General, off until switched on: on weekdays, in the morning, after
-  noon and at 17:50, a bot goes over what the person said in their chats and what came in the apps they connected,
+  noon and at 17:50, the assistant goes over what the person said in their chats and what came in the apps they connected,
   finds what is theirs to do, prepares what it can in words (an answer, a search) and tells them only what is new. It
   is a routine they can change. Its runs only read, whatever the bot's mode: a connection's tool that changes or sends
   something is refused, and no address is opened.

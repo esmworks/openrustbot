@@ -104,6 +104,10 @@ impl Host {
     /// Whether the person may move the bot to `section` (a group's id or [`PRIVATE`]); staying where it is, only its
     /// order changes, which is anyone's own.
     pub(crate) fn may_move_to(&self, bot: &Bot, section: &str) -> bool {
+        // The assistant is the person's alone and stays at the head of the list.
+        if bot.assistant {
+            return false;
+        }
         if self.section_of(bot) == section {
             return true;
         }

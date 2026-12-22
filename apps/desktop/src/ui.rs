@@ -515,7 +515,11 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
     let mine = s.can_change(bot);
     let mut m = m.label(bot.name.clone());
     let i = id.clone();
-    m = if s.is_pinned(&id) {
+    // The assistant stays where it is: neither unpinned, moved nor archived.
+    let stays = bot.assistant;
+    m = if stays {
+        m
+    } else if s.is_pinned(&id) {
         m.item(item(t!("ui_unpin"), &shell::PIN_OFF).on_select(move |s: &mut Host| s.toggle_pin(i.clone())))
     } else {
         m.item(item(t!("ui_pin"), &shell::PIN).on_select(move |s: &mut Host| s.toggle_pin(i.clone())))
@@ -523,7 +527,7 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
     // Where the bot may go: the person's own list and folders for their own bot, and the spaces they may put it in.
     let here = s.section_of(bot);
     let mut places = Vec::new();
-    if mine {
+    if mine && !stays {
         let i = id.clone();
         let on = here == crate::places::PRIVATE;
         places.push(MenuEntry::item(MenuItem::new(t!("ui_private")).checked(on).disabled(on).on_select(move |s: &mut Host| s.ask_move(i.clone(), None))));
@@ -536,7 +540,7 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
             MenuItem::new(g.name.clone()).icon(mark).checked(on).disabled(on).on_select(move |s: &mut Host| s.ask_move(i.clone(), Some(to.clone()))),
         ));
     }
-    if mine {
+    if mine && !stays {
         places.push(MenuEntry::Separator);
         let i = id.clone();
         places.push(MenuEntry::item(item(t!("ui_new_folder_ellipsis"), &shell::FOLDER_PLUS).on_select_tx(
@@ -550,7 +554,9 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
             }
         }));
     }
-    m = m.separator();
+    if !stays {
+        m = m.separator();
+    }
     let i = id.clone();
     m = m.item(item(t!("ui_new_chat"), &shell::MESSAGE_SQUARE_PLUS).on_select(move |s: &mut Host| {
         s.menu = None;
@@ -604,10 +610,12 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
         } else {
             m.item(item(t!("ui_pause"), &shell::PAUSE).on_select(move |s: &mut Host| s.pause_from_list(i.clone(), true)))
         };
-        let i = id.clone();
-        m = m.separator().item(
-            item(t!("ui_archive"), &shell::ARCHIVE).danger(true).on_select(move |s: &mut Host| s.archive_from_list(i.clone())),
-        );
+        if !stays {
+            let i = id.clone();
+            m = m.separator().item(
+                item(t!("ui_archive"), &shell::ARCHIVE).danger(true).on_select(move |s: &mut Host| s.archive_from_list(i.clone())),
+            );
+        }
     }
     m
 }

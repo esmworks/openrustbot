@@ -299,6 +299,7 @@ async fn main() -> anyhow::Result<()> {
                 card_waits: Default::default(),
                 reaction_wait: server::reactions::WAIT,
                 live_origin: None,
+                assistants: true,
                 local: false,
                 relay: None,
             })
@@ -415,6 +416,7 @@ async fn serve(args: Args) -> anyhow::Result<()> {
         card_waits: Default::default(),
         reaction_wait: server::reactions::WAIT,
         live_origin: None,
+        assistants: true,
         local,
         relay: args.relay_url,
     })

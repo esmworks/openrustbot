@@ -439,7 +439,7 @@
   "routine_check_url": "The page checked before a run must be an http or https address.",
   "routine_watch_tool": "The watched connection tool must be one this bot sees, that is on and that only reads; not with a watched page.",
   "routine_check_file": "The file checked before a run is a path inside the bot's folder, such as inbox/ or report.csv.",
-  "work_finder_no_bot": "You need a bot of your own first: one shared with nobody, on Claude, Codex or codezal.",
+  "work_finder_no_bot": "Your assistant cannot follow your work now: resume it if it is paused, and choose Claude, Codex or codezal for it.",
   "routine_check_arrived": "What a run waits to arrive is mail, whatsapp, waiting, failed or stuck.",
   "routine_trigger_filter": "The trigger's filter is wrong: {why}",
   "routine_trigger_table": "The table of the trigger is not one of yours.",
@@ -736,5 +736,9 @@
   "this_mac_ask": "{bot} wants to use this Mac's screen.",
   "this_mac_ask_detail": "It sees your screen and clicks and types in the apps open here. The menu bar can stop it at any time.",
   "this_mac_allow_always": "Always for this bot",
-  "voice_note": "How they write to others, learned from what they sent themselves, for messages that go out in their name:"
+  "voice_note": "How they write to others, learned from what they sent themselves, for messages that go out in their name:",
+  "assistant_name": "Assistant",
+  "assistant_description": "Knows your chats and connected apps.",
+  "assistant_stays": "Your assistant is always there and is not archived. You can pause it, or switch off following your work in the settings.",
+  "assistant_private": "Your assistant is yours alone: it is not shared or put in a folder or a space."
 }

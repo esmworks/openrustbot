@@ -373,7 +373,7 @@ pub fn view(s: &Host, p: &Pal) -> El {
     };
     let is_archived = bot.is_some_and(|b| b.archived == Some(true));
     let archive_label = if is_archived { t!("botpage_restore") } else { t!("botpage_archive") };
-    let archive = (!creating && mine).then(|| {
+    let archive = (!creating && mine && !bot.is_some_and(|b| b.assistant)).then(|| {
         row()
             .key("bot-archive")
             .role("button")

@@ -26,6 +26,7 @@ fn config(dir: &std::path::Path) -> server::Config {
         card_waits: Default::default(),
         reaction_wait: server::reactions::WAIT,
         live_origin: None,
+        assistants: false,
         local: false,
         relay: None,
     }

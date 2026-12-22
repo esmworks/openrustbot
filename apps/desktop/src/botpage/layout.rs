@@ -140,7 +140,7 @@ pub(super) fn view(
         sections.extend(new_bot_form(s, p, f, mine));
     } else {
         sections.push(identity(s, p, f, mine));
-        sections.extend(groups(p, f, mine));
+        sections.extend(groups(p, f, mine, bot.is_some_and(|b| b.assistant)));
     }
     page(s, p, super::header(p, heading, archive, save()), sections)
 }
@@ -166,7 +166,7 @@ fn identity(s: &Host, p: &Pal, f: &BotPanel, mine: bool) -> El {
 }
 
 fn name_place(s: &Host, p: &Pal, f: &BotPanel, mine: bool) -> El {
-    let place = mine.then(|| place(s, p, f));
+    let place = (mine && !s.is_assistant(&f.bot)).then(|| place(s, p, f));
     row()
         .key("name-place")
         .w_full()
@@ -238,7 +238,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::FollowUps => f.follow_ups.as_deref().map(|list| parts::follow_ups(p, list)),
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),
         Part::ChatApps => crate::chatapps::list(p, f).and_then(one),
-        Part::Sharing => mine.then(|| parts::shares(s, p)),
+        Part::Sharing => (mine && !bot.is_some_and(|b| b.assistant)).then(|| parts::shares(s, p)),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
         Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
         Part::SecondYes => crate::second_yes::section(p, f).and_then(one),
@@ -263,8 +263,9 @@ fn part_header(p: &Pal, heading: String, save: Option<El>) -> El {
 }
 
 /// The settings in groups: how it works, what it keeps, who and where it talks, and the rules it runs under.
-fn groups(p: &Pal, f: &BotPanel, mine: bool) -> Vec<El> {
-    let has = |part: Part| part_available(p, f, mine, part);
+fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<El> {
+    // The assistant is the person's alone, so there is nobody to share it with.
+    let has = |part: Part| part_available(p, f, mine, part) && !(assistant && part == Part::Sharing);
     let count = |n: Option<usize>| n.map(|n| n.to_string());
     let model = format!(
         "{} · {}",

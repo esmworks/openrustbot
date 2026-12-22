@@ -105,6 +105,10 @@ pub struct Bot {
     /// Who else may use it, besides the owner.
     #[serde(default)]
     pub shares: Vec<BotShare>,
+    /// The person's assistant, the one bot everyone has: it is not archived, shared or put in a folder, and stays
+    /// among the pinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub assistant: bool,
 }
 
 /// A document at an address that a bot's instructions come from. The server reads it once a day; text that differs

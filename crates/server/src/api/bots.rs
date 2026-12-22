@@ -107,7 +107,16 @@ pub(super) async fn create_bot(
 }
 
 /// Checks a new bot's fields and makes it, with its first chat.
-pub(crate) async fn make_bot(app: &App, me: &Person, mut new: CreateBot) -> Result<protocol::Created, Failure> {
+pub(crate) async fn make_bot(app: &App, me: &Person, new: CreateBot) -> Result<protocol::Created, Failure> {
+    make(app, me, new, false).await
+}
+
+/// As [`make_bot`], for the bot everyone has (`assistant`).
+pub(crate) async fn make_assistant_bot(app: &App, me: &Person, new: CreateBot) -> anyhow::Result<protocol::Created> {
+    make(app, me, new, true).await.map_err(|f| anyhow::anyhow!(f.2.render(i18n::Locale::En)))
+}
+
+async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Result<protocol::Created, Failure> {
     new.name = name(&new.name, Key::BotNameLength, 80)?;
     check_bot_fields(&new.avatar, &new.color, &new.description, &new.instructions, &new.model)?;
     crate::bot_pictures::check(app, new.avatar.as_deref()).await?;
@@ -151,7 +160,7 @@ pub(crate) async fn make_bot(app: &App, me: &Person, mut new: CreateBot) -> Resu
         Some(other) => return Err(bad(Text::with(Key::UnknownEngine, [("engine", other.to_owned())]))),
     };
     check_codezal_model(engine, &new.model)?;
-    Ok(app.hub.create_bot(&me.id, &new, engine).await?)
+    Ok(app.hub.create_bot_as(&me.id, &new, engine, assistant).await?)
 }
 
 /// `GET /api/catalog`: the ready-made bots and the catalog's skills, in the language the app asks in.
@@ -232,6 +241,12 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         || change.locked_dirs.is_some() || change.folder_only.is_some() || change.reviewer.is_some() || change.account.is_some() || change.backup_accounts.is_some() || change.browser_profile.is_some();
     if current.owner.as_deref() != Some(me.id.as_str()) && for_everyone {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::OwnerOnlyBot.into()));
+    }
+    if current.assistant && change.archived == Some(true) {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::AssistantStays.into()));
+    }
+    if current.assistant && change.group.as_deref().is_some_and(|g| !g.is_empty()) {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::AssistantPrivate.into()));
     }
     if let Some(to) = &change.group {
         crate::spaces::check_place(app, caller, &current, to)?;
@@ -507,7 +522,10 @@ pub(super) async fn set_bot_shares(
     b: Body<protocol::BotShares>,
 ) -> Result<Json<protocol::Bot>, Failure> {
     let given = body(b)?;
-    own_bot(&app, &me, &bot).await?;
+    let current = own_bot(&app, &me, &bot).await?;
+    if current.assistant && !given.shares.is_empty() {
+        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::AssistantPrivate.into()));
+    }
     let people = crate::access::people(&app).await?;
     let mut shares: Vec<(String, protocol::ShareLevel)> = vec![];
     for share in given.shares {

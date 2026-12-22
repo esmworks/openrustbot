@@ -165,11 +165,12 @@ fn connected(s: &Host) -> bool {
         || s.settings.accounts.list.iter().flatten().any(|a| a.id != protocol::DEFAULT_ACCOUNT)
 }
 
-/// The bot the model step is about: the person's first pinned bot, else the one whose chat is open, else any of theirs.
+/// The bot the model step is about: the person's assistant, else their first pinned bot, else the one whose chat is open, else any of theirs.
 fn main_bot(s: &Host) -> Option<Bot> {
     let own = crate::discover::own_bots(s);
     own.iter()
-        .find(|b| s.is_pinned(&b.id))
+        .find(|b| b.assistant)
+        .or_else(|| own.iter().find(|b| s.is_pinned(&b.id)))
         .or_else(|| s.open_bot_id().and_then(|id| own.iter().find(|b| b.id == id)))
         .or_else(|| own.first())
         .map(|b| (*b).clone())
@@ -181,9 +182,10 @@ const FIRST_BOT_NAME: &str = "Claude";
 const FIRST_BOT_AVATAR: &str = "object:mascot-forest";
 
 /// For the server's first bot while nobody has changed it: its name in the person's language and, when Claude is not
-/// signed in, the first subscription that is. A bot the person named, moved or gave a model is left as it is.
+/// signed in, the first subscription that is. A bot the person named, moved or gave a model is left as it is. The
+/// assistant has its name from the server already.
 fn first_bot_change(bot: &Bot, signed_in: &[&str], name: &str) -> Option<UpdateBot> {
-    let untouched = bot.name == FIRST_BOT_NAME
+    let untouched = (bot.assistant || bot.name == FIRST_BOT_NAME)
         && bot.engine.as_deref().is_none_or(|e| e == "claude")
         && bot.model.as_deref().is_none_or(str::is_empty)
         && bot.avatar.as_deref() == Some(FIRST_BOT_AVATAR);
@@ -191,7 +193,8 @@ fn first_bot_change(bot: &Bot, signed_in: &[&str], name: &str) -> Option<UpdateB
         return None;
     }
     let engine = if signed_in.contains(&"claude") { None } else { ["codex", "antigravity"].into_iter().find(|e| signed_in.contains(e)) };
-    Some(UpdateBot { name: Some(name.to_owned()), engine: engine.map(str::to_owned), ..Default::default() })
+    let change = UpdateBot { name: (!bot.assistant).then(|| name.to_owned()), engine: engine.map(str::to_owned), ..Default::default() };
+    (change != UpdateBot::default()).then_some(change)
 }
 
 impl Host {
@@ -621,6 +624,10 @@ mod tests {
         assert!(first_bot_change(&named, &["codex"], "Asistan").is_none(), "a bot the person named");
         let modelled = Bot { model: Some("opus".into()), ..first.clone() };
         assert!(first_bot_change(&modelled, &["codex"], "Asistan").is_none(), "a bot given a model");
+        let assistant = Bot { name: "Asistan".into(), assistant: true, ..first.clone() };
+        assert!(first_bot_change(&assistant, &["claude"], "Asistan").is_none(), "named by the server, and Claude answers");
+        let moved = first_bot_change(&assistant, &["codex"], "Asistan").expect("on an AI nobody signed in to");
+        assert_eq!((moved.name, moved.engine.as_deref()), (None, Some("codex")));
         let elsewhere = Bot { engine: Some("codex".into()), ..first };
         assert!(first_bot_change(&elsewhere, &["claude"], "Asistan").is_none(), "a bot moved already");
     }

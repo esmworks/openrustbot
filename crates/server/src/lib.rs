@@ -12,6 +12,7 @@ pub mod api_documents;
 pub mod approval_judge;
 pub mod approval_words;
 pub mod approvals;
+pub mod assistant;
 pub mod redact;
 pub mod background_work;
 pub mod backup;
@@ -339,6 +340,9 @@ pub struct Config {
     pub reaction_wait: std::time::Duration,
     /// Where live voice calls connect instead of their provider's own address (`ws://127.0.0.1:…`), for tests.
     pub live_origin: Option<String>,
+    /// Whether everyone is given an assistant when their app comes ([`assistant`]); a test about other bots leaves it
+    /// out.
+    pub assistants: bool,
 }
 
 pub struct App {

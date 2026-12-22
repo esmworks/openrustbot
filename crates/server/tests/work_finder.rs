@@ -111,6 +111,8 @@ async fn the_switch_makes_one_routine_and_then_only_turns_it_on_and_off() {
     assert_eq!(made.len(), 1);
     let routine = &made[0];
     assert_eq!(routine.name, "İş takibi");
+    let bot = s.app.hub.bot(&routine.bot).await.unwrap().unwrap().1;
+    assert!(bot.assistant, "it is the assistant's: {bot:?}");
     assert_eq!(routine.schedule, Schedule::Cron { expr: "50 7,12,17 * * 1-5".into() });
     assert_eq!(routine.timezone, "Europe/Istanbul");
     assert!(routine.enabled && routine.settings.report_only && routine.next_run_at.is_some());
@@ -121,6 +123,17 @@ async fn the_switch_makes_one_routine_and_then_only_turns_it_on_and_off() {
     assert!(switch(&s, true).await.work_finder);
     let again: Vec<Routine> = get(&s, "/api/routines").await;
     assert_eq!((again.len(), again[0].id.as_str(), again[0].enabled), (1, routine.id.as_str(), true));
+
+    // A paused assistant runs no routine, so switching it on says so instead of doing nothing.
+    assert_eq!(s.http("DELETE", &format!("/api/routines/{}", routine.id), None, &[]).await.0, 204);
+    let pause = async |on: bool| s.http("PATCH", &format!("/api/bots/{}", routine.bot), Some(&json!({ "paused": on }).to_string()), &[]).await.0;
+    assert_eq!(pause(true).await, 200);
+    let (status, text) = s.http("PATCH", "/api/memory", Some(&json!({ "workFinder": true }).to_string()), &[]).await;
+    assert_eq!(status, 400, "{text}");
+    assert_eq!(pause(false).await, 200);
+    assert!(switch(&s, true).await.work_finder);
+    let routine = &get::<Vec<Routine>>(&s, "/api/routines").await[0];
+    end_first_look(&s, &routine.id).await;
 
     // Its routine deleted on the routines' page is the same as switched off, and another is made next time.
     assert_eq!(s.http("DELETE", &format!("/api/routines/{}", routine.id), None, &[]).await.0, 204);

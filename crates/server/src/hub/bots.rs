@@ -59,6 +59,11 @@ impl Hub {
 
     /// Makes a bot and its first chat.
     pub async fn create_bot(&self, owner: &str, new: &protocol::CreateBot, engine: &str) -> anyhow::Result<protocol::Created> {
+        self.create_bot_as(owner, new, engine, false).await
+    }
+
+    /// As [`Self::create_bot`]; `assistant` for the one the person always has.
+    pub async fn create_bot_as(&self, owner: &str, new: &protocol::CreateBot, engine: &str, assistant: bool) -> anyhow::Result<protocol::Created> {
         let mut inner = self.inner.lock().await;
         let now = now_ms();
         let bot = protocol::Bot {
@@ -72,13 +77,14 @@ impl Hub {
             model: new.model.clone(),
             engine: Some(engine.into()),
             owner: Some(owner.into()),
+            assistant,
             ..Default::default()
         };
         let chat = protocol::Chat { id: new_id(), title: bot.name.clone(), bot: bot.id.clone(), ..Default::default() };
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         sqlx::query(
-            "INSERT INTO bots (id, owner, name, engine, group_id, avatar, color, description, instructions, model, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO bots (id, owner, name, engine, group_id, avatar, color, description, instructions, model, assistant, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&bot.id)
         .bind(owner)
@@ -90,6 +96,7 @@ impl Hub {
         .bind(&bot.description)
         .bind(&bot.instructions)
         .bind(&bot.model)
+        .bind(assistant)
         .bind(now)
         .execute(&mut *tx)
         .await?;
@@ -105,6 +112,27 @@ impl Hub {
         let _ = self.tx.send(Arc::new(e1));
         let _ = self.tx.send(Arc::new(e2));
         Ok(protocol::Created { bot, chat })
+    }
+
+    /// Makes a bot its owner's assistant, named and described in their language, and its first chat, which carries the
+    /// name it was made with, too.
+    pub async fn make_assistant(&self, id: &str, name: &str, description: &str) -> anyhow::Result<()> {
+        let mut inner = self.inner.lock().await;
+        let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
+        sqlx::query("UPDATE bots SET assistant = 1, name = ?, description = ? WHERE id = ?").bind(name).bind(description).bind(id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE chats SET title = ? WHERE bot = ? AND title = ?").bind(name).bind(id).bind(crate::assistant::FIRST_NAME).execute(&mut *tx).await?;
+        let row = sqlx::query(&format!("SELECT b.owner, {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(id).fetch_one(&mut *tx).await?;
+        let owner: String = row.get(0);
+        let bot = bot_from(&row, 1, self.every_computer());
+        let event = write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot }).await?;
+        tx.commit().await?;
+        let _ = self.tx.send(Arc::new(event));
+        Ok(())
+    }
+
+    /// Whether anything was ever said in one of the bot's own chats.
+    pub async fn talked_with(&self, id: &str) -> anyhow::Result<bool> {
+        Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON c.id = m.chat WHERE c.bot = ?)").bind(id).fetch_one(&self.read).await?)
     }
 
     /// Changes the fields given; an empty string clears an optional field.
@@ -324,11 +352,15 @@ impl Hub {
         Ok(rows.iter().map(|r| protocol::BotPlace { bot: r.get(0), pinned: r.get::<i64, _>(1) != 0, position: r.get(2) }).collect())
     }
 
-    /// Keeps `places` for `person`, in one change; bots not named keep theirs.
+    /// Keeps `places` for `person`, in one change; bots not named keep theirs. Their assistant stays among the pinned,
+    /// whatever an app asks.
     pub async fn set_places(&self, person: &str, places: &[protocol::BotPlace]) -> anyhow::Result<Vec<protocol::BotPlace>> {
         let mut inner = self.inner.lock().await;
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
-        for place in places {
+        let assistant: Option<String> = sqlx::query_scalar("SELECT id FROM bots WHERE owner = ? AND assistant = 1").bind(person).fetch_optional(&mut *tx).await?;
+        let places: Vec<protocol::BotPlace> =
+            places.iter().map(|p| protocol::BotPlace { pinned: p.pinned || assistant.as_ref() == Some(&p.bot), ..p.clone() }).collect();
+        for place in &places {
             sqlx::query(
                 "INSERT INTO bot_places (person, bot, pinned, position) VALUES (?, ?, ?, ?)
                  ON CONFLICT (person, bot) DO UPDATE SET pinned = excluded.pinned, position = excluded.position",
@@ -341,10 +373,10 @@ impl Hub {
             .await?;
         }
         let event =
-            write_event(&mut tx, None, Some(person), |rev| ServerMsg::Places { rev, person: person.into(), places: places.to_vec() }).await?;
+            write_event(&mut tx, None, Some(person), |rev| ServerMsg::Places { rev, person: person.into(), places: places.clone() }).await?;
         tx.commit().await?;
         let _ = self.tx.send(Arc::new(event));
-        Ok(places.to_vec())
+        Ok(places)
     }
 
     /// Removes a group; its bots become ungrouped, each with a `bot` event.
@@ -383,9 +415,9 @@ pub(super) const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.inst
     b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reviewer,
     b.account, b.backup_accounts, b.browser_profile, b.locked_dirs,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position)),
-    b.folder_only";
+    b.folder_only, b.assistant";
 
-/// A bot from the thirty-three columns of [`BOT_COLUMNS`], starting at `at`.
+/// A bot from the thirty-four columns of [`BOT_COLUMNS`], starting at `at`.
 pub(super) fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
@@ -423,6 +455,7 @@ pub(super) fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: b
         locked_dirs: serde_json::from_str(r.get::<&str, _>(at + 30)).unwrap_or_default(),
         block_rules: serde_json::from_str(r.get::<&str, _>(at + 31)).unwrap_or_default(),
         folder_only: r.get::<i64, _>(at + 32) != 0,
+        assistant: r.get::<i64, _>(at + 33) != 0,
     }
 }
 

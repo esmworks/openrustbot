@@ -78,10 +78,13 @@ struct BotList: View {
     /// What a long press on a bot offers: pinning it, muting it, its settings.
     @ViewBuilder func menu(_ bot: Bot) -> some View {
         let pinnedNow = store.isPinned(bot.id)
-        Button(pinnedNow ? String(localized: "Unpin") : String(localized: "Pin"), glyph: pinnedNow ? .pinOff : .pin) {
-            let top = store.places.values.filter { $0.pinned == true }.compactMap(\.position).max() ?? -1
-            let place = BotPlace(bot: bot.id, pinned: !pinnedNow, position: pinnedNow ? store.places[bot.id]?.position : top + 1)
-            Task { _ = try? await api.setPlaces([place]) }
+        // The assistant always heads the list.
+        if bot.assistant != true {
+            Button(pinnedNow ? String(localized: "Unpin") : String(localized: "Pin"), glyph: pinnedNow ? .pinOff : .pin) {
+                let top = store.places.values.filter { $0.pinned == true }.compactMap(\.position).max() ?? -1
+                let place = BotPlace(bot: bot.id, pinned: !pinnedNow, position: pinnedNow ? store.places[bot.id]?.position : top + 1)
+                Task { _ = try? await api.setPlaces([place]) }
+            }
         }
         if muted.contains(bot.id) {
             Button(String(localized: "Unmute"), glyph: .bell) {

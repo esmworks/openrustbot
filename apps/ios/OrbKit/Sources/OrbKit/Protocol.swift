@@ -961,8 +961,11 @@ public struct Bot: Codable, Sendable, Equatable {
     public var owner: String?
     /// Who else may use it, besides the owner.
     public var shares: [BotShare]?
+    /// The person's assistant, the one bot everyone has: it is not archived, shared or put in a folder, and stays
+    /// among the pinned.
+    public var assistant: Bool?
 
-    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil) {
+    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil, assistant: Bool? = nil) {
         self.id = id
         self.name = name
         self.group = group
@@ -993,6 +996,7 @@ public struct Bot: Codable, Sendable, Equatable {
         self.browserProfile = browserProfile
         self.owner = owner
         self.shares = shares
+        self.assistant = assistant
     }
 }
 
@@ -4290,8 +4294,8 @@ public struct MemorySettings: Codable, Sendable, Equatable {
     /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
     /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
     public var looseEnds: Bool?
-    /// A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps
-    /// what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
+    /// The person's assistant goes over their chats and connected apps three times a working day, prepares what it can
+    /// and keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
     public var workFinder: Bool?
 
     public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil) {
