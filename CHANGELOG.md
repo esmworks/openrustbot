@@ -19,7 +19,8 @@ start.
 - The following of the person's work no longer shows as a routine, which they never made: it is left out of the
   routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
   own switch, the chat says "Looking over your work", and what it found has a list of its own on Today. When the
-  assistant's sign-in is refused, the notice says it cannot look over the work, not that a routine waits.
+  assistant's sign-in is refused, or its looks keep failing, the message says it cannot look over the work, not that a
+  routine waits or fails.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
 
@@ -27,6 +28,7 @@ start.
 
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
+- An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
 
 ## 0.63.0 — 2026-12-22
 

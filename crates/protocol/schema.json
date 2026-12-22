@@ -9067,6 +9067,13 @@
         "updatedAt": {
           "type": "integer",
           "format": "int64"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat the routine's last run wrote in, where the person reads about it. Only the server knows it: a run\nkeeps out of a main chat that is archived or that a chat app writes into. None from a server too old to say."
         }
       },
       "required": [

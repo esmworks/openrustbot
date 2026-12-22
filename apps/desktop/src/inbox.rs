@@ -60,6 +60,7 @@ impl Host {
                     self.store.set_catalog(state.bots, state.groups, state.chats);
                     self.store.set_routines(state.routines);
                     self.load_routines_health();
+                    self.ask_work_finder_quietly();
                     self.store.set_places(state.places);
                     self.people = state.people;
                     let known = |id: &String| self.store.chats().iter().any(|c| &c.id == id);

@@ -5949,8 +5949,11 @@ public struct RoutineAlert: Codable, Sendable, Equatable {
     /// When a run first raised it.
     public var since: Int64
     public var updatedAt: Int64
+    /// The chat the routine's last run wrote in, where the person reads about it. Only the server knows it: a run
+    /// keeps out of a main chat that is archived or that a chat app writes into. None from a server too old to say.
+    public var chat: String?
 
-    public init(routine: String, routineName: String, key: String, title: String, detail: String? = nil, due: Int64? = nil, source: String? = nil, since: Int64, updatedAt: Int64) {
+    public init(routine: String, routineName: String, key: String, title: String, detail: String? = nil, due: Int64? = nil, source: String? = nil, since: Int64, updatedAt: Int64, chat: String? = nil) {
         self.routine = routine
         self.routineName = routineName
         self.key = key
@@ -5960,6 +5963,7 @@ public struct RoutineAlert: Codable, Sendable, Equatable {
         self.source = source
         self.since = since
         self.updatedAt = updatedAt
+        self.chat = chat
     }
 }
 

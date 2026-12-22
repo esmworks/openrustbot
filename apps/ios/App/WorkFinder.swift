@@ -56,11 +56,13 @@ struct WorkFinderPanel: View {
     let openChat: (String) -> Void
     /// What the switch was just set to, until the server's word of it comes.
     @State private var wanted: Bool?
+    /// The setting itself, for a server that does not say yet which routine it is.
+    @State private var setting: Bool?
     @State private var looking = false
     @State private var problem: String?
 
     var body: some View {
-        let on = wanted ?? (routine?.enabled ?? false)
+        let on = wanted ?? routine?.enabled ?? setting ?? false
         VStack(alignment: .leading, spacing: 8) {
             PageSection(
                 title: String(localized: "Work follow-up"),
@@ -85,6 +87,7 @@ struct WorkFinderPanel: View {
             }
             if let problem { SettingsNote(text: problem, failed: true) }
         }
+        .task { if routine == nil { setting = try? await api.memorySettings().workFinder } }
     }
 
     func when(_ at: Int64) -> String { DayLine.format.string(from: Date(timeIntervalSince1970: Double(at) / 1000)) }
@@ -94,7 +97,7 @@ struct WorkFinderPanel: View {
         wanted = to
         problem = nil
         do {
-            _ = try await api.editMemorySettings(EditMemorySettings(workFinder: to, timezone: TimeZone.current.identifier))
+            setting = try await api.editMemorySettings(EditMemorySettings(workFinder: to, timezone: TimeZone.current.identifier)).workFinder
         } catch {
             problem = error.localizedDescription
         }

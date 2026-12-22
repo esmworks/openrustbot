@@ -441,6 +441,8 @@
   "routine_check_file": "The file checked before a run is a path inside the bot's folder, such as inbox/ or report.csv.",
   "work_finder_no_bot": "Your assistant cannot follow your work now: resume it if it is paused, and choose Claude, Codex or codezal for it.",
   "work_finder_signin_lost": "Your assistant cannot look over your work: its sign-in was refused, so it skips its looks for a few hours. Sign in again in its settings, then press Look now.",
+  "work_finder_keeps_failing": "Your assistant could not finish its last {count} looks over your work. The last one said: {why}\nUntil a look goes well it looks at most once an hour, and after six failures once every four hours.\nIts panel shows when it last looked, with Look now to try again; I will say this again in a week if it still fails.",
+  "work_finder_mend_advice": "I went over my last looks over your work and have a suggestion for how I do them. Ask me to show it or to apply it; nothing changes until you do.",
   "push_work_finder_signed_out_body": "Your assistant cannot look over your work: its sign-in was refused. Sign in again to let it go on.",
   "routine_check_arrived": "What a run waits to arrive is mail, whatsapp, waiting, failed or stuck.",
   "routine_trigger_filter": "The trigger's filter is wrong: {why}",
