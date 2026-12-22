@@ -781,22 +781,7 @@ impl Host {
             panels::Screen::NewBot | panels::Screen::Group(_) => true,
             panels::Screen::Routine => routine::read(self),
             panels::Screen::Tool(_) => today::read(self),
-            panels::Screen::Settings => {
-                let f = &self.settings;
-                let tab = match f.tab {
-                    panels::Tab::Connections => f.connect.list.is_some(),
-                    panels::Tab::Vault => f.connect.keys.is_some() && f.connect.logins.list.is_some() && f.connect.contacts.list.is_some() && f.connect.payment.list.is_some() && f.connect.apis.list.is_some() && f.connect.managers.list.is_some(),
-                    panels::Tab::Notices => f.notices.push.is_some(),
-                    panels::Tab::WhatsApp => f.whatsapp.links.is_some() && f.whatsapp.chats.drafts.is_some() && (f.whatsapp.shown().is_none() || f.whatsapp.chats.list.is_some()),
-                    panels::Tab::Memory => f.memory.is_some(),
-                    panels::Tab::Services => f.memory.is_some() && self.voice.settings.is_some(),
-                    // The model choices and the subscriptions are shown to whoever manages the server.
-                    panels::Tab::Providers => !self.manages() || (f.subs.list.is_some() && f.server.is_some()),
-                    panels::Tab::Connection => f.here_running.is_some(),
-                    _ => true,
-                };
-                f.providers.is_some() && f.notes.is_some() && f.sessions.is_some() && (!pairing || f.pair.is_some()) && tab
-            }
+            panels::Screen::Settings => settings::read(self, pairing),
         };
         if !read && self.said.is_none() {
             return false;
