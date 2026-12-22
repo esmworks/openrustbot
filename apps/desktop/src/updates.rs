@@ -82,6 +82,9 @@ pub enum Stage {
     Ready(String),
     Installing(String),
     Failed(String),
+    /// A newer version is out, but what was downloaded was not taken, and why. Another look may bring the same file, so
+    /// the page it can be taken from by hand is offered too.
+    NotTaken(String, String),
 }
 
 #[derive(Default)]
@@ -481,7 +484,7 @@ impl Host {
                 };
                 self.updates.place = Some(place);
             }
-            Event::Downloaded(Err(why)) => self.updates.stage = Stage::Failed(why),
+            Event::Downloaded(Err(why)) => self.updates.stage = not_taken(&self.updates.stage, why),
             Event::Downloaded(Ok((version, staged))) => {
                 if let Some(Place::Here { app, .. }) = &self.updates.place {
                     *STAGED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((app.clone(), staged));
@@ -580,12 +583,20 @@ impl Host {
 
     pub(crate) fn open_update_page(&mut self) {
         let version = match &self.updates.stage {
-            Stage::ByHand(v) | Stage::Downloading(v) | Stage::Ready(v) => v.clone(),
+            Stage::ByHand(v) | Stage::Downloading(v) | Stage::Ready(v) | Stage::NotTaken(v, _) => v.clone(),
             _ => return,
         };
         if let Err(e) = crate::system_open::open(&release_page(&version)) {
             self.say(format!("{e:#}"), None);
         }
+    }
+}
+
+/// Where a download that was not taken leaves the updates that stood at `stage`.
+fn not_taken(stage: &Stage, why: String) -> Stage {
+    match stage {
+        Stage::Downloading(version) => Stage::NotTaken(version.clone(), why),
+        _ => Stage::Failed(why),
     }
 }
 
@@ -626,6 +637,7 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
         Why::NotWritable => t!("updates_why_not_writable"),
     };
     let check = || button(p, "updates-check", t!("updates_check"), Variant::Neutral, None, true).on_press(Host::check_updates_now);
+    let page = || button(p, "updates-page", t!("updates_page"), Variant::Neutral, None, true).on_press(Host::open_update_page);
     let (said, hint, controls): (String, Option<String>, Vec<El>) = match (&u.place, &u.stage) {
         (Some(Place::None), _) => (t!("updates_not_bundle").into(), None, vec![]),
         (_, Stage::Idle) => (t!("updates_not_checked").into(), None, vec![check()]),
@@ -637,7 +649,7 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
                 Some(Place::ByHand(w)) => Some(why(*w).into()),
                 _ => None,
             },
-            vec![button(p, "updates-page", t!("updates_page"), Variant::Neutral, None, true).on_press(Host::open_update_page)],
+            vec![page()],
         ),
         (_, Stage::Downloading(v)) => (t!("updates_downloading", version = v).into(), None, vec![]),
         (_, Stage::Ready(v)) => (
@@ -647,6 +659,7 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
         ),
         (_, Stage::Installing(v)) => (t!("updates_installing", version = v).into(), None, vec![]),
         (_, Stage::Failed(why)) => (t!("updates_failed_title").into(), Some(why.clone()), vec![check()]),
+        (_, Stage::NotTaken(_, why)) => (t!("updates_failed_title").into(), Some(why.clone()), vec![check(), page()]),
     };
     card(p, "updates", Some(t!("updates_title")), None, vec![item(p, "updates-state", None, said, hint, controls)])
 }
@@ -654,6 +667,12 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_not_taken_keeps_the_version_so_its_page_can_be_opened() {
+        assert_eq!(not_taken(&Stage::Downloading("9.9.9".into()), "bad".into()), Stage::NotTaken("9.9.9".into(), "bad".into()));
+        assert_eq!(not_taken(&Stage::Checking, "bad".into()), Stage::Failed("bad".into()));
+    }
 
     #[test]
     fn versions_compare_as_numbers() {
