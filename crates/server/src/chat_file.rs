@@ -3,7 +3,8 @@
 //! or one relative to its working folder, so the file is looked for only in the folders that chat's agent is given:
 //! the bot's own folder (each person seeing of it what the library shows them, and their own part of `attachments`),
 //! the project folder, and the shared folder of the person whose chat it is. A group chat's agents have only the
-//! group's folder.
+//! group's folder; for its owner alone, the folders its bots work in at their desks (`group_chats::desks`) are looked
+//! in too, as what they answer from there names files in those.
 
 use crate::App;
 use crate::api::{Failure, member_chat};
@@ -21,8 +22,8 @@ const GIVE_MAX: u64 = 100 << 20;
 
 /// A folder the chat's agent is given, and how much of it the person may take.
 enum Root {
-    /// The bot's own folder, shared by everyone who uses the bot.
-    Bot(PathBuf),
+    /// The bot's own folder, shared by everyone who uses the bot, and the bot.
+    Bot(PathBuf, String),
     /// A folder that is the person's whole: the project, their shared folder, a group chat's own.
     Whole(PathBuf),
 }
@@ -30,19 +31,59 @@ enum Root {
 impl Root {
     fn dir(&self) -> &FsPath {
         match self {
-            Root::Bot(d) | Root::Whole(d) => d,
+            Root::Bot(d, _) | Root::Whole(d) => d,
         }
     }
 }
 
-/// The folders `chat`'s agent works in, its working folder first: a relative path is read from that.
-fn roots(data_dir: &FsPath, chat: &ChatRow) -> Vec<Root> {
-    if chat.group {
-        return vec![Root::Whole(crate::project_dir::group_dir(data_dir, &chat.id))];
+/// The folders of each agent whose words `chat` holds, its working folder first: a relative path is read from that.
+/// `path` is as the bot wrote it: of the bots at desks, the one that wrote it last comes first, as each reads a
+/// relative path from a folder of its own.
+async fn agents(app: &App, me: &Person, chat: &ChatRow, path: &str) -> anyhow::Result<Vec<Vec<Root>>> {
+    if !chat.group {
+        return Ok(vec![roots(app, chat).await]);
     }
-    let own = crate::project_dir::bot_dir(data_dir, &chat.bot.id);
-    let place = crate::project_dir::place(data_dir, chat);
-    std::iter::once(place.workdir).chain(place.extra).map(|d| if d == own { Root::Bot(d) } else { Root::Whole(d) }).collect()
+    let mut out = vec![vec![Root::Whole(crate::project_dir::group_dir(&app.config.data_dir, &chat.id))]];
+    if chat.owner != me.id {
+        return Ok(out);
+    }
+    for desk in crate::group_chats::desks::that_wrote(app, &chat.id, path).await? {
+        if let Some(desk) = app.hub.chat(&desk).await? {
+            out.push(roots(app, &desk).await);
+        }
+    }
+    Ok(out)
+}
+
+/// The folders the agent of `chat`, which is no group chat, works in.
+async fn roots(app: &App, chat: &ChatRow) -> Vec<Root> {
+    let own = crate::project_dir::bot_dir(&app.config.data_dir, &chat.bot.id);
+    let folders = crate::project_dir::reachable(app, chat).await;
+    folders.into_iter().map(|d| if d == own { Root::Bot(d, chat.bot.id.clone()) } else { Root::Whole(d) }).collect()
+}
+
+/// Where the file at `path` really is, when it is in one of an agent's folders and the person may have it, with the
+/// path it was asked by. Seen where it really is, so a link inside a folder cannot hand out a file outside it.
+async fn found(app: &App, me: &Person, roots: &[Root], path: &str) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
+    let asked = match roots.first() {
+        Some(work) if !path.starts_with('/') => work.dir().join(path),
+        _ => PathBuf::from(path),
+    };
+    let Ok(real) = tokio::fs::canonicalize(&asked).await else { return Ok(None) };
+    for root in roots {
+        let Ok(dir) = tokio::fs::canonicalize(root.dir()).await else { continue };
+        let Some(inside) = real.strip_prefix(&dir).ok().and_then(|r| r.iter().map(|p| p.to_str()).collect::<Option<Vec<_>>>()) else {
+            continue;
+        };
+        let allowed = match root {
+            Root::Whole(_) => !inside.iter().any(|p| p.starts_with('.')),
+            Root::Bot(_, bot) => crate::library::sees_in_bot_folder(app, &me.id, bot, &inside).await?,
+        };
+        if allowed {
+            return Ok(Some((asked, real)));
+        }
+    }
+    Ok(None)
 }
 
 /// `path` as the bot wrote it, without a `file://` before it, and only when it names no way up and nothing odd.
@@ -72,30 +113,14 @@ pub async fn file(
     let chat = member_chat(&app, &me, &chat).await?;
     let missing = || Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into());
     let path = written(&q.path).ok_or_else(missing)?;
-    let roots = roots(&app.config.data_dir, &chat);
-    let asked = match roots.first() {
-        Some(work) if !path.starts_with('/') => work.dir().join(path),
-        _ => PathBuf::from(path),
-    };
-    // Seen where it really is, so a link inside a folder cannot hand out a file outside it.
-    let real = tokio::fs::canonicalize(&asked).await.map_err(|_| missing())?;
-    let mut allowed = false;
-    for root in &roots {
-        let Ok(dir) = tokio::fs::canonicalize(root.dir()).await else { continue };
-        let Some(inside) = real.strip_prefix(&dir).ok().and_then(|r| r.iter().map(|p| p.to_str()).collect::<Option<Vec<_>>>()) else {
-            continue;
-        };
-        allowed = match root {
-            Root::Whole(_) => !inside.iter().any(|p| p.starts_with('.')),
-            Root::Bot(_) => crate::library::sees_in_bot_folder(&app, &me.id, &chat.bot.id, &inside).await?,
-        };
-        if allowed {
+    let mut there = None;
+    for roots in agents(&app, &me, &chat, path).await? {
+        there = found(&app, &me, &roots, path).await?;
+        if there.is_some() {
             break;
         }
     }
-    if !allowed {
-        return Err(missing());
-    }
+    let (asked, real) = there.ok_or_else(missing)?;
     // The bot works in these folders and could put a link on the way between the look above and the read. So the
     // file is opened first, and read only when the path still leads to that very file, where it was looked at.
     let mut opened = tokio::fs::File::open(&real).await.map_err(|_| missing())?;

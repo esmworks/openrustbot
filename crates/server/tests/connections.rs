@@ -867,7 +867,7 @@ async fn mail_goes_only_when_the_person_presses_send() {
     assert_eq!(f.lock().unwrap().sent.len(), 1);
 
     // A file from the bot's folder goes with the mail, named on the card with its size; one outside is refused.
-    let workdir = server::project_dir::reachable(&s.app.config.data_dir, &row)[0].clone();
+    let workdir = server::project_dir::reachable(&s.app, &row).await[0].clone();
     std::fs::create_dir_all(&workdir).unwrap();
     std::fs::write(workdir.join("teklif.pdf"), b"%PDF-1.4 teklif").unwrap();
     let with_file = json!({ "to": ["ada@example.com"], "subject": "Teklif", "body": "Ekte.", "attachments": ["teklif.pdf"] });

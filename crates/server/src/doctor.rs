@@ -43,7 +43,13 @@ enum Owner {
     Bot,
     Chat,
 }
-const PARENTS: [(&str, Owner); 4] = [("workspaces", Owner::Bot), ("group-workspaces", Owner::Chat), ("guest-workspaces", Owner::Chat), ("private", Owner::Chat)];
+const PARENTS: [(&str, Owner); 5] = [
+    ("workspaces", Owner::Bot),
+    ("group-workspaces", Owner::Chat),
+    ("desk-workspaces", Owner::Chat),
+    ("guest-workspaces", Owner::Chat),
+    ("private", Owner::Chat),
+];
 
 fn check(id: &str, status: DoctorStatus, count: u64, bytes: Option<u64>, repairable: bool) -> DoctorCheck {
     DoctorCheck { id: id.into(), status, count, bytes, repairable: repairable && count > 0 }

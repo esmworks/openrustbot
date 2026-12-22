@@ -22,19 +22,24 @@ impl Hub {
     }
 }
 
-/// Settles where the cards of a turn another bot started in `chat` from `asking` show: where the person reads.
-pub async fn settle(app: &App, chat: &ChatRow, asking: &str) {
-    let place = find(app, chat, asking).await;
+/// Settles where the cards of a turn in `chat` show, which another bot started from `asking` when there is one: where
+/// the person reads.
+pub async fn settle(app: &App, chat: &ChatRow, asking: Option<&str>) {
+    let place = match asking {
+        Some(asking) => find(app, chat, asking).await,
+        None => crate::group_chats::desks::read_in(app, &chat.id).await,
+    };
     app.hub.set_card_place(&chat.id, place);
 }
 
 /// Settles where the cards of a turn in `chat` that no bot asked for show (the agent answering on its own, when its
 /// background work is done): in a chat between bots, the main chat of the bot that writes to it, as for a turn asked
-/// from a chat between bots that has ended. Without this its card would show where the person does not read.
+/// from a chat between bots that has ended; at a desk, its group chat. Without this its card would show where the
+/// person does not read.
 pub async fn settle_unasked(app: &App, chat: &ChatRow) {
     let place = match writer_of(app, &chat.id).await {
         Some(from) => main_chat(app, &chat.owner, &from).await,
-        None => None,
+        None => crate::group_chats::desks::read_in(app, &chat.id).await,
     };
     app.hub.set_card_place(&chat.id, place);
 }
@@ -43,8 +48,8 @@ pub async fn settle_unasked(app: &App, chat: &ChatRow) {
 /// chat that is not one between two bots is read by the person already.
 pub async fn find(app: &App, chat: &ChatRow, asking: &str) -> Option<String> {
     // A bot working for a group chat at its desk (`group_chats::desks`), which the person does not read either.
-    if app.hub.is_group_chat(asking) {
-        return Some(asking.to_owned());
+    if let Some(room) = crate::group_chats::desks::read_in(app, &chat.id).await {
+        return Some(room);
     }
     if !between_bots(app, &chat.id).await {
         return None;

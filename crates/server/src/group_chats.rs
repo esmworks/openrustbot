@@ -272,7 +272,11 @@ pub async fn start_over(app: &App, me: &protocol::Person, chat: &ChatRow) -> Res
         return Err(failure(axum::http::StatusCode::FORBIDDEN, protocol::ErrorCode::Forbidden, i18n::Key::GroupChatOwnerOnly));
     }
     let desks = desks::of(app, &chat.id).await?;
-    if app.hub.running(&chat.id).await || desks::any_working(app, &chat.id).await? {
+    let mut busy = app.hub.running(&chat.id).await || desks::any_working(app, &chat.id).await?;
+    for (_, desk) in &desks {
+        busy |= app.hub.running(desk).await;
+    }
+    if busy {
         return Err(crate::api::busy(i18n::Key::ChatBusy));
     }
     for (_, desk) in &desks {
@@ -415,6 +419,10 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
         tokio::select! {
             cmd = rx.recv() => match cmd {
                 Some(Command::GroupSaid(message)) => {
+                    if let Author::Bot { id: bot, .. } = &message.author {
+                        asked = asks(&text_of(&message)).then(|| bot.clone());
+                        hand_over(&app, &room, &desks::unasked(&room, bot, &message), &message, &mut queue, &mut said_limit).await;
+                    }
                     let Author::Person { id: author, .. } = &message.author else { continue };
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
                     // to say about an earlier message reads it with this one instead.
@@ -454,7 +462,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 Some(Command::Stop) => {
                     // What is stopped is not followed by the turns it would have started.
                     queue.clear();
-                    desks.stop(&app).await;
+                    desks.stop(&app, &room.id).await;
                     crate::cards::skip_approvals(&app, &room.id).await;
                     if let Some(r) = &running && let Some(o) = open.get_mut(&r.turn.bot) && let Err(e) = o.driver.stop().await {
                         tracing::warn!(chat = room.id, "stop failed: {e:#}");

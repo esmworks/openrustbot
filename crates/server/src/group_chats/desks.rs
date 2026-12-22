@@ -53,6 +53,18 @@ pub(super) async fn of(app: &App, room: &str) -> anyhow::Result<Vec<(String, Str
     Ok(sqlx::query_as("SELECT bot, desk FROM group_chat_bots WHERE chat = ? AND desk IS NOT NULL").bind(room).fetch_all(&app.hub.read).await?)
 }
 
+/// The desks of a group chat, those first whose bots wrote `words` in the chat, the latest of them foremost.
+pub(crate) async fn that_wrote(app: &App, room: &str, words: &str) -> anyhow::Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT g.desk FROM group_chat_bots g WHERE g.chat = ?1 AND g.desk IS NOT NULL
+         ORDER BY (SELECT MAX(m.rev) FROM messages m WHERE m.chat = ?1 AND m.author_kind = 'bot' AND m.author_id = g.bot AND instr(m.text, ?2) > 0) DESC NULLS LAST, g.rowid",
+    )
+    .bind(room)
+    .bind(words)
+    .fetch_all(&app.hub.read)
+    .await?)
+}
+
 /// Whether a bot of the chat works at its desk now.
 pub(super) async fn any_working(app: &App, room: &str) -> anyhow::Result<bool> {
     Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM group_chat_bots WHERE chat = ? AND desk_working = 1)").bind(room).fetch_one(&app.hub.read).await?)
@@ -68,11 +80,18 @@ pub(super) async fn leave(app: &App, desk: &str) {
 }
 
 /// The group chat whose desk `chat` is.
-async fn room_of(app: &App, chat: &str) -> Option<String> {
+pub(crate) async fn room_of(app: &App, chat: &str) -> Option<String> {
     sqlx::query_scalar("SELECT chat FROM group_chat_bots WHERE desk = ?").bind(chat).fetch_optional(&app.hub.read).await.unwrap_or_else(|e| {
         tracing::error!(chat, "cannot read whether a chat is a desk: {e:#}");
         None
     })
+}
+
+/// The group chat in which the person reads what is said at the desk `chat`; none for a chat that is no desk, and once
+/// someone else would read it there too.
+pub(crate) async fn read_in(app: &App, chat: &str) -> Option<String> {
+    let room = room_of(app, chat).await?;
+    alone(app, &room).await.then_some(room)
 }
 
 /// The folders a chat's agent works in, and what it is told of them; at a desk also the folder the group chat's bots
@@ -80,7 +99,7 @@ async fn room_of(app: &App, chat: &str) -> Option<String> {
 pub(crate) async fn place(app: &App, chat: &ChatRow) -> crate::project_dir::Place {
     let mut place = crate::project_dir::place(&app.config.data_dir, chat);
     let Some(room) = room_of(app, &chat.id).await else { return place };
-    let shared = crate::project_dir::group_dir(&app.config.data_dir, &room);
+    let shared = crate::project_dir::desks_dir(&app.config.data_dir, &room);
     if let Err(e) = tokio::fs::create_dir_all(&shared).await {
         tracing::warn!(chat = room, "cannot make the folder a group chat's bots share: {e}");
     }
@@ -109,6 +128,41 @@ pub(crate) async fn tell_cut_off(app: &App) -> anyhow::Result<()> {
         app.hub.add_system_message(&room, &line).await?;
     }
     Ok(())
+}
+
+/// Writes into the group chat what a bot said at its desk in a turn the chat did not ask for: a follow-up it kept, a
+/// thread's or a task's outcome, another bot's answer. The person reads none of it at the desk. An answer the chat
+/// waits for (`waited_for`) is written by [`Desks::post`].
+pub(crate) async fn said(app: &App, desk: &ChatRow, waited_for: bool, message: Option<&ChatMessage>) {
+    let Some(message) = message.filter(|_| !waited_for) else { return };
+    let Some(room) = read_in(app, &desk.id).await else { return };
+    let row = match app.hub.chat(&room).await {
+        Ok(Some(row)) => row,
+        Ok(None) => return,
+        Err(e) => return tracing::error!(chat = room, "cannot read a desk's group chat: {e:#}"),
+    };
+    let Some(answer) = written(app, &row, message.clone()).await else { return };
+    match app.hub.add_posted(answer).await {
+        // The chat's runner has the bots it names go on. Not for what words sent with an ask key led to: the turns
+        // that follow would no longer be known to come from them.
+        Ok(message) if message.status == MessageStatus::Done && !app.runners.asked(&desk.id) => app.runners.send(&row, Command::GroupSaid(Box::new(message))).await,
+        Ok(_) => {}
+        Err(e) => tracing::error!(chat = room, "cannot write a desk's answer into the group chat: {e:#}"),
+    }
+}
+
+/// The turn that `message`, which a bot wrote from its desk unasked, counts as when it names other bots.
+pub(super) fn unasked(room: &ChatRow, bot: &str, message: &ChatMessage) -> Turn {
+    Turn {
+        bot: bot.to_owned(),
+        chain: message.id.clone(),
+        message: message.clone(),
+        depth: 0,
+        author: room.owner.clone(),
+        ask: Ask::Named,
+        renewed: false,
+        budget: Budget::new(crate::tools::SENDS_IN_ALL.into()),
+    }
 }
 
 /// A turn at a desk.
@@ -200,14 +254,21 @@ impl Desks {
         }
     }
 
-    /// Stops every turn at work, and those that only wait to start.
-    pub(super) async fn stop(&mut self, app: &App) {
+    /// Stops every turn at work, those the chat did not ask for ([`said`]) with them, and those that only wait to start.
+    pub(super) async fn stop(&mut self, app: &App, room: &str) {
         for w in self.working.values_mut() {
             w.stopped = true;
-            if app.hub.running(&w.desk).await {
-                app.runners.stop(&w.desk).await;
-            } else {
+            if !app.hub.running(&w.desk).await {
                 app.runners.close(&w.desk).await;
+            }
+        }
+        let desks = of(app, room).await.unwrap_or_else(|e| {
+            tracing::error!(chat = room, "cannot read a group chat's desks: {e:#}");
+            self.working.values().map(|w| (String::new(), w.desk.clone())).collect()
+        });
+        for (_, desk) in desks {
+            if app.hub.running(&desk).await {
+                app.runners.stop(&desk).await;
             }
         }
     }

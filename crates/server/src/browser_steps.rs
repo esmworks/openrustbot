@@ -388,7 +388,7 @@ fn strings(v: &Value) -> Option<Vec<String>> {
 /// them refuses all. A path's links are followed first, so one cannot lead out.
 async fn own_files(app: &App, caller: &Caller, paths: &[String]) -> anyhow::Result<Vec<String>> {
     let chat = app.hub.chat(&caller.chat).await?.context("This chat is gone.")?;
-    let place = crate::project_dir::place(&app.config.data_dir, &chat);
+    let place = crate::group_chats::desks::place(app, &chat).await;
     let roots: Vec<PathBuf> = std::iter::once(&place.workdir).chain(&place.extra).filter_map(|r| std::fs::canonicalize(r).ok()).collect();
     let mut total = 0;
     let mut out = vec![];

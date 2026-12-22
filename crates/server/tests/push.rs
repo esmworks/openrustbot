@@ -165,6 +165,17 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     s.send(&chat, "n-2", "please fail").await;
     until("the failure's notice", async || alerts(&seen).iter().any(|d| d.payload["kind"] == "error")).await;
 
+    // In a group chat a bot fails at its desk, which the person does not see: they hear of it once, from the chat.
+    let new = json!({ "title": "Ekip", "bots": [row.bot.id], "people": [] }).to_string();
+    let (_, text) = s.http("POST", "/api/group-chats", Some(&new), &[]).await;
+    let group = serde_json::from_str::<Value>(&text).unwrap()["id"].as_str().unwrap().to_owned();
+    let failures = || alerts(&seen).into_iter().filter(|d| d.payload["kind"] == "error").map(|d| d.payload["chat"].as_str().unwrap_or_default().to_owned()).collect::<Vec<_>>();
+    let before = failures().len();
+    s.send(&group, "g-1", "please fail").await;
+    until("the group's notice", async || failures().contains(&group)).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(failures().get(before..), Some(&[group][..]));
+
     // "Only what needs me": answers stop, cards still come.
     let (status, _) = call(&base, "PATCH", &format!("/api/push/devices/{}", device.id), key, Some(json!({ "level": "needsYou" }))).await;
     assert_eq!(status, 204);
@@ -336,8 +347,9 @@ async fn a_phone_stays_quiet_while_its_person_is_at_a_computer_that_shows_the_ne
     assert_eq!(serde_json::from_str::<protocol::PushDevices>(&text).unwrap().away, Some(protocol::PushAway { after_seconds: Some(30) }));
     let chat = s.chat().await;
     let told = || alerts(&seen).len();
-    let answered = async |nonce: &str| {
-        let mut feed = s.connect(None).await;
+    // One connection for all: a new one is first told of the answers there already are, and would not wait for the next.
+    let mut feed = s.connect(None).await;
+    let mut answered = async |nonce: &str| {
         s.send(&chat, nonce, "selam").await;
         feed.until_bot_message().await;
     };

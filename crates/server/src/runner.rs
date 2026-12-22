@@ -477,9 +477,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
-            if let Origin::Bot(f) = &from {
-                crate::card_place::settle(&app, &chat, &f.chat).await;
-            }
+            crate::card_place::settle(&app, &chat, if let Origin::Bot(f) = &from { Some(&f.chat) } else { None }).await;
             answering = from;
             // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
             quiet_hold = Default::default();
@@ -1094,6 +1092,8 @@ pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: 
 async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protocol::ChatMessage>) {
     // Where its cards showed is the turn's alone, whoever started it.
     app.hub.set_card_place(&chat.id, None);
+    let waited_for = matches!(&origin, Origin::Bot(from) if matches!(from.reply, Reply::Wait(_)));
+    crate::group_chats::desks::said(app, chat, waited_for, message.as_ref()).await;
     match origin {
         Origin::Person => {
             // A turn that failed told the bot nothing worth keeping.

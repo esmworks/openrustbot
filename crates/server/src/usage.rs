@@ -240,7 +240,7 @@ pub async fn record(app: &App, chat: &ChatRow, usage: &engine::Usage) -> anyhow:
 /// A skill the chat's agent loaded, with the tokens its `SKILL.md` is thought to take: the file it read, or the one
 /// of that name in a skills folder of the folders the agent reaches.
 pub async fn record_skill(app: &App, chat: &ChatRow, skill: &str, path: Option<&str>) -> anyhow::Result<()> {
-    let roots = crate::project_dir::reachable(&app.config.data_dir, chat);
+    let roots = crate::project_dir::reachable(app, chat).await;
     let short = skill.rsplit(':').next().unwrap_or(skill);
     let mut candidates: Vec<std::path::PathBuf> = vec![];
     if let Some(p) = path {

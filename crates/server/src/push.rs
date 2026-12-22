@@ -702,6 +702,10 @@ async fn on_message(app: &App, m: &ChatMessage) {
     if now_ms() - m.created_at > NEW_FOR_MS || !app.push.first(&format!("message:{}", m.id)) {
         return;
     }
+    // What is said at a desk is told of where the person reads it, in the group chat; the desk itself is in no list.
+    if crate::group_chats::desks::room_of(app, &m.chat).await.is_some() {
+        return;
+    }
     // A trial's answer is read on the routine's page; it is not news for the phone.
     if crate::routine_trials::is_trial_chat(app, &m.chat).await {
         return;

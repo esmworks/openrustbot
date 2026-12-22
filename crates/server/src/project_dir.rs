@@ -34,6 +34,12 @@ pub fn group_dir(data_dir: &Path, chat: &str) -> PathBuf {
     data_dir.join("group-workspaces").join(chat)
 }
 
+/// The folder the bots of a group chat share at their desks (`group_chats::desks`). Not [`group_dir`]: what they put
+/// here may hold what is the owner's alone, and the bots work in that one once others are in the chat.
+pub fn desks_dir(data_dir: &Path, chat: &str) -> PathBuf {
+    data_dir.join("desk-workspaces").join(chat)
+}
+
 /// Where the files sent in `chat` are handed to its agent, which must reach them: a group chat's own folder, otherwise
 /// the bot's, beside the files sent to it before. And whether that is the agent's working folder, which a path in the
 /// prompt may be relative to; in a project it is not.
@@ -151,9 +157,10 @@ pub fn locked_note(dirs: &[String]) -> Option<String> {
     })
 }
 
-/// The folders `chat`'s agent reaches: where it works and the folders beside it.
-pub fn reachable(data_dir: &Path, chat: &ChatRow) -> Vec<PathBuf> {
-    let place = place(data_dir, chat);
+/// The folders `chat`'s agent reaches: where it works and the folders beside it, at a desk of a group chat also the
+/// one its bots share.
+pub async fn reachable(app: &crate::App, chat: &ChatRow) -> Vec<PathBuf> {
+    let place = crate::group_chats::desks::place(app, chat).await;
     std::iter::once(place.workdir).chain(place.extra).collect()
 }
 
@@ -163,7 +170,7 @@ pub fn reachable(data_dir: &Path, chat: &ChatRow) -> Vec<PathBuf> {
 /// folders, as opening the checked path again by name would. The path checked comes with it, for the file's name.
 pub async fn agent_open(app: &crate::App, caller: &crate::mcp::Caller, written: &str) -> anyhow::Result<(PathBuf, std::fs::File)> {
     let chat = anyhow::Context::context(app.hub.chat(&caller.chat).await?, "this chat is gone")?;
-    let roots = reachable(&app.config.data_dir, &chat);
+    let roots = reachable(app, &chat).await;
     let real = resolve(written, &roots)?;
     let file = open_inside(written, &real, &roots)?;
     Ok((real, file))
