@@ -86,6 +86,8 @@ pub struct Incoming {
     /// When it was sent, in Unix milliseconds.
     pub at: i64,
     pub text: String,
+    /// It names the linked account with an @, which in a group says the words are to the person.
+    pub mentions_me: bool,
     /// The id of the message it answers.
     pub quoted: Option<String>,
     pub file: Option<Attachment>,

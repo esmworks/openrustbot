@@ -39,6 +39,8 @@ start.
 - Work a Claude bot leaves running in the background (a command, a sub-agent) shows over the message field on the
   desktop and the phone, each with a Stop of its own. It went on unseen before, and Stop, which ends an answer, did not
   reach it.
+- Bots, routines and the assistant following your work see when someone mentions you in a WhatsApp group they may read,
+  and that you have not written there since. Before, a question put to you in a group looked like the rest of its talk.
 
 ### Changed
 

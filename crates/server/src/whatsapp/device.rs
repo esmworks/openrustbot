@@ -134,6 +134,8 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> 
     let base = m.message.get_base_message();
     let text = base.text_content().or_else(|| base.get_caption()).unwrap_or_default().to_owned();
     let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
+    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
+    let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
     let file = attachment(client, base, info.id.as_ref());
     if text.trim().is_empty() && file.is_none() {
         return None;
@@ -147,9 +149,16 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> 
         from_me: source.is_from_me,
         at: info.timestamp.as_millis(),
         text,
+        mentions_me,
         quoted,
         file,
     })
+}
+
+/// Whether the addresses a message mentions hold one of `mine`. WhatsApp names an account by its number or by its
+/// hidden id (a LID), whichever the group goes by, and by any of its devices.
+fn names(mentioned: &[String], mine: &[Option<Jid>]) -> bool {
+    mentioned.iter().filter_map(|m| m.parse::<Jid>().ok()).any(|m| mine.iter().flatten().any(|me| me.to_non_ad() == m.to_non_ad()))
 }
 
 /// The file a message carries, fetched only when the inbox wants it.
@@ -235,5 +244,21 @@ impl Session for Running {
             tracing::warn!("a WhatsApp device did not close in time; it is ended as it is");
         }
         handle.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mention_is_the_persons_by_their_number_or_their_hidden_id_from_any_device() {
+        let me = [Some("905321234567:12@s.whatsapp.net".parse().unwrap()), Some("111222333:12@lid".parse().unwrap())];
+        let mentioned = |who: &[&str]| names(&who.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>(), &me);
+        assert!(mentioned(&["905551112233@s.whatsapp.net", "905321234567@s.whatsapp.net"]));
+        assert!(mentioned(&["111222333@lid"]));
+        // The same digits as a hidden id are someone else's.
+        assert!(!mentioned(&["905321234567@lid", "905551112233@s.whatsapp.net", "not an address"]));
+        assert!(!names(&["905321234567@s.whatsapp.net".into()], &[None, None]));
     }
 }

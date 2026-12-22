@@ -100,8 +100,8 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .await?;
         let kept_at = kept_now(&mut w, link, &m.chat).await?;
         let kept = sqlx::query(
-            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime, kept_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime, kept_at, mentions_me)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(link)
         .bind(&m.chat)
@@ -116,6 +116,7 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .bind(&file_name)
         .bind(&file_mime)
         .bind(kept_at)
+        .bind(m.mentions_me)
         .execute(&mut *w)
         .await?
         .rows_affected()
@@ -266,14 +267,16 @@ pub struct Kept {
     pub file_name: Option<String>,
     pub file: Option<String>,
     pub file_error: Option<String>,
+    /// Its writer named the person with an @.
+    pub mentions_me: bool,
 }
 
-type KeptColumns = (String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>);
+type KeptColumns = (String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool);
 
-const KEPT: &str = "SELECT chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error FROM whatsapp_messages";
+const KEPT: &str = "SELECT chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me FROM whatsapp_messages";
 
-fn from_kept((chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error): KeptColumns) -> Kept {
-    Kept { chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error }
+fn from_kept((chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me): KeptColumns) -> Kept {
+    Kept { chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me }
 }
 
 /// The newest `limit` messages of a chat, oldest first.
@@ -295,13 +298,13 @@ pub async fn late(app: &App, link: &str) -> anyhow::Result<std::collections::Has
 /// How long after it was written a message is kept before it counts as late.
 const LATE_MS: i64 = 60_000;
 
-/// The direct chats of a link whose newest kept message is the other side's, each with when the first of theirs that
-/// nothing from the person followed came. Only written answers and files are kept, so a reaction, a sticker, a location
-/// or a contact the person answered with does not count. A group is left out: what is said there is seldom said to the person.
+/// The chats of a link where words to the person wait, each with when the first of them that nothing from the person
+/// followed came. Only written answers and files are kept, so a reaction, a sticker, a location or a contact the person
+/// answered with does not count. In a group only a message that mentions them counts: the rest is seldom said to them.
 pub async fn unanswered(app: &App, link: &str) -> anyhow::Result<std::collections::HashMap<String, i64>> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
         "SELECT m.chat, MIN(m.at) FROM whatsapp_messages m JOIN whatsapp_chats c ON c.link = m.link AND c.chat = m.chat
-          WHERE m.link = ?1 AND c.group_chat = 0 AND m.from_me = 0
+          WHERE m.link = ?1 AND (c.group_chat = 0 OR m.mentions_me = 1) AND m.from_me = 0
             AND NOT EXISTS (SELECT 1 FROM whatsapp_messages o WHERE o.link = m.link AND o.chat = m.chat AND o.from_me = 1
                              AND (o.at > m.at OR o.at = m.at AND o.rowid > m.rowid))
           GROUP BY m.chat",
@@ -328,9 +331,9 @@ pub(super) async fn mark_kept(w: &mut sqlx::SqliteConnection, link: &str, chat: 
 /// The messages of a chat kept after `after` and up to `until` (the server's Unix milliseconds of [`kept_now`]), each
 /// with when it was kept, in the order they were kept.
 pub async fn kept_between(app: &App, link: &str, chat: &str, after: i64, until: i64, limit: i64) -> anyhow::Result<Vec<(i64, Kept)>> {
-    type Row = (i64, String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>);
+    type Row = (i64, String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT kept_at, chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error FROM whatsapp_messages
+        "SELECT kept_at, chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me FROM whatsapp_messages
          WHERE link = ? AND chat = ? AND kept_at > ? AND kept_at <= ? ORDER BY kept_at, rowid LIMIT ?",
     )
     .bind(link)
@@ -340,7 +343,7 @@ pub async fn kept_between(app: &App, link: &str, chat: &str, after: i64, until: 
     .bind(limit)
     .fetch_all(&app.hub.read)
     .await?;
-    Ok(rows.into_iter().map(|(kept_at, c, i, s, n, me, at, t, w, fname, f, fe)| (kept_at, from_kept((c, i, s, n, me, at, t, w, fname, f, fe)))).collect())
+    Ok(rows.into_iter().map(|(kept_at, c, i, s, n, me, at, t, w, fname, f, fe, to)| (kept_at, from_kept((c, i, s, n, me, at, t, w, fname, f, fe, to)))).collect())
 }
 
 /// A message as a line a bot reads: when, who, what, and the file with it.
@@ -355,7 +358,8 @@ pub fn line(m: &Kept, file_note: Option<&str>) -> String {
             (None, None) => "someone".to_owned(),
         }
     };
-    let mut line = format!("[{}] {who}: ", crate::tools::iso(m.at));
+    let to = if m.mentions_me { " (mentions the person)" } else { "" };
+    let mut line = format!("[{}] {who}{to}: ", crate::tools::iso(m.at));
     if m.withheld {
         line.push_str("(a one-time code; its words were not kept)");
     } else {

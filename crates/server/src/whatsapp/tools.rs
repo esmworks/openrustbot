@@ -45,7 +45,8 @@ fn tools() -> Vec<Tool> {
         Tool {
             name: "whatsapp_chats",
             description: "List the WhatsApp chats the person lets bots read, newest first, with their numbers and names. A direct chat whose last \
-                          words are the other side's says since when it has no written answer; a reaction, sticker, location or \
+                          words are the other side's says since when it has no written answer, and so does a group where someone mentioned \
+                          the person and they wrote nothing after it; a reaction, sticker, location or \
                           contact the person answered with is not seen here. A chat whose messages came late says when. Only these can be read; the person \
                           chooses them in Settings › WhatsApp.",
             input_schema: json!({
@@ -170,7 +171,8 @@ async fn list(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
             let kind = if c.group { " (group)" } else { "" };
             let last = c.last_at.map(|t| format!(", last message {}", crate::tools::iso(t))).unwrap_or_default();
             let came = late.get(&c.chat).map(|t| format!(", got late at {}", crate::tools::iso(*t))).unwrap_or_default();
-            let waits = unanswered.get(&c.chat).map(|t| format!(", no written answer since {}", crate::tools::iso(*t))).unwrap_or_default();
+            let mentioned = if c.group { ", the person was mentioned" } else { "" };
+            let waits = unanswered.get(&c.chat).map(|t| format!("{mentioned}, no written answer since {}", crate::tools::iso(*t))).unwrap_or_default();
             out.push_str(&format!("  {}{kind}: {number}{last}{came}{waits}\n", c.name.as_deref().unwrap_or("-")));
         }
     }
