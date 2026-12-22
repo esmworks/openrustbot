@@ -72,4 +72,6 @@ jobs:
         # The panic lints are `deny` in Cargo.toml, so one of them fails the job; other warnings are shown.
         run: cargo clippy --workspace --all-targets --locked
       - name: Tests
-        run: cargo test --workspace --locked
+        # Every test program runs even after one failed: stopping at the first hid the failures behind it, and each took
+        # a run of its own to be seen.
+        run: cargo test --workspace --locked --no-fail-fast

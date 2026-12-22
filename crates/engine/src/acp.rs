@@ -721,7 +721,8 @@ mod tests {
         stream.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "r", "kind": "read", "title": "Read", "locations": [{ "path": "/w/.agents/skills/pdf/SKILL.md" }] }), &mut queue);
         // An edit of a skill is no use of it.
         stream.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "e", "kind": "edit", "title": "Edit", "locations": [{ "path": "/w/skills/mail/SKILL.md" }] }), &mut queue);
-        let events: Vec<_> = queue.drain(..).collect();
+        // What it was asked is told with each update; whoever counts repeats keeps the last of a step.
+        let events: Vec<_> = queue.drain(..).filter(|e| !matches!(e, Event::ToolAsked { .. })).collect();
         assert_eq!(
             events,
             [
