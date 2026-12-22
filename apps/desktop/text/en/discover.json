@@ -194,5 +194,7 @@
   "connect_starter_no_bot": "Give this connection to one of your bots first; the routine runs as that bot.",
   "connect_starter_started": "{{name}} is on and its first run started; its answer shows in the bot's chat.",
   "connect_starter_undone": "The routine was taken back.",
-  "connect_starter_made": "It is already on with {{bot}}; you find it among the bot's routines."
+  "connect_starter_made": "It is already on with {{bot}}; you find it among the bot's routines.",
+  "discover_from_link": "A link filled in this form. Connect it only if you trust where the link came from.",
+  "discover_link_refused": "This link cannot be used: a link may add only an MCP server at a web address, without a command or a key of its own."
 }

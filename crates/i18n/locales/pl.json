@@ -52,6 +52,7 @@
   "no_such_chat": "Nie ma takiego czatu.",
   "no_such_message": "Nie ma takiej wiadomości.",
   "no_such_file": "Nie ma takiego pliku.",
+  "cell_not_changed": "Tej komórki nie można tu zmienić: może należeć do scalonej komórki albo do formuły obejmującej kilka komórek.",
   "no_such_group": "Nie ma takiej grupy.",
   "no_such_note": "Nie ma takiej notatki.",
   "no_such_person": "Nie ma takiej osoby.",

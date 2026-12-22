@@ -481,7 +481,8 @@ fn encode(s: &str) -> String {
     out
 }
 
-fn decode(s: &str) -> Option<String> {
+/// A link's value as it was before it was written into the link.
+pub fn decode(s: &str) -> Option<String> {
     let mut bytes = s.bytes();
     let mut out = Vec::with_capacity(s.len());
     while let Some(b) = bytes.next() {

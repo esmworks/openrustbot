@@ -186,5 +186,7 @@
   "discover_ca_hint": "Chỉ dành cho máy chủ nội bộ có chứng chỉ không do tổ chức công khai nào ký: chọn chứng chỉ của tổ chức cấp của công ty. Chỉ được tin cậy cho kết nối này.",
   "discover_ca_pick": "Chọn chứng chỉ…",
   "discover_ca_kind": "Chứng chỉ",
-  "discover_ca_not_pem": "Tệp đó không phải chứng chỉ PEM (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "Tệp đó không phải chứng chỉ PEM (-----BEGIN CERTIFICATE-----).",
+  "discover_from_link": "Một liên kết đã điền biểu mẫu này. Chỉ kết nối nếu bạn tin tưởng nơi gửi liên kết.",
+  "discover_link_refused": "Không thể dùng liên kết này: liên kết chỉ được thêm máy chủ MCP tại một địa chỉ web, không kèm lệnh hay khóa riêng."
 }

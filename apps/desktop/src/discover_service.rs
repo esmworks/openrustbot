@@ -105,7 +105,7 @@ fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: b
     }
     body.extend(crate::discover_client::pick(s, p, list, e));
     if asks_client {
-        body.extend(crate::discover_client::redirect(p, &list.redirect_url));
+        body.extend(crate::discover_client::redirect(p, list, Some(e)));
         body.push(panels::field(p, "service-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
         body.push(panels::field(
             p,

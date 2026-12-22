@@ -445,7 +445,7 @@ impl ComposerHost for Host {
         if typed.is_empty() && self.files.is_empty() {
             return;
         }
-        if self.still_uploading() {
+        if self.still_uploading() || self.cells_on_their_way() {
             self.note_here(t!("main_attach_wait").into());
             self.rebuild();
             return;

@@ -11,5 +11,6 @@
   "preview_show_page": "Halaman",
   "preview_show_code": "Sumber",
   "preview_copy_code": "Salin sumber",
-  "preview_code_copied": "Sumber disalin"
+  "preview_code_copied": "Sumber disalin",
+  "preview_cells_kept": "Salinan yang diubah akan ikut dengan pesan Anda berikutnya. File aslinya tetap seperti semula."
 }

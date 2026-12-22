@@ -6,7 +6,7 @@
   "general_login_failed": "Le réglage n’a pas pu être modifié : {{error}}",
   "general_login_hint": "OpenRustBot démarre tout seul quand vous ouvrez votre session sur cet ordinateur, pour que les routines et les notifications fonctionnent sans l’ouvrir.",
   "general_mail_add": "Ajouter",
-  "general_mail_hint": "Vos bots envoient des e-mails depuis votre Gmail à ces adresses sans demander d’abord, donc l’e-mail d’une routine part pendant que personne ne regarde. Écrivez une adresse, ou @domaine pour toutes les adresses de ce domaine. Un e-mail comportant quelqu’un d’autre demande toujours.",
+  "general_mail_hint": "Vos bots envoient des e-mails depuis votre Gmail ou Outlook à ces adresses sans demander d’abord, donc l’e-mail d’une routine part pendant que personne ne regarde. Écrivez une adresse, ou @domaine pour toutes les adresses de ce domaine. Un e-mail comportant quelqu’un d’autre demande toujours.",
   "general_mail_none": "Aucune pour l’instant : chaque e-mail demande d’abord.",
   "general_mail_placeholder": "nom@exemple.com ou @exemple.com",
   "general_mail_remove": "Retirer",

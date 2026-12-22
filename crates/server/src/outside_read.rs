@@ -23,12 +23,12 @@
 //!   name them);
 //! - a command whose line holds a web address, or runs a program that fetches whatever its address looks like
 //!   (`curl`, `wget`, `gh`, `git clone`), as the step's title shows it;
-//! - the server's own tools that bring outside text in: `web_fetch`, the bot's mail (`email_inbox`, `email_read`) and
-//!   the browser's (`browser_…`);
+//! - the server's own tools that bring outside text in: `web_fetch`, the bot's mail (`email_inbox`, `email_read`), a
+//!   mail kept as a file (`mail_file_read`), and the browser's (`browser_…`);
 //! - any tool of another tool server: the person's connections (mail, documents, issues) and the servers they added,
 //!   but for the search of the server's own list of a connection's tools (`find_tool`, `describe_tool`).
 //!
-//! Left out: the bot's own folder and the files the person gave it, the chat's other messages, and other bots.
+//! Left out: the bot's own folder and the other files the person gave it, the chat's other messages, and other bots.
 //!
 //! The mark is read from the steps the chat's turns kept (`turns.parts`), not held in memory: it covers every turn
 //! from the person's last message of their own (not one sent with an ask key) to now, at most the last [`WINDOW`], so
@@ -48,7 +48,7 @@ use crate::mcp::Caller;
 use serde_json::Value;
 
 /// The server's own tools whose answer is outside text, besides the browser's.
-const OWN_OUTSIDE: &[&str] = &[crate::web_fetch::NAME, "email_inbox", "email_read"];
+const OWN_OUTSIDE: &[&str] = &[crate::web_fetch::NAME, "email_inbox", "email_read", crate::documents::MAIL_FILE];
 
 /// How far back the turns read for the mark go: past it, what they read has most likely left the agent's context.
 const WINDOW: i64 = 3 * 24 * 3_600_000;

@@ -187,5 +187,7 @@
   "discover_ca_hint": "Só para um servidor interno cujo certificado nenhuma autoridade pública assinou: escolha o certificado da autoridade da empresa. É confiável só para esta ligação.",
   "discover_ca_pick": "Escolher certificado…",
   "discover_ca_kind": "Certificado",
-  "discover_ca_not_pem": "Esse ficheiro não é um certificado PEM (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "Esse ficheiro não é um certificado PEM (-----BEGIN CERTIFICATE-----).",
+  "discover_from_link": "Um link preencheu este formulário. Conecte apenas se confiar na origem do link.",
+  "discover_link_refused": "Este link não pode ser usado: um link só pode adicionar um servidor MCP em um endereço web, sem comando nem chave própria."
 }

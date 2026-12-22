@@ -75,7 +75,7 @@ struct ConnectSheet: View {
                             .autocorrectionDisabled()
                         SecureField(entry?.secretOptional == true ? String(localized: "Client secret (optional)") : String(localized: "Client secret"), text: $clientSecret)
                         LabeledContent(String(localized: "Return address (redirect URL)")) {
-                            Text(redirect).font(.system(size: 13)).textSelection(.enabled)
+                            Text(entry?.redirectUrl ?? redirect).font(.system(size: 13)).textSelection(.enabled)
                         }
                         if let help = entry?.clientHelp.flatMap(URL.init(string:)) {
                             Link(String(localized: "Where do I make the app?"), destination: help)

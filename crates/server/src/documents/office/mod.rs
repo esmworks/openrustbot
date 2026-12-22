@@ -329,6 +329,16 @@ pub async fn edit(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     Ok(format!("{}\n{}", done.join("\n"), crate::made_files::handed("the changed file", shown, &path)))
 }
 
+/// The workbook `data` with `cells` of `sheet` written, for a person's own change.
+pub async fn set_cells(data: Vec<u8>, sheet: String, cells: std::collections::BTreeMap<String, Value>) -> anyhow::Result<Vec<u8>> {
+    if data.len() as u64 > MAX_IN {
+        bail!("the file is larger than {} MB", MAX_IN >> 20);
+    }
+    let _turn = ONE.acquire().await?;
+    let edit = Edit { op: "set_cells".into(), sheet: Some(sheet), cells: Some(serde_json::to_value(cells)?), ..Default::default() };
+    Ok(tokio::task::spawn_blocking(move || edited(&data, &[edit])).await??.0)
+}
+
 /// The file with every edit made, and what each did.
 fn edited(data: &[u8], edits: &[Edit]) -> anyhow::Result<(Vec<u8>, Vec<String>)> {
     let mut file = File::open(data, None)?;

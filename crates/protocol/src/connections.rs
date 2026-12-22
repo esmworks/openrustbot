@@ -116,6 +116,9 @@ pub struct CatalogConnection {
     /// Where to make that app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_help: Option<String>,
+    /// Where this service's sign-in comes back to, when it takes another address than `Connections::redirect_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect_url: Option<String>,
     /// The MCP server's address.
     #[serde(default)]
     pub url: String,

@@ -11,5 +11,6 @@
   "preview_show_page": "الصفحة",
   "preview_show_code": "المصدر",
   "preview_copy_code": "نسخ المصدر",
-  "preview_code_copied": "تم نسخ المصدر"
+  "preview_code_copied": "تم نسخ المصدر",
+  "preview_cells_kept": "ستُرسل النسخة المعدّلة مع رسالتك التالية. يبقى الملف نفسه كما كان."
 }

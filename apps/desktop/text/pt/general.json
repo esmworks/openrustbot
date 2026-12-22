@@ -6,7 +6,7 @@
   "general_login_failed": "Não foi possível mudar a configuração: {{error}}",
   "general_login_hint": "O OpenRustBot inicia sozinho quando você entra neste computador, para que rotinas e notificações funcionem sem abri-lo.",
   "general_mail_add": "Adicionar",
-  "general_mail_hint": "Seus bots enviam e-mails pelo seu Gmail para estes endereços sem perguntar antes, então o e-mail de uma rotina sai sem ninguém olhando. Escreva um endereço, ou @domínio para todos os endereços dele. Um e-mail com mais alguém ainda pergunta.",
+  "general_mail_hint": "Seus bots enviam e-mails pelo seu Gmail ou Outlook para estes endereços sem perguntar antes, então o e-mail de uma rotina sai sem ninguém olhando. Escreva um endereço, ou @domínio para todos os endereços dele. Um e-mail com mais alguém ainda pergunta.",
   "general_mail_none": "Nenhum ainda: todo e-mail pergunta antes.",
   "general_mail_placeholder": "nome@exemplo.com ou @exemplo.com",
   "general_mail_remove": "Remover",

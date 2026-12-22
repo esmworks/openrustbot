@@ -186,5 +186,7 @@
   "discover_ca_hint": "仅用于证书未经任何公共机构签发的公司内部服务器：选择公司证书颁发机构的证书。仅对此连接信任。",
   "discover_ca_pick": "选择证书…",
   "discover_ca_kind": "证书",
-  "discover_ca_not_pem": "该文件不是 PEM 证书（-----BEGIN CERTIFICATE-----）。"
+  "discover_ca_not_pem": "该文件不是 PEM 证书（-----BEGIN CERTIFICATE-----）。",
+  "discover_from_link": "此表单由链接填写。仅在你信任该链接来源时才连接。",
+  "discover_link_refused": "无法使用此链接：链接只能添加位于网址上的 MCP 服务器，不能带有命令或自己的密钥。"
 }

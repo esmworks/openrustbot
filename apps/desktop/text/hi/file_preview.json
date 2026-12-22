@@ -11,5 +11,6 @@
   "preview_show_page": "पेज",
   "preview_show_code": "सोर्स",
   "preview_copy_code": "सोर्स कॉपी करें",
-  "preview_code_copied": "सोर्स कॉपी हुआ"
+  "preview_code_copied": "सोर्स कॉपी हुआ",
+  "preview_cells_kept": "बदली हुई प्रति आपके अगले संदेश के साथ जाएगी। मूल फ़ाइल जैसी थी वैसी ही है।"
 }

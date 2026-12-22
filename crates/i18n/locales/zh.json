@@ -52,6 +52,7 @@
   "no_such_chat": "没有这个对话。",
   "no_such_message": "没有这条消息。",
   "no_such_file": "没有这个文件。",
+  "cell_not_changed": "无法在此更改该单元格：它可能属于合并单元格，或属于跨多个单元格计算的公式。",
   "no_such_group": "没有这个分组。",
   "no_such_note": "没有这条记录。",
   "no_such_person": "没有这个人。",

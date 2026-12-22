@@ -28,8 +28,8 @@ const TEXT_MAX: usize = 200_000;
 /// What `email_read` gives of a mail's text at once.
 const READ_MAX: usize = 30_000;
 /// The files of a mail kept, and the most one may take: the rest are named in the mail but not saved.
-const FILES_MAX: usize = 20;
-const FILE_MAX: usize = 15 * 1024 * 1024;
+pub(crate) const FILES_MAX: usize = 20;
+pub(crate) const FILE_MAX: usize = 15 * 1024 * 1024;
 /// The mails a bot keeps, and the bytes they may take with their files; older ones go as new ones come.
 const KEPT: i64 = 500;
 const BYTES_KEPT: i64 = 500 * 1024 * 1024;
@@ -188,7 +188,7 @@ async fn recipient(app: &App, to: &str) -> anyhow::Result<Option<String>> {
 
 /// A header's words on one line: no control characters, so a subject cannot open a line of its own in what the bot
 /// is shown.
-fn one_line(words: &str, most: usize) -> String {
+pub(crate) fn one_line(words: &str, most: usize) -> String {
     words.chars().map(|c| if c.is_control() { ' ' } else { c }).take(most).collect::<String>().trim().to_owned()
 }
 
@@ -205,7 +205,7 @@ pub(crate) fn stored_name(n: usize, given: &str) -> String {
 }
 
 /// A mail's words. An HTML-only mail is read as a page is, so what it hides itself is left out too.
-fn words(mail: &mail_parser::Message) -> String {
+pub(crate) fn words(mail: &mail_parser::Message) -> String {
     let body = match mail.text_part(0).map(|p| &p.body) {
         Some(mail_parser::PartType::Html(html)) => Some(crate::fetch::page_text(html)),
         _ => mail.body_text(0).map(|t| t.into_owned()),

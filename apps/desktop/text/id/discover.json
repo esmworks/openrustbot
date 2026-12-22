@@ -186,5 +186,7 @@
   "discover_ca_hint": "Hanya untuk server internal perusahaan yang sertifikatnya tidak ditandatangani otoritas publik: pilih sertifikat otoritas perusahaan. Dipercaya hanya untuk koneksi ini.",
   "discover_ca_pick": "Pilih sertifikat…",
   "discover_ca_kind": "Sertifikat",
-  "discover_ca_not_pem": "File itu bukan sertifikat PEM (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "File itu bukan sertifikat PEM (-----BEGIN CERTIFICATE-----).",
+  "discover_from_link": "Formulir ini diisi oleh sebuah tautan. Hubungkan hanya jika Anda memercayai asal tautan itu.",
+  "discover_link_refused": "Tautan ini tidak dapat digunakan: tautan hanya boleh menambahkan server MCP di alamat web, tanpa perintah atau kunci sendiri."
 }

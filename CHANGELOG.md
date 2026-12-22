@@ -15,6 +15,19 @@ start.
 - The phone opens with the figures running in under the name, as the desktop does.
 - On the desktop a picture or a video pressed in a chat or the library opens large over the window, with arrows (and the
   arrow keys) to the others there. Animated GIF, WebP and PNG pictures play.
+- A bot reads a mail kept as a file (`.eml`): who it is from and to, its words, and the files in it, which it keeps in
+  its folder to open. Before, it saw the raw text, with attachments as unreadable letters.
+- A link on a web page can fill in a tool server for the desktop to connect to
+  (`openrustbot://mcp/install?name=…&config=…`). The form opens with the name and the address, says that a link filled
+  it, and nothing is added until the person presses the button. A link that would run a command on the computer or
+  brings a key of its own is refused.
+- Outlook can be connected, with a work or a personal Microsoft account: bots find and read mail, keep its files, write
+  drafts, send and answer, look at the calendar, find free time, and make, change and answer events. A bot set to
+  ask first shows a mail, or an event with people invited, on a card before it goes, as with Gmail. It signs in
+  through the person's own app at Microsoft; `docs/outlook.md` says how to make it.
+- A cell of an Excel file open beside the chat is changed by hand: select it and type, or press it twice. The totals
+  follow at once. The changed file goes with the person's next message, so the bot sees what they changed, and the file
+  they opened stays as it was.
 
 ### Changed
 
@@ -38,6 +51,9 @@ start.
   by no later look, which read only what came since. It keeps twenty now and says so when something had no room. The
   first look of a week goes over the whole last week, WhatsApp chats not answered among it; the others read only what
   came since the one before. Today shows the first six, with "Show all" for the rest.
+- Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
+- A message written to a Claude bot while a tool runs no longer cuts the tool off. The bot reads it when the tool is
+  done, and a long command goes on in the background so that it need not wait long.
 - An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
 - An answer to a mail goes where the mail asks for it (`Reply-To`), as with a site's contact form that writes from an
   address nobody reads. It went to that address. The card says so; where no card is shown, the bot is told the address

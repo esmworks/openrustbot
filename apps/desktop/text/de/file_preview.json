@@ -11,5 +11,6 @@
   "preview_show_page": "Seite",
   "preview_show_code": "Quelltext",
   "preview_copy_code": "Quelltext kopieren",
-  "preview_code_copied": "Quelltext kopiert"
+  "preview_code_copied": "Quelltext kopiert",
+  "preview_cells_kept": "Die geänderte Kopie geht mit deiner nächsten Nachricht mit. Die Datei selbst bleibt, wie sie war."
 }

@@ -6,7 +6,7 @@
   "general_login_failed": "无法更改设置：{{error}}",
   "general_login_hint": "登录这台电脑时 OpenRustBot 会自动启动，无需打开即可运行例程和通知。",
   "general_mail_add": "添加",
-  "general_mail_hint": "你的机器人会用你的 Gmail 向这些地址发送邮件，无需先询问，因此例程的邮件会在无人看管时发出。可以填写地址，或用 @域名 表示该域名下的所有地址。收件人中含有其他人的邮件仍会先询问。",
+  "general_mail_hint": "你的机器人会用你的 Gmail 或 Outlook 向这些地址发送邮件，无需先询问，因此例程的邮件会在无人看管时发出。可以填写地址，或用 @域名 表示该域名下的所有地址。收件人中含有其他人的邮件仍会先询问。",
   "general_mail_none": "暂无：每封邮件都会先询问。",
   "general_mail_placeholder": "name@example.com 或 @example.com",
   "general_mail_remove": "移除",

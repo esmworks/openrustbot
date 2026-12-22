@@ -67,11 +67,13 @@ pub(crate) fn same_app_as(s: &Host, list: &Connections, e: &CatalogConnection) -
     (e.needs_client && apps(list, e).iter().any(|a| &a.from == id)).then(|| id.clone())
 }
 
-/// The address the service sends the browser back to, which the person gives the app they make.
-pub(crate) fn redirect(p: &Pal, url: &str) -> Vec<El> {
+/// The address the service sends the browser back to, which the person gives the app they make: the server's usual
+/// one, or the one this service takes instead.
+pub(crate) fn redirect(p: &Pal, list: &Connections, entry: Option<&CatalogConnection>) -> Vec<El> {
+    let url = entry.and_then(|e| e.redirect_url.as_ref()).unwrap_or(&list.redirect_url);
     vec![
         text(t!("discover_redirect")).font(type_::LABEL).color(p.muted),
-        el().key("redirect").w_full().px(10.0).py(8.0).radius(6.0).fill(p.layer2).border(1.0, p.border_muted).child(text(url.to_owned()).color(p.text).selectable(true).wrap()),
+        el().key("redirect").w_full().px(10.0).py(8.0).radius(6.0).fill(p.layer2).border(1.0, p.border_muted).child(text(url.clone()).color(p.text).selectable(true).wrap()),
     ]
 }
 
@@ -119,7 +121,7 @@ pub(crate) fn manage(s: &Host, p: &Pal, list: &Connections, entry: Option<&Catal
         body.push(row().key("app-change-row").child(button(p, "app-change", words, Variant::Neutral, None, true).on_press(move |s: &mut Host| s.open_app_change(&id))));
         return Some(block(p, "manage-app", t!("discover_app_title"), body));
     }
-    body.extend(redirect(p, &list.redirect_url));
+    body.extend(redirect(p, list, entry));
     body.push(panels::field(p, "app-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
     let secret_label = if secret_needed(entry) { t!("discover_client_secret") } else { t!("discover_client_secret_optional") };
     body.push(panels::field(p, "app-client-secret", secret_label, &a.client_secret, false, |s| &mut s.discover.apps.client_secret));

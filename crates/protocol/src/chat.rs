@@ -389,6 +389,17 @@ pub struct FileInfo {
     pub size: u64,
 }
 
+/// Body of `POST /api/files/{file}/cells`: cells of a workbook to change. The answer is a new file ([`FileInfo`]) with
+/// the change; the one named stays as it was.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetEdit {
+    /// The sheet's name.
+    pub sheet: String,
+    /// What each cell holds, by its name (`B4`): text, a number, true or false, a formula as `=…`, or null to empty it.
+    pub cells: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
 /// Answer to `DELETE /api/bots/{bot}/chats`: the person's chats with the bot that were deleted, all but the one
 /// they talk in and those routines run in.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

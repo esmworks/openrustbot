@@ -195,5 +195,7 @@
   "discover_ca_hint": "Tylko dla serwera w firmie, którego certyfikatu nie podpisał żaden publiczny urząd: wybierz certyfikat urzędu firmy. Jest zaufany tylko dla tego połączenia.",
   "discover_ca_pick": "Wybierz certyfikat…",
   "discover_ca_kind": "Certyfikat",
-  "discover_ca_not_pem": "Ten plik nie jest certyfikatem PEM (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "Ten plik nie jest certyfikatem PEM (-----BEGIN CERTIFICATE-----).",
+  "discover_from_link": "Ten formularz wypełnił link. Połącz tylko, jeśli ufasz źródłu linku.",
+  "discover_link_refused": "Nie można użyć tego linku: link może dodać tylko serwer MCP pod adresem internetowym, bez polecenia i bez własnego klucza."
 }

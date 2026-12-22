@@ -52,6 +52,7 @@
   "no_such_chat": "Không có cuộc trò chuyện này.",
   "no_such_message": "Không có tin nhắn này.",
   "no_such_file": "Không có tệp này.",
+  "cell_not_changed": "Không thể đổi ô này ở đây: ô có thể thuộc một ô đã gộp hoặc một công thức tính trên nhiều ô.",
   "no_such_group": "Không có nhóm này.",
   "no_such_note": "Không có ghi chú này.",
   "no_such_person": "Không có người này.",

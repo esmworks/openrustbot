@@ -36,9 +36,12 @@
 //! Codex names a thread itself. The chat keeps that name in its private folder and resumes the thread with it in
 //! the next process; a thread that is gone is started again.
 
+mod commands;
+mod errors;
 mod steps;
 
 use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, ModelUsage, PASSED_ENV, Usage, write_private};
+use errors::{error_text, named_trouble, thread_gone};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -203,6 +206,8 @@ pub struct Codex {
     gave_up: Option<String>,
     /// The files a file change item names, by item, so its approval request can say which.
     edits: std::collections::HashMap<String, Vec<String>>,
+    /// The commands the turn started that have not ended, ended with it when it is stopped.
+    commands: commands::Commands,
     /// The chat's thread could not be resumed, so the one started in its place is told the recap with its first turn.
     lost: bool,
     /// The recent exchange, given by the server before a turn for a thread that may be lost.
@@ -251,6 +256,7 @@ impl Codex {
             compactions: (0, None),
             gave_up: None,
             edits: Default::default(),
+            commands: Default::default(),
             lost: false,
             recap: None,
         }
@@ -284,6 +290,7 @@ impl Codex {
         self.compaction_told = false;
         self.compactions = (0, None);
         self.gave_up = None;
+        self.commands.clear();
         self.forget_exited();
         self.before = self.carried;
         if self.process.is_none() {
@@ -293,7 +300,7 @@ impl Codex {
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
             let id = self.request(
                 "initialize",
-                json!({ "clientInfo": { "name": "openrustbot", "title": "OpenRustBot", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "experimentalApi": false } }),
+                json!({ "clientInfo": { "name": "openrustbot", "title": "OpenRustBot", "version": env!("CARGO_PKG_VERSION") }, "capabilities": { "experimentalApi": true } }),
             );
             self.phase = Phase::Initialize(id);
             self.waiting = Some(text.to_owned());
@@ -455,6 +462,9 @@ impl Codex {
             }
             return;
         }
+        if self.running {
+            self.commands.heard(method, p);
+        }
         let turn = p["turnId"].as_str().or_else(|| p.pointer("/turn/id").and_then(Value::as_str));
         if !self.running || self.turn.is_none() || turn != self.turn.as_deref() {
             return;
@@ -573,6 +583,9 @@ impl Codex {
         self.carried = self.ours.or(self.carried);
         self.phase = Phase::Ready { start: None };
         self.deadline = None;
+        if turn["status"].as_str() == Some("interrupted") {
+            self.end_commands();
+        }
         self.queue.push_back(Event::Ended(end));
     }
 
@@ -1073,34 +1086,6 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
     // with it.
     end_process(config, &mut process).await;
     read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
-}
-
-/// The kind of trouble a turn error's `codexErrorInfo` names: a name, or an object holding one with its details.
-fn named_trouble(info: &Value) -> Option<crate::trouble::Kind> {
-    use crate::trouble::Kind;
-    let name = info.as_str().or_else(|| info.as_object().and_then(|o| o.keys().next()).map(String::as_str))?;
-    Some(match name {
-        "usageLimitExceeded" => Kind::Limit,
-        "unauthorized" => Kind::Auth,
-        "serverOverloaded" | "internalServerError" => Kind::Overloaded,
-        _ => return None,
-    })
-}
-
-/// A JSON-RPC error or a turn's error in words: its details when Codex gives them.
-/// Whether Codex's answer to resuming a thread says it has no such thread: none kept under that id, or an id it cannot
-/// read. Both come with the code of any bad request, so the words tell them.
-fn thread_gone(e: &Value) -> bool {
-    let message = e["message"].as_str().unwrap_or_default();
-    message.starts_with("no rollout found") || message.starts_with("invalid session id")
-}
-
-fn error_text(e: &Value) -> String {
-    let message = e["message"].as_str().unwrap_or("error");
-    match e["additionalDetails"].as_str().filter(|d| !d.is_empty()) {
-        Some(details) => format!("{message}: {details}"),
-        None => message.to_owned(),
-    }
 }
 
 /// Appends the lines of an agent conversation to a file, for fixtures.

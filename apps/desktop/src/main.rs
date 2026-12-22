@@ -466,7 +466,7 @@ struct Host {
     /// Messages on their way, and those that did not go (`outbox`).
     outbox: Vec<outbox::Unsent>,
     /// Attached files on their way to the server, or there (`early_upload`).
-    uploads: std::collections::HashMap<u64, early_upload::Up>,
+    uploads: early_upload::Uploads,
     /// Text of the chat selected, for the bar over the composer (`selection_bar`).
     selected: Option<String>,
     /// The page that makes a group chat or changes who is in one.

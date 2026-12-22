@@ -11,5 +11,6 @@
   "preview_show_page": "Strona",
   "preview_show_code": "Źródło",
   "preview_copy_code": "Kopiuj źródło",
-  "preview_code_copied": "Skopiowano źródło"
+  "preview_code_copied": "Skopiowano źródło",
+  "preview_cells_kept": "Zmieniona kopia pójdzie z następną wiadomością. Sam plik pozostaje bez zmian."
 }
