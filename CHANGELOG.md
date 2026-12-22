@@ -13,6 +13,14 @@ start.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
 - The phone opens with the figures running in under the name, as the desktop does.
+- Pointing at a part of the page: in the desktop's view of the bot's browser, a press marks a button, a picture or a
+  paragraph, and the next message tells the bot which one is meant.
+- Each person chooses which kinds of news they are told of, on the desktop and the phone.
+- Usage says what the work done on AI plans would have cost by the call this month. Turns from before this version are
+  not counted, as it was not kept whether they ran on a plan.
+- The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
+  chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
+  button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
 
 ### Changed
 
@@ -22,11 +30,19 @@ start.
   assistant's sign-in is refused, the notice says it cannot look over the work, not that a routine waits.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
+- After a step in the browser the bot is given what changed on a long page, not the whole page again.
+- A long chat is summed up while it rests, before the model's cache of it runs out, so the next message neither waits
+  for the summary nor pays for reading the chat anew.
 
 ### Fixed
 
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
+- Words sent into a running Claude turn no longer cut off the step it was on.
+- A Codex turn's usage counts its sub-agents, and a chat whose Codex thread is broken goes on in a new one.
+- A codezal turn that failed is counted in the usage.
+- A Claude session taken up again no longer has its earlier use counted a second time. What was counted before this
+  version stays as it was recorded.
 
 ## 0.63.0 — 2026-12-22
 
