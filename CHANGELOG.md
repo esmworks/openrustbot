@@ -82,6 +82,8 @@ start.
   and sends again. A bot reading its own mailbox is told it too.
 - A model's answer is read when the words around it hold braces of their own. It was thrown away, and with it a look
   over the notes, over what is left to do or over how the person writes.
+- An app whose sign-in server refuses tokens that renew themselves connects. The registration asked for them always, and
+  such a server turned the whole registration down; it is asked again without them.
 
 ## 0.63.0 — 2026-12-22
 
