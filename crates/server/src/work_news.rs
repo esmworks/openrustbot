@@ -84,8 +84,9 @@ async fn last_look(app: &App, routine: &str) -> anyhow::Result<Option<i64>> {
 }
 
 /// Whether something came on this server: words the person wrote to a bot (a routine's instructions stand in a chat as
-/// theirs, under the run's id, and a script's under an ask key: neither was said by them), a WhatsApp message, a mail
-/// to the assistant's own address, or a meeting's minutes.
+/// theirs, under the run's id, and a script's under an ask key: neither was said by them), a WhatsApp message of anyone's
+/// (one of their own may hold what they said they would do), a mail to the assistant's own address, or a meeting's
+/// minutes.
 async fn came_here(app: &App, owner: &str, bot: &str, since: i64) -> anyhow::Result<bool> {
     let came = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON c.id = m.chat
@@ -93,7 +94,7 @@ async fn came_here(app: &App, owner: &str, bot: &str, since: i64) -> anyhow::Res
                     AND (m.client_nonce IS NULL OR (m.client_nonce NOT LIKE ?3 || '%' AND NOT EXISTS (SELECT 1 FROM routine_runs r
                          WHERE r.id = substr(m.client_nonce || ':', 1, instr(m.client_nonce || ':', ':') - 1)))))
              OR EXISTS(SELECT 1 FROM whatsapp_messages w JOIN whatsapp_links l ON l.id = w.link
-                  WHERE l.person = ?1 AND w.from_me = 0 AND COALESCE(w.kept_at, w.at) > ?2)
+                  WHERE l.person = ?1 AND COALESCE(w.kept_at, w.at) > ?2)
              OR EXISTS(SELECT 1 FROM bot_mails WHERE bot = ?4 AND received_at > ?2)
              OR EXISTS(SELECT 1 FROM meetings WHERE owner = ?1 AND status = 'ready' AND updated_at > ?2)",
     )
@@ -117,12 +118,13 @@ fn read_by_a_look(row: &Row) -> bool {
     !row.catalog.as_deref().is_some_and(|c| LOOKED_UP.contains(&c)) && row.tools.iter().any(|t| t.enabled && t.only_reads())
 }
 
-/// Whether mail came to the inbox, or an event of the main calendar that is not over was made, changed or called off.
+/// Whether there is new mail anywhere but in the spam and the trash (what the person read and put away meanwhile, or
+/// sent, a look reads too), or an event of the main calendar that is not over was made, changed or called off.
 async fn came_in(app: &App, row: &Row, since: i64, now: i64) -> anyhow::Result<bool> {
     let (url, list) = if row.catalog.as_deref() == Some(crate::connections::GMAIL) {
         let after = (since - MAIL_OVERLAP) / 1000;
         let api = app.connections.gmail().api;
-        (format!("{api}/messages?labelIds=INBOX&maxResults=1&q=after:{after}%20-category:promotions%20-category:social"), "messages")
+        (format!("{api}/messages?includeSpamTrash=false&maxResults=1&q=after:{after}%20-category:promotions%20-category:social"), "messages")
     } else {
         let api = app.connections.calendar_api();
         let (since, now) = (jiff::Timestamp::from_millisecond(since)?, jiff::Timestamp::from_millisecond(now)?);

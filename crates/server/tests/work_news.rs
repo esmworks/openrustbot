@@ -177,6 +177,15 @@ async fn a_look_with_nothing_new_is_left_out_and_words_said_to_a_bot_let_it_go()
     f.looked(0).await;
     assert!(!f.goes().await);
 
+    // What the person wrote to someone else may hold what they said they would do.
+    let (owner, now) = (f.s.app.owner.id.clone(), server::now_ms());
+    sqlx::query("INSERT INTO whatsapp_links (id, person, created_at) VALUES ('l', ?, 0)").bind(owner).execute(&mut f.db).await.unwrap();
+    sqlx::query("INSERT INTO whatsapp_chats (link, chat) VALUES ('l', 'c')").execute(&mut f.db).await.unwrap();
+    sqlx::query("INSERT INTO whatsapp_messages (link, chat, id, from_me, at, text, kept_at) VALUES ('l', 'c', 'm', 1, 0, 'yarın ararım', ?)").bind(now).execute(&mut f.db).await.unwrap();
+    assert!(f.goes().await);
+    f.looked(0).await;
+    assert!(!f.goes().await);
+
     // The first look of a day goes whatever came.
     f.looked(14 * 3_600_000).await;
     assert!(f.goes().await);
@@ -224,7 +233,7 @@ async fn new_mail_a_changed_event_and_what_cannot_be_told_let_a_look_go() {
     assert!(!f.goes().await);
     let asked = std::mem::take(&mut g.lock().unwrap().asked);
     assert_eq!(asked.len(), 2, "{asked:?}");
-    assert!(asked.iter().any(|u| u.contains("labelIds=INBOX") && u.contains("q=after:")) && asked.iter().any(|u| u.contains("updatedMin=")), "{asked:?}");
+    assert!(asked.iter().any(|u| !u.contains("labelIds") && u.contains("q=after:")) && asked.iter().any(|u| u.contains("updatedMin=")), "{asked:?}");
 
     let set = |mail: Value, events: Value| {
         let mut g = g.lock().unwrap();

@@ -23,8 +23,8 @@ start.
   routine waits or fails.
 - The assistant following the person's work no longer spends their AI allowance on a look with nothing to find. Before
   each look at its time, but the first of the day, the server checks without AI whether anything came since the last
-  one: words to a bot, WhatsApp, Gmail's inbox (promotions and social mail aside), a changed event in Google Calendar,
-  a meeting's minutes. With nothing new the look is left out and counts as one. It goes as before when that cannot be
+  one: words to a bot, WhatsApp, Gmail (promotions and social mail aside), a changed event in Google Calendar, a
+  meeting's minutes. With nothing new the look is left out and counts as one. It goes as before when that cannot be
   told: another connected service it can read, a chat app the assistant is in, a read that failed, or instructions the
   person changed. "Look now" always looks.
 - Resting the pointer on a face in the desktop's folded list shows a card beside it with the bot's or the group chat's
