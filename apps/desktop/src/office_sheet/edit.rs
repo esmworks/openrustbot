@@ -25,7 +25,7 @@ pub(super) const INPUT: &str = "office-picked-input";
 
 /// Changes on their way, shared by the workbook shown and the job that sends them, which outlives the view.
 #[derive(Debug, Default)]
-pub(super) struct Edits {
+pub(crate) struct Edits {
     /// Each sheet's changes still to send, by the cell's name.
     waiting: BTreeMap<String, BTreeMap<String, Value>>,
     going: bool,
@@ -36,7 +36,7 @@ pub(super) struct Edits {
     attached: Option<u64>,
 }
 
-pub(super) type Shared = Arc<Mutex<Edits>>;
+pub(crate) type Shared = Arc<Mutex<Edits>>;
 
 fn held(edits: &Shared) -> std::sync::MutexGuard<'_, Edits> {
     edits.lock().unwrap_or_else(PoisonError::into_inner)
@@ -54,56 +54,6 @@ pub struct Changed {
 /// Whether the server writes cells into this kind of workbook.
 pub(super) fn can(ext: &str) -> bool {
     matches!(ext, "xlsx" | "xlsm")
-}
-
-/// A number typed with a decimal comma, as much of the world writes it, in the form the sheet reads: `12,5` and
-/// `1.250,50`. `1,250` is left as it is, a thousand in the sheet's own form.
-fn decimal_point(typed: &str) -> Option<String> {
-    let (whole, part) = typed.rsplit_once(',')?;
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let sign = if whole.starts_with('-') { "-" } else { "" };
-    let whole = whole.trim_start_matches('-');
-    let grouped = whole.contains('.');
-    let whole_ok = if grouped {
-        let mut groups = whole.split('.');
-        groups.next().is_some_and(|g| digits(g) && g.len() <= 3) && groups.all(|g| digits(g) && g.len() == 3)
-    } else {
-        digits(whole)
-    };
-    let percent = part.ends_with('%');
-    let part = part.trim_end_matches('%').trim_end();
-    (whole_ok && digits(part) && (grouped || part.len() != 3)).then(|| format!("{sign}{}.{part}{}", whole.replace('.', ""), if percent { "%" } else { "" }))
-}
-
-/// What the server is given for the words typed in a cell; `dated` says the cell shows its number as a date.
-pub(super) fn value_of(typed: &str, dated: bool, system: gridcraft_core::DateSystem) -> Value {
-    use gridcraft_core::Value as Cell;
-    let words = typed.trim();
-    if words.is_empty() {
-        return Value::Null;
-    }
-    if words.starts_with('=') {
-        return words.into();
-    }
-    // Kept as text by the person: the mark goes, but where the server needs it to tell the text from a formula.
-    if let Some(text) = typed.strip_prefix('\'') {
-        return if text.starts_with('=') { typed.into() } else { text.into() };
-    }
-    // A phone number or an account number is digits, not an amount: as a number it would lose its zero or its end.
-    let digits = words.bytes().all(|b| b.is_ascii_digit());
-    if digits && (words.len() > 15 || (words.len() > 1 && words.starts_with('0'))) {
-        return words.into();
-    }
-    let plain = decimal_point(words);
-    let parsed = gridcraft_core::parse::parse_input(plain.as_deref().unwrap_or(words), system);
-    match parsed.value {
-        // A date is a number only a date's format shows as one; elsewhere it stays as it was typed.
-        Cell::Number(_) if !dated && parsed.format.is_some_and(|f| f.contains(['y', 'd', 'h', 'm'])) => typed.into(),
-        Cell::Number(n) if n.fract() == 0.0 && n.abs() < 1e15 => Value::from(n as i64),
-        Cell::Number(n) => serde_json::Number::from_f64(n).map_or_else(|| typed.into(), Value::Number),
-        Cell::Bool(b) => b.into(),
-        _ => typed.into(),
-    }
 }
 
 impl Book {
@@ -162,13 +112,13 @@ pub(crate) fn keep(s: &mut Host) {
     if !book.can || typed == book.picked_words() {
         return;
     }
-    let (at, system) = (book.at, book.system);
+    let (at, written) = (book.at, book.written);
     let Some(sheet) = Arc::make_mut(&mut book.sheets).get_mut(at) else { return };
     let (name, Some((letters, _))) = (sheet.name.clone(), sheet.cols.get(c)) else { return };
     let Some(row) = sheet.rows.get_mut(r) else { return };
     let place = format!("{letters}{}", row.number);
     let Some(cell) = row.cells.get_mut(c) else { return };
-    let value = value_of(&typed, cell.dated, system);
+    let value = written.value_of(&typed, cell.kind);
     // Shown at once as typed; as its format shows it once the file is back.
     cell.words.clone_from(&typed);
     cell.typed = typed;
@@ -190,12 +140,22 @@ impl Host {
     fn send_cells(&mut self, edits: Shared) {
         let Some(from) = self.preview.clone() else { return };
         let api = self.api.clone();
+        self.uploads.cells.push((edits.clone(), from.chat.clone()));
         self.job(async move { Ok(Loaded::FilePreview(Arrived::Changed(Box::new(send(&api, from, edits).await)))) });
+    }
+
+    /// Whether a workbook changed by hand is still on its way to the composer of the chat on screen; a message waits
+    /// for it, as it is most likely about the change.
+    pub(crate) fn cells_on_their_way(&self) -> bool {
+        self.chat.is_some() && self.uploads.cells.iter().any(|(_, chat)| *chat == self.chat)
     }
 
     /// The changed workbook came back, or the change was refused.
     pub(crate) fn cells_changed(&mut self, changed: Changed) {
         let Changed { edits, preview, made, refused } = changed;
+        if let Some(i) = self.uploads.cells.iter().position(|(e, _)| Arc::ptr_eq(e, &edits)) {
+            self.uploads.cells.remove(i);
+        }
         if let Some(why) = refused {
             self.say(why, None);
         }
@@ -206,7 +166,7 @@ impl Host {
         if let (Some((info, bytes)), Some(chat)) = (made, preview.as_ref().and_then(|p| p.chat.clone())) {
             let file = Attachment { mime: info.mime, name: info.name, bytes: bytes.into(), media: None };
             let key = early_upload::key(&file);
-            self.uploads.insert(key, early_upload::Up::Done(info.id.clone()));
+            self.uploads.files.insert(key, early_upload::Up::Done(info.id.clone()));
             let before = {
                 let mut held = held(&edits);
                 held.given = Some(info.id);
@@ -300,18 +260,6 @@ async fn shown(api: &client::Api, from: &Preview, made: Option<FileInfo>) -> any
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn typed_words_are_what_the_person_means_by_them() {
-        let read = |typed: &str| value_of(typed, false, Default::default());
-        assert_eq!([read("12"), read("-3.5"), read("12,5"), read("1.250,50"), read("1,250")], [json!(12), json!(-3.5), json!(12.5), json!(1250.5), json!(1250)]);
-        assert_eq!([read("%15"), read("15%"), read("7,5%")], [json!("%15"), json!(0.15), json!(0.075)]);
-        assert_eq!([read(" "), read("=A1*2"), read("'=A1"), read("'12"), read("true")], [json!(null), json!("=A1*2"), json!("'=A1"), json!("12"), json!(true)]);
-        assert_eq!([read("05321234567"), read("0"), read("12345678901234567890"), read("Vida, somun")], [json!("05321234567"), json!(0), json!("12345678901234567890"), json!("Vida, somun")]);
-        assert_eq!(read("2026-12-22"), json!("2026-12-22"), "a date in a cell that shows no dates stays as typed");
-        assert_eq!(value_of("2026-12-22", true, Default::default()), json!(46378));
-    }
 
     #[test]
     fn a_changed_workbook_keeps_the_place_and_the_words_being_typed() {

@@ -17,6 +17,14 @@ pub(crate) enum Up {
     Done(String),
 }
 
+/// What is on its way to the server for a message.
+#[derive(Default)]
+pub(crate) struct Uploads {
+    pub(crate) files: std::collections::HashMap<u64, Up>,
+    /// The workbooks whose cells are being changed there, each with the chat its new file goes to.
+    pub(crate) cells: Vec<(crate::office_sheet::edit::Shared, Option<String>)>,
+}
+
 /// The upload a file is known by.
 pub(crate) fn key(f: &Attachment) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
@@ -39,11 +47,11 @@ impl Host {
             return;
         }
         let key = key(f);
-        if self.uploads.contains_key(&key) {
+        if self.uploads.files.contains_key(&key) {
             return;
         }
         let shown = Arc::new(AtomicU32::new(0));
-        self.uploads.insert(key, Up::Going(shown.clone()));
+        self.uploads.files.insert(key, Up::Going(shown.clone()));
         let (api, inbox) = (self.api.clone(), self.inbox.clone());
         let (name, mime, bytes) = (f.name.clone(), f.mime.clone(), f.bytes.to_vec());
         rt.spawn(async move {
@@ -68,10 +76,10 @@ impl Host {
     pub(crate) fn uploaded(&mut self, key: u64, name: &str, result: Result<String, String>) {
         match result {
             Ok(id) => {
-                self.uploads.insert(key, Up::Done(id));
+                self.uploads.files.insert(key, Up::Done(id));
             }
             Err(why) => {
-                self.uploads.remove(&key);
+                self.uploads.files.remove(&key);
                 if self.files.iter().any(|f| self::key(f) == key) {
                     self.note_here(t!("main_attach_failed", name = name, why = why));
                 }
@@ -82,7 +90,7 @@ impl Host {
 
     /// How far an attached file is, while it is on its way.
     pub(crate) fn upload_percent(&self, f: &Attachment) -> Option<u32> {
-        match self.uploads.get(&key(f)) {
+        match self.uploads.files.get(&key(f)) {
             Some(Up::Going(p)) => Some(p.load(Ordering::Relaxed)),
             _ => None,
         }
@@ -92,7 +100,7 @@ impl Host {
     pub(crate) fn uploaded_ids(&self, files: &[Attachment]) -> Vec<Option<String>> {
         files
             .iter()
-            .map(|f| match self.uploads.get(&key(f)) {
+            .map(|f| match self.uploads.files.get(&key(f)) {
                 Some(Up::Done(id)) => Some(id.clone()),
                 _ => None,
             })
@@ -101,7 +109,7 @@ impl Host {
 
     /// Whether a file in the composer is still on its way; a message waits for it rather than sending it twice.
     pub(crate) fn still_uploading(&self) -> bool {
-        self.files.iter().any(|f| matches!(self.uploads.get(&key(f)), Some(Up::Going(_))))
+        self.files.iter().any(|f| matches!(self.uploads.files.get(&key(f)), Some(Up::Going(_))))
     }
 }
 

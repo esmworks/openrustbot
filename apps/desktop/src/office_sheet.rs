@@ -16,6 +16,7 @@ use crate::office_view::{Drawn, cut_note};
 use crate::text::t;
 
 pub(crate) mod edit;
+mod written;
 
 /// The most columns and cells of a sheet drawn; a sheet keeps at least `ROWS_LEAST` rows within the cells.
 const COLS_MAX: u32 = 60;
@@ -48,10 +49,10 @@ pub struct Book {
     listed: bool,
     picked: Option<(usize, usize)>,
     widened: u32,
-    /// Whether its cells can be changed here, how it counts its days, what is in the box the picked cell is typed in,
+    /// Whether its cells can be changed here, how its numbers and days are written, what is in the box the picked cell is typed in,
     /// and the changes on their way.
     can: bool,
-    system: gridcraft_core::DateSystem,
+    written: written::Written,
     typed: TextEdit,
     edits: edit::Shared,
 }
@@ -88,7 +89,7 @@ struct Row {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Cell {
-    /// The value as its format shows it, and what was typed: a formula, or the value itself.
+    /// The value as its format shows it, and what was typed: a formula, or the value as it would be typed.
     words: String,
     typed: String,
     bold: bool,
@@ -99,8 +100,8 @@ struct Cell {
     align: Align,
     high: High,
     wrap: bool,
-    /// Whether its number shows as a date.
-    dated: bool,
+    /// What its format makes of a number typed in it.
+    kind: written::Kind,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -192,14 +193,15 @@ fn read_with(bytes: &[u8], ext: &str, again: bool) -> anyhow::Result<Book> {
     if again {
         gridcraft_calc::Calc::new().recalc_all_with_saved_unavailable(&mut book);
     }
-    let sheets = sheets(&book);
+    let written = written::Written::new(book.date_system, crate::text::current().id());
+    let sheets = sheets(&book, written);
     let picked = sheets.first().filter(|s| !s.rows.is_empty() && !s.cols.is_empty()).map(|_| (0, 0));
-    let mut shown = Book { sheets: Arc::new(sheets), can: edit::can(ext), system: book.date_system, ..Default::default() };
+    let mut shown = Book { sheets: Arc::new(sheets), can: edit::can(ext), written, ..Default::default() };
     shown.pick(picked);
     Ok(shown)
 }
 
-fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
+fn sheets(book: &gridcraft_model::Workbook, written: written::Written) -> Vec<Sheet> {
     use gridcraft_model::{HAlign, PatternType, VAlign, Visibility};
     let shown = |line: Option<&gridcraft_model::LineInfo>| !line.is_some_and(|l| l.hidden);
     book.sheets
@@ -236,6 +238,13 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
                                 PatternType::None => None,
                                 _ => style.fill.fg.resolve(&book.theme),
                             };
+                            let kind = written::Kind::of(&format);
+                            let typed = match sheet.cell(at) {
+                                Some(gridcraft_model::Cell { value: gridcraft_core::Value::Number(n), formula: None, py: None, .. }) => {
+                                    written.number(*n, kind, &format)
+                                }
+                                _ => sheet.input_text(at),
+                            };
                             Cell {
                                 align: match style.align.h {
                                     HAlign::Center | HAlign::CenterAcross | HAlign::Distributed => Align::Center,
@@ -249,9 +258,9 @@ fn sheets(book: &gridcraft_model::Workbook) -> Vec<Sheet> {
                                     VAlign::Bottom => High::Bottom,
                                 },
                                 wrap: style.align.wrap,
-                                dated: format.is_date(),
+                                kind,
                                 words: shown.text,
-                                typed: sheet.input_text(at),
+                                typed,
                                 bold: style.font.bold,
                                 italic: style.font.italic,
                                 size: style.font.size,

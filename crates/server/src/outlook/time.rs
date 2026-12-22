@@ -41,6 +41,15 @@ impl Zone {
         Ok(civil.to_zoned_datetime(self.zone.clone())?.timestamp())
     }
 
+    /// [`Self::moment`] as the end of a stretch: a date is the end of that day, so the day itself is in it.
+    pub(super) fn end(&self, key: &str, written: &str) -> anyhow::Result<Timestamp> {
+        match written.parse::<Date>() {
+            // A date is also read out of a time; only one written alone means the whole day.
+            Ok(day) if written.len() == 10 => self.at(day.tomorrow()?, jiff::civil::Time::midnight()),
+            _ => self.moment(key, written),
+        }
+    }
+
     /// The person's day `at` falls on.
     pub(super) fn day(&self, at: Timestamp) -> Date {
         at.to_zoned_datetime(self.zone.clone()).date()
@@ -101,6 +110,8 @@ mod tests {
         assert_eq!(z.shown(at), "2026-05-04T14:30+03:00");
         assert_eq!(z.shown(z.moment("start", "2026-05-04").unwrap()), "2026-05-04T00:00+03:00");
         assert!(z.moment("start", "tomorrow").is_err());
+        assert_eq!(z.shown(z.end("end", "2026-05-04").unwrap()), "2026-05-05T00:00+03:00", "the day named is in the stretch");
+        assert_eq!(z.end("end", "2026-05-04T14:30").unwrap(), at);
         let event = json!({ "start": { "dateTime": "2026-05-04T11:30:00.0000000", "timeZone": "UTC" } });
         assert_eq!(of_event(&event, "start"), Some(at));
     }

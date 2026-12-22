@@ -35,6 +35,7 @@ pub(super) fn tools() -> Vec<StoredTool> {
     let reads = || json!({ "readOnlyHint": true, "openWorldHint": true });
     let writes = |destroys: bool| json!({ "readOnlyHint": false, "destructiveHint": destroys, "openWorldHint": true });
     let when = "A time such as 2026-05-04T14:30, in the person's own time zone unless it has an offset, or a date.";
+    let until = "As start; a date is the last day looked at.";
     let event = |of_new: bool| {
         let mut fields = json!({
             "subject": { "type": "string" },
@@ -75,7 +76,7 @@ pub(super) fn tools() -> Vec<StoredTool> {
                 "type": "object",
                 "properties": {
                     "start": { "type": "string", "description": when },
-                    "end": { "type": "string", "description": when },
+                    "end": { "type": "string", "description": until },
                     "calendarId": { "type": "string", "description": "From list_calendars; the person's own calendar by default." },
                 },
             }),
@@ -98,7 +99,7 @@ pub(super) fn tools() -> Vec<StoredTool> {
                 "type": "object",
                 "properties": {
                     "start": { "type": "string", "description": when },
-                    "end": { "type": "string", "description": when },
+                    "end": { "type": "string", "description": until },
                     "minutes": { "type": "integer", "minimum": 5, "description": "30 by default." },
                     "dayStart": { "type": "string", "description": "09:00 by default." },
                     "dayEnd": { "type": "string", "description": "18:00 by default." },
@@ -120,7 +121,7 @@ pub(super) fn tools() -> Vec<StoredTool> {
             "update_event",
             "Change an event",
             "Changes what is given of an event in the person's Outlook calendar and leaves the rest. When people are invited, a card shows \
-             the person the change first, since Outlook tells them of it.",
+             the person the change first, since Outlook tells them of it. A new start without an end moves the event, as long as it was.",
             json!({ "type": "object", "properties": event(false), "required": ["eventId"] }),
             writes(true),
         ),
@@ -245,7 +246,7 @@ async fn between(graph: &Graph<'_>, calendar: Option<&str>, start: Timestamp, en
 fn stretch(zone: &Zone, args: &Value) -> anyhow::Result<(Timestamp, Timestamp)> {
     let start = text(args, "start").map(|t| zone.moment("start", t)).transpose()?.unwrap_or_else(Timestamp::now);
     let end = match text(args, "end") {
-        Some(t) => zone.moment("end", t)?,
+        Some(t) => zone.end("end", t)?,
         None => start.checked_add((7 * 24).hours())?,
     };
     Ok((start, end))
@@ -271,10 +272,10 @@ async fn read(graph: &Graph<'_>, zone: &Zone, args: &Value) -> anyhow::Result<St
     Ok(out.to_string())
 }
 
-/// Whether an event takes the person's time: not one shown as free, called off or declined.
+/// Whether an event takes the person's time: not one shown as free or as where they work, called off or declined.
 fn takes_time(e: &Value) -> bool {
     !truth(e, "isCancelled")
-        && e.get("showAs").and_then(Value::as_str) != Some("free")
+        && !matches!(e.get("showAs").and_then(Value::as_str), Some("free" | "workingElsewhere"))
         && e.pointer("/responseStatus/response").and_then(Value::as_str) != Some("declined")
 }
 
@@ -366,10 +367,10 @@ impl Asks<'_> {
         })
     }
 
-    async fn mailed(&self, people: &[Mailbox]) {
-        if !people.is_empty() {
-            crate::turn_proof::mail_sent(self.app, &self.caller.chat, people).await;
-        }
+    /// Keeps that `tool` changed the calendar, and that `people` were mailed about it.
+    async fn done(&self, tool: &str, people: &[Mailbox]) {
+        crate::turn_proof::changed(self.app, &self.caller.chat, &self.row.name, tool).await;
+        crate::turn_proof::mail_sent(self.app, &self.caller.chat, people).await;
     }
 
     /// `e` as a card shows it: what, when, where, who and its words.
@@ -472,6 +473,25 @@ fn fields(zone: &Zone, args: &Value, was_all_day: bool) -> anyhow::Result<Map<St
     Ok(out)
 }
 
+/// Fits a `change` that names only one end of the event `now` to the other: a new start takes the end along, and a new
+/// end must come after the start there is.
+fn fit(now: &Value, change: &mut Map<String, Value>) -> anyhow::Result<()> {
+    let (start, end) = (change.contains_key("start"), change.contains_key("end"));
+    if start == end {
+        return Ok(());
+    }
+    let given = Value::Object(change.clone());
+    let of = |e: &Value, key: &str| of_event(e, key).context("Outlook gave an event without a time");
+    let (was_start, was_end) = (of(now, "start")?, of(now, "end")?);
+    if start {
+        let moved = of(&given, "start")?.checked_add(was_end.duration_since(was_start))?;
+        change.insert("end".into(), for_graph(moved));
+    } else if of(&given, "end")? <= was_start {
+        bail!("end comes after start");
+    }
+    Ok(())
+}
+
 async fn create(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Result<String> {
     for key in ["subject", "start", "end"] {
         text(args, key).with_context(|| format!("{key} is needed"))?;
@@ -498,7 +518,7 @@ async fn create(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Res
         Some(c) => graph.post(&["calendars", c, "events"], Some(event)).await?,
         None => graph.post(&["events"], Some(event)).await?,
     };
-    asks.mailed(&people).await;
+    asks.done("create_event", &people).await;
     Ok(json!({ "status": "made", "event": shown(&made, asks.zone) }).to_string())
 }
 
@@ -511,6 +531,7 @@ async fn update(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Res
     let id = id(args, "eventId")?;
     let now = whole(graph, id).await?;
     let mut change = fields(asks.zone, args, truth(&now, "isAllDay"))?;
+    fit(&now, &mut change)?;
     let (add, off) = (mail_card::addresses(args, "invite")?, mail_card::addresses(args, "uninvite")?);
     // Those invited stay as Outlook has them, with their answers; the ones taken off are told too.
     let mut people: Vec<Mailbox> = invited(&now).iter().map(mailbox).collect::<anyhow::Result<_>>()?;
@@ -544,21 +565,23 @@ async fn update(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Res
         }
     }
     let changed = graph.patch(&["events", id], Value::Object(change)).await?;
-    asks.mailed(&people).await;
+    asks.done("update_event", &people).await;
     Ok(json!({ "status": "changed", "event": shown(&changed, asks.zone) }).to_string())
 }
 
 async fn delete(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Result<String> {
     let id = id(args, "eventId")?;
     let now = whole(graph, id).await?;
-    let people: Vec<Mailbox> = invited(&now).iter().map(mailbox).collect::<anyhow::Result<_>>()?;
+    // Outlook tells everyone only when the organiser deletes the event; an invitation goes from this calendar alone.
+    let told = if truth(&now, "isOrganizer") { invited(&now) } else { &[] };
+    let people: Vec<Mailbox> = told.iter().map(mailbox).collect::<anyhow::Result<_>>()?;
     if !people.is_empty()
         && let Err(why) = asks.may(&people, Key::EventCancelConfirm, &asks.lines(&now), Key::EventCancel).await?
     {
         return Ok(why);
     }
     graph.delete(&["events", id]).await?;
-    asks.mailed(&people).await;
+    asks.done("delete_event", &people).await;
     Ok(json!({ "status": "deleted", "subject": now.get("subject") }).to_string())
 }
 
@@ -588,7 +611,7 @@ async fn respond(asks: &Asks<'_>, graph: &Graph<'_>, args: &Value) -> anyhow::Re
         return Ok(why);
     }
     graph.post(&["events", id, step], Some(json!({ "comment": comment, "sendResponse": true }))).await?;
-    asks.mailed(&people).await;
+    asks.done("respond_to_event", &people).await;
     Ok(json!({ "status": "answered", "answer": text(args, "answer") }).to_string())
 }
 
@@ -619,9 +642,25 @@ mod tests {
     }
 
     #[test]
+    fn one_end_of_an_event_is_fitted_to_the_other() {
+        let z = Zone::named("Europe/Istanbul");
+        let change = |now: &Value, args: Value| {
+            let mut change = fields(&z, &args, truth(now, "isAllDay")).unwrap();
+            fit(now, &mut change).map(|()| span(&json!({ "isAllDay": now["isAllDay"], "start": change.get("start"), "end": change.get("end") }), &z))
+        };
+        let now = Value::Object(fields(&z, &json!({ "start": "2026-05-04T14:00", "end": "2026-05-04T15:00" }), false).unwrap());
+        let moved = change(&now, json!({ "start": "2026-05-04T16:00" })).unwrap();
+        assert_eq!(moved, (Some("2026-05-04T16:00+03:00".into()), Some("2026-05-04T17:00+03:00".into())), "as long as it was");
+        assert!(change(&now, json!({ "end": "2026-05-04T13:00" })).is_err());
+        assert_eq!(change(&now, json!({ "end": "2026-05-04T14:30" })).unwrap().1.as_deref(), Some("2026-05-04T14:30+03:00"));
+        let days = Value::Object(fields(&z, &json!({ "allDay": true, "start": "2026-05-04", "end": "2026-05-05" }), false).unwrap());
+        assert_eq!(change(&days, json!({ "start": "2026-05-11" })).unwrap(), (Some("2026-05-11".into()), Some("2026-05-12".into())));
+    }
+
+    #[test]
     fn an_event_shown_as_free_or_declined_takes_no_time() {
         assert!(takes_time(&json!({ "showAs": "busy", "responseStatus": { "response": "accepted" } })));
-        for e in [json!({ "showAs": "free" }), json!({ "isCancelled": true }), json!({ "showAs": "busy", "responseStatus": { "response": "declined" } })] {
+        for e in [json!({ "showAs": "free" }), json!({ "showAs": "workingElsewhere" }), json!({ "isCancelled": true }), json!({ "showAs": "busy", "responseStatus": { "response": "declined" } })] {
             assert!(!takes_time(&e), "{e}");
         }
     }

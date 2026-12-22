@@ -21,6 +21,7 @@ use crate::outbound;
 use anyhow::{Context, bail};
 use reqwest::Method;
 use serde_json::Value;
+use std::sync::OnceLock;
 
 pub const CATALOG: &str = "outlook";
 
@@ -88,10 +89,14 @@ pub(crate) async fn works(app: &App, row: &Row, token: &str) -> Result<(), crate
 pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str, args: &Value) -> anyhow::Result<String> {
     let api = app.connections.microsoft().api;
     let client = app.connections.outbound.client(crate::connections::private_allowed(app, &row.owner));
-    let graph = Graph { client, api: &api, token };
+    let graph = Graph { client, api: &api, token, signed: Some((app, row)), renewed: OnceLock::new() };
     let zone = time::Zone::of(app, &caller.person).await;
     if mail::NAMES.contains(&name) {
-        return mail::call(&graph, &zone, name, args).await;
+        let said = mail::call(&graph, &zone, name, args).await?;
+        if mail::CHANGES.contains(&name) {
+            crate::turn_proof::changed(app, &caller.chat, &row.name, name).await;
+        }
+        return Ok(said);
     }
     if files::NAMES.contains(&name) {
         return files::call(app, caller, &graph, name, args).await;
@@ -110,6 +115,9 @@ struct Graph<'a> {
     client: &'a reqwest::Client,
     api: &'a str,
     token: &'a str,
+    /// Whose sign-in it is, to renew it when it runs out during the call, as it can while a card waits.
+    signed: Option<(&'a App, &'a Row)>,
+    renewed: OnceLock<String>,
 }
 
 /// Bodies as plain text rather than the HTML they are kept as.
@@ -167,16 +175,17 @@ impl Graph<'_> {
     }
 
     async fn bytes(&self, method: Method, url: reqwest::Url, prefer: Option<&str>, body: Option<Value>, most: usize) -> anyhow::Result<Vec<u8>> {
-        let stays = r#"IdType="ImmutableId""#;
-        let mut req = self.client.request(method.clone(), url).bearer_auth(self.token);
-        req = req.header("Prefer", prefer.map_or_else(|| stays.to_owned(), |p| format!("{stays}, {p}")));
-        req = match body {
-            Some(b) => req.json(&b),
-            // Sending a draft is a request with nothing in it, and Graph wants that said.
-            None if method == Method::POST => req.header("Content-Length", "0"),
-            None => req,
-        };
-        let mut resp = req.send().await.map_err(|e| anyhow::anyhow!("Outlook cannot be reached: {}", outbound::why(e)))?;
+        let token = self.renewed.get().map_or(self.token, String::as_str);
+        let mut resp = self.request(&method, &url, prefer, body.as_ref(), token).await?;
+        // Refused for its sign-in, the request did nothing, so it is safe to make again with a new one.
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED
+            && self.renewed.get().is_none()
+            && let Some((app, row)) = self.signed
+        {
+            let fresh = crate::connections::refresh_token(app, row).await?;
+            let fresh = fresh.context("The sign-in ended. The person signs in to Outlook again in Settings › Connections.")?;
+            resp = self.request(&method, &url, prefer, body.as_ref(), self.renewed.get_or_init(|| fresh)).await?;
+        }
         let status = resp.status();
         let mut out = Vec::new();
         while let Some(chunk) = resp.chunk().await.map_err(|e| anyhow::anyhow!("Outlook's answer broke off: {}", outbound::why(e)))? {
@@ -189,6 +198,19 @@ impl Graph<'_> {
             bail!("Outlook refused: {}", refusal(status, &serde_json::from_slice(&out).unwrap_or_default()));
         }
         Ok(out)
+    }
+
+    async fn request(&self, method: &Method, url: &reqwest::Url, prefer: Option<&str>, body: Option<&Value>, token: &str) -> anyhow::Result<reqwest::Response> {
+        let stays = r#"IdType="ImmutableId""#;
+        let mut req = self.client.request(method.clone(), url.clone()).bearer_auth(token);
+        req = req.header("Prefer", prefer.map_or_else(|| stays.to_owned(), |p| format!("{stays}, {p}")));
+        req = match body {
+            Some(b) => req.json(b),
+            // Sending a draft is a request with nothing in it, and Graph wants that said.
+            None if *method == Method::POST => req.header("Content-Length", "0"),
+            None => req,
+        };
+        req.send().await.map_err(|e| anyhow::anyhow!("Outlook cannot be reached: {}", outbound::why(e)))
     }
 }
 
@@ -266,7 +288,7 @@ mod tests {
     #[tokio::test]
     async fn the_sign_in_goes_to_no_other_address_than_the_accounts() {
         let client = reqwest::Client::new();
-        let graph = Graph { client: &client, api: "https://graph.example.com/v1.0/me", token: "t" };
+        let graph = Graph { client: &client, api: "https://graph.example.com/v1.0/me", token: "t", signed: None, renewed: OnceLock::new() };
         for link in [
             "https://other.example.com/v1.0/me/messages",
             "http://graph.example.com/v1.0/me/messages",
@@ -296,7 +318,7 @@ mod tests {
             assert!(id(&json!({ "messageId": bad }), "messageId").is_err(), "{bad}");
         }
         let client = reqwest::Client::new();
-        let graph = Graph { client: &client, api: "https://graph.example.com/v1.0/me", token: "t" };
+        let graph = Graph { client: &client, api: "https://graph.example.com/v1.0/me", token: "t", signed: None, renewed: OnceLock::new() };
         assert_eq!(graph.url(&["messages", "a/b="], &[]).unwrap().path(), "/v1.0/me/messages/a%2Fb=");
     }
 }

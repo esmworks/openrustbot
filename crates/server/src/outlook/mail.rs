@@ -8,6 +8,7 @@ use crate::gmail::here_tool;
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
+pub(super) const CHANGES: &[&str] = &["mark_messages", "move_messages"];
 pub(super) const NAMES: &[&str] = &["search_messages", "get_message", "get_conversation", "list_folders", "mark_messages", "move_messages"];
 
 /// What a list says of each mail.
@@ -39,7 +40,7 @@ pub(super) fn tools() -> Vec<StoredTool> {
                     "from": { "type": "string", "description": "The sender's address." },
                     "unread": { "type": "boolean" },
                     "after": { "type": "string", "description": "A date or a time, such as 2026-05-04 or 2026-05-04T09:00." },
-                    "before": { "type": "string" },
+                    "before": { "type": "string", "description": "As after; a date leaves out that day itself." },
                     "max": { "type": "integer", "minimum": 1, "maximum": PAGE_MAX, "description": "20 by default." },
                     "next": { "type": "string", "description": "next of an earlier answer; the rest is then left out." },
                 },

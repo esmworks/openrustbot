@@ -790,7 +790,7 @@ pub(crate) async fn bearer(app: &App, row: &Row) -> anyhow::Result<String> {
 }
 
 /// A new access token, once per connection at a time; `None` when the server refused (sign in again).
-async fn refresh_token(app: &App, row: &Row) -> anyhow::Result<Option<String>> {
+pub(crate) async fn refresh_token(app: &App, row: &Row) -> anyhow::Result<Option<String>> {
     let lock = app.connections.secrets_lock(&row.id);
     let _held = lock.lock().await;
     // Another call may have refreshed it while this one waited.

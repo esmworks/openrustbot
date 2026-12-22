@@ -29,6 +29,9 @@ struct Fake {
     /// Someone Outlook adds to an answer by itself.
     adds: Option<String>,
     made: usize,
+    /// How many times the sign-in was renewed, and whether the access token given last has run out.
+    renewed: usize,
+    ended: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -44,17 +47,20 @@ async fn authorize(Query(q): Query<HashMap<String, String>>) -> Response {
     (StatusCode::FOUND, [("location", format!("{}?code=c1&state={}", q["redirect_uri"], q["state"]))]).into_response()
 }
 
-async fn token(axum::Form(form): axum::Form<HashMap<String, String>>) -> axum::Json<Value> {
+async fn token(State(f): State<Shared>, axum::Form(form): axum::Form<HashMap<String, String>>) -> axum::Json<Value> {
     assert!(!form.contains_key("resource") && !form.contains_key("client_secret"), "an app without a secret sends none");
-    axum::Json(json!({ "access_token": "graph-token-1", "refresh_token": "rt-1", "expires_in": 3600 }))
+    let mut f = f.lock().unwrap();
+    f.renewed += usize::from(form["grant_type"] == "refresh_token");
+    f.ended = false;
+    axum::Json(json!({ "access_token": format!("graph-token-{}", f.renewed + 1), "refresh_token": "rt-1", "expires_in": 3600 }))
 }
 
 async fn graph(State(f): State<Shared>, method: Method, uri: Uri, headers: HeaderMap, body: String) -> Response {
-    if headers.get("authorization").is_none_or(|h| h != "Bearer graph-token-1") {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
     assert!(uri.path() == "/me" || headers["prefer"].to_str().unwrap().contains("ImmutableId"), "ids that stay are asked for: {uri}");
     let mut f = f.lock().unwrap();
+    if f.ended || headers.get("authorization").is_none_or(|h| *h != *format!("Bearer graph-token-{}", f.renewed + 1)) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     f.asked.push(format!("{method} {uri}"));
     let body: Value = serde_json::from_str(&body).unwrap_or_default();
     let path: Vec<String> = uri.path().strip_prefix("/me").unwrap().split('/').filter(|p| !p.is_empty()).map(str::to_owned).collect();
@@ -358,5 +364,41 @@ async fn an_event_that_mails_people_asks_first_and_one_that_does_not_is_made() {
     press(&s, &card, "yes").await;
     assert_eq!(answered.await.unwrap().unwrap()["status"], "answered");
     assert_eq!(f.lock().unwrap().answers, vec![json!({ "event": "i1", "answer": "decline", "body": { "comment": "Yoldayım", "sendResponse": true } })]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ends_while_the_card_waits_is_renewed_and_the_mail_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, f, _, key) = signed_in(dir.path()).await;
+    let mut feed = s.connect(None).await;
+    let sent = call(&s, &key, "send_message", json!({ "to": ["ada@example.com"], "subject": "x", "body": "y" }));
+    let card = asked_card(&mut feed).await;
+    f.lock().unwrap().ended = true;
+    press(&s, &card, "yes").await;
+    assert_eq!(sent.await.unwrap().unwrap()["status"], "sent");
+    let (sent, renewed) = {
+        let f = f.lock().unwrap();
+        (f.sent.len(), f.renewed)
+    };
+    assert_eq!((sent, renewed), (1, 1), "once, with one new sign-in");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_change_that_mails_nobody_is_done_without_a_card_and_kept_as_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, f, row, key) = signed_in(dir.path()).await;
+    // An invitation the person received: taking it out of their calendar cancels nothing for the others.
+    f.lock().unwrap().events.insert(
+        "i1".into(),
+        json!({ "id": "i1", "subject": "Toplantı", "organizer": who("bob@example.com"), "isOrganizer": false, "attendees": [who("ada@example.com")],
+                "start": { "dateTime": "2026-05-05T07:00:00.0000000" }, "end": { "dateTime": "2026-05-05T08:00:00.0000000" } }),
+    );
+    assert_eq!(call(&s, &key, "delete_event", json!({ "eventId": "i1" })).await.unwrap().unwrap()["status"], "deleted");
+    call(&s, &key, "move_messages", json!({ "messageIds": ["m1"], "folder": "archive" })).await.unwrap().unwrap();
+    let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
+    let action = |text: &str| protocol::ProofItem { kind: protocol::ProofKind::Action, text: text.into() };
+    assert_eq!(items, [action("Outlook › delete_event"), action("Outlook › move_messages")], "and no mail");
     s.shutdown().await;
 }
