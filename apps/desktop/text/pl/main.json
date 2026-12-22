@@ -20,7 +20,6 @@
   "main_copy_table_markdown.many": "Kopiuj {{count}} tabel jako Markdown",
   "main_copy_table_markdown.one": "Kopiuj tabelę jako Markdown",
   "main_copy_table_markdown.other": "Kopiuj {{count}} tabeli jako Markdown",
-  "main_disconnected": "Utracono połączenie, ponawiam próbę ({{why}}).",
   "main_file_no_place": "Nie znaleziono miejsca dla {{name}}",
   "main_file_open_failed": "Nie udało się otworzyć pliku: {{why}}",
   "main_file_shown_not_run": "{{name}} po otwarciu uruchamia program, więc pokazano go w folderze",

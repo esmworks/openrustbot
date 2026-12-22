@@ -23,6 +23,8 @@ start.
   routine waits or fails.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
+- A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
+  list already says it is connecting.
 
 ### Fixed
 

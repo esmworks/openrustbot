@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "{{count}} Tabloyu CSV Olarak Kopyala",
   "main_copy_table_markdown.one": "Tabloyu Markdown Olarak Kopyala",
   "main_copy_table_markdown.other": "{{count}} Tabloyu Markdown Olarak Kopyala",
-  "main_disconnected": "Bağlantı koptu, yeniden deneniyor ({{why}}).",
   "main_file_no_place": "{{name}} için bir yer bulunamadı",
   "main_file_open_failed": "Dosya açılamadı: {{why}}",
   "main_file_shown_not_run": "{{name}} açılınca bir program çalıştırır; bu yüzden açılmadı, klasöründe gösterildi",

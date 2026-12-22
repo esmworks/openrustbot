@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "Salin {{count}} tabel sebagai CSV",
   "main_copy_table_markdown.one": "Salin tabel sebagai Markdown",
   "main_copy_table_markdown.other": "Salin {{count}} tabel sebagai Markdown",
-  "main_disconnected": "Koneksi terputus, mencoba lagi ({{why}}).",
   "main_file_no_place": "Tidak ada tempat untuk {{name}}",
   "main_file_open_failed": "Tidak bisa membuka berkas: {{why}}",
   "main_file_shown_not_run": "{{name}} menjalankan program saat dibuka, jadi ditampilkan di foldernya",

@@ -16,7 +16,6 @@
   "main_copy_table_csv.other": "Copiar {{count}} tabelas como CSV",
   "main_copy_table_markdown.one": "Copiar tabela como Markdown",
   "main_copy_table_markdown.other": "Copiar {{count}} tabelas como Markdown",
-  "main_disconnected": "Conexão perdida, tentando de novo ({{why}}).",
   "main_file_no_place": "Nenhum lugar encontrado para {{name}}",
   "main_file_open_failed": "Não foi possível abrir o arquivo: {{why}}",
   "main_file_shown_not_run": "{{name}} executa um programa ao ser aberto, por isso é mostrado na sua pasta",

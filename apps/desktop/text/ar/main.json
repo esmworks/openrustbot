@@ -24,7 +24,6 @@
   "main_copy_table_markdown.other": "نسخ {{count}} جدول بصيغة Markdown",
   "main_copy_table_markdown.two": "نسخ {{count}} جدولين بصيغة Markdown",
   "main_copy_table_markdown.zero": "نسخ {{count}} جدول بصيغة Markdown",
-  "main_disconnected": "انقطع الاتصال، جارٍ إعادة المحاولة ({{why}}).",
   "main_file_no_place": "لم يُعثر على مكان لـ {{name}}",
   "main_file_open_failed": "تعذّر فتح الملف: {{why}}",
   "main_file_shown_not_run": "يشغّل {{name}} برنامجًا عند فتحه، لذا عُرض في مجلده بدلًا من فتحه",
