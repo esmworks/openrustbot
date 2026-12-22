@@ -13,6 +13,8 @@ start.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
 - The phone opens with the figures running in under the name, as the desktop does.
+- A bot reads a mail kept as a file (`.eml`): who it is from and to, its words, and the files in it, which it keeps in
+  its folder to open. Before, it saw the raw text, with attachments as unreadable letters.
 
 ### Changed
 
@@ -27,6 +29,9 @@ start.
 
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
+- Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
+- A message written to a Claude bot while a tool runs no longer cuts the tool off. The bot reads it when the tool is
+  done, and a long command goes on in the background so that it need not wait long.
 
 ## 0.63.0 — 2026-12-22
 
