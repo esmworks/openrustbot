@@ -1,0 +1,11 @@
+{
+  "bot_models_title": "Tus bots",
+  "bot_models_hint": "Da a los bots marcados abajo el mismo modelo y esfuerzo de una vez. Lo que quede \"Como está\" no se toca.",
+  "bot_models_model": "Modelo",
+  "bot_models_as_is": "Como está",
+  "bot_models_effort_hint": "Un bot cuyo modelo no admite el esfuerzo conserva el suyo.",
+  "bot_models_changed": "Cambiados: {{names}}.",
+  "bot_models_failed": "Sin cambiar: {{name}} ({{error}}).",
+  "bot_models_change.one": "Cambiar {{count}} bot",
+  "bot_models_change.other": "Cambiar {{count}} bots"
+}

@@ -44,6 +44,7 @@ mod told;
 mod type_look;
 mod sub_agents;
 mod background_bar;
+mod bot_models;
 mod bot_mail;
 mod second_yes;
 mod conversation_reviews;

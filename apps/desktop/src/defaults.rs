@@ -48,6 +48,8 @@ pub struct Defaults {
     /// The engine new bots should start on after a save on its way: a server without the setting answers without
     /// it, and is told so rather than seeming to have taken it.
     pub(crate) sent_engine: Option<String>,
+    /// What is picked for the bots there are.
+    pub(crate) bots: crate::bot_models::Picks,
 }
 
 /// The connection and the model a row has now: the engine and model new bots start on, or a `provider/model`.
@@ -87,15 +89,21 @@ fn edit_for(choice: Choice, source: &str, model: &str) -> EditServerSettings {
 
 /// Whether a source's models are its own, with a default of its own: Claude, Codex and the other coding agents. A
 /// provider's model has to be named.
-fn has_default(source: &str) -> bool {
+pub(crate) fn has_default(source: &str) -> bool {
     source == CLAUDE || source == CODEX || protocol::agent_name(source).is_some()
 }
 
 /// The connections a row offers, as `(id, name)`; the first, with an empty id, turns it off.
 fn sources(s: &Host, choice: Choice) -> Vec<(String, String)> {
     let first = if choice == Choice::NewBots { t!("defaults_server_default") } else { t!("defaults_off") };
+    offered(s, first, choice == Choice::NewBots)
+}
+
+/// The connections that can answer, as `(id, name)`, after `first`, which has an empty id. With `engines`, Claude,
+/// Codex and the coding agents too, which bots run on and a single question does not.
+pub(crate) fn offered(s: &Host, first: &str, engines: bool) -> Vec<(String, String)> {
     let mut out = vec![(String::new(), first.to_owned())];
-    if choice == Choice::NewBots {
+    if engines {
         out.push((CLAUDE.into(), "Claude".into()));
         out.push((CODEX.into(), "Codex".into()));
         let agents = s.settings.agents.iter().flatten().filter(|a| a.installed);
@@ -108,7 +116,7 @@ fn sources(s: &Host, choice: Choice) -> Vec<(String, String)> {
 }
 
 /// A source's models as `(id, name)`, with its own default first when it has one; none while the list is read.
-fn models_of(s: &Host, source: &str) -> Option<Vec<(String, String)>> {
+pub(crate) fn models_of(s: &Host, source: &str) -> Option<Vec<(String, String)>> {
     let list = s.model_lists.get(source)?.as_ref()?;
     let mut out = vec![];
     if has_default(source) {
@@ -137,7 +145,7 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
 }
 
 /// A row's words over its lists.
-fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>) -> El {
+pub(crate) fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .w_full()
@@ -145,7 +153,7 @@ fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>) -> El {
         .py(12.0)
         .gap(8.0)
         .child(text(label.to_owned()).color(p.text).wrap())
-        .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).wrap())
+        .children((!hint.is_empty()).then(|| text(hint.to_owned()).font(type_::LABEL).color(p.muted).wrap()))
         .child(row().key("lists").w_full().gap(8.0).children(lists))
 }
 
@@ -228,7 +236,7 @@ fn limit_row(s: &Host, p: &Pal, settings: &ServerSettings) -> El {
 
 /// A list open while `key` is the open one; picking closes it and runs `pick` with the name picked.
 #[allow(clippy::too_many_arguments)]
-fn list<O: AsRef<str>>(
+pub(crate) fn list<O: AsRef<str>>(
     s: &Host,
     p: &Pal,
     key: &'static str,
@@ -268,6 +276,7 @@ impl Host {
         let api = self.api.clone();
         self.spawn(async move { api.server_settings().await.ok().map(|x| crate::Incoming::Panel(Loaded::ServerSettings(x))) });
         self.read_agents();
+        self.load_bot_models();
     }
 
     pub(crate) fn server_settings_loaded(&mut self, settings: ServerSettings) {

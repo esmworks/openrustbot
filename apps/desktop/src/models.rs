@@ -210,7 +210,7 @@ fn shown(source: &str, list: Option<&ModelList>, wanted: &str) -> Vec<(String, S
 /// on codezal, Claude's as it is (empty for its default). The engine is named only when it changes; nothing is
 /// sent when the bot already has that model. An effort the new model does not take (`takes`, when known) is left
 /// to the model.
-fn change_for(bot: &Bot, source: &str, model: &str, takes: Option<&[String]>) -> Option<UpdateBot> {
+pub(crate) fn change_for(bot: &Bot, source: &str, model: &str, takes: Option<&[String]>) -> Option<UpdateBot> {
     let (engine, model) = match source {
         CLAUDE => ("claude", model.to_owned()),
         CODEX => ("codex", model.to_owned()),
@@ -236,7 +236,7 @@ fn chosen(bot: &Bot, source: &str, id: &str) -> bool {
 }
 
 /// The efforts the bot's model takes, from its list once read; every effort while that is not known.
-fn efforts_of(s: &Host, bot: &Bot) -> Vec<String> {
+pub(crate) fn efforts_of(s: &Host, bot: &Bot) -> Vec<String> {
     let source = connection_of(bot);
     let model = bot.model.as_deref().unwrap_or("");
     let id = if own_models(&source) { model } else { model.split_once('/').map_or("", |(_, id)| id) };

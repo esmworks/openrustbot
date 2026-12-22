@@ -176,6 +176,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
         Tab::Providers => crate::defaults::cards(s, p)
             .into_iter()
+            .chain(crate::bot_models::section(s, p))
             .chain(crate::subscriptions::section(s, p))
             .chain(providers(s, p))
             .collect(),

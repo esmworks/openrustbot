@@ -1,0 +1,10 @@
+{
+  "bot_models_title": "Các bot của bạn",
+  "bot_models_hint": "Đặt cùng một mô hình và mức nỗ lực cho các bot được chọn bên dưới trong một lần. Mục để \"Giữ nguyên\" không bị thay đổi.",
+  "bot_models_model": "Mô hình",
+  "bot_models_as_is": "Giữ nguyên",
+  "bot_models_effort_hint": "Bot có mô hình không nhận mức nỗ lực này sẽ giữ mức của nó.",
+  "bot_models_changed": "Đã đổi: {{names}}.",
+  "bot_models_failed": "Chưa đổi: {{name}} ({{error}}).",
+  "bot_models_change.other": "Đổi {{count}} bot"
+}

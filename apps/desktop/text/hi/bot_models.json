@@ -1,0 +1,11 @@
+{
+  "bot_models_title": "आपके बॉट",
+  "bot_models_hint": "नीचे चुने गए बॉट को एक साथ वही मॉडल और प्रयास दें। जो \"जैसा है\" रहता है, उसे छुआ नहीं जाता।",
+  "bot_models_model": "मॉडल",
+  "bot_models_as_is": "जैसा है",
+  "bot_models_effort_hint": "जिस बॉट का मॉडल यह प्रयास नहीं लेता, वह अपना रखता है।",
+  "bot_models_changed": "बदले गए: {{names}}।",
+  "bot_models_failed": "नहीं बदला: {{name}} ({{error}})।",
+  "bot_models_change.one": "{{count}} बॉट बदलें",
+  "bot_models_change.other": "{{count}} बॉट बदलें"
+}

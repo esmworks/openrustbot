@@ -1,0 +1,11 @@
+{
+  "bot_models_title": "Your bots",
+  "bot_models_hint": "Give the bots ticked below the same model and effort at once. What stays \"As it is\" is not touched.",
+  "bot_models_model": "Model",
+  "bot_models_as_is": "As it is",
+  "bot_models_effort_hint": "A bot whose model does not take the effort keeps its own.",
+  "bot_models_changed": "Changed: {{names}}.",
+  "bot_models_failed": "Not changed: {{name}} ({{error}}).",
+  "bot_models_change.one": "Change {{count}} bot",
+  "bot_models_change.other": "Change {{count}} bots"
+}
