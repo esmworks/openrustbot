@@ -251,6 +251,8 @@ struct Host {
     /// The window is opening: its opening screen covers it until the server it stays on has answered and sent all
     /// it has saved.
     arriving: bool,
+    /// When the person picked the server the window moves to, or moved to; the opening screen covers the move.
+    moving_since: Option<i64>,
     /// While the window opens, the `rev` its first catch-up reaches: what the server had saved when it said hello.
     catch_up_to: Option<u64>,
     /// The first catch-up has landed, so the chats show all their messages and cards, not some of them.
@@ -545,6 +547,7 @@ impl Host {
             then_open: None,
             switching: false,
             arriving: false,
+            moving_since: None,
             catch_up_to: None,
             caught_up: false,
             forget_on_leave: None,

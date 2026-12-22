@@ -28,7 +28,8 @@ use crate::{Host, Incoming};
 const ANSWER_WITHIN: Duration = Duration::from_secs(15);
 
 impl Host {
-    /// Moves the window to another server once that server answers; the one on screen stays until then.
+    /// Moves the window to another server once that server answers; until then the opening screen covers the one it has,
+    /// which is there again if the other does not answer.
     /// This computer's server is joined, or started when it is not running. A saved server is asked who its key
     /// belongs to first, so one that is down or no longer takes the key is said, not left at "Bağlanıyor…".
     /// Leaving this computer's server does not stop it: its bots and routines go on, and coming back is quick.
@@ -37,6 +38,10 @@ impl Host {
             return;
         }
         self.account_menu = false;
+        // The window's own start moves on to the server it was left on; its opening screen is there already.
+        if !crate::arriving::shown(self) && to != Open::Given {
+            self.run_in_for_move();
+        }
         match to {
             Open::Here => {
                 let data = crate::local_data_dir();
@@ -60,7 +65,7 @@ impl Host {
                 });
             }
             Open::Remote(id) => {
-                let Some(remote) = self.servers.remotes.iter().find(|r| r.id == id).cloned() else { return };
+                let Some(remote) = self.servers.remotes.iter().find(|r| r.id == id).cloned() else { return self.stay_here() };
                 self.switching = true;
                 if let Some(server) = remote.relayed().map(str::to_owned) {
                     self.spawn(async move {
@@ -117,9 +122,11 @@ impl Host {
         fresh.dark = self.dark;
         fresh.follow_system = self.follow_system;
         fresh.clock = self.clock;
-        // Moving on at start, the window goes on opening; the opening screen says where it is going.
+        // The opening screen goes on over the new window until the server has sent what it shows.
         fresh.arriving = self.arriving;
-        let opening = self.arriving;
+        fresh.moving_since = self.moving_since;
+        // At the app's start nobody asked for a move, so none is told of.
+        let opening = self.arriving && self.moving_since.is_none();
         *self = fresh;
         self.first_state = state;
         crate::setup(self, waker);
@@ -191,7 +198,7 @@ impl Host {
         self.settings.server_busy = false;
         self.switching = false;
         // A window still opening shows what it has, with this note.
-        self.arriving = false;
+        self.stay_here();
         self.forget_on_leave = None;
         // The settings page says it at its top; from the person's menu it comes as a note at the bottom.
         if self.screen == Screen::Settings {

@@ -24,6 +24,10 @@ struct MainView: View {
     /// The server answered once since this view began, so what is on screen is its own and not only what was kept.
     @State private var reached = false
     @State private var path: [Route] = []
+    /// The figures are still running in; each server opened, at the app's start or by a switch, has its own run.
+    @State private var running = true
+    /// A server that says nothing for this long is not waited on: the list shows as it is.
+    @State private var waitedEnough = false
     @State private var suggestions: [SkillSuggestion] = []
     @State private var problem: String?
 
@@ -74,6 +78,12 @@ struct MainView: View {
                            lost: { Tunnels.shared.dropped($0) })
     }
 
+    /// The opening screen covers the list until the figures are in place and there is a list to show, or a problem to
+    /// tell. A chat asked for from outside, by a notice or a link, is shown at once.
+    var arriving: Bool {
+        path.isEmpty && (running || (!ready && store.problem == nil && !waitedEnough))
+    }
+
     /// The list can be shown: the server answered, or the phone kept what it showed before.
     var ready: Bool { reached || (store.caughtUp && me != nil) }
 
@@ -104,7 +114,17 @@ struct MainView: View {
         .botRail(store: store, current: shownBot, enabled: switchesBot) { switchBot($0) }
         .environment(pictures)
         .tint(Palette.foreground)
+        .overlay {
+            if arriving { Arriving { running = false }.transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.25), value: arriving)
+        // Back from a chat opened before they arrived, the list is not covered again.
+        .onChange(of: path.isEmpty) { if !path.isEmpty { running = false; waitedEnough = true } }
         .task { await connect() }
+        .task {
+            try? await Task.sleep(for: .seconds(15))
+            waitedEnough = true
+        }
         // A network back (Wi-Fi after the lift, a tunnel up) makes the waits grown while there was none needless.
         .task {
             for await _ in networkBack() {
@@ -272,6 +292,8 @@ struct MainView: View {
                 }
                 Task { await refreshSuggestions() }
                 Task {
+                    // The system's question waits until the figures are in, rather than cover them.
+                    while running, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
                     await Notices.shared.ask()
                     await register()
                 }

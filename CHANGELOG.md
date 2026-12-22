@@ -6,15 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## 0.63.0 — 2026-12-22
+## Unreleased
 
 ### Added
 
-- The phone has "Have my assistant follow my work" too, in Settings › General, and Today there shows the open alerts of
-  the person's routines, what the assistant found to do among them, with where each comes from and what was prepared;
-  "Done" and "None like this" close one as on the desktop.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
+- The phone opens with the figures running in under the name, as the desktop does.
 
 ### Changed
 
@@ -22,6 +20,21 @@ start.
   routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
   own switch, the chat says "Looking over your work", and what it found has a list of its own on Today. When the
   assistant's sign-in is refused, the notice says it cannot look over the work, not that a routine waits.
+- Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
+  rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
+
+### Fixed
+
+- The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
+  happened in the window.
+
+## 0.63.0 — 2026-12-22
+
+### Added
+
+- The phone has "Have my assistant follow my work" too, in Settings › General, and Today there shows the open alerts of
+  the person's routines, what the assistant found to do among them, with where each comes from and what was prepared;
+  "Done" and "None like this" close one as on the desktop.
 
 ### Fixed
 

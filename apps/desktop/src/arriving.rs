@@ -1,5 +1,6 @@
-//! The window while it opens: the name, with the app's own round green bot for its "o", and a row of the figures
-//! a bot can be given running in from the left to stand side by side in the middle. It covers the window until the
+//! The window while it opens, and while it moves to a server the person picked: the name, with the app's own round
+//! green bot for its "o", and a row of the figures a bot can be given running in from the left to stand side by side
+//! in the middle. It covers the window until the
 //! server it opens on has said who the person is and what their bots are, and has sent all it has saved (the
 //! chats' messages and cards come over the live feed, a little at a time), so the window shows everything at once
 //! rather than fill in piece by piece, and never shows one server's bots and then another's: a server through
@@ -7,14 +8,15 @@
 //!
 //! The figures are any, picked at random, so nothing has to be read before they set off. The one going furthest
 //! sets off first so none runs through another; once there they breathe. A server that does not answer is not
-//! waited on for ever: after `GIVE_UP_MS` the window shows what it has, with what went wrong.
+//! waited on for ever: after `GIVE_UP_MS` the window shows what it has, with what went wrong. On a move the figures
+//! set off with the press, over the server being left, and get to their places even when the next one is quicker.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f32::consts::PI;
 
 use protocol::Bot;
-use rune::{Beat, Easing, El, LoopSpec, Sequence, TextStyle, el, row, text};
+use rune::{Beat, Easing, El, LoopSpec, Sequence, TextStyle, Tx, el, row, text};
 use session_view::palette::Pal;
 
 use crate::shell::{self, Doing};
@@ -33,6 +35,8 @@ const PADDING: f32 = 64.0;
 /// How long one figure takes to run in, and how far apart they set off, in seconds.
 const RUN: f64 = 0.95;
 const GAP: f64 = 0.11;
+/// How long the whole row takes to get to its places and stand for a moment.
+const RUN_ALL_MS: i64 = ((RUN + (COUNT - 1) as f64 * GAP) * 1000.0) as i64 + 250;
 /// How long the window waits for its server before showing what it has.
 const GIVE_UP_MS: i64 = 15_000;
 /// The app's own colour, that of its icon: its round green bot stands in for the name's "o".
@@ -52,6 +56,18 @@ impl Host {
 }
 
 impl Host {
+    /// The person picked another server: the figures run in until it is there.
+    pub(crate) fn run_in_for_move(&mut self) {
+        self.arriving = true;
+        self.moving_since = Some(crate::now_ms());
+    }
+
+    /// The move did not come off: the window shows the server it has.
+    pub(crate) fn stay_here(&mut self) {
+        self.arriving = false;
+        self.moving_since = None;
+    }
+
     /// Reads the bots, groups, chats, routines and places again: the feed passed over their changes from before it
     /// connected, as the lists read on opening were newer, and what changed between that read and the feed
     /// connecting is read now.
@@ -70,7 +86,24 @@ impl Host {
 
 /// Whether the window is still opening.
 pub(crate) fn shown(s: &Host) -> bool {
-    s.arriving && s.now_ms - s.started_ms < GIVE_UP_MS
+    ends_at(s.arriving, s.moving_since, s.started_ms) > s.now_ms
+}
+
+/// Whether the opening screen, up at the last look if `was`, has gone. Nothing else may happen when its time runs out,
+/// as when the server answered before the figures were in place, so the window asks to be woken for it.
+pub(crate) fn lifted(s: &Host, was: bool, now: f64, tx: &mut Tx) -> bool {
+    let left = ends_at(s.arriving, s.moving_since, s.started_ms) - s.now_ms;
+    if left > 0 {
+        tx.wake_at(now + left as f64 / 1000.0);
+    }
+    was && left <= 0
+}
+
+/// When the opening screen goes at the latest; long past when nothing opens. `moving_since` is when the person picked
+/// another server, if that is why it opens; `started_ms` when the window on the server it has was made.
+fn ends_at(arriving: bool, moving_since: Option<i64>, started_ms: i64) -> i64 {
+    let given_up = if arriving { moving_since.map_or(started_ms, |at| at.max(started_ms)) + GIVE_UP_MS } else { 0 };
+    given_up.max(moving_since.map_or(0, |at| at + RUN_ALL_MS))
 }
 
 /// As large as `count` figures and their gaps let them be across `width`, up to `MAX_SIZE`.
@@ -255,6 +288,23 @@ mod tests {
             assert!(sign_size(size_for(count_for(width), width), width) * SIGN_EMS <= width - PADDING + 1.0, "{width}");
         }
         assert_eq!(sign_size(MAX_SIZE, 2400.0), (MAX_SIZE * 1.1).round());
+    }
+
+    fn covers(arriving: bool, moving_since: Option<i64>, started_ms: i64, now_ms: i64) -> bool {
+        ends_at(arriving, moving_since, started_ms) > now_ms
+    }
+
+    #[test]
+    fn a_move_shows_the_whole_run_and_is_not_waited_on_for_ever() {
+        // The next server was there at once: its window, made at 1100, waits for the figures.
+        assert!(covers(false, Some(1000), 1100, 1000 + RUN_ALL_MS - 1));
+        assert!(!covers(false, Some(1000), 1100, 1000 + RUN_ALL_MS));
+        // It is slow: the wait starts again once it answered, and ends.
+        assert!(covers(true, Some(1000), 0, 1000 + GIVE_UP_MS - 1));
+        assert!(!covers(true, Some(1000), 0, 1000 + GIVE_UP_MS));
+        assert!(covers(true, Some(1000), 9000, 9000 + GIVE_UP_MS - 1));
+        // The app's own start is over as soon as its server is there.
+        assert!(covers(true, None, 1000, 1001) && !covers(false, None, 1000, 1001));
     }
 
     #[test]

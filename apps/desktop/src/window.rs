@@ -106,19 +106,22 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         }
     }
     s.clock = now;
+    let opening = arriving::shown(s);
     s.now_ms = now_ms();
     if let Some(key) = s.focus_soon.take() {
         tx.focus(key, false);
     }
     let drained = s.drain();
+    // Asked after the news is in, as an answer brings the end nearer.
+    let opened = arriving::lifted(s, opening, now, tx);
     if let Some(words) = crate::office_pages::to_copy(s) {
         tx.copy(words);
     }
-    let mut changed = drained != Drained::Nothing;
+    let mut changed = opened || drained != Drained::Nothing;
     // A commit no input caused lands at once unless asked to animate, so a running turn's news would jump into
     // place instead of growing; a change that resets what is shown should land at once. Asked first, so any
     // step below that snaps its own change still wins (in one handler the last call does).
-    let mut snap = drained == Drained::Other;
+    let mut snap = opened || drained == Drained::Other;
     // A reply read aloud to its end turns its button back at once; while one reads, look again shortly.
     if s.actions.poll() {
         changed = true;
