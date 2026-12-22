@@ -40,6 +40,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod chat_media;
+mod told;
 mod type_look;
 mod sub_agents;
 mod bot_mail;
@@ -476,12 +477,8 @@ struct Host {
     /// The skills bots proposed to the person, and the one being changed before it is accepted.
     suggestions: Vec<protocol::SkillSuggestion>,
     suggestion_form: Option<skills::SuggestionForm>,
-    /// Which count of "proposals changed" events the list above was read at; none before the first read.
-    suggestions_version: Option<u64>,
-    /// Which count of "connections changed" events the connection list was last brought up to.
-    connections_version: u64,
-    /// Which count of "profile changed" events the profile here was last brought up to.
-    profile_version: u64,
+    /// How far what is read beside the feed was brought up to what the server said of it.
+    told: told::Told,
     /// The panel's "Yer" list, while open.
     place_open: bool,
     /// What the buttons under messages show between presses.
@@ -684,9 +681,7 @@ impl Host {
             skill_form: None,
             suggestions: Vec::new(),
             suggestion_form: None,
-            suggestions_version: None,
-            connections_version: 0,
-            profile_version: 0,
+            told: told::Told::default(),
             place_open: false,
             actions: actions::Actions::default(),
         }
@@ -884,6 +879,9 @@ fn main() {
         .on_open_url(Host::link_opened)
         .on_focus(|s: &mut Host, focused, _| {
             s.window_focused = focused;
+            if focused {
+                s.openrustbot_look_again();
+            }
             if !focused {
                 shell::follow_pointer(None);
                 COMPOSER_HAD_FOCUS.store(s.edit.focused, std::sync::atomic::Ordering::Relaxed);

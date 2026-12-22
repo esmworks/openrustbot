@@ -3,6 +3,11 @@
 use crate::Api;
 
 impl Api {
+    /// The people on the server.
+    pub async fn people(&self) -> anyhow::Result<Vec<protocol::PersonInfo>> {
+        self.call(self.http.get(self.url("/api/people"))).await
+    }
+
     /// A new team space (the owner or an admin only).
     pub async fn new_space(&self, name: &str, kind: protocol::SpaceKind) -> anyhow::Result<protocol::Group> {
         let edit = protocol::EditGroup { name: Some(name.to_owned()), kind: Some(kind), ..Default::default() };

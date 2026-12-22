@@ -9,7 +9,7 @@ use crate::{App, new_id, now_ms};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use protocol::account::{DEVICE_LEASE_S, HostAccess, HostReport, JWKS_PATH, LinkServer, Linked, PAIR_TTL_S, PairCode, Role};
-use protocol::{DeviceToken, ErrorCode, LinkAccount, LinkStatus, PairDevice, Person, PersonInfo, ServerSession, TicketDevice};
+use protocol::{DeviceToken, ErrorCode, LinkAccount, LinkStatus, PairDevice, Person, PersonInfo, ServerMsg, ServerSession, TicketDevice};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::sync::Arc;
@@ -532,6 +532,7 @@ pub(crate) async fn forget_link(app: &App) -> anyhow::Result<()> {
     app.link.lock().await.link = None;
     app.hub.reload_managers().await?;
     access_changed(app);
+    app.hub.publish(ServerMsg::PeopleChanged);
     Ok(())
 }
 
@@ -583,6 +584,7 @@ pub async fn poll(app: &App) -> anyhow::Result<()> {
         Some(true) => {
             app.hub.reload_managers().await?;
             access_changed(app);
+            app.hub.publish(ServerMsg::PeopleChanged);
         }
         Some(false) => {}
     }

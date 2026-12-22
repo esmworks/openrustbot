@@ -39,6 +39,7 @@ pub struct ChatStore {
     /// `GET /api/skill-suggestions` again when it moves.
     suggestions_seen: u64,
     profile_seen: u64,
+    people_seen: u64,
     /// How many times the server said the person's connections changed; a screen that shows them reads
     /// `GET /api/connections` again when it moves.
     connections_seen: u64,
@@ -189,6 +190,12 @@ impl ChatStore {
         self.profile_seen
     }
 
+    /// How many times the list of people may have changed: the server said so, or the feed connected, as what it said
+    /// while this client was away is not said again. A client that shows the people reads them again.
+    pub fn people_changes(&self) -> u64 {
+        self.people_seen
+    }
+
     pub fn messages(&self, chat: &str) -> &[ChatMessage] {
         self.messages.get(chat).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -317,6 +324,7 @@ impl ChatStore {
             // The person's chats with it stay, to read.
             ServerMsg::BotUnshared { id, .. } => self.bots.retain(|b| b.id != id),
             ServerMsg::Hello { rev, min_app, .. } => {
+                self.people_seen += 1;
                 self.min_app = Some(min_app).filter(|v| !v.is_empty());
                 self.live.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
@@ -419,6 +427,7 @@ impl ChatStore {
             ServerMsg::SkillSuggestionsChanged { .. } => self.suggestions_seen += 1,
             ServerMsg::ConnectionsChanged { .. } => self.connections_seen += 1,
             ServerMsg::ProfileChanged { .. } => self.profile_seen += 1,
+            ServerMsg::PeopleChanged => self.people_seen += 1,
             ServerMsg::Computer { state } => self.set_computer(state),
             ServerMsg::Plan { account, plan } => {
                 self.plans.insert(account, plan);

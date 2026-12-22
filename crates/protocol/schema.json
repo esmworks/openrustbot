@@ -610,6 +610,19 @@
         {
           "type": "object",
           "properties": {
+            "type": {
+              "type": "string",
+              "const": "people.changed"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "description": "Who is on the server changed: someone joined, left, or has another role or name; carries no `rev`, so a client\nfrom before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`\nagain, also on `hello`, as one sent while it was away is not sent again."
+        },
+        {
+          "type": "object",
+          "properties": {
             "state": {
               "$ref": "#/$defs/ComputerState"
             },

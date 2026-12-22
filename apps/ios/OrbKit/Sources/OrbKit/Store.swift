@@ -69,6 +69,9 @@ public final class ChatStore {
     /// How many times the skills bots proposed changed since this store began; a screen that shows them reads
     /// `GET /api/skill-suggestions` again when it moves.
     public private(set) var skillSuggestionsChanges = 0
+    /// How many times the list of people may have changed: the server said so, or the feed connected, as what it said
+    /// while the phone was away is not said again. A screen that shows them reads `GET /api/people` when it moves.
+    public private(set) var peopleChanges = 0
     public var connected = false
     public var problem: String?
     /// The newest message in each chat that a list can show a line of, so a bot's row says what was last written. The
@@ -256,6 +259,7 @@ public final class ChatStore {
         switch event {
         case .hello(let h):
             minApp = h.minApp.isEmpty ? nil : h.minApp
+            peopleChanges += 1
             lives = [:]
             if let kept = lastRev, h.rev < kept {
                 // The server's history ends before what this phone kept, so what it kept came from another one (a
@@ -380,6 +384,8 @@ public final class ChatStore {
         case .profileChanged(let c):
             // The phone does not show the person's profile; the rev still moves so a reconnect does not ask for it again.
             advance(c.rev)
+        case .peopleChanged:
+            peopleChanges += 1
         case .thought:
             // The phone does not show what a bot thinks yet; its answer follows as text.
             break

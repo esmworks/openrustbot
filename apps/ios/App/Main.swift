@@ -115,6 +115,7 @@ struct MainView: View {
         .onChange(of: Notices.shared.token) { Task { await register() } }
         .onChange(of: Notices.shared.opened) { openTapped() }
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
+        .onChange(of: store.peopleChanges) { Task { if let now = try? await api.people() { people = now } } }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) {
             // Only on leaving for the background: `.inactive` comes first, and also for Control Center or a notice

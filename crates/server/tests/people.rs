@@ -511,3 +511,30 @@ async fn a_profile_changed_on_one_device_is_told_to_the_others() {
     assert!(told.await.is_ok(), "the person's other devices were not told");
     s.shutdown().await;
 }
+
+/// The next "people changed" on the feed, within ten seconds.
+async fn told_of_people(feed: &mut Feed) -> bool {
+    let told = async { while !matches!(feed.next().await, ServerMsg::PeopleChanged) {} };
+    tokio::time::timeout(Duration::from_secs(10), told).await.is_ok()
+}
+
+#[tokio::test]
+async fn someone_joining_or_leaving_is_told_to_those_already_connected() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = Accounts::start().await;
+    let s = Server::start_with(dir.path(), |c| c.access_poll = Duration::from_millis(100)).await;
+    let ada = a.sign_in("ada@example.com").await;
+    let bob = a.sign_in("bob@example.com").await;
+    let link: LinkToken = a.ok("POST", "/v1/servers", &ada.token, Some(json!({ "name": "Home" }))).await;
+    assert_eq!(as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url(), "token": link.token }))).await.0, 200);
+    let mut feed = s.connect(None).await;
+
+    a.join(&link.server, &ada.token, &bob, None).await;
+    assert!(told_of_people(&mut feed).await, "the owner was not told that Bob joined");
+    assert!(state_of(&s, KEY).await.people.iter().any(|p| p.name == "bob"), "the list read then has him");
+
+    assert_eq!(as_(&s, KEY, "DELETE", "/api/link", None).await.0, 204);
+    assert!(told_of_people(&mut feed).await, "the owner was not told that Bob is gone");
+    assert!(!state_of(&s, KEY).await.people.iter().any(|p| p.name == "bob"));
+    s.shutdown().await;
+}

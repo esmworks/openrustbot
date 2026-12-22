@@ -86,6 +86,11 @@ public struct Api: Sendable {
         try await call("GET", "/api/state", body: Optional<SendMessage>.none)
     }
 
+    /// The people on the server.
+    public func people() async throws -> [PersonInfo] {
+        try await call("GET", "/api/people", body: Optional<SendMessage>.none)
+    }
+
     /// Sends a person's message; `files` are ids from `upload`, and with files the text may be empty. `replyTo` is the
     /// message it answers, which the chat shows above it.
     public func send(chat: String, nonce: String, text: String, files: [String] = [], replyTo: String? = nil) async throws -> Sent {

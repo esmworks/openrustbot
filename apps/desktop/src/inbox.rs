@@ -53,6 +53,7 @@ impl Host {
         for item in items {
             match item {
                 Incoming::Catalog(state) => self.catalog_read_again(state),
+                Incoming::People(people) => self.people = people,
                 Incoming::State(state) => {
                     // Back on the server: what could not be fetched before is asked for again.
                     self.media.forget_missing();
@@ -383,6 +384,8 @@ pub(crate) enum Incoming {
     State(protocol::ServerState),
     /// The lists read again after the feed caught up, for the changes it passed over meanwhile.
     Catalog(protocol::ServerState),
+    /// Who is on the server, read again as someone joined, left or has another role or name.
+    People(Vec<protocol::PersonInfo>),
     Update(Update),
     /// A line shown in the chat: why a command failed, or what a link the person asked about leads to.
     Failed(String),

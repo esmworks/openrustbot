@@ -46,6 +46,9 @@ pub async fn put(State(app): State<Arc<App>>, axum::Extension(me): axum::Extensi
     sqlx::query("UPDATE people SET name = ?, profile = ? WHERE id = ?").bind(&name).bind(&text).bind(&me.id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     drop(w);
     announce(&app, &me.id).await;
+    if name != me.name {
+        app.hub.publish(ServerMsg::PeopleChanged);
+    }
     Ok(Json(read(&app, &me.id).await?))
 }
 

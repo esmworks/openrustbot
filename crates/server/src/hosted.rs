@@ -13,7 +13,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use ed25519_dalek::{Signer as _, SigningKey};
 use i18n::{Key, Text};
 use protocol::account::{EditMember, HostInviteMade, HostInvites, NewInvite, Role, TICKET_REFRESH_S, TicketClaims};
-use protocol::{DeviceToken, ErrorCode, LinkStatus, TicketDevice};
+use protocol::{DeviceToken, ErrorCode, LinkStatus, ServerMsg, TicketDevice};
 use serde::Deserialize;
 use sqlx::Row;
 use std::sync::Arc;
@@ -336,6 +336,8 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
             return Err(forbidden(Key::OwnershipByRelink));
         }
     }
+    // Whether the list of people reads differently for those who have it open.
+    let mut moved = false;
     let person = if claims.role == Role::Owner {
         sqlx::query("UPDATE people SET account = ?, member = ?, removed_at = NULL WHERE id = ?")
             .bind(&claims.sub)
@@ -348,6 +350,12 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
     } else {
         let role = role_text(claims.role);
         if let Some((id, _)) = known {
+            moved = sqlx::query_scalar("SELECT role != ? OR removed_at IS NOT NULL FROM people WHERE id = ?")
+                .bind(role)
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(anyhow::Error::from)?;
             sqlx::query("UPDATE people SET role = ?, member = ?, removed_at = NULL WHERE id = ?")
                 .bind(role)
                 .bind(&claims.mid)
@@ -357,6 +365,7 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
                 .map_err(anyhow::Error::from)?;
             id
         } else {
+            moved = true;
             // The person an invite named, unless they were taken off since: an invite made before cannot bring them back.
             let mut bound = None;
             if let Some(p) = claims.person.as_deref() {
@@ -396,6 +405,9 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
         }
     };
     tx.commit().await.map_err(anyhow::Error::from)?;
+    if moved {
+        app.hub.publish(ServerMsg::PeopleChanged);
+    }
     Ok(person)
 }
 
@@ -573,6 +585,7 @@ pub async fn set_role(app: &App, caller: &Caller, person: &str, given: &EditMemb
         let mut w = app.hub.writer().await;
         sqlx::query("UPDATE people SET role = ? WHERE id = ?").bind(role_text(given.role)).bind(person).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    app.hub.publish(ServerMsg::PeopleChanged);
     // The account raised its counter: the person's sessions end now rather than at the next read.
     app.access_wake.notify_one();
     Ok(())
@@ -607,6 +620,7 @@ pub async fn remove(app: &App, caller: &Caller, person: &str) -> Result<(), Fail
         tx.commit().await.map_err(anyhow::Error::from)?;
     }
     access_changed(app);
+    app.hub.publish(ServerMsg::PeopleChanged);
     app.access_wake.notify_one();
     Ok(())
 }

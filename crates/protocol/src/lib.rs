@@ -111,6 +111,11 @@ pub enum ServerMsg {
     /// that person is sent it. A client that shows them reads `GET /api/profile` again.
     #[serde(rename = "profile.changed")]
     ProfileChanged { rev: u64, person: String },
+    /// Who is on the server changed: someone joined, left, or has another role or name; carries no `rev`, so a client
+    /// from before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`
+    /// again, also on `hello`, as one sent while it was away is not sent again.
+    #[serde(rename = "people.changed")]
+    PeopleChanged,
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     #[serde(rename = "computer")]
@@ -154,6 +159,7 @@ impl ServerMsg {
             | ServerMsg::Thought { .. }
             | ServerMsg::Tool { .. }
             | ServerMsg::TurnSnapshot { .. }
+            | ServerMsg::PeopleChanged
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
             | ServerMsg::Unknown => None,

@@ -266,27 +266,7 @@ impl Host {
 
     /// The panel shows the open bot's skills and library: asks for them whenever another bot's chat comes up.
     pub(crate) fn ask_panel(&mut self) {
-        // The proposals are read again whenever the server says they changed.
-        let version = self.store.skill_suggestions_changes();
-        if self.suggestions_version != Some(version) {
-            self.suggestions_version = Some(version);
-            self.load_suggestions();
-        }
-        // A sign-in finishes in the browser, where the app does not hear it: the server says so, and a list that is
-        // shown is read again. One never read is read when its page opens.
-        let version = self.store.connections_changes();
-        if self.connections_version != version {
-            self.connections_version = version;
-            if self.settings.connect.list.is_some() {
-                self.load_connections();
-            }
-        }
-        // The person changed their name or picture on another device: the account menu and the profile page follow.
-        let version = self.store.profile_changes();
-        if self.profile_version != version {
-            self.profile_version = version;
-            self.profile_changed_elsewhere();
-        }
+        self.read_what_changed();
         let open = self.open_bot_id().map(str::to_owned);
         if open != self.panel_asked {
             self.panel_skills = None;

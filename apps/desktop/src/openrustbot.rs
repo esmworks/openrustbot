@@ -171,6 +171,14 @@ impl Host {
         }
     }
 
+    /// Back in the window with the Connection page open: an invite is taken in the browser, where the app does not hear
+    /// of it, so the server it opens is looked for now.
+    pub(crate) fn openrustbot_look_again(&mut self) {
+        if self.screen == panels::Screen::Settings && self.settings.tab == panels::Tab::Connection {
+            self.openrustbot_open();
+        }
+    }
+
     fn openrustbot_spawn(&mut self, work: impl Future<Output = Event> + Send + 'static) {
         self.settings.openrustbot.busy = true;
         self.said = None;

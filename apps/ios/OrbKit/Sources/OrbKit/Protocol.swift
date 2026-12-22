@@ -268,6 +268,12 @@ public struct ServerMsgProfileChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgPeopleChanged: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
 public struct ServerMsgComputer: Codable, Sendable, Equatable {
     public var state: ComputerState
 
@@ -339,6 +345,10 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The name, profile or picture of `person` changed, on another of their devices as likely as on this one; only
     /// that person is sent it. A client that shows them reads `GET /api/profile` again.
     case profileChanged(ServerMsgProfileChanged)
+    /// Who is on the server changed: someone joined, left, or has another role or name; carries no `rev`, so a client
+    /// from before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`
+    /// again, also on `hello`, as one sent while it was away is not sent again.
+    case peopleChanged(ServerMsgPeopleChanged)
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     case computer(ServerMsgComputer)
@@ -378,6 +388,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
+        case "people.changed": self = .peopleChanged(try ServerMsgPeopleChanged(from: decoder))
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         default: self = .unknown(tag)
@@ -410,6 +421,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
+        case .peopleChanged(let v): try c.encode("people.changed", forKey: .tag); try v.encode(to: encoder)
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)

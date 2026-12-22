@@ -234,6 +234,8 @@ impl Hub {
             ServerMsg::Plan { account, .. } => protocol::plan::plan_owner(account).is_none_or(|owner| owner == person),
             // The group is gone from the map by now; only its owner had it, and an unknown id harms nobody.
             ServerMsg::RoutineDeleted { .. } | ServerMsg::Hello { .. } => true,
+            // Everyone on the server may read who else is on it.
+            ServerMsg::PeopleChanged => true,
             ServerMsg::Unknown => false,
         }
     }
