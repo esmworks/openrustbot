@@ -30,6 +30,7 @@ pub mod genui;
 pub mod images;
 pub mod media;
 mod video;
+pub use video::Film;
 pub mod jump;
 pub mod knobs;
 pub mod line_reveal;

@@ -6,6 +6,7 @@
 //! The icons are Lucide's (ISC): see `THIRD_PARTY_NOTICES.md`.
 
 use crate::file_preview::Source;
+use crate::media_viewer::Item;
 use crate::panels::Loaded;
 use crate::text::t;
 use crate::{Host, shell};
@@ -97,6 +98,14 @@ fn is_media(item: &LibraryItem) -> bool {
     item.file.as_ref().is_some_and(|f| ["image/", "audio/", "video/"].iter().any(|k| f.mime.starts_with(k)))
 }
 
+/// The entries the list has: those of the chosen kind that a search finds in every folder, or without one those of the
+/// folder looked into.
+fn listed(shelf: &Shelf) -> impl Iterator<Item = &LibraryItem> {
+    let find = shelf.find.text.trim().to_lowercase();
+    let here = move |i: &LibraryItem| if find.is_empty() { crate::library_folders::here(shelf, i) } else { found_by(i, &find) };
+    shelf.items.iter().flatten().filter(move |i| shelf.filter.takes(i) && here(i))
+}
+
 /// The library as this window holds it.
 #[derive(Default)]
 pub struct Shelf {
@@ -157,7 +166,14 @@ impl Host {
 
     fn open_library_item(&mut self, bot: &str, item: &LibraryItem) {
         if let Some(from) = source(bot, item) {
-            self.open_file(from, item.name.clone());
+            match Item::new(from.clone(), &item.name) {
+                // A picture or a video opens with the others the list shows to go on to.
+                Some(looked) => {
+                    let set = listed(&self.shelf).filter_map(|i| Item::new(source(bot, i)?, &i.name)).collect();
+                    self.look_through(set, looked);
+                }
+                None => self.open_file(from, item.name.clone()),
+            }
         } else if let Some(link) = &item.link {
             self.open_page(link, &item.name);
         }
@@ -221,10 +237,7 @@ pub fn view(s: &Host, p: &Pal, bot: &str) -> El {
         // An entry found by a search is moved from here too.
         body = body.children(crate::library_folders::picker(s, p, bot));
     }
-    let shown: Vec<&LibraryItem> = items
-        .iter()
-        .filter(|i| shelf.filter.takes(i) && if browsing { crate::library_folders::here(shelf, i) } else { found_by(i, &find) })
-        .collect();
+    let shown: Vec<&LibraryItem> = listed(shelf).collect();
     let inner = if browsing { crate::library_folders::rows(s, p, bot) } else { Vec::new() };
     if items.is_empty() && shelf.folders.is_empty() {
         return body.child(faint(p, t!("library_none")));

@@ -1,9 +1,10 @@
-//! A file a bot sent, looked at inside the window instead of in another program: a picture, a PDF, a sound or a film
+//! A file a bot sent, looked at inside the window instead of in another program: a PDF, a sound or an animated picture
 //! as the system's web view shows it, a Word document or a workbook drawn here (`office_view`), another office
 //! document as Quick Look draws it, a web page drawn without its scripts, words and tables as a page made here. It
 //! opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own program or to save
 //! it; a window without room for both shows it in the chat's place. A file of another kind, or a run without the web
-//! view, opens in the program the computer opens such files with, as before.
+//! view, opens in the program the computer opens such files with, as before. Pictures and videos open large over the
+//! window instead (`media_viewer`).
 
 use std::path::PathBuf;
 
@@ -146,6 +147,8 @@ pub enum Arrived {
     },
     /// The letters of a document's page that is a picture of them, recognized.
     Recognized { book: std::sync::Arc<crate::office_pages::Book>, page: usize, text: crate::office_text::PageText },
+    /// A picture or a video looked at large, by its place, or why it could not be fetched.
+    Looked(String, Result<crate::media_viewer::Fetched, crate::media_viewer::Lost>),
     /// The text of a document's selection, read in full.
     Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
 }
@@ -157,11 +160,17 @@ impl Host {
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
             Arrived::Copy { book, words } => self.copy_read(&book, words),
             Arrived::Recognized { book, page, text } => self.page_recognized(&book, page, text),
+            Arrived::Looked(place, came) => self.looked(&place, came),
         }
     }
 
-    /// A press on a file in the chat: looked at here when it can be, else opened in its own program.
+    /// A press on a file in the chat: looked at here when it can be, a picture or a video over the whole window, else
+    /// opened in its own program.
     pub(crate) fn open_file(&mut self, source: Source, name: String) {
+        if let Some(item) = crate::media_viewer::Item::new(source.clone(), &name) {
+            self.look_at(item);
+            return;
+        }
         let office = crate::office_view::office(&name);
         if kind(&name).is_none() || (office.is_none() && !crate::web_pane::available()) {
             self.fetch_file(source, name, false);
