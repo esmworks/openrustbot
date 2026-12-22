@@ -11,8 +11,8 @@ settings:
   base:
     # The Apple team the app and its extensions are signed for.
     DEVELOPMENT_TEAM: URU3Q835QP
-    MARKETING_VERSION: "0.60.0"
-    CURRENT_PROJECT_VERSION: "2026122002"
+    MARKETING_VERSION: "0.61.0"
+    CURRENT_PROJECT_VERSION: "2026122201"
 packages:
   OrbKit:
     path: OrbKit
