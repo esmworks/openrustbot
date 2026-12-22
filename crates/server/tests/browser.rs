@@ -1928,13 +1928,41 @@ async fn words_written_while_watching_the_browser_tell_the_bot_the_page_the_pers
         tokio::time::timeout(std::time::Duration::from_secs(20), shown).await.expect("the watched page is shown");
         ws
     };
-    let ws = open().await;
+    let mut ws = open().await;
 
     let mut feed = s.connect(None).await;
     s.send(&chat, "w1", "what are the prices?").await;
     let (_, answer) = feed.until_bot_message().await;
     let told = common::text_of(&answer);
     assert!(told.contains("looking at your browser") && told.contains("/by-hand") && told.ends_with("what are the prices?"), "{told}");
+
+    // The part of the page they press to point at is told with their next words, once.
+    let pointed = async |ws: &mut tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, some: bool| {
+        let seen = async {
+            loop {
+                if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap()
+                    && let BrowserSays::View(v) = serde_json::from_str::<BrowserSays>(&text).unwrap()
+                    && v.pointed.is_some() == some
+                {
+                    return v.pointed;
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), seen).await.expect("the part pointed at is shown")
+    };
+    let ask = serde_json::to_string(&protocol::computer::BrowserAsk::Point { x: 200.0, y: 130.0 }).unwrap();
+    futures_util::SinkExt::send(&mut ws, tungstenite::Message::Text(ask.into())).await.unwrap();
+    let part = pointed(&mut ws, true).await.unwrap();
+    assert_eq!((part.what.as_str(), part.label.as_str(), part.place), ("button", "Hand button", [100.0, 100.0, 200.0, 60.0]));
+    s.send(&chat, "w4", "make this blue").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("pointed at one part of it") && told.contains("button \"Hand button\"") && told.ends_with("make this blue"), "{told}");
+    pointed(&mut ws, false).await;
+    s.send(&chat, "w5", "and now?").await;
+    let (_, answer) = feed.until_bot_message().await;
+    let told = common::text_of(&answer);
+    assert!(told.contains("looking at your browser") && !told.contains("pointed at"), "{told}");
 
     // One who stops watching leaves the page told while another still looks at it.
     let other = open().await;

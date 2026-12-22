@@ -51,5 +51,9 @@
   "browser_reply_close": "إغلاق",
   "browser_chat_show": "إظهار المحادثة",
   "browser_chat_hide": "إخفاء المحادثة",
-  "browser_chat_empty": "اكتب إلى البوت هنا؛ وسيظهر رده هنا أيضًا."
+  "browser_chat_empty": "اكتب إلى البوت هنا؛ وسيظهر رده هنا أيضًا.",
+  "browser_point": "أشر إلى جزء من الصفحة",
+  "browser_point_stop": "إيقاف الإشارة",
+  "browser_point_forget": "ليس عن هذا الجزء",
+  "browser_point_part": "الجزء المحدد"
 }

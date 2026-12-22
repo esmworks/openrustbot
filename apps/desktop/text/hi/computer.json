@@ -51,5 +51,9 @@
   "browser_reply_close": "बंद करें",
   "browser_chat_show": "चैट दिखाएँ",
   "browser_chat_hide": "चैट छिपाएँ",
-  "browser_chat_empty": "यहाँ बॉट को लिखें; उसका जवाब भी यहीं दिखेगा।"
+  "browser_chat_empty": "यहाँ बॉट को लिखें; उसका जवाब भी यहीं दिखेगा।",
+  "browser_point": "पेज के किसी हिस्से की ओर इशारा करें",
+  "browser_point_stop": "इशारा बंद करें",
+  "browser_point_forget": "इस हिस्से के बारे में नहीं",
+  "browser_point_part": "चिह्नित हिस्सा"
 }

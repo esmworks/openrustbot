@@ -116,6 +116,23 @@ pub struct BrowserView {
     /// How many times the bot has clicked: a new count is a click where the pointer is.
     #[serde(default)]
     pub clicks: u64,
+    /// This server takes [`BrowserAsk::Point`].
+    #[serde(default)]
+    pub points: bool,
+    /// The part of the page the person pointed at, which the next message they write there is about.
+    #[serde(default)]
+    pub pointed: Option<PagePart>,
+}
+
+/// A part of a page a person pointed at.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct PagePart {
+    /// What it is: `button`, `link`, `input (text)`, else its tag.
+    pub what: String,
+    /// Its name or words, cut short; empty when it has none, such as a picture without a description.
+    pub label: String,
+    /// Left, top, width and height in the part of the page in view, in the page's CSS pixels.
+    pub place: [f32; 4],
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -125,8 +142,8 @@ pub struct BrowserTab {
     pub url: String,
 }
 
-/// What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] are done only while the person
-/// holds it.
+/// What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] and pointing are done only while the
+/// person holds it.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BrowserAsk {
@@ -144,6 +161,11 @@ pub enum BrowserAsk {
     /// The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next
     /// step in the browser waits for them to pause.
     Touch,
+    /// The part of the page at this place, in the page's CSS pixels, is what the person's next message is about. Done
+    /// whoever holds the browser, as it changes nothing in the page.
+    Point { x: f32, y: f32 },
+    /// The next message is about no part of the page after all.
+    Unpoint,
 }
 
 /// A viewer's id as the server takes it.

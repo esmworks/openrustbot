@@ -8637,6 +8637,22 @@ public struct BrowserTab: Codable, Sendable, Equatable {
     }
 }
 
+/// A part of a page a person pointed at.
+public struct PagePart: Codable, Sendable, Equatable {
+    /// What it is: `button`, `link`, `input (text)`, else its tag.
+    public var what: String
+    /// Its name or words, cut short; empty when it has none, such as a picture without a description.
+    public var label: String
+    /// Left, top, width and height in the part of the page in view, in the page's CSS pixels.
+    public var place: [Double]
+
+    public init(what: String, label: String, place: [Double]) {
+        self.what = what
+        self.label = label
+        self.place = place
+    }
+}
+
 /// The bot's browser as the watching app shows it.
 public struct BrowserView: Codable, Sendable, Equatable {
     /// The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait.
@@ -8654,8 +8670,12 @@ public struct BrowserView: Codable, Sendable, Equatable {
     public var pointer: [Double]?
     /// How many times the bot has clicked: a new count is a click where the pointer is.
     public var clicks: UInt64?
+    /// This server takes [`BrowserAsk::Point`].
+    public var points: Bool?
+    /// The part of the page the person pointed at, which the next message they write there is about.
+    public var pointed: PagePart?
 
-    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil) {
+    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil, points: Bool? = nil, pointed: PagePart? = nil) {
         self.held = held
         self.waiting = waiting
         self.doing = doing
@@ -8665,5 +8685,7 @@ public struct BrowserView: Codable, Sendable, Equatable {
         self.forward = forward
         self.pointer = pointer
         self.clicks = clicks
+        self.points = points
+        self.pointed = pointed
     }
 }

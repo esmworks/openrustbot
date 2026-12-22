@@ -51,5 +51,9 @@
   "browser_reply_close": "Kapat",
   "browser_chat_show": "Sohbeti göster",
   "browser_chat_hide": "Sohbeti gizle",
-  "browser_chat_empty": "Bota buradan yazın; cevabı da burada görünür."
+  "browser_chat_empty": "Bota buradan yazın; cevabı da burada görünür.",
+  "browser_point": "Sayfada bir yeri göster",
+  "browser_point_stop": "Göstermekten vazgeç",
+  "browser_point_forget": "Bu yerle ilgili değil",
+  "browser_point_part": "İşaretlenen yer"
 }

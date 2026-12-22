@@ -917,7 +917,7 @@ pub struct Browsers {
     /// (`browser_watch`), who must not wait for the bot's step to see it.
     seen: std::sync::Mutex<HashMap<String, tokio::sync::watch::Sender<Seen>>>,
     /// The page each bot's watched browser shows the person now, by its title and address.
-    pub(crate) looked_at: std::sync::Mutex<HashMap<String, (String, String)>>,
+    pub(crate) looked_at: std::sync::Mutex<HashMap<String, crate::browser_point::Looked>>,
     /// When the person last used each bot's page in the app's engine, where they and the bot share the browser.
     touched: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     pub(crate) readers: crate::browser_seen::Readers,
@@ -977,14 +977,6 @@ impl Browsers {
             }
             tokio::time::sleep(left.max(Duration::from_millis(50))).await;
         }
-    }
-
-    pub(crate) fn looked_at(&self, bot: &str, page: Option<(String, String)>) {
-        let mut all = self.looked_at.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match page {
-            Some(page) => all.insert(bot.to_owned(), page),
-            None => all.remove(bot),
-        };
     }
 
     /// Someone watches the bot's browser now; one who only glances at it does not count.

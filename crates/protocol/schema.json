@@ -13393,6 +13393,35 @@
         "url"
       ]
     },
+    "PagePart": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "description": "What it is: `button`, `link`, `input (text)`, else its tag."
+        },
+        "label": {
+          "type": "string",
+          "description": "Its name or words, cut short; empty when it has none, such as a picture without a description."
+        },
+        "place": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, width and height in the part of the page in view, in the page's CSS pixels."
+        }
+      },
+      "required": [
+        "what",
+        "label",
+        "place"
+      ],
+      "description": "A part of a page a person pointed at."
+    },
     "BrowserView": {
       "type": "object",
       "properties": {
@@ -13447,6 +13476,23 @@
           "minimum": 0,
           "description": "How many times the bot has clicked: a new count is a click where the pointer is.",
           "default": 0
+        },
+        "points": {
+          "type": "boolean",
+          "description": "This server takes [`BrowserAsk::Point`].",
+          "default": false
+        },
+        "pointed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PagePart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The part of the page the person pointed at, which the next message they write there is about.",
+          "default": null
         }
       },
       "required": [

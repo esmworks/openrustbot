@@ -51,5 +51,9 @@
   "browser_reply_close": "Đóng",
   "browser_chat_show": "Hiện cuộc trò chuyện",
   "browser_chat_hide": "Ẩn cuộc trò chuyện",
-  "browser_chat_empty": "Nhắn cho bot ở đây; câu trả lời cũng hiện ở đây."
+  "browser_chat_empty": "Nhắn cho bot ở đây; câu trả lời cũng hiện ở đây.",
+  "browser_point": "Chỉ vào một phần của trang",
+  "browser_point_stop": "Thôi chỉ",
+  "browser_point_forget": "Không phải về phần này",
+  "browser_point_part": "Phần đã đánh dấu"
 }

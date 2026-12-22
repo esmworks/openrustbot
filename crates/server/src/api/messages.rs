@@ -45,7 +45,12 @@ pub(crate) async fn deliver(
     reply_to: Option<&str>,
 ) -> Result<protocol::Sent, Failure> {
     let looked_at = (chat.owner == me.id).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
-    deliver_with(app, me, chat, nonce, text, files, reply_to, looked_at.as_deref()).await
+    let sent = deliver_with(app, me, chat, nonce, text, files, reply_to, looked_at.as_deref()).await?;
+    if looked_at.is_some() {
+        // What they pointed at was for this message.
+        app.browsers.point(&chat.bot.id, None);
+    }
+    Ok(sent)
 }
 
 /// [`deliver`], with `aside` put before the words the bot reads (not before those saved in the chat): where the

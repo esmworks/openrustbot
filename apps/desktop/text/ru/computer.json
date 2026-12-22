@@ -51,5 +51,9 @@
   "browser_reply_close": "Закрыть",
   "browser_chat_show": "Показать чат",
   "browser_chat_hide": "Скрыть чат",
-  "browser_chat_empty": "Напишите боту здесь; его ответ тоже появится здесь."
+  "browser_chat_empty": "Напишите боту здесь; его ответ тоже появится здесь.",
+  "browser_point": "Указать место на странице",
+  "browser_point_stop": "Не указывать",
+  "browser_point_forget": "Не об этом месте",
+  "browser_point_part": "Отмеченное место"
 }
