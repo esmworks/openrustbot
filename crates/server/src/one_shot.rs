@@ -109,7 +109,7 @@ async fn provider(app: &App, chat: &ChatRow, model: &str, system: &str, user: &s
     } else {
         format!("{base}/v1/messages")
     };
-    let body = body(api, id, system, user, max_tokens);
+    let body = body(api, &engine::codezal::sent_id(provider_id, id), system, user, max_tokens);
     let mut request = app.http.post(&url).timeout(wait).json(&body);
     for (k, v) in &headers {
         request = request.header(k, v);

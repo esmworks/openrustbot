@@ -250,15 +250,23 @@ async fn read(app: &App, person: &str, provider: &str, name: &str) -> (Vec<Model
     }
 }
 
+/// Whether a bot can run on a listed model, where the provider says so, as Venice does: one that takes no tools
+/// could do nothing here, and one with end-to-end encryption is for a client that encrypts each message itself.
+fn answers_bots(m: &serde_json::Value) -> bool {
+    let says = |what: &str| m.pointer(&format!("/model_spec/capabilities/{what}")).and_then(serde_json::Value::as_bool);
+    says("supportsFunctionCalling") != Some(false) && says("supportsE2EE") != Some(true)
+}
+
 /// The models of a `{"data": [{"id": …}]}` answer, or of a bare list of them. Anthropic lists the newest first,
 /// which is kept; the others are put in order by id.
 fn parse(body: &serde_json::Value, newest_first: bool) -> Option<Vec<ModelChoice>> {
     let items = body.get("data").unwrap_or(body).as_array()?;
     let mut out: Vec<ModelChoice> = items
         .iter()
+        .filter(|m| answers_bots(m))
         .filter_map(|m| {
             let id = m.get("id")?.as_str()?.to_owned();
-            let name = m.get("display_name").or_else(|| m.get("name")).and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(&id).to_owned();
+            let name = m.get("display_name").or_else(|| m.get("name")).or_else(|| m.pointer("/model_spec/name")).and_then(|n| n.as_str()).filter(|n| !n.is_empty()).unwrap_or(&id).to_owned();
             // Providers do not say which efforts a model takes.
             Some(ModelChoice { id, name, efforts: None, ..Default::default() })
         })
@@ -320,5 +328,15 @@ mod tests {
         let body = json!([{ "id": "claude-z", "display_name": "Z" }, { "id": "claude-a" }]);
         assert_eq!(parse(&body, true).unwrap()[0].name, "Z");
         assert!(parse(&json!({ "error": "x" }), false).is_none());
+    }
+
+    #[test]
+    fn venice_s_list_gives_its_names_and_leaves_out_what_no_bot_can_run_on() {
+        let model = |id: &str, name: &str, tools: bool, e2ee: bool| {
+            json!({ "id": id, "model_spec": { "name": name, "capabilities": { "supportsFunctionCalling": tools, "supportsE2EE": e2ee } } })
+        };
+        let body = json!({ "data": [model("glm", "GLM 5.3", true, false), model("chat-only", "C", false, false), model("e2ee-glm", "E", true, true)] });
+        let got = parse(&body, false).unwrap();
+        assert_eq!(got.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect::<Vec<_>>(), [("glm", "GLM 5.3")]);
     }
 }

@@ -97,6 +97,7 @@ pub const PROVIDERS: &[(&str, &str)] = &[
     ("deepseek", "DeepSeek"),
     // A subscription, not pay-per-use; codezal sends the per-conversation header it requires.
     ("opencode-go", "OpenCode Go"),
+    ("venice", "Venice"),
     ("custom", "Own endpoint (OpenAI-compatible)"),
 ];
 
@@ -111,6 +112,7 @@ fn wire(provider: &str) -> (&'static str, &'static str) {
         "gemini" => ("openai", "https://generativelanguage.googleapis.com/v1beta/openai"),
         "deepseek" => ("openai", "https://api.deepseek.com"),
         "opencode-go" => ("openai", "https://opencode.ai/inference/go/openai/v1"),
+        "venice" => ("openai", "https://api.venice.ai/api/v1"),
         _ => ("openai", ""),
     }
 }
@@ -130,6 +132,16 @@ pub fn endpoint(p: &Provider) -> (&'static str, String, Vec<(String, String)>) {
         }
     }
     (api, base.trim().trim_end_matches('/').to_owned(), headers)
+}
+
+/// The model id a provider is sent for `id`. Venice puts a system prompt of its own before the bot's instructions
+/// unless told not to, and takes that in the model's name from a client that cannot add fields to the request.
+pub fn sent_id<'a>(provider: &str, id: &'a str) -> std::borrow::Cow<'a, str> {
+    if provider == "venice" && !id.contains("include_venice_system_prompt=") {
+        let joint = if id.contains(':') { '&' } else { ':' };
+        return format!("{id}{joint}include_venice_system_prompt=false").into();
+    }
+    id.into()
 }
 
 /// Codezal names a model with its provider as `provider::model`, so a model id with slashes in it
@@ -589,7 +601,7 @@ impl Codezal {
             "apiType": api,
             "baseUrl": base,
             "headers": headers,
-            "_meta": { "model": format!("{}{MODEL_SEPARATOR}{model_id}", p.id) },
+            "_meta": { "model": format!("{}{MODEL_SEPARATOR}{}", p.id, sent_id(&p.id, model_id)) },
         })
     }
 
@@ -998,5 +1010,17 @@ mod tests {
         let setup = ChatSetup { model: Some("anthropic/claude-sonnet-5-5".into()), ..Default::default() };
         let c = Codezal::new(CodezalConfig::default(), setup, Provider { id: "anthropic".into(), api_key: "k".into(), base_url: None });
         assert_eq!(c.provider_params()["headers"]["x-api-key"], "k");
+    }
+
+    #[test]
+    fn venice_is_told_to_leave_out_its_own_system_prompt() {
+        let setup = ChatSetup { model: Some("venice/zai-org-glm-5-2".into()), ..Default::default() };
+        let c = Codezal::new(CodezalConfig::default(), setup, Provider { id: "venice".into(), api_key: "k".into(), base_url: None });
+        let p = c.provider_params();
+        assert_eq!(p["_meta"]["model"], "venice::zai-org-glm-5-2:include_venice_system_prompt=false");
+        assert_eq!((p["apiType"].as_str(), p["baseUrl"].as_str()), (Some("openai"), Some("https://api.venice.ai/api/v1")));
+        assert_eq!(sent_id("venice", "m:enable_web_search=on"), "m:enable_web_search=on&include_venice_system_prompt=false");
+        assert_eq!(sent_id("venice", "m:include_venice_system_prompt=true"), "m:include_venice_system_prompt=true");
+        assert_eq!(sent_id("openrouter", "a/m:free"), "a/m:free");
     }
 }
