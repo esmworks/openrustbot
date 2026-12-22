@@ -6,10 +6,15 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.64.0 — 2026-12-23
 
 ### Added
 
+- Sharing a bot shares its owner's main chat with it: the others see its latest messages, both write in it, and what
+  either writes reaches the other at once. A line over the chat says who reads it. A bot shared before this keeps its
+  chat to the owner until they say yes once. Deleting the chat and answering an approval stay with the owner, and the
+  bot does not read the owner's other chats there.
+- Venice can be chosen as the provider of a bot that runs with an API key, with its models' names and prices.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
 - The phone opens with the figures running in under the name, as the desktop does.
@@ -58,6 +63,8 @@ start.
 - After a step in the browser the bot is given what changed on a long page, not the whole page again.
 - A long chat is summed up while it rests, before the model's cache of it runs out, so the next message neither waits
   for the summary nor pays for reading the chat anew.
+- Claude bots run Claude Code 2.1.354, which has Opus 5.6 and Sonnet 5.6. A bot left on Claude's default uses them; the
+  5.5 models stay in the list.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
   list already says it is connecting.
 
@@ -69,6 +76,8 @@ start.
   by no later look, which read only what came since. It keeps twenty now and says so when something had no room. The
   first look of a week goes over the whole last week, WhatsApp chats not answered among it; the others read only what
   came since the one before. Today shows the first six, with "Show all" for the rest.
+- A bot on a person's own computer is no longer told that a program is missing when only the app does not see it, such
+  as one installed with Homebrew.
 - Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
 - A message written to a Claude bot while a tool runs or an answer is being written no longer cuts it off. The bot reads
   it when that is done, and a long command or a sub-agent goes on in the background so that it need not wait long.
