@@ -174,7 +174,16 @@ async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
     assert_eq!(get::<Vec<Routine>>(&s, "/api/routines").await.iter().filter_map(|r| r.looked_at).count(), 0, "the first was stopped");
     let said = run(&s, &id, "Look.").await;
     assert!(said.contains("follow the person's work") && !said.contains("your routine") && !said.contains("50 7"), "{said}");
-    assert!(said.contains(server::work_finder::KEEP_ALL_NOTE), "whatever its instructions say: {said}");
+    // The first, stopped, did not go over the week, so this one does; the one after it would read only what came since,
+    // and one in a later week goes over that week again.
+    use server::work_finder::{KEEP_ALL_NOTE, WIDE_NOTE, look_note};
+    assert!(said.contains(KEEP_ALL_NOTE) && said.contains(WIDE_NOTE), "whatever its instructions say: {said}");
+    let said = look_note(&s.app, &id, "Europe/Istanbul", "").await.unwrap();
+    assert!(said.contains(KEEP_ALL_NOTE) && !said.contains(WIDE_NOTE) && said.contains("Your last look began at"), "{said}");
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join(server::db_seal::DB));
+    let mut db = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE routine_runs SET started_at = started_at - 7 * 86400000 WHERE routine = ?").bind(&id).execute(&mut db).await.unwrap();
+    assert!(look_note(&s.app, &id, "Europe/Istanbul", "").await.unwrap().contains(WIDE_NOTE));
     run(&s, &own, "say .").await;
     let looked = loop {
         if let ServerMsg::Routine { routine, .. } = feed.next().await

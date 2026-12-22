@@ -287,6 +287,9 @@ async fn hand_over(
     // The prompt is the person's, who set the routine up; clients show it as the run starting.
     let event = protocol::ChatEvent::RoutineRun { routine: routine.id.clone(), run: run.id.clone(), name: routine.name.clone() };
     app.hub.add_run_prompt(&chat.id, person, &nonce(&run.id, 0), &filled, event).await?;
+    if routine.follows_work {
+        crate::work_finder::starting(app, &routine.id, &routine.timezone, &run.id).await?;
+    }
     let mut prompt = run_words(app, routine, &filled, &run.id, with.given.as_deref(), chat.id != routine.chat).await?;
     // Told to a real run only: a rehearsal (or advice) must not take a wait for its own, nor offer to change the routine.
     for told in [crate::waits::for_run(app, routine).await?, crate::routine_scripting::offer(app, routine, &run.id).await].into_iter().flatten() {
@@ -326,7 +329,7 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
         prompt.push_str(&format!(" {REPORT_ONLY_NOTE}"));
     }
     if routine.follows_work {
-        prompt.push_str(&format!(" {}", crate::work_finder::KEEP_ALL_NOTE));
+        prompt.push_str(&format!(" {}", crate::work_finder::look_note(app, &routine.id, &routine.timezone, this_run).await?));
     }
     if let Some(alerts) = crate::routine_alerts::standing(app, &routine.id).await? {
         prompt.push_str(&format!("\n\n{alerts}"));
