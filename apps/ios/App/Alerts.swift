@@ -12,14 +12,26 @@ struct AlertsSection: View {
     let openRoutine: (String) -> Void
     /// Alerts closed here, hidden before the day is read again.
     @State private var closed: Set<[String]> = []
+    /// Every one shows, not only the first few: the assistant keeps up to twenty.
+    @State private var all = false
+    private let first = 6
 
     var body: some View {
         let open = alerts.filter { !closed.contains($0.matter) }
         if !open.isEmpty {
             PageSection(title: title) {
-                ForEach(Array(open.enumerated()), id: \.element.matter) { i, alert in
+                ForEach(Array(open.prefix(all ? open.count : first).enumerated()), id: \.element.matter) { i, alert in
                     if i > 0 { RowDivider() }
                     row(alert)
+                }
+                if !all, open.count > first {
+                    RowDivider()
+                    Button { all = true } label: {
+                        Text("Show all (\(open.count))").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

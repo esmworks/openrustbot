@@ -30,6 +30,9 @@ start.
 
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
+- The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen
+  by no later look, which read only what came since. It keeps twenty now, goes back to WhatsApp chats of the last week
+  still not answered, and says so when something had no room. Today shows the first six, with "Show all" for the rest.
 - An alert on Today opens the chat its report is in. The phone opened the bot's latest chat, which could be another one.
 
 ## 0.63.0 — 2026-12-22

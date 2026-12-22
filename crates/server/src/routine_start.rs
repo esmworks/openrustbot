@@ -325,6 +325,9 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
     } else if routine.settings.report_only {
         prompt.push_str(&format!(" {REPORT_ONLY_NOTE}"));
     }
+    if routine.follows_work {
+        prompt.push_str(&format!(" {}", crate::work_finder::KEEP_ALL_NOTE));
+    }
     if let Some(alerts) = crate::routine_alerts::standing(app, &routine.id).await? {
         prompt.push_str(&format!("\n\n{alerts}"));
     }

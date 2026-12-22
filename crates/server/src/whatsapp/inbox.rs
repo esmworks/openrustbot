@@ -284,6 +284,22 @@ pub async fn latest(app: &App, link: &str, chat: &str, limit: i64) -> anyhow::Re
     Ok(rows.into_iter().map(from_kept).collect())
 }
 
+/// The direct chats of a link whose newest kept message is the other side's, each with when the first of theirs that
+/// nothing from the person followed came. A group is left out: what is said there is seldom said to the person.
+pub async fn unanswered(app: &App, link: &str) -> anyhow::Result<std::collections::HashMap<String, i64>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT m.chat, MIN(m.at) FROM whatsapp_messages m JOIN whatsapp_chats c ON c.link = m.link AND c.chat = m.chat
+          WHERE m.link = ?1 AND c.group_chat = 0 AND m.from_me = 0
+            AND NOT EXISTS (SELECT 1 FROM whatsapp_messages o WHERE o.link = m.link AND o.chat = m.chat AND o.from_me = 1
+                             AND (o.at > m.at OR o.at = m.at AND o.rowid > m.rowid))
+          GROUP BY m.chat",
+    )
+    .bind(link)
+    .fetch_all(&app.hub.read)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// When a message of `chat` kept now is kept: the server's time, and later than every message of the chat kept
 /// before it, so what came after a message is told by this time even when two come in one millisecond.
 pub(super) async fn kept_now(w: &mut sqlx::SqliteConnection, link: &str, chat: &str) -> anyhow::Result<i64> {

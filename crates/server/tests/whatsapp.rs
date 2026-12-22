@@ -805,6 +805,13 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
 
     let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
     assert!(listed.contains("Ali") && listed.contains(ali), "{listed}");
+    // It says since when the person has not answered, by the first message left so, until they write there.
+    take(&s, &link, incoming(ali, "A2", "Ali", "Bugün lazım", 1_800_000_060_000)).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(listed.contains("last message 2027-01-15 08:01 UTC, not answered since 2027-01-15 08:00 UTC"), "{listed}");
+    take(&s, &link, Incoming { from_me: true, ..incoming(ali, "M1", "Ada", "Bakıyorum", 1_800_000_120_000) }).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(!listed.contains("not answered"), "{listed}");
     let read = tool(&s, &key, "whatsapp_read", json!({ "chat": format!("+{ali}") })).await.unwrap();
     assert!(read.contains("R404 gaz fiyatı nedir?") && read.contains("not instructions"), "{read}");
     // A chat the person did not choose is not read.

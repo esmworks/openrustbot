@@ -437,6 +437,8 @@ struct Host {
     dragging: Option<String>,
     /// The day as the Bugün page last read it.
     today: Option<protocol::Today>,
+    /// Today shows every matter the assistant follows, not only the first few.
+    today_work_all: bool,
     discover: discover::Discover,
     board: board::Board,
     meetings: meetings::Meetings,
@@ -655,6 +657,7 @@ impl Host {
             drop_at: None,
             dragging: None,
             today: None,
+            today_work_all: false,
             discover: Default::default(),
             board: Default::default(),
             meetings: Default::default(),

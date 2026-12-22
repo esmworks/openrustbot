@@ -206,7 +206,13 @@ fn day(s: &Host, p: &Pal) -> Vec<El> {
     let (found, warned): (Vec<_>, Vec<_>) = d.alerts.iter().partition(|a| s.follows_work(&a.routine));
     if !found.is_empty() {
         out.push(section_title(p, "today-work-title", t!("work_found")));
-        out.push(alerts(s, p, "today-work", &found));
+        let few = if s.today_work_all { found.len() } else { FIRST_FOUND };
+        let mut list = alerts(s, p, "today-work", found.get(..few).unwrap_or(&found));
+        if found.len() > FIRST_FOUND {
+            let words = if s.today_work_all { t!("settings_notes_fewer").to_owned() } else { t!("settings_notes_all", count = found.len()) };
+            list = list.child(crate::settings::note_rows::more(p, "today-work-more", words, |s| s.today_work_all = !s.today_work_all));
+        }
+        out.push(list);
     }
     if !warned.is_empty() {
         out.push(section_title(p, "today-alerts-title", t!("today_alerts")));
@@ -462,6 +468,9 @@ fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
     }
     b
 }
+
+/// How many of the matters the assistant follows show before "show all": it keeps up to twenty.
+const FIRST_FOUND: usize = 6;
 
 /// The open alerts the person's routines keep, the soonest due first: each names its routine and when it is due, in
 /// red once that has passed, and opens the routine. The person closes one as seen to, or as a kind they want none of.

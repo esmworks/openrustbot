@@ -174,6 +174,7 @@ async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
     assert_eq!(get::<Vec<Routine>>(&s, "/api/routines").await.iter().filter_map(|r| r.looked_at).count(), 0, "the first was stopped");
     let said = run(&s, &id, "Look.").await;
     assert!(said.contains("follow the person's work") && !said.contains("your routine") && !said.contains("50 7"), "{said}");
+    assert!(said.contains(server::work_finder::KEEP_ALL_NOTE), "whatever its instructions say: {said}");
     run(&s, &own, "say .").await;
     let looked = loop {
         if let ServerMsg::Routine { routine, .. } = feed.next().await
@@ -306,6 +307,41 @@ async fn an_alert_the_person_closed_stays_closed_and_the_next_run_is_told() {
     s.shutdown().await;
 }
 
+/// A look goes over every chat and app, so more waits than the six a routine warns of; what had no room was lost, as the
+/// next look reads only what came since.
+#[tokio::test]
+async fn it_keeps_more_open_matters_than_a_routine_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let owner = s.app.hub.chat(&chat).await.unwrap().unwrap().owner;
+    switch(&s, true).await;
+    let routine = get::<Vec<Routine>>(&s, "/api/routines").await.remove(0);
+    let looking = get::<RoutineRuns>(&s, &format!("/api/routines/{}/runs", routine.id)).await.runs[0].chat.clone().unwrap();
+    for _ in 0..500 {
+        let turn = s.app.hub.running_turn(&looking).await;
+        if sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM routine_run_turns WHERE turn = ?)").bind(&turn).fetch_one(&s.app.hub.read).await.unwrap() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: looking, bot: routine.bot.clone(), person: owner });
+    let set = async |count: usize| {
+        let alerts: Vec<Value> = (0..count).map(|i| json!({ "key": format!("k{i}"), "title": format!("İş {i}") })).collect();
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "routine_alerts", "arguments": { "alerts": alerts, "quiet": true } } });
+        let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+        serde_json::from_str::<Value>(&text).unwrap()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+    };
+    let said = set(20).await;
+    assert!(said.contains("20 open alert"), "{said}");
+    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 20);
+    let said = set(21).await;
+    assert!(said.contains("At most 20") && said.contains("name the rest"), "{said}");
+    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 20, "a refused list leaves the one before it");
+    end_first_look(&s, &routine.id).await;
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_refused_sign_in_is_told_without_calling_it_a_routine() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,7 +351,7 @@ async fn a_refused_sign_in_is_told_without_calling_it_a_routine() {
     let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
     end_first_look(&s, &id).await;
 
-    let failing = json!({ "prompt": "fail-saying: invalid api key" }).to_string();
+    let failing = json!({ "prompt": "say \".\" fail-saying: invalid api key" }).to_string();
     assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&failing), &[]).await.0, 200);
     let (status, text) = s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;
     assert_eq!(status, 200, "{text}");
@@ -341,7 +377,7 @@ async fn looks_that_keep_failing_are_told_without_a_routine_s_name_or_page() {
     let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
     end_first_look(&s, &id).await;
 
-    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&json!({ "prompt": "fail" }).to_string()), &[]).await.0, 200);
+    assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&json!({ "prompt": "say \".\" fail" }).to_string()), &[]).await.0, 200);
     for _ in 0..3 {
         let (status, text) = s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;
         assert_eq!(status, 200, "{text}");

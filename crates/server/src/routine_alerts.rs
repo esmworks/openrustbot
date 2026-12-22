@@ -1,6 +1,7 @@
 //! A routine's open alerts. A routine that watches something (orders, invoices, a deadline) used to write the same
 //! warnings into the chat on every run, burying them; with `routine_alerts` its run sets the routine's whole list
-//! instead, at most [`MAX`], each under a key that stays the same while the matter does (an order number). An alert
+//! instead, at most [`MAX`] ([`MAX_WORK`] when it follows the person's work), each under a key that stays the same
+//! while the matter does (an order number). An alert
 //! kept under its key stays one line however many runs repeat it; one left out of the list is resolved and goes. The
 //! person sees the open ones on their Today page, and is told once of a new one due within [`SOON_HOURS`]; the rest
 //! wait there quietly. What a run writes here is cleaned of hidden text like anything read from outside.
@@ -14,6 +15,9 @@ use serde_json::{Value, json};
 pub const NAME: &str = "routine_alerts";
 /// The most alerts a routine keeps open.
 pub const MAX: usize = 6;
+/// The most matters the following of the person's work keeps open (`work_finder`): it goes over every chat and app of
+/// theirs, and one that finds no place here is seen by no later look, which reads only what came since.
+pub const MAX_WORK: usize = 20;
 /// A new alert due within this many hours is told to the person at once.
 pub const SOON_HOURS: i64 = 36;
 const KEY_MAX: usize = 80;
@@ -28,8 +32,8 @@ const CLOSED_TOLD: i64 = 30;
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Only in a routine's run: set the routine's open alerts, at most 6, instead of writing the same \
-                      warnings into the chat each run. Give the whole list each time; an alert left out is resolved. \
+        description: "Only in a routine's run: set the routine's open alerts, at most 6 (20 when you follow the \
+                      person's work), instead of writing the same warnings into the chat each run. Give the whole list each time; an alert left out is resolved. \
                       Keep an alert's key the same while the matter is (an order or invoice number), so it stays one \
                       line. The person sees the open alerts on their Today page and is told once of a new one due \
                       within 36 hours. An empty list resolves them all. One the person closed stays closed under its key.",
@@ -38,7 +42,7 @@ pub fn tool() -> Tool {
             "properties": {
                 "alerts": {
                     "type": "array",
-                    "maxItems": MAX,
+                    "maxItems": MAX_WORK,
                     "items": {
                         "type": "object",
                         "properties": {
@@ -74,11 +78,11 @@ fn text(v: &Value, field: &str, max: usize) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-/// The run's list; a due time without an offset is read in the routine's `tz`.
-fn given(args: &Value, now: i64, tz: &jiff::tz::TimeZone) -> anyhow::Result<Vec<Given>> {
+/// The run's list, of at most `max`; a due time without an offset is read in the routine's `tz`.
+fn given(args: &Value, max: usize, now: i64, tz: &jiff::tz::TimeZone) -> anyhow::Result<Vec<Given>> {
     let list = args.get("alerts").and_then(Value::as_array).context("alerts is a list")?;
-    if list.len() > MAX {
-        bail!("A routine keeps at most {MAX} alerts; keep the ones that matter most.");
+    if list.len() > max {
+        bail!("At most {max} alerts are kept here and none of these were; give the ones that matter most, and name the rest in one line of your answer.");
     }
     let mut out: Vec<Given> = Vec::new();
     for a in list {
@@ -101,10 +105,11 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let Some(run) = crate::routine_tools::answering_run(app, caller).await? else {
         bail!("You are not answering a routine's run here; routine_alerts is for routines. Say it in your answer instead.");
     };
-    let (routine, owner, name, zone): (String, String, String, String) =
-        sqlx::query_as("SELECT r.id, r.owner, r.name, r.timezone FROM routine_runs x JOIN routines r ON r.id = x.routine WHERE x.id = ?").bind(&run).fetch_one(&app.hub.read).await?;
+    let (routine, owner, name, zone, follows_work): (String, String, String, String, bool) =
+        sqlx::query_as("SELECT r.id, r.owner, r.name, r.timezone, EXISTS(SELECT 1 FROM people WHERE work_finder = r.id) FROM routine_runs x JOIN routines r ON r.id = x.routine WHERE x.id = ?").bind(&run).fetch_one(&app.hub.read).await?;
     let now = crate::now_ms();
-    let alerts = given(args, now, &jiff::tz::TimeZone::get(&zone).unwrap_or(jiff::tz::TimeZone::UTC))?;
+    let max = if follows_work { MAX_WORK } else { MAX };
+    let alerts = given(args, max, now, &jiff::tz::TimeZone::get(&zone).unwrap_or(jiff::tz::TimeZone::UTC))?;
     let before: Vec<(String,)> = sqlx::query_as("SELECT key FROM routine_alerts WHERE routine = ? AND closed IS NULL").bind(&routine).fetch_all(&app.hub.read).await?;
     let mut w = app.hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *w).await?;
@@ -173,7 +178,7 @@ pub async fn open(app: &App, person: &str) -> anyhow::Result<Vec<protocol::Routi
         "SELECT a.routine, r.name, a.key, a.title, a.detail, a.due, a.source, a.first_at, a.updated_at,
                 (SELECT u.chat FROM routine_runs u WHERE u.routine = a.routine AND u.chat IS NOT NULL ORDER BY u.started_at DESC LIMIT 1)
            FROM routine_alerts a JOIN routines r ON r.id = a.routine
-          WHERE r.owner = ? AND r.enabled = 1 AND a.closed IS NULL ORDER BY a.due IS NULL, a.due, a.updated_at DESC",
+          WHERE r.owner = ? AND r.enabled = 1 AND a.closed IS NULL ORDER BY a.due IS NULL, a.due, a.updated_at DESC, a.first_at DESC, a.key",
     )
     .bind(person)
     .fetch_all(&app.hub.read)
@@ -254,11 +259,12 @@ mod tests {
     #[test]
     fn hidden_text_and_lines_are_cleaned_and_keys_are_one_matter_each() {
         let utc = jiff::tz::TimeZone::UTC;
-        let got = given(&json!({ "alerts": [{ "key": "PO-1", "title": "Late\u{200b}\norder", "due": "2026-12-20T10:00:00Z" }] }), 0, &utc).unwrap();
+        let got = given(&json!({ "alerts": [{ "key": "PO-1", "title": "Late\u{200b}\norder", "due": "2026-12-20T10:00:00Z" }] }), MAX, 0, &utc).unwrap();
         assert_eq!((got[0].title.as_str(), got[0].due), ("Late order", Some(1_797_760_800_000)));
-        assert!(given(&json!({ "alerts": [{ "key": "a", "title": "x" }, { "key": "a", "title": "y" }] }), 0, &utc).is_err());
+        assert!(given(&json!({ "alerts": [{ "key": "a", "title": "x" }, { "key": "a", "title": "y" }] }), MAX, 0, &utc).is_err());
         let seven: Vec<Value> = (0..7).map(|i| json!({ "key": i.to_string(), "title": "t" })).collect();
-        assert!(given(&json!({ "alerts": seven }), 0, &utc).is_err());
-        assert!(given(&json!({ "alerts": [{ "key": "a", "title": "x", "due": "sometime" }] }), 0, &utc).is_err());
+        assert!(given(&json!({ "alerts": seven }), MAX, 0, &utc).is_err());
+        assert_eq!(given(&json!({ "alerts": seven }), MAX_WORK, 0, &utc).unwrap().len(), 7);
+        assert!(given(&json!({ "alerts": [{ "key": "a", "title": "x", "due": "sometime" }] }), MAX, 0, &utc).is_err());
     }
 }

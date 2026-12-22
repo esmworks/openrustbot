@@ -58,6 +58,15 @@ Keep the open matters with routine_alerts, with quiet true: the same key each ti
 
 Your answer reaches me as a notification. Write one only when there is something new I should know: as a person would, in two or three sentences, what happened, what you prepared and what you need from me, with any text you prepared below. Do not repeat what you told me before.";
 
+/// What every look is told besides its instructions, which the person may have changed and which a routine made
+/// earlier keeps as they were. A look has little room for what it read and its answer is short, so a matter it noticed
+/// but did not write down was gone: the next look reads only what came since.
+pub const KEEP_ALL_NOTE: &str = "Your next look reads only what came after this one, so put every matter you notice in \
+    routine_alerts, also one you prepared nothing for or leave out of your answer. What came before your last look and \
+    still waits is yours too: right before you set the alerts, go over the chats whatsapp_chats marks not answered \
+    within the last week, and put in each that asks something of the person, unless an alert, open or closed, covers \
+    it already. Name in one line of your answer what the alerts had no room for.";
+
 /// Whether the person's work is followed: their routine for it is there and on.
 pub async fn on(app: &App, person: &str) -> anyhow::Result<bool> {
     Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM people p JOIN routines r ON r.id = p.work_finder AND r.owner = p.id WHERE p.id = ? AND r.enabled = 1)")
