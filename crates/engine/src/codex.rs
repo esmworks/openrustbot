@@ -37,9 +37,11 @@
 //! the next process; a thread that is gone is started again.
 
 mod commands;
+mod errors;
 mod steps;
 
 use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, ModelUsage, PASSED_ENV, Usage, write_private};
+use errors::{error_text, named_trouble, thread_gone};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -1084,34 +1086,6 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
     // with it.
     end_process(config, &mut process).await;
     read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
-}
-
-/// The kind of trouble a turn error's `codexErrorInfo` names: a name, or an object holding one with its details.
-fn named_trouble(info: &Value) -> Option<crate::trouble::Kind> {
-    use crate::trouble::Kind;
-    let name = info.as_str().or_else(|| info.as_object().and_then(|o| o.keys().next()).map(String::as_str))?;
-    Some(match name {
-        "usageLimitExceeded" => Kind::Limit,
-        "unauthorized" => Kind::Auth,
-        "serverOverloaded" | "internalServerError" => Kind::Overloaded,
-        _ => return None,
-    })
-}
-
-/// A JSON-RPC error or a turn's error in words: its details when Codex gives them.
-/// Whether Codex's answer to resuming a thread says it has no such thread: none kept under that id, or an id it cannot
-/// read. Both come with the code of any bad request, so the words tell them.
-fn thread_gone(e: &Value) -> bool {
-    let message = e["message"].as_str().unwrap_or_default();
-    message.starts_with("no rollout found") || message.starts_with("invalid session id")
-}
-
-fn error_text(e: &Value) -> String {
-    let message = e["message"].as_str().unwrap_or("error");
-    match e["additionalDetails"].as_str().filter(|d| !d.is_empty()) {
-        Some(details) => format!("{message}: {details}"),
-        None => message.to_owned(),
-    }
 }
 
 /// Appends the lines of an agent conversation to a file, for fixtures.
