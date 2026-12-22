@@ -62,6 +62,21 @@ pub fn all_rest_until(resting: &Resting, bot: &protocol::Bot, now_ms: i64) -> Op
     chain(bot).iter().map(|a| resting.until(a, now_ms)).collect::<Option<Vec<_>>>()?.into_iter().min()
 }
 
+/// How long what is written to `chat` waits: while every account of its Claude bot rests and no fallback model would
+/// answer instead.
+pub(crate) async fn hold_for(app: &App, chat: &ChatRow) -> Option<std::time::Duration> {
+    if chat.engine != "claude" {
+        return None;
+    }
+    let now = crate::now_ms();
+    let until = all_rest_until(&app.runners.resting, &chat.bot, now)?;
+    let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().unwrap_or_default();
+    if !fallback.trim().is_empty() {
+        return None;
+    }
+    Some(std::time::Duration::from_millis(u64::try_from(until - now).unwrap_or(0)))
+}
+
 /// When an account that failed at `now_ms` may be tried again: its reset time (Unix seconds) and a little more, or an
 /// hour when the provider gave none or one already past.
 pub fn rest_until(now_ms: i64, resets_at: Option<i64>) -> i64 {

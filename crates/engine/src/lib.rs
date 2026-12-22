@@ -391,7 +391,18 @@ impl Driver {
         }
     }
 
-    /// The next event of the running turn. `None` when no turn runs. Cancel-safe.
+    /// The tokens the agent's session holds, when the provider keeps them ready for an hour (Claude on a signed-in
+    /// account); none otherwise.
+    pub fn kept_an_hour(&self) -> Option<u64> {
+        if let Driver::Claude(d) = self { d.kept_an_hour() } else { None }
+    }
+
+    /// Starts a turn that only sums the session up, when the agent can; false when it cannot.
+    pub async fn sum_up(&mut self) -> anyhow::Result<bool> {
+        let Driver::Claude(d) = self else { return Ok(false) };
+        d.sum_up().await.map(|()| true)
+    }
+
     /// Waits, while no turn runs, until the agent starts answering on its own (only Claude does, about background
     /// work that ended); the driver then runs that answer as a turn. Never ends for the other agents.
     pub async fn unasked(&mut self) {
@@ -435,6 +446,7 @@ impl Driver {
         }
     }
 
+    /// The next event of the running turn. `None` when no turn runs. Cancel-safe.
     pub async fn next_event(&mut self) -> Option<Event> {
         match self {
             Driver::Claude(d) => d.next_event().await,

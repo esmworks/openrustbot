@@ -197,6 +197,8 @@ pub struct Runners {
     pub(crate) idle: std::sync::Mutex<HashMap<String, std::time::Instant>>,
     /// How many agents may sit open without a turn before the one idle longest is closed. Tests make it small.
     pub idle_open_max: std::sync::atomic::AtomicUsize,
+    /// How long a chat rests before it is summed up, in seconds (`early_summary`). Tests make it short.
+    pub summary_after_secs: std::sync::atomic::AtomicU64,
     /// Chats whose words handed over without their messages (`bot_chats_follow::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Each chat's last turn as it began, for what runs after it: its ask-key mark (`asked_words`), depth and budget.
@@ -233,6 +235,7 @@ impl Runners {
             stall_secs: crate::runner_watch::STALL.as_secs().into(),
             idle: Default::default(),
             idle_open_max: crate::runner_watch::IDLE_OPEN_MAX.into(),
+            summary_after_secs: crate::early_summary::AFTER.as_secs().into(),
             asked_held: Default::default(),
             last_turns: Default::default(),
             apart: Default::default(),
@@ -386,6 +389,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     // Every account of the bot rests: what is written waits until the first may answer again, rather than fail.
     let mut held: Option<tokio::time::Instant> = None;
     let mut told_held = false;
+    let mut resting = crate::early_summary::Resting::default();
     loop {
         if !running && let Some(mut changed) = reload.take() {
             driver.close().await;
@@ -405,7 +409,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         // A paused bot keeps what is written to it until it is resumed, which reloads the chat.
         let paused = chat.bot.paused == Some(true);
         if !running && !paused && held.is_none() && !queue.is_empty()
-            && let Some(wait) = hold_for(&app, &chat).await
+            && let Some(wait) = crate::turn_trouble::hold_for(&app, &chat).await
         {
             held = Some(tokio::time::Instant::now() + wait);
             if !told_held {
@@ -599,6 +603,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         app.runners.note_idle(&chat.id, !running && driver.is_open() && !driver.works_in_background()).await;
         // Codezal keeps a person's turn's cache alive for a while after it, and needs its process for that.
         let idle_for = driver.idle_close(idle);
+        let sum_up = resting.due(&app, &driver, running && parked.is_none());
         tokio::select! {
             cmd = rx.recv() => match cmd {
                 Some(Command::Message(text)) => queue.push_back((text, Origin::Person)),
@@ -955,6 +960,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             _ = tokio::time::sleep_until(held.map_or_else(tokio::time::Instant::now, |h| h.min(tokio::time::Instant::now() + HOLD_CHECK))), if held.is_some() => {
                 held = None;
             }
+            _ = tokio::time::sleep_until(sum_up.unwrap_or(heard)), if sum_up.is_some() && !running && queue.is_empty() => resting.sum_up(&app, &chat, &mut driver).await,
             _ = tokio::time::sleep(idle_for), if !running && driver.is_open() => {
                 tracing::info!(chat = chat.id, "closing idle agent");
                 driver.close().await;
@@ -966,21 +972,6 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
 /// The account a chat's Claude agent should run on now: the first of the bot's accounts that does not rest.
 fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
     (chat.engine == "claude").then(|| crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, crate::now_ms()))
-}
-
-/// How long what is written to `chat` waits: while every account of its Claude bot rests and no fallback model would
-/// answer instead.
-async fn hold_for(app: &App, chat: &ChatRow) -> Option<std::time::Duration> {
-    if chat.engine != "claude" {
-        return None;
-    }
-    let now = crate::now_ms();
-    let until = crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.bot, now)?;
-    let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().unwrap_or_default();
-    if !fallback.trim().is_empty() {
-        return None;
-    }
-    Some(std::time::Duration::from_millis(u64::try_from(until - now).unwrap_or(0)))
 }
 
 /// How often what waits for a resting account is weighed again.

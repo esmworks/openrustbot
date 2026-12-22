@@ -12,6 +12,7 @@
 //! computer ([`crate::reach`]) has the file tools go anywhere but the server's data, which the driver refuses, and
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
+mod context;
 mod settings;
 mod steering;
 mod totals;
@@ -598,6 +599,7 @@ pub struct Parser {
     /// The answer's text told so far, so a whole block fills in pieces the stream left out.
     words: crate::claude_words::Words,
     totals: totals::Totals,
+    context: context::Context,
     /// What each model call of this turn used, by the call's message id: the CLI can repeat a message, with its
     /// usage, once for each of its blocks.
     spent: std::collections::HashMap<String, ModelUsage>,
@@ -630,6 +632,7 @@ impl Parser {
         let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
         if top_level {
             self.doing.heard(&v);
+            self.context.heard(&v);
         }
         match v.get("type").and_then(Value::as_str).unwrap_or("") {
             "stream_event" if top_level => self.stream_event(v.get("event").unwrap_or(&Value::Null)),
