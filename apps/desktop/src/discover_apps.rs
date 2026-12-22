@@ -77,6 +77,8 @@ pub struct Apps {
     /// The certificate of the company authority that signed the server's, as its file's name and its text; for a
     /// server inside a company that no public authority vouches for.
     pub ca: Option<(String, String)>,
+    /// The form was filled by a link from outside the app, which the form says.
+    pub from_link: bool,
 }
 
 pub(crate) fn category_name(id: &str) -> &'static str {
@@ -420,6 +422,9 @@ fn custom(s: &Host, p: &Pal) -> Vec<El> {
             .child(choice("custom-auth-token", t!("discover_auth_token"), ConnectionAuth::Token))
             .child(choice("custom-auth-oauth", t!("discover_auth_oauth"), ConnectionAuth::Oauth)),
     ];
+    if a.from_link {
+        form.insert(0, text(t!("discover_from_link")).font(type_::LABEL).color(p.text).wrap());
+    }
     match a.auth {
         ConnectionAuth::Token => {
             form.push(panels::field(p, "custom-token", t!("discover_token"), &a.token, false, |s| &mut s.discover.apps.token));
@@ -703,6 +708,7 @@ impl Host {
         a.own_app = false;
         a.app = Default::default();
         a.app_change = None;
+        a.from_link = false;
     }
 
     pub(crate) fn open_custom(&mut self) {

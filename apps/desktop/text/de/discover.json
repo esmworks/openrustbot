@@ -187,5 +187,7 @@
   "discover_ca_hint": "Nur für einen Server in einer Firma, dessen Zertifikat keine öffentliche Stelle signiert hat: Wähle das Zertifikat der Zertifizierungsstelle der Firma. Es gilt nur für diese Verbindung.",
   "discover_ca_pick": "Zertifikat wählen…",
   "discover_ca_kind": "Zertifikat",
-  "discover_ca_not_pem": "Diese Datei ist kein PEM-Zertifikat (-----BEGIN CERTIFICATE-----)."
+  "discover_ca_not_pem": "Diese Datei ist kein PEM-Zertifikat (-----BEGIN CERTIFICATE-----).",
+  "discover_from_link": "Ein Link hat dieses Formular ausgefüllt. Verbinde dich nur, wenn du der Quelle des Links vertraust.",
+  "discover_link_refused": "Dieser Link kann nicht verwendet werden: Ein Link darf nur einen MCP-Server unter einer Webadresse hinzufügen, ohne Befehl und ohne eigenen Schlüssel."
 }

@@ -15,6 +15,10 @@ start.
 - The phone opens with the figures running in under the name, as the desktop does.
 - A bot reads a mail kept as a file (`.eml`): who it is from and to, its words, and the files in it, which it keeps in
   its folder to open. Before, it saw the raw text, with attachments as unreadable letters.
+- A link on a web page can fill in a tool server for the desktop to connect to
+  (`openrustbot://mcp/install?name=…&config=…`). The form opens with the name and the address, says that a link filled
+  it, and nothing is added until the person presses the button. A link that would run a command on the computer or
+  brings a key of its own is refused.
 
 ### Changed
 
