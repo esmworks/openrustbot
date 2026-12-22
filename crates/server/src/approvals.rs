@@ -532,15 +532,27 @@ const REPORT_BOOKKEEPING: &[&str] = &["memory_write", "memory_forget", "memory_f
 
 /// Whether the server's own tool `name` runs in a chat held by `look`.
 pub fn look_allows_own(look: Look, name: &str) -> bool {
-    READING_OWN.contains(&name) || (look == Look::Report && REPORT_BOOKKEEPING.contains(&name))
+    match look {
+        Look::Report => READING_OWN.contains(&name) || REPORT_BOOKKEEPING.contains(&name),
+        Look::Assist => name == crate::routine_alerts::NAME || (READING_OWN.contains(&name) && !crate::routine_outside::asks(name)),
+        Look::Trial => READING_OWN.contains(&name),
+    }
 }
 
-/// Whether an engine's request runs in a chat held by `look`. The person's connections are refused too: whether
-/// one of their tools only reads is not known here.
+/// Whether an engine's request runs in a chat held by `look`. The person's connections are refused: whether one of
+/// their tools only reads is not known here ([`connection_reads`]).
 pub fn look_allows(look: Look, request: &PermissionRequest) -> bool {
     match request.tool.strip_prefix(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
         Some(own) => look_allows_own(look, own),
-        None => READING_TOOLS.contains(&request.tool.as_str()),
+        None => READING_TOOLS.contains(&request.tool.as_str()) && !(look == Look::Assist && crate::routine_outside::asks(&request.tool)),
+    }
+}
+
+/// Whether `tool` (`mcp__<slug>__<name>`) is one of `owner`'s connections' that `bot` sees and that only reads.
+async fn connection_reads(app: &App, owner: &str, bot: &str, tool: &str) -> anyhow::Result<bool> {
+    match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
+        Some((slug, name)) if slug != engine::MCP_SERVER_NAME => crate::connections::watchable(app, owner, bot, slug, name).await,
+        _ => Ok(false),
     }
 }
 
@@ -556,6 +568,7 @@ pub fn only_reads(tool: &str) -> bool {
 /// Why a step was not taken in a chat held by `look`, for the bot.
 pub fn look_refusal(look: Look) -> String {
     match look {
+        Look::Assist => "This run only reads, so this step was not taken and will not be asked about now. Prepare what you can in words, and offer the step to the person in your answer.".into(),
         Look::Report => "This routine only looks and reports, so this step was not taken. Write in your report what you would have done.".into(),
         Look::Trial => "This is a rehearsal: the step was not taken, only written down as one you would take. Go on as if it had been taken.".into(),
     }
@@ -563,13 +576,13 @@ pub fn look_refusal(look: Look) -> String {
 
 /// The decision for a chat held by `look`, with no card: what only reads runs, the rest is refused, and a trial
 /// writes each step down.
-async fn look_decide(app: &App, chat: &str, look: Look, secrets: &[String], request: &PermissionRequest) -> Decision {
-    let allowed = look_allows(look, request);
+async fn look_decide(app: &App, chat: &str, (bot, owner): (&str, &str), look: Look, secrets: &[String], request: &PermissionRequest) -> anyhow::Result<Decision> {
+    let allowed = look_allows(look, request) || (look == Look::Assist && connection_reads(app, owner, bot, &request.tool).await?);
     if look == Look::Trial {
         let (what, _) = describe(request, secrets);
         crate::routine_trials::note_trial_step(app, chat, &request.tool, &what, allowed).await;
     }
-    if allowed { Decision::Allow } else { Decision::Deny(look_refusal(look)) }
+    Ok(if allowed { Decision::Allow } else { Decision::Deny(look_refusal(look)) })
 }
 
 // ---- Deciding -------------------------------------------------------------------------------------------------
@@ -659,7 +672,7 @@ async fn decide(
     // A chat that may only look is decided by that alone, whatever the bot's own mode; it is read at each request,
     // so a routine held to it since the agent started is held at once.
     if let Some(look) = crate::routine_trials::look_of_chat(app, chat).await? {
-        return Ok(look_decide(app, chat, look, secrets, &request).await);
+        return look_decide(app, chat, (bot, owner), look, secrets, &request).await;
     }
     let Some((bot_owner, mut current)) = app.hub.bot(bot).await? else { return Ok(Decision::Deny("The bot is gone.".into())) };
     // The owner's rules for all their bots come first.

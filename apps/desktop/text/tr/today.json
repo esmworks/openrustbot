@@ -89,5 +89,7 @@
   "today_loose_end_next": "Sonraki adım",
   "today_loose_end_idea": "Fikir",
   "today_loose_end_done": "Kapat",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Bitti",
+  "today_alert_unwanted": "Böylelerini gösterme"
 }

@@ -75,6 +75,7 @@ fn zone_of(chosen: &str, here: &str) -> String {
 
 pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {
     let mut out = vec![language(s, p), typing(s, p), start(p)];
+    out.extend(crate::work_finder::settings_card(s, p));
     out.extend(clock(s, p));
     out.extend(crate::mail_settings::card_of(s, p));
     out.extend(crate::person_rules::card(s, p));

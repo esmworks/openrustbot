@@ -4290,11 +4290,15 @@ public struct MemorySettings: Codable, Sendable, Equatable {
     /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
     /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
     public var looseEnds: Bool?
+    /// A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps
+    /// what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
+    public var workFinder: Bool?
 
-    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil) {
+    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
+        self.workFinder = workFinder
     }
 }
 
@@ -4415,11 +4419,16 @@ public struct EditMemorySettings: Codable, Sendable, Equatable {
     public var embeddings: String?
     public var reviewEvery: UInt32?
     public var looseEnds: Bool?
+    public var workFinder: Bool?
+    /// The person's time zone, for the times of the routine `work_finder` makes; the server's without one.
+    public var timezone: String?
 
-    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil) {
+    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil, workFinder: Bool? = nil, timezone: String? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
+        self.workFinder = workFinder
+        self.timezone = timezone
     }
 }
 
@@ -5898,17 +5907,20 @@ public struct RoutineAlert: Codable, Sendable, Equatable {
     public var detail: String?
     /// When it is due, Unix milliseconds.
     public var due: Int64?
+    /// Where it comes from, in a few words the run wrote ("Ayşe's mail").
+    public var source: String?
     /// When a run first raised it.
     public var since: Int64
     public var updatedAt: Int64
 
-    public init(routine: String, routineName: String, key: String, title: String, detail: String? = nil, due: Int64? = nil, since: Int64, updatedAt: Int64) {
+    public init(routine: String, routineName: String, key: String, title: String, detail: String? = nil, due: Int64? = nil, source: String? = nil, since: Int64, updatedAt: Int64) {
         self.routine = routine
         self.routineName = routineName
         self.key = key
         self.title = title
         self.detail = detail
         self.due = due
+        self.source = source
         self.since = since
         self.updatedAt = updatedAt
     }

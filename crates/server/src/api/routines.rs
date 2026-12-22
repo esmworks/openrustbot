@@ -298,6 +298,20 @@ pub(super) async fn today(
     Ok(Json(day))
 }
 
+pub(super) async fn close_alert(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    Json(close): Json<protocol::CloseAlert>,
+) -> Result<StatusCode, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    if crate::routine_alerts::close(&app, &routine.id, &close.key, close.unwanted).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchNote.into()))
+    }
+}
+
 pub(super) async fn decline_routine_idea(
     State(app): State<AppState>,
     axum::Extension(caller): axum::Extension<Caller>,

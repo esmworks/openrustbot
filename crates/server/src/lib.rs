@@ -59,6 +59,7 @@ mod memory_recall;
 pub mod memory_quiet;
 mod memory_review;
 pub mod memory_settings;
+pub mod work_finder;
 pub mod profile;
 mod memory_work;
 mod one_shot;

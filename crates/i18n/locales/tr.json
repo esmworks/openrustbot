@@ -439,6 +439,7 @@
   "routine_check_url": "Koşudan önce denetlenen sayfa bir http ya da https adresi olmalı.",
   "routine_watch_tool": "İzlenen bağlantı aracı, bu botun gördüğü, açık ve yalnızca okuyan bir araç olmalı; izlenen sayfayla birlikte olmaz.",
   "routine_check_file": "Koşudan önce denetlenen dosya, botun klasöründe bir yol olmalı; örneğin inbox/ ya da rapor.csv.",
+  "work_finder_no_bot": "Önce kendine ait bir botun olmalı: kimseyle paylaşılmamış, Claude, Codex ya da codezal kullanan.",
   "routine_check_arrived": "Koşunun gelmesini beklediği şey mail, whatsapp, waiting, failed ya da stuck olabilir.",
   "routine_trigger_filter": "Tetikleyicinin süzgeci yanlış: {why}",
   "routine_trigger_table": "Tetikleyicinin tablosu senin tablolarından biri değil.",

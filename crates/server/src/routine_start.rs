@@ -322,6 +322,9 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
     if routine.settings.report_only {
         prompt.push_str(&format!(" {REPORT_ONLY_NOTE}"));
     }
+    if let Some(alerts) = crate::routine_alerts::standing(app, &routine.id).await? {
+        prompt.push_str(&format!("\n\n{alerts}"));
+    }
     prompt.push_str(&format!("\n\n{filled}"));
     if let Some(skipped) = skipped_since_last(app, &routine.id, this_run).await? {
         prompt.push_str(&format!("\n\n{skipped}"));

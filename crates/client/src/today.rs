@@ -15,6 +15,12 @@ impl crate::Api {
         self.call_empty(self.http.post(self.url("/api/today/routine-ideas/decline")).json(&body)).await
     }
 
+    /// Closes an open alert a routine keeps: seen to, or `unwanted` when the person wants none like it.
+    pub async fn close_alert(&self, routine: &str, key: &str, unwanted: bool) -> anyhow::Result<()> {
+        let body = protocol::CloseAlert { key: key.to_owned(), unwanted };
+        self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/alerts/close"))).json(&body)).await
+    }
+
     /// Closes one of the promises the person made someone else: kept.
     pub async fn promise_done(&self, promise: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/promises/{promise}/done")))).await

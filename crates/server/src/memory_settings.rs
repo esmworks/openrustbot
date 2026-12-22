@@ -1,5 +1,6 @@
 //! How a person's bots keep notes, for that person alone: the embeddings model that lets search find notes by
-//! meaning, how often a bot goes over a chat to update its notes, and whether quiet chats are looked over for loose ends. Kept on the person, not on the server or a
+//! meaning, how often a bot goes over a chat to update its notes, whether quiet chats are looked over for
+//! loose ends, and whether a bot follows their work (`work_finder`). Kept on the person, not on the server or a
 //! bot, because the notes are the person's and the text of them goes to a provider only when the person chose one.
 
 use crate::App;
@@ -18,7 +19,7 @@ pub async fn read(app: &App, person: &str) -> anyhow::Result<MemorySettings> {
     let row: Option<(String, i64, bool)> =
         sqlx::query_as("SELECT memory_embeddings, memory_review_every, loose_ends FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
     let (embeddings, every, loose_ends) = row.unwrap_or_else(|| (String::new(), 20, true));
-    Ok(MemorySettings { embeddings, review_every: u32::try_from(every).unwrap_or(20), loose_ends })
+    Ok(MemorySettings { embeddings, review_every: u32::try_from(every).unwrap_or(20), loose_ends, work_finder: crate::work_finder::on(app, person).await? })
 }
 
 /// The provider and the model id of an embeddings model, or why it is not one.
@@ -48,6 +49,9 @@ pub async fn edit(
     }
     if edit.review_every.is_some_and(|n| !REVIEW_CHOICES.contains(&n)) {
         return Err(bad(Key::MemoryReviewEvery));
+    }
+    if let Some(on) = edit.work_finder {
+        crate::work_finder::switch(&app, &me, on, edit.timezone.as_deref()).await?;
     }
     save(&app, &me.id, embeddings, edit.review_every, edit.loose_ends).await?;
     // A new model means every note needs a new vector.

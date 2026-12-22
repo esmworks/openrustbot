@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Önce soran botlarınızın, kendi listeleri izin verse bile her zaman sorduğu adımlar.",
   "person_rules_ask_title": "Tüm botlarınızda her zaman sor",
   "person_rules_block_hint": "Önce soran botlarınızın asla atmadığı adımlar: her botun kendi listesinden önce, kart açılmadan reddedilir. Tam erişimli bir bot hiçbir listeye bağlı değildir. Bir botun kuralları gibi yazılır, ör. Bash(git push) ya da WebFetch.",
-  "person_rules_block_title": "Önce soran botlarınızda asla"
+  "person_rules_block_title": "Önce soran botlarınızda asla",
+  "general_work_finder_title": "Asistan",
+  "general_work_finder": "Asistanım işlerimi takip etsin",
+  "general_work_finder_hint": "Hafta içi sabah, öğle ve 17:50'de botlarla konuşurken söylediklerine ve bağladığın uygulamalara (mail, takvim, WhatsApp ve diğerleri) bakar. Sana düşen işleri çıkarır, cevap yazmak ya da araştırmak gibi hazırlayabildiğini hazırlar, açık olanları Bugün'e yazar. Sen \"yap\" demeden bir şey göndermez, değiştirmez. Yapay zekâ kotandan harcar."
 }

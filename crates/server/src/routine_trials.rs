@@ -16,6 +16,9 @@ use sqlx::Row;
 pub enum Look {
     /// The chat of a routine that only looks and reports.
     Report,
+    /// A run that follows the person's work (`work_finder`): it reads their connections too, but opens no address and
+    /// leaves the bot's notes alone, as strangers wrote part of what it reads.
+    Assist,
     /// A routine's trial chat: what would change something is written down instead.
     Trial,
 }
@@ -28,15 +31,15 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
     }
     // A routine's own chat, its trial chat, or a chat one of its runs was given alone before runs all wrote in the main
     // chat (which names the routine).
-    let row: Option<(String, Option<String>, bool)> = sqlx::query_as(
-        "SELECT chat, settings, trial_chat IS ?1 FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1",
+    let row: Option<(bool, Option<String>, bool)> = sqlx::query_as(
+        "SELECT EXISTS(SELECT 1 FROM people WHERE work_finder = routines.id), settings, trial_chat IS ?1 FROM routines WHERE chat = ?1 OR trial_chat = ?1 OR id = (SELECT routine FROM chats WHERE id = ?1) LIMIT 1",
     )
     .bind(chat)
     .fetch_optional(&app.hub.read)
     .await?;
     Ok(match row {
         Some((_, _, true)) => Some(Look::Trial),
-        Some((_, settings, _)) if settings.as_deref().and_then(|s| serde_json::from_str::<RoutineSettings>(s).ok()).is_some_and(|s| s.report_only) => Some(Look::Report),
+        Some((assists, settings, _)) => look_of(assists, settings.as_deref()),
         // The main chat between runs' turns is the person's.
         _ => None,
     })
@@ -44,9 +47,19 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
 
 /// Whether the agent of `run`'s session of its own may only look: its routine only looks and reports.
 pub async fn look_of_run(app: &App, run: &str) -> anyhow::Result<Option<Look>> {
-    let settings: Option<String> =
-        sqlx::query_scalar("SELECT o.settings FROM routine_runs r JOIN routines o ON o.id = r.routine WHERE r.id = ?").bind(run).fetch_optional(&app.hub.read).await?;
-    Ok(settings.and_then(|s| serde_json::from_str::<RoutineSettings>(&s).ok()).is_some_and(|s| s.report_only).then_some(Look::Report))
+    let row: Option<(bool, String)> = sqlx::query_as(
+        "SELECT EXISTS(SELECT 1 FROM people WHERE work_finder = o.id), o.settings FROM routine_runs r JOIN routines o ON o.id = r.routine WHERE r.id = ?",
+    )
+    .bind(run)
+    .fetch_optional(&app.hub.read)
+    .await?;
+    Ok(row.and_then(|(assists, settings)| look_of(assists, Some(&settings))))
+}
+
+/// How a routine with these settings is held, `assists` when it is the one that follows its owner's work.
+fn look_of(assists: bool, settings: Option<&str>) -> Option<Look> {
+    let held = settings.and_then(|s| serde_json::from_str::<RoutineSettings>(s).ok()).is_some_and(|s| s.report_only);
+    held.then_some(if assists { Look::Assist } else { Look::Report })
 }
 
 /// Whether `chat` is a routine's trial chat: its answers are for the routine's page, not the person's phone.

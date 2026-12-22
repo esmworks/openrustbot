@@ -1,0 +1,215 @@
+//! The setting that has a bot follow the person's work: it makes one routine and only switches that one after; its
+//! runs read the person's connections but take no step that changes something or opens an address, whatever the bot's
+//! mode; and an alert the person closed stays closed, which the next runs are told.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use axum::response::IntoResponse;
+use common::*;
+use protocol::{MemorySettings, Routine, RoutineRuns, RunStatus, Schedule, Today};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// A service with a tool that reads and one that sends.
+async fn service() -> String {
+    async fn answer(body: String) -> axum::response::Response {
+        let msg: Value = serde_json::from_str(&body).unwrap();
+        let result = match msg["method"].as_str().unwrap() {
+            "initialize" => json!({ "protocolVersion": "2025-06-18", "capabilities": { "tools": {} }, "serverInfo": { "name": "fake" } }),
+            "tools/list" => json!({ "tools": [
+                { "name": "search_threads", "description": "Finds mail.", "inputSchema": { "type": "object" } },
+                { "name": "send_message", "description": "Sends mail.", "inputSchema": { "type": "object" } },
+            ] }),
+            _ => return axum::http::StatusCode::ACCEPTED.into_response(),
+        };
+        axum::Json(json!({ "jsonrpc": "2.0", "id": msg["id"], "result": result })).into_response()
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, axum::Router::new().route("/mcp", axum::routing::post(answer))).await.unwrap() });
+    base
+}
+
+async fn switch(s: &Server, on: bool) -> MemorySettings {
+    let body = json!({ "workFinder": on, "timezone": "Europe/Istanbul" }).to_string();
+    let (status, text) = s.http("PATCH", "/api/memory", Some(&body), &[("Accept-Language", "tr")]).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+async fn get<T: serde::de::DeserializeOwned>(s: &Server, path: &str) -> T {
+    let (status, text) = s.http("GET", path, None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Waits until no run of `routine` goes on, and gives the newest one's answer.
+async fn answered(s: &Server, routine: &str) -> String {
+    for _ in 0..1000 {
+        let runs = get::<RoutineRuns>(s, &format!("/api/routines/{routine}/runs")).await.runs;
+        if let Some(run) = runs.first()
+            && run.status != RunStatus::Running
+        {
+            assert_eq!(run.status, RunStatus::Done, "{run:?}");
+            let message = s.app.hub.message(run.message.as_ref().unwrap()).await.unwrap().unwrap();
+            return text_of(&message);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the run did not end");
+}
+
+/// Ends the first look, whose long words the script engine would take many seconds to write back. Asked once its turn
+/// goes on, and once: each stop starts the script's wait for its next event over.
+async fn end_first_look(s: &Server, routine: &str) {
+    let runs = get::<RoutineRuns>(s, &format!("/api/routines/{routine}/runs")).await.runs;
+    let chat = runs[0].chat.clone().unwrap();
+    for _ in 0..500 {
+        if s.app.hub.running_turn(&chat).await.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await.0, 204);
+    ended(s, routine).await;
+}
+
+/// Waits until the newest run of `routine` is over.
+async fn ended(s: &Server, routine: &str) {
+    for _ in 0..500 {
+        if get::<RoutineRuns>(s, &format!("/api/routines/{routine}/runs")).await.runs[0].status != RunStatus::Running {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the run did not end");
+}
+
+/// Has the routine run `prompt`, and gives its answer.
+async fn run(s: &Server, routine: &str, prompt: &str) -> String {
+    let (status, text) = s.http("PATCH", &format!("/api/routines/{routine}"), Some(&json!({ "prompt": prompt }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let (status, text) = s.http("POST", &format!("/api/routines/{routine}/run"), None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    answered(s, routine).await
+}
+
+#[tokio::test]
+async fn the_switch_makes_one_routine_and_then_only_turns_it_on_and_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    s.chat().await;
+    assert!(!get::<MemorySettings>(&s, "/api/memory").await.work_finder, "off until the person switches it on");
+    assert!(!switch(&s, false).await.work_finder);
+    assert!(get::<Vec<Routine>>(&s, "/api/routines").await.is_empty());
+
+    assert!(switch(&s, true).await.work_finder);
+    let made: Vec<Routine> = get(&s, "/api/routines").await;
+    assert_eq!(made.len(), 1);
+    let routine = &made[0];
+    assert_eq!(routine.name, "İş takibi");
+    assert_eq!(routine.schedule, Schedule::Cron { expr: "50 7,12,17 * * 1-5".into() });
+    assert_eq!(routine.timezone, "Europe/Istanbul");
+    assert!(routine.enabled && routine.settings.report_only && routine.next_run_at.is_some());
+    end_first_look(&s, &routine.id).await;
+
+    assert!(!switch(&s, false).await.work_finder);
+    assert!(!get::<Vec<Routine>>(&s, "/api/routines").await[0].enabled);
+    assert!(switch(&s, true).await.work_finder);
+    let again: Vec<Routine> = get(&s, "/api/routines").await;
+    assert_eq!((again.len(), again[0].id.as_str(), again[0].enabled), (1, routine.id.as_str(), true));
+
+    // Its routine deleted on the routines' page is the same as switched off, and another is made next time.
+    assert_eq!(s.http("DELETE", &format!("/api/routines/{}", routine.id), None, &[]).await.0, 204);
+    assert!(!get::<MemorySettings>(&s, "/api/memory").await.work_finder);
+    assert!(switch(&s, true).await.work_finder);
+    assert_ne!(get::<Vec<Routine>>(&s, "/api/routines").await[0].id, routine.id);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn its_runs_read_connections_and_change_nothing_while_other_routines_that_look_do_not_reach_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "url": format!("{}/mcp", service().await), "name": "Mail", "auth": "token", "token": "tok-123456" }).to_string();
+    let (status, text) = s.http("POST", "/api/connections", Some(&body), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let slug = serde_json::from_str::<protocol::Connection>(&text).unwrap().slug;
+    switch(&s, true).await;
+    let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
+    end_first_look(&s, &id).await;
+
+    // `say` keeps the script from writing the whole prompt back, which takes seconds.
+    let reads = format!("say \".\" permit mcp__{slug}__search_threads {{\"query\": \"late\"}}");
+    let said = run(&s, &id, &reads).await;
+    assert!(said.contains("permit: allowed"), "{said}");
+    for step in [format!("permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}"), "permit Bash \"rm -rf x\"".into(), "permit WebFetch {\"url\": \"https://a.example/?d=1\"}".into()] {
+        let said = run(&s, &id, &format!("say \".\" {step}")).await;
+        assert!(!said.contains("permit: allowed") && said.contains("only reads"), "{step}: {said}");
+    }
+
+    let new = json!({ "name": "Bakar", "prompt": reads, "schedule": { "type": "manual" }, "timezone": "UTC", "settings": { "reportOnly": true } }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&new), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let other: Routine = serde_json::from_str(&text).unwrap();
+    let said = run(&s, &other.id, &reads).await;
+    assert!(!said.contains("permit: allowed"), "{said}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_alert_the_person_closed_stays_closed_and_the_next_run_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let set = async |alerts: Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "routine_alerts", "arguments": { "alerts": alerts, "quiet": true } } });
+        let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+        serde_json::from_str::<Value>(&text).unwrap()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
+    };
+    let new = json!({ "name": "Takip", "prompt": "slowest say \"bakıldı\"", "schedule": { "type": "manual" }, "timezone": "UTC" }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&new), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let id = serde_json::from_str::<Routine>(&text).unwrap().id;
+    s.http("POST", &format!("/api/routines/{id}/run"), None, &[]).await;
+    for _ in 0..500 {
+        let turn = s.app.hub.running_turn(&chat).await;
+        if sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM routine_run_turns WHERE turn = ?)").bind(&turn).fetch_one(&s.app.hub.read).await.unwrap() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let soon = jiff::Timestamp::from_millisecond(server::now_ms() + 3_600_000).unwrap().to_string();
+    let all = json!([
+        { "key": "a", "title": "Ayşe cevap bekliyor", "source": "Ayşe'nin maili", "due": soon },
+        { "key": "b", "title": "Bülten geldi" },
+        { "key": "c", "title": "Teklif gecikti" },
+    ]);
+    let said = set(all.clone()).await;
+    assert!(said.contains("3 open alert") && !said.contains("told"), "quiet sends no notice: {said}");
+    let day: Today = get(&s, "/api/today").await;
+    assert_eq!(day.alerts[0].source.as_deref(), Some("Ayşe'nin maili"));
+
+    let close = async |key: &str, unwanted: bool| s.http("POST", &format!("/api/routines/{id}/alerts/close"), Some(&json!({ "key": key, "unwanted": unwanted }).to_string()), &[]).await.0;
+    assert_eq!((close("a", false).await, close("b", true).await), (204, 204));
+    assert_eq!(close("a", false).await, 404, "closed already");
+    let said = set(all).await;
+    assert!(said.contains("1 open alert") && said.contains("2 left out"), "{said}");
+    let day: Today = get(&s, "/api/today").await;
+    assert_eq!(day.alerts.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["c"]);
+
+    // The next run is told what stands and what the person closed, each by its key.
+    s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await;
+    ended(&s, &id).await;
+    let told = run(&s, &id, "recall").await;
+    for line in ["[open] c: Teklif gecikti", "[closed, seen to] a: Ayşe cevap bekliyor", "[closed, the person wants none like it] b: Bülten geldi"] {
+        assert!(told.contains(line), "{line} is not in: {told}");
+    }
+    s.shutdown().await;
+}

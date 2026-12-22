@@ -6411,6 +6411,11 @@
           "type": "boolean",
           "description": "A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a\ndeadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.",
           "default": true
+        },
+        "workFinder": {
+          "type": "boolean",
+          "description": "A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps\nwhat waits for them on Today. Kept as a routine of theirs, which this switches on and off.",
+          "default": false
         }
       },
       "required": [
@@ -6588,6 +6593,21 @@
             "boolean",
             "null"
           ],
+          "default": null
+        },
+        "workFinder": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The person's time zone, for the times of the routine `work_finder` makes; the server's without one.",
           "default": null
         }
       },
@@ -8983,6 +9003,13 @@
           ],
           "format": "int64",
           "description": "When it is due, Unix milliseconds."
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it comes from, in a few words the run wrote (\"Ayşe's mail\")."
         },
         "since": {
           "type": "integer",

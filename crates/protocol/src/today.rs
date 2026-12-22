@@ -64,9 +64,23 @@ pub struct RoutineAlert {
     /// When it is due, Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<i64>,
+    /// Where it comes from, in a few words the run wrote ("Ayşe's mail").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// When a run first raised it.
     pub since: i64,
     pub updated_at: i64,
+}
+
+/// `POST /api/routines/{routine}/alerts/close`: the person closes an open alert, and the routine's later runs leave it
+/// closed.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseAlert {
+    pub key: String,
+    /// They want none like it, rather than having seen to it.
+    #[serde(default)]
+    pub unwanted: bool,
 }
 
 /// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not

@@ -457,17 +457,19 @@ fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
 }
 
 /// The open alerts the person's routines keep, the soonest due first: each names its routine and when it is due, in
-/// red once that has passed, and opens the routine.
+/// red once that has passed, and opens the routine. The person closes one as seen to, or as a kind they want none of.
 fn alerts(s: &Host, p: &Pal, d: &Today) -> El {
     let mut b = boxed("today-alerts", p);
     let routines = s.store.routines();
     for a in &d.alerts {
+        // Where it comes from says more than which routine found it.
+        let from = a.source.clone().unwrap_or_else(|| a.routine_name.clone());
         let second = match a.due {
             Some(due) => {
                 let t = rune::LocalTime::at(due);
-                t!("today_alert_due", routine = a.routine_name, when = format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute))
+                t!("today_alert_due", routine = from, when = format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute))
             }
-            None => a.routine_name.clone(),
+            None => from,
         };
         let late = a.due.is_some_and(|due| due < s.now_ms);
         let mut line = panels::line(format!("alert-{}-{}", a.routine, a.key)).radius(12.0).hover(p.layer2);
@@ -475,7 +477,14 @@ fn alerts(s: &Host, p: &Pal, d: &Today) -> El {
             let (id, bot) = (r.id.clone(), r.bot.clone());
             line = line.role("button").label(t!("today_open_routine")).on_press(move |s: &mut Host| s.open_routine(Some(&id), &bot));
         }
-        b = b.child(line.child(words(p, a.title.clone(), Some(second), late)).child(spacer()));
+        let button = |key: &str, label: &str, unwanted: bool| {
+            let (routine, matter) = (a.routine.clone(), a.key.clone());
+            session_view::dock::button(p, &format!("{key}-{routine}-{matter}"), label, session_view::dock::Variant::Ghost, None, true)
+                .on_press(move |s: &mut Host| s.close_alert(&routine, &matter, unwanted))
+        };
+        let said = words(p, a.title.clone(), Some(second), late)
+            .children(a.detail.clone().map(|d| text(d).key("alert-detail").font(type_::LABEL).color(p.muted).wrap()));
+        b = b.child(line.child(said).child(button("alert-unwanted", t!("today_alert_unwanted"), true)).child(button("alert-done", t!("today_alert_done"), false)));
     }
     b
 }

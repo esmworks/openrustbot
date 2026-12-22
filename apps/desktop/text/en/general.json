@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Steps your bots that ask first always ask about, even when a bot's own list allows them.",
   "person_rules_ask_title": "Always ask, on all your bots",
   "person_rules_block_hint": "Steps your bots that ask first never take, refused without a card, before each bot's own lists. A bot with full access is not held by any list. Written like a bot's rules, e.g. Bash(git push) or WebFetch.",
-  "person_rules_block_title": "Never, on your bots that ask first"
+  "person_rules_block_title": "Never, on your bots that ask first",
+  "general_work_finder_title": "Assistant",
+  "general_work_finder": "Have my assistant follow my work",
+  "general_work_finder_hint": "On weekdays, in the morning, after noon and at 17:50, it goes over what you said to your bots and the apps you connected (mail, calendar, WhatsApp and others). It finds what is yours to do, prepares what it can, such as an answer or a search, and puts what is open on Today. It sends and changes nothing until you say so. It uses your AI allowance."
 }

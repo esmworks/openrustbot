@@ -6,6 +6,18 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- "Have my assistant follow my work" in Settings › General, off until switched on: on weekdays, in the morning, after
+  noon and at 17:50, a bot goes over what the person said in their chats and what came in the apps they connected,
+  finds what is theirs to do, prepares what it can in words (an answer, a search) and tells them only what is new. It
+  is a routine they can change. Its runs only read, whatever the bot's mode: a connection's tool that changes or sends
+  something is refused, and no address is opened.
+- An alert a routine keeps on Today says where it comes from and what was prepared, and the person closes it: "Done",
+  or "None like this". A closed one is not raised again for thirty days, and the routine's runs are told of it.
+
 ## 0.61.0 — 2026-12-22
 
 ### Added

@@ -155,6 +155,7 @@ mod settings;
 mod setup;
 mod mail_settings;
 mod memory_settings;
+mod work_finder;
 mod person_invite;
 mod profile_page;
 mod ai_services;

@@ -105,6 +105,10 @@ pub struct MemorySettings {
     /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
     #[serde(default = "yes")]
     pub loose_ends: bool,
+    /// A bot goes over the person's chats and connected apps three times a working day, prepares what it can and keeps
+    /// what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
+    #[serde(default)]
+    pub work_finder: bool,
 }
 
 fn yes() -> bool {
@@ -121,4 +125,9 @@ pub struct EditMemorySettings {
     pub review_every: Option<u32>,
     #[serde(default)]
     pub loose_ends: Option<bool>,
+    #[serde(default)]
+    pub work_finder: Option<bool>,
+    /// The person's time zone, for the times of the routine `work_finder` makes; the server's without one.
+    #[serde(default)]
+    pub timezone: Option<String>,
 }

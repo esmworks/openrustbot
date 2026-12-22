@@ -68,6 +68,6 @@ impl Host {
     /// Saves what changed; the server's words answer a model it cannot use.
     pub(crate) fn save_memory(&self, embeddings: Option<String>, review_every: Option<u32>, loose_ends: Option<bool>) {
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&protocol::EditMemorySettings { embeddings, review_every, loose_ends }).await?)) });
+        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&protocol::EditMemorySettings { embeddings, review_every, loose_ends, ..Default::default() }).await?)) });
     }
 }

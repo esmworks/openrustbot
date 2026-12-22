@@ -102,6 +102,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/routines/{routine}/runs/{run}/retry", post(retry_routine_run))
         .route("/api/routines/health", get(routines_health))
         .route("/api/routines/{routine}/health", get(routine_health))
+        .route("/api/routines/{routine}/alerts/close", post(close_alert))
         .route("/api/routines/{routine}/findings", post(act_on_finding))
         .route("/api/routines/{routine}/versions", get(routine_versions))
         .route("/api/routines/{routine}/trials", get(routine_trials).post(start_routine_trial))
