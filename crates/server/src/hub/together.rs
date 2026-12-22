@@ -182,7 +182,7 @@ impl Hub {
             }
             for (id, _) in messages {
                 let message = load_message(&mut tx, &id).await?;
-                events.push(write_event(&mut tx, Some(&r.chat), None, |rev| ServerMsg::Message { rev, message }).await?);
+                events.push(write_event(&mut tx, Some(&r.chat), None, |rev| ServerMsg::Message { rev, message, about: None }).await?);
             }
             // The turn running now, which the feed would otherwise bring from its middle.
             if let Some(live) = live {

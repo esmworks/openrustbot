@@ -166,7 +166,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     tx.commit().await?;
     drop(w);
     for (title, detail) in &tell {
-        let about = Some((protocol::NoticeKind::Routine, &caller.bot));
+        let about = Some((protocol::NoticeKind::Routine, caller.bot.as_str()));
         crate::push::needs_you(app, &owner, about, &format!("{name}: {title}"), detail.as_deref().unwrap_or_default()).await;
     }
     Ok(format!(
