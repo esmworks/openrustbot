@@ -2,7 +2,8 @@
 //! morning", a bot that searched with words the person did not use found nothing when every word had to appear, and
 //! told the person it had missed it. So when no message holds every word, those holding some of them are given, said
 //! as such; `hours` keeps to the latest ones, as "this morning" or "yesterday" ask; and `all_bots` reaches the person's
-//! own chats with their other bots, where a matter may have been talked over first.
+//! own chats with their other bots, where a matter may have been talked over first. The steps taken there are looked
+//! through too (`step_search`), after what was said.
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
@@ -14,8 +15,8 @@ pub const NAME: &str = "search_chats";
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Search the saved messages of your chats with the person you work for. Messages holding every \
-                      word come first; when none does, those holding some of the words, or longer words they begin, are \
+        description: "Search the saved messages of your chats with the person you work for, and the steps you took in \
+                      them (the tool, what it was for, why it failed). Messages holding every word come first; when none does, those holding some of the words, or longer words they begin, are \
                       given. Turkish letters match their plain forms (ı/i, ş/s). Returns the best matches with the chat \
                       title and time. Search here before you tell the person you do not know, missed or were not told \
                       something: try other words, hours for a time (this morning: 12) and all_bots before saying so.",
@@ -41,12 +42,14 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let bot = (chat.is_some() || !args["all_bots"].as_bool().unwrap_or(false)).then_some(caller.bot.as_str());
     let find = crate::search::Find { bot, person: &caller.person, since, limit, chat };
     let mut hits = crate::search::in_bot_chats(&app.hub.read, query, &find, false).await?;
+    let mut steps = crate::step_search::told(app, query, &find, false).await?;
     let mut head = "";
-    if hits.is_empty() {
+    if hits.is_empty() && steps.is_empty() {
+        steps = crate::step_search::told(app, query, &find, true).await?;
         hits = crate::search::in_bot_chats(&app.hub.read, query, &find, true).await?;
         head = "No message holds every word; these hold some of them.\n\n";
     }
-    if hits.is_empty() {
+    if hits.is_empty() && steps.is_empty() {
         return Ok("No messages match. Try other words, a longer time or all_bots before saying it was not said.".into());
     }
     let mut out = head.to_owned();
@@ -55,5 +58,6 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         let with = h.bot_name.map(|b| format!(" · with {b}")).unwrap_or_default();
         out.push_str(&format!("[{}{with} · {} · {}]\n{}\n\n", h.chat_title, h.author_kind, crate::tools::iso(h.created_at), text));
     }
+    out.push_str(&steps);
     Ok(out.trim_end().to_owned())
 }

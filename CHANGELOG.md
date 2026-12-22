@@ -41,6 +41,8 @@ start.
   reach it.
 - Bots, routines and the assistant following your work see when someone mentions you in a WhatsApp group they may read,
   and that you have not written there since. Before, a question put to you in a group looked like the rest of its talk.
+- A bot searching its chats finds the steps it took there too: the tool, what it was for and why it failed. It read only
+  what was said, so what it had done without speaking of it was not found, and could be done again.
 
 ### Changed
 

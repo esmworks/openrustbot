@@ -291,6 +291,7 @@ mod waits;
 mod teams;
 pub mod instructions_doc;
 pub mod left_running;
+mod step_search;
 pub mod library;
 pub mod stop_words;
 pub mod tools;
