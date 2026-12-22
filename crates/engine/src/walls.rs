@@ -317,7 +317,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn on_macos_the_open_folders_come_after_the_hidden_ones() {
-        let walls = Walls { hidden: vec!["/d".into()], open: vec!["/d/w".into()], readable: vec!["/d/r".into()] };
+        let walls = Walls { hidden: vec!["/a/d".into()], open: vec!["/a/d/w".into()], readable: vec!["/a/d/r".into()] };
         let p = imp::profile(&walls);
         let (hide, read, open) = (p.find("HIDDEN_0").unwrap(), p.find("READABLE_0").unwrap(), p.find("OPEN_0").unwrap());
         assert!(hide < read && read < open, "{p}");
