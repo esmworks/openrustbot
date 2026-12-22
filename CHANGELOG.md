@@ -69,6 +69,8 @@ start.
   what is missing, and signing in again in Settings › Connections asks for that permission too.
 - A chat on a Gemini or Antigravity bot that gathered more pictures than the service takes goes on in a new session.
   Every message after failed the same way.
+- In a voice call the bot's question is told, with its choices, as soon as it is asked. The call fell silent until the
+  question was answered on the screen.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen

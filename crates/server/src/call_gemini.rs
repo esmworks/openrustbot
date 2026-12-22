@@ -110,6 +110,12 @@ async fn connection(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc:
                 let (out, kept) = match s {
                     Say::Audio(pcm) if state.ready => (audio(&pcm), None),
                     Say::Audio(_) => continue,
+                    Say::Meanwhile { text, .. } if !state.ready => {
+                        state.unsaid.push(text);
+                        continue;
+                    }
+                    // The tool's answer ends its request, so words before it go as new ones.
+                    Say::Meanwhile { text, .. } => (meanwhile(&text), Some(text)),
                     Say::Answer { text, .. } if !state.ready => {
                         state.unsaid.push(text);
                         continue;
@@ -225,6 +231,14 @@ fn answer(id: &str, text: &str) -> Value {
 fn told(text: &str) -> Value {
     json!({ "clientContent": {
         "turns": [{ "role": "user", "parts": [{ "text": format!("(An earlier request was answered. Tell the person.)\n{text}") }] }],
+        "turnComplete": true,
+    } })
+}
+
+/// Words from the bot while it still works on a request, for the voice to say.
+fn meanwhile(text: &str) -> Value {
+    json!({ "clientContent": {
+        "turns": [{ "role": "user", "parts": [{ "text": format!("(The bot still works on the request and needs the person. Tell the person.)\n{text}") }] }],
         "turnComplete": true,
     } })
 }

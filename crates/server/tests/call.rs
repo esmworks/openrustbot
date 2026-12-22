@@ -25,6 +25,8 @@ use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
 struct Heard {
     keys: Vec<String>,
     messages: Vec<Value>,
+    /// What the person is heard saying, when not the usual words.
+    says: Option<String>,
 }
 
 const PATH: &str = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
@@ -45,6 +47,14 @@ async fn speak(mut socket: WebSocket, heard: Arc<Mutex<Heard>>) {
             vec![json!({ "setupComplete": {} })]
         } else if v.get("realtimeInput").is_some() && !asked {
             asked = true;
+            let says = heard.lock().unwrap().says.clone();
+            if let Some(words) = says {
+                let replies = [json!({ "serverContent": { "inputTranscription": { "text": words } } }), json!({ "toolCall": { "functionCalls": [{ "id": "c1", "name": "ask_bot" }] } })];
+                for reply in replies {
+                    let _ = socket.send(WsMessage::Binary(reply.to_string().into_bytes().into())).await;
+                }
+                continue;
+            }
             // The model's own words in the call are not the person's, and never reach the chat.
             vec![
                 json!({ "serverContent": { "inputTranscription": { "text": "say \"Toplantı " } } }),
@@ -150,6 +160,51 @@ async fn a_call_hands_what_the_person_asks_to_the_bot_and_gives_its_answer_to_th
     let mut again = open_call(&s, &chat).await.unwrap();
     assert_eq!(next_said(&mut again).await, CallSays::Ready);
     drop(again);
+    s.shutdown().await;
+}
+
+/// The bot waits for the answer within its turn, so without a word of the question the call would be silent until then.
+#[tokio::test]
+async fn a_question_the_bot_asks_while_it_works_is_told_in_the_call_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (origin, heard) = fake_voice().await;
+    heard.lock().unwrap().says = Some("slowest report please".into());
+    let s = Server::start_with(dir.path(), |c| c.live_origin = Some(origin)).await;
+    let chat = s.chat().await;
+    for (method, path, body) in [("PATCH", "/api/voice", json!({ "live": "gemini/gemini-4-live" })), ("PUT", "/api/providers/gemini", json!({ "key": "gem-key" }))] {
+        let (status, body) = s.http(method, path, Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    let mut call = open_call(&s, &chat).await.unwrap();
+    assert_eq!(next_said(&mut call).await, CallSays::Ready);
+    call.send(tungstenite::Message::Binary(vec![0u8; 960].into())).await.unwrap();
+    let CallSays::Asked { .. } = next_said(&mut call).await else { panic!("no request went to the bot") };
+
+    let spec = json!({ "kind": "question", "questions": [{ "id": "q", "question": "Hangi gün?", "options": [{ "id": "a", "label": "Pazartesi" }, { "id": "b", "label": "Cuma" }] }] });
+    let spec: protocol::CardSpec = serde_json::from_value(spec).unwrap();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while s.app.hub.add_card(&chat, spec.clone()).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the bot never began its turn");
+    let told = || {
+        let heard = heard.lock().unwrap();
+        heard.messages.iter().filter_map(|m| m.pointer("/clientContent/turns/0/parts/0/text")?.as_str().map(str::to_owned)).collect::<Vec<_>>()
+    };
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while told().is_empty() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the voice was not told of the question");
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let told = told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("Hangi gün? (Pazartesi; Cuma)") && told[0].contains("on the screen"), "{told:?}");
+    drop(call);
     s.shutdown().await;
 }
 

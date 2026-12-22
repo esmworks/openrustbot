@@ -64,7 +64,8 @@ async fn session(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc::Se
                 let out = match s {
                     Say::Audio(pcm) if state.started => audio(&pcm),
                     Say::Audio(_) => continue,
-                    Say::Answer { id, text } => commentary(&id, &text),
+                    // A delegation takes any number of updates.
+                    Say::Answer { id, text } | Say::Meanwhile { id, text } => commentary(&id, &text),
                 };
                 if ws.send(Message::Text(out.to_string().into())).await.is_err() {
                     return Some(None);
