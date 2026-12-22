@@ -116,6 +116,10 @@ async fn the_switch_makes_one_routine_and_then_only_turns_it_on_and_off() {
     assert_eq!(routine.schedule, Schedule::Cron { expr: "50 7,12,17 * * 1-5".into() });
     assert_eq!(routine.timezone, "Europe/Istanbul");
     assert!(routine.enabled && routine.settings.report_only && routine.next_run_at.is_some());
+    // Its very first look is told what every look is, so it is noted as the week's wide one.
+    let first = get::<RoutineRuns>(&s, &format!("/api/routines/{}/runs", routine.id)).await.runs[0].id.clone();
+    let sweep: Option<String> = sqlx::query_scalar("SELECT work_sweep FROM people WHERE work_finder = ?").bind(&routine.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(sweep, Some(first));
     end_first_look(&s, &routine.id).await;
 
     assert!(!switch(&s, false).await.work_finder);
@@ -183,7 +187,8 @@ async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join(server::db_seal::DB));
     let mut db = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
     sqlx::query("UPDATE routine_runs SET started_at = started_at - 7 * 86400000 WHERE routine = ?").bind(&id).execute(&mut db).await.unwrap();
-    assert!(look_note(&s.app, &id, "Europe/Istanbul", "").await.unwrap().contains(WIDE_NOTE));
+    let said = look_note(&s.app, &id, "Europe/Istanbul", "").await.unwrap();
+    assert!(said.contains(WIDE_NOTE) && said.contains("more than a week ago, so go back to then"), "nothing in between is left out: {said}");
     run(&s, &own, "say .").await;
     let looked = loop {
         if let ServerMsg::Routine { routine, .. } = feed.next().await

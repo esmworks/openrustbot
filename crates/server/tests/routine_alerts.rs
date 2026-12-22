@@ -46,7 +46,7 @@ async fn a_runs_alerts_replace_the_list_and_show_on_today() {
     }
     let soon = jiff::Timestamp::from_millisecond(server::now_ms() + 3_600_000).unwrap().to_string();
     let (failed, said) = call("routine_alerts", json!({ "alerts": [
-        { "key": "PO-1", "title": "PO-1 gecikti", "due": soon },
+        { "key": "PO-1", "title": "PO-1 gecikti", "due": soon, "detail": "Cevap hazır", "source": "Ayşe'nin maili" },
         { "key": "PO-2", "title": "PO-2 bekliyor", "due": "2099-01-01" },
     ] })).await;
     assert!(!failed && said.contains("2 open alert") && said.contains("1 told"), "{said}");
@@ -54,12 +54,18 @@ async fn a_runs_alerts_replace_the_list_and_show_on_today() {
     assert_eq!(alerts.iter().map(|a| (a.key.as_str(), a.routine_name.as_str())).collect::<Vec<_>>(), [("PO-1", "Siparişler"), ("PO-2", "Siparişler")]);
     let since = alerts[0].since;
 
-    // The same key stays one line, its first time kept; one left out is resolved; a matter told once is not again.
-    let (failed, said) = call("routine_alerts", json!({ "alerts": [{ "key": "PO-1", "title": "PO-1 hâlâ gecikti", "due": soon }] })).await;
-    assert!(!failed && said.contains("1 open alert") && said.contains("1 resolved") && !said.contains("told"), "{said}");
+    // The same key stays one line, its first time kept, and so is what a run leaves out of it; one left out is resolved
+    // and named, as the run may have set it before its agent let go of it; a matter told once is not again.
+    let (failed, said) = call("routine_alerts", json!({ "alerts": [{ "key": "PO-1", "title": "PO-1 hâlâ gecikti" }] })).await;
+    assert!(!failed && said.contains("1 open alert") && said.contains("1 resolved") && said.contains("PO-2: PO-2 bekliyor") && !said.contains("told"), "{said}");
     let alerts = today().await;
     assert_eq!(alerts.len(), 1);
     assert_eq!((alerts[0].title.as_str(), alerts[0].since), ("PO-1 hâlâ gecikti", since));
+    assert_eq!((alerts[0].detail.as_deref(), alerts[0].source.as_deref(), alerts[0].due.is_some()), (Some("Cevap hazır"), Some("Ayşe'nin maili"), true));
+    let (failed, said) = call("routine_alerts", json!({ "alerts": [{ "key": "PO-1", "title": "PO-1 hâlâ gecikti", "due": "", "detail": "" }] })).await;
+    assert!(!failed, "{said}");
+    let alerts = today().await;
+    assert_eq!((alerts[0].detail.as_deref(), alerts[0].source.as_deref(), alerts[0].due), (None, Some("Ayşe'nin maili"), None), "given empty, it is cleared");
 
     // A routine switched off has no run left to resolve them, so they leave the Today page; on again, they are back.
     let on = |on: bool| json!({ "enabled": on }).to_string();
