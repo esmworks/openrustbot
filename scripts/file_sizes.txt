@@ -12,7 +12,7 @@ apps/browser-engine/src/handlers.rs 1473
 apps/browser-engine/src/prompts.rs 1144
 apps/desktop/src/panels.rs 1175
 apps/desktop/src/routine.rs 1716
-crates/client/src/lib.rs 1549
+crates/client/src/lib.rs 1516
 crates/engine/src/claude.rs 1104
 crates/engine/src/codex.rs 1130
 crates/server/src/browser.rs 1581

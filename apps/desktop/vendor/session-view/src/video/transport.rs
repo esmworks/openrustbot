@@ -82,14 +82,18 @@ pub(super) fn stage<S: TimelineHost>(p: &Pal, c: Rc<Clip>, name: &str) -> El {
     // clips get centered letterboxing so their controls still have room.
     let ratio = c.player.natural_size().filter(|&(w, h)| w > 0 && h > 0)
         .map_or(16.0 / 9.0, |(w, h)| w as f32 / h as f32).clamp(9.0 / 16.0, 3.0);
+    frame::<S>(p, c, name).w_full().max_w(420.0 * ratio).aspect_ratio(ratio).self_center()
+}
+
+/// The movie with its controls over it, sized by whoever places it.
+pub(super) fn frame<S: TimelineHost>(p: &Pal, c: Rc<Clip>, name: &str) -> El {
     let press = c.clone();
     let moved = c.clone();
     let leave = c.clone();
     let picture = el().key("picture").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .video(&c.player, SurfaceFit::Fit).label(name.to_owned())
         .on_background_press(move |s: &mut S, tx: &mut Tx| { toggle_player(&press.player); press.refresh(s, tx); });
-    el().w_full().max_w(420.0 * ratio).aspect_ratio(ratio).self_center()
-        .fill(Color::BLACK).radius(10.0).clip_rounded(10.0).continuous_corners()
+    el().fill(Color::BLACK).radius(10.0).clip_rounded(10.0).continuous_corners()
         .box_shadow(Pal::ring_in(p.border_muted))
         .on_pointer_move_local(move |s: &mut S, _, tx| {
             if moved.observe(Event::Moved { now: tx.clock() }, tx) { moved.refresh(s, tx); }

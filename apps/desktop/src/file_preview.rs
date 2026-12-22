@@ -1,9 +1,10 @@
-//! A file a bot sent, looked at inside the window instead of in another program: a picture, a PDF, a sound or a film
+//! A file a bot sent, looked at inside the window instead of in another program: a PDF, a sound or an animated picture
 //! as the system's web view shows it, a Word document or a workbook drawn here (`office_view`), another office
 //! document as Quick Look draws it, a web page drawn without its scripts, words and tables as a page made here. It
 //! opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own program or to save
 //! it; a window without room for both shows it in the chat's place. A file of another kind, or a run without the web
-//! view, opens in the program the computer opens such files with, as before.
+//! view, opens in the program the computer opens such files with, as before. Pictures and videos open large over the
+//! window instead (`media_viewer`).
 
 use std::path::PathBuf;
 
@@ -114,22 +115,33 @@ pub async fn fetch(api: &Api, source: &Source, name: &str, save: bool) -> anyhow
             Source::Folder { bot, path } => api.library_file(bot, path).await?,
             Source::Named { chat, path } => api.chat_file(chat, path, u64::MAX).await?.unwrap_or_default(),
         };
-        write_whole(&at, &bytes).await?;
+        write_whole(&at, bytes).await?;
     }
     Ok(at)
 }
 
 /// Writes `bytes` beside `at` and moves them in place, so an app ended mid-write leaves no half file there: a sent
 /// file's copy is used again as long as it is there.
-pub(crate) async fn write_whole(at: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = at.parent() {
-        tokio::fs::create_dir_all(dir).await?;
-    }
+///
+/// The whole of it is one step off the caller's hands: a fetch given up midway (the person went on to another picture)
+/// leaves no part behind, and one begun again meanwhile writes a part of its own.
+pub(crate) async fn write_whole(at: &std::path::Path, bytes: Vec<u8>) -> std::io::Result<()> {
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let at = at.to_owned();
     let mut part = at.as_os_str().to_owned();
-    part.push(".part");
+    part.push(format!(".{}-{}.part", std::process::id(), WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let part = PathBuf::from(part);
-    tokio::fs::write(&part, bytes).await?;
-    tokio::fs::rename(&part, at).await
+    tokio::task::spawn_blocking(move || {
+        if let Some(dir) = at.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let written = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, &at));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written
+    })
+    .await?
 }
 
 /// What comes back for the file being looked at.
@@ -146,6 +158,10 @@ pub enum Arrived {
     },
     /// The letters of a document's page that is a picture of them, recognized.
     Recognized { book: std::sync::Arc<crate::office_pages::Book>, page: usize, text: crate::office_text::PageText },
+    /// A picture or a video looked at large, by its place, or why it could not be fetched.
+    Looked(String, Result<crate::media_viewer::Fetched, crate::media_viewer::Lost>),
+    /// The picture looked at large, made ready for the clipboard.
+    PictureCopied(rune::ClipboardContent),
     /// The text of a document's selection, read in full.
     Copy { book: std::sync::Arc<crate::office_pages::Book>, words: String },
 }
@@ -157,11 +173,18 @@ impl Host {
             Arrived::Page { book, page, scale, pixels, text } => self.page_drawn(&book, page, scale, pixels, text),
             Arrived::Copy { book, words } => self.copy_read(&book, words),
             Arrived::Recognized { book, page, text } => self.page_recognized(&book, page, text),
+            Arrived::Looked(place, came) => self.looked(&place, came),
+            Arrived::PictureCopied(picture) => self.picture_copied(picture),
         }
     }
 
-    /// A press on a file in the chat: looked at here when it can be, else opened in its own program.
+    /// A press on a file in the chat: looked at here when it can be, a picture or a video over the whole window, else
+    /// opened in its own program.
     pub(crate) fn open_file(&mut self, source: Source, name: String) {
+        if let Some(item) = crate::media_viewer::Item::new(source.clone(), &name) {
+            self.look_at(item);
+            return;
+        }
         let office = crate::office_view::office(&name);
         if kind(&name).is_none() || (office.is_none() && !crate::web_pane::available()) {
             self.fetch_file(source, name, false);
@@ -180,6 +203,16 @@ impl Host {
             };
             Ok(Loaded::FilePreview(Arrived::File(Preview { chat, source, name, at, drawn, code: false, hidden: false })))
         });
+    }
+
+    /// Shows a file already fetched beside the chat on screen, as the web view reads it; false where there is no chat
+    /// on screen or no web view to show it in.
+    pub(crate) fn show_beside(&mut self, source: Source, name: String, at: PathBuf) -> bool {
+        if self.screen != Screen::Chat || !crate::web_pane::available() {
+            return false;
+        }
+        self.file_fetched(Preview { chat: self.chat.clone(), source, name, at, drawn: None, code: false, hidden: false });
+        true
     }
 
     /// Shows a fetched file in the web view, in the chat's place. A page open on the apps screen gives the view up.

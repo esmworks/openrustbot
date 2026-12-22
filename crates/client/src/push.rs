@@ -38,7 +38,7 @@ impl Api {
         match res.status() {
             reqwest::StatusCode::NOT_FOUND => Ok(None),
             s if s.is_success() => Ok(Some(res.json::<protocol::AtComputerKept>().await?.phones)),
-            _ => Err(crate::refusal(res).await),
+            _ => Err(crate::refused::refusal(res).await),
         }
     }
 

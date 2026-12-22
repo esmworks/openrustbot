@@ -137,6 +137,7 @@ impl Host {
         if self.preview.is_some() {
             self.close_preview();
         }
+        self.stop_looking();
         if self.chat.as_deref() != Some(chat) {
             // A secret being typed (a password a card asks for) is not kept.
             let written = if self.edit.is_secure() { String::new() } else { self.edit.text.clone() };
