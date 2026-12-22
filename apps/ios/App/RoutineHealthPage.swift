@@ -155,6 +155,7 @@ struct RoutineHealthPage: View {
     static func problemWords(_ code: String) -> String {
         switch code {
         case "email-needs-gmail": String(localized: "The email trigger cannot read your Gmail. Connect it in Settings, under Connections.")
+        case "email-needs-outlook": String(localized: "The email trigger cannot read your Outlook. Connect it in Settings, under Connections.")
         case "calendar-needs-google": String(localized: "The calendar trigger cannot read your Google Calendar. Connect it in Settings, under Connections.")
         case "signin-lost": String(localized: "Its bot's sign-in was refused, so its times are skipped; sign the bot's provider in again and run it by hand once.")
         default: code

@@ -327,6 +327,7 @@ pub(crate) fn checked_settings(s: &RoutineSettings) -> Result<RoutineSettings, E
         table: triggers.table,
         slack: triggers.slack,
         teams: triggers.teams,
+        telegram: triggers.telegram,
         calendar: triggers.calendar,
         whatsapp: triggers.whatsapp,
         hook_post: s.hook_post, hold_repeats: s.hold_repeats,

@@ -70,6 +70,21 @@ async fn graph(State(f): State<Shared>, method: Method, uri: Uri, headers: Heade
     match (method.as_str(), path.as_slice()) {
         ("GET", []) => ok(json!({ "id": "me" })),
         ("GET", ["messages"]) => ok(json!({ "value": f.mails.values().collect::<Vec<_>>(), "@odata.nextLink": format!("{}/me/messages?$skip=1", f.base) })),
+        ("GET", ["mailFolders", "inbox", "messages"]) if !uri.query().unwrap_or_default().contains("desc") => {
+            // As a routine looks: the oldest first from the time asked for, two a page.
+            let q: HashMap<String, String> = Query::try_from_uri(&uri).unwrap().0;
+            assert_eq!(q["$orderby"], "receivedDateTime");
+            let (since, skip) = (q["$filter"].strip_prefix("receivedDateTime ge ").unwrap(), q.get("$skip").map_or(0, |n| n.parse().unwrap()));
+            let mut found: Vec<Value> = f.mails.values().filter(|m| m["receivedDateTime"].as_str().unwrap() >= since).cloned().collect();
+            found.sort_by_key(|m| m["receivedDateTime"].as_str().unwrap().to_owned());
+            let next = (found.len() > skip + 2).then(|| {
+                let mut url: reqwest::Url = format!("{}/me/mailFolders/inbox/messages", f.base).parse().unwrap();
+                url.query_pairs_mut().extend_pairs(q.iter().filter(|(k, _)| *k != "$skip")).append_pair("$skip", &(skip + 2).to_string());
+                url.to_string()
+            });
+            let page: Vec<Value> = found.iter().skip(skip).take(2).map(|m| json!({ "id": m["id"], "receivedDateTime": m["receivedDateTime"] })).collect();
+            ok(json!({ "value": page, "@odata.nextLink": next }))
+        }
         ("POST", ["messages"]) | ("POST", ["messages", _, "createReply" | "createForward"]) => {
             f.made += 1;
             let id = format!("d{}==", f.made);
@@ -400,5 +415,83 @@ async fn a_change_that_mails_nobody_is_done_without_a_card_and_kept_as_done() {
     let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &row.id, &engine::End::Done).await else { panic!("no line") };
     let action = |text: &str| protocol::ProofItem { kind: protocol::ProofKind::Action, text: text.into() };
     assert_eq!(items, [action("Outlook › delete_event"), action("Outlook › move_messages")], "and no mail");
+    s.shutdown().await;
+}
+
+/// A mail as Graph gives it, come at `at` in milliseconds.
+fn came(id: &str, at: i64, from: &str, subject: &str) -> (String, Value) {
+    let time = jiff::Timestamp::from_second(at / 1000).unwrap().to_string();
+    let mail = json!({ "id": id, "receivedDateTime": time, "subject": subject, "from": who(from), "toRecipients": [who("me@example.com")],
+        "body": { "contentType": "text", "content": format!("Words of {id}.") } });
+    (id.to_owned(), mail)
+}
+
+/// What the routine's runs were given, once none of them goes.
+async fn given(s: &Server, routine: &str) -> Vec<String> {
+    for _ in 0..500 {
+        let going: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_runs WHERE routine = ? AND status = 'running'").bind(routine).fetch_one(&s.app.hub.read).await.unwrap();
+        if going == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    sqlx::query_scalar("SELECT s.output FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run WHERE r.routine = ? AND s.position = 0 ORDER BY s.output")
+        .bind(routine)
+        .fetch_all(&s.app.hub.read)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_new_mail_in_outlook_starts_one_run_and_what_was_there_before_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, fake, chat, _) = signed_in(dir.path()).await;
+    let path = format!("/api/bots/{}/routines", chat.bot.id);
+    let make = |settings: Value| json!({ "name": "Mail", "prompt": "Read it.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings }).to_string();
+    let (status, body) = s.http("POST", &path, Some(&make(json!({ "email": { "filter": "from=ada@example.com", "outlook": true } }))), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    assert!(routine.settings.email.as_ref().unwrap().outlook);
+
+    let now = server::now_ms();
+    fake.lock().unwrap().mails = BTreeMap::from([
+        came("old", now - 3_600_000, "ada@example.com", "Before the routine"),
+        came("other1", now + 2_000, "eve@example.com", "Not hers"),
+        came("other2", now + 3_000, "eve@example.com", "Not hers either"),
+        came("new", now + 4_000, "ada@example.com", "Invoice 42"),
+    ]);
+    // Its sign-in ran out meanwhile: it is renewed, and the mail on the second page is found.
+    fake.lock().unwrap().ended = true;
+    server::routine_mail::poll(&s.app, now + 5_000).await;
+    let runs = given(&s, &routine.id).await;
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(runs[0].contains("Subject: Invoice 42") && runs[0].contains("Words of new.") && runs[0].contains("<given>"), "{}", runs[0]);
+    assert_eq!(fake.lock().unwrap().renewed, 1);
+
+    // Listed again, no mail is read or run again; a new one is.
+    let reads = |f: &Shared| f.lock().unwrap().asked.iter().filter(|a| a.starts_with("GET /me/messages/")).count();
+    assert_eq!(reads(&fake), 3, "the one from before is not read");
+    server::routine_mail::poll(&s.app, now + 60_000).await;
+    assert_eq!((given(&s, &routine.id).await.len(), reads(&fake)), (1, 3));
+    let (id, mail) = came("later", now + 90_000, "ada@example.com", "Invoice 43");
+    fake.lock().unwrap().mails.insert(id, mail);
+    server::routine_mail::poll(&s.app, now + 20 * 60_000).await;
+    assert_eq!(given(&s, &routine.id).await.len(), 2);
+    let since: i64 = sqlx::query_scalar("SELECT at FROM routine_events WHERE routine = ? AND key = 'since:email'").bind(&routine.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(since, now + 15 * 60_000, "the point mail counts from follows the looks");
+
+    // Signed out, the routine says which mailbox it cannot read; watching another one, it no longer does.
+    let (_, list) = s.http("GET", "/api/connections", None, &[]).await;
+    let id = serde_json::from_str::<Value>(&list).unwrap()["connections"][0]["id"].as_str().unwrap().to_owned();
+    let (status, body) = s.http("DELETE", &format!("/api/connections/{id}"), None, &[]).await;
+    assert!(status < 300, "{body}");
+    server::routine_mail::poll(&s.app, now + 21 * 60_000).await;
+    assert_eq!(server::routine_triggers::problems(&s.app, &routine.id).await, ["email-needs-outlook"]);
+    let change = json!({ "settings": { "email": { "filter": "" } } }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", routine.id), Some(&change), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(server::routine_triggers::problems(&s.app, &routine.id).await.is_empty());
+    let since: i64 = sqlx::query_scalar("SELECT at FROM routine_events WHERE routine = ? AND key = 'since:email'").bind(&routine.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(since < now + 5 * 60_000, "mail of the other mailbox counts from the change");
     s.shutdown().await;
 }

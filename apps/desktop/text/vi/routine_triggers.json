@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Bộ lọc email",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Mỗi dòng một điều kiện, tất cả phải thỏa: field=value, field!=value, field~=text, hoặc chỉ một field (không rỗng). Các trường: from, to, subject, text. Để trống thì cho mọi thư đi qua. Số được so sánh bằng field>n, field<n, field>=n hoặc field<=n.",
-  "routine_triggers_email_hint": "Một lần chạy cho mỗi thư mới trong hộp thư Gmail đã kết nối của bạn vượt qua bộ lọc. Thư đã có sẵn thì không đụng đến.",
+  "routine_triggers_email_hint": "Một lần chạy cho mỗi thư mới trong hộp thư chọn bên dưới vượt qua bộ lọc. Thư đã có sẵn thì không đụng đến.",
   "routine_triggers_minutes_format": "Viết số phút là một số từ 0 đến 1440.",
   "routine_triggers_problem_calendar": "Trình kích hoạt lịch không đọc được Google Calendar của bạn. Hãy kết nối nó trong Cài đặt, mục Kết nối.",
   "routine_triggers_problem_email": "Trình kích hoạt email không đọc được Gmail của bạn. Hãy kết nối nó trong Cài đặt, mục Kết nối.",

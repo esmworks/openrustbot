@@ -512,3 +512,84 @@ async fn in_a_group_the_bot_answers_the_paired_account_when_spoken_to_in_a_chat_
     assert_eq!(calls_to_group(&fake), before);
     s.shutdown().await;
 }
+
+/// What the routine's runs were given, in the order they started.
+async fn given(s: &Server, routine: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT s.output FROM routine_step_runs s JOIN routine_runs r ON r.id = s.run WHERE r.routine = ? AND s.position = 0 AND s.output <> '' ORDER BY r.rowid")
+        .bind(routine)
+        .fetch_all(&s.app.hub.read)
+        .await
+        .unwrap()
+}
+
+async fn until_given(s: &Server, routine: &str, count: usize) -> Vec<String> {
+    for _ in 0..400 {
+        let all = given(s, routine).await;
+        if all.len() >= count {
+            return all;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("{count} runs never came: {:?}", given(s, routine).await);
+}
+
+#[tokio::test]
+async fn a_message_of_the_group_a_routine_names_starts_it_whoever_wrote_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (bot, fake) = paired(&s).await;
+    let make = |settings: Value| {
+        let body = json!({ "name": "Orders", "prompt": "Read it.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": settings }).to_string();
+        let (s, path) = (&s, format!("/api/bots/{bot}/routines"));
+        async move { s.http("POST", &path, Some(&body), &[]).await }
+    };
+    // A person's number and a title are no group.
+    for chat in ["555", "Orders", ""] {
+        let (status, body) = make(json!({ "telegram": { "chat": chat, "filter": "" } })).await;
+        assert_eq!(status, 400, "{chat}: {body}");
+    }
+    // The group tells its number to the paired account, and to nobody else.
+    fake.lock().unwrap().updates.push(group_message(70, 70, 999, "/id@leaf_test_bot", json!({})));
+    fake.lock().unwrap().updates.push(group_message(71, 71, ME, "/id@leaf_test_bot", json!({})));
+    until_said(&fake, GROUP, &GROUP.to_string()).await;
+    assert_eq!(said(&fake, GROUP).len(), 1);
+
+    let (status, body) = make(json!({ "telegram": { "chat": GROUP.to_string(), "filter": "text~=order" } })).await;
+    assert_eq!(status, 200, "{body}");
+    let routine = serde_json::from_str::<protocol::Routine>(&body).unwrap().id;
+    let mut elsewhere = group_message(72, 72, 999, "an order in a group of someone else", json!({}));
+    elsewhere["message"]["chat"]["id"] = json!(-100_901);
+    fake.lock().unwrap().updates.extend([
+        elsewhere,
+        group_message(73, 73, 999, "lunch?", json!({})),
+        group_message(74, 74, 999, "a new order: 3 boxes", json!({})),
+        // The same message read twice, and the bot spoken to by its person, start nothing more.
+        group_message(75, 74, 999, "a new order: 3 boxes", json!({})),
+        group_message(76, 76, ME, "@leaf_test_bot say \"the order is in\"", json!({})),
+    ]);
+    until_said(&fake, GROUP, "the order is in").await;
+    let runs = until_given(&s, &routine, 1).await;
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(runs[0].contains("3 boxes") && runs[0].contains("From: Ada") && runs[0].contains("<given>"), "{}", runs[0]);
+
+    // The group is given another number: the routine goes on with it.
+    let new = GROUP - 5;
+    let mut after = group_message(78, 1, 999, "an order after the move", json!({}));
+    after["message"]["chat"]["id"] = json!(new);
+    fake.lock().unwrap().updates.extend([json!({ "update_id": 77, "message": { "message_id": 77, "chat": { "id": GROUP, "type": "group" }, "from": { "id": 999 }, "migrate_to_chat_id": new } }), after]);
+    let runs = until_given(&s, &routine, 2).await;
+    assert!(runs[1].contains("after the move"), "{runs:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_routine_watches_a_telegram_group_only_with_a_telegram_bot_to_read_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Orders", "prompt": "Read it.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": { "telegram": { "chat": "@leaf_team" } } }).to_string();
+    let (status, answer) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body), &[]).await;
+    assert!(status == 400 && answer.contains("Telegram"), "{answer}");
+    s.shutdown().await;
+}

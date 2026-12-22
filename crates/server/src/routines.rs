@@ -377,14 +377,14 @@ pub async fn create(app: &App, owner: &str, bot: &protocol::Bot, new: &NewRoutin
     drop(conn);
     app.hub.publish(event);
     app.routines_changed.notify_one();
-    crate::routine_triggers::saved(app, &routine, false).await;
+    crate::routine_triggers::saved(app, &routine, None).await;
     Ok(routine)
 }
 
 /// Refuses settings that reach what the owner or the bot may not use: a table, a tool, a check's place, the bot's
-/// mail address, a WhatsApp link. For a change, `before` is what the routine had: a table checked when it was chosen
-/// may be gone later, so only a new choice is checked again; a tool or a link may have been taken since, so they are
-/// checked on every change, and one the person unlinked does not stay watched.
+/// mail address, its Telegram bot, a WhatsApp link. For a change, `before` is what the routine had: a table checked
+/// when it was chosen may be gone later, so only a new choice is checked again; a tool or a link may have been taken
+/// since, so they are checked on every change, and one the person unlinked does not stay watched.
 pub(crate) async fn checked_reach(app: &App, owner: &str, bot: &str, settings: &RoutineSettings, before: Option<&RoutineSettings>) -> Result<(), Error> {
     let chosen = |now: &Option<protocol::TableTrigger>, was: Option<&Option<protocol::TableTrigger>>| now.clone().filter(|t| was.is_none_or(|w| w.as_ref() != Some(t)));
     for t in [chosen(&settings.table, before.map(|b| &b.table)), chosen(&settings.check_table, before.map(|b| &b.check_table))].into_iter().flatten() {
@@ -395,6 +395,9 @@ pub(crate) async fn checked_reach(app: &App, owner: &str, bot: &str, settings: &
     }
     crate::routine_conditions::check_owned(app, owner, bot, &settings.checks).await?;
     crate::routine_mail::check_own(app, bot, settings.email.as_ref()).await?;
+    if settings.telegram.is_some() {
+        crate::telegram::check_watching(app, owner, bot).await?;
+    }
     if let Some(t) = &settings.whatsapp {
         crate::routine_whatsapp::check(app, owner, t).await?;
     }
@@ -422,7 +425,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     let old_look = routine.settings.report_only;
     let old_watch = (routine.settings.watch_url.clone(), routine.settings.watch_tool.clone());
     let old_checks = routine.settings.checks.clone();
-    let was_watching_mail = routine.enabled && routine.settings.email.is_some();
+    let watched_mailbox = crate::routine_mail::Mailbox::of(&routine);
     let mut replan = change.schedule.is_some() || change.timezone.is_some() || change.enabled == Some(true) && !routine.enabled;
     if let Some(settings) = &change.settings {
         let settings = checked_settings(settings)?;
@@ -493,7 +496,7 @@ pub async fn edit(app: &App, owner: &str, mut routine: Routine, change: &EditRou
     drop(conn);
     app.hub.publish(event);
     app.routines_changed.notify_one();
-    crate::routine_triggers::saved(app, &routine, was_watching_mail).await;
+    crate::routine_triggers::saved(app, &routine, watched_mailbox).await;
     if routine.enabled && !was_on {
         crate::routine_pause::switched_on(app, &routine.id).await;
     }

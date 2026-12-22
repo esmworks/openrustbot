@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filtr e-maili",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Jeden warunek na wiersz, wszystkie muszą być spełnione: field=value, field!=value, field~=text albo samo pole (niepuste). Pola: from, to, subject, text. Puste przepuszcza każdą wiadomość. Liczbę porównuje się przez field>n, field<n, field>=n lub field<=n.",
-  "routine_triggers_email_hint": "Uruchomienie dla każdej nowej wiadomości w podłączonej skrzynce Gmail, która przejdzie filtr. Wiadomości, które już tam są, są pomijane.",
+  "routine_triggers_email_hint": "Uruchomienie dla każdej nowej wiadomości w skrzynce wybranej poniżej, która przejdzie filtr. Wiadomości, które już tam są, są pomijane.",
   "routine_triggers_minutes_format": "Wpisz minuty jako liczbę od 0 do 1440.",
   "routine_triggers_problem_calendar": "Wyzwalacz kalendarza nie może odczytać twojego Kalendarza Google. Połącz go w Ustawieniach, w sekcji Połączenia.",
   "routine_triggers_problem_email": "Wyzwalacz e-mail nie może odczytać twojego Gmaila. Połącz go w Ustawieniach, w sekcji Połączenia.",

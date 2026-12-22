@@ -1,5 +1,5 @@
-//! What starts a routine other than its schedule: a mail, a table row, a message in Slack, Teams or WhatsApp, or a
-//! calendar event.
+//! What starts a routine other than its schedule: a mail, a table row, a message in Slack, Teams, Telegram or
+//! WhatsApp, or a calendar event.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,9 @@ pub struct EmailTrigger {
     /// starts its run as it arrives.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
+    /// Mail in the inbox of the person's connected Outlook, not of their Gmail. Means nothing with `own`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outlook: bool,
 }
 
 /// A table row as the trigger: the filter's fields are the table's column names.
@@ -50,6 +53,19 @@ pub struct SlackTrigger {
 pub struct TeamsTrigger {
     /// The channel's conversation id, as Teams gives it (`19:…@thread.tacv2`); a reply in one of its threads counts.
     pub channel: String,
+    #[serde(default)]
+    pub filter: String,
+}
+
+/// A Telegram group's message as the trigger, read by the Telegram bot the routine's own bot is connected to. The
+/// filter's fields are `from` (the sender's name, `@username` or number), `chat` (the group's title) and `text`.
+/// Telegram gives a bot only the messages that speak to it, unless its privacy mode is off or it is an admin there.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TelegramTrigger {
+    /// The group: its number (`-100…`), or a public group's `@username`. Always named, since anyone may add a
+    /// Telegram bot to a group of theirs, and its messages would then start runs.
+    pub chat: String,
     #[serde(default)]
     pub filter: String,
 }

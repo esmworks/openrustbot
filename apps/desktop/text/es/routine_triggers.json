@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filtro de correo",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Una condición por línea, deben cumplirse todas: campo=valor, campo!=valor, campo~=texto, o un campo solo (no vacío). Campos: from, to, subject, text. Vacío deja pasar todo correo. Un número se compara con field>n, field<n, field>=n o field<=n.",
-  "routine_triggers_email_hint": "Una ejecución por cada correo nuevo de tu bandeja de Gmail conectada que pase el filtro. El correo que ya está se deja tal cual.",
+  "routine_triggers_email_hint": "Una ejecución por cada correo nuevo del buzón elegido abajo que pase el filtro. El correo que ya está se deja tal cual.",
   "routine_triggers_minutes_format": "Escribe los minutos como un número de 0 a 1440.",
   "routine_triggers_problem_calendar": "El disparador de calendario no puede leer tu Google Calendar. Conéctalo en Ajustes, en Conexiones.",
   "routine_triggers_problem_email": "El disparador de correo no puede leer tu Gmail. Conéctalo en Ajustes, en Conexiones.",

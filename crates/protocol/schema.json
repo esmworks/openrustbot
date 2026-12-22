@@ -1973,6 +1973,7 @@
             "table": null,
             "slack": null,
             "teams": null,
+            "telegram": null,
             "calendar": null,
             "whatsapp": null
           }
@@ -2688,7 +2689,7 @@
               "type": "null"
             }
           ],
-          "description": "It also runs for each new mail in its owner's connected Gmail inbox that passes the filter.",
+          "description": "It also runs for each new mail that passes the filter: in its owner's connected Gmail or Outlook inbox, or to\nthe bot's own address.",
           "default": null
         },
         "table": {
@@ -2725,6 +2726,18 @@
             }
           ],
           "description": "It also runs for each new message in a Microsoft Teams channel the bot's Teams app reads.",
+          "default": null
+        },
+        "telegram": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TelegramTrigger"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It also runs for each new message in a Telegram group its bot's Telegram bot is in.",
           "default": null
         },
         "calendar": {
@@ -2890,6 +2903,10 @@
         "own": {
           "type": "boolean",
           "description": "Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail\nstarts its run as it arrives."
+        },
+        "outlook": {
+          "type": "boolean",
+          "description": "Mail in the inbox of the person's connected Outlook, not of their Gmail. Means nothing with `own`."
         }
       },
       "description": "A filter is one condition a line, all of which must hold: `field=value` (the same, without regard to case),\n`field!=value`, `field~=text` (holds the text) or `field` alone (is not empty). Empty means always.\nMail's fields are `from`, `to`, `subject` and `text`."
@@ -2931,6 +2948,23 @@
         "channel"
       ],
       "description": "A Teams channel's message as the trigger. The filter's fields are `from` and `text`. Teams gives an app only the\nmessages that mention it, unless its manifest asks for a team's channel messages (`ChannelMessage.Read.Group`)."
+    },
+    "TelegramTrigger": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "string",
+          "description": "The group: its number (`-100…`), or a public group's `@username`. Always named, since anyone may add a\nTelegram bot to a group of theirs, and its messages would then start runs."
+        },
+        "filter": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "chat"
+      ],
+      "description": "A Telegram group's message as the trigger, read by the Telegram bot the routine's own bot is connected to. The\nfilter's fields are `from` (the sender's name, `@username` or number), `chat` (the group's title) and `text`.\nTelegram gives a bot only the messages that speak to it, unless its privacy mode is off or it is an admin there."
     },
     "CalendarTrigger": {
       "type": "object",
@@ -7554,7 +7588,7 @@
           "items": {
             "type": "string"
           },
-          "description": "What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.",
+          "description": "What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `email-needs-outlook`,\n`calendar-needs-google`.",
           "default": []
         },
         "findings": {

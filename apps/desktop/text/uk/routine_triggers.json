@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Фільтр листів",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Одна умова на рядок, усі мають виконуватися: field=value, field!=value, field~=text або лише поле (непорожнє). Поля: from, to, subject, text. Порожньо — пропускаються всі листи. Число порівнюється через field>n, field<n, field>=n або field<=n.",
-  "routine_triggers_email_hint": "Запуск для кожного нового листа у вашій підключеній вхідній пошті Gmail, що проходить фільтр. Листи, які вже там є, не чіпаються.",
+  "routine_triggers_email_hint": "Запуск для кожного нового листа у вибраній нижче скриньці, що проходить фільтр. Листи, які вже там, не зачіпаються.",
   "routine_triggers_minutes_format": "Запишіть хвилини числом від 0 до 1440.",
   "routine_triggers_problem_calendar": "Тригер календаря не може прочитати ваш Google Календар. Підключіть його в Налаштуваннях, у розділі «Підключення».",
   "routine_triggers_problem_email": "Тригер пошти не може прочитати ваш Gmail. Підключіть його в Налаштуваннях, у розділі «Підключення».",
