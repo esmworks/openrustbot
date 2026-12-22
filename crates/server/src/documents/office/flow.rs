@@ -6,6 +6,9 @@ use super::xml::{El, Node};
 use anyhow::{Context, bail};
 use serde_json::Value;
 
+/// The mark of a paragraph or row an edit added. It has no number, and those added later at the same place come after it.
+const ADDED: u32 = u32::MAX;
+
 /// A paragraph, and where it stands when it is in a table: the table, its row and the column.
 pub struct Para {
     pub mark: u32,
@@ -114,15 +117,18 @@ impl Flow {
         let model = like.unwrap_or(after.max(1));
         let model = at(root, self.para(model)?, model, &mut |list, i| list.get(i).cloned())?;
         let Some(Node::El(model)) = model else { bail!("there is no paragraph to look like") };
-        let new: Vec<Node> = texts.iter().map(|t| Node::El(text::alike(&model, self.kind, t))).collect();
+        let new = texts.iter().map(|t| {
+            let mut p = text::alike(&model, self.kind, t);
+            p.mark = ADDED;
+            Node::El(p)
+        });
+        let new: Vec<Node> = new.collect();
         if after == 0 {
             let body = if root.local() == "body" { root } else { root.child_mut("body").context("the file has no text")? };
-            body.kids.splice(0..0, new);
+            add(&mut body.kids, 0, new);
             return Ok(());
         }
-        at(root, self.para(after)?, after, &mut |list, i| {
-            list.splice(i + 1..i + 1, new.clone());
-        })
+        at(root, self.para(after)?, after, &mut |list, i| add(list, i + 1, new.clone()))
     }
 
     pub fn delete(&self, root: &mut El, from: usize, to: usize) -> anyhow::Result<()> {
@@ -177,11 +183,10 @@ impl Flow {
                 let said = cells.next().map(super::super::blocks::cell_text).unwrap_or_default();
                 fill(cell, self.kind, &said);
             }
+            row.mark = ADDED;
             new.push(Node::El(row));
         }
-        let done = root.at_mark(mark, &mut |list, i| {
-            list.splice(i + 1..i + 1, new.clone());
-        });
+        let done = root.at_mark(mark, &mut |list, i| add(list, i + 1, new.clone()));
         done.context("the row was deleted by an edit before this one")
     }
 
@@ -201,6 +206,13 @@ impl Flow {
         }
         Ok(())
     }
+}
+
+/// Puts `new` into `list` at `i`, after what edits before this one added there: what is added twice at one place stands
+/// in the order it was asked for.
+fn add(list: &mut Vec<Node>, i: usize, new: Vec<Node>) {
+    let before = list.iter().skip(i).take_while(|n| matches!(n, Node::El(e) if e.mark == ADDED)).count();
+    list.splice(i + before..i + before, new);
 }
 
 /// The paragraph marked `mark`, number `n`, wherever the edits before have left it.

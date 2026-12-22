@@ -70,6 +70,18 @@ fn a_word_file_is_read_with_numbers_and_changed_by_them() {
     let words: Vec<&str> = read.lines().filter_map(|l| l.split_once(". ").map(|(_, w)| w)).map(|w| w.rsplit("] ").next().unwrap_or(w)).collect();
     let words: Vec<&str> = words.into_iter().filter(|w| !w.trim().is_empty()).collect();
     assert_eq!(words, ["Teklif", "Sayın Ayşe Hanım,", "Bir", "İki & üç", "Kalem", "Tutar", "Somun", "20", "Pul", "5", "Hoşça kalın"]);
+    // Added twice at one place, they stand in the order they were asked for.
+    let twice = done(
+        &file,
+        json!([
+            { "op": "insert", "after": dear, "text": "Bir" }, { "op": "insert", "after": dear, "text": "İki" },
+            { "op": "insert", "after": 0, "text": "Üst" }, { "op": "insert", "after": 0, "text": "Alt" },
+            { "op": "add_rows", "table": 1, "rows": [["Pul", 5]] }, { "op": "add_rows", "table": 1, "rows": [["Boru", 6]] },
+        ]),
+    );
+    let read = told(&twice, "");
+    let at = |words: &str| read.find(words).unwrap_or_else(|| panic!("{words} in {read}"));
+    assert!(at("Üst") < at("Alt") && at("Alt") < at("Teklif") && at(" Bir\n") < at("İki") && at("Pul") < at("Boru"), "{read}");
     // What no edit named is byte for byte what it was.
     assert_eq!(part(&made, "word/styles.xml"), part(&file, "word/styles.xml"));
 }
@@ -116,6 +128,10 @@ fn rows_added_before_a_total_are_in_it_and_everything_below_follows() {
     let made = done(&made, json!([{ "op": "delete_rows", "sheet": "Ocak", "row": 2, "to": 3 }, { "op": "add_rows", "sheet": "Ocak", "rows": [["son"]] }]));
     let read = told(&made, "Ocak");
     assert!(read.contains("A2=Pul | B2=4 | C2==B2*10 → 40") && read.contains("C4==SUM(C2:C3) → 47") && read.contains("A5=son"), "{read}");
+    // A merged cell of which one cell is left is merged no more.
+    let tall = book(&[("Ocak", &LIST.replace("A4:B4", "A2:A3"))], &[]);
+    let xml = part(&done(&tall, json!([{ "op": "delete_rows", "row": 3 }])), "xl/worksheets/sheet1.xml");
+    assert!(!xml.contains("mergeCell"), "{xml}");
 }
 
 #[test]
@@ -128,8 +144,43 @@ fn a_table_keeps_its_columns_names_and_takes_in_what_is_added_to_it() {
     let xml = part(&made, "xl/tables/table1.xml");
     assert!(xml.contains(r#"ref="A1:C4"><autoFilter ref="A1:C4"/>"#) && xml.contains(r#"id="2" name="2026""#), "{xml}");
     assert!(part(&made, "xl/worksheets/sheet1.xml").contains(r#"<t xml:space="preserve">2026</t>"#), "a table's heading is text");
-    assert!(refused(&file, json!([{ "op": "set_cells", "cells": { "B1": "kalem" } }])).contains("a name of its own"));
-    assert!(refused(&file, json!([{ "op": "delete_rows", "row": 2, "to": 3 }])).contains("keeps its header"));
+    // What names a column by its heading goes on naming it.
+    let named = sheet.replace("<v>2</v></c>", "<v>2</v></c><c r=\"C2\"><f>T[[#This Row],[Adet]]*10</f></c>").replace(r#"<c r="C2"><f t="shared""#, r#"<c r="D2"><f t="shared""#);
+    let table_f = table.replace(r#"name="Tutar"/>"#, r#"name="Tutar"><calculatedColumnFormula>T[[#This Row],[Adet]]*10</calculatedColumnFormula></tableColumn>"#);
+    let other = "<sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(T[Adet])</f></c></row></sheetData>";
+    let file = book(&[("Ocak", &named), ("Özet", other)], &[("xl/tables/table1.xml", &table_f), ("xl/worksheets/_rels/sheet1.xml.rels", &rels)]);
+    let made = done(&file, json!([{ "op": "set_cells", "sheet": "Ocak", "cells": { "B1": "Sayı" } }]));
+    assert!(told(&made, "Özet").contains("SUM(T[Sayı])") && told(&made, "Ocak").contains("C2==T[[#This Row],[Sayı]]*10"), "{}", told(&made, "Ocak"));
+    assert!(part(&made, "xl/tables/table1.xml").contains("T[[#This Row],[Sayı]]*10"));
+    assert!(refused(&file, json!([{ "op": "set_cells", "sheet": "Ocak", "cells": { "B1": "kalem" } }])).contains("a name of its own"));
+    assert!(refused(&file, json!([{ "op": "delete_rows", "sheet": "Ocak", "row": 2, "to": 3 }])).contains("keeps its header"));
+}
+
+#[test]
+fn a_file_made_to_take_the_servers_memory_does_not() {
+    // One cell far to the right in each of many rows: as a full grid, tens of gigabytes.
+    let far = |cell: &str| (2..60_000).map(|r| format!(r#"<row r="{r}">{}</row>"#, cell.replace('#', &r.to_string()))).collect::<String>();
+    for (cell, total) in [(r#"<c r="XFD#"/>"#, " → 5"), (r#"<c r="XFD#"><v>1</v></c>"#, "")] {
+        let sheet = format!(r#"<sheetData><row r="1"><c r="A1"><v>2</v></c><c r="B1"><f>A1+3</f><v>9</v></c></row>{}</sheetData>"#, far(cell));
+        let read = told(&done(&book(&[("Ocak", &sheet)], &[]), json!([{ "op": "set_cells", "cells": { "C1": "x" } }])), "Ocak");
+        assert!(read.contains(&format!("B1==A1+3{total} | C1=x")), "{}", read.chars().take(200).collect::<String>());
+    }
+    // Many parts, each small enough alone.
+    let mut pkg = Package::open(&deck()).unwrap();
+    for (name, end, many) in [("ppt/slides/slide1.xml", "</p:cSld>", 990_000), ("ppt/slides/slide2.xml", "</p:cSld>", 990_000), ("ppt/presentation.xml", "</p:presentation>", 30_000)] {
+        let filled = part(&deck(), name).replace(end, &format!("{}{end}", "<a/>".repeat(many)));
+        pkg.put(name, filled.into_bytes());
+    }
+    assert!(File::open(&pkg.write().unwrap(), None).err().unwrap().to_string().contains("too large"));
+}
+
+#[test]
+fn a_cell_takes_no_more_than_excel_does() {
+    let file = book(&[("Ocak", LIST)], &[]);
+    let set = |to: String| json!([{ "op": "set_cells", "cells": { "A2": to } }]);
+    assert!(refused(&file, set("ş".repeat(32_768))).contains("at most 32767") && edited(&file, &edits(set("ş".repeat(32_767)))).is_ok());
+    assert!(refused(&file, set(format!("={}1", "1+".repeat(5000)))).contains("at most 8192"));
+    assert!(refused(&file, json!([{ "op": "replace", "find": "Vida", "with": "x".repeat(40_000) }])).contains("32767"));
 }
 
 #[test]
@@ -173,6 +224,14 @@ fn slides_are_changed_copied_and_taken_out_with_all_that_names_them() {
     assert_eq!(told(&made, ""), "Slide 1:\n1. [Başlık] bir\nSlide 2:\n1. [Başlık] yeni\n2. [Başlık] alt\nSlide 3:\n1. [Başlık] yeni\n");
     let main = part(&made, "ppt/presentation.xml");
     assert!(main.contains(r#"<p:sldId id="258" r:id="rId3"/>"#) && main.contains(r#"<p14:sldId id="257"/><p14:sldId id="258"/>"#), "{main}");
+
+    // What is done to all slides is done to a copy too, and one taken out is not linked to from it.
+    let made = done(&file, json!([{ "op": "copy_slide", "slide": 2 }, { "op": "replace", "find": "iki", "with": "üç" }, { "op": "delete_slide", "slide": 1 }]));
+    assert_eq!(told(&made, ""), "Slide 1:\n1. [Başlık] üç\nSlide 2:\n1. [Başlık] üç\n");
+    let all: String = Package::open(&made).unwrap().parts.iter().map(|(_, d)| String::from_utf8_lossy(d).into_owned()).collect();
+    assert!(!all.contains("hlinkClick") && !all.contains("slide1.xml"), "{all}");
+    let made = done(&file, json!([{ "op": "copy_slide", "slide": 1 }, { "op": "delete_slide", "slide": 1 }, { "op": "delete_slide", "slide": 2 }]));
+    assert_eq!(told(&made, ""), "Slide 1:\n1. [Başlık] bir\n");
 
     let made = done(&file, json!([{ "op": "delete_slide", "slide": 1 }]));
     assert_eq!(told(&made, ""), "Slide 1:\n1. [Başlık] iki\n");

@@ -156,7 +156,7 @@ impl File {
             let count = match self {
                 File::Word(w) => w.replace(find, with),
                 File::Deck(d) => d.replace(e.slide, find, with)?,
-                File::Book(b) => b.replace(find, with),
+                File::Book(b) => b.replace(find, with)?,
             };
             if count == 0 {
                 bail!("{find:?} is not in the file's text as written; it is looked for within one paragraph or cell, not in formulas, pictures or charts");

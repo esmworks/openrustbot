@@ -9,6 +9,33 @@ const MAX_UNPACKED: usize = 200 << 20;
 /// The largest part that is worked on as a tree, which takes several times its size in memory.
 pub const MAX_PART: usize = 40 << 20;
 const MAX_PARTS: usize = 10_000;
+/// The elements of all the parts held as trees at once: `<a/>` is four bytes in a part and some hundred in a tree, so
+/// their bytes alone say little of what they take.
+const MAX_ELEMENTS: usize = 2_000_000;
+
+/// What is left for the parts of one file that are held as trees at the same time.
+pub struct Room {
+    bytes: usize,
+    elements: usize,
+}
+
+impl Room {
+    pub fn new() -> Room {
+        Room { bytes: MAX_PART, elements: MAX_ELEMENTS }
+    }
+
+    /// Takes the room `data` needs as a tree, before it is read as one.
+    pub fn take(&mut self, data: &[u8]) -> anyhow::Result<()> {
+        let elements = data.windows(2).filter(|w| matches!(w, [b'<', next] if !matches!(next, b'/' | b'!' | b'?'))).count();
+        match (self.bytes.checked_sub(data.len()), self.elements.checked_sub(elements)) {
+            (Some(bytes), Some(elements)) => {
+                *self = Room { bytes, elements };
+                Ok(())
+            }
+            _ => bail!("The file is too large to work on here."),
+        }
+    }
+}
 
 pub struct Package {
     pub parts: Vec<(String, Vec<u8>)>,
@@ -103,6 +130,12 @@ impl Package {
             bail!("The file is too large to work on here ({name} is {} MB).", data.len() >> 20);
         }
         Part::read(data).with_context(|| format!("{name} cannot be read"))
+    }
+
+    /// The part `name` as a tree that is kept beside others, which it shares `room` with.
+    pub fn tree_in(&self, name: &str, room: &mut Room) -> anyhow::Result<Part> {
+        room.take(self.get(name).unwrap_or_default())?;
+        self.tree(name)
     }
 
     /// The relationships of the part `name`; of the file itself for "".

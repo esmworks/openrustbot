@@ -134,7 +134,8 @@ impl Rows {
     /// `formula`, standing on the sheet `on`, after the rows came or went on `sheet`.
     pub fn formula(self, formula: &str, on: &str, sheet: &str) -> String {
         rewrite(formula, &mut |at, a, b| {
-            if !same(at.unwrap_or(on), sheet) {
+            let (at, away) = at.unwrap_or((on, false));
+            if away || !same(at, sheet) {
                 return None;
             }
             Some(match self.refs(a, b, true) {
@@ -162,9 +163,9 @@ pub fn taken_to(formula: &str, columns: i64, rows: i64) -> String {
     })
 }
 
-/// What a reference becomes, from its sheet's name when it gives one, its cell and, of a range, its last cell; `None`
-/// leaves it as written.
-type Change<'a> = dyn FnMut(Option<&str>, Ref, Option<Ref>) -> Option<String> + 'a;
+/// What a reference becomes, from its sheet when it names one, its cell and, of a range, its last cell; `None` leaves
+/// it as written. The sheet comes with whether it is away: another workbook's, or several at once.
+type Change<'a> = dyn FnMut(Option<(&str, bool)>, Ref, Option<Ref>) -> Option<String> + 'a;
 
 /// Goes over what a formula names: `f` is given the sheet written before a cell or range, if any, and gives what
 /// stands in its place, or none to leave it.
@@ -172,7 +173,7 @@ fn rewrite(formula: &str, f: &mut Change<'_>) -> String {
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.' | '\\' | '?');
     let mut out = String::with_capacity(formula.len());
     let mut rest = formula;
-    // The sheet named just before, and whether it is another workbook's.
+    // The sheet named just before, and whether it is away.
     let mut sheet: Option<(String, bool)> = None;
     let mut foreign = false;
     while let Some(c) = rest.chars().next() {
@@ -192,16 +193,7 @@ fn rewrite(formula: &str, f: &mut Change<'_>) -> String {
                 len
             }
             '[' => {
-                let mut depth = 0;
-                let end = rest.char_indices().find(|(_, c)| {
-                    depth += match c {
-                        '[' => 1,
-                        ']' => -1,
-                        _ => 0,
-                    };
-                    depth == 0
-                });
-                let len = end.map_or(rest.len(), |(i, _)| i + 1);
+                let len = bracketed(rest);
                 out.push_str(rest.get(..len).unwrap_or_default());
                 rest = rest.get(len..).unwrap_or_default();
                 foreign = true;
@@ -220,17 +212,29 @@ fn rewrite(formula: &str, f: &mut Change<'_>) -> String {
                     rest = after.get(1..).unwrap_or_default();
                     continue;
                 }
+                // `Jan:Mar!B2` is on several sheets; after a sheet, `Jan!B2:Jan!B9`, the second is that of the range's end.
+                if sheet.is_none()
+                    && let Some(tail) = after.strip_prefix(':')
+                    && let last = tail.chars().take_while(|c| word(*c)).map(char::len_utf8).sum::<usize>()
+                    && last > 0
+                    && tail.get(last..).is_some_and(|r| r.starts_with('!'))
+                {
+                    let whole = len + 1 + last;
+                    sheet = Some((rest.get(..whole).unwrap_or_default().to_owned(), true));
+                    foreign = false;
+                    out.push_str(rest.get(..=whole).unwrap_or_default());
+                    rest = rest.get(whole + 1..).unwrap_or_default();
+                    continue;
+                }
                 let (len, a, b) = named(first, after, &word);
-                if let Some(a) = a {
-                    let away = sheet.as_ref().is_some_and(|(_, away)| *away);
-                    let new = if away { None } else { f(sheet.as_ref().map(|(s, _)| s.as_str()), a, b) };
-                    if let Some(new) = new {
-                        out.push_str(&new);
-                        rest = rest.get(len..).unwrap_or_default();
-                        sheet = None;
-                        foreign = false;
-                        continue;
-                    }
+                if let Some(a) = a
+                    && let Some(new) = f(sheet.as_ref().map(|(s, away)| (s.as_str(), *away)), a, b)
+                {
+                    out.push_str(&new);
+                    rest = rest.get(len..).unwrap_or_default();
+                    sheet = None;
+                    foreign = false;
+                    continue;
                 }
                 len
             }
@@ -251,17 +255,93 @@ fn named(first: &str, after: &str, word: &dyn Fn(char) -> bool) -> (usize, Optio
         let len: usize = tail.chars().take_while(|c| word(*c)).map(char::len_utf8).sum();
         let (second, next) = tail.split_at(len);
         let whole = first.len() + 1 + len;
-        if next.starts_with('!') {
-            // `Q1:Q4!B2`: sheets, not cells. The name after the colon is read next, as a sheet of its own.
-            return (first.len(), None, None);
-        }
-        if let (Some(a), Some(b)) = (alone, Ref::read(second).filter(|_| !next.starts_with('(')))
+        // `Jan!B2:Jan!B9`: the name after the colon is the sheet of the range's end, read next.
+        if let (Some(a), Some(b)) = (alone, Ref::read(second).filter(|_| !next.starts_with(['(', '!'])))
             && a.col.is_some() == b.col.is_some() && a.row.is_some() == b.row.is_some() {
                 return (whole, Some(a), Some(b));
             }
     }
     // A column or a row is one only in a range: alone, `A` is a name and `3` a number.
     (first.len(), alone.filter(|a| a.cell()), None)
+}
+
+/// `formula` after columns of the table `table` took other names: `renamed` holds each old name with the new one.
+pub fn columns_renamed(formula: &str, table: &str, renamed: &[(String, String)]) -> String {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '\\' | '?');
+    let mut out = String::with_capacity(formula.len());
+    let mut rest = formula;
+    while let Some(c) = rest.chars().next() {
+        let taken = match c {
+            '"' | '\'' => quoted(rest, c),
+            '[' => bracketed(rest),
+            c if word(c) => {
+                let len: usize = rest.chars().take_while(|c| word(*c)).map(char::len_utf8).sum();
+                let (name, after) = rest.split_at(len);
+                // One after a `!` is another workbook's table.
+                if after.starts_with('[') && same(name, table) && !out.ends_with('!') {
+                    let end = bracketed(after);
+                    out.push_str(name);
+                    out.push_str(&columns_in(after.get(..end).unwrap_or(after), renamed));
+                    rest = after.get(end..).unwrap_or_default();
+                    continue;
+                }
+                len
+            }
+            c => c.len_utf8(),
+        };
+        out.push_str(rest.get(..taken).unwrap_or(rest));
+        rest = rest.get(taken..).unwrap_or_default();
+    }
+    out
+}
+
+/// What stands in brackets after a table's name, `[Tutar]` or `[[#This Row],[Tutar]]`, with the columns' new names.
+fn columns_in(part: &str, renamed: &[(String, String)]) -> String {
+    let Some(inner) = part.strip_prefix('[').and_then(|p| p.strip_suffix(']')) else { return part.to_owned() };
+    // `@` before a column stands for this row.
+    let (at, name) = inner.strip_prefix('@').map_or(("", inner), |name| ("@", name));
+    if !name.trim_start().starts_with('[') {
+        let new = renamed.iter().find(|(old, _)| same(old, &unheld(name))).map_or_else(|| name.to_owned(), |(_, new)| held(new));
+        return format!("[{at}{new}]");
+    }
+    let mut out = format!("[{at}");
+    let mut rest = name;
+    while let Some(c) = rest.chars().next() {
+        let len = if c == '[' { bracketed(rest) } else { c.len_utf8() };
+        let one = rest.get(..len).unwrap_or(rest);
+        if c == '[' { out.push_str(&columns_in(one, renamed)) } else { out.push_str(one) }
+        rest = rest.get(len..).unwrap_or_default();
+    }
+    out.push(']');
+    out
+}
+
+/// A column's name as a formula writes it: a mark that means something there has a `'` before it.
+fn held(name: &str) -> String {
+    name.chars().flat_map(|c| matches!(c, '[' | ']' | '#' | '\'' | '@').then_some('\'').into_iter().chain([c])).collect()
+}
+
+fn unheld(name: &str) -> String {
+    let mut chars = name.chars();
+    std::iter::from_fn(|| chars.next().map(|c| if c == '\'' { chars.next().unwrap_or(c) } else { c })).collect()
+}
+
+/// How long the part in brackets at the start of `s` is, with those inside it; a `'` holds the mark after it.
+fn bracketed(s: &str) -> usize {
+    let mut depth = 0;
+    let mut chars = s.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\'' => drop(chars.next()),
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return i + c.len_utf8();
+        }
+    }
+    s.len()
 }
 
 /// How long the text in quotes at the start of `s` is; a quote written twice is one inside it.
@@ -290,6 +370,7 @@ mod tests {
             ("SUM(A1:B2)&\"A1\"", "SUM(B4:C5)&\"A1\""),
             ("LOG10(A1)+Sheet1!A1+'It''s A1'!$B2", "LOG10(B4)+Sheet1!B4+'It''s A1'!$B5"),
             ("SUM(A:A)+SUM($2:3)", "SUM(B:B)+SUM($2:6)"),
+            ("[1]Fiyat!B9*C9+Ocak:Mart!B2+'[1]Ocak'!$B$2", "[1]Fiyat!C12*D12+Ocak:Mart!C5+'[1]Ocak'!$B$2"),
             ("Tablo1[[#This Row],[A1]]+1.5E3+TRUE+rate_1", "Tablo1[[#This Row],[A1]]+1.5E3+TRUE+rate_1"),
         ] {
             assert_eq!(taken_to(from, 1, 3), to);
@@ -306,7 +387,21 @@ mod tests {
         assert_eq!(of("Şubat!B10+ocak!B10+'Ocak'!B10"), "Şubat!B10+ocak!B12+'Ocak'!B12");
         assert_eq!(of("[1]Ocak!B10+'[1]Ocak'!B10+Ocak:Mart!B10+#REF!"), "[1]Ocak!B10+'[1]Ocak'!B10+Ocak:Mart!B10+#REF!");
         assert_eq!(rows.formula("Ocak!B10+B10", "Şubat", "Ocak"), "Ocak!B12+B10");
+        assert_eq!(rows.formula("SUM(Ocak:Mart!B10)+SUM(Mart!B10:Mart!B12)", "Özet", "Mart"), "SUM(Ocak:Mart!B10)+SUM(Mart!B12:Mart!B14)");
         assert_eq!(rows.list("A2:C9 D10", true).as_deref(), Some("A2:C11 D12"));
+    }
+
+    #[test]
+    fn a_columns_new_name_is_taken_up_where_its_table_names_it() {
+        let renamed = [("Tutar".to_owned(), "Adet".to_owned()), ("Adet".to_owned(), "Not [#]".to_owned())];
+        for (from, to) in [
+            ("SUM(Satış[Tutar])", "SUM(Satış[Adet])"),
+            ("satış[[#This Row],[adet]]*Satış[@Tutar]", "satış[[#This Row],[Not '['#']]]*Satış[@Adet]"),
+            ("SUM(Satış[[#All],[Tutar]:[Kalem]])&\"Satış[Tutar]\"", "SUM(Satış[[#All],[Adet]:[Kalem]])&\"Satış[Tutar]\""),
+            ("Diğer[Tutar]+[1]!Satış[Tutar]+Satış", "Diğer[Tutar]+[1]!Satış[Tutar]+Satış"),
+        ] {
+            assert_eq!(columns_renamed(from, "Satış", &renamed), to);
+        }
     }
 
     #[test]

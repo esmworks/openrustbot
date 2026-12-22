@@ -4,7 +4,7 @@
 //! away where not, so no program shows a total that is no longer true; one that works formulas out does so on opening.
 
 use super::flow;
-use super::package::Package;
+use super::package::{Package, Room};
 use super::refs::{self, Ref, Rows};
 use super::text::{self, Kind};
 use super::xml::{El, Node, Part};
@@ -15,6 +15,12 @@ use std::collections::HashMap;
 
 /// Rows one edit adds, at most.
 const MAX_NEW: usize = 5_000;
+/// What Excel takes in a cell and in a formula, in UTF-16 units; a file with more is one it calls damaged.
+const MAX_TEXT: usize = 32_767;
+const MAX_FORMULA: usize = 8_192;
+/// The places of the grid formulas are worked out on, empty ones before a cell with something counted: a few cells far
+/// to the right would else take gigabytes.
+const MAX_GRID: usize = 4_000_000;
 
 pub struct Sheet {
     pub name: String,
@@ -193,7 +199,7 @@ impl Book {
         let rels = pkg.rels(name)?;
         let part_of = |kind: &str| rels.iter().find(|r| r.kind == kind).and_then(|r| r.to.clone()).filter(|p| pkg.get(p).is_some());
         let mut sheets = vec![];
-        let mut size = 0;
+        let mut room = Room::new();
         let list: Vec<&El> = tree.root.child("sheets").map(|s| s.els().collect()).unwrap_or_default();
         for s in &list {
             let title = s.attr("name").unwrap_or_default();
@@ -202,11 +208,7 @@ impl Book {
             let Some(part) = rels.iter().find(|r| r.id == id && r.kind == "worksheet").and_then(|r| r.to.clone()) else { continue };
             let wanted = only.is_none_or(|o| refs::same(o, &title) || (o.is_empty() && sheets.iter().all(|s: &Sheet| s.data().is_none())));
             let tree = if wanted {
-                size += pkg.get(&part).map_or(0, <[u8]>::len);
-                if size > super::package::MAX_PART {
-                    bail!("The workbook is too large to work on here.");
-                }
-                pkg.tree(&part)?
+                pkg.tree_in(&part, &mut room)?
             } else {
                 Part::read(b"<worksheet/>")?
             };
@@ -218,7 +220,7 @@ impl Book {
             bail!("The workbook has no sheet of cells.");
         }
         let strings = match part_of("sharedStrings") {
-            Some(p) => Some((p.clone(), pkg.tree(&p)?)),
+            Some(p) => Some((p.clone(), pkg.tree_in(&p, &mut room)?)),
             None => None,
         };
         let dated = match part_of("styles") {
@@ -366,9 +368,19 @@ impl Book {
     }
 
     /// Puts `with` wherever `find` stands in the workbook's texts, not in its formulas.
-    pub fn replace(&mut self, find: &str, with: &str) -> usize {
-        let kept = self.strings.as_mut().map_or(0, |(_, s)| flow::replace(&mut s.root, Kind::Cell, find, with));
-        kept + self.sheets.iter_mut().map(|s| flow::replace(&mut s.tree.root, Kind::Cell, find, with)).sum::<usize>()
+    pub fn replace(&mut self, find: &str, with: &str) -> anyhow::Result<usize> {
+        let mut done = 0;
+        for root in self.strings.iter_mut().map(|(_, s)| &mut s.root).chain(self.sheets.iter_mut().map(|s| &mut s.tree.root)) {
+            done += flow::replace(root, Kind::Cell, find, with);
+            let mut long = false;
+            if with.len() > find.len() {
+                root.each_mut(&mut |e| long |= matches!(e.local(), "si" | "is") && text::text(e, Kind::Cell).encode_utf16().count() > MAX_TEXT);
+            }
+            if long {
+                bail!("a cell would hold more than the {MAX_TEXT} characters one can");
+            }
+        }
+        Ok(done)
     }
 
     /// A new sheet named `name` after the others, holding `rows`.
@@ -403,9 +415,11 @@ impl Book {
     /// The workbook as a file, once the edits are made.
     pub fn finish(mut self) -> anyhow::Result<Package> {
         let strings = self.strings();
+        let mut renamed = vec![];
         for i in 0..self.sheets.len() {
-            self.name_columns(i, &strings)?;
+            self.name_columns(i, &strings, &mut renamed)?;
         }
+        self.follow_names(&renamed)?;
         for sheet in &mut self.sheets {
             work_out(sheet, &strings);
             // It is allowed to be left out, and what it says may no longer be so.
@@ -434,8 +448,35 @@ impl Book {
         Ok(self.pkg)
     }
 
-    /// A table keeps its columns' names beside the cells that show them, and the two must say the same.
-    fn name_columns(&mut self, i: usize, strings: &[String]) -> anyhow::Result<()> {
+    /// Writes the new names of tables' columns into every formula that names them; `renamed` holds each table's name with
+    /// its columns' old and new names.
+    fn follow_names(&mut self, renamed: &[(String, Vec<(String, String)>)]) -> anyhow::Result<()> {
+        if renamed.is_empty() {
+            return Ok(());
+        }
+        let follow = |e: &mut El| {
+            let words = e.text();
+            let new = renamed.iter().fold(words.clone(), |f, (table, names)| refs::columns_renamed(&f, table, names));
+            if new != words {
+                e.set_text(&new);
+            }
+        };
+        for i in 0..self.sheets.len() {
+            for (part, mut tree) in self.tables(i)? {
+                tree.root.each_mut(&mut |e| if e.local().ends_with("Formula") { follow(e) });
+                self.pkg.put(&part, tree.write());
+            }
+        }
+        for sheet in &mut self.sheets {
+            sheet.tree.root.each_mut(&mut |e| if matches!(e.local(), "f" | "formula" | "formula1" | "formula2") { follow(e) });
+        }
+        self.tree.root.child_mut("definedNames").into_iter().flat_map(El::els_mut).for_each(follow);
+        Ok(())
+    }
+
+    /// A table keeps its columns' names beside the cells that show them, and the two must say the same. What was named
+    /// anew is added to `renamed`, for [`Self::follow_names`].
+    fn name_columns(&mut self, i: usize, strings: &[String], renamed: &mut Vec<(String, Vec<(String, String)>)>) -> anyhow::Result<()> {
         for (part, mut tree) in self.tables(i)? {
             let Some(((col, row), _)) = tree.root.attr("ref").and_then(|r| area(&r)) else { continue };
             if tree.root.attr("headerRowCount").as_deref() == Some("0") {
@@ -443,7 +484,8 @@ impl Book {
             }
             let sheet = self.sheets.get(i).context("there is no such sheet")?;
             let mut names: Vec<String> = vec![];
-            let mut changed = false;
+            let mut changed = vec![];
+            let table = tree.root.attr("displayName").or_else(|| tree.root.attr("name")).unwrap_or_default();
             let Some(columns) = tree.root.child_mut("tableColumns") else { continue };
             for (n, c) in columns.els_mut().enumerate() {
                 let shown = sheet.cell(col + u32::try_from(n)?, row).map(|c| words(c, strings)).unwrap_or_default();
@@ -454,12 +496,13 @@ impl Book {
                 }
                 if !old.eq_ignore_ascii_case(&shown) {
                     c.set("name", &shown);
-                    changed = true;
+                    changed.push((old.replace("_x000a_", "\n"), shown.replace("_x000a_", "\n")));
                 }
                 names.push(shown);
             }
-            if changed {
+            if !changed.is_empty() {
                 self.pkg.put(&part, tree.write());
+                renamed.push((table, changed));
             }
         }
         Ok(())
@@ -584,6 +627,9 @@ fn write(cell: &mut El, value: &Value, looks: &Looks, heading: bool) -> anyhow::
         }
         Value::String(s) => match s.strip_prefix('=').filter(|f| !heading && !f.trim().is_empty()) {
             Some(f) => {
+                if f.encode_utf16().count() > MAX_FORMULA {
+                    bail!("a formula holds at most {MAX_FORMULA} characters");
+                }
                 hold(cell, "f", f);
                 return Ok(());
             }
@@ -598,6 +644,9 @@ fn write(cell: &mut El, value: &Value, looks: &Looks, heading: bool) -> anyhow::
     }
     // A leading ' keeps the text from being taken for a formula, as in Excel, and is not shown.
     let text = text.strip_prefix('\'').filter(|t| t.starts_with('=')).unwrap_or(&text);
+    if text.encode_utf16().count() > MAX_TEXT {
+        bail!("a cell holds at most {MAX_TEXT} characters; this text has {}", text.encode_utf16().count());
+    }
     let mut t = El::new(cell.sibling_name("t")).with("xml:space", "preserve");
     t.set_text(text);
     let holder = El::new(cell.sibling_name("is")).holding(vec![Node::El(t)]);
@@ -613,6 +662,7 @@ fn work_out(sheet: &mut Sheet, strings: &[String]) {
         return;
     }
     let mut rows: Vec<Vec<Value>> = vec![];
+    let mut slots = 0;
     for c in data.els().flat_map(El::els) {
         let Some((col, row)) = place_of(c) else { continue };
         let (Ok(col), Ok(row)) = (usize::try_from(col - 1), usize::try_from(row - 1)) else { continue };
@@ -631,11 +681,19 @@ fn work_out(sheet: &mut Sheet, strings: &[String]) {
                 }
             }
         };
+        // An empty cell reads as one that is not there.
+        if value.is_null() {
+            continue;
+        }
         if rows.len() <= row {
             rows.resize(row + 1, vec![]);
         }
         if let Some(cells) = rows.get_mut(row) {
             if cells.len() <= col {
+                slots += col + 1 - cells.len();
+                if slots > MAX_GRID {
+                    break;
+                }
                 cells.resize(col + 1, Value::Null);
             }
             if let Some(slot) = cells.get_mut(col) {
@@ -646,7 +704,7 @@ fn work_out(sheet: &mut Sheet, strings: &[String]) {
     let budget = formula::Budget::new();
     for c in data.els_mut().flat_map(El::els_mut) {
         let Some(f) = c.child("f") else { continue };
-        let value = if f.attr("t").is_some_and(|t| t != "normal") { None } else { formula::value(&f.text(), &rows, &budget) };
+        let value = if slots > MAX_GRID || f.attr("t").is_some_and(|t| t != "normal") { None } else { formula::value(&f.text(), &rows, &budget) };
         c.kids.retain(|n| !matches!(n, Node::El(e) if e.local() == "v"));
         c.unset("t");
         if let Some(value) = value {

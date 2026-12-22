@@ -2,7 +2,7 @@
 //! taken out with all that names them.
 
 use super::flow::{self, Flow};
-use super::package::{Package, rels_name};
+use super::package::{Package, Room, rels_name};
 use super::text::{self, Kind};
 use super::xml::{El, Node, Part};
 use anyhow::{Context, bail};
@@ -24,21 +24,26 @@ pub struct Deck {
     pub pkg: Package,
     name: String,
     tree: Part,
+    /// The slides of the file as it was read, by whose numbers the edits name them.
     slides: Vec<Slide>,
+    /// Those copied since, which have no number: what is done to all slides is done to them too.
+    copies: Vec<Slide>,
+    room: Room,
 }
 
 impl Deck {
     pub fn open(pkg: Package, name: &str) -> anyhow::Result<Deck> {
-        let tree = pkg.tree(name)?;
+        let mut room = Room::new();
+        let tree = pkg.tree_in(name, &mut room)?;
         let rels = pkg.rels(name)?;
         let mut slides = vec![];
         for s in tree.root.child("sldIdLst").into_iter().flat_map(El::els) {
             let (Some(rel), Some(id)) = (s.attr_local("id"), s.attr("id")) else { continue };
             let Some(part) = rels.iter().find(|r| r.id == rel).and_then(|r| r.to.clone()) else { continue };
-            let mut slide = pkg.tree(&part)?;
+            let mut slide = pkg.tree_in(&part, &mut room)?;
             let flow = Flow::of(&mut slide.root, Kind::Deck);
             let notes = match pkg.rels(&part)?.into_iter().find(|r| r.kind == "notesSlide").and_then(|r| r.to) {
-                Some(n) if pkg.get(&n).is_some() => Some((n.clone(), pkg.tree(&n)?)),
+                Some(n) if pkg.get(&n).is_some() => Some((n.clone(), pkg.tree_in(&n, &mut room)?)),
                 _ => None,
             };
             slides.push(Slide { part, rel, id, tree: slide, flow, notes, gone: false });
@@ -46,7 +51,7 @@ impl Deck {
         if slides.is_empty() {
             bail!("The file has no slides.");
         }
-        Ok(Deck { name: name.to_owned(), tree, slides, pkg })
+        Ok(Deck { name: name.to_owned(), tree, slides, copies: vec![], room, pkg })
     }
 
     pub fn slide(&mut self, n: Option<usize>) -> anyhow::Result<&mut Slide> {
@@ -63,6 +68,11 @@ impl Deck {
         Ok(slide)
     }
 
+    /// Every slide the deck has now, the copies among them.
+    fn kept_mut(&mut self) -> impl Iterator<Item = &mut Slide> {
+        self.slides.iter_mut().filter(|s| !s.gone).chain(&mut self.copies)
+    }
+
     /// Replaces on one slide and in its notes, or in all of them.
     pub fn replace(&mut self, slide: Option<usize>, find: &str, with: &str) -> anyhow::Result<usize> {
         let one = |s: &mut Slide| {
@@ -71,7 +81,7 @@ impl Deck {
         };
         Ok(match slide {
             Some(_) => one(self.slide(slide)?),
-            None => self.slides.iter_mut().filter(|s| !s.gone).map(one).sum(),
+            None => self.kept_mut().map(one).sum(),
         })
     }
 
@@ -82,6 +92,9 @@ impl Deck {
         let folder = from.rsplit_once('/').map_or("", |(f, _)| f);
         let part = super::free_name(&self.pkg, &format!("{folder}/slide"), ".xml");
         let rel = super::add_part(&mut self.pkg, &self.name, &part, "slide", SLIDE)?;
+        self.room.take(&data)?;
+        let mut tree = Part::read(&data)?;
+        let flow = Flow::of(&mut tree.root, Kind::Deck);
         self.pkg.put(&part, data);
         if self.pkg.get(&rels_name(&from)).is_some() {
             let mut rels = self.pkg.tree(&rels_name(&from))?;
@@ -99,12 +112,13 @@ impl Deck {
             }
             new
         });
+        self.copies.push(Slide { part, rel, id: next.to_string(), tree, flow, notes: None, gone: false });
         Ok(())
     }
 
     pub fn delete(&mut self, n: usize) -> anyhow::Result<()> {
         self.slide(Some(n))?;
-        if self.slides.iter().filter(|s| !s.gone).count() < 2 {
+        if self.kept_mut().count() < 2 {
             bail!("a deck keeps at least one slide");
         }
         let slide = self.slides.get_mut(n - 1).context("there is no such slide")?;
@@ -123,7 +137,7 @@ impl Deck {
         }
         super::drop_part(&mut self.pkg, &self.name, &rel)?;
         // A link to it from another slide would lead nowhere.
-        for other in self.slides.iter_mut().filter(|s| !s.gone) {
+        for other in self.slides.iter_mut().filter(|s| !s.gone).chain(&mut self.copies) {
             for link in self.pkg.rels(&other.part)?.into_iter().filter(|r| r.to.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(&part))) {
                 other.tree.root.drop_where(&|e| e.local().starts_with("hlink") && e.attr_local("id").as_deref() == Some(&link.id));
                 super::drop_rel(&mut self.pkg, &other.part, &link.id)?;
@@ -133,7 +147,7 @@ impl Deck {
     }
 
     pub fn finish(mut self) -> Package {
-        for s in self.slides.iter().filter(|s| !s.gone) {
+        for s in self.slides.iter().filter(|s| !s.gone).chain(&self.copies) {
             self.pkg.put(&s.part, s.tree.write());
             if let Some((name, notes)) = &s.notes {
                 self.pkg.put(name, notes.write());

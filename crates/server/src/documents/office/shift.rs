@@ -213,6 +213,10 @@ fn own(root: &mut El, rows: Rows) {
         name => {
             let grow = !matches!(name, "mergeCell" | "hyperlink" | "f");
             follow(e, rows, grow);
+            // One cell alone is not merged with anything; Excel takes a file that says so for damaged.
+            if e.local() == "mergeCell" && e.attr("ref").and_then(|r| area(&r)).is_some_and(|(first, last)| first == last) {
+                e.mark = GONE;
+            }
         }
     });
     for e in root.child_mut("rowBreaks").into_iter().flat_map(El::els_mut) {

@@ -2,7 +2,7 @@
 //! replaced.
 
 use super::flow::{self, Flow};
-use super::package::Package;
+use super::package::{Package, Room};
 use super::text::{self, Kind};
 use super::xml::{El, Part};
 use std::collections::HashMap;
@@ -18,7 +18,8 @@ pub struct Word {
 
 impl Word {
     pub fn open(pkg: Package, name: &str) -> anyhow::Result<Word> {
-        let mut tree = pkg.tree(name)?;
+        let mut room = Room::new();
+        let mut tree = pkg.tree_in(name, &mut room)?;
         let flow = Flow::of(&mut tree.root, Kind::Word);
         let mut beside: Vec<(String, String, Part)> = vec![];
         for rel in pkg.rels(name)? {
@@ -30,7 +31,7 @@ impl Word {
                 _ => continue,
             };
             let Some(part) = rel.to.filter(|p| pkg.get(p).is_some() && beside.iter().all(|(n, _, _)| n != p)) else { continue };
-            let read = pkg.tree(&part)?;
+            let read = pkg.tree_in(&part, &mut room)?;
             beside.push((part, what.to_owned(), read));
         }
         Ok(Word { name: name.to_owned(), tree, flow, beside, pkg })
