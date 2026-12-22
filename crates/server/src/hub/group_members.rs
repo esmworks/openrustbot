@@ -97,7 +97,7 @@ impl Hub {
                 .await?;
             for id in ids {
                 let message = load_message(&mut tx, &id).await?;
-                events.push(write_event(&mut tx, Some(chat), None, |rev| ServerMsg::Message { rev, message }).await?);
+                events.push(write_event(&mut tx, Some(chat), None, |rev| ServerMsg::Message { rev, message, about: None }).await?);
             }
         }
         for person in &removed {

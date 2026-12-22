@@ -22,6 +22,8 @@ targets:
     platform: iOS
     sources:
       - App
+      # Intents both the app and the widgets' controls name.
+      - Shared
       # The app icon: the Icon Composer file the other apps' icons are drawn from, so there is one source of it.
       - path: ../../assets/icon/AppIcon.icon
         type: file
@@ -107,15 +109,25 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: OpenRustBot
         PRODUCT_BUNDLE_IDENTIFIER: com.openrustbot.phone.notices
         "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-  # A chat's running work on the Lock Screen and in the Dynamic Island.
+  # A chat's running work on the Lock Screen and in the Dynamic Island, the bots on the home and lock screens, and the
+  # control that opens a chat.
   TurnWidget:
     type: app-extension
     platform: iOS
-    sources: [TurnWidget]
+    sources: [TurnWidget, Shared]
     dependencies:
       - package: OrbKit
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+    attributes:
+      SystemCapabilities:
+        com.apple.ApplicationGroups.iOS: {enabled: 1}
+    # What the app and the notification extension leave in the group for the widgets to show.
+    entitlements:
+      path: TurnWidget/TurnWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.openrustbot.phone]
     settings:
       base:
         SWIFT_VERSION: "6.0"

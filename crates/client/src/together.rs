@@ -1,0 +1,76 @@
+//! Who a bot is shared with, and its shared chat (`Chat::together`): the owner's chat with it that those the bot is shared with read and write in.
+
+use crate::{Api, ChatStore};
+use protocol::{Card, CardSpec, Chat};
+
+impl Api {
+    pub async fn bot_shares(&self, bot: &str) -> anyhow::Result<protocol::BotShares> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/shares")))).await
+    }
+
+    /// Replaces everyone the bot is shared with.
+    pub async fn set_bot_shares(&self, bot: &str, shares: &protocol::BotShares) -> anyhow::Result<protocol::Bot> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/shares"))).json(shares)).await
+    }
+
+    /// Opens the person's chat with a bot of theirs to those the bot is shared with, or keeps it to the person.
+    pub async fn set_together(&self, chat: &str, together: bool) -> anyhow::Result<Chat> {
+        self.call(self.http.put(self.url(&format!("/api/chats/{chat}/together"))).json(&protocol::SetTogether { together })).await
+    }
+}
+
+/// Whether the card asks if a bot may do something, which is its owner's alone to allow.
+pub fn is_approval(card: &Card) -> bool {
+    matches!(&card.spec, CardSpec::Question { questions } if matches!(questions.as_slice(), [only] if only.id == "approval"))
+}
+
+impl ChatStore {
+    /// Whose copy this is, which tells their own shared chats from other people's.
+    pub fn set_me(&mut self, person: &str) {
+        self.changes += 1;
+        person.clone_into(&mut self.me);
+    }
+
+    /// The person whose shared chat `chat` is, when that is someone else.
+    pub fn others_chat(&self, chat: &str) -> Option<&str> {
+        self.chats().iter().find(|c| c.id == chat)?.owner.as_deref().filter(|o| *o != self.me)
+    }
+
+    /// Whether the card waits on someone else: an approval in another person's shared chat.
+    pub fn others_to_answer(&self, card: &Card) -> bool {
+        is_approval(card) && self.others_chat(&card.chat).is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use protocol::{CardState, ServerMsg};
+
+    fn asked(id: &str, chat: &str, question: &str) -> ServerMsg {
+        let card = serde_json::json!({
+            "id": id, "chat": chat, "bot": "b", "turn": "t", "state": "pending", "createdAt": 1,
+            "spec": { "kind": "question", "questions": [{ "id": question, "question": "?", "options": [] }] },
+        });
+        ServerMsg::Card { rev: 0, card: Box::new(serde_json::from_value(card).unwrap()) }
+    }
+
+    #[test]
+    fn an_approval_in_someone_elses_shared_chat_waits_on_its_owner_alone() {
+        let mut store = ChatStore::default();
+        store.set_me("bo");
+        let shared = Chat { id: "shared".into(), bot: "b".into(), together: Some(true), owner: Some("ada".into()), ..Default::default() };
+        let own = Chat { id: "own".into(), owner: Some("bo".into()), ..shared.clone() };
+        store.set_catalog(vec![], vec![], vec![shared, own]);
+        store.apply(asked("a", "shared", "approval"));
+        assert_eq!(store.waiting_cards().count(), 0);
+        assert!(store.card("a").is_some_and(|c| c.state == CardState::Pending), "still shown in the chat");
+        store.apply(asked("q", "shared", "when"));
+        store.apply(asked("b", "own", "approval"));
+        let mut waits: Vec<&str> = store.waiting_cards().map(|c| c.id.as_str()).collect();
+        waits.sort_unstable();
+        assert_eq!(waits, ["b", "q"]);
+        assert_eq!((store.others_chat("shared"), store.others_chat("own")), (Some("ada"), None));
+    }
+}

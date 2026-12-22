@@ -310,6 +310,7 @@ async fn run(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Re
     if !enabled(app, &caller.bot).await {
         bail!("This bot is gone.");
     }
+    app.browsers.readers.step(&caller.bot, &caller.chat, app.hub.running_turn(&caller.chat).await);
     if let Some(now) = handed_back(app, &caller.bot).await? {
         let skipped = if name == "browser_read" { "" } else { " Your step was not taken, since the page may have changed; here it is as it is now." };
         return Ok(format!("The person had control of your computer and has handed it back.{skipped}\n\n{now}"));

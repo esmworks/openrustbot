@@ -80,7 +80,7 @@
   "botpage_shape": "Şekil: {{id}}",
   "botpage_share_label": "{{name}}: paylaşım",
   "botpage_sharing": "Paylaşım",
-  "botpage_sharing_hint": "Botun sahibi: {{owner}}. Konuşabilen herkesin sohbetleri kendine aittir; değiştirebilenler ayarlarına, notlarına ve işlerine de erişir.",
+  "botpage_sharing_hint": "Botun sahibi: {{owner}}. Ana sohbeti, son mesajlarıyla birlikte paylaştığın kişilere de açılır; öbür sohbetler açanda kalır. Değiştirebilenler ayarlarına, notlarına ve işlerine de erişir.",
   "botpage_spent_month": "bu ay {{spent}}",
   "botpage_spent_month_limit": "bu ay {{spent}} / {{limit}}",
   "botpage_spent_today": "Bugün {{spent}}",

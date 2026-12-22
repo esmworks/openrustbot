@@ -3,7 +3,7 @@
 //! shown to the person in the chat as a file to open or download, a copy kept in the bot's folder. Any bot can make
 //! one, with a computer of its own or without. Where LibreOffice is installed, `file_convert` turns a file of the
 //! bot's folders into another format (`convert`). A Word, Excel or PowerPoint file there already is, such as one the
-//! person sent, is read and changed with `office`.
+//! person sent, is read and changed with `office`, and a mail kept as a file is read with `mail_file`.
 //!
 //! A document is written as blocks, drawn alike in every format, or for a PDF or HTML file as a whole HTML page of
 //! the bot's own (an invoice, a certificate, a styled report) or an .html file in its folders, such as a page it
@@ -19,12 +19,14 @@ mod convert;
 mod docx;
 mod formula;
 mod html;
-mod office;
+mod mail_file;
+pub(crate) mod office;
 mod pdf;
 mod xlsx;
 
 pub const DOCUMENT: &str = "document_create";
 pub const SPREADSHEET: &str = "spreadsheet_create";
+pub use mail_file::NAME as MAIL_FILE;
 
 /// Leaf green, as the decks.
 const ACCENT: &str = "2E7D32";
@@ -32,12 +34,13 @@ const ACCENT: &str = "2E7D32";
 const MAX_HTML: usize = 5 << 20;
 
 pub fn is_tool(name: &str) -> bool {
-    matches!(name, DOCUMENT | SPREADSHEET | crate::slides::NAME | convert::NAME | office::READ | office::EDIT)
+    matches!(name, DOCUMENT | SPREADSHEET | crate::slides::NAME | convert::NAME | office::READ | office::EDIT | MAIL_FILE)
 }
 
 pub fn tools() -> Vec<Tool> {
     let mut tools = made();
     tools.extend(office::tools());
+    tools.push(mail_file::tool());
     if convert::offered() {
         tools.push(convert::tool());
     }
@@ -169,6 +172,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
         convert::NAME => return convert::call(app, caller, args).await,
         office::READ => return office::read(app, caller, args).await,
         office::EDIT => return office::edit(app, caller, args).await,
+        MAIL_FILE => return mail_file::call(app, caller, args).await,
         _ => {}
     }
     let title = args.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).context("title is needed")?;

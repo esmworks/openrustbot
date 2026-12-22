@@ -6,7 +6,7 @@
   "general_login_failed": "Nie udało się zmienić ustawienia: {{error}}",
   "general_login_hint": "OpenRustBot uruchamia się sam po zalogowaniu do tego komputera, więc rutyny i powiadomienia działają bez otwierania go.",
   "general_mail_add": "Dodaj",
-  "general_mail_hint": "Twoje boty wysyłają pocztę z twojego Gmaila na te adresy bez wcześniejszego pytania, więc poczta z rutyny wychodzi, gdy nikt nie patrzy. Wpisz adres albo @domena dla wszystkich adresów w niej. Wiadomość, w której jest ktokolwiek inny, nadal wymaga pytania.",
+  "general_mail_hint": "Twoje boty wysyłają pocztę z twojego Gmaila lub Outlooka na te adresy bez wcześniejszego pytania, więc poczta z rutyny wychodzi, gdy nikt nie patrzy. Wpisz adres albo @domena dla wszystkich adresów w niej. Wiadomość, w której jest ktokolwiek inny, nadal wymaga pytania.",
   "general_mail_none": "Na razie nic: każda wiadomość najpierw pyta.",
   "general_mail_placeholder": "nazwa@example.com lub @example.com",
   "general_mail_remove": "Usuń",

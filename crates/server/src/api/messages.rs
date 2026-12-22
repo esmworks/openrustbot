@@ -45,7 +45,12 @@ pub(crate) async fn deliver(
     reply_to: Option<&str>,
 ) -> Result<protocol::Sent, Failure> {
     let looked_at = (chat.owner == me.id).then(|| app.browsers.looked_at_note(&chat.bot.id)).flatten();
-    deliver_with(app, me, chat, nonce, text, files, reply_to, looked_at.as_deref()).await
+    let (sent, told) = hand_over(app, me, chat, nonce, text, files, reply_to, Aside { words: looked_at.as_deref(), of_answers: true }).await?;
+    if looked_at.is_some() && told {
+        // What they pointed at was for this message; one no bot was told with leaves it for the next.
+        app.browsers.point(&chat.bot.id, None);
+    }
+    Ok(sent)
 }
 
 /// [`deliver`], with `aside` put before the words the bot reads (not before those saved in the chat): where the
@@ -61,6 +66,28 @@ pub(crate) async fn deliver_with(
     reply_to: Option<&str>,
     aside: Option<&str>,
 ) -> Result<protocol::Sent, Failure> {
+    Ok(hand_over(app, me, chat, nonce, text, files, reply_to, Aside { words: aside, of_answers: false }).await?.0)
+}
+
+/// What is put before the words the bot reads. `of_answers`: also when they answer a waiting card or routine, as
+/// what the words are about; where they were written says nothing there.
+struct Aside<'a> {
+    words: Option<&'a str>,
+    of_answers: bool,
+}
+
+/// Saves the message and hands it over; whether whoever took the words was given `aside` with them.
+#[expect(clippy::too_many_arguments, reason = "the message's parts, each needed where it is written")]
+async fn hand_over(
+    app: &App,
+    me: &Person,
+    chat: &crate::hub::ChatRow,
+    nonce: &str,
+    text: &str,
+    files: Vec<(protocol::FileInfo, std::path::PathBuf)>,
+    reply_to: Option<&str>,
+    aside: Aside<'_>,
+) -> Result<(protocol::Sent, bool), Failure> {
     if chat.archived {
         return Err(bad(Key::BotArchived));
     }
@@ -113,19 +140,22 @@ pub(crate) async fn deliver_with(
     let sent = app.hub.add_person_message_with(&chat.id, me, nonce, text, &infos, quoted.as_ref().map(|q| q.0.clone())).await?;
     // "stop" alone while a turn runs is the Stop button, from places that have none.
     if sent.created && crate::stop_words::stopped(app, chat, nonce, text, !infos.is_empty()).await {
-        return Ok(sent);
+        return Ok((sent, false));
     }
+    let mut told = false;
     if sent.created {
+        let about = aside.words.filter(|_| aside.of_answers);
         let answered = match &waiting {
-            Some(card) => crate::cards::answer_with_text(app, card, &chat.id, text).await.unwrap_or_else(|e| {
+            Some(card) => crate::cards::answer_with_text(app, card, &chat.id, text, about).await.unwrap_or_else(|e| {
                 // The words are saved; they go to the bot as a message instead.
                 tracing::error!(card = card.id, "cannot answer a card with the words written: {e:#}");
                 false
             }),
             // A routine's run that waits here for the person's reply takes the words, without files, as theirs.
-            None if chat.owner == me.id && infos.is_empty() && !by_key => crate::routine_wait_events::take_reply(app, &chat.id, text).await,
+            None if chat.owner == me.id && infos.is_empty() && !by_key => crate::routine_wait_events::take_reply(app, &chat.id, text, about).await,
             None => false,
         };
+        told = answered;
         // A paused bot's words wait in the chat; resuming hands them over, also after a restart.
         if !answered && chat.bot.paused != Some(true) {
             let said = format!("{text}{handed}").trim_start().to_owned();
@@ -133,11 +163,27 @@ pub(crate) async fn deliver_with(
                 Some((_, words)) => replying(words, &said),
                 None => said,
             };
-            let said = format!("{}{}{said}", crate::plan_gate::aside(app, chat, by_key), aside.unwrap_or_default());
+            let who = if app.hub.is_together(&chat.id) { who_writes(app, me, chat, &said).await } else { String::new() };
+            let said = format!("{}{}{who}{said}", crate::plan_gate::aside(app, chat, by_key), aside.words.unwrap_or_default());
             app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
+            told = true;
         }
     }
-    Ok(sent)
+    Ok((sent, told))
+}
+
+/// Who writes, put before the words of a shared chat, where the bot would take everyone for its owner. A command to the
+/// agent has to come first, so it goes as it is.
+async fn who_writes(app: &App, me: &Person, chat: &crate::hub::ChatRow, said: &str) -> String {
+    if said.starts_with('/') {
+        return String::new();
+    }
+    let plain = |name: &str| name.chars().filter(|c| !c.is_control() && !matches!(c, '[' | ']')).collect::<String>();
+    if chat.owner == me.id {
+        return format!("[{} writes, the person you work for.]\n\n", plain(&me.name));
+    }
+    let owner = app.hub.person(&chat.owner).await.ok().flatten().map(|p| p.name).unwrap_or_default();
+    format!("[{} writes, whom {} shares this chat with.]\n\n", plain(&me.name), plain(&owner))
 }
 
 /// The person's words answering one of the bot's earlier messages, `words`, quoted before them so the bot knows

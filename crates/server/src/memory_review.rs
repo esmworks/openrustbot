@@ -104,6 +104,9 @@ async fn count(app: &App, chat: &ChatRow) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Whether a message is someone else's in a chat its owner shares (`hub::together`).
+const OTHERS: &str = "author_kind = 'person' AND EXISTS (SELECT 1 FROM chats c WHERE c.id = messages.chat AND c.together = 1 AND c.owner <> messages.author_id) AS other";
+
 /// Whether the person's newest message in `chat` corrects the bot; false when it cannot be read.
 async fn corrected(app: &App, chat: &str) -> bool {
     let newest: Result<Option<String>, _> =
@@ -189,7 +192,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
     let rows = match since {
         Some(since) => {
             sqlx::query(&format!(
-                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND created_at > ? AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at, {OTHERS} FROM messages WHERE chat = ? AND created_at > ? AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at, rowid LIMIT ?",
             ))
@@ -201,7 +204,7 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
         }
         None => {
             let mut latest = sqlx::query(&format!(
-                "SELECT id, author_kind, text, parts, created_at FROM messages WHERE chat = ? AND author_kind IN ('person', 'bot')
+                "SELECT id, author_kind, text, parts, created_at, {OTHERS} FROM messages WHERE chat = ? AND author_kind IN ('person', 'bot')
                    AND (author_kind = 'bot' OR {kept})
                  ORDER BY created_at DESC, rowid DESC LIMIT ?",
             ))
@@ -234,14 +237,17 @@ async fn span(app: &App, chat: &str) -> anyhow::Result<Option<Span>> {
             continue;
         }
         let text: String = if outside { crate::outside_read::LEFT_OUT.to_owned() } else { r.get::<String, _>("text").chars().take(MESSAGE_CHARS).collect() };
-        let line = format!("[{}] {}: {text}\n", messages.len() + 1, r.get::<String, _>("author_kind"));
+        let other = r.get::<bool, _>("other");
+        let who = if other { "someone else the chat is shared with".to_owned() } else { r.get::<String, _>("author_kind") };
+        let line = format!("[{}] {who}: {text}\n", messages.len() + 1);
         chars += line.chars().count();
         if chars > MAX_CHARS && !out.is_empty() {
             break;
         }
         out.push_str(&line);
         until = r.get("created_at");
-        let person = r.get::<String, _>("author_kind") == "person";
+        // What someone else says in a shared chat is no word of the person's to learn about them from.
+        let person = r.get::<String, _>("author_kind") == "person" && !other;
         messages.push(person.then(|| (r.get("id"), until, r.get::<String, _>("text"))));
     }
     Ok((!out.is_empty()).then_some(Span { text: out, from, until, messages }))

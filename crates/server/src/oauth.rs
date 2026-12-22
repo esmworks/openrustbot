@@ -16,7 +16,7 @@ use sha2::Digest;
 /// Where to sign in and how, as found for one MCP server, with the client and the tokens once there are some.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct State {
-    /// The MCP server as the sign-in names it (`resource`).
+    /// The MCP server as the sign-in names it (`resource`); empty for a provider that takes no such name.
     pub resource: String,
     pub authorization_endpoint: String,
     pub token_endpoint: String,
@@ -51,6 +51,8 @@ pub struct Known {
     pub revocation_endpoint: Option<String>,
     pub scope: Option<String>,
     pub extra: Vec<(String, String)>,
+    /// The provider refuses a sign-in that names a `resource`.
+    pub no_resource: bool,
 }
 
 /// The person's own OAuth app, when they gave one.
@@ -81,7 +83,7 @@ pub async fn prepare(
     own: Option<&OwnClient>,
     redirect_uri: &str,
 ) -> anyhow::Result<State> {
-    let resource = canonical(mcp_url);
+    let resource = if known.no_resource { String::new() } else { canonical(mcp_url) };
     let (mut auth_ep, mut token_ep, mut revoke_ep) =
         (known.authorization_endpoint.clone(), known.token_endpoint.clone(), known.revocation_endpoint.clone());
     let mut registration = None;
@@ -300,8 +302,10 @@ pub fn sign_in_url(state: &State, redirect_uri: &str, nonce: &str, challenge: &s
             .append_pair("redirect_uri", redirect_uri)
             .append_pair("state", nonce)
             .append_pair("code_challenge", challenge)
-            .append_pair("code_challenge_method", "S256")
-            .append_pair("resource", &state.resource);
+            .append_pair("code_challenge_method", "S256");
+        if !state.resource.is_empty() {
+            q.append_pair("resource", &state.resource);
+        }
         if let Some(s) = &state.scope {
             q.append_pair("scope", s);
         }
@@ -319,7 +323,6 @@ pub async fn exchange(client: &reqwest::Client, state: &mut State, code: &str, v
         ("code", code.to_owned()),
         ("redirect_uri", redirect_uri.to_owned()),
         ("code_verifier", verifier.to_owned()),
-        ("resource", state.resource.clone()),
     ];
     token_request(client, state, form).await
 }
@@ -340,11 +343,14 @@ impl std::error::Error for Unreachable {}
 
 pub async fn refresh(client: &reqwest::Client, state: &mut State) -> anyhow::Result<()> {
     let token = state.refresh_token.clone().context("there is no refresh token; sign in again")?;
-    let form = vec![("grant_type", "refresh_token".to_owned()), ("refresh_token", token), ("resource", state.resource.clone())];
+    let form = vec![("grant_type", "refresh_token".to_owned()), ("refresh_token", token)];
     token_request(client, state, form).await
 }
 
-async fn token_request(client: &reqwest::Client, state: &mut State, form: Vec<(&'static str, String)>) -> anyhow::Result<()> {
+async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Vec<(&'static str, String)>) -> anyhow::Result<()> {
+    if !state.resource.is_empty() {
+        form.push(("resource", state.resource.clone()));
+    }
     let v = match token_call(client, state, &form, state.secret_basic).await? {
         Ok(v) => v,
         // A refusal of the client rather than of the code may be the secret sent the way this server does not take:

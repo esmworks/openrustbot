@@ -1,0 +1,14 @@
+{
+  "together_ask": "Відкрити цей чат тим, кому доступний бот? Вони побачать останні повідомлення й зможуть писати тут: {{who}}",
+  "together_chat_of": "Спільний з: {{name}}",
+  "together_close": "Лише для мене",
+  "together_closed": "Тепер цей чат читаєте лише ви.",
+  "together_everyone": "усі на сервері",
+  "together_line": "Спільний · Читають: {{who}}",
+  "together_no": "Ні",
+  "together_open": "Відкрити тим, кому доступний бот",
+  "together_opened": "Чат відкрито тим, кому доступний бот.",
+  "together_owner_answers": "Відповісти може лише {{name}}.",
+  "together_yes": "Так",
+  "together_you": "ви"
+}

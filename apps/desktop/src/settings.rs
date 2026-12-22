@@ -14,9 +14,11 @@ use session_view::palette::Pal;
 mod choose;
 pub(crate) mod memory_page;
 pub(crate) mod note_rows;
+mod read;
 mod sections;
 
 pub(crate) use choose::{choose, label_at};
+pub(crate) use read::read;
 pub use sections::{Tab, tab_named};
 pub(crate) use sections::SECTIONS;
 use sections::matches;

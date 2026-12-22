@@ -6,7 +6,7 @@
   "general_login_failed": "Pengaturan tidak dapat diubah: {{error}}",
   "general_login_hint": "OpenRustBot mulai sendiri saat Anda masuk ke komputer ini, sehingga rutinitas dan notifikasi berjalan tanpa perlu membukanya.",
   "general_mail_add": "Tambah",
-  "general_mail_hint": "Bot Anda mengirim email dari Gmail Anda ke alamat-alamat ini tanpa bertanya dulu, jadi email sebuah rutin terkirim tanpa ada yang mengawasi. Tulis sebuah alamat, atau @domain untuk setiap alamat di domain itu. Email yang menyertakan orang lain tetap bertanya.",
+  "general_mail_hint": "Bot Anda mengirim email dari Gmail atau Outlook Anda ke alamat-alamat ini tanpa bertanya dulu, jadi email sebuah rutin terkirim tanpa ada yang mengawasi. Tulis sebuah alamat, atau @domain untuk setiap alamat di domain itu. Email yang menyertakan orang lain tetap bertanya.",
   "general_mail_none": "Belum ada: setiap email bertanya dulu.",
   "general_mail_placeholder": "nama@example.com atau @example.com",
   "general_mail_remove": "Hapus",

@@ -103,6 +103,23 @@ pub(crate) async fn read_tool(app: &App, caller: &crate::mcp::Caller, args: &Val
         None => None,
     };
     let Some(other) = other else {
+        // Those the person shares this chat with read the answer, so it stays with what was said here.
+        if app.hub.is_together(&caller.chat) {
+            let elsewhere = match args["message"].as_str() {
+                Some(id) => app.hub.message(id).await?.is_none_or(|m| m.chat != caller.chat),
+                None => args["chat"].as_str().is_some_and(|c| c != caller.chat),
+            };
+            if elsewhere {
+                bail!("The person shares this chat with others, so only this chat is read here.");
+            }
+            let mut here = args.clone();
+            if args["message"].is_null()
+                && let Some(fields) = here.as_object_mut()
+            {
+                fields.insert("chat".into(), json!(caller.chat));
+            }
+            return read(app, &caller.person, &me, Reader::Itself, &here).await;
+        }
         return read(app, &caller.person, &me, Reader::Itself, args).await;
     };
     // Any bot reads the person's chats with their other bots: they are the person's chats, and a bot that looks over

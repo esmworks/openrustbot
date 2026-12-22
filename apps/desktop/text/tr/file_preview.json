@@ -11,5 +11,6 @@
   "preview_show_page": "Sayfa",
   "preview_show_code": "Kaynak",
   "preview_copy_code": "Kaynağı kopyala",
-  "preview_code_copied": "Kaynak kopyalandı"
+  "preview_code_copied": "Kaynak kopyalandı",
+  "preview_cells_kept": "Değiştirilen kopya bir sonraki mesajınla gidecek. Dosyanın kendisi olduğu gibi kaldı."
 }

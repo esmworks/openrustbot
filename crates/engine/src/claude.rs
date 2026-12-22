@@ -12,7 +12,10 @@
 //! computer ([`crate::reach`]) has the file tools go anywhere but the server's data, which the driver refuses, and
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
+mod context;
 mod settings;
+mod steer;
+mod totals;
 mod unasked;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
@@ -151,7 +154,7 @@ impl Claude {
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
-            self.parser.new_process();
+            self.parser.totals.new_process(self.setup.resume);
             self.respawn = false;
         }
         if let Some(process) = self.process.as_mut() {
@@ -162,6 +165,7 @@ impl Claude {
             }
         }
         self.forget_between();
+        let text = &self.with_unread(text);
         self.parser.begin_turn();
         self.running = true;
         self.stop_by = None;
@@ -226,7 +230,7 @@ impl Claude {
                         match self.spawn() {
                             Ok(p) => {
                                 self.process = Some(p);
-                                self.parser.new_process();
+                                self.parser.totals.new_process(self.setup.resume);
                                 // Words steered into the turn are in its text now; the new process never saw
                                 // them go, so none of its results waits for them.
                                 self.parser.steers.clear();
@@ -277,30 +281,10 @@ impl Claude {
         self.background = false;
     }
 
-    /// Sends a person's words into the running turn, for the agent to take up as soon as the step it is on ends;
-    /// false when no turn runs to take them (or it is being stopped), and they wait for a turn of their own.
-    pub fn steer(&mut self, text: &str) -> bool {
-        // A turn whose end is read but not yet taken is over: words sent now would start a turn of the CLI's own,
-        // whose answer nobody waits for. Refused, they wait for the next turn instead.
-        let ended = self.queue.iter().any(|e| matches!(e, Event::Ended(_)));
-        if !self.running || ended || self.process.is_none() || self.parser.stop_requested {
-            return false;
-        }
-        let id = uuid::Uuid::new_v4().to_string();
-        let mut line = user_line(text, &self.setup.workdir);
-        if let Some(fields) = line.as_object_mut() {
-            fields.insert("priority".into(), json!("now"));
-            fields.insert("uuid".into(), json!(id));
-        }
-        self.parser.steered(&id);
-        self.turn_text = format!("{}\n\n{text}", self.turn_text);
-        self.send(line);
-        true
-    }
-
     pub async fn stop(&mut self) -> anyhow::Result<()> {
         if self.running && self.process.is_some() {
             self.parser.stop_requested = true;
+            self.take_back_steers();
             self.stop_by.get_or_insert(tokio::time::Instant::now() + STOP_GRACE);
             self.send(json!({
                 "type": "control_request", "request_id": format!("stop-{}", self.parser.turns),
@@ -608,15 +592,13 @@ pub struct Parser {
     /// The tool servers that did not start were told, once for the process.
     tools_told: bool,
     turns: u64,
-    /// Words sent into the running turn (`Claude::steer`), by the id they went with, and whether the CLI has
-    /// started on them. The CLI ends what it was doing with a `result` of its own before it starts on them, so a
-    /// `result` while one has not started does not end the turn.
-    steers: Vec<(String, bool)>,
+    /// Words sent into the running turn. The CLI can end what it was doing with a `result` of its own before it starts
+    /// on them, so a `result` while some have not started does not end the turn.
+    steers: steer::Steers,
     /// The answer's text told so far, so a whole block fills in pieces the stream left out.
     words: crate::claude_words::Words,
-    /// What this process had used per model at its last `result`. The CLI reports totals since the process
-    /// started, so a turn's share is the difference.
-    used: std::collections::HashMap<String, ModelUsage>,
+    totals: totals::Totals,
+    context: context::Context,
     /// What each model call of this turn used, by the call's message id: the CLI can repeat a message, with its
     /// usage, once for each of its blocks.
     spent: std::collections::HashMap<String, ModelUsage>,
@@ -639,16 +621,6 @@ impl Parser {
         self.words = Default::default();
     }
 
-    /// Words with id `id` were sent into the running turn.
-    pub fn steered(&mut self, id: &str) {
-        self.steers.push((id.to_owned(), false));
-    }
-
-    /// Words sent into the turn that the CLI has not started on yet.
-    fn steer_waits(&self) -> bool {
-        self.steers.iter().any(|(_, started)| !started)
-    }
-
     pub fn feed(&mut self, line: &str) -> Vec<Output> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
             tracing::debug!(line, "claude printed a line that is not JSON");
@@ -656,6 +628,12 @@ impl Parser {
         };
         // Events of sub-agents carry their parent tool call; only the main conversation is shown for now.
         let top_level = v.get("parent_tool_use_id").is_none_or(Value::is_null);
+        if top_level {
+            self.context.heard(&v);
+        }
+        if let Some(request) = self.steers.heard(&v) {
+            return vec![request];
+        }
         match v.get("type").and_then(Value::as_str).unwrap_or("") {
             "stream_event" if top_level => self.stream_event(v.get("event").unwrap_or(&Value::Null)),
             "user" if top_level => {
@@ -740,24 +718,18 @@ impl Parser {
                 let windows = crate::plan::from_event(info);
                 if windows.is_empty() { vec![] } else { vec![Output::Event(Event::Plan(windows))] }
             }
-            // The CLI's account of each message it was sent: queued, started, done or set aside.
             "command_lifecycle" => {
-                let id = v.get("command_uuid").and_then(Value::as_str).unwrap_or_default();
-                match v.get("state").and_then(Value::as_str) {
-                    Some("started") => self.steers.iter_mut().filter(|(s, _)| s == id).for_each(|(_, started)| *started = true),
-                    Some("cancelled") => self.steers.retain(|(s, _)| s != id),
-                    _ => {}
-                }
+                self.steers.lifecycle(&v, self.stop_requested);
                 vec![]
             }
             "result" => {
                 let mut out = vec![];
-                if let Some(usage) = self.usage(&v) {
+                if let Some(usage) = self.totals.share(&v, self.spent.values()) {
                     out.push(Output::Event(Event::Usage(usage)));
                 }
                 // What the turn was doing ended to take up words sent into it; the turn goes on with them. A stop
                 // asked for ends it here all the same.
-                if self.steer_waits() && !self.stop_requested {
+                if self.steers.wait() && !self.stop_requested {
                     return out;
                 }
                 let end = self.end(&v);
@@ -804,11 +776,6 @@ impl Parser {
         }
     }
 
-    /// A new process reports its totals from zero.
-    pub fn new_process(&mut self) {
-        self.used.clear();
-    }
-
     /// What the turn has used so far, once a model call's message tells more of it.
     fn spending(&mut self, message: &Value) -> Vec<Output> {
         let (Some(id), Some(model)) = (message["id"].as_str(), message["model"].as_str()) else { return vec![] };
@@ -826,60 +793,8 @@ impl Parser {
             return vec![];
         }
         self.spent.insert(id.to_owned(), call);
-        let mut models: Vec<ModelUsage> = vec![];
-        for c in self.spent.values() {
-            match models.iter_mut().find(|m| m.model == c.model) {
-                Some(m) => {
-                    m.input_tokens += c.input_tokens;
-                    m.output_tokens += c.output_tokens;
-                    m.cache_read_tokens += c.cache_read_tokens;
-                    m.cache_write_tokens += c.cache_write_tokens;
-                }
-                None => models.push(c.clone()),
-            }
-        }
-        models.sort_by(|a, b| a.model.cmp(&b.model));
+        let models = totals::by_model(self.spent.values());
         vec![Output::Event(Event::Spent(Usage { models }))]
-    }
-
-    /// The turn's share of the totals in a `result` line: each model's totals less those at the last one. A total
-    /// smaller than the one kept means the counting started over, so it is the turn's share whole.
-    fn usage(&mut self, v: &Value) -> Option<Usage> {
-        let totals = v["modelUsage"].as_object()?;
-        let mut models = vec![];
-        for (model, t) in totals {
-            let n = |k: &str| t[k].as_u64().unwrap_or(0);
-            let now = ModelUsage {
-                model: model.clone(),
-                input_tokens: n("inputTokens"),
-                output_tokens: n("outputTokens"),
-                cache_read_tokens: n("cacheReadInputTokens"),
-                cache_write_tokens: n("cacheCreationInputTokens"),
-                cost_usd: t["costUSD"].as_f64(),
-            };
-            let before = self.used.insert(model.clone(), now.clone()).unwrap_or_default();
-            let started_over = now.input_tokens < before.input_tokens
-                || now.output_tokens < before.output_tokens
-                || now.cache_read_tokens < before.cache_read_tokens
-                || now.cache_write_tokens < before.cache_write_tokens
-                || now.cost_usd.unwrap_or(0.0) < before.cost_usd.unwrap_or(0.0) - 1e-9;
-            let share = if started_over {
-                now
-            } else {
-                ModelUsage {
-                    model: model.clone(),
-                    input_tokens: now.input_tokens - before.input_tokens,
-                    output_tokens: now.output_tokens - before.output_tokens,
-                    cache_read_tokens: now.cache_read_tokens - before.cache_read_tokens,
-                    cache_write_tokens: now.cache_write_tokens - before.cache_write_tokens,
-                    cost_usd: now.cost_usd.map(|c| (c - before.cost_usd.unwrap_or(0.0)).max(0.0)),
-                }
-            };
-            if !share.is_empty() {
-                models.push(share);
-            }
-        }
-        (!models.is_empty()).then_some(Usage { models })
     }
 
     /// Why a failed `result` failed: a refusal the CLI reported, else the provider's status it carries, else its text.
@@ -1170,7 +1085,7 @@ mod tests {
         };
         assert_eq!(cost(&mut p, line(0.5, 10)), Some(0.5));
         assert_eq!(cost(&mut p, line(0.75, 20)), Some(0.25));
-        p.new_process();
+        p.totals.new_process(false);
         assert_eq!(cost(&mut p, line(0.1, 5)), Some(0.1));
     }
 
@@ -1260,7 +1175,7 @@ mod tests {
         let ends = |p: &mut Parser, line: &str| p.feed(line).into_iter().any(|o| matches!(o, Output::Event(Event::Ended(_))));
         let mut p = Parser::default();
         p.begin_turn();
-        p.steered("s1");
+        p.steers.sent("s1", "words");
         assert!(!ends(&mut p, &life("s1", "queued")));
         assert!(!ends(&mut p, &empty), "the empty result before the words are taken up");
         assert!(!ends(&mut p, &life("first", "cancelled")));
@@ -1269,13 +1184,13 @@ mod tests {
 
         let mut p = Parser::default();
         p.begin_turn();
-        p.steered("s2");
+        p.steers.sent("s2", "words");
         p.stop_requested = true;
         assert!(ends(&mut p, &empty), "a stop is not held up by words waiting");
 
         let mut p = Parser::default();
         p.begin_turn();
-        p.steered("s3");
+        p.steers.sent("s3", "words");
         assert!(!ends(&mut p, &life("s3", "cancelled")));
         assert!(ends(&mut p, &empty), "words the CLI set aside wait for nothing");
     }

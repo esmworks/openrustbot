@@ -166,3 +166,7 @@ pub(super) async fn start_activity(
 ) -> Result<Json<protocol::ActivityStarted>, Failure> {
     Ok(Json(crate::push::start_activity(&app, &caller, &chat, body(b)?).await?))
 }
+
+pub(super) async fn push_choices(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, b: Body<protocol::EditNoticeChoice>) -> Result<Json<Vec<protocol::NoticeChoice>>, Failure> {
+    Ok(Json(crate::push_kinds::choose(&app, &caller, body(b)?).await?))
+}

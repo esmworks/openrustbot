@@ -2499,6 +2499,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gridcraft-calc"
+version = "0.20.0"
+source = "git+https://github.com/storytold/gridcraft?rev=2ab6feca1a7a72cbec44e4a25287d8593eb37cef#2ab6feca1a7a72cbec44e4a25287d8593eb37cef"
+dependencies = [
+ "gridcraft-core",
+ "gridcraft-formula",
+ "gridcraft-functions",
+ "gridcraft-model",
+ "gridcraft-numfmt",
+ "log",
+]
+
+[[package]]
 name = "gridcraft-core"
 version = "0.20.0"
 source = "git+https://github.com/storytold/gridcraft?rev=2ab6feca1a7a72cbec44e4a25287d8593eb37cef#2ab6feca1a7a72cbec44e4a25287d8593eb37cef"
@@ -2518,6 +2531,15 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "unicode-general-category",
+]
+
+[[package]]
+name = "gridcraft-functions"
+version = "0.20.0"
+source = "git+https://github.com/storytold/gridcraft?rev=2ab6feca1a7a72cbec44e4a25287d8593eb37cef#2ab6feca1a7a72cbec44e4a25287d8593eb37cef"
+dependencies = [
+ "gridcraft-core",
+ "regex",
 ]
 
 [[package]]
@@ -4476,6 +4498,7 @@ dependencies = [
  "client",
  "egress",
  "emojis",
+ "gridcraft-calc",
  "gridcraft-core",
  "gridcraft-model",
  "gridcraft-numfmt",

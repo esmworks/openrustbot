@@ -1,5 +1,5 @@
 //! The tools this server runs itself for a connected service, beside or in place of the service's own: Gmail's
-//! (`gmail`) and X's repost (`x_repost`). A connection's row keeps them with the service's tools, each on or off as the
+//! (`gmail`), X's repost (`x_repost`), and all of Outlook's (`outlook`), which has no tool server of its own. A connection's row keeps them with the service's tools, each on or off as the
 //! person left it. Kept apart from `connections`, which reads and calls any service the same way, so each service run
 //! here is named in one place.
 
@@ -13,8 +13,20 @@ pub fn current(catalog: Option<&str>) -> Vec<StoredTool> {
     match catalog {
         Some(GMAIL) => crate::gmail::tools(),
         Some(crate::x_repost::CATALOG) => crate::x_repost::tools(),
+        Some(crate::outlook::CATALOG) => crate::outlook::tools(),
         _ => Vec::new(),
     }
+}
+
+/// Whether the service's tools are all this server's, so there is no tool server to ask for them.
+pub fn all_here(catalog: Option<&str>) -> bool {
+    catalog == Some(crate::outlook::CATALOG)
+}
+
+/// Whether a service of [`all_here`] takes the connection's sign-in.
+pub async fn sign_in_works(app: &App, row: &Row, remote: &crate::mcp_client::Remote) -> Result<(), crate::mcp_client::Failure> {
+    let token = remote.authorization.as_deref().unwrap_or_default();
+    crate::outlook::works(app, row, token.trim_start_matches("Bearer ")).await
 }
 
 /// Whether the service's own tool `name` is left out, as one of this server's took its place.
@@ -48,6 +60,7 @@ pub fn with_current(catalog: Option<&str>, tools: Vec<StoredTool>) -> Vec<Stored
 pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str, args: &Value) -> anyhow::Result<String> {
     match row.catalog.as_deref() {
         Some(crate::x_repost::CATALOG) => crate::x_repost::call(app, caller, row, token, name, args).await,
+        Some(crate::outlook::CATALOG) => crate::outlook::call(app, caller, row, token, name, args).await,
         _ => crate::gmail::call(app, caller, row, token, name, args).await,
     }
 }

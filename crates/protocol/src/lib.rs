@@ -30,9 +30,15 @@ pub enum ServerMsg {
     /// client drops its live turn when it gets `hello`, since a snapshot follows.
     #[serde(rename = "hello")]
     Hello { rev: u64, min_app: String, server_version: String },
-    /// A saved message, new or changed.
+    /// A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or
+    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on.
     #[serde(rename = "message")]
-    Message { rev: u64, message: ChatMessage },
+    Message {
+        rev: u64,
+        message: ChatMessage,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        about: Option<NoticeKind>,
+    },
     /// A turn started; carries no `rev`.
     #[serde(rename = "turn.started")]
     TurnStarted { chat: String, turn: String, bot: String },
@@ -116,6 +122,11 @@ pub enum ServerMsg {
     /// again, also on `hello`, as one sent while it was away is not sent again.
     #[serde(rename = "people.changed")]
     PeopleChanged,
+    /// What `person` hears of changed, on another of their devices as likely as on this one; carries no `rev`, as
+    /// `people.changed`, and only that person is sent it. A client that goes by the choices reads `GET /api/push` again,
+    /// also when it connects.
+    #[serde(rename = "notice_choices.changed")]
+    NoticeChoicesChanged { person: String },
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     #[serde(rename = "computer")]
@@ -160,6 +171,7 @@ impl ServerMsg {
             | ServerMsg::Tool { .. }
             | ServerMsg::TurnSnapshot { .. }
             | ServerMsg::PeopleChanged
+            | ServerMsg::NoticeChoicesChanged { .. }
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
             | ServerMsg::Unknown => None,
@@ -352,6 +364,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<EditPushDevice>();
     generator.subschema_for::<PushMute>();
     generator.subschema_for::<PushAway>();
+    generator.subschema_for::<EditNoticeChoice>();
     generator.subschema_for::<AtComputer>();
     generator.subschema_for::<AtComputerKept>();
     generator.subschema_for::<ActivityStart>();
@@ -404,6 +417,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<LinkAccount>();
     generator.subschema_for::<LinkStatus>();
     generator.subschema_for::<BotShares>();
+    generator.subschema_for::<SetTogether>();
     generator.subschema_for::<WhatsAppStatus>();
     generator.subschema_for::<LinkWhatsApp>();
     generator.subschema_for::<WhatsAppLinks>();
@@ -575,6 +589,7 @@ mod tests {
                 reply_to: None,
                 event: None,
             },
+            about: None,
         };
         let json = serde_json::to_string(&msg).unwrap();
         assert!(json.contains(r#""clientNonce":"n1""#), "{json}");

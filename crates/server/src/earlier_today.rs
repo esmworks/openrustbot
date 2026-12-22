@@ -7,7 +7,7 @@
 //!
 //! A session is told once what is new to it: the chat keeps the session's id and the time it was last told
 //! (`day_told`), and the next turn tells only what came after. A new session, or one that summed its conversation up
-//! (`turn_context::forget`), is told the last [`WINDOW_MS`] again. Group and guest chats get none: what the person
+//! (`turn_context::forget`), is told the last [`WINDOW_MS`] again. Group, guest and shared chats get none: what the person
 //! said elsewhere is theirs alone, and only the person's own chats are read (never a group's or a guest's).
 
 use crate::App;
@@ -46,7 +46,7 @@ pub(crate) struct Said {
 /// `text`, the person's words, with what came before them elsewhere; `text` as it is when nothing new did, when
 /// `asked` is false (a turn the person did not start) or in a chat that gets none.
 pub async fn with(app: &App, chat: &ChatRow, asked: bool, text: String) -> String {
-    if !asked || chat.group || chat.guest.is_some() {
+    if !asked || chat.group || chat.guest.is_some() || app.hub.is_together(&chat.id) {
         return text;
     }
     match found(app, chat).await {

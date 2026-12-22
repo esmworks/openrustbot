@@ -1,0 +1,14 @@
+{
+  "together_ask": "Открыть этот чат тем, кому доступен бот? Они увидят последние сообщения и смогут писать здесь: {{who}}",
+  "together_chat_of": "Общий с: {{name}}",
+  "together_close": "Только для меня",
+  "together_closed": "Теперь этот чат читаете только вы.",
+  "together_everyone": "все на сервере",
+  "together_line": "Общий · Читают: {{who}}",
+  "together_no": "Нет",
+  "together_open": "Открыть тем, кому доступен бот",
+  "together_opened": "Чат открыт тем, кому доступен бот.",
+  "together_owner_answers": "Ответить может только {{name}}.",
+  "together_yes": "Да",
+  "together_you": "вы"
+}

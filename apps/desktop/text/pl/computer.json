@@ -51,5 +51,9 @@
   "browser_reply_close": "Zamknij",
   "browser_chat_show": "Pokaż czat",
   "browser_chat_hide": "Ukryj czat",
-  "browser_chat_empty": "Napisz tu do bota; jego odpowiedź też pojawi się tutaj."
+  "browser_chat_empty": "Napisz tu do bota; jego odpowiedź też pojawi się tutaj.",
+  "browser_point": "Wskaż miejsce na stronie",
+  "browser_point_stop": "Przestań wskazywać",
+  "browser_point_forget": "Nie o tym miejscu",
+  "browser_point_part": "Zaznaczone miejsce"
 }

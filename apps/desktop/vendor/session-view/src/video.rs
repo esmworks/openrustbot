@@ -81,9 +81,51 @@ impl Clip {
         true
     }
 
+    /// One frame of a clip on screen: its controls come and go, and its time moves on.
+    fn tick(&self, animate_hide: bool, tx: &mut Tx) -> bool {
+        let now = tx.clock();
+        let paused = !self.player.is_playing();
+        if self.overlay.get() == Overlay::Loading {
+            if !matches!(self.player.state(), PlayerState::Loading) {
+                self.observe(OverlayEvent::Loaded { paused, now }, tx);
+            }
+        } else {
+            self.observe(OverlayEvent::Playback { paused, now }, tx);
+            self.observe(OverlayEvent::Tick { now }, tx);
+        }
+        self.track.poll(&self.player);
+        // When tucked away the movie's own frame clock suffices.
+        if !paused && self.shown() { tx.wake_at(now + 1.0 / 60.0); }
+        self.presentation_changed(animate_hide, tx)
+    }
+
     fn refresh<S: TimelineHost>(&self, s: &mut S, tx: &mut Tx) {
         if self.presentation_changed(s.smooth_timeline() && !s.reduced_motion(), tx) { s.media_store_mut().videos.slots.invalidate(); }
         else { tx.live_only(); }
+    }
+}
+
+/// One movie by itself rather than in a message, for a host that shows it over its window. Whoever holds it keeps it
+/// loaded; dropping it stops it.
+pub struct Film { clip: Rc<Clip> }
+
+impl Film {
+    pub fn new(player: Player) -> Self { Self { clip: Rc::new(Clip::new(player)) } }
+
+    pub fn player(&self) -> &Player { &self.clip.player }
+
+    /// Plays it, or stops it where it is.
+    pub fn toggle(&self) { crate::media::toggle_player(&self.clip.player); }
+
+    /// Moves its controls along by a frame; whether it must be drawn again.
+    pub fn poll(&self, tx: &mut Tx) -> bool { self.clip.tick(true, tx) }
+
+    /// The movie as large as `room` lets it be, with its controls over it. `shape` is its size when known before it
+    /// has loaded, so that it does not change its place then.
+    pub fn view<S: TimelineHost>(&self, p: &Pal, name: &str, shape: Option<(u32, u32)>, room: [f32; 2]) -> El {
+        let (w, h) = self.clip.player.natural_size().or(shape).filter(|&(w, h)| w > 0 && h > 0).unwrap_or((16, 9));
+        let k = (room[0] / w as f32).min(room[1] / h as f32);
+        transport::frame::<S>(p, self.clip.clone(), name).key("film").size(w as f32 * k, h as f32 * k)
     }
 }
 
@@ -202,22 +244,7 @@ impl Clips {
 
     pub(crate) fn poll(&self, active: Option<&str>, animate_hide: bool, tx: &mut Tx) -> bool {
         self.slots.poll_slots(active, |c| &c.player, |is_active, c| {
-            if is_active {
-                let now = tx.clock();
-                let paused = !c.player.is_playing();
-                if c.overlay.get() == Overlay::Loading {
-                    if !matches!(c.player.state(), PlayerState::Loading) {
-                        c.observe(OverlayEvent::Loaded { paused, now }, tx);
-                    }
-                } else {
-                    c.observe(OverlayEvent::Playback { paused, now }, tx);
-                    c.observe(OverlayEvent::Tick { now }, tx);
-                }
-                c.track.poll(&c.player);
-                // When tucked away the movie's own frame clock suffices.
-                if !paused && c.shown() { tx.wake_at(now + 1.0 / 60.0); }
-            }
-            c.presentation_changed(animate_hide, tx)
+            if is_active { c.tick(animate_hide, tx) } else { c.presentation_changed(animate_hide, tx) }
         })
     }
 

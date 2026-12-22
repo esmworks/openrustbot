@@ -1,4 +1,4 @@
-//! The addresses a person's bots may mail from the person's own Gmail without a card, as the person lists them once in
+//! The addresses a person's bots may mail from the person's own Gmail or Outlook without a card, as the person lists them once in
 //! the settings: whole addresses (`saadet@example.com`) or every address of one domain (`@example.com`, not its
 //! subdomains).
 //!

@@ -240,6 +240,11 @@ pub fn reply_buttons(s: &Host, p: &Pal, session: &str, id: &str) -> Vec<El> {
     let chat = session.to_owned();
     let message = saved.id.clone();
     let m = message.clone();
+    // In another person's shared chat, what changes the chat or the bot is theirs.
+    if s.store.others_chat(&chat).is_some() {
+        out.extend(words.map(|words| reply_button(p, id, &chat, &message, &words)));
+        return out;
+    }
     out.push(button(p, format!("delete-{id}"), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host| ask_delete(s, m.clone())));
     if let Some(words) = words {
         out.push(react_button(p, id));
@@ -418,6 +423,9 @@ pub fn own_buttons(s: &Host, p: &Pal, session: &str, id: &str, body: &str) -> Ve
     let messages = s.store.messages(&chat);
     let Some(at) = messages.iter().position(|m| m.id == id) else { return out };
     let Some(message) = messages.get(at) else { return out };
+    if s.store.others_chat(&chat).is_some() {
+        return out;
+    }
     let running = s.store.live(&chat).is_some();
     let own = matches!(&message.author, Author::Person { id: who, .. } if s.me.as_ref().is_some_and(|me| &me.id == who));
     let waiting = running && waits_its_turn(messages, at);
@@ -517,7 +525,12 @@ pub fn pinned_bar(s: &Host, p: &Pal) -> Option<El> {
                     .child(text(plain(&pin.text)).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate())
                     .on_press(move |s: &mut Host, tx: &mut Tx| show_message(s, &chat_id, &message, tx)),
             )
-            .child(button(p, "pinned-unpin".into(), t!("actions_unpin"), &shell::X).on_press(move |s: &mut Host| set_pin(s, unpin.clone(), None))),
+            .children(
+                s.store
+                    .others_chat(&chat.id)
+                    .is_none()
+                    .then(|| button(p, "pinned-unpin".into(), t!("actions_unpin"), &shell::X).on_press(move |s: &mut Host| set_pin(s, unpin.clone(), None))),
+            ),
     )
 }
 

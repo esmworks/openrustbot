@@ -11,5 +11,6 @@
   "preview_show_page": "Страница",
   "preview_show_code": "Исходный код",
   "preview_copy_code": "Копировать код",
-  "preview_code_copied": "Код скопирован"
+  "preview_code_copied": "Код скопирован",
+  "preview_cells_kept": "Изменённая копия уйдёт со следующим сообщением. Сам файл остался прежним."
 }

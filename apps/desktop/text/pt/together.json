@@ -1,0 +1,14 @@
+{
+  "together_ask": "Abrir esta conversa a quem você compartilha o bot? Eles lerão as últimas mensagens e escreverão aqui: {{who}}",
+  "together_chat_of": "Compartilhada com {{name}}",
+  "together_close": "Só para mim",
+  "together_closed": "Agora só você lê esta conversa.",
+  "together_everyone": "todos no servidor",
+  "together_line": "Compartilhada · Lida por: {{who}}",
+  "together_no": "Não",
+  "together_open": "Abrir a quem compartilho",
+  "together_opened": "A conversa está aberta a quem você compartilha o bot.",
+  "together_owner_answers": "Só {{name}} pode responder a isto.",
+  "together_yes": "Sim",
+  "together_you": "você"
+}

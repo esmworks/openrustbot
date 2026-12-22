@@ -89,7 +89,7 @@ pub async fn take_hook(app: &App, routine: &str, body: &[u8], event: Option<&str
 
 /// The person's words in `chat`, taken by a run that writes there and waits for their reply. True when one took
 /// them, so they start no turn of their own.
-pub async fn take_reply(app: &App, chat: &str, text: &str) -> bool {
+pub async fn take_reply(app: &App, chat: &str, text: &str, about: Option<&str>) -> bool {
     for w in waiting(app, WaitOn::Reply, None, Some(chat)).await {
         let filter = match filled(&w) {
             Ok(f) => f,
@@ -101,7 +101,7 @@ pub async fn take_reply(app: &App, chat: &str, text: &str) -> bool {
         if !crate::routine_filter::passes(&filter, |f| if f == "text" { vec![text.to_owned()] } else { vec![] }) {
             continue;
         }
-        let came = format!("The person replied:\n{text}");
+        let came = format!("{}The person replied:\n{text}", about.unwrap_or_default());
         if matches!(crate::routines::resume_with(app, &w.run, came, false).await, Ok(true)) {
             return true;
         }

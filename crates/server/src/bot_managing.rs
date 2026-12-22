@@ -148,7 +148,7 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
 /// theirs, and so may the yes on a card.
 async fn only_person_writes(app: &App, caller: &Caller) -> anyhow::Result<()> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    if chat.guest.is_some() || chat.group {
+    if chat.guest.is_some() || chat.group || app.hub.is_together(&chat.id) {
         bail!("Here someone other than the person you work for writes, so no bot is changed from here, not even you; the person changes bots in their own chat or on a bot's page.");
     }
     Ok(())
@@ -158,7 +158,7 @@ async fn only_person_writes(app: &App, caller: &Caller) -> anyhow::Result<()> {
 /// shared with them: that bot is its owner's, not a hand over the person's other bots.
 pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    if chat.guest.is_some() || chat.group {
+    if chat.guest.is_some() || chat.group || app.hub.is_together(&chat.id) {
         bail!("Here someone other than the person you work for writes, so you work on yourself only; their other bots are theirs to change.");
     }
     if chat.bot.owner.as_deref().is_some_and(|o| o != chat.owner) {

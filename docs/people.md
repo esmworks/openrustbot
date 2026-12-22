@@ -73,7 +73,12 @@ out of the server within a minute.
 A bot's owner can share it with some people or with everyone (`PUT /api/bots/<bot>/shares`), to talk with or also to
 edit.
 
-- Each person talks with a shared bot in chats of their own, and what the bot remembers about them stays theirs.
+- The owner's main chat with the bot opens to those it is shared with, its last 300 messages included: they read and
+  write in the same place, and each message says who wrote it. In that chat the bot works with its owner's files and
+  accounts, and reads none of the owner's other chats. Deleting the chat, starting it over and allowing a step stay
+  with the owner, who can also keep the chat to themself (the bot's chat menu, or `PUT /api/chats/<chat>/together`).
+- The owner of a bot shared before this came is asked once, over that chat, whether it opens to those people.
+- Every other chat belongs to whoever opened it, and what the bot remembers about a person stays theirs.
 - A shared bot runs on its owner's API key and, for Claude, the server's Claude login, so whoever shares a bot shares
   that subscription too. An API key is the safer choice for a shared bot.
 - A full-access bot can read the server's files whoever talks to it, so share one only with people you trust with the

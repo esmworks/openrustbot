@@ -194,5 +194,7 @@
   "connect_starter_no_bot": "Önce bu bağlantıyı botlarından birine ver; rutin o bot olarak çalışır.",
   "connect_starter_started": "{{name}} açıldı ve ilk çalıştırması başladı; cevabı botun sohbetinde görünecek.",
   "connect_starter_undone": "Rutin geri alındı.",
-  "connect_starter_made": "{{bot}} ile zaten açık; botun rutinleri arasında bulursun."
+  "connect_starter_made": "{{bot}} ile zaten açık; botun rutinleri arasında bulursun.",
+  "discover_from_link": "Bu formu bir bağlantı doldurdu. Yalnız bağlantının geldiği yere güveniyorsan bağlan.",
+  "discover_link_refused": "Bu bağlantı kullanılamaz: bir bağlantı yalnız web adresindeki bir MCP sunucusunu ekleyebilir; komut ya da kendi anahtarını taşıyamaz."
 }

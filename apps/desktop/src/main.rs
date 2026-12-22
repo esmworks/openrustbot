@@ -20,7 +20,7 @@
 //! Headless check: `--snap out.png --settle --send "text"` sends one message and captures once the answer
 //! is saved; `--chat <title>` shows that chat first, `--attach <file>` sends that file with the message, `--finder`
 //! presses ⌘K (`--finder-text <words>` writes them in it and waits for the messages found), `--open settings`, `--open settings:<section>` (`settings:claude` the Claude page under Providers, `memory-advanced` the Memory page with its advanced part open) or `--open bot:<name>` shows that screen (`bot-advanced:<name>` with its advanced settings unfolded), `--open chats`
-//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `--open file:<id>:<name>` a file sent in the open chat in the pane beside it (`--select <words>` selecting them on its pages, `--zoom <percent>` shown at that size), `models:effort` with
+//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `--open file:<id>:<name>` a file sent in the open chat, a picture or a video over the window and another in the pane beside it (`--select <words>` selecting them on its pages, `--zoom <percent>` shown at that size), `models:effort` with
 //! its effort's choices open. `--servers <file>` gives the list of servers (a headless run has none without it);
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
 //! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window;
@@ -129,6 +129,7 @@ mod office_view;
 mod chat_marks;
 mod chat_look;
 mod chat_menu;
+mod together;
 mod chat_notes;
 mod side_chat;
 mod discover;
@@ -147,6 +148,7 @@ mod find;
 mod talk;
 mod bot_index;
 mod group;
+mod media_viewer;
 mod meetings;
 mod motion;
 mod models;
@@ -439,6 +441,8 @@ struct Host {
     rail_peek: Option<shell::Peek>,
     /// The day as the Bugün page last read it.
     today: Option<protocol::Today>,
+    /// Today shows every matter the assistant follows, not only the first few.
+    today_work_all: bool,
     discover: discover::Discover,
     board: board::Board,
     meetings: meetings::Meetings,
@@ -463,7 +467,7 @@ struct Host {
     /// Messages on their way, and those that did not go (`outbox`).
     outbox: Vec<outbox::Unsent>,
     /// Attached files on their way to the server, or there (`early_upload`).
-    uploads: std::collections::HashMap<u64, early_upload::Up>,
+    uploads: early_upload::Uploads,
     /// Text of the chat selected, for the bar over the composer (`selection_bar`).
     selected: Option<String>,
     /// The page that makes a group chat or changes who is in one.
@@ -658,6 +662,7 @@ impl Host {
             dragging: None,
             rail_peek: None,
             today: None,
+            today_work_all: false,
             discover: Default::default(),
             board: Default::default(),
             meetings: Default::default(),
@@ -769,6 +774,7 @@ impl Host {
             return false;
         }
         if arg("--open").is_some_and(|m| m.starts_with("file:"))
+            && !self.media.viewer.is_open()
             && !(self.preview.as_ref().is_some_and(file_preview::shown) && office_pages::selection_shown(self))
         {
             return false;
@@ -780,22 +786,7 @@ impl Host {
             panels::Screen::NewBot | panels::Screen::Group(_) => true,
             panels::Screen::Routine => routine::read(self),
             panels::Screen::Tool(_) => today::read(self),
-            panels::Screen::Settings => {
-                let f = &self.settings;
-                let tab = match f.tab {
-                    panels::Tab::Connections => f.connect.list.is_some(),
-                    panels::Tab::Vault => f.connect.keys.is_some() && f.connect.logins.list.is_some() && f.connect.contacts.list.is_some() && f.connect.payment.list.is_some() && f.connect.apis.list.is_some() && f.connect.managers.list.is_some(),
-                    panels::Tab::Notices => f.push.is_some(),
-                    panels::Tab::WhatsApp => f.whatsapp.links.is_some() && f.whatsapp.chats.drafts.is_some() && (f.whatsapp.shown().is_none() || f.whatsapp.chats.list.is_some()),
-                    panels::Tab::Memory => f.memory.is_some(),
-                    panels::Tab::Services => f.memory.is_some() && self.voice.settings.is_some(),
-                    // The model choices and the subscriptions are shown to whoever manages the server.
-                    panels::Tab::Providers => !self.manages() || (f.subs.list.is_some() && f.server.is_some()),
-                    panels::Tab::Connection => f.here_running.is_some(),
-                    _ => true,
-                };
-                f.providers.is_some() && f.notes.is_some() && f.sessions.is_some() && (!pairing || f.pair.is_some()) && tab
-            }
+            panels::Screen::Settings => settings::read(self, pairing),
         };
         if !read && self.said.is_none() {
             return false;
@@ -879,6 +870,7 @@ fn main() {
         .font_smoothing(type_look::text_rendering())
         .settle_ready(Duration::from_secs(60), Host::ready)
         .on_open_url(Host::link_opened)
+        .on_close(media_viewer::window_closed)
         .on_focus(|s: &mut Host, focused, _| {
             s.window_focused = focused;
             if focused {
@@ -1136,8 +1128,8 @@ mod tests {
             created_at,
             ..said(id, Author::Person { id: "p".into(), name: "Ada".into() }, MessageStatus::Done)
         };
-        store.apply(ServerMsg::Message { rev: 1, message: at("m1", "talked", 10) });
-        store.apply(ServerMsg::Message { rev: 2, message: at("m2", "routine", 20) });
+        store.apply(ServerMsg::Message { rev: 1, message: at("m1", "talked", 10), about: None });
+        store.apply(ServerMsg::Message { rev: 2, message: at("m2", "routine", 20), about: None });
         assert_eq!(latest_chat(&store).as_deref(), Some("talked"), "a routine's chat only when there is no other");
     }
 

@@ -1,4 +1,4 @@
-//! A bot's library: the files and pages of this person's chats with it.
+//! A bot's library: the files and pages of this person's chats with it, and a workbook of theirs changed by hand.
 
 use crate::Api;
 
@@ -30,6 +30,11 @@ impl Api {
         }
         let bytes = res.bytes().await?;
         Ok((bytes.len() as u64 <= most).then(|| bytes.to_vec()))
+    }
+
+    /// The workbook `file` with some of its cells changed, as a new file.
+    pub async fn change_cells(&self, file: &str, edit: &protocol::SheetEdit) -> anyhow::Result<protocol::FileInfo> {
+        self.call(self.http.post(self.url(&format!("/api/files/{file}/cells"))).json(edit)).await
     }
 }
 

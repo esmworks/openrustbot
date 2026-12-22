@@ -72,6 +72,7 @@ pub async fn settings(app: &App) -> anyhow::Result<ServerSettings> {
         new_bot_model: setting(app, "new_bot_model").await?.unwrap_or_default(),
         prompt_cache_hour: setting(app, "prompt_cache_hour").await?.as_deref() == Some("1"),
         context_limit_tokens: setting(app, "context_limit_tokens").await?.and_then(|v| v.parse().ok()).unwrap_or(0),
+        plans_monthly_usd: limit_of(setting(app, "plans_monthly_usd").await?),
     })
 }
 
@@ -131,6 +132,7 @@ fn advisor_edit(given: Option<&str>, check: fn(&str) -> Result<(), String>) -> R
 pub async fn edit_settings(app: &App, e: EditServerSettings) -> Result<ServerSettings, crate::api::Failure> {
     let daily = check_limit(e.daily_limit_usd).map_err(crate::api::bad)?;
     let monthly = check_limit(e.monthly_limit_usd).map_err(crate::api::bad)?;
+    let plans = check_limit(e.plans_monthly_usd).map_err(crate::api::bad)?;
     let claude_advisor = advisor_edit(e.claude_advisor_model.as_deref(), crate::advisor::check_claude)?;
     let codezal_advisor = advisor_edit(e.codezal_advisor_model.as_deref(), crate::advisor::check_codezal)?;
     let zone = match e.timezone.as_deref().map(str::trim) {
@@ -196,6 +198,9 @@ pub async fn edit_settings(app: &App, e: EditServerSettings) -> Result<ServerSet
     }
     if e.monthly_limit_usd.is_some() {
         set_setting(app, "monthly_limit_usd", monthly.map(|v| v.to_string())).await?;
+    }
+    if e.plans_monthly_usd.is_some() {
+        set_setting(app, "plans_monthly_usd", plans.map(|v| v.to_string())).await?;
     }
     Ok(settings(app).await?)
 }
@@ -312,8 +317,8 @@ pub async fn record_in(app: &App, chat: &ChatRow, turn: &str, usage: &engine::Us
         let cost = m.cost_usd.or_else(|| app.prices.cost(&chat.engine, m));
         sqlx::query(
             "INSERT INTO turn_usage (turn, model, bot, person, engine, input_tokens, output_tokens, cache_read_tokens,
-                                     cache_write_tokens, cost_usd, at, run, routine)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+                                     cache_write_tokens, cost_usd, at, on_plan, run, routine)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
                      (SELECT t.run FROM routine_run_turns t WHERE t.turn = ?1 LIMIT 1),
                      (SELECT r.routine FROM routine_run_turns t JOIN routine_runs r ON r.id = t.run WHERE t.turn = ?1 LIMIT 1))
              ON CONFLICT(turn, model) DO UPDATE SET
@@ -336,6 +341,7 @@ pub async fn record_in(app: &App, chat: &ChatRow, turn: &str, usage: &engine::Us
         .bind(m.cache_write_tokens as i64)
         .bind(cost)
         .bind(now)
+        .bind(crate::plan_value::pays(app, chat, &m.model))
         .execute(&mut *w)
         .await?;
     }
@@ -594,7 +600,7 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
         };
     }
 
-    let (today_spend, month_spend, people) = if everyone {
+    let (today_spend, month_spend, people, plans) = if everyone {
         let s = settings(app).await?;
         let mut people = vec![];
         for p in crate::access::people(app).await? {
@@ -605,10 +611,11 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
             Spend { cost_usd: spent(app, day, None, None).await?, limit_usd: s.daily_limit_usd },
             Spend { cost_usd: spent(app, month, None, None).await?, limit_usd: s.monthly_limit_usd },
             people,
+            Some(crate::plan_value::since(app, month, s.plans_monthly_usd).await?),
         )
     } else {
         let own = of_person(app, person).await?;
-        (own.today, own.month, vec![])
+        (own.today, own.month, vec![], None)
     };
 
     let mut skills: HashMap<String, (protocol::SkillUse, std::collections::HashSet<String>)> = HashMap::new();
@@ -644,6 +651,7 @@ pub async fn report(app: &App, person: &str, everyone: bool, days: u32, bot: Opt
         month: month_spend,
         skills,
         routines: crate::usage_routines::by_routine(app, only, bot, since).await?,
+        plans,
     })
 }
 

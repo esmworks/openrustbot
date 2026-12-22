@@ -48,6 +48,13 @@ struct MessageRow: View {
         // The server takes a reply to a bot's message only: it is the bot that is shown which words are answered.
         if case .bot = message.author {
             Button("Reply", glyph: .reply) { reply(message) }
+        }
+        // In someone else's shared chat, what changes the chat or the bot is theirs.
+        if store.othersChat(message.chat) == nil { ownerActions }
+    }
+
+    @ViewBuilder var ownerActions: some View {
+        if case .bot = message.author {
             Menu {
                 ForEach(Self.reactions, id: \.self) { emoji in
                     Button(emoji) { act { try await api.react(message: message.id, emoji: emoji) } }
@@ -79,8 +86,8 @@ struct MessageRow: View {
 
     @ViewBuilder var content: some View {
         switch message.author {
-        case .person(let who) where who.id != me && group != nil:
-            // Another person of the group: on the left, with their name.
+        case .person(let who) where who.id != me && (group != nil || store.chats.first { $0.id == message.chat }?.owner != nil):
+            // Another person of the group or the shared chat: on the left, with their name.
             VStack(alignment: .leading, spacing: 4) {
                 Text(who.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.mutedText)
                 Bubble { Text(plain(message.parts)) }
@@ -337,7 +344,10 @@ struct CardView: View {
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(waiting ? Palette.brand.opacity(0.3) : Palette.border, lineWidth: 1))
     }
 
-    var waiting: Bool { card.state == .pending }
+    var waiting: Bool { card.state == .pending && othersAnswer == nil }
+
+    /// Who may answer the card, when that is someone else.
+    var othersAnswer: String? { store?.othersToAnswer(card) }
 
     @ViewBuilder func statTile(_ stat: CardStat) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -518,6 +528,8 @@ struct CardView: View {
 
     @ViewBuilder var footer: some View {
         switch card.state {
+        case .pending where othersAnswer != nil:
+            Text("Only the chat's owner can answer this.").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
         case .pending:
             let single: Bool = {
                 if case .question(let q) = card.spec, q.questions.count == 1, q.questions[0].multiple != true,

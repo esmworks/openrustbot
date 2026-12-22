@@ -17,10 +17,12 @@ public struct ServerMsgHello: Codable, Sendable, Equatable {
 public struct ServerMsgMessage: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var message: ChatMessage
+    public var about: NoticeKind?
 
-    public init(rev: UInt64, message: ChatMessage) {
+    public init(rev: UInt64, message: ChatMessage, about: NoticeKind? = nil) {
         self.rev = rev
         self.message = message
+        self.about = about
     }
 }
 
@@ -274,6 +276,14 @@ public struct ServerMsgPeopleChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgNoticeChoicesChanged: Codable, Sendable, Equatable {
+    public var person: String
+
+    public init(person: String) {
+        self.person = person
+    }
+}
+
 public struct ServerMsgComputer: Codable, Sendable, Equatable {
     public var state: ComputerState
 
@@ -298,7 +308,8 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// none), so a client knows when it has caught up. The changes after `since` follow, then the live stream. A
     /// client drops its live turn when it gets `hello`, since a snapshot follows.
     case hello(ServerMsgHello)
-    /// A saved message, new or changed.
+    /// A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or
+    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on.
     case message(ServerMsgMessage)
     /// A turn started; carries no `rev`.
     case turnStarted(ServerMsgTurnStarted)
@@ -349,6 +360,10 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// from before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`
     /// again, also on `hello`, as one sent while it was away is not sent again.
     case peopleChanged(ServerMsgPeopleChanged)
+    /// What `person` hears of changed, on another of their devices as likely as on this one; carries no `rev`, as
+    /// `people.changed`, and only that person is sent it. A client that goes by the choices reads `GET /api/push` again,
+    /// also when it connects.
+    case noticeChoicesChanged(ServerMsgNoticeChoicesChanged)
     /// A bot's computer changed: it woke, slept, a person took or gave back its mouse and keyboard, or the bot began
     /// or ended a step on it; carries no `rev`. Only the bot's owner is sent it.
     case computer(ServerMsgComputer)
@@ -389,6 +404,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
         case "people.changed": self = .peopleChanged(try ServerMsgPeopleChanged(from: decoder))
+        case "notice_choices.changed": self = .noticeChoicesChanged(try ServerMsgNoticeChoicesChanged(from: decoder))
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         default: self = .unknown(tag)
@@ -422,6 +438,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
         case .peopleChanged(let v): try c.encode("people.changed", forKey: .tag); try v.encode(to: encoder)
+        case .noticeChoicesChanged(let v): try c.encode("notice_choices.changed", forKey: .tag); try v.encode(to: encoder)
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
@@ -905,6 +922,41 @@ public enum RoutineChange: Codable, Sendable, Equatable {
     }
 }
 
+/// What a notice is about, for a person to choose which they hear of.
+public enum NoticeKind: Codable, Sendable, Equatable {
+    case question
+    case approval
+    case error
+    case routine
+    case reply
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "question": self = .question
+        case "approval": self = .approval
+        case "error": self = .error
+        case "routine": self = .routine
+        case "reply": self = .reply
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .question: try c.encode("question")
+        case .approval: try c.encode("approval")
+        case .error: try c.encode("error")
+        case .routine: try c.encode("routine")
+        case .reply: try c.encode("reply")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 public struct Bot: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
@@ -1157,8 +1209,16 @@ public struct Chat: Codable, Sendable, Equatable {
     public var snoozedUntil: Int64?
     /// Put away in the archive. The person's next message in it brings it back.
     public var archived: Bool?
+    /// Whether those the bot is shared with read and write here too. None while the owner has not said, as for the
+    /// chat of a bot shared before there was a choice: their client asks them once.
+    public var together: Bool?
+    /// For such a shared chat: the person whose chat it is.
+    public var owner: String?
+    /// Those the bot is shared with, by id, `*` for everyone on the server: who reads the chat beside its owner when it
+    /// is `together`, and who would when the owner has not said. Empty for a chat it does not concern.
+    public var readers: [String]?
 
-    public init(id: String, title: String, bot: String, runningTurn: String? = nil, fromBot: String? = nil, routine: String? = nil, task: String? = nil, meeting: String? = nil, threadOf: String? = nil, threadStatus: ThreadStatus? = nil, pinned: Quoted? = nil, group: GroupInfo? = nil, icon: String? = nil, onTop: Bool? = nil, snoozedUntil: Int64? = nil, archived: Bool? = nil) {
+    public init(id: String, title: String, bot: String, runningTurn: String? = nil, fromBot: String? = nil, routine: String? = nil, task: String? = nil, meeting: String? = nil, threadOf: String? = nil, threadStatus: ThreadStatus? = nil, pinned: Quoted? = nil, group: GroupInfo? = nil, icon: String? = nil, onTop: Bool? = nil, snoozedUntil: Int64? = nil, archived: Bool? = nil, together: Bool? = nil, owner: String? = nil, readers: [String]? = nil) {
         self.id = id
         self.title = title
         self.bot = bot
@@ -1175,6 +1235,9 @@ public struct Chat: Codable, Sendable, Equatable {
         self.onTop = onTop
         self.snoozedUntil = snoozedUntil
         self.archived = archived
+        self.together = together
+        self.owner = owner
+        self.readers = readers
     }
 }
 
@@ -6051,8 +6114,10 @@ public struct UsageReport: Codable, Sendable, Equatable {
     public var skills: [SkillUse]?
     /// What each routine's runs in these days cost, the costliest first.
     public var routines: [RoutineUsage]?
+    /// What the plans were worth this month; only for `everyone`.
+    public var plans: PlanValue?
 
-    public init(days: UInt32, timezone: String, everyone: Bool, total: UsageTotal, bots: [BotUsage]? = nil, models: [ModelUse]? = nil, daily: [DayUsage]? = nil, people: [PersonUsage]? = nil, today: Spend, month: Spend, skills: [SkillUse]? = nil, routines: [RoutineUsage]? = nil) {
+    public init(days: UInt32, timezone: String, everyone: Bool, total: UsageTotal, bots: [BotUsage]? = nil, models: [ModelUse]? = nil, daily: [DayUsage]? = nil, people: [PersonUsage]? = nil, today: Spend, month: Spend, skills: [SkillUse]? = nil, routines: [RoutineUsage]? = nil, plans: PlanValue? = nil) {
         self.days = days
         self.timezone = timezone
         self.everyone = everyone
@@ -6065,6 +6130,7 @@ public struct UsageReport: Codable, Sendable, Equatable {
         self.month = month
         self.skills = skills
         self.routines = routines
+        self.plans = plans
     }
 }
 
@@ -6207,6 +6273,19 @@ public struct RoutineUsage: Codable, Sendable, Equatable {
     }
 }
 
+/// What the work done on the plans people pay by the month (Claude, ChatGPT and the like) was worth this month.
+public struct PlanValue: Codable, Sendable, Equatable {
+    /// What it would have cost at API prices, in US dollars.
+    public var monthUsd: Double
+    /// What the plans cost a month together, once someone said it.
+    public var feeUsd: Double?
+
+    public init(monthUsd: Double, feeUsd: Double? = nil) {
+        self.monthUsd = monthUsd
+        self.feeUsd = feeUsd
+    }
+}
+
 /// `GET /api/search?q=…&limit=…`: messages holding every word looked for, best match first, from the chats the
 /// person can see (their own and the group chats they are in). A word also finds the longer words it begins; letters
 /// are matched without case or diacritics, and every Turkish i matches every other.
@@ -6289,8 +6368,11 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var promptCacheHour: Bool?
     /// The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).
     public var contextLimitTokens: UInt64?
+    /// What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done
+    /// on them would have cost at API prices.
+    public var plansMonthlyUsd: Double?
 
-    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
+    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6301,6 +6383,7 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         self.newBotModel = newBotModel
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
+        self.plansMonthlyUsd = plansMonthlyUsd
     }
 }
 
@@ -6322,8 +6405,10 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
     public var promptCacheHour: Bool?
     /// 0 goes back to the server's default; otherwise between 20K and 1M tokens.
     public var contextLimitTokens: UInt64?
+    /// 0 removes it.
+    public var plansMonthlyUsd: Double?
 
-    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil) {
+    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6334,6 +6419,7 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
         self.newBotModel = newBotModel
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
+        self.plansMonthlyUsd = plansMonthlyUsd
     }
 }
 
@@ -6608,6 +6694,8 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     public var needsClient: Bool
     /// Where to make that app.
     public var clientHelp: String?
+    /// Where this service's sign-in comes back to, when it takes another address than `Connections::redirect_url`.
+    public var redirectUrl: String?
     /// The MCP server's address.
     public var url: String?
     public var auth: ConnectionAuth?
@@ -6627,12 +6715,13 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
     public var starter: CatalogStarter?
 
-    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
+    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
         self.id = id
         self.name = name
         self.description = description
         self.needsClient = needsClient
         self.clientHelp = clientHelp
+        self.redirectUrl = redirectUrl
         self.url = url
         self.auth = auth
         self.category = category
@@ -6892,13 +6981,17 @@ public struct PushDevices: Codable, Sendable, Equatable {
     public var mutes: [PushMute]?
     /// When the phones are told while the person is at a computer; none from a server that does not look at that.
     public var away: PushAway?
+    /// What the person hears of, on the phones and on their computers; what no choice names is told. None from a server
+    /// that does not keep them.
+    public var choices: [NoticeChoice]?
 
-    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil, away: PushAway? = nil) {
+    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil, away: PushAway? = nil, choices: [NoticeChoice]? = nil) {
         self.available = available
         self.reason = reason
         self.devices = devices
         self.mutes = mutes
         self.away = away
+        self.choices = choices
     }
 }
 
@@ -6923,12 +7016,38 @@ public struct PushAway: Codable, Sendable, Equatable {
     }
 }
 
+/// Whether the person hears of one kind of news: from all their bots, or as an exception from `bot`.
+public struct NoticeChoice: Codable, Sendable, Equatable {
+    public var kind: NoticeKind
+    public var bot: String?
+    public var on: Bool
+
+    public init(kind: NoticeKind, bot: String? = nil, on: Bool) {
+        self.kind = kind
+        self.bot = bot
+        self.on = on
+    }
+}
+
 /// `PATCH /api/push/devices/{id}`.
 public struct EditPushDevice: Codable, Sendable, Equatable {
     public var level: PushLevel
 
     public init(level: PushLevel) {
         self.level = level
+    }
+}
+
+/// `PUT /api/push/choices`: sets one choice; `on` none takes it back, so a bot is as all of them are.
+public struct EditNoticeChoice: Codable, Sendable, Equatable {
+    public var kind: NoticeKind
+    public var bot: String?
+    public var on: Bool?
+
+    public init(kind: NoticeKind, bot: String? = nil, on: Bool? = nil) {
+        self.kind = kind
+        self.bot = bot
+        self.on = on
     }
 }
 
@@ -8204,9 +8323,23 @@ public struct LinkStatus: Codable, Sendable, Equatable {
 /// `PUT /api/bots/{bot}/shares`: everyone the bot is shared with, replacing the list.
 public struct BotShares: Codable, Sendable, Equatable {
     public var shares: [BotShare]
+    /// Sharing the bot for the first time also opens the person's main chat with it to those it is shared with. Said
+    /// by a client that tells the person so; an older one does not, and the chat stays closed until they are asked.
+    public var together: Bool?
 
-    public init(shares: [BotShare]) {
+    public init(shares: [BotShare], together: Bool? = nil) {
         self.shares = shares
+        self.together = together
+    }
+}
+
+/// `PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or
+/// keeps it to the person.
+public struct SetTogether: Codable, Sendable, Equatable {
+    public var together: Bool
+
+    public init(together: Bool) {
+        self.together = together
     }
 }
 
@@ -8553,6 +8686,22 @@ public struct BrowserTab: Codable, Sendable, Equatable {
     }
 }
 
+/// A part of a page a person pointed at.
+public struct PagePart: Codable, Sendable, Equatable {
+    /// What it is: `button`, `link`, `input (text)`, else its tag.
+    public var what: String
+    /// Its name or words, cut short; empty when it has none, such as a picture without a description.
+    public var label: String
+    /// Left, top, width and height in the part of the page in view, in the page's CSS pixels.
+    public var place: [Double]
+
+    public init(what: String, label: String, place: [Double]) {
+        self.what = what
+        self.label = label
+        self.place = place
+    }
+}
+
 /// The bot's browser as the watching app shows it.
 public struct BrowserView: Codable, Sendable, Equatable {
     /// The person holds the browser: its mouse and keyboard are theirs, and the bot's browser steps wait.
@@ -8570,8 +8719,12 @@ public struct BrowserView: Codable, Sendable, Equatable {
     public var pointer: [Double]?
     /// How many times the bot has clicked: a new count is a click where the pointer is.
     public var clicks: UInt64?
+    /// This server takes [`BrowserAsk::Point`].
+    public var points: Bool?
+    /// The part of the page the person pointed at, which the next message they write there is about.
+    public var pointed: PagePart?
 
-    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil) {
+    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil, points: Bool? = nil, pointed: PagePart? = nil) {
         self.held = held
         self.waiting = waiting
         self.doing = doing
@@ -8581,5 +8734,7 @@ public struct BrowserView: Codable, Sendable, Equatable {
         self.forward = forward
         self.pointer = pointer
         self.clicks = clicks
+        self.points = points
+        self.pointed = pointed
     }
 }

@@ -24,7 +24,7 @@ pub(crate) const SIDE_W: f32 = 440.0;
 /// The least the chat on screen keeps beside the list while the pane is open.
 pub(crate) const CHAT_MIN: f32 = 480.0;
 /// The text box of the side chat.
-const PROMPT: &str = "side-prompt";
+pub(crate) const PROMPT: &str = "side-prompt";
 
 pub(crate) struct Side {
     pub(crate) chat: String,
@@ -70,7 +70,7 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
     let chat = s.store.chats().iter().find(|c| c.id == side.chat)?;
     let bot = s.store.bots().iter().find(|b| b.id == chat.bot);
     let bot_name = bot.map(|b| b.name.clone()).unwrap_or_default();
-    let main = crate::chat_menu::main_chat(s.store.chats(), &chat.bot).map(|c| c.id.as_str()) == Some(chat.id.as_str());
+    let main = s.main_chat_of(&chat.bot).map(|c| c.id.as_str()) == Some(chat.id.as_str());
     let name = if main && (chat.title.is_empty() || chat.title == bot_name) { t!("chat_menu_main").to_owned() } else { chat.title.clone() };
     let bar = row()
         .key("side-bar")

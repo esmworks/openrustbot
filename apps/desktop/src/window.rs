@@ -195,8 +195,17 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     polled |= session_view::copied::poll(s, now, tx);
     polled |= session_view::diagram::poll(s, now, tx);
     polled |= session_view::images::poll(s, now, tx);
+    polled |= media_viewer::poll(s, now, tx);
     polled |= session_view::poll_math(s);
     changed | found | polled
+}
+
+/// What covers the window when opened from a page: a reply's picture, a diagram, a tool's details, or a picture or a
+/// video looked at large.
+fn overlays(s: &Host, p: &Pal, cx: &mut Cx<Host>) -> Vec<El> {
+    let mut out = session_view::overlays(s, p, cx);
+    out.extend(media_viewer::view(s, cx));
+    out
 }
 
 pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
@@ -228,7 +237,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             .h_full()
             .child(setup::view(s, p))
             .children(models::menu(s, p))
-            .children(session_view::overlays(s, p, cx))
+            .children(overlays(s, p, cx))
             .children(ui::top(s, p));
     }
     // The panel needs room beside the list and a readable chat, and beside a chat open next to it; a narrower window
@@ -240,7 +249,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
     // Always dark, like a screen: the computer's own colours read best on black, and its buttons with them.
     if let Some(full) = computer::full_screen(s, &pal(true), (view_w, view_h)) {
         // The bot's computer over the whole window, until Collapse or Escape puts it back in its card.
-        return el().key("root").w_full().h_full().on_paste(computer::paste).child(full).children(session_view::overlays(s, p, cx)).children(ui::top(s, p));
+        return el().key("root").w_full().h_full().on_paste(computer::paste).child(full).children(overlays(s, p, cx)).children(ui::top(s, p));
     }
     if s.screen == panels::Screen::Settings {
         // The settings take the whole window, as a place of their own that Escape or the arrow leaves.
@@ -250,7 +259,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             .h_full()
             .child(settings::window(s, p, leading))
             .children(palette::view(s, p, view_h))
-            .children(session_view::overlays(s, p, cx))
+            .children(overlays(s, p, cx))
             .children(ui::top(s, p));
     }
     if s.screen == panels::Screen::Routine && s.routine_page.full && s.routine_page.view == routine::View::Flow {
@@ -263,7 +272,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             .h_full()
             .child(routine::view(s, p, w, leading))
             .children(palette::view(s, p, view_h))
-            .children(session_view::overlays(s, p, cx))
+            .children(overlays(s, p, cx))
             .children(ui::top(s, p));
     }
     let stage = match &s.screen {
@@ -307,6 +316,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .fill(wallpaper::stage_fill(s, p))
                 .child(shell::header(s, p))
+                .children(together::line(s, p))
                 .child(match file_preview::on_screen(s).filter(|_| file_beside.is_none()) {
                     Some(preview) => file_preview::view(p, preview, false, s.window.get().w - s.sidebar_w()),
                     None => col().key("chat-place").w_full().grow(1.0).min_h(0.0).items_center().child(column),
@@ -333,7 +343,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .children(wide.then(|| shell::right_panel(s, p)).flatten());
     // A picture, diagram or tool's details opened from the chat cover the window, so the native view, drawn above
     // everything, steps back while one is open.
-    let overlays = session_view::overlays(s, p, cx);
+    let overlays = overlays(s, p, cx);
     if !overlays.is_empty() {
         web_pane::set_shown(false);
     }

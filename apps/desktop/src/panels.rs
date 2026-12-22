@@ -230,7 +230,7 @@ pub struct Settings {
     pub pair: Option<(String, usize, Vec<bool>)>,
     pub sessions: Option<Vec<protocol::ServerSession>>,
     /// The person's phones for notices and their muted bots.
-    pub push: Option<protocol::PushDevices>,
+    pub notices: crate::notices::Notices,
     /// Which of a settings page's lists is open, by its key.
     pub select_open: Option<&'static str>,
     /// The form adding a server, while open: its address or pairing link, its key, and whether it is being
@@ -618,7 +618,7 @@ impl Host {
             Loaded::VaultImported(done, list) => self.vault_imported(done, list),
             Loaded::LeafbotImport(shown) => self.leafbot_import_loaded(shown),
             Loaded::LeafbotImportFailed(why) => self.leafbot_import_failed(why),
-            Loaded::Push(push) => self.settings.push = Some(push),
+            Loaded::Push(push) => self.settings.notices.push = Some(push),
             Loaded::VaultKeyAdded(keys) => {
                 let f = &mut self.settings.connect;
                 f.keys = Some(keys);
@@ -977,7 +977,7 @@ impl Host {
         if let Some(level) = level {
             shares.push(BotShare { person, level });
         }
-        let body = protocol::BotShares { shares: shares.clone() };
+        let body = crate::together::with_main_chat(shares.clone());
         let (api, bot) = (self.api.clone(), self.bot_panel.bot.clone());
         self.job(async move {
             api.set_bot_shares(&bot, &body).await?;

@@ -96,13 +96,18 @@ pub async fn delete(app: &App, me: &Person, id: &str) -> Result<(), Failure> {
     if running {
         return Err(busy(Key::ChatBusy));
     }
+    let together = app.hub.is_together(&chat.id);
     app.runners.close(&chat.id).await;
     crate::api::remove_chats(app, &me.id, &[chat.id]).await?;
     // A bot is always reachable from its row: with the person's last chat of their own with it gone, a fresh one
     // takes its place, as a bot is made with one. The chats bots write to it in do not count, as the person does not
     // write there.
     if !chat.bot.archived.unwrap_or(false) && app.hub.main_chat(&me.id, &chat.bot.id).await?.is_none() {
-        app.hub.create_chat(&me.id, &chat.bot.id, &chat.bot.name).await?;
+        let fresh = app.hub.create_chat(&me.id, &chat.bot.id, &chat.bot.name).await?;
+        // It takes the shared chat's place for those the bot is shared with, too.
+        if together {
+            app.hub.set_together(&fresh.id, true).await?;
+        }
     }
     Ok(())
 }

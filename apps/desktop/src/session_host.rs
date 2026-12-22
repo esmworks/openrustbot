@@ -412,6 +412,7 @@ impl TimelineHost for Host {
         self.prefs.column().unwrap_or_else(|| rune::memo::layout_with("chat", |r| r[2]).filter(|w| *w > 0.0).unwrap_or(1180.0))
     }
     fn bubble_fill(&self, _p: &Pal) -> Option<rune::Color> { chat_look::bubble_fill(self) }
+    fn prompt_of_another(&self, chat: &str, id: &str) -> bool { chat_look::prompt_of_another(self, chat, id) }
     fn reply_fill(&self, p: &Pal) -> rune::Color { chat_look::reply_fill(p) }
     fn reply_cap(&self) -> Option<f32> { self.prefs.reply_cap() }
     fn wrap_code_blocks(&self) -> bool { chat_look::WRAP_CODE }
@@ -445,7 +446,7 @@ impl ComposerHost for Host {
         if typed.is_empty() && self.files.is_empty() {
             return;
         }
-        if self.still_uploading() {
+        if self.still_uploading() || self.cells_on_their_way() {
             self.note_here(t!("main_attach_wait").into());
             self.rebuild();
             return;

@@ -2,6 +2,7 @@ import LocalAuthentication
 import OrbKit
 import SwiftUI
 import UIKit
+import WidgetKit
 
 // MARK: - Home screen quick actions
 
@@ -69,7 +70,11 @@ final class AppLock {
     static let key = "lockWithFaceID"
 
     var on: Bool {
-        didSet { Self.defaults.set(on, forKey: Self.key) }
+        didSet {
+            Self.defaults.set(on, forKey: Self.key)
+            // The widgets hide the bots' words while the lock is on.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
     /// The app may not be shown until the person proves who they are.
     private(set) var locked: Bool

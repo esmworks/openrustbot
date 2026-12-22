@@ -89,14 +89,16 @@ impl Followed {
         panic!("the turn did not end");
     }
 
-    /// Keeps a look that finished `ago` milliseconds ago as the only one that did.
+    /// Keeps a look that finished `ago` milliseconds ago as the only one that did, and as the week's look over all of it.
     async fn looked(&mut self, ago: i64) -> i64 {
         // What was written just now is before the look, not in the same millisecond.
         tokio::time::sleep(Duration::from_millis(5)).await;
         let at = server::now_ms() - ago;
         sqlx::query("DELETE FROM routine_runs WHERE routine = ? AND status = 'done'").bind(&self.routine).execute(&mut self.db).await.unwrap();
+        let id = server::new_id();
+        sqlx::query("UPDATE people SET work_sweep = ? WHERE work_finder = ?").bind(&id).bind(&self.routine).execute(&mut self.db).await.unwrap();
         sqlx::query("INSERT INTO routine_runs (id, routine, started_at, ended_at, status, outcome) VALUES (?, ?, ?, ?, 'done', 'ok')")
-            .bind(server::new_id())
+            .bind(id)
             .bind(&self.routine)
             .bind(at)
             .bind(at)
@@ -199,6 +201,18 @@ async fn a_look_with_nothing_new_is_left_out_and_words_said_to_a_bot_let_it_go()
     f.looked(14 * 3_600_000).await;
     assert!(f.goes().await);
 
+    // So does the week's look over all of it, while none is done.
+    f.looked(0).await;
+    f.sql("UPDATE people SET work_sweep = NULL;").await;
+    assert!(f.goes().await);
+
+    // A routine made before keeps the words it was made with, which are as much its own.
+    f.looked(0).await;
+    let (now, before) = ("on your first, at the last week.", "on your first, at most the last day.");
+    assert!(f.shown().await.prompt.contains(now));
+    f.sql(&format!("UPDATE routines SET prompt = replace(prompt, '{now}', '{before}') WHERE id IN (SELECT work_finder FROM people);")).await;
+    assert!(!f.goes().await);
+
     // Instructions of the person's own may ask for more than what came.
     f.looked(0).await;
     sqlx::query("UPDATE routines SET prompt = 'say .' WHERE id = ?").bind(&f.routine).execute(&mut f.db).await.unwrap();
@@ -231,7 +245,7 @@ async fn google(s: &Server) -> Arc<Mutex<Google>> {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let router = axum::Router::new().fallback(answer).with_state(g.clone());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    s.app.connections.set_gmail(server::connections::GmailAddresses { api: format!("{base}/gmail"), ..Default::default() });
+    s.app.connections.set_gmail(server::connections::GmailAddresses { api: format!("{base}/gmail"), ..s.app.connections.gmail() });
     s.app.connections.set_calendar_api(&format!("{base}/calendar"));
     g
 }
@@ -349,7 +363,7 @@ async fn everyone_s_looks_are_asked_about_at_once() {
     let api = format!("http://{}", listener.local_addr().unwrap());
     let router = axum::Router::new().fallback(both).with_state(Arc::new(tokio::sync::Barrier::new(2)));
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    f.s.app.connections.set_gmail(server::connections::GmailAddresses { api, ..Default::default() });
+    f.s.app.connections.set_gmail(server::connections::GmailAddresses { api, ..f.s.app.connections.gmail() });
 
     let first = f.routine.clone();
     f.sql(&format!(

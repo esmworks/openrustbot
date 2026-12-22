@@ -41,6 +41,16 @@
             "message": {
               "$ref": "#/$defs/ChatMessage"
             },
+            "about": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NoticeKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "type": {
               "type": "string",
               "const": "message"
@@ -51,7 +61,7 @@
             "rev",
             "message"
           ],
-          "description": "A saved message, new or changed."
+          "description": "A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or\nthe person's own words: the chat alone does not tell, as they may write in it while a run goes on."
         },
         {
           "type": "object",
@@ -619,6 +629,23 @@
             "type"
           ],
           "description": "Who is on the server changed: someone joined, left, or has another role or name; carries no `rev`, so a client\nfrom before it does not wait for a change it cannot read. A client that shows the people reads `GET /api/people`\nagain, also on `hello`, as one sent while it was away is not sent again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notice_choices.changed"
+            }
+          },
+          "required": [
+            "type",
+            "person"
+          ],
+          "description": "What `person` hears of changed, on another of their devices as likely as on this one; carries no `rev`, as\n`people.changed`, and only that person is sent it. A client that goes by the choices reads `GET /api/push` again,\nalso when it connects."
         },
         {
           "type": "object",
@@ -1237,6 +1264,40 @@
         }
       ]
     },
+    "NoticeKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "question",
+          "description": "A bot asks something, with a question or a form."
+        },
+        {
+          "type": "string",
+          "const": "approval",
+          "description": "A bot waits to be allowed a step."
+        },
+        {
+          "type": "string",
+          "const": "error",
+          "description": "Work that failed."
+        },
+        {
+          "type": "string",
+          "const": "routine",
+          "description": "What a routine wrote, or an alert it set."
+        },
+        {
+          "type": "string",
+          "const": "reply",
+          "description": "A bot's answer to the person."
+        }
+      ],
+      "description": "What a notice is about, for a person to choose which they hear of."
+    },
     "Bot": {
       "type": "object",
       "properties": {
@@ -1731,6 +1792,27 @@
         "archived": {
           "type": "boolean",
           "description": "Put away in the archive. The person's next message in it brings it back."
+        },
+        "together": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether those the bot is shared with read and write here too. None while the owner has not said, as for the\nchat of a bot shared before there was a choice: their client asks them once."
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For such a shared chat: the person whose chat it is."
+        },
+        "readers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Those the bot is shared with, by id, `*` for everyone on the server: who reads the chat beside its owner when it\nis `together`, and who would when the owner has not said. Empty for a chat it does not concern."
         }
       },
       "required": [
@@ -9241,6 +9323,18 @@
           },
           "description": "What each routine's runs in these days cost, the costliest first.",
           "default": []
+        },
+        "plans": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the plans were worth this month; only for `everyone`.",
+          "default": null
         }
       },
       "required": [
@@ -9524,6 +9618,29 @@
       ],
       "description": "What one routine's runs cost in a usage report's days."
     },
+    "PlanValue": {
+      "type": "object",
+      "properties": {
+        "monthUsd": {
+          "type": "number",
+          "format": "double",
+          "description": "What it would have cost at API prices, in US dollars."
+        },
+        "feeUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What the plans cost a month together, once someone said it.",
+          "default": null
+        }
+      },
+      "required": [
+        "monthUsd"
+      ],
+      "description": "What the work done on the plans people pay by the month (Claude, ChatGPT and the like) was worth this month."
+    },
     "MessageHits": {
       "type": "object",
       "properties": {
@@ -9668,6 +9785,15 @@
           "minimum": 0,
           "description": "The most context a chat builds up before it is summarised, in tokens; 0 is the server's default (200K).",
           "default": 0
+        },
+        "plansMonthlyUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done\non them would have cost at API prices.",
+          "default": null
         }
       },
       "required": [
@@ -9755,6 +9881,15 @@
           "format": "uint64",
           "minimum": 0,
           "description": "0 goes back to the server's default; otherwise between 20K and 1M tokens.",
+          "default": null
+        },
+        "plansMonthlyUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "0 removes it.",
           "default": null
         }
       },
@@ -10200,6 +10335,13 @@
             "null"
           ],
           "description": "Where to make that app."
+        },
+        "redirectUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where this service's sign-in comes back to, when it takes another address than `Connections::redirect_url`."
         },
         "url": {
           "type": "string",
@@ -10680,6 +10822,17 @@
           ],
           "description": "When the phones are told while the person is at a computer; none from a server that does not look at that.",
           "default": null
+        },
+        "choices": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/NoticeChoice"
+          },
+          "description": "What the person hears of, on the phones and on their computers; what no choice names is told. None from a server\nthat does not keep them.",
+          "default": null
         }
       },
       "required": [
@@ -10723,6 +10876,29 @@
       },
       "description": "`PUT /api/push/away`: a person at a computer that shows their bots' news hears it there, and their phones are told\nonce they have not touched it for `afterSeconds` (30 to 600). None tells the phones at once, wherever they are."
     },
+    "NoticeChoice": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "on"
+      ],
+      "description": "Whether the person hears of one kind of news: from all their bots, or as an exception from `bot`."
+    },
     "EditPushDevice": {
       "type": "object",
       "properties": {
@@ -10734,6 +10910,32 @@
         "level"
       ],
       "description": "`PATCH /api/push/devices/{id}`."
+    },
+    "EditNoticeChoice": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "`PUT /api/push/choices`: sets one choice; `on` none takes it back, so a bot is as all of them are."
     },
     "AtComputer": {
       "type": "object",
@@ -12809,12 +13011,28 @@
           "items": {
             "$ref": "#/$defs/BotShare"
           }
+        },
+        "together": {
+          "type": "boolean",
+          "description": "Sharing the bot for the first time also opens the person's main chat with it to those it is shared with. Said\nby a client that tells the person so; an older one does not, and the chat stays closed until they are asked."
         }
       },
       "required": [
         "shares"
       ],
       "description": "`PUT /api/bots/{bot}/shares`: everyone the bot is shared with, replacing the list."
+    },
+    "SetTogether": {
+      "type": "object",
+      "properties": {
+        "together": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "together"
+      ],
+      "description": "`PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or\nkeeps it to the person."
     },
     "WhatsAppStatus": {
       "type": "object",
@@ -13253,6 +13471,35 @@
         "url"
       ]
     },
+    "PagePart": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "description": "What it is: `button`, `link`, `input (text)`, else its tag."
+        },
+        "label": {
+          "type": "string",
+          "description": "Its name or words, cut short; empty when it has none, such as a picture without a description."
+        },
+        "place": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, width and height in the part of the page in view, in the page's CSS pixels."
+        }
+      },
+      "required": [
+        "what",
+        "label",
+        "place"
+      ],
+      "description": "A part of a page a person pointed at."
+    },
     "BrowserView": {
       "type": "object",
       "properties": {
@@ -13307,6 +13554,23 @@
           "minimum": 0,
           "description": "How many times the bot has clicked: a new count is a click where the pointer is.",
           "default": 0
+        },
+        "points": {
+          "type": "boolean",
+          "description": "This server takes [`BrowserAsk::Point`].",
+          "default": false
+        },
+        "pointed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PagePart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The part of the page the person pointed at, which the next message they write there is about.",
+          "default": null
         }
       },
       "required": [

@@ -90,6 +90,11 @@ extension Api {
         try await call("PUT", "/api/push/away", body: PushAway(afterSeconds: afterSeconds))
     }
 
+    /// Sets which news the person hears of; every choice they have then.
+    public func chooseNotice(_ choice: EditNoticeChoice) async throws -> [NoticeChoice] {
+        try await call("PUT", "/api/push/choices", body: choice)
+    }
+
     /// Mutes a bot's notices until `until` (unix milliseconds), or for good.
     public func mute(bot: String, until: Int64? = nil) async throws {
         let body = try until.map { try JSONEncoder().encode(PushMute(bot: bot, until: $0)) }

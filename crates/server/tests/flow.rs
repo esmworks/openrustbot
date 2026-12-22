@@ -211,7 +211,7 @@ async fn reconnecting_with_since_brings_only_what_was_missed() {
     let mut revs = vec![];
     for _ in 0..2 {
         match feed.next().await {
-            ServerMsg::Message { rev, message } => {
+            ServerMsg::Message { rev, message, .. } => {
                 assert_ne!(message.id, first.id);
                 revs.push(rev);
             }
@@ -578,6 +578,21 @@ async fn a_failed_step_tells_and_keeps_why_it_failed() {
     let why = Some("make: *** [test] Error 1".to_owned());
     assert!(seen.iter().any(|m| matches!(m, ServerMsg::Tool { status: protocol::ToolStatus::Failed, error, .. } if *error == why)), "{seen:?}");
     assert!(answer.parts.iter().any(|p| matches!(p, Part::Tool { error, .. } if *error == why)), "{:?}", answer.parts);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_lost_in_the_middle_leaves_no_second_beginning_in_the_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    assert!(matches!(feed.next().await, ServerMsg::Hello { .. }));
+    s.send(&chat, "1", "cut off").await;
+    let (seen, answer) = feed.until_bot_message().await;
+    assert!(seen.iter().any(|m| matches!(m, ServerMsg::TurnSnapshot { parts, .. } if parts.as_slice() == [Part::Text { text: "You wrote".into() }])), "the apps are told what is left: {seen:?}");
+    let [Part::Text { text }] = answer.parts.as_slice() else { panic!("{:?}", answer.parts) };
+    assert_eq!(text, "You wrote: cut off");
     s.shutdown().await;
 }
 

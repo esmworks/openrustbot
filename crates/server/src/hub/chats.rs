@@ -5,9 +5,10 @@ use super::*;
 impl Hub {
     /// The chats a person may see: their own, and the group chats they are in.
     pub async fn chats(&self, person: &str) -> anyhow::Result<Vec<protocol::Chat>> {
-        let rows = sqlx::query(&format!("SELECT {CHAT_COLUMNS} FROM chats WHERE owner = ? OR id IN (SELECT chat FROM group_chat_members WHERE person = ?) ORDER BY created_at, rowid"))
+        let rows = sqlx::query(&format!("SELECT {CHAT_COLUMNS} FROM chats WHERE owner = ? OR id IN (SELECT chat FROM group_chat_members WHERE person = ?) OR id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid"))
             .bind(person)
             .bind(person)
+            .bind(serde_json::to_string(&self.together_with(person))?)
             .fetch_all(&self.read)
             .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -17,7 +18,7 @@ impl Hub {
             if r.get::<i64, _>(10) != 0 {
                 chat.group = group_info(&mut conn, &chat.id).await?;
             }
-            out.push(chat);
+            out.push(if chat.owner.as_deref().is_some_and(|o| o != person) { super::together::for_reader(&chat) } else { chat });
         }
         let inner = self.inner.lock().await;
         for chat in &mut out {
@@ -82,12 +83,7 @@ impl Hub {
     /// name but where the bot talks with someone else. One they put in the archive is taken only when all are there.
     /// None when they have no chat of their own with it.
     pub async fn main_chat(&self, person: &str, bot: &str) -> anyhow::Result<Option<String>> {
-        Ok(sqlx::query_scalar(
-            "SELECT c.id FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.group_chat = 0
-               AND c.id NOT IN (SELECT chat FROM routines) AND c.id NOT IN (SELECT chat FROM guest_chats)
-             ORDER BY c.archived_at IS NOT NULL, c.created_at, c.rowid
-             LIMIT 1",
-        )
+        Ok(sqlx::query_scalar(&format!("SELECT c.id FROM chats c WHERE c.owner = ? AND c.bot = ? AND {MAIN} LIMIT 1"))
         .bind(person)
         .bind(bot)
         .fetch_optional(&self.read)
@@ -152,7 +148,9 @@ impl Hub {
             .fetch_all(&mut *tx)
             .await?;
         // The members of a group chat that goes lose it too.
-        let members: Vec<(String, String)> = sqlx::query_as(&format!("SELECT person, chat FROM group_chat_members WHERE chat IN {in_list}")).bind(&list).fetch_all(&mut *tx).await?;
+        let mut members: Vec<(String, String)> = sqlx::query_as(&format!("SELECT person, chat FROM group_chat_members WHERE chat IN {in_list}")).bind(&list).fetch_all(&mut *tx).await?;
+        // So do those a shared chat was open to.
+        members.extend(self.readers_of(&mut tx, &ids).await?);
         sqlx::query(&format!("DELETE FROM messages_fts WHERE message IN (SELECT id FROM messages WHERE chat IN {in_list})"))
             .bind(&list)
             .execute(&mut *tx)
@@ -180,6 +178,7 @@ impl Hub {
             for id in &ids {
                 owners.chats.remove(id);
                 owners.members.remove(id);
+                owners.together.remove(id);
             }
         }
         for event in events {
@@ -340,23 +339,32 @@ pub(super) async fn insert_chat(tx: &mut SqliteConnection, owner: &str, chat: &p
 /// The chat as clients get it, read again after a change, and its change-log entry. The caller commits and
 /// broadcasts.
 pub(super) async fn chat_changed(tx: &mut SqliteConnection, id: &str, running_turn: Option<String>) -> anyhow::Result<(protocol::Chat, ServerMsg)> {
-    let r = sqlx::query(&format!("SELECT {CHAT_COLUMNS}, owner FROM chats WHERE id = ?")).bind(id).fetch_one(&mut *tx).await?;
+    let r = sqlx::query(&format!("SELECT {CHAT_COLUMNS} FROM chats WHERE id = ?")).bind(id).fetch_one(&mut *tx).await?;
     let mut chat = chat_from(&r, running_turn);
     if r.get::<i64, _>(10) != 0 {
         chat.group = group_info(&mut *tx, id).await?;
     }
-    let owner: String = r.get(CHAT_COLUMN_COUNT);
+    let owner: String = r.get(CHAT_OWNER);
     let event = write_event(tx, Some(id), Some(&owner), |rev| ServerMsg::Chat { rev, chat: chat.clone() }).await?;
     Ok((chat, event))
 }
 
-/// What the clients read of a chat, from [`CHAT_COLUMNS`]; the group is added by the caller, whose own columns follow.
-const CHAT_COLUMNS: &str = "id, title, bot, from_bot, routine, task, pinned, meeting, thread_of, (SELECT status FROM threads t WHERE t.chat = chats.id), group_chat, icon, on_top, snoozed_until, archived_at";
+/// What the clients read of a chat, from [`CHAT_COLUMNS`]; the group is added by the caller.
+const CHAT_COLUMNS: &str = "id, title, bot, from_bot, routine, task, pinned, meeting, thread_of, (SELECT status FROM threads t WHERE t.chat = chats.id), group_chat, icon, on_top, snoozed_until, archived_at, owner, together, \
+    CASE WHEN COALESCE(together, 1) = 1 AND group_chat = 0 AND owner = (SELECT b.owner FROM bots b WHERE b.id = chats.bot) THEN (SELECT json_group_array(person) FROM ( \
+        SELECT person FROM bot_shares s WHERE s.bot = chats.bot \
+        UNION SELECT m.person FROM space_members m JOIN bots b ON b.group_id = m.space WHERE b.id = chats.bot AND m.person <> chats.owner)) END";
 
-/// How many columns [`CHAT_COLUMNS`] has.
-const CHAT_COLUMN_COUNT: usize = 15;
+/// Of the chats `c` of a person with a bot, the main one: the first plain one, one not in the archive while there is one.
+pub(super) const MAIN: &str = "c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.group_chat = 0
+    AND c.id NOT IN (SELECT chat FROM routines) AND c.id NOT IN (SELECT chat FROM guest_chats)
+    ORDER BY c.archived_at IS NOT NULL, c.created_at, c.rowid";
+
+/// Where the owner is in [`CHAT_COLUMNS`].
+const CHAT_OWNER: usize = 15;
 
 fn chat_from(r: &sqlx::sqlite::SqliteRow, running_turn: Option<String>) -> protocol::Chat {
+    let together = r.get::<Option<i64>, _>(16).map(|t| t != 0);
     protocol::Chat {
         id: r.get(0),
         title: r.get(1),
@@ -374,6 +382,9 @@ fn chat_from(r: &sqlx::sqlite::SqliteRow, running_turn: Option<String>) -> proto
         on_top: r.get::<i64, _>(12) != 0,
         snoozed_until: r.get(13),
         archived: r.get::<Option<i64>, _>(14).is_some(),
+        together,
+        owner: (together == Some(true)).then(|| r.get(CHAT_OWNER)),
+        readers: r.get::<Option<String>, _>(17).and_then(|list| serde_json::from_str(&list).ok()).unwrap_or_default(),
     }
 }
 

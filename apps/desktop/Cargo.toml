@@ -42,7 +42,7 @@ emojis = "0.9.1"
 # Reads the menu-bar icon, which the tray takes as raw pixels.
 png = "0.18"
 # Reads the person's own background picture and keeps it shrunk as JPEG; the same version Rune's images already build.
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 # Runs the security-key requests of the bots' computers on a key plugged into this machine (USB, CTAP); its pure-Rust
 # crypto keeps the app off a system crypto library.
 authenticator = { version = "0.5", default-features = false, features = ["crypto_rust"] }
@@ -62,6 +62,7 @@ wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "8edd
 gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
+gridcraft-calc = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "2ab6feca1a7a72cbec44e4a25287d8593eb37cef" }
 # A PDF a bot sent, drawn here page by page as a Word document is, rather than in the system's own viewer.
 hayro = "0.10"

@@ -6,7 +6,7 @@
   "general_login_failed": "Ayar değiştirilemedi: {{error}}",
   "general_login_hint": "Bilgisayarınızı açtığınızda OpenRustBot kendiliğinden başlar; rutinler ve bildirimler siz açmadan çalışır.",
   "general_mail_add": "Ekle",
-  "general_mail_hint": "Botların bu adreslere Gmail'inden önce sormadan mail gönderir; böylece kimse bakmazken de rutinlerin mailleri gider. Bir adres ya da oradaki her adres için @alanadı yaz. Alıcılardan biri listede yoksa yine önce sorar.",
+  "general_mail_hint": "Botların bu adreslere Gmail ya da Outlook hesabından önce sormadan mail gönderir; böylece kimse bakmazken de rutinlerin mailleri gider. Bir adres ya da oradaki her adres için @alanadı yaz. Alıcılardan biri listede yoksa yine önce sorar.",
   "general_mail_none": "Henüz yok: her mail önce sorar.",
   "general_mail_placeholder": "ad@ornek.com ya da @ornek.com",
   "general_mail_remove": "Kaldır",

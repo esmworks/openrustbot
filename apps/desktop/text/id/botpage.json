@@ -80,7 +80,7 @@
   "botpage_shape": "Bentuk: {{id}}",
   "botpage_share_label": "{{name}}: berbagi",
   "botpage_sharing": "Berbagi",
-  "botpage_sharing_hint": "Pemilik bot: {{owner}}. Obrolan milik orang yang melakukannya; mereka yang dapat mengedit juga dapat mengakses pengaturan, catatan, dan tugasnya.",
+  "botpage_sharing_hint": "Pemilik bot: {{owner}}. Obrolan utamanya terbuka, termasuk pesan terbaru, untuk orang yang dibagikan; obrolan lain milik yang membukanya. Yang bisa mengubah juga dapat membuka pengaturan, catatan, dan tugasnya.",
   "botpage_spent_month": "bulan ini {{spent}}",
   "botpage_spent_month_limit": "bulan ini {{spent}} / {{limit}}",
   "botpage_spent_today": "Hari ini {{spent}}",

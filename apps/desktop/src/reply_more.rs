@@ -35,7 +35,9 @@ const ITEMS: [(Item, &str); 7] = [
 pub fn beside(s: &Host, p: &Pal, chat: &str, id: &str) -> Vec<El> {
     let mut out = Vec::new();
     if let (Some(words), Some(saved)) = (actions::reply_words(s, chat, id), actions::stored(s, chat, id)) {
-        out.push(actions::react_button(p, id));
+        if s.store.others_chat(chat).is_none() {
+            out.push(actions::react_button(p, id));
+        }
         out.push(actions::reply_button(p, id, chat, &saved.id, &words));
     }
     if !offered(s, chat, id).is_empty() {
@@ -73,6 +75,10 @@ fn offered(s: &Host, chat: &str, id: &str) -> Vec<Item> {
     }
     // The rest act on the saved message; the running turn has none yet.
     let Some(saved) = actions::stored(s, chat, id) else { return out };
+    // In another person's shared chat, what changes the chat or the bot is theirs.
+    if s.store.others_chat(chat).is_some() {
+        return out;
+    }
     out.push(Item::Pin);
     let archived = actions::bot_archived(s, chat);
     if !archived {

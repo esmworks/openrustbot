@@ -1,5 +1,5 @@
 //! Pictures and videos in the chat as themselves, not as a file's name: a picture shown where it is, a video as its
-//! first frame with a play mark, and a press opens either in the window's preview (`file_preview`). Both a file sent
+//! first frame with a play mark, and a press opens either large over the window (`media_viewer`). Both a file sent
 //! with a message and a file a bot names in its reply by the path it wrote are shown so: a bot that made a video with
 //! its own commands writes where it put it, and the person should see the video, not a path to copy. Every other file
 //! a reply names by its path opens in the preview from the path, which reads as a link.
@@ -35,7 +35,7 @@ const PICTURE_H: f32 = 224.0;
 const VIDEO_W: f32 = 288.0;
 const FRAME_H: f32 = 256.0;
 /// The pixels a picture is kept at: the box at the sharpest screen's scale.
-const KEPT_PX: u32 = 640;
+pub(crate) const KEPT_PX: u32 = 640;
 
 /// A filled triangle: the play mark over a video's frame.
 static PLAY: rune::Icon = rune::Icon {
@@ -54,7 +54,7 @@ pub enum Kind {
 pub fn kind(name: &str) -> Option<Kind> {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
     match ext.as_str() {
-        "png" | "jpg" | "jpeg" | "webp" | "bmp" => Some(Kind::Picture),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" => Some(Kind::Picture),
         "mp4" | "mov" | "m4v" => Some(Kind::Video),
         _ => None,
     }
@@ -76,13 +76,15 @@ pub enum Shown {
 #[derive(Default)]
 pub struct ChatMedia {
     shown: RefCell<HashMap<String, Shown>>,
+    /// The one looked at large, over the window.
+    pub(crate) viewer: crate::media_viewer::Viewer,
 }
 
 impl ChatMedia {
     /// Whether a picture or a video is still on its way: a check of the window waits for it.
     pub fn fetching(&self) -> bool {
         // A bot's picture on its way is waited for the same way.
-        self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching)) || crate::botpage::picture::fetching()
+        self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching)) || crate::botpage::picture::fetching() || self.viewer.fetching()
     }
 
     /// Forgets the files that could not be fetched, so the next drawing asks again: a connection that dropped while
@@ -91,6 +93,20 @@ impl ChatMedia {
         self.shown.borrow_mut().retain(|_, s| !matches!(s, Shown::Missing));
         // So are the bots' pictures.
         crate::botpage::picture::forget_missing();
+    }
+
+    /// What the chat shows of a file, once it came: a picture shrunk or a video's first frame, and its size.
+    pub(crate) fn small(&self, source: &Source) -> Option<(Pixels, (u32, u32))> {
+        match self.get(&source.place())? {
+            Shown::Ready { pixels: Some(pixels), size: Some(size) } => Some((pixels, size)),
+            _ => None,
+        }
+    }
+
+    /// Whether a file a bot named could not be had, so nothing of it is shown. A sent file that could not be is still
+    /// in the chat, as a card that opens it.
+    pub(crate) fn unseen(&self, source: &Source) -> bool {
+        matches!(source, Source::Named { .. }) && matches!(self.get(&source.place()), Some(Shown::Missing))
     }
 
     fn get(&self, key: &str) -> Option<Shown> {
@@ -176,7 +192,7 @@ pub fn looks_like_file(s: &str) -> bool {
 }
 
 /// The last part of a path: the file's name.
-fn file_name(path: &str) -> Option<&str> {
+pub(crate) fn file_name(path: &str) -> Option<&str> {
     path.rsplit('/').next().filter(|n| !n.is_empty())
 }
 
@@ -267,7 +283,7 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
                 }
                 let bytes = api.download_small(id, KEPT_PX).await?;
                 // Only a copy for the next time: one that cannot be written is brought again then.
-                let _ = crate::file_preview::write_whole(&at, &bytes).await;
+                let _ = crate::file_preview::write_whole(&at, bytes.clone()).await;
                 return tokio::task::spawn_blocking(move || picture(&bytes)).await?;
             }
             Kind::Video => {
@@ -296,7 +312,7 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
         Kind::Video => {
             // The frame is read from a file: the copy the preview opens later.
             let at = crate::cards::file_place(&source.place(), name, false).ok_or_else(|| anyhow::anyhow!("no place for {name}"))?;
-            crate::file_preview::write_whole(&at, &bytes).await?;
+            crate::file_preview::write_whole(&at, bytes.clone()).await?;
             tokio::task::spawn_blocking(move || first_frame(at)).await?
         }
     }
@@ -305,9 +321,23 @@ async fn fetch(api: &client::Api, source: &Source, name: &str, kind: Kind) -> an
 /// The name a sent picture's small copy is kept under, beside where the file itself goes when it is opened.
 const SMALL_COPY: &str = ".shown-small";
 
+/// A picture read and turned as its camera noted it was held: a phone writes the picture lying down and says so.
+pub(crate) fn upright(bytes: &[u8]) -> anyhow::Result<image::DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?.into_decoder()?;
+    // What `decode` checks first, and `from_decoder` does not: a small file can say it is a picture larger than memory.
+    let mut limits = image::Limits::default();
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
+    let turn = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(turn);
+    Ok(img)
+}
+
 /// A picture's pixels, shrunk to the size it is shown at.
 fn picture(bytes: &[u8]) -> anyhow::Result<Shown> {
-    let img = image::load_from_memory(bytes)?;
+    let img = upright(bytes)?;
     let img = if img.width().max(img.height()) > KEPT_PX { img.thumbnail(KEPT_PX, KEPT_PX) } else { img };
     let (w, h) = (img.width(), img.height());
     Ok(Shown::Ready { pixels: Some(Pixels::from_rgba(w, h, img.into_rgba8().into_raw())), size: Some((w, h)) })
@@ -371,7 +401,7 @@ fn fitted(size: Option<(u32, u32)>, w: f32, h: f32) -> (f32, f32) {
     }
 }
 
-/// A picture: as large as its box lets it be, rounded, and opened in the preview with a press.
+/// A picture: as large as its box lets it be, rounded, and opened large with a press.
 fn picture_el(p: &Pal, source: Source, name: &str, shown: &Shown) -> El {
     let (pixels, size) = match shown {
         Shown::Ready { pixels, size } => (pixels.clone(), *size),
@@ -397,8 +427,8 @@ fn picture_el(p: &Pal, source: Source, name: &str, shown: &Shown) -> El {
     picture
 }
 
-/// A video: its name over its first frame with a play mark; a press on either opens it in the preview, where the
-/// player has room for its controls and the picture both.
+/// A video: its name over its first frame with a play mark; a press on either opens it large, where the player has
+/// room for its controls and the picture both.
 fn video_el(p: &Pal, source: Source, name: &str, size: Option<u64>, shown: &Shown) -> El {
     let (pixels, frame_size) = match shown {
         Shown::Ready { pixels, size } => (pixels.clone(), *size),
@@ -482,5 +512,29 @@ mod tests {
         assert_eq!(fitted(Some((1920, 1080)), 272.0, 256.0), (272.0, 153.0));
         assert_eq!(fitted(Some((1080, 1920)), 272.0, 256.0), (144.0, 256.0));
         assert_eq!(fitted(Some((100, 50)), 256.0, 224.0), (100.0, 50.0));
+    }
+
+    #[test]
+    fn a_picture_said_to_be_larger_than_memory_is_refused_before_it_is_read() {
+        // A BMP's header alone: 30000 by 30000 pixels of 24 bits, with none of them there.
+        let mut bmp = b"BM".to_vec();
+        for n in [54u32, 0, 54, 40, 30_000, 30_000] {
+            bmp.extend(n.to_le_bytes());
+        }
+        bmp.extend([1, 0, 24, 0]);
+        bmp.extend([0; 24]);
+        let refused = upright(&bmp).unwrap_err();
+        assert!(matches!(refused.downcast_ref(), Some(image::ImageError::Limits(_))), "{refused:#}");
+    }
+
+    #[test]
+    fn only_a_named_file_that_could_not_be_had_is_out_of_sight() {
+        let media = ChatMedia::default();
+        let (sent, named) = (Source::Sent("f1".into()), Source::Named { chat: "c1".into(), path: "out/a.png".into() });
+        for source in [&sent, &named] {
+            media.shown.borrow_mut().insert(source.place(), Shown::Missing);
+        }
+        assert!(media.unseen(&named));
+        assert!(!media.unseen(&sent), "its card still opens it");
     }
 }

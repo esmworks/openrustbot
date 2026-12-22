@@ -1,0 +1,14 @@
+{
+  "together_ask": "Buka obrolan ini untuk orang yang berbagi bot denganmu? Mereka akan membaca pesan terbaru dan menulis di sini: {{who}}",
+  "together_chat_of": "Bersama {{name}}",
+  "together_close": "Hanya untukku",
+  "together_closed": "Sekarang hanya kamu yang membaca obrolan ini.",
+  "together_everyone": "semua orang di server",
+  "together_line": "Bersama · Dibaca oleh: {{who}}",
+  "together_no": "Tidak",
+  "together_open": "Buka untuk yang berbagi",
+  "together_opened": "Obrolan terbuka untuk orang yang berbagi bot denganmu.",
+  "together_owner_answers": "Hanya {{name}} yang bisa menjawab ini.",
+  "together_yes": "Ya",
+  "together_you": "kamu"
+}

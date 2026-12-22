@@ -1,0 +1,14 @@
+{
+  "together_ask": "Mở cuộc trò chuyện này cho những người được chia sẻ bot? Họ sẽ đọc các tin nhắn gần đây và viết ở đây: {{who}}",
+  "together_chat_of": "Chung với {{name}}",
+  "together_close": "Chỉ mình tôi",
+  "together_closed": "Giờ chỉ bạn đọc cuộc trò chuyện này.",
+  "together_everyone": "mọi người trên máy chủ",
+  "together_line": "Chung · Người đọc: {{who}}",
+  "together_no": "Không",
+  "together_open": "Mở cho người được chia sẻ",
+  "together_opened": "Cuộc trò chuyện đã mở cho những người được chia sẻ bot.",
+  "together_owner_answers": "Chỉ {{name}} mới trả lời được.",
+  "together_yes": "Có",
+  "together_you": "bạn"
+}

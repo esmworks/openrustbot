@@ -6,7 +6,7 @@
   "general_login_failed": "Không thể thay đổi cài đặt: {{error}}",
   "general_login_hint": "OpenRustBot tự khởi động khi bạn đăng nhập vào máy tính này, để các thói quen và thông báo chạy mà không cần mở nó.",
   "general_mail_add": "Thêm",
-  "general_mail_hint": "Bot của bạn gửi thư từ Gmail của bạn đến các địa chỉ này mà không hỏi trước, nên thư của một quy trình được gửi đi khi không ai theo dõi. Hãy nhập một địa chỉ, hoặc @tênmiền cho mọi địa chỉ ở đó. Thư có người nào khác trong danh sách người nhận vẫn hỏi trước.",
+  "general_mail_hint": "Bot của bạn gửi thư từ Gmail hoặc Outlook của bạn đến các địa chỉ này mà không hỏi trước, nên thư của một quy trình được gửi đi khi không ai theo dõi. Hãy nhập một địa chỉ, hoặc @tênmiền cho mọi địa chỉ ở đó. Thư có người nào khác trong danh sách người nhận vẫn hỏi trước.",
   "general_mail_none": "Chưa có: mọi thư đều hỏi trước.",
   "general_mail_placeholder": "name@example.com hoặc @example.com",
   "general_mail_remove": "Gỡ",

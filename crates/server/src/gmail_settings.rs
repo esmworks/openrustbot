@@ -266,7 +266,7 @@ fn filter_detail(filter: &Value, labels: &Map<String, Value>, locale: i18n::Loca
         lines.push(format!("  {}", t(Key::MailFilterHasAttachment)));
     }
     if let (Some(size), Some(cmp)) = (c.get("size").and_then(Value::as_u64), c.get("sizeComparison").and_then(Value::as_str)) {
-        let shown = format!("{} {}", if cmp == "larger" { ">" } else { "<" }, crate::gmail::size_shown(usize::try_from(size).unwrap_or(usize::MAX)));
+        let shown = format!("{} {}", if cmp == "larger" { ">" } else { "<" }, crate::mail_card::size(usize::try_from(size).unwrap_or(usize::MAX)));
         lines.push(format!("  {}", Text::with(Key::MailFilterSize, [("size", shown)]).render(locale)));
     }
     lines.push(String::new());

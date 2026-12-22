@@ -31,6 +31,11 @@ impl Api {
         self.call_empty(self.http.put(self.url("/api/push/away")).json(&away)).await
     }
 
+    /// Sets which news the person hears of; every choice they have then.
+    pub async fn set_notice_choice(&self, edit: &protocol::EditNoticeChoice) -> anyhow::Result<Vec<protocol::NoticeChoice>> {
+        self.call(self.http.put(self.url("/api/push/choices")).json(edit)).await
+    }
+
     /// Says this computer was used `at.idle_seconds` ago; whether that keeps any of the person's phones quiet. None from
     /// a server too old to be told.
     pub async fn at_computer(&self, at: &protocol::AtComputer) -> anyhow::Result<Option<bool>> {
@@ -38,7 +43,7 @@ impl Api {
         match res.status() {
             reqwest::StatusCode::NOT_FOUND => Ok(None),
             s if s.is_success() => Ok(Some(res.json::<protocol::AtComputerKept>().await?.phones)),
-            _ => Err(crate::refusal(res).await),
+            _ => Err(crate::refused::refusal(res).await),
         }
     }
 

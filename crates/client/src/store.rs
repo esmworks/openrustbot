@@ -40,6 +40,7 @@ pub struct ChatStore {
     suggestions_seen: u64,
     profile_seen: u64,
     people_seen: u64,
+    notice_choices_seen: u64,
     /// How many times the server said the person's connections changed; a screen that shows them reads
     /// `GET /api/connections` again when it moves.
     connections_seen: u64,
@@ -54,8 +55,10 @@ pub struct ChatStore {
     connected_at: Option<u64>,
     /// A change to the lists was passed over while the feed caught up; they are read again once it has.
     catalog_stale: bool,
+    /// The person whose copy this is; empty until said.
+    pub(crate) me: String,
     /// See [`ChatStore::changes`].
-    changes: u64,
+    pub(crate) changes: u64,
 }
 
 impl ChatStore {
@@ -196,6 +199,11 @@ impl ChatStore {
         self.people_seen
     }
 
+    /// How many times the server said that what the person hears of changed; a client that goes by it reads it again.
+    pub fn notice_choices_changes(&self) -> u64 {
+        self.notice_choices_seen
+    }
+
     pub fn messages(&self, chat: &str) -> &[ChatMessage] {
         self.messages.get(chat).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -219,9 +227,9 @@ impl ChatStore {
         self.cards.get(id)
     }
 
-    /// Every card that waits on the person for an answer, in no order.
+    /// Every card that waits on the person for an answer, in no order; not one that waits on someone else.
     pub fn waiting_cards(&self) -> impl Iterator<Item = &Card> {
-        self.cards.values().filter(|c| c.state == CardState::Pending)
+        self.cards.values().filter(|c| c.state == CardState::Pending && !self.others_to_answer(c))
     }
 
     /// The card that waits for an answer in the chat; what is written there answers it. A card another bot's turn
@@ -428,6 +436,7 @@ impl ChatStore {
             ServerMsg::ConnectionsChanged { .. } => self.connections_seen += 1,
             ServerMsg::ProfileChanged { .. } => self.profile_seen += 1,
             ServerMsg::PeopleChanged => self.people_seen += 1,
+            ServerMsg::NoticeChoicesChanged { .. } => self.notice_choices_seen += 1,
             ServerMsg::Computer { state } => self.set_computer(state),
             ServerMsg::Plan { account, plan } => {
                 self.plans.insert(account, plan);
@@ -504,7 +513,7 @@ mod tests {
         assert_eq!(s.pending("c").count(), 0);
         assert_eq!(s.messages("c").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["m1"]);
         // The feed brings it later: one copy still.
-        s.apply(ServerMsg::Message { rev: 9, message: mine.clone() });
+        s.apply(ServerMsg::Message { rev: 9, message: mine.clone(), about: None });
         s.sent(mine);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -566,7 +575,7 @@ mod tests {
         assert_eq!(s.live("c").unwrap().parts.len(), 3);
         assert!(matches!(&s.live("c").unwrap().parts[1],
             Part::Tool { status: ToolStatus::Completed, title: Some(t), .. } if t == "Checking the disk space"));
-        s.apply(ServerMsg::Message { rev: 5, message: bot_msg("m", "t", "Merhaba", 1) });
+        s.apply(ServerMsg::Message { rev: 5, message: bot_msg("m", "t", "Merhaba", 1), about: None });
         assert!(s.live("c").is_none());
         assert_eq!(s.messages("c").len(), 1);
         assert_eq!(s.last_rev, Some(5));
@@ -634,8 +643,8 @@ mod tests {
         assert_eq!(s.pending("c").count(), 1);
         let mut saved = mine.clone();
         saved.id = "m1".into();
-        s.apply(ServerMsg::Message { rev: 1, message: saved.clone() });
-        s.apply(ServerMsg::Message { rev: 1, message: saved });
+        s.apply(ServerMsg::Message { rev: 1, message: saved.clone(), about: None });
+        s.apply(ServerMsg::Message { rev: 1, message: saved, about: None });
         assert_eq!(s.pending("c").count(), 0);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -660,7 +669,7 @@ mod tests {
         let mut answer = bot_msg("a", "t", "Bora's answer", 1);
         answer.turn = None;
         answer.author = Author::Bot { id: "bora".into(), name: "Bora".into() };
-        s.apply(ServerMsg::Message { rev: 6, message: answer });
+        s.apply(ServerMsg::Message { rev: 6, message: answer, about: None });
         assert_eq!(s.live("c").unwrap().parts, vec![Part::Text { text: "Soruyorum".into() }]);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -697,7 +706,7 @@ mod tests {
         for id in ["c", "d"] {
             s.apply(ServerMsg::Chat { rev: 1, chat: Chat { id: id.into(), title: "Ada".into(), bot: "b".into(), ..Default::default() } });
         }
-        s.apply(ServerMsg::Message { rev: 2, message: bot_msg("m", "t", "Merhaba", 1) });
+        s.apply(ServerMsg::Message { rev: 2, message: bot_msg("m", "t", "Merhaba", 1), about: None });
         s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "u".into(), bot: "b".into() });
         s.apply(ServerMsg::ChatsDeleted { rev: 3, person: "p".into(), chats: vec!["c".into()] });
         assert_eq!(s.chats().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["d"]);

@@ -61,6 +61,10 @@ async fn quiet(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::R
     if day(since)? != day(now)? || came_here(app, owner, &routine.bot, since).await? {
         return Ok(false);
     }
+    // The week's look over all of it goes back further than the last look, so what is new says nothing of it.
+    if crate::work_finder::wide(app, &routine.id, &routine.timezone, "", now).await? {
+        return Ok(false);
+    }
     if crate::chatapp_tools::in_any(app, &routine.bot).await? {
         return Ok(false);
     }
@@ -88,8 +92,8 @@ async fn last_look(app: &App, routine: &str) -> anyhow::Result<Option<i64>> {
     Ok(at)
 }
 
-/// Whether something came on this server: words the person wrote to a bot, or others wrote in a group chat of theirs
-/// that `bot` reads (a routine's instructions stand in a chat as
+/// Whether something came on this server: words the person wrote to a bot, or others wrote in a chat they share or a
+/// group chat that `bot` reads (a routine's instructions stand in a chat as
 /// theirs, under the run's id, and a script's under an ask key: neither was said by them), a WhatsApp message of anyone's
 /// (one of their own may hold what they said they would do), a mail to the assistant's own address, a meeting's
 /// minutes, a task of their board made, changed or commented on, a bot's question that waits for them, or a connection
@@ -97,7 +101,7 @@ async fn last_look(app: &App, routine: &str) -> anyhow::Result<Option<i64>> {
 async fn came_here(app: &App, owner: &str, bot: &str, since: i64) -> anyhow::Result<bool> {
     let came = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM messages m JOIN chats c ON c.id = m.chat
-                  WHERE c.owner = ?1 AND m.author_kind = 'person' AND (m.author_id = ?1 OR (c.group_chat = 1 AND c.bot = ?4)) AND m.created_at > ?2
+                  WHERE c.owner = ?1 AND m.author_kind = 'person' AND (m.author_id = ?1 OR c.together = 1 OR (c.group_chat = 1 AND c.bot = ?4)) AND m.created_at > ?2
                     AND (m.client_nonce IS NULL OR (m.client_nonce NOT LIKE ?3 || '%' AND NOT EXISTS (SELECT 1 FROM routine_runs r
                          WHERE r.id = substr(m.client_nonce || ':', 1, instr(m.client_nonce || ':', ':') - 1)))))
              OR EXISTS(SELECT 1 FROM whatsapp_messages w JOIN whatsapp_links l ON l.id = w.link

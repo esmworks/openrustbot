@@ -87,7 +87,7 @@ pub async fn mail_sent(app: &App, chat: &str, to: &[Mailbox]) {
 
 /// A connection's tool answered a call of the chat's running turn: kept when it changed something and did not fail.
 /// A tool the server runs itself (Gmail's) answers in words even when the person said no on its card, so it is kept
-/// only where its work is done: mail where it goes.
+/// only where its work is done: mail where it goes, another change by [`changed`].
 pub async fn connection_called(app: &App, caller: &Caller, slug: &str, tool: &str, result: &Value) {
     if result.get("isError").and_then(Value::as_bool) == Some(true) || app.hub.running_turn(&caller.chat).await.is_none() {
         return;
@@ -97,9 +97,15 @@ pub async fn connection_called(app: &App, caller: &Caller, slug: &str, tool: &st
     if row.tools.iter().find(|t| t.name == tool || engine::unseen::clean(&t.name) == tool).is_none_or(|t| t.here || t.only_reads()) {
         return;
     }
+    changed(app, &caller.chat, &row.name, tool).await;
+}
+
+/// The chat's running turn changed something through `connection` with `tool`: a tool the server runs itself says so
+/// where the change is made.
+pub async fn changed(app: &App, chat: &str, connection: &str, tool: &str) {
     // Each name is shown on its own, so the `›` between them is the line's, and neither name can draw one of its own.
-    let text = cut(&format!("{} › {}", shown(&row.name, NAME_MAX), shown(tool, NAME_MAX)), NAME_MAX);
-    saw(app, &caller.chat, ProofItem { kind: ProofKind::Action, text }).await;
+    let text = cut(&format!("{} › {}", shown(connection, NAME_MAX), shown(tool, NAME_MAX)), NAME_MAX);
+    saw(app, chat, ProofItem { kind: ProofKind::Action, text }).await;
 }
 
 /// As a turn ends with `end`: the bot's folder is looked at (`turn_files`), the goal held against what the turn did

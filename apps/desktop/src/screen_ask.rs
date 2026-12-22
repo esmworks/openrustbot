@@ -200,7 +200,7 @@ impl Host {
             self.screen_ask_out(chat, client::nonce(), words, files);
             return;
         }
-        match crate::chat_menu::main_chat(self.store.chats(), &bot).map(|c| c.id.clone()) {
+        match self.main_chat_of(&bot).map(|c| c.id.clone()) {
             Some(main) => self.screen_ask_first(main, words, files),
             None => {
                 let api = self.api.clone();

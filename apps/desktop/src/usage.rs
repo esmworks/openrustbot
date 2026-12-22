@@ -2,6 +2,8 @@
 //! The owner and the admins see the whole server and set the server's limits and each person's monthly limit
 //! (its time zone is on Genel); anyone else sees what their own turns spent and the limit they were given.
 
+mod plans;
+
 use protocol::{EditServerSettings, ServerSettings, SetLimits, Spend, UsageReport};
 use rune::tok::type_;
 use rune::{El, TextEdit, TextStyle, col, el, row, spacer, text};
@@ -24,6 +26,8 @@ pub struct Usage {
     pub days: u32,
     pub monthly: TextEdit,
     pub daily: TextEdit,
+    /// What the plans cost a month.
+    pub plans: TextEdit,
     /// The person whose monthly limit is being written, and what is written.
     pub person: Option<(String, TextEdit)>,
 }
@@ -40,7 +44,7 @@ pub fn dollars(usd: f64) -> String {
 }
 
 /// A limit as written in a field: a comma or a dot before the cents, empty or 0 for none.
-fn parse_limit(text: &str) -> Result<f64, String> {
+pub(crate) fn parse_limit(text: &str) -> Result<f64, String> {
     let t = text.trim().trim_start_matches('$').replace(',', ".");
     if t.is_empty() {
         return Ok(0.0);
@@ -63,6 +67,7 @@ impl Host {
         let u = &mut self.settings.usage;
         u.monthly = limit_text(report.month.limit_usd);
         u.daily = limit_text(report.today.limit_usd);
+        u.plans = limit_text(report.plans.and_then(|v| v.fee_usd));
         u.report = Some(report);
         u.settings = Some(settings.clone());
         // The model choices on the Providers page read the same settings.
@@ -90,8 +95,12 @@ impl Host {
             // The model choices are saved on the Providers page, each as it is picked.
             ..Default::default()
         };
+        self.edit_usage_settings(edit);
+    }
+
+    pub(crate) fn edit_usage_settings(&mut self, edit: EditServerSettings) {
         let api = self.api.clone();
-        let days = u.days();
+        let days = self.settings.usage.days();
         self.job(async move {
             api.edit_server_settings(&edit).await?;
             Ok(Loaded::Usage(api.usage(days, None).await?, api.server_settings().await?))
@@ -124,6 +133,7 @@ pub fn section(s: &Host, p: &Pal) -> Vec<El> {
         return vec![panels::faint(p, t!("usage_loading"))];
     };
     let mut out = vec![ranges(p, u.days()), total(p, r), chart(p, r)];
+    out.extend(plans::section(s, p, r));
     out.push(limits(s, p, r));
     if !r.bots.is_empty() {
         out.push(by_bot(s, p, r));
@@ -271,7 +281,7 @@ fn limits(s: &Host, p: &Pal, r: &UsageReport) -> El {
     card(p, "usage-limits", t!("usage_limits_title"), Some(hint), rows)
 }
 
-fn card(p: &Pal, key: &str, title: &str, hint: Option<&str>, rows: Vec<El>) -> El {
+pub(crate) fn card(p: &Pal, key: &str, title: &str, hint: Option<&str>, rows: Vec<El>) -> El {
     let mut out = col().key(key.to_owned()).w_full().gap(6.0).child(text(title.to_owned()).font(TextStyle::new(14.0, 500.0)).color(p.text));
     if let Some(h) = hint {
         out = out.child(text(h.to_owned()).font(type_::LABEL).color(p.muted).wrap());
