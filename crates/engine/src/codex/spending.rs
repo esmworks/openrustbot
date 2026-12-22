@@ -79,12 +79,13 @@ impl Spending {
 
     /// Takes a `thread/tokenUsage/updated`; true when the running turn has used more by it.
     pub(super) fn heard(&mut self, p: &Value, thread: Option<&str>, turn: Option<&str>) -> bool {
-        let total = Totals::of(&p["tokenUsage"]["total"]);
+        let used = |which: &str| Totals::of(p.pointer(which).unwrap_or(&Value::Null));
+        let total = used("/tokenUsage/total");
         let from = p["threadId"].as_str();
         if from != thread {
             let (Some(from), Some(_)) = (from, thread) else { return false };
             // A thread first heard of may have a past (an agent taken up again): only its last call is new.
-            let counted = total.since(Totals::of(&p["tokenUsage"]["last"]));
+            let counted = total.since(used("/tokenUsage/last"));
             self.beside.entry(from.to_owned()).or_insert(Beside { now: total, counted }).now = total;
             return turn.is_some();
         }
