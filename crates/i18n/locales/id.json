@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Kunci notifikasi ponsel harus 32 byte, base64url.",
   "push_bad_token": "Itu bukan token notifikasi dari Apple.",
   "push_no_device": "Ponsel tidak ditemukan.",
+  "push_unknown_kind": "Server ini tidak mengenal jenis notifikasi ini.",
   "push_test_body": "Notifikasi berfungsi.",
   "push_needs_you_title": "{bot} menunggu Anda",
   "push_failed_body": "Tidak bisa menyelesaikan: {why}",

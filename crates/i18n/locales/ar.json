@@ -264,6 +264,7 @@
   "push_bad_seal_key": "يجب أن يكون مفتاح إشعارات الهاتف 32 بايت، بصيغة base64url.",
   "push_bad_token": "هذا ليس رمز إشعارات من Apple.",
   "push_no_device": "لا يوجد هاتف كهذا.",
+  "push_unknown_kind": "لا يعرف هذا الخادم هذا النوع من الإشعارات.",
   "push_test_body": "الإشعارات تعمل.",
   "push_needs_you_title": "{bot} ينتظرك",
   "push_failed_body": "تعذّر الإنهاء: {why}",

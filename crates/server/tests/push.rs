@@ -237,6 +237,33 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     call(&base, "PUT", &format!("/api/chats/{chat}/activity"), key, Some(json!({ "token": "ef".repeat(32), "since": 1 }))).await;
     until("the late activity's end", async || ended(&"ef".repeat(32))).await;
 
+    // Answers turned off for all bots, then this bot made an exception; a question still comes throughout.
+    let choose = async |choice: Value| {
+        let (status, text) = call(&base, "PUT", "/api/push/choices", key, Some(choice)).await;
+        assert_eq!(status, 200, "{text}");
+        serde_json::from_str::<Vec<protocol::NoticeChoice>>(&text).unwrap()
+    };
+    let kept = choose(json!({ "kind": "reply", "on": false })).await;
+    assert_eq!(kept, [protocol::NoticeChoice { kind: protocol::NoticeKind::Reply, bot: None, on: false }]);
+    let before = alerts(&seen).len();
+    s.send(&chat, "k-1", "kapalı").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(alerts(&seen).len(), before, "answers are turned off");
+    choose(json!({ "kind": "reply", "bot": row.bot.id, "on": true })).await;
+    s.send(&chat, "k-2", "bu bottan gelsin").await;
+    until("the exception's notice", async || alerts(&seen).len() > before).await;
+    choose(json!({ "kind": "error", "bot": row.bot.id, "on": false })).await;
+    let before = alerts(&seen).len();
+    s.send(&chat, "k-3", "please fail").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(alerts(&seen).len(), before, "this bot's failures are turned off");
+    let kept = choose(json!({ "kind": "error", "bot": row.bot.id })).await;
+    assert_eq!(kept.len(), 2, "taken back, the bot is as all are: {kept:?}");
+    let (status, _) = call(&base, "PUT", "/api/push/choices", key, Some(json!({ "kind": "weather", "on": false }))).await;
+    assert_eq!(status, 400, "a kind this server does not know is refused");
+    let (status, _) = call(&base, "PUT", "/api/push/choices", key, Some(json!({ "kind": "reply", "bot": "nobody", "on": false }))).await;
+    assert_eq!(status, 404);
+
     // The phone is removed; the relay forgets it too.
     let (status, _) = call(&base, "DELETE", &format!("/api/push/devices/{}", device.id), key, None).await;
     assert_eq!(status, 204);

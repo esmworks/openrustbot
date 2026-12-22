@@ -139,7 +139,7 @@ pub async fn ask(app: &App, asked: Asked<'_>) -> anyhow::Result<Result<Person, O
         let locale = app.locale_of(&p.id);
         let title = Text::with(Key::SecondPushTitle, [("name", asked.first.name.clone())]).render(locale);
         let body = Text::with(Key::SecondPushBody, [("bot", asked.bot_name.to_owned()), ("what", asked.what.to_owned())]).render(locale);
-        crate::push::needs_you(app, &p.id, &title, &body).await;
+        crate::push::needs_you(app, &p.id, Some((protocol::NoticeKind::Approval, asked.bot)), &title, &body).await;
     }
     let answer = tokio::time::timeout(app.config.card_waits.second, rx).await;
     WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id);

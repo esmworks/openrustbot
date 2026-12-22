@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Ключ сповіщень телефона має бути 32 байти в base64url.",
   "push_bad_token": "Це не токен сповіщень від Apple.",
   "push_no_device": "Такого телефона немає.",
+  "push_unknown_kind": "Цей сервер не знає такого виду сповіщень.",
   "push_test_body": "Сповіщення працюють.",
   "push_needs_you_title": "{bot} чекає на вас",
   "push_failed_body": "Не вдалося завершити: {why}",

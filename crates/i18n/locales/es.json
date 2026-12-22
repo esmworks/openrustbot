@@ -264,6 +264,7 @@
   "push_bad_seal_key": "La clave de notificaciones del teléfono debe tener 32 bytes, en base64url.",
   "push_bad_token": "Ese no es un token de notificaciones de Apple.",
   "push_no_device": "No existe ese teléfono.",
+  "push_unknown_kind": "Este servidor no conoce este tipo de notificación.",
   "push_test_body": "Las notificaciones funcionan.",
   "push_needs_you_title": "{bot} te está esperando",
   "push_failed_body": "No pudo terminar: {why}",

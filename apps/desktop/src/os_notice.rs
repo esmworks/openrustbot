@@ -254,7 +254,8 @@ impl crate::Host {
             ServerMsg::Message { message, .. } => {
                 let Author::Bot { id: bot, name } = &message.author else { return None };
                 let new = message.created_at > self.started_ms && !self.store.messages(&message.chat).iter().any(|m| m.id == message.id);
-                if !new || self.prefs.notify != Notify::All || self.is_muted(bot) || in_sight(&message.chat) || between_bots(&message.chat) {
+                let about = crate::notices::about(message, self.store.messages(&message.chat));
+                if !new || self.prefs.notify != Notify::All || self.is_muted(bot) || !self.hears_of(about, bot) || in_sight(&message.chat) || between_bots(&message.chat) {
                     return None;
                 }
                 let words = crate::plain(&message.parts);
@@ -268,6 +269,11 @@ impl crate::Host {
                     _ => None,
                 }?;
                 let new = card.created_at > self.started_ms && self.store.card(&card.id).is_none();
+                // An approval is the server's own question, with this id.
+                let approval = matches!(&card.spec, CardSpec::Question { questions } if matches!(questions.as_slice(), [only] if only.id == "approval"));
+                if !self.hears_of(if approval { protocol::NoticeKind::Approval } else { protocol::NoticeKind::Question }, &card.bot) {
+                    return None;
+                }
                 // A card asked between bots shows where the person reads, and is told from there.
                 if !new || card.state != CardState::Pending || in_sight(card.place()) || between_bots(card.place()) {
                     return None;

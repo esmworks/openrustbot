@@ -31,6 +31,11 @@ impl Api {
         self.call_empty(self.http.put(self.url("/api/push/away")).json(&away)).await
     }
 
+    /// Sets which news the person hears of; every choice they have then.
+    pub async fn set_notice_choice(&self, edit: &protocol::EditNoticeChoice) -> anyhow::Result<Vec<protocol::NoticeChoice>> {
+        self.call(self.http.put(self.url("/api/push/choices")).json(edit)).await
+    }
+
     /// Says this computer was used `at.idle_seconds` ago; whether that keeps any of the person's phones quiet. None from
     /// a server too old to be told.
     pub async fn at_computer(&self, at: &protocol::AtComputer) -> anyhow::Result<Option<bool>> {

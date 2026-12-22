@@ -264,6 +264,7 @@
   "push_bad_seal_key": "फ़ोन की सूचना कुंजी 32 बाइट की, base64url में होनी चाहिए।",
   "push_bad_token": "यह Apple का सूचना टोकन नहीं है।",
   "push_no_device": "ऐसा कोई फ़ोन नहीं है।",
+  "push_unknown_kind": "यह सर्वर इस तरह की सूचना नहीं जानता।",
   "push_test_body": "सूचनाएँ काम कर रही हैं।",
   "push_needs_you_title": "{bot} आपका इंतज़ार कर रहा है",
   "push_failed_body": "काम पूरा नहीं हो सका: {why}",

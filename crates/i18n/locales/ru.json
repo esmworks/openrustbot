@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Ключ уведомлений телефона должен быть длиной 32 байта, в base64url.",
   "push_bad_token": "Это не токен уведомлений Apple.",
   "push_no_device": "Такого телефона нет.",
+  "push_unknown_kind": "Этот сервер не знает такого вида уведомлений.",
   "push_test_body": "Уведомления работают.",
   "push_needs_you_title": "{bot} ждёт вас",
   "push_failed_body": "Не удалось закончить: {why}",

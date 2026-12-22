@@ -6911,13 +6911,17 @@ public struct PushDevices: Codable, Sendable, Equatable {
     public var mutes: [PushMute]?
     /// When the phones are told while the person is at a computer; none from a server that does not look at that.
     public var away: PushAway?
+    /// What the person hears of, on the phones and on their computers; what no choice names is told. None from a server
+    /// that does not keep them.
+    public var choices: [NoticeChoice]?
 
-    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil, away: PushAway? = nil) {
+    public init(available: Bool, reason: String? = nil, devices: [PushDevice], mutes: [PushMute]? = nil, away: PushAway? = nil, choices: [NoticeChoice]? = nil) {
         self.available = available
         self.reason = reason
         self.devices = devices
         self.mutes = mutes
         self.away = away
+        self.choices = choices
     }
 }
 
@@ -6942,12 +6946,73 @@ public struct PushAway: Codable, Sendable, Equatable {
     }
 }
 
+/// Whether the person hears of one kind of news: from all their bots, or as an exception from `bot`.
+public struct NoticeChoice: Codable, Sendable, Equatable {
+    public var kind: NoticeKind
+    public var bot: String?
+    public var on: Bool
+
+    public init(kind: NoticeKind, bot: String? = nil, on: Bool) {
+        self.kind = kind
+        self.bot = bot
+        self.on = on
+    }
+}
+
+/// What a notice is about, for a person to choose which they hear of.
+public enum NoticeKind: Codable, Sendable, Equatable {
+    case question
+    case approval
+    case error
+    case routine
+    case reply
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "question": self = .question
+        case "approval": self = .approval
+        case "error": self = .error
+        case "routine": self = .routine
+        case "reply": self = .reply
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .question: try c.encode("question")
+        case .approval: try c.encode("approval")
+        case .error: try c.encode("error")
+        case .routine: try c.encode("routine")
+        case .reply: try c.encode("reply")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 /// `PATCH /api/push/devices/{id}`.
 public struct EditPushDevice: Codable, Sendable, Equatable {
     public var level: PushLevel
 
     public init(level: PushLevel) {
         self.level = level
+    }
+}
+
+/// `PUT /api/push/choices`: sets one choice; `on` none takes it back, so a bot is as all of them are.
+public struct EditNoticeChoice: Codable, Sendable, Equatable {
+    public var kind: NoticeKind
+    public var bot: String?
+    public var on: Bool?
+
+    public init(kind: NoticeKind, bot: String? = nil, on: Bool? = nil) {
+        self.kind = kind
+        self.bot = bot
+        self.on = on
     }
 }
 

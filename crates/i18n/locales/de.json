@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Der Benachrichtigungsschlüssel des Telefons muss 32 Bytes lang sein, base64url.",
   "push_bad_token": "Das ist kein Benachrichtigungs-Token von Apple.",
   "push_no_device": "Dieses Telefon gibt es nicht.",
+  "push_unknown_kind": "Dieser Server kennt diese Art von Mitteilung nicht.",
   "push_test_body": "Benachrichtigungen funktionieren.",
   "push_needs_you_title": "{bot} wartet auf dich",
   "push_failed_body": "Konnte nicht fertig werden: {why}",

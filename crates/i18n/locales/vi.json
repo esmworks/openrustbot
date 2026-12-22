@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Khóa thông báo của điện thoại phải dài 32 byte, dạng base64url.",
   "push_bad_token": "Đó không phải token thông báo của Apple.",
   "push_no_device": "Không có điện thoại này.",
+  "push_unknown_kind": "Máy chủ này không biết loại thông báo này.",
   "push_test_body": "Thông báo đang hoạt động.",
   "push_needs_you_title": "{bot} đang chờ bạn",
   "push_failed_body": "Không thể hoàn thành: {why}",

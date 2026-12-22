@@ -84,6 +84,9 @@ struct NoticeSettings: View {
                 }
             }
         }
+        if let choices = push?.choices {
+            NoticeKinds(bots: store.bots, api: api, choices: choices) { push?.choices = $0 }
+        }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let mutes = (push?.mutes ?? []).filter { ($0.until ?? .max) > now }
         if !mutes.isEmpty {

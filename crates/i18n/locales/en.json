@@ -356,6 +356,7 @@
   "push_bad_seal_key": "The phone's notification key must be 32 bytes, base64url.",
   "push_bad_token": "That is not a notification token from Apple.",
   "push_no_device": "No such phone.",
+  "push_unknown_kind": "This server does not know this kind of notification.",
   "push_test_body": "Notifications work.",
   "push_needs_you_title": "{bot} is waiting for you",
   "push_failed_body": "Could not finish: {why}",

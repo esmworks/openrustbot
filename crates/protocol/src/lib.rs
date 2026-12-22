@@ -352,6 +352,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<EditPushDevice>();
     generator.subschema_for::<PushMute>();
     generator.subschema_for::<PushAway>();
+    generator.subschema_for::<EditNoticeChoice>();
     generator.subschema_for::<AtComputer>();
     generator.subschema_for::<AtComputerKept>();
     generator.subschema_for::<ActivityStart>();

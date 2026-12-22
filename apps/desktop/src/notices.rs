@@ -1,6 +1,9 @@
 //! Settings › Bildirimler: the phones that get the person's notices, how much each gets, and the bots whose answers
 //! are muted. Phones are added from the phone itself; here they are tuned and removed.
 
+mod kinds;
+pub(crate) use kinds::about;
+
 use crate::panels::{self, Loaded};
 use crate::text::t;
 use crate::settings::{card, empty, item};
@@ -10,6 +13,14 @@ use protocol::PushLevel;
 use rune::El;
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
+
+/// What the page knows, kept in the settings screen.
+#[derive(Default)]
+pub struct Notices {
+    pub push: Option<protocol::PushDevices>,
+    /// The bot whose exceptions the card of kinds shows; none for what holds for all.
+    bot: Option<String>,
+}
 
 /// This computer's own notifications: how much of the bots' news it shows, kept on this computer.
 fn this_mac(s: &Host, p: &Pal) -> El {
@@ -67,7 +78,7 @@ fn away_choice(s: &Host, p: &Pal, now: protocol::PushAway) -> El {
 
 pub fn section(s: &Host, p: &Pal) -> Vec<El> {
     let mut out = vec![this_mac(s, p)];
-    let Some(push) = &s.settings.push else {
+    let Some(push) = &s.settings.notices.push else {
         out.push(panels::faint(p, t!("notices_reading")));
         return out;
     };
@@ -75,6 +86,7 @@ pub fn section(s: &Host, p: &Pal) -> Vec<El> {
         let why = push.reason.clone().unwrap_or_else(|| t!("notices_push_unavailable").into());
         out.push(card(p, "push-off", Some(t!("notices_off_title")), Some(why), vec![]));
     }
+    out.extend(kinds::section(s, p, push));
     let mut phones: Vec<El> = push
         .devices
         .iter()
@@ -156,7 +168,7 @@ impl Host {
 
     /// Whether a bot's answers are muted, as last read.
     pub(crate) fn is_muted(&self, bot: &str) -> bool {
-        self.settings.push.as_ref().is_some_and(|p| p.mutes.iter().any(|m| m.bot == bot))
+        self.settings.notices.push.as_ref().is_some_and(|p| p.mutes.iter().any(|m| m.bot == bot))
     }
 
     fn set_push_level(&self, device: String, level: PushLevel) {

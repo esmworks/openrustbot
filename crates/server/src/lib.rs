@@ -171,6 +171,7 @@ mod plan_value;
 pub mod project_dir;
 pub mod push;
 pub mod push_away;
+mod push_kinds;
 pub mod relay_host;
 pub mod routine_trials;
 pub mod reviewer;

@@ -152,7 +152,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     tx.commit().await?;
     drop(w);
     for a in &tell {
-        crate::push::needs_you(app, &owner, &format!("{name}: {}", a.title), a.detail.as_deref().unwrap_or_default()).await;
+        crate::push::needs_you(app, &owner, Some((protocol::NoticeKind::Routine, &caller.bot)), &format!("{name}: {}", a.title), a.detail.as_deref().unwrap_or_default()).await;
     }
     Ok(format!(
         "The routine has {} open alert(s){}{}{}. They show on the person's Today page; do not write them into the chat as well.",

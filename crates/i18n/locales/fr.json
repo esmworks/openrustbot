@@ -264,6 +264,7 @@
   "push_bad_seal_key": "La clé de notification du téléphone doit faire 32 octets, en base64url.",
   "push_bad_token": "Ce n’est pas un jeton de notification d’Apple.",
   "push_no_device": "Ce téléphone n’existe pas.",
+  "push_unknown_kind": "Ce serveur ne connaît pas ce type de notification.",
   "push_test_body": "Les notifications fonctionnent.",
   "push_needs_you_title": "{bot} vous attend",
   "push_failed_body": "N’a pas pu terminer : {why}",

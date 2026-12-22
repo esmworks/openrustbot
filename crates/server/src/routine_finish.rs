@@ -50,6 +50,6 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let said = Text::with(Key::RoutineFinished, [("name", changed.name.clone()), ("reason", reason)]).render(app.locale_of(&owner));
     app.hub.add_system_message(&changed.chat, &said).await?;
     // A routine that ends itself stops watching: the person hears of it even with the chat closed.
-    crate::push::needs_you(app, &owner, &changed.name, &said).await;
+    crate::push::needs_you(app, &owner, Some((protocol::NoticeKind::Routine, &changed.bot)), &changed.name, &said).await;
     Ok("The routine is switched off and the person was told why. Finish this run's answer as usual.".into())
 }

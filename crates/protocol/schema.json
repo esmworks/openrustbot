@@ -10726,6 +10726,17 @@
           ],
           "description": "When the phones are told while the person is at a computer; none from a server that does not look at that.",
           "default": null
+        },
+        "choices": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/NoticeChoice"
+          },
+          "description": "What the person hears of, on the phones and on their computers; what no choice names is told. None from a server\nthat does not keep them.",
+          "default": null
         }
       },
       "required": [
@@ -10769,6 +10780,63 @@
       },
       "description": "`PUT /api/push/away`: a person at a computer that shows their bots' news hears it there, and their phones are told\nonce they have not touched it for `afterSeconds` (30 to 600). None tells the phones at once, wherever they are."
     },
+    "NoticeChoice": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "on"
+      ],
+      "description": "Whether the person hears of one kind of news: from all their bots, or as an exception from `bot`."
+    },
+    "NoticeKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "question",
+          "description": "A bot asks something, with a question or a form."
+        },
+        {
+          "type": "string",
+          "const": "approval",
+          "description": "A bot waits to be allowed a step."
+        },
+        {
+          "type": "string",
+          "const": "error",
+          "description": "Work that failed."
+        },
+        {
+          "type": "string",
+          "const": "routine",
+          "description": "What a routine wrote, or an alert it set."
+        },
+        {
+          "type": "string",
+          "const": "reply",
+          "description": "A bot's answer to the person."
+        }
+      ],
+      "description": "What a notice is about, for a person to choose which they hear of."
+    },
     "EditPushDevice": {
       "type": "object",
       "properties": {
@@ -10780,6 +10848,32 @@
         "level"
       ],
       "description": "`PATCH /api/push/devices/{id}`."
+    },
+    "EditNoticeChoice": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "on": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "description": "`PUT /api/push/choices`: sets one choice; `on` none takes it back, so a bot is as all of them are."
     },
     "AtComputer": {
       "type": "object",

@@ -356,6 +356,7 @@
   "push_bad_seal_key": "Telefonun bildirim anahtarı 32 bayt, base64url olmalı.",
   "push_bad_token": "Bu, Apple'ın verdiği bir bildirim jetonu değil.",
   "push_no_device": "Böyle bir telefon yok.",
+  "push_unknown_kind": "Bu sunucu bu bildirim türünü bilmiyor.",
   "push_test_body": "Bildirimler çalışıyor.",
   "push_needs_you_title": "{bot} seni bekliyor",
   "push_failed_body": "Bitiremedi: {why}",

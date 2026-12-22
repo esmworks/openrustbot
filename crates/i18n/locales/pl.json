@@ -264,6 +264,7 @@
   "push_bad_seal_key": "Klucz powiadomień telefonu musi mieć 32 bajty, base64url.",
   "push_bad_token": "To nie jest token powiadomień od Apple.",
   "push_no_device": "Nie ma takiego telefonu.",
+  "push_unknown_kind": "Ten serwer nie zna tego rodzaju powiadomień.",
   "push_test_body": "Powiadomienia działają.",
   "push_needs_you_title": "{bot} czeka na Ciebie",
   "push_failed_body": "Nie udało się skończyć: {why}",
