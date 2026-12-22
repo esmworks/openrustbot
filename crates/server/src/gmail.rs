@@ -5,17 +5,16 @@
 //! at once and what changed since a point ([`crate::gmail_mailbox`]), and filters, the vacation reply and the
 //! account's addresses ([`crate::gmail_settings`]). Sending is done here,
 //! with the connection's sign-in and Gmail's API, because here a card asks the person first: mail a bot read can
-//! hold words written to make it send mail. A mail goes without a card only when every one of its recipients is on
-//! the list the person keeps in their settings ([`crate::mail_recipients`]), so a routine's run, which nobody
-//! watches, can still mail the people they named and no one else. A draft sends nothing, so it is made without asking.
+//! hold words written to make it send mail ([`crate::mail_card`], shared with the other mail services). A draft sends
+//! nothing, so it is made without asking.
 //!
 //! A mail may carry files from the bot's own folders, which the card names with their sizes. A forward attaches the
 //! whole message it forwards, as Gmail holds it, so its own attachments go with it and nothing in it is retyped by
 //! the bot.
 
 use crate::App;
-use crate::cards::{self, Confirmed};
 use crate::connections::{Row, StoredTool};
+use crate::mail_card::{self, Attached, BODY_MAX, Decision, FILE_BYTES_MAX, FILES_MAX, Mail, Service, not_sent};
 use crate::mcp::Caller;
 use crate::outbound;
 use anyhow::{Context, bail};
@@ -37,13 +36,6 @@ pub const RUN_HERE: &[&str] = &["send_message", "reply", "forward", "create_draf
 pub fn left_out(name: &str) -> bool {
     RUN_HERE.contains(&name) || tools().iter().any(|t| t.name == name)
 }
-
-/// The longest body a mail has here; a card shows it whole, so a draft longer than this is sent from Gmail instead.
-const BODY_MAX: usize = 100_000;
-const RECIPIENTS_MAX: usize = 50;
-/// Files one mail carries, and their bytes together: under Gmail's own limit, with room for the encoding.
-const FILES_MAX: usize = 10;
-const FILE_BYTES_MAX: u64 = 18 * 1024 * 1024;
 
 fn mail_schema() -> Value {
     json!({
@@ -156,76 +148,9 @@ fn sending_tools() -> Vec<StoredTool> {
     ]
 }
 
-#[derive(Clone)]
-struct Mail {
-    /// The address it goes from, when not the account's default.
-    from: Option<Mailbox>,
-    /// Whether the sending address's signature goes under the body.
-    signature: bool,
-    to: Vec<Mailbox>,
-    cc: Vec<Mailbox>,
-    bcc: Vec<Mailbox>,
-    subject: Option<String>,
-    body: String,
-    reply_to: Option<String>,
-    /// Paths of the files to attach, as the bot wrote them.
-    files: Vec<String>,
-}
-
-/// A file a mail carries.
-struct Attached {
-    name: String,
-    mime: String,
-    bytes: Vec<u8>,
-}
-
-fn addresses(args: &Value, key: &str) -> anyhow::Result<Vec<Mailbox>> {
-    let given: Vec<String> = match &args[key] {
-        Value::Null => vec![],
-        Value::String(s) => s.split(',').map(str::to_owned).collect(),
-        Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
-        _ => bail!("{key} is a list of addresses"),
-    };
-    given
-        .iter()
-        .map(|a| a.trim())
-        .filter(|a| !a.is_empty())
-        .map(|a| a.parse::<Mailbox>().map_err(|_| anyhow::anyhow!("{a:?} is not an email address")))
-        .collect()
-}
-
+/// The mail a call describes; what it answers is named by an id as Gmail gives one.
 fn mail(args: &Value) -> anyhow::Result<Mail> {
-    let from = match args.get("from").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-        Some(a) => Some(a.parse::<Mailbox>().map_err(|_| anyhow::anyhow!("from {a:?} is not an email address"))?),
-        None => None,
-    };
-    let m = Mail {
-        from,
-        signature: args.get("signature").and_then(Value::as_bool).unwrap_or(false),
-        to: addresses(args, "to")?,
-        cc: addresses(args, "cc")?,
-        bcc: addresses(args, "bcc")?,
-        subject: args.get("subject").and_then(Value::as_str).map(|s| s.replace(['\r', '\n'], " ").trim().to_owned()).filter(|s| !s.is_empty()),
-        body: args.get("body").and_then(Value::as_str).context("body is needed")?.to_owned(),
-        reply_to: args.get("replyToMessageId").and_then(Value::as_str).map(str::to_owned).filter(|s| !s.is_empty()),
-        files: match &args["attachments"] {
-            Value::Null => vec![],
-            Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect(),
-            _ => bail!("attachments is a list of paths"),
-        },
-    };
-    if m.files.len() > FILES_MAX {
-        bail!("at most {FILES_MAX} attachments");
-    }
-    if m.to.is_empty() && m.cc.is_empty() && m.bcc.is_empty() {
-        bail!("give at least one address in to");
-    }
-    if m.to.len() + m.cc.len() + m.bcc.len() > RECIPIENTS_MAX {
-        bail!("at most {RECIPIENTS_MAX} addresses");
-    }
-    if m.body.len() > BODY_MAX {
-        bail!("the body is at most {BODY_MAX} bytes");
-    }
+    let m = mail_card::read(args)?;
     if let Some(id) = &m.reply_to
         && !id.bytes().all(|b| b.is_ascii_alphanumeric())
     {
@@ -256,7 +181,7 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
     }
     let mut m = mail(args)?;
     sender(client, &api, token, &mut m).await?;
-    let files = attached(app, caller, &m.files).await?;
+    let files = mail_card::attached(app, caller, &m.files).await?;
     let (raw, thread) = compose(client, &api, token, &m, &files).await?;
     match name {
         "create_draft" => {
@@ -289,163 +214,15 @@ async fn asked_send(
     raw: String,
     thread: Option<String>,
 ) -> anyhow::Result<String> {
-    let tool = if forwarding.is_some() { "forward_message" } else { "send_message" };
-    crate::writing_voice::wrote(app, &row.owner, &m.body).await;
-    let recipients: Vec<Mailbox> = m.to.iter().chain(&m.cc).chain(&m.bcc).cloned().collect();
-    if unasked(app, caller, row, &recipients).await? {
-        let sent = send(client, api, token, raw, thread).await?;
-        crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
-        return Ok(sent_unasked(sent));
-    }
-    let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
-    let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
-    let list = |l: &[Mailbox]| l.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-    let mut detail = String::new();
-    if let Some(from) = &m.from {
-        detail.push_str(&format!("{}: {from}\n", Text::from(Key::MailFrom).render(locale)));
-    }
-    detail.push_str(&format!("{}: {}", Text::from(Key::MailTo).render(locale), list(&m.to)));
-    if !m.cc.is_empty() {
-        detail.push_str(&format!("\nCc: {}", list(&m.cc)));
-    }
-    if !m.bcc.is_empty() {
-        detail.push_str(&format!("\nBcc: {}", list(&m.bcc)));
-    }
-    if let Some(s) = &m.subject {
-        detail.push_str(&format!("\n{}: {s}", Text::from(Key::MailSubject).render(locale)));
-    }
-    if let Some(what) = forwarding {
-        detail.push_str(&format!("\n{}", Text::with(Key::MailForwarding, [("message", what.to_owned())]).render(locale)));
-    }
-    // A forward's own message is named above; the files the bot added are listed.
-    let shown: Vec<String> =
-        files.iter().filter(|f| forwarding.is_none() || f.mime != "message/rfc822").map(|f| format!("{} ({})", f.name, size(f.bytes.len()))).collect();
-    if !shown.is_empty() {
-        detail.push_str(&format!("\n{}: {}", Text::from(Key::MailAttachments).render(locale), shown.join(", ")));
-    }
-    detail.push_str(&format!("\n\n{}", m.body));
-    let question = Text::with(Key::MailConfirm, [("bot", bot), ("account", row.name.clone())]).render(locale);
-    // The person may change the words, the subject and the Bcc before it goes; who it is to and what it carries stay.
-    let field = |id, label: String, value: String, lines, required| crate::send_edit::Field { id, label, value, lines, required };
-    let fields = vec![
-        field("subject", Text::from(Key::MailSubject).render(locale), m.subject.clone().unwrap_or_default(), false, false),
-        field("body", Text::from(Key::SendEditWords).render(locale), m.body.clone(), true, forwarding.is_none()),
-        field("bcc", "Bcc".into(), list(&m.bcc), false, false),
-    ];
-    let answer = match crate::send_edit::confirm(app, caller, &question, &detail, Key::MailSend.into(), Key::MailDontSend.into(), fields).await {
-        Ok(a) => a,
-        Err(e) => return Ok(not_sent(&format!("{e:#}"))),
+    let (raw, recipients, changed) = match mail_card::ask(app, caller, row, Service::Gmail, m, files, forwarding).await? {
+        Decision::Unasked => (raw, m.recipients(), None),
+        Decision::Send { changed, .. } if changed.is_empty() => (raw, m.recipients(), Some(changed)),
+        Decision::Send { mail, changed } => (compose(client, api, token, &mail, files).await?.0, mail.recipients(), Some(changed)),
+        Decision::Not(why) => return Ok(why),
     };
-    use crate::send_edit::Choice;
-    match answer {
-        Choice::Send(changed) if changed.is_empty() => {
-            let sent = send(client, api, token, raw, thread).await?;
-            crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
-            Ok(sent.to_string())
-        }
-        Choice::Send(changed) => {
-            let edited = match edited(m, &changed) {
-                Ok(e) => e,
-                Err(e) => return Ok(not_sent(&format!("The person changed the mail on the card, and it could not go as changed: {e:#}"))),
-            };
-            crate::writing_voice::wrote(app, &row.owner, &edited.body).await;
-            let (raw, _) = compose(client, api, token, &edited, files).await?;
-            let mut sent = send(client, api, token, raw, thread).await?;
-            let recipients: Vec<Mailbox> = edited.to.iter().chain(&edited.cc).chain(&edited.bcc).cloned().collect();
-            crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
-            let names: Vec<&str> = changed.iter().map(|(id, _)| *id).collect();
-            if let Some(fields) = sent.as_object_mut() {
-                let note = format!("The person changed the {} on the card before it went; what was sent is what they left.", names.join(", "));
-                fields.insert("note".into(), json!(note));
-            }
-            Ok(sent.to_string())
-        }
-        Choice::No => Ok(not_sent("The person pressed Don't send.")),
-        Choice::Expired => Ok(not_sent("Nobody answered the card in time. Make a draft with create_draft so the person can send it.")),
-        Choice::Wrote(words) => Ok(not_sent(&format!(
-            "The person wrote in the chat instead of pressing Send: {words:?}. Words in the chat do not send mail; if they want it sent, call {tool} again for a new card."
-        ))),
-    }
-}
-
-/// `m` with the parts the person changed on the card, held to the limits the bot's own mail is.
-fn edited(m: &Mail, changed: &[(&str, String)]) -> anyhow::Result<Mail> {
-    let mut out = m.clone();
-    for (id, value) in changed {
-        match *id {
-            "subject" => out.subject = Some(value.replace(['\r', '\n'], " ").trim().to_owned()).filter(|s| !s.is_empty()),
-            "body" => out.body = value.clone(),
-            "bcc" => out.bcc = addresses(&json!({ "bcc": value }), "bcc")?,
-            _ => {}
-        }
-    }
-    if out.body.len() > BODY_MAX {
-        bail!("the body is at most {BODY_MAX} bytes");
-    }
-    if out.to.len() + out.cc.len() + out.bcc.len() > RECIPIENTS_MAX {
-        bail!("at most {RECIPIENTS_MAX} addresses");
-    }
-    Ok(out)
-}
-
-/// A size as the card shows it.
-pub(crate) fn size_shown(bytes: usize) -> String {
-    size(bytes)
-}
-
-fn size(bytes: usize) -> String {
-    match bytes {
-        b if b < 1024 => format!("{b} B"),
-        b if b < 1024 * 1024 => format!("{} KB", b.div_ceil(1024)),
-        b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
-    }
-}
-
-/// The files the bot named, read from the folders it reaches.
-async fn attached(app: &App, caller: &Caller, paths: &[String]) -> anyhow::Result<Vec<Attached>> {
-    let mut out = Vec::new();
-    let mut total = 0u64;
-    for written in paths {
-        // Read from what was opened: the file cannot be swapped for another or grow between the check and the read.
-        let (path, file) = crate::project_dir::agent_open(app, caller, written).await?;
-        let (bytes, more) = crate::project_dir::read_up_to(file, FILE_BYTES_MAX - total).await.with_context(|| format!("{written} cannot be read"))?;
-        if more {
-            bail!("The attachments are {} MB at most together.", FILE_BYTES_MAX / (1024 * 1024));
-        }
-        total += u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-        out.push(Attached { mime: mime_of(&name).to_owned(), name, bytes });
-    }
-    Ok(out)
-}
-
-/// The type a mail program opens a file as, by its name.
-fn mime_of(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    match ext.as_str() {
-        "pdf" => "application/pdf",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "txt" | "md" => "text/plain",
-        "csv" => "text/csv",
-        "html" | "htm" => "text/html",
-        "json" => "application/json",
-        "zip" => "application/zip",
-        "doc" => "application/msword",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" => "application/vnd.ms-excel",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" => "application/vnd.ms-powerpoint",
-        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "mp3" => "audio/mpeg",
-        "mp4" => "video/mp4",
-        "ics" => "text/calendar",
-        "eml" => "message/rfc822",
-        _ => "application/octet-stream",
-    }
+    let sent = send(client, api, token, raw, thread).await?;
+    crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
+    Ok(mail_card::sent(sent, changed.as_deref()))
 }
 
 /// Forwards a message of the person's Gmail: the whole message goes as an attachment, as Gmail holds it.
@@ -503,26 +280,6 @@ async fn send(client: &reqwest::Client, api: &str, token: &str, raw: String, thr
     Ok(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }))
 }
 
-/// What the bot learns of a mail sent without a card, so it does not say the person approved it.
-fn sent_unasked(mut sent: Value) -> String {
-    if let Some(fields) = sent.as_object_mut() {
-        fields.insert("note".into(), json!("Sent without a card: the person lets their bots mail these recipients without asking."));
-    }
-    sent.to_string()
-}
-
-/// Whether the mail may go without a card: the account's owner lists every one of `recipients`, and the bot is theirs
-/// too (a bot someone shared with them answers to its own owner, who did not make that list). Never in a chat that
-/// may only look, such as a routine's trial: there nothing is sent at all.
-async fn unasked(app: &App, caller: &Caller, row: &Row, recipients: &[Mailbox]) -> anyhow::Result<bool> {
-    let Some((owner, _)) = app.hub.bot(&caller.bot).await? else { return Ok(false) };
-    if owner != row.owner || !crate::mail_recipients::covers_all(&crate::mail_recipients::of(app, &row.owner).await?, recipients) {
-        return Ok(false);
-    }
-    // Nor in a run someone else's words started: they could name the recipients.
-    Ok(crate::routine_trials::look_of_chat(app, &caller.chat).await?.is_none() && !crate::routine_outside::holds(app, &caller.chat).await)
-}
-
 /// Shows the person a draft as Gmail holds it and sends it when they press Send, unless it changed in between: the
 /// card is what they agreed to, and a bot (or anyone) editing the draft after it would send something unseen.
 async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &Value) -> anyhow::Result<String> {
@@ -535,39 +292,26 @@ async fn send_draft(app: &App, caller: &Caller, row: &Row, token: &str, args: &V
     let draft = gmail(client, token, reqwest::Method::GET, &format!("{api}/drafts/{id}?format=full"), None).await?;
     let shown = Draft::read(&draft).context("Gmail gave a draft that cannot be read")?;
     if let Some(recipients) = shown.recipients()
-        && unasked(app, caller, row, &recipients).await?
+        && mail_card::unasked(app, caller, row, &recipients).await?
     {
         let Some(v) = send_shown(client, &api, token, id, &shown).await? else {
             return Ok(not_sent("The draft changed while it was being sent. Call send_draft again."));
         };
         crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
-        return Ok(sent_unasked(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") })));
+        return Ok(mail_card::sent(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }), None));
     }
     // The card shows the whole of what goes, as send_message's does; a draft longer than that is sent from Gmail.
     if shown.text.chars().count() > BODY_MAX || shown.plain.as_ref().is_some_and(|p| p.chars().count() > BODY_MAX) {
         return Ok(not_sent("The draft is longer than a card can show; the person can send it from Gmail."));
     }
-    let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
-    let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
-    let question = Text::with(Key::MailDraftConfirm, [("bot", bot), ("account", row.name.clone())]).render(locale);
-    let answer = match cards::confirm(app, caller, &question, &shown.detail(locale), Key::MailSend.into(), Key::MailDontSend.into()).await {
-        Ok(a) => a,
-        Err(e) => return Ok(not_sent(&format!("{e:#}"))),
-    };
-    match answer {
-        Confirmed::Yes => {
-            let Some(v) = send_shown(client, &api, token, id, &shown).await? else {
-                return Ok(not_sent("The draft changed after the person saw it. Call send_draft again so they see it as it is now."));
-            };
-            crate::turn_proof::mail_sent(app, &caller.chat, &shown.recipients().unwrap_or_default()).await;
-            Ok(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }).to_string())
-        }
-        Confirmed::No => Ok(not_sent("The person pressed Don't send.")),
-        Confirmed::Expired => Ok(not_sent("Nobody answered the card in time; the draft stays in Gmail for the person to send.")),
-        Confirmed::Wrote(words) => Ok(not_sent(&format!(
-            "The person wrote in the chat instead of pressing Send: {words:?}. Words in the chat do not send mail; if they want it sent, call send_draft again for a new card."
-        ))),
+    if let Some(why) = mail_card::ask_draft(app, caller, row, Service::Gmail, &shown.detail(app.locale_of(&caller.person))).await? {
+        return Ok(why);
     }
+    let Some(v) = send_shown(client, &api, token, id, &shown).await? else {
+        return Ok(not_sent("The draft changed after the person saw it. Call send_draft again so they see it as it is now."));
+    };
+    crate::turn_proof::mail_sent(app, &caller.chat, &shown.recipients().unwrap_or_default()).await;
+    Ok(json!({ "status": "sent", "messageId": v.get("id"), "threadId": v.get("threadId") }).to_string())
 }
 
 /// Sends draft `id` as the message `shown` was read from, or nothing when the draft holds another one now. The message
@@ -712,10 +456,6 @@ fn html_text(html: &str) -> String {
         squeezed.push('\n');
     }
     squeezed.trim().to_owned()
-}
-
-fn not_sent(why: &str) -> String {
-    json!({ "status": "not sent", "note": format!("Nothing was sent. {why}") }).to_string()
 }
 
 /// Settles the address `m` goes from and puts its signature under the body when asked, before the card shows it: a
