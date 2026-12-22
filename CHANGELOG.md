@@ -6,7 +6,7 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.63.0 — 2026-12-22
 
 ### Added
 
@@ -25,6 +25,12 @@ start.
 
 ### Fixed
 
+- A connection through openrustbot.com no longer goes silent after about ten minutes. What bots and people wrote
+  stopped arriving then, until the app connected again. The app and the server both need this release for it.
+- Someone who joins or leaves the server, or gets another role or name, shows in the apps already open. Before, a bot
+  could not be shared with them, and the team side of the list stayed away, until the app was opened again.
+- A server the person was invited to shows on the Connection page when they come back from accepting the invite in the
+  browser, without opening the app again.
 - A day that cost nothing reads "$0.00" on Today, not "-$0.00".
 
 ## 0.62.0 — 2026-12-22
