@@ -98,7 +98,7 @@ fn cluster_layout(n: usize) -> Option<(f32, &'static [(f32, f32)])> {
 
 /// A group chat's picture: the faces of its first three bots in a `side` square, the first on top; a mark of
 /// people when it has none.
-fn cluster(s: &Host, p: &Pal, chat: &Chat, side: f32) -> El {
+pub(crate) fn cluster(s: &Host, p: &Pal, chat: &Chat, side: f32) -> El {
     let bots: Vec<&GroupBot> = chat.group.as_ref().map(|g| g.bots.iter().take(3).collect()).unwrap_or_default();
     let mut square = el().key("group-mark").w(side).h(side);
     let Some((size, at)) = cluster_layout(bots.len()) else {
@@ -195,17 +195,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
         let unread = s.unread(&chat.id);
         let working = chat.running_turn.is_some() || s.store.live(&chat.id).is_some();
         let last = s.store.messages(&chat.id).last();
-        let words = last
-            .map(|m| {
-                let who = match &m.author {
-                    protocol::Author::Person { name, .. } | protocol::Author::Bot { name, .. } => format!("{name}: "),
-                    _ => String::new(),
-                };
-                let text: String = m.parts.iter().filter_map(|p| if let protocol::Part::Text { text } = p { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join(" ");
-                format!("{who}{}", text.split_whitespace().collect::<Vec<_>>().join(" "))
-            })
-            .filter(|w| !w.trim().is_empty())
-            .unwrap_or_else(|| count_line(chat));
+        let words = last_words(s, chat);
         let mut mark = cluster(s, p, chat, 38.0);
         if working {
             mark = mark.child(el().key("working").pin(None, None, Some(-2.0), Some(-2.0)).w(12.0).h(12.0).radius(6.0).fill(hex("#10b981")).border(2.0, p.bg_deep));
@@ -269,9 +259,26 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
     Some(list)
 }
 
-/// The group chats of the side shown in the folded list: each one's faces in a `cell` square, its title in the
-/// tooltip, since the column has no room for it. None while there is no group chat.
-pub(crate) fn rail(s: &Host, p: &Pal, cell: f32, side: f32) -> Option<El> {
+/// The group's last message with who wrote it, on one line; who is in it while nothing is said.
+pub(crate) fn last_words(s: &Host, chat: &Chat) -> String {
+    s.store
+        .messages(&chat.id)
+        .last()
+        .map(|m| {
+            let who = match &m.author {
+                protocol::Author::Person { name, .. } | protocol::Author::Bot { name, .. } => format!("{name}: "),
+                _ => String::new(),
+            };
+            let text: String = m.parts.iter().filter_map(|p| if let protocol::Part::Text { text } = p { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join(" ");
+            format!("{who}{}", text.split_whitespace().collect::<Vec<_>>().join(" "))
+        })
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| count_line(chat))
+}
+
+/// The group chats of the side shown in the folded list: each one's faces in a `square`, its title and last words
+/// on the card beside it, since the column has no room for them. None while there is no group chat.
+pub(crate) fn rail(s: &Host, p: &Pal, square: f32, side: f32) -> Option<El> {
     let shown_side = s.shown_side();
     let shown: Vec<&Chat> = chats(s).into_iter().filter(|c| shown_side.is_none_or(|x| s.chat_side(c) == x)).collect();
     if shown.is_empty() {
@@ -287,21 +294,21 @@ pub(crate) fn rail(s: &Host, p: &Pal, cell: f32, side: f32) -> Option<El> {
         if chat.running_turn.is_some() || s.store.live(&chat.id).is_some() {
             mark = mark.child(el().key("working").pin(None, None, Some(-2.0), Some(-2.0)).w(12.0).h(12.0).radius(6.0).fill(hex("#10b981")).border(2.0, p.bg_deep));
         }
+        let whose = shell::Peek::Group(chat.id.clone());
         let id = chat.id.clone();
-        list = list.child(
-            el().key(format!("rail-group-{}", chat.id))
-                .role("button")
-                .label(chat.title.clone())
-                .help(chat.title.clone())
-                .w(cell)
-                .h(cell)
-                .radius(16.0)
-                .center()
-                .fill(if selected { p.layer3 } else { rune::Color::TRANSPARENT })
-                .hover(if selected { p.layer3 } else { p.layer2 })
-                .child(mark)
-                .on_press(move |s: &mut Host| s.select(&id)),
-        );
+        let cell = el()
+            .key(whose.key())
+            .role("button")
+            .label(chat.title.clone())
+            .w(square)
+            .h(square)
+            .radius(16.0)
+            .center()
+            .fill(if selected { p.layer3 } else { rune::Color::TRANSPARENT })
+            .hover(if selected { p.layer3 } else { p.layer2 })
+            .child(mark)
+            .on_press(move |s: &mut Host| s.select(&id));
+        list = list.child(shell::peeks(s, cell, whose, &chat.title));
     }
     Some(list)
 }

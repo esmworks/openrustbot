@@ -396,14 +396,8 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
                 .child(text(card_line(card)).font(style(14.0, 400.0)).color(p.muted).truncate().shrink().min_w(0.0)),
         ),
         None => {
-            let words = preview(chats.iter().filter(|c| c.from_bot.is_none()).flat_map(|c| s.store.messages(&c.id)))
-                .or_else(|| {
-                    let about = bot.description.clone().filter(|d| !d.trim().is_empty()).or(bot.instructions.clone());
-                    about.map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
-                })
-                .unwrap_or_else(|| t!("shell_no_messages").into());
             let mut line = row().key("preview").w_full().gap(8.0).center_y().child(
-                text(words)
+                text(s.bot_words(bot))
                     .font(style(14.0, if unread { 500.0 } else { 400.0 }))
                     .color(if unread { p.text } else { p.muted })
                     .truncate()

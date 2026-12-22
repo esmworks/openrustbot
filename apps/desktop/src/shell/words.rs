@@ -107,6 +107,16 @@ impl Host {
             .max_by_key(|m| m.created_at)
     }
 
+    /// The words that stand for the bot in the list: the last ones said, else what it is for.
+    pub(super) fn bot_words(&self, bot: &Bot) -> String {
+        preview(self.chats_of(&bot.id).into_iter().filter(|c| c.from_bot.is_none()).flat_map(|c| self.store.messages(&c.id)))
+            .or_else(|| {
+                let about = bot.description.clone().filter(|d| !d.trim().is_empty()).or(bot.instructions.clone());
+                about.map(|i| i.split_whitespace().collect::<Vec<_>>().join(" "))
+            })
+            .unwrap_or_else(|| t!("shell_no_messages").into())
+    }
+
     /// Whether the bot has words the person has not read. An exchange with another bot leaves no dot: the person
     /// reads it from the line in the chat that sent it.
     pub(crate) fn bot_unread(&self, bot: &str) -> bool {

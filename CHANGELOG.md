@@ -21,6 +21,8 @@ start.
   own switch, the chat says "Looking over your work", and what it found has a list of its own on Today. When the
   assistant's sign-in is refused, or its looks keep failing, the message says it cannot look over the work, not that a
   routine waits or fails.
+- Resting the pointer on a face in the desktop's folded list shows a card beside it with the bot's or the group chat's
+  name and last words, or the question it waits on, where only the name showed.
 - Moving to another server, on the desktop and the phone, shows the figures running in until the server is there,
   rather than the bots of the one being left. The desktop is back on the one it had when the other does not answer.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the

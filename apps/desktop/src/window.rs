@@ -354,6 +354,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
             }
         })
         .child(window)
+        .children(shell::peek_card(s, p))
         .children(slash::menu(s, p))
         .children(chat_menu::chats_menu(s, p))
         .children(models::menu(s, p))

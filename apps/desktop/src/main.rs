@@ -435,6 +435,8 @@ struct Host {
     /// Where a dragged bot would land, for the line drawn there; and whether one is being dragged.
     drop_at: Option<places::DropAt>,
     dragging: Option<String>,
+    /// The face of the folded list the pointer rests on, for the card beside it.
+    rail_peek: Option<shell::Peek>,
     /// The day as the Bugün page last read it.
     today: Option<protocol::Today>,
     discover: discover::Discover,
@@ -654,6 +656,7 @@ impl Host {
             menu: None,
             drop_at: None,
             dragging: None,
+            rail_peek: None,
             today: None,
             discover: Default::default(),
             board: Default::default(),

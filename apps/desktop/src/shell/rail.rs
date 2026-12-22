@@ -1,6 +1,7 @@
-//! The list folded to a column of faces, for a chat that wants the room: each bot's face alone, its name in the
-//! tooltip, in the list's order with a short rule between its parts; the group chats under them; the tools and the
-//! person at the foot, so folding the list hides nothing it holds. Its edge widens it again.
+//! The list folded to a column of faces, for a chat that wants the room: each bot's face alone, its name and last
+//! words on the card beside it (`peek`), in the list's order with a short rule between its parts; the group chats
+//! under them; the tools and the person at the foot, so folding the list hides nothing it holds. Its edge widens it
+//! again.
 
 use super::*;
 use crate::prefs::SIDEBAR_RAIL;
@@ -135,7 +136,7 @@ fn stack(s: &Host, p: &Pal, key: &str, bots: Vec<&Bot>, spot: Option<Spot>) -> E
 }
 
 /// A bot in the column: its face with the row's marks (an answer waiting or unread at the top left, a running turn at
-/// the bottom right, paused or a failing routine at the bottom left), its name in the tooltip and read out.
+/// the bottom right, paused or a failing routine at the bottom left), its name on the card beside it and read out.
 fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<String>) -> El {
     let selected = match &s.screen {
         panels::Screen::Chat => s.open_bot_id() == Some(bot.id.as_str()),
@@ -179,10 +180,9 @@ fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<Stri
     });
     let (id, menu_id) = (bot.id.clone(), bot.id.clone());
     let cell = el()
-        .key(format!("bot-{}", bot.id))
+        .key(Peek::Bot(bot.id.clone()).key())
         .role("button")
         .label(bot.name.clone())
-        .help(bot.name.clone())
         .w(CELL)
         .h(CELL)
         .radius(16.0)
@@ -199,7 +199,7 @@ fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<Stri
         })
         .opacity(if s.dragging.as_deref() == Some(bot.id.as_str()) { 0.4 } else { 1.0 })
         .children(line.map(|edge| drop_line(p, edge, false)));
-    let cell = drag_source(cell, &bot.id);
+    let cell = peeks(s, drag_source(cell, &bot.id), Peek::Bot(bot.id.clone()), &bot.name);
     match spot {
         Some(spot) => drop_on_item(cell, spot, &bot.id, next, false),
         None => cell,
