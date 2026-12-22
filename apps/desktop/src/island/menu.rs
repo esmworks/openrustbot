@@ -49,14 +49,15 @@ pub(super) fn shoulder(right: bool) -> El {
     icon(if right { &SHOULDER_RIGHT } else { &SHOULDER_LEFT }, SHOULDER).color(super::INK)
 }
 
-/// A card hung below the small shape, of the glass the dock is made of too.
+/// A card hung below the small shape. It is solid, as it is there to be read: on a Mac in its light appearance glass
+/// over a white window is nearly white itself, and the card's white words were lost on it.
 pub(super) fn dropped(key: &str, width: f32) -> El {
     card(key).w(width)
 }
 
 /// [`dropped`], as wide as what it holds.
 pub(super) fn card(key: &str) -> El {
-    crate::glass::glass(col().key(key.to_owned()).hit().mt(GAP).radius(16.0))
+    crate::glass::dark(col().key(key.to_owned()).hit().mt(GAP).radius(16.0))
 }
 
 /// The small shape.

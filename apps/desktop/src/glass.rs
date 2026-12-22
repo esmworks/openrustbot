@@ -1,10 +1,11 @@
-//! The dark glass the app's surfaces outside its window are made of (`island`, `bot_dock`). The desktop shows through
-//! it, blurred by the system and darkened enough to read white words on; where the system blurs nothing, the darkening
-//! alone is drawn.
+//! What the app's surfaces outside its window are made of (`island`, `bot_dock`): glass the desktop shows through,
+//! blurred by the system, for the strip of faces, and a solid dark for whatever holds words.
 
 use rune::{Color, El, MacVisualEffectMaterial, MaterialParams, SystemMaterial};
 
-/// Makes `el`, already given its corners, of glass.
+/// Makes `el`, already given its corners, of glass. The fill is drawn only where the system blurs nothing: on macOS the
+/// system's material takes its place, and is light while the Mac is, so what stands on it has to darken it first
+/// (`bot_dock::wall`) and it is no ground for words.
 pub(crate) fn glass(el: El) -> El {
     el.fill(Color { r: 0.02, g: 0.02, b: 0.03, a: 0.55 })
         .border(1.0, Color::WHITE.alpha(0.14))
