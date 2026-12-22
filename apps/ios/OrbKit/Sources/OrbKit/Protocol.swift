@@ -1209,8 +1209,16 @@ public struct Chat: Codable, Sendable, Equatable {
     public var snoozedUntil: Int64?
     /// Put away in the archive. The person's next message in it brings it back.
     public var archived: Bool?
+    /// Whether those the bot is shared with read and write here too. None while the owner has not said, as for the
+    /// chat of a bot shared before there was a choice: their client asks them once.
+    public var together: Bool?
+    /// For such a shared chat: the person whose chat it is.
+    public var owner: String?
+    /// Those the bot is shared with, by id, `*` for everyone on the server: who reads the chat beside its owner when it
+    /// is `together`, and who would when the owner has not said. Empty for a chat it does not concern.
+    public var readers: [String]?
 
-    public init(id: String, title: String, bot: String, runningTurn: String? = nil, fromBot: String? = nil, routine: String? = nil, task: String? = nil, meeting: String? = nil, threadOf: String? = nil, threadStatus: ThreadStatus? = nil, pinned: Quoted? = nil, group: GroupInfo? = nil, icon: String? = nil, onTop: Bool? = nil, snoozedUntil: Int64? = nil, archived: Bool? = nil) {
+    public init(id: String, title: String, bot: String, runningTurn: String? = nil, fromBot: String? = nil, routine: String? = nil, task: String? = nil, meeting: String? = nil, threadOf: String? = nil, threadStatus: ThreadStatus? = nil, pinned: Quoted? = nil, group: GroupInfo? = nil, icon: String? = nil, onTop: Bool? = nil, snoozedUntil: Int64? = nil, archived: Bool? = nil, together: Bool? = nil, owner: String? = nil, readers: [String]? = nil) {
         self.id = id
         self.title = title
         self.bot = bot
@@ -1227,6 +1235,9 @@ public struct Chat: Codable, Sendable, Equatable {
         self.onTop = onTop
         self.snoozedUntil = snoozedUntil
         self.archived = archived
+        self.together = together
+        self.owner = owner
+        self.readers = readers
     }
 }
 
@@ -8312,9 +8323,23 @@ public struct LinkStatus: Codable, Sendable, Equatable {
 /// `PUT /api/bots/{bot}/shares`: everyone the bot is shared with, replacing the list.
 public struct BotShares: Codable, Sendable, Equatable {
     public var shares: [BotShare]
+    /// Sharing the bot for the first time also opens the person's main chat with it to those it is shared with. Said
+    /// by a client that tells the person so; an older one does not, and the chat stays closed until they are asked.
+    public var together: Bool?
 
-    public init(shares: [BotShare]) {
+    public init(shares: [BotShare], together: Bool? = nil) {
         self.shares = shares
+        self.together = together
+    }
+}
+
+/// `PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or
+/// keeps it to the person.
+public struct SetTogether: Codable, Sendable, Equatable {
+    public var together: Bool
+
+    public init(together: Bool) {
+        self.together = together
     }
 }
 

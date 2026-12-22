@@ -41,7 +41,7 @@ impl Sight {
         let (mut mine, mut others) = (HashSet::new(), HashSet::new());
         for r in sqlx::query("SELECT id, owner FROM chats WHERE bot = ?").bind(bot).fetch_all(&app.hub.read).await? {
             let (id, owner): (String, String) = (r.get(0), r.get(1));
-            if owner == person { mine.insert(id) } else { others.insert(id) };
+            if owner == person || app.hub.can_see(person, &id).await { mine.insert(id) } else { others.insert(id) };
         }
         Ok(Sight { whole, mine, others })
     }

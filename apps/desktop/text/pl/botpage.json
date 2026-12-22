@@ -80,7 +80,7 @@
   "botpage_shape": "Kształt: {{id}}",
   "botpage_share_label": "{{name}}: udostępnianie",
   "botpage_sharing": "Udostępnianie",
-  "botpage_sharing_hint": "Właściciel bota: {{owner}}. Rozmowy należą do tego, kto je prowadził; osoby, które mogą edytować, mają też dostęp do jego ustawień, notatek i zadań.",
+  "botpage_sharing_hint": "Właściciel bota: {{owner}}. Jego główny czat, z ostatnimi wiadomościami, otwiera się dla osób, którym jest udostępniony; pozostałe należą do tych, którzy je otworzyli. Osoby z prawem edycji mają też dostęp do ustawień, notatek i zadań.",
   "botpage_spent_month": "w tym miesiącu {{spent}}",
   "botpage_spent_month_limit": "w tym miesiącu {{spent}} / {{limit}}",
   "botpage_spent_today": "Dziś {{spent}}",

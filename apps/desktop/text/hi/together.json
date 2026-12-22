@@ -1,0 +1,14 @@
+{
+  "together_ask": "क्या यह चैट उनके लिए खोलें जिनके साथ बॉट साझा है? वे हाल के संदेश पढ़ेंगे और यहाँ लिखेंगे: {{who}}",
+  "together_chat_of": "{{name}} के साथ साझा",
+  "together_close": "केवल मेरे लिए रखें",
+  "together_closed": "अब यह चैट केवल आप पढ़ते हैं।",
+  "together_everyone": "सर्वर पर सभी",
+  "together_line": "साझा · पढ़ने वाले: {{who}}",
+  "together_no": "नहीं",
+  "together_open": "साझा लोगों के लिए खोलें",
+  "together_opened": "चैट उनके लिए खुली है जिनके साथ बॉट साझा है।",
+  "together_owner_answers": "इसका उत्तर केवल {{name}} दे सकते हैं।",
+  "together_yes": "हाँ",
+  "together_you": "आप"
+}

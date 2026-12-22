@@ -767,7 +767,7 @@ async fn another_persons_records_become_theirs_and_only_theirs() {
 
     // Search finds each person's own text only.
     let owner = s.app.owner.id.clone();
-    let find = |bot, person| server::search::Find { bot: Some(bot), person, since: 0, limit: 5 };
+    let find = |bot, person| server::search::Find { bot: Some(bot), person, since: 0, limit: 5, chat: None };
     assert!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", &find("b-ada", &owner), false).await.unwrap().is_empty());
     assert_eq!(server::search::in_bot_chats(&s.app.hub.read, "sırrı", &find("b-ada", MEMBER), false).await.unwrap().len(), 1);
     assert!(server::search::in_bot_chats(&s.app.hub.read, "izmir", &find("b-claude", MEMBER), false).await.unwrap().is_empty());

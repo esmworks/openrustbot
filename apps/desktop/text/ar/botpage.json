@@ -80,7 +80,7 @@
   "botpage_shape": "الشكل: {{id}}",
   "botpage_share_label": "{{name}}: المشاركة",
   "botpage_sharing": "المشاركة",
-  "botpage_sharing_hint": "مالك البوت: {{owner}}. المحادثات لمن أجراها؛ ومن يستطيع التعديل يصل أيضًا إلى إعداداته وملاحظاته ومهامه.",
+  "botpage_sharing_hint": "مالك البوت: {{owner}}. تُفتح محادثته الرئيسية بآخر رسائلها لمن تتم مشاركته معهم، وتبقى المحادثات الأخرى لمن بدأها. ومن يمكنه التعديل يصل أيضًا إلى إعداداته وملاحظاته ومهامه.",
   "botpage_spent_month": "هذا الشهر {{spent}}",
   "botpage_spent_month_limit": "هذا الشهر {{spent}} / {{limit}}",
   "botpage_spent_today": "اليوم {{spent}}",

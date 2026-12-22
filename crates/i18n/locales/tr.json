@@ -478,6 +478,7 @@
   "chat_icon": "Sohbet simgesi tek bir emoji olmalı.",
   "snooze_in_past": "Sohbet ancak ileride bir zamana kadar ertelenebilir.",
   "chat_not_for_group": "Grup sohbeti ortaktır; üstte tutulamaz, ertelenemez, arşivlenemez ya da baştan başlatılamaz.",
+  "chat_not_together": "Botu paylaştığın kişilere yalnızca kendi botunla yaptığın kendi sohbetin açılabilir.",
   "chat_kept": "Bu sohbet bir rutine, göreve, toplantıya ya da alt ajana ait; onlarla birlikte gider.",
   "context_reset": "Baştan başlandı: bot buradan sonrasını yeni bir başlangıç olarak okur. Yukarıdaki mesajlar burada kalır.",
   "locked_dir_relative": "Olduğu gibi kalacak klasör / ile başlayan tam bir yol olmalı: {dir}",

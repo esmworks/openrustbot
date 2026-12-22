@@ -430,6 +430,7 @@
   "chat_icon": "El icono de un chat es un solo emoji.",
   "snooze_in_past": "Un chat solo se puede apartar hasta una hora futura.",
   "chat_not_for_group": "Un chat de grupo es compartido, así que no se puede fijar arriba, apartar ni empezar de nuevo.",
+  "chat_not_together": "Solo tu propio chat con un bot tuyo puede abrirse a las personas con las que compartes el bot.",
   "chat_kept": "Este chat pertenece a una rutina, una tarea, una reunión o un hilo y desaparece cuando ellos desaparecen.",
   "context_reset": "Empezado de nuevo: el bot lee lo que sigue como un comienzo limpio. Los mensajes de arriba se quedan aquí.",
   "locked_dir_relative": "Una carpeta que se deja como está debe ser una ruta completa, que empiece por /: {dir}",

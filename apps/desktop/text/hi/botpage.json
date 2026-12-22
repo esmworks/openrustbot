@@ -80,7 +80,7 @@
   "botpage_shape": "आकृति: {{id}}",
   "botpage_share_label": "{{name}}: साझा करना",
   "botpage_sharing": "साझा करना",
-  "botpage_sharing_hint": "बॉट का मालिक: {{owner}}। बातचीतें उसी की होती हैं जिसने उन्हें की; संपादन कर सकने वाले इसकी सेटिंग, नोट और काम भी देख सकते हैं।",
+  "botpage_sharing_hint": "बॉट के मालिक: {{owner}}। इसकी मुख्य चैट हाल के संदेशों सहित उनके लिए खुलती है जिनके साथ यह साझा है; बाकी चैट उन्हें खोलने वालों की रहती हैं। जो बदल सकते हैं वे इसकी सेटिंग, नोट और काम भी देखते हैं।",
   "botpage_spent_month": "इस महीने {{spent}}",
   "botpage_spent_month_limit": "इस महीने {{spent}} / {{limit}}",
   "botpage_spent_today": "आज {{spent}}",

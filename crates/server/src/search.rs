@@ -108,6 +108,8 @@ pub struct Find<'a> {
     pub person: &'a str,
     pub since: i64,
     pub limit: i64,
+    /// Only this chat.
+    pub chat: Option<&'a str>,
 }
 
 /// The FTS5 query for every word of `query`, each quoted; none when it holds no word.
@@ -155,6 +157,7 @@ pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: 
          WHERE messages_fts MATCH ?1 AND c.owner = ?2 AND m.created_at >= ?3
            AND (c.bot = ?4 OR (?4 IS NULL AND c.group_chat = 0 AND c.id NOT IN (SELECT chat FROM guest_chats)
                 AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))))
+           AND (?6 IS NULL OR c.id = ?6)
          ORDER BY f.rank LIMIT ?5",
     )
     .bind(terms)
@@ -162,6 +165,7 @@ pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: 
     .bind(find.since)
     .bind(find.bot)
     .bind(find.limit)
+    .bind(find.chat)
     .fetch_all(read)
     .await?;
     let named = find.bot.is_none();
@@ -199,19 +203,20 @@ pub struct PersonHit {
 
 /// Messages of the chats `person` can see (the ones they own and the group chats they are in) that hold every word
 /// of `query` or a longer word it begins, best match first.
-pub async fn for_person(read: &SqlitePool, query: &str, person: &str, limit: i64) -> anyhow::Result<Vec<PersonHit>> {
+pub async fn for_person(read: &SqlitePool, query: &str, person: &str, shared: &[String], limit: i64) -> anyhow::Result<Vec<PersonHit>> {
     let Some(terms) = prefix_terms(query) else { return Ok(vec![]) };
     let rows: Vec<(String, String, String, String, i64)> = sqlx::query_as(
         "SELECT m.chat, m.id, m.author_kind, m.text, m.created_at
          FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat
          WHERE messages_fts MATCH ?
-           AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?))
+           AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?) OR c.id IN (SELECT value FROM json_each(?)))
            AND c.id NOT IN (SELECT desk FROM group_chat_bots WHERE desk IS NOT NULL)
          ORDER BY f.rank LIMIT ?",
     )
     .bind(terms)
     .bind(person)
     .bind(person)
+    .bind(serde_json::to_string(shared)?)
     .bind(limit)
     .fetch_all(read)
     .await?;
@@ -237,7 +242,7 @@ const FILES_LOOKED_AT: i64 = 2000;
 
 /// Files sent in the chats `person` can see whose name holds every word of `query` (each word may begin a longer
 /// one), the newest first.
-pub async fn files_for_person(read: &SqlitePool, query: &str, person: &str, limit: usize) -> anyhow::Result<Vec<PersonHit>> {
+pub async fn files_for_person(read: &SqlitePool, query: &str, person: &str, shared: &[String], limit: usize) -> anyhow::Result<Vec<PersonHit>> {
     let words: Vec<String> = loose(query).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect();
     if words.is_empty() {
         return Ok(vec![]);
@@ -246,12 +251,13 @@ pub async fn files_for_person(read: &SqlitePool, query: &str, person: &str, limi
         "SELECT m.chat, m.id, m.author_kind, json_extract(j.value, '$.id'), json_extract(j.value, '$.name'), m.created_at
          FROM messages m JOIN chats c ON c.id = m.chat, json_each(m.parts) j
          WHERE m.parts LIKE '%\"file\"%' AND json_extract(j.value, '$.kind') = 'file'
-           AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?))
+           AND (c.owner = ? OR c.id IN (SELECT chat FROM group_chat_members WHERE person = ?) OR c.id IN (SELECT value FROM json_each(?)))
            AND c.id NOT IN (SELECT desk FROM group_chat_bots WHERE desk IS NOT NULL)
          ORDER BY m.created_at DESC LIMIT ?",
     )
     .bind(person)
     .bind(person)
+    .bind(serde_json::to_string(shared)?)
     .bind(FILES_LOOKED_AT)
     .fetch_all(read)
     .await?;

@@ -430,6 +430,7 @@
   "chat_icon": "Biểu tượng của cuộc trò chuyện là một emoji.",
   "snooze_in_past": "Một cuộc trò chuyện chỉ có thể tạm ẩn đến một thời điểm sắp tới.",
   "chat_not_for_group": "Cuộc trò chuyện nhóm là chung, nên không thể ghim lên đầu, tạm ẩn hay bắt đầu lại.",
+  "chat_not_together": "Chỉ cuộc trò chuyện của chính bạn với bot của bạn mới có thể mở cho những người được chia sẻ bot.",
   "chat_kept": "Cuộc trò chuyện này thuộc về một quy trình, nhiệm vụ, cuộc họp hoặc chuỗi và mất khi chúng mất.",
   "context_reset": "Đã bắt đầu lại: bot đọc những gì tiếp theo như một khởi đầu mới. Các tin nhắn phía trên vẫn ở đây.",
   "locked_dir_relative": "Thư mục được giữ nguyên phải là đường dẫn đầy đủ, bắt đầu bằng /: {dir}",

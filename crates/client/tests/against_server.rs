@@ -171,7 +171,7 @@ async fn the_panels_change_a_bot_its_notes_routines_and_providers() {
     let changed = api.update_bot(&bot, &change).await.unwrap();
     assert_eq!((changed.instructions.as_deref(), changed.model.as_deref()), (Some("Kısa yaz."), Some("haiku")));
 
-    let everyone = protocol::BotShares { shares: vec![protocol::BotShare { person: None, level: protocol::ShareLevel::Talk }] };
+    let everyone = protocol::BotShares { shares: vec![protocol::BotShare { person: None, level: protocol::ShareLevel::Talk }], ..Default::default() };
     assert_eq!(api.set_bot_shares(&bot, &everyone).await.unwrap().shares, everyone.shares);
     assert_eq!(api.bot_shares(&bot).await.unwrap(), everyone);
 

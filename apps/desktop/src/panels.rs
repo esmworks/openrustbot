@@ -977,7 +977,7 @@ impl Host {
         if let Some(level) = level {
             shares.push(BotShare { person, level });
         }
-        let body = protocol::BotShares { shares: shares.clone() };
+        let body = crate::together::with_main_chat(shares.clone());
         let (api, bot) = (self.api.clone(), self.bot_panel.bot.clone());
         self.job(async move {
             api.set_bot_shares(&bot, &body).await?;

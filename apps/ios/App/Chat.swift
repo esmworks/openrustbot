@@ -16,6 +16,8 @@ struct ChatView: View {
     let store: ChatStore
     let api: Api
     let me: Person
+    /// Who is on the server, to name those who read a shared chat.
+    var people: [PersonInfo] = []
     /// Opens another chat, such as a thread, on top of this one; back returns here.
     let openChat: (String) -> Void
     /// Puts another of the bot's chats in this one's place.
@@ -90,6 +92,9 @@ struct ChatView: View {
                         waitedEnough = true
                     }
             } else {
+                if let chat {
+                    TogetherBar(chat: chat, store: store, api: api, me: me.id, people: people, failed: { error = $0 })
+                }
                 if let pinned = chat?.pinned {
                     pinnedBar(pinned)
                 }
@@ -385,6 +390,11 @@ struct ChatView: View {
                         }
                     }
                 }
+                if let chat, let open = store.shareable(chat) {
+                    Button(open ? "Keep to myself" : "Open to those I share with", glyph: .users) {
+                        run { _ = try await api.setTogether(chat: chat.id, !open) }
+                    }
+                }
                 Button("About the bot", glyph: .info) { openPanel(bot.id) }
                 // The strip at the right edge, for those who do not pull it out.
                 if switchesBot() {
@@ -571,11 +581,13 @@ struct ChatView: View {
                 Text(verbatim: pinned.text).font(.system(size: 15)).foregroundStyle(Palette.foreground).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("Unpin", glyph: .x) {
-                if let chat = store.chat { run { try await api.pin(chat: chat, message: nil) } }
+            if store.othersChat(store.chat) == nil {
+                Button("Unpin", glyph: .x) {
+                    if let chat = store.chat { run { try await api.pin(chat: chat, message: nil) } }
+                }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Palette.mutedText)
             }
-            .labelStyle(.iconOnly)
-            .foregroundStyle(Palette.mutedText)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

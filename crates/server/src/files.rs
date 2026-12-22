@@ -245,6 +245,27 @@ pub(crate) async fn get_sent(app: &App, id: &str) -> anyhow::Result<Option<(File
     }))
 }
 
+/// File `id` as `person` may read it: their own, or one in a message of a shared chat they read (`hub::together`), which
+/// is its sender's.
+pub async fn readable(app: &App, person: &str, id: &str) -> anyhow::Result<Option<(FileInfo, PathBuf)>> {
+    if let Some(own) = get(app, person, id).await? {
+        return Ok(Some(own));
+    }
+    let chats: Vec<String> = app.hub.shared_chats_of(person);
+    if chats.is_empty() {
+        return Ok(None);
+    }
+    let there: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM messages m, json_each(m.parts) p WHERE m.chat IN (SELECT value FROM json_each(?)) AND m.parts LIKE '%\"file\"%'
+           AND json_extract(p.value, '$.kind') = 'file' AND json_extract(p.value, '$.id') = ? LIMIT 1",
+    )
+    .bind(serde_json::to_string(&chats)?)
+    .bind(id)
+    .fetch_optional(&app.hub.read)
+    .await?;
+    if there.is_some() { get_sent(app, id).await } else { Ok(None) }
+}
+
 /// Copies the files where `chat`'s agent reads them (see [`crate::project_dir::attachments_home`]), and says where they
 /// are, as a line to add to the prompt: by a path in its working folder, or the full path when they are beside it.
 pub async fn hand_to_agent(app: &App, chat: &crate::hub::ChatRow, owner: &str, files: &[(FileInfo, PathBuf)]) -> anyhow::Result<String> {

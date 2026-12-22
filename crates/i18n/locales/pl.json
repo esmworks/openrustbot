@@ -430,6 +430,7 @@
   "chat_icon": "Ikoną czatu jest jedno emoji.",
   "snooze_in_past": "Czat można odłożyć tylko do czasu, który jeszcze nie nadszedł.",
   "chat_not_for_group": "Czat grupowy jest wspólny, więc nie można go przypiąć na górze, odłożyć ani zacząć od nowa.",
+  "chat_not_together": "Tylko własny czat z własnym botem można otworzyć dla osób, którym bot jest udostępniony.",
   "chat_kept": "Ten czat należy do rutyny, zadania, spotkania lub wątku i znika razem z nimi.",
   "context_reset": "Zaczęto od nowa: bot czyta to, co następuje, jak świeży początek. Wiadomości powyżej zostają tutaj.",
   "locked_dir_relative": "Folder zachowywany bez zmian musi mieć pełną ścieżkę zaczynającą się od /: {dir}",

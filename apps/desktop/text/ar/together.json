@@ -1,0 +1,14 @@
+{
+  "together_ask": "هل تريد فتح هذه المحادثة لمن تشارك البوت معهم؟ سيقرؤون آخر الرسائل ويكتبون هنا: {{who}}",
+  "together_chat_of": "مشتركة مع {{name}}",
+  "together_close": "إبقاؤها لي وحدي",
+  "together_closed": "أنت وحدك تقرأ هذه المحادثة الآن.",
+  "together_everyone": "كل من على الخادم",
+  "together_line": "مشتركة · يقرؤها: {{who}}",
+  "together_no": "لا",
+  "together_open": "فتحها لمن أشارك معهم",
+  "together_opened": "المحادثة مفتوحة لمن تشارك البوت معهم.",
+  "together_owner_answers": "وحده {{name}} يمكنه الرد على هذا.",
+  "together_yes": "نعم",
+  "together_you": "أنت"
+}

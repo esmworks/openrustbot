@@ -1013,7 +1013,7 @@ async fn recap(app: &App, chat: &str, person: bool, sent: &str, limit: i64) -> O
     };
     // A short message ("yes") is found inside many a prompt, so only one long enough to be told is matched.
     let told_now = |(who, words): &(crate::hub::Who, String)| {
-        (person && *who == crate::hub::Who::Person)
+        (person && matches!(who, crate::hub::Who::Person | crate::hub::Who::Other(_)))
             || (*who != crate::hub::Who::Me && (words.trim() == sent.trim() || (words.trim().chars().count() >= 40 && sent.contains(words.trim()))))
     };
     if lines.last().is_some_and(told_now) {
@@ -1025,12 +1025,7 @@ async fn recap(app: &App, chat: &str, person: bool, sent: &str, limit: i64) -> O
     let said: Vec<String> = lines
         .iter()
         .map(|(who, words)| {
-            let who = match who {
-                crate::hub::Who::Person => "Person".to_owned(),
-                crate::hub::Who::Me => "You".to_owned(),
-                crate::hub::Who::Bot(name) => format!("The bot {name}"),
-            };
-            format!("{who}: {}", crate::hub::excerpt(words, 2000))
+            format!("{}: {}", who.told(), crate::hub::excerpt(words, 2000))
         })
         .collect();
     (!said.is_empty()).then(|| said.join("\n\n"))

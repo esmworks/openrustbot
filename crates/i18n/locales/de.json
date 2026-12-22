@@ -430,6 +430,7 @@
   "chat_icon": "Das Symbol eines Chats ist ein Emoji.",
   "snooze_in_past": "Ein Chat kann nur bis zu einem Zeitpunkt zurückgestellt werden, der noch bevorsteht.",
   "chat_not_for_group": "Ein Gruppen-Chat ist geteilt, daher lässt er sich nicht oben halten, zurückstellen oder neu beginnen.",
+  "chat_not_together": "Nur dein eigener Chat mit einem deiner Bots lässt sich für die öffnen, mit denen der Bot geteilt ist.",
   "chat_kept": "Dieser Chat gehört zu einer Routine, einer Aufgabe, einem Meeting oder einem Thread und verschwindet mit ihnen.",
   "context_reset": "Neu begonnen: Der Bot liest, was folgt, als frischen Anfang. Die Nachrichten darüber bleiben hier.",
   "locked_dir_relative": "Ein unverändert gehaltener Ordner muss ein vollständiger Pfad sein, der mit / beginnt: {dir}",

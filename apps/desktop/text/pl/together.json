@@ -1,0 +1,14 @@
+{
+  "together_ask": "Otworzyć ten czat dla osób, którym udostępniasz bota? Przeczytają ostatnie wiadomości i będą tu pisać: {{who}}",
+  "together_chat_of": "Wspólny z: {{name}}",
+  "together_close": "Tylko dla mnie",
+  "together_closed": "Teraz tylko ty czytasz ten czat.",
+  "together_everyone": "wszyscy na serwerze",
+  "together_line": "Wspólny · Czytają: {{who}}",
+  "together_no": "Nie",
+  "together_open": "Otwórz dla osób z dostępem",
+  "together_opened": "Czat jest otwarty dla osób, którym udostępniasz bota.",
+  "together_owner_answers": "Odpowiedzieć może tylko {{name}}.",
+  "together_yes": "Tak",
+  "together_you": "ty"
+}

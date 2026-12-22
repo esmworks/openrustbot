@@ -195,6 +195,10 @@ pub struct BotShare {
 #[serde(rename_all = "camelCase")]
 pub struct BotShares {
     pub shares: Vec<BotShare>,
+    /// Sharing the bot for the first time also opens the person's main chat with it to those it is shared with. Said
+    /// by a client that tells the person so; an older one does not, and the chat stays closed until they are asked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
 }
 
 /// Where one person keeps a bot in their sidebar: pinned among the large faces at the top or not, and its order

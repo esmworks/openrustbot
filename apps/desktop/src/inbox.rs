@@ -73,6 +73,7 @@ impl Host {
                         self.chat = Some(c.id.clone());
                         self.chat_chosen = true;
                     }
+                    self.store.set_me(&state.me.id);
                     self.me = Some(state.me);
                     self.send_written_offline();
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.

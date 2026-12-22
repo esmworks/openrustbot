@@ -264,6 +264,17 @@ pub struct Chat {
     /// Put away in the archive. The person's next message in it brings it back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
+    /// Whether those the bot is shared with read and write here too. None while the owner has not said, as for the
+    /// chat of a bot shared before there was a choice: their client asks them once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub together: Option<bool>,
+    /// For such a shared chat: the person whose chat it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// Those the bot is shared with, by id, `*` for everyone on the server: who reads the chat beside its owner when it
+    /// is `together`, and who would when the owner has not said. Empty for a chat it does not concern.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub readers: Vec<String>,
 }
 
 /// Who is in a group chat. Members may not be able to see the owner's bots otherwise, so the bots come with what a
@@ -347,6 +358,14 @@ pub struct SetReaction {
 pub struct SetPin {
     #[serde(default)]
     pub message: Option<String>,
+}
+
+/// `PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or
+/// keeps it to the person.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SetTogether {
+    pub together: bool,
 }
 
 /// `POST /api/messages/{id}/rewind`: the words of the message taken back, to write again.

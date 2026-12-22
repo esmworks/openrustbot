@@ -1,4 +1,4 @@
-//! `GET /api/files/{file}`: a sent file, for its sender only, or a small copy of a picture.
+//! `GET /api/files/{file}`: a sent file, for its sender and those who read a shared chat it was sent in, or a small copy of a picture.
 //!
 //! A file is kept under its sha256 and never changes, so its tag is that hash: an app that has it already asks with
 //! `If-None-Match` and gets 304 with no body. A file, or the part of it asked for (a video player seeking), is sent as
@@ -44,7 +44,7 @@ pub(crate) async fn download_file(
     Query(query): Query<DownloadQuery>,
     headers: HeaderMap,
 ) -> Result<Response, Failure> {
-    let Some((info, path)) = crate::files::get(&app, &me.id, &id).await? else {
+    let Some((info, path)) = crate::files::readable(&app, &me.id, &id).await? else {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into()));
     };
     let hash = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();

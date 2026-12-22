@@ -168,13 +168,14 @@ impl Hub {
     /// chat started over gives only what came after its note; the server's own notes are no one's words.
     pub async fn handoff_lines(&self, chat: &str, limit: i64) -> anyhow::Result<Vec<(Who, String)>> {
         let rows: Vec<(String, i64, Option<String>, String, String)> = sqlx::query_as(
-            "SELECT m.author_kind, COALESCE(m.author_id = c.bot, 0), b.name, m.text, m.parts FROM (
+            "SELECT m.author_kind, COALESCE(m.author_id = CASE m.author_kind WHEN 'person' THEN c.owner ELSE c.bot END, 0), COALESCE(b.name, p.name), m.text, m.parts FROM (
                 SELECT author_kind, author_id, text, parts, created_at, id FROM messages WHERE chat = ? AND author_kind <> 'system'
                   AND (text <> '' OR (author_kind = 'bot' AND author_id = (SELECT bot FROM chats WHERE id = ?) AND parts LIKE '%\"kind\":\"tool\"%'))
                   AND rowid > COALESCE((SELECT m.rowid FROM chats c JOIN messages m ON m.id = c.fresh_from WHERE c.id = ?), 0)
                 ORDER BY created_at DESC, id DESC LIMIT ?
              ) m JOIN chats c ON c.id = ?
              LEFT JOIN bots b ON m.author_kind = 'bot' AND b.id = m.author_id
+             LEFT JOIN people p ON m.author_kind = 'person' AND c.together = 1 AND p.id = m.author_id
              ORDER BY m.created_at, m.id",
         )
         .bind(chat)
@@ -190,6 +191,7 @@ impl Hub {
                 let who = match kind.as_str() {
                     "bot" if own != 0 => Who::Me,
                     "bot" => Who::Bot(name.unwrap_or_default()),
+                    _ if own == 0 && name.is_some() => Who::Other(name.unwrap_or_default()),
                     _ => Who::Person,
                 };
                 // What the chat's own bot did is part of what it said: a new session would otherwise not know a file was
@@ -435,8 +437,22 @@ async fn delete_messages_in(tx: &mut SqliteConnection, chat: &str, ids: &[String
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Who {
     Person,
+    /// Someone else the chat is shared with, by name.
+    Other(String),
     Me,
     Bot(String),
+}
+
+impl Who {
+    /// How the new session reads them.
+    pub fn told(&self) -> String {
+        match self {
+            Who::Person => "Person".to_owned(),
+            Who::Other(name) => format!("{name}, whom the person shares this chat with"),
+            Who::Me => "You".to_owned(),
+            Who::Bot(name) => format!("The bot {name}"),
+        }
+    }
 }
 
 /// The first `max` characters of `text` on one line, with an ellipsis when cut.

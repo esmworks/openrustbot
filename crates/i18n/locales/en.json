@@ -478,6 +478,7 @@
   "chat_icon": "A chat's icon is one emoji.",
   "snooze_in_past": "A chat can be put away only until a time still to come.",
   "chat_not_for_group": "A group chat is shared, so it cannot be kept on top, put away or started over.",
+  "chat_not_together": "Only your own chat with a bot of yours can be opened to those the bot is shared with.",
   "chat_kept": "This chat belongs to a routine, a task, a meeting or a thread and goes when they go.",
   "context_reset": "Started over: the bot reads what follows as a fresh start. The messages above stay here.",
   "locked_dir_relative": "A folder kept as it is must be a full path, starting with /: {dir}",

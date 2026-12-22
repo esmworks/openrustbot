@@ -269,7 +269,7 @@ impl Host {
         });
     }
 
-    fn person_name(&self, id: &str) -> String {
+    pub(crate) fn person_name(&self, id: &str) -> String {
         self.people.iter().find(|x| x.id == id).map_or_else(|| t!("spaces_someone").to_owned(), |x| x.name.clone())
     }
 }

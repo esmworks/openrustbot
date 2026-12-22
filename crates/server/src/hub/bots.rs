@@ -8,10 +8,12 @@ impl Hub {
         self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).use_of(person, bot)
     }
 
-    /// Replaces who a bot is shared with. Those who lose it learn so; their chats with it stay.
+    /// Replaces who a bot is shared with. Those who lose it learn so; their own chats with it stay.
     pub async fn set_shares(&self, bot: &str, shares: &[(String, ShareLevel)]) -> anyhow::Result<protocol::Bot> {
         let mut inner = self.inner.lock().await;
         let now = now_ms();
+        let theirs = [bot.to_owned()];
+        let readers = self.readers(&mut inner.conn, &theirs).await?;
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         sqlx::query("DELETE FROM bot_shares WHERE bot = ?").bind(bot).execute(&mut *tx).await?;
         for (person, level) in shares {
@@ -32,6 +34,7 @@ impl Hub {
         self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner).shares.insert(bot.to_owned(), shares.to_vec());
         let _ = self.tx.send(Arc::new(shown));
         let _ = self.tx.send(Arc::new(gone));
+        self.tell_readers(&mut inner, &theirs, readers).await?;
         Ok(updated)
     }
 
@@ -286,6 +289,8 @@ impl Hub {
         let owner: String = row.get(0);
         let bot = bot_from(&row, 1, self.every_computer());
         let mut events = vec![write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::Bot { rev, bot: bot.clone() }).await?];
+        let theirs = [id.to_owned()];
+        let readers = self.readers(&mut tx, &theirs).await?;
         // Into a space or out of one, the bot opens to people or closes to them: those who may no longer use it hear so.
         if change.group.is_some() {
             events.push(write_event(&mut tx, None, Some(&owner), |rev| ServerMsg::BotUnshared { rev, id: id.to_owned() }).await?);
@@ -297,6 +302,7 @@ impl Hub {
         for e in events {
             let _ = self.tx.send(Arc::new(e));
         }
+        self.tell_readers(&mut inner, &theirs, readers).await?;
         Ok(bot)
     }
 
@@ -385,6 +391,8 @@ impl Hub {
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         let owner: String = sqlx::query_scalar("SELECT owner FROM groups WHERE id = ?").bind(id).fetch_one(&mut *tx).await?;
         let rows = sqlx::query(&format!("SELECT {BOT_COLUMNS} FROM bots b WHERE b.group_id = ?")).bind(id).fetch_all(&mut *tx).await?;
+        let theirs: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+        let readers = self.readers(&mut tx, &theirs).await?;
         sqlx::query("UPDATE bots SET group_id = NULL WHERE group_id = ?").bind(id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM groups WHERE id = ?").bind(id).execute(&mut *tx).await?;
         let mut events = Vec::new();
@@ -402,6 +410,7 @@ impl Hub {
         for e in events {
             let _ = self.tx.send(Arc::new(e));
         }
+        self.tell_readers(&mut inner, &theirs, readers).await?;
         Ok(())
     }
 }

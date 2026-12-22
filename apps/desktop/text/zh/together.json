@@ -1,0 +1,14 @@
+{
+  "together_ask": "要向共享该机器人的人开放此聊天吗？他们会看到最近的消息并可在此发言：{{who}}",
+  "together_chat_of": "与{{name}}共享",
+  "together_close": "仅自己可见",
+  "together_closed": "现在只有你能看到此聊天。",
+  "together_everyone": "服务器上的所有人",
+  "together_line": "共享 · 可见者：{{who}}",
+  "together_no": "否",
+  "together_open": "向共享对象开放",
+  "together_opened": "聊天已向共享该机器人的人开放。",
+  "together_owner_answers": "只有{{name}}可以回答。",
+  "together_yes": "是",
+  "together_you": "你"
+}

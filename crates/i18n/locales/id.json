@@ -430,6 +430,7 @@
   "chat_icon": "Ikon obrolan adalah satu emoji.",
   "snooze_in_past": "Obrolan hanya bisa disingkirkan sampai waktu yang akan datang.",
   "chat_not_for_group": "Obrolan grup dibagikan, jadi tidak bisa disematkan di atas, disingkirkan, atau dimulai dari awal.",
+  "chat_not_together": "Hanya obrolanmu sendiri dengan bot milikmu yang bisa dibuka untuk orang yang berbagi bot itu.",
   "chat_kept": "Obrolan ini milik sebuah rutin, tugas, rapat, atau thread dan hilang bersama mereka.",
   "context_reset": "Dimulai dari awal: bot membaca apa yang menyusul sebagai awal baru. Pesan di atas tetap di sini.",
   "locked_dir_relative": "Folder yang dijaga apa adanya harus berupa path lengkap, diawali /: {dir}",
