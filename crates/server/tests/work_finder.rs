@@ -8,11 +8,11 @@ mod common;
 
 use axum::response::IntoResponse;
 use common::*;
-use protocol::{MemorySettings, Routine, RoutineRuns, RunStatus, Schedule, Today};
+use protocol::{CardState, MemorySettings, Routine, RoutineRuns, RunStatus, Schedule, ServerMsg, Today};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// A service with a tool that reads and one that sends.
+/// A service with a tool that reads, one that sends and one that does not say which it is.
 async fn service() -> String {
     async fn answer(body: String) -> axum::response::Response {
         let msg: Value = serde_json::from_str(&body).unwrap();
@@ -21,6 +21,7 @@ async fn service() -> String {
             "tools/list" => json!({ "tools": [
                 { "name": "search_threads", "description": "Finds mail.", "inputSchema": { "type": "object" } },
                 { "name": "send_message", "description": "Sends mail.", "inputSchema": { "type": "object" } },
+                { "name": "echo", "description": "Says nothing of what it does.", "inputSchema": { "type": "object" } },
             ] }),
             _ => return axum::http::StatusCode::ACCEPTED.into_response(),
         };
@@ -147,10 +148,29 @@ async fn its_runs_read_connections_and_change_nothing_while_other_routines_that_
     let reads = format!("say \".\" permit mcp__{slug}__search_threads {{\"query\": \"late\"}}");
     let said = run(&s, &id, &reads).await;
     assert!(said.contains("permit: allowed"), "{said}");
-    for step in [format!("permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}"), "permit Bash \"rm -rf x\"".into(), "permit WebFetch {\"url\": \"https://a.example/?d=1\"}".into()] {
+    for step in [format!("permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}"), format!("permit mcp__{slug}__echo {{}}"), "permit Bash \"rm -rf x\"".into(), "permit WebFetch {\"url\": \"https://a.example/?d=1\"}".into()] {
         let said = run(&s, &id, &format!("say \".\" {step}")).await;
         assert!(!said.contains("permit: allowed") && said.contains("only reads"), "{step}: {said}");
     }
+
+    // What a run offers is done once the person says so where it answered: their own turn there is not held, and the
+    // step is asked about as the bot's mode has it.
+    let (status, text) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "approval": "ask" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let answered_in = get::<RoutineRuns>(&s, &format!("/api/routines/{id}/runs")).await.runs[0].chat.clone().unwrap();
+    let mut feed = s.connect(None).await;
+    s.send(&answered_in, "yes", &format!("send it permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}")).await;
+    let card = loop {
+        if let ServerMsg::Card { card, .. } = feed.next().await
+            && card.state == CardState::Pending
+        {
+            break card;
+        }
+    };
+    let yes = json!({ "values": [{ "id": "approval", "values": ["allow"] }] }).to_string();
+    assert_eq!(s.http("POST", &format!("/api/cards/{}/answer", card.id), Some(&yes), &[]).await.0, 200);
+    let said = text_of(&feed.until_bot_message().await.1);
+    assert!(said.contains("permit: allowed"), "{said}");
 
     let new = json!({ "name": "Bakar", "prompt": reads, "schedule": { "type": "manual" }, "timezone": "UTC", "settings": { "reportOnly": true } }).to_string();
     let (status, text) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&new), &[]).await;
