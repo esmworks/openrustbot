@@ -105,6 +105,11 @@ async fn links(app: &App, bot: &str) -> Vec<Link> {
     out
 }
 
+/// Whether the bot is paired in a chat app, where `chat_app_history` reads what others wrote.
+pub(crate) async fn in_any(app: &App, bot: &str) -> bool {
+    !links(app, bot).await.is_empty()
+}
+
 /// A place the bot talks in: its app, id and what to call it.
 struct Spot {
     kind: Kind,

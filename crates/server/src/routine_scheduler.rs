@@ -55,6 +55,9 @@ fn look_again(minutes: Option<u32>, first: i64, now: i64, regular: Option<i64>) 
 /// Why a run at its time `slot` does not go, by what it checks first with no AI: none when it goes. The numbers its
 /// checks read are added to the run's inputs.
 async fn checked_before(app: &App, owner: &str, routine: &Routine, slot: i64, inputs: &mut Vec<RoutineInput>) -> Option<String> {
+    if let Some(why) = crate::work_news::holds_back(app, owner, routine, now_ms()).await {
+        return Some(why);
+    }
     let s = &routine.settings;
     if let Some(url) = s.check_url.as_deref() {
         match crate::fetch::read(app, owner, url).await {

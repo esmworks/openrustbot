@@ -79,7 +79,9 @@ pub(crate) const QUESTION_MAX: usize = 2000;
 
 pub(crate) const COLUMNS: &str = "id, bot, chat, name, prompt, schedule, timezone, enabled, next_run_at, last_run_at, owner, steps, settings, webhook, layout, notes, \
     EXISTS(SELECT 1 FROM people WHERE work_finder = routines.id), \
-    (SELECT MAX(started_at) FROM routine_runs WHERE routine = routines.id AND status = 'done' AND routine IN (SELECT work_finder FROM people))";
+    (SELECT MAX(CASE status WHEN 'done' THEN started_at ELSE ended_at END) FROM routine_runs WHERE routine = routines.id \
+        AND (status = 'done' OR (status = 'skipped' AND reason = 'Nothing new came since the last look.')) \
+        AND routine IN (SELECT work_finder FROM people))";
 /// Routines of people removed from the server wait; their runs come again if the person does.
 pub(crate) const RUNNABLE: &str = "owner NOT IN (SELECT id FROM people WHERE removed_at IS NOT NULL)";
 

@@ -58,6 +58,12 @@ Keep the open matters with routine_alerts, with quiet true: the same key each ti
 
 Your answer reaches me as a notification. Write one only when there is something new I should know: as a person would, in two or three sentences, what happened, what you prepared and what you need from me, with any text you prepared below. Do not repeat what you told me before.";
 
+/// Whether `routine` still looks as it was made to: words the person gave it may ask for something at each look that
+/// has nothing to do with what came.
+pub(crate) fn as_made(routine: &protocol::Routine) -> bool {
+    [PROMPT_TR, PROMPT_EN].contains(&routine.prompt.as_str()) && routine.steps.is_empty()
+}
+
 /// Whether the person's work is followed: their routine for it is there and on.
 pub async fn on(app: &App, person: &str) -> anyhow::Result<bool> {
     Ok(sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM people p JOIN routines r ON r.id = p.work_finder AND r.owner = p.id WHERE p.id = ? AND r.enabled = 1)")

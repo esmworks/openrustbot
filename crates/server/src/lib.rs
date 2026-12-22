@@ -61,6 +61,7 @@ pub mod memory_quiet;
 mod memory_review;
 pub mod memory_settings;
 pub mod work_finder;
+mod work_news;
 pub mod profile;
 mod memory_work;
 mod one_shot;
