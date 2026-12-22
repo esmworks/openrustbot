@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} quiere enviar este borrador desde {account}.",
   "mail_plain_differs": "Versión en texto plano, que es distinta",
   "mail_attachments": "Adjuntos",
+  "mail_answers_elsewhere": "El correo pide que se responda a esta dirección, no a la del remitente: {sender}",
   "mail_forwarding": "Reenvía: {message}",
   "task_delete_confirm": "{bot} quiere eliminar la tarea n.º {number} «{title}».",
   "task_delete_detail": "Tiene {comments} comentarios, que se van con ella.",

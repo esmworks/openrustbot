@@ -155,10 +155,8 @@ pub(crate) fn cut(s: &str, max: usize) -> String {
 
 /// The reviewer's answer as a line for the card; none when it has no concern or the answer is unclear.
 fn parse(text: &str) -> Option<String> {
-    let (start, end) = (text.find('{')?, text.rfind('}')?);
     // A model may break a long note over lines inside the string, which JSON does not allow.
-    let json = text.get(start..=end)?.replace(['\r', '\n'], " ");
-    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    let v = crate::one_shot::json_in(&text.replace(['\r', '\n'], " "))?;
     if v.get("concern").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }

@@ -156,10 +156,32 @@ fn parse(v: &Value, anthropic: bool, model: &str) -> Option<Completion> {
     Some(Completion { text, usage: engine::Usage { models: vec![usage] } })
 }
 
-/// The first JSON object in a model's answer, which may wrap it in words or a code fence.
+/// The JSON object in a model's answer, which may wrap it in words, themselves with braces (`the {name} field`), or a
+/// code fence. None when the answer holds two, as which one is meant is not known, or one that breaks off: a whole
+/// object inside a broken one is a part of the answer, not the answer.
 pub fn json_in(text: &str) -> Option<Value> {
-    let (start, end) = (text.find('{')?, text.rfind('}')?);
-    serde_json::from_str(text.get(start..=end)?).ok()
+    let mut found: Option<Value> = None;
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        let (_, from) = rest.split_at(start);
+        let inside = from.strip_prefix('{')?;
+        // Only an object goes on with a key or closes at once; any other brace is the words' own.
+        if !inside.trim_start().starts_with(['"', '}']) {
+            rest = inside;
+            continue;
+        }
+        let mut objects = serde_json::Deserializer::from_str(from).into_iter::<Value>();
+        let object = objects.next()?.ok()?;
+        rest = from.get(objects.byte_offset()..)?;
+        // An empty pair of braces in the words is no second answer.
+        let empty = |v: &Value| v.as_object().is_some_and(serde_json::Map::is_empty);
+        match &found {
+            Some(_) if empty(&object) => {}
+            Some(earlier) if !empty(earlier) => return None,
+            _ => found = Some(object),
+        }
+    }
+    found
 }
 
 /// Keeps handed-over text from closing or opening a tag of its own inside the data.
@@ -206,5 +228,25 @@ mod tests {
     fn json_is_found_inside_words_and_fences() {
         assert_eq!(json_in("Sure:\n```json\n{\"answer\": \"yes\"}\n```").unwrap()["answer"], "yes");
         assert!(json_in("no json").is_none());
+        assert_eq!(json_in("{}").unwrap(), json!({}));
+    }
+
+    #[test]
+    fn braces_in_the_words_around_the_json_do_not_hide_it() {
+        for text in [
+            "The {name} field is set. {\"answer\": \"yes\"}",
+            "{\"answer\": \"yes\"}\nNote: {name} was left out }.",
+            "fn main() {} was looked at.\n{ \"answer\": \"yes\" }",
+            "{\"answer\": \"yes\"} for fn main() {}",
+        ] {
+            assert_eq!(json_in(text).unwrap()["answer"], "yes", "{text}");
+        }
+        assert_eq!(json_in("{x} {\"a\": {\"b\": \"}{\"}}").unwrap()["a"]["b"], "}{");
+    }
+
+    #[test]
+    fn an_answer_that_breaks_off_or_holds_two_objects_is_none() {
+        assert!(json_in("{\"operations\": [{\"op\": \"add\"}, {\"op\": ").is_none(), "no part is taken for the whole");
+        assert!(json_in("{\"answer\": \"yes\"} or {\"answer\": \"no\"}").is_none());
     }
 }

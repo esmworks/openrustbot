@@ -54,7 +54,8 @@ fn mail_schema() -> Value {
             "bcc": { "type": "array", "items": { "type": "string" } },
             "subject": { "type": "string" },
             "body": { "type": "string", "description": "Plain text." },
-            "replyToMessageId": { "type": "string", "description": "The Gmail id of a message this answers; the mail joins its thread. The subject may then be left out." },
+            "replyToMessageId": { "type": "string", "description": "The Gmail id of a message this answers; the mail joins its thread. The subject may then be left out. When that message asks for answers at another address than its sender's, a mail to its sender is addressed there instead, and the result says so." },
+            "toSender": { "type": "boolean", "description": "With replyToMessageId: keep the mail to the message's sender though it asks for answers elsewhere, as for a word to one person of a mailing list." },
             "attachments": { "type": "array", "items": { "type": "string" }, "maxItems": FILES_MAX, "description": "Files to attach: paths in your working folder or the folders beside it." },
             "from": { "type": "string", "description": "Send from this address instead of the account's default: one of its addresses read_mail_settings lists as verified." },
             "signature": { "type": "boolean", "description": "Add the sending address's Gmail signature under the body." },
@@ -168,6 +169,10 @@ struct Mail {
     subject: Option<String>,
     body: String,
     reply_to: Option<String>,
+    /// Whether the answer stays to the sender of the message `reply_to` names, wherever that asks for answers.
+    to_sender: bool,
+    /// What was read of the message `reply_to` names.
+    answered: Option<crate::gmail_reply::Answered>,
     /// Paths of the files to attach, as the bot wrote them.
     files: Vec<String>,
 }
@@ -208,6 +213,8 @@ fn mail(args: &Value) -> anyhow::Result<Mail> {
         subject: args.get("subject").and_then(Value::as_str).map(|s| s.replace(['\r', '\n'], " ").trim().to_owned()).filter(|s| !s.is_empty()),
         body: args.get("body").and_then(Value::as_str).context("body is needed")?.to_owned(),
         reply_to: args.get("replyToMessageId").and_then(Value::as_str).map(str::to_owned).filter(|s| !s.is_empty()),
+        to_sender: args.get("toSender").and_then(Value::as_bool).unwrap_or(false),
+        answered: None,
         files: match &args["attachments"] {
             Value::Null => vec![],
             Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::trim).filter(|p| !p.is_empty()).map(str::to_owned).collect(),
@@ -256,9 +263,15 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
     }
     let mut m = mail(args)?;
     sender(client, &api, token, &mut m).await?;
+    if let Some(id) = m.reply_to.clone() {
+        m.answered = Some(crate::gmail_reply::read(&to, &id, &mut m.to, m.to_sender).await?);
+        if m.to.len() + m.cc.len() + m.bcc.len() > RECIPIENTS_MAX {
+            bail!("at most {RECIPIENTS_MAX} addresses, with those the message asks for answers at");
+        }
+    }
     let files = attached(app, caller, &m.files).await?;
     let (raw, thread) = compose(client, &api, token, &m, &files).await?;
-    match name {
+    let answer = match name {
         "create_draft" => {
             crate::writing_voice::wrote(app, &row.owner, &m.body).await;
             let mut message = json!({ "raw": raw });
@@ -270,7 +283,8 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, token: &str, name: &str
         }
         "send_message" => asked_send(app, caller, row, client, &api, token, &m, &files, None, raw, thread).await,
         other => bail!("no tool {other}"),
-    }
+    }?;
+    Ok(crate::gmail_reply::told(answer, m.answered.as_ref(), &m.to))
 }
 
 /// Sends `m` once the person presses Send on a card that shows it, or at once when they let their bots mail all its
@@ -292,19 +306,28 @@ async fn asked_send(
     let tool = if forwarding.is_some() { "forward_message" } else { "send_message" };
     crate::writing_voice::wrote(app, &row.owner, &m.body).await;
     let recipients: Vec<Mailbox> = m.to.iter().chain(&m.cc).chain(&m.bcc).cloned().collect();
-    if unasked(app, caller, row, &recipients).await? {
+    let unasked = unasked(app, caller, row, &recipients).await?;
+    // Without a card nobody sees that the answer goes elsewhere than the bot addressed it (a list's address in place
+    // of one person's, say), so the bot addresses it again, knowing where.
+    if m.answered.as_ref().is_some_and(|a| a.instead_of.is_some()) && (unasked || crate::cards::full_access(app, &caller.bot).await) {
+        return Ok(not_sent(crate::gmail_reply::ADDRESS_AGAIN));
+    }
+    if unasked {
         let sent = send(client, api, token, raw, thread).await?;
         crate::turn_proof::mail_sent(app, &caller.chat, &recipients).await;
         return Ok(sent_unasked(sent));
     }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
-    let list = |l: &[Mailbox]| l.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+    let list = crate::gmail_reply::list;
     let mut detail = String::new();
     if let Some(from) = &m.from {
         detail.push_str(&format!("{}: {from}\n", Text::from(Key::MailFrom).render(locale)));
     }
     detail.push_str(&format!("{}: {}", Text::from(Key::MailTo).render(locale), list(&m.to)));
+    if let Some(sender) = m.answered.as_ref().and_then(|a| a.instead_of.clone()) {
+        detail.push_str(&format!("\n{}", Text::with(Key::MailAnswersElsewhere, [("sender", sender)]).render(locale)));
+    }
     if !m.cc.is_empty() {
         detail.push_str(&format!("\nCc: {}", list(&m.cc)));
     }
@@ -775,23 +798,14 @@ async fn compose(client: &reqwest::Client, api: &str, token: &str, m: &Mail, fil
     }
     let mut subject = m.subject.clone();
     let mut thread = None;
-    if let Some(id) = &m.reply_to {
-        let url = format!("{api}/messages/{id}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject");
-        let original = gmail(client, token, reqwest::Method::GET, &url, None).await?;
-        let header = |name: &str| {
-            original.pointer("/payload/headers")
-                .and_then(Value::as_array)
-                .and_then(|h| h.iter().find(|x| x.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name))))
-                .and_then(|x| x.get("value").and_then(Value::as_str))
-                .map(str::to_owned)
-        };
-        thread = original.get("threadId").and_then(Value::as_str).map(str::to_owned);
-        if let Some(mid) = header("Message-ID") {
-            let refs = header("References").map(|r| format!("{r} {mid}")).unwrap_or_else(|| mid.clone());
+    if let Some(original) = &m.answered {
+        thread = original.thread.clone();
+        if let Some(mid) = original.message_id.clone() {
+            let refs = original.references.as_ref().map(|r| format!("{r} {mid}")).unwrap_or_else(|| mid.clone());
             builder = builder.in_reply_to(mid).references(refs);
         }
         if subject.is_none()
-            && let Some(s) = header("Subject")
+            && let Some(s) = original.subject.clone()
         {
             subject = Some(if s.to_lowercase().starts_with("re:") { s } else { format!("Re: {s}") });
         }

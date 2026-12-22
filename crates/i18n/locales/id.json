@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} ingin mengirim draf ini dari {account}.",
   "mail_plain_differs": "Versi teks biasa, yang berbeda",
   "mail_attachments": "Lampiran",
+  "mail_answers_elsewhere": "Email ini meminta balasan ke alamat ini, bukan ke alamat pengirimnya: {sender}",
   "mail_forwarding": "Meneruskan: {message}",
   "task_delete_confirm": "{bot} ingin menghapus tugas #{number} “{title}”.",
   "task_delete_detail": "Tugas ini punya {comments} komentar, yang ikut terhapus.",

@@ -358,6 +358,7 @@
   "mail_draft_confirm": "{bot} يريد إرسال هذه المسودة من {account}.",
   "mail_plain_differs": "نسخة النص العادي، وهي تختلف",
   "mail_attachments": "المرفقات",
+  "mail_answers_elsewhere": "تطلب الرسالة الرد على هذا العنوان، لا على عنوان مرسلها: {sender}",
   "mail_forwarding": "يُعيد توجيه: {message}",
   "task_delete_confirm": "{bot} يريد حذف المهمة رقم {number} «{title}».",
   "task_delete_detail": "فيها {comments} تعليقًا، وتُحذف معها.",
