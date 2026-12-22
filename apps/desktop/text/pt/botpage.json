@@ -80,7 +80,7 @@
   "botpage_shape": "Forma: {{id}}",
   "botpage_share_label": "{{name}}: compartilhamento",
   "botpage_sharing": "Compartilhamento",
-  "botpage_sharing_hint": "O dono do bot: {{owner}}. As conversas pertencem a quem as teve; quem pode editar também acessa as configurações, anotações e tarefas dele.",
+  "botpage_sharing_hint": "Dono do bot: {{owner}}. A conversa principal se abre, com as últimas mensagens, a quem ele é compartilhado; as outras são de quem as abriu. Quem pode editar também acessa configurações, notas e tarefas.",
   "botpage_spent_month": "neste mês {{spent}}",
   "botpage_spent_month_limit": "neste mês {{spent}} / {{limit}}",
   "botpage_spent_today": "Hoje {{spent}}",

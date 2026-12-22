@@ -134,7 +134,7 @@ impl Host {
         if self.mic_busy() {
             return say(t!("island_mic_busy").into(), false);
         }
-        if let Some(chat) = crate::chat_menu::main_chat(self.store.chats(), &bot).map(|c| c.id.clone()) {
+        if let Some(chat) = self.main_chat_of(&bot).map(|c| c.id.clone()) {
             return self.call_in(chat, true);
         }
         let api = self.api.clone();

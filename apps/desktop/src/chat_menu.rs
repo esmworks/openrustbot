@@ -8,8 +8,8 @@
 
 use crate::panels::Loaded;
 use crate::shell::{
-    ARCHIVE, CHEVRON_DOWN, PANEL_RIGHT, CHEVRON_RIGHT, CLOCK, DOWNLOAD, HISTORY, PIN, SCROLL_TEXT, SQUARE_PEN, TRASH, hex,
-    short_time,
+    ARCHIVE, CHEVRON_DOWN, PANEL_RIGHT, CHEVRON_RIGHT, CLOCK, DOWNLOAD, HISTORY, PIN, SCROLL_TEXT, SQUARE_PEN, TRASH, USER_ROUND, USERS,
+    hex, short_time,
 };
 use crate::text::t;
 use crate::ui::{Ask, Undo, YesFor};
@@ -69,10 +69,13 @@ pub(crate) fn snooze_times(now: i64, offset: i32) -> [i64; 3] {
 
 /// The bot's main chat among `chats` (oldest first): the first of the person's own, as the server takes it for
 /// routines, one not in the archive while there is one.
-pub(crate) fn main_chat<'a>(chats: &'a [Chat], bot: &str) -> Option<&'a Chat> {
+/// `me` leaves out the shared chat of another person's bot: what is sent to the bot from elsewhere on the screen is the
+/// person's own to say, not for everyone who reads that one.
+pub(crate) fn main_chat<'a>(chats: &'a [Chat], bot: &str, me: Option<&str>) -> Option<&'a Chat> {
     let own = || {
         chats.iter().filter(move |c| {
             c.bot == bot
+                && c.owner.as_deref().is_none_or(|o| me.is_none_or(|me| o == me))
                 && c.group.is_none()
                 && c.routine.is_none()
                 && c.task.is_none()
@@ -122,9 +125,12 @@ fn chat_name(c: &Chat, bot_name: &str, main: Option<&str>) -> String {
     c.title.clone()
 }
 
-/// A chat as the menu names it: one another bot opened is called by that bot's name under the "with bots" heading,
+/// A chat as the menu names it: another person's shared one after them; one another bot opened is called by that bot's name under the "with bots" heading,
 /// as the server names it in English when it is made.
 fn shown_name(s: &Host, c: &Chat, bot_name: &str, main: Option<&str>) -> String {
+    if let Some(owner) = s.store.others_chat(&c.id) {
+        return t!("together_chat_of", name = s.person_name(owner));
+    }
     match sender(s, c) {
         Some(from) if c.title == format!("From {}", from.name) => from.name.clone(),
         _ => chat_name(c, bot_name, main),
@@ -171,7 +177,7 @@ pub fn chats_menu(s: &Host, p: &Pal) -> Option<El> {
     let bot = s.open_bot_id()?.to_owned();
     let bot_name = s.store.bots().iter().find(|b| b.id == bot).map(|b| b.name.clone()).unwrap_or_default();
     let chats = s.chats_of(&bot);
-    let main = main_chat(s.store.chats(), &bot).map(|c| c.id.clone());
+    let main = s.main_chat_of(&bot).map(|c| c.id.clone());
     let now = s.now_ms;
     let mut list = col().key("chats-list").w_full().padding(6.0).gap(2.0);
     let new_bot = bot.clone();
@@ -245,8 +251,20 @@ fn actions(s: &Host, p: &Pal, mut list: El, chat: &Chat, bot: &str, bot_name: &s
                 s.close_chats_menu();
                 s.action_log = Some(id.clone());
             })
-        })
-        .child({
+        });
+    // Where it is kept and whether it stays is its owner's to say.
+    if s.store.others_chat(&chat.id).is_some() {
+        return list.child(el().key("chats-actions-rule").w_full().h(1.0).my(4.0).fill(p.border));
+    }
+    if let Some(on) = crate::together::switchable(s, chat) {
+        let id = id.clone();
+        let label = if on { t!("together_close") } else { t!("together_open") };
+        list = list.child(item(p, "together", if on { &USER_ROUND } else { &USERS }, label, false).on_press(move |s: &mut Host| {
+            s.close_chats_menu();
+            s.set_together(id.clone(), !on);
+        }));
+    }
+    list = list.child({
             let id = id.clone();
             item(p, "fresh", &HISTORY, t!("chat_menu_start_over"), false).on_press(move |s: &mut Host| {
                 s.close_chats_menu();
@@ -584,9 +602,12 @@ mod tests {
         let routine = Chat { routine: Some("r".into()), ..chat("r") };
         let first = Chat { archived: true, ..chat("first") };
         let chats = [routine, first, chat("second"), chat("third")];
-        assert_eq!(main_chat(&chats, "b").map(|c| c.id.as_str()), Some("second"));
+        assert_eq!(main_chat(&chats, "b", Some("me")).map(|c| c.id.as_str()), Some("second"));
         let all_away = [Chat { archived: true, ..chat("only") }];
-        assert_eq!(main_chat(&all_away, "b").map(|c| c.id.as_str()), Some("only"));
+        assert_eq!(main_chat(&all_away, "b", Some("me")).map(|c| c.id.as_str()), Some("only"));
+        let shared = Chat { owner: Some("ada".into()), ..chat("shared") };
+        assert_eq!(main_chat(std::slice::from_ref(&shared), "b", Some("me")), None, "another person's shared chat");
+        assert_eq!(main_chat(&[shared], "b", Some("ada")).map(|c| c.id.as_str()), Some("shared"));
         assert_eq!(chat_name(&chats[2], "Bot", Some("second")), t!("chat_menu_main"));
         assert_eq!(chat_name(&chats[3], "Bot", Some("second")), "Bot");
     }

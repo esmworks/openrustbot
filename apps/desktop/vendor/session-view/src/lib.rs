@@ -762,6 +762,11 @@ pub trait TimelineHost: Sized + 'static {
     fn bubble_fill(&self, _p: &palette::Pal) -> Option<Color> {
         None
     }
+    /// Whether someone else than the person wrote the prompt `id` of `session`, a chat several people write in: it then stands at
+    /// the start of the line on the neutral fill, so the person's own words are told apart at a glance.
+    fn prompt_of_another(&self, _session: &str, _id: &str) -> bool {
+        false
+    }
     /// The fill of a reply's card; the raised layer unless the host draws its replies on another.
     fn reply_fill(&self, p: &palette::Pal) -> Color {
         p.layer1

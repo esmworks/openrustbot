@@ -80,7 +80,7 @@
   "botpage_shape": "Hình dạng: {{id}}",
   "botpage_share_label": "{{name}}: chia sẻ",
   "botpage_sharing": "Chia sẻ",
-  "botpage_sharing_hint": "Chủ sở hữu bot: {{owner}}. Cuộc trò chuyện thuộc về người đã có chúng; những ai có quyền chỉnh sửa cũng truy cập được cài đặt, ghi chú và công việc của bot.",
+  "botpage_sharing_hint": "Chủ của bot: {{owner}}. Cuộc trò chuyện chính, gồm các tin nhắn gần đây, được mở cho những người được chia sẻ; các cuộc khác thuộc về người đã mở. Người có quyền sửa cũng xem được cài đặt, ghi chú và công việc của bot.",
   "botpage_spent_month": "tháng này {{spent}}",
   "botpage_spent_month_limit": "tháng này {{spent}} / {{limit}}",
   "botpage_spent_today": "Hôm nay {{spent}}",

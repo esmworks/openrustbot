@@ -55388,91 +55388,91 @@
         }
       }
     },
-    "The bot's owner: %@. Chats belong to whoever had them; those who can edit also reach its settings, notes and jobs." : {
+    "The bot's owner: %@. Its main chat opens to those it is shared with, the latest messages included; the other chats belong to whoever opened them. Those who can edit also reach its settings, notes and jobs." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "مالك البوت: %1$@. المحادثات لمن أجراها؛ ومن يستطيع التعديل يصل أيضًا إلى إعداداته وملاحظاته ومهامه."
+            "value" : "مالك البوت: %@. تُفتح محادثته الرئيسية بآخر رسائلها لمن تتم مشاركته معهم، وتبقى المحادثات الأخرى لمن بدأها. ومن يمكنه التعديل يصل أيضًا إلى إعداداته وملاحظاته ومهامه."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Besitzer des Bots: %1$@. Chats gehören dem, der sie geführt hat; wer bearbeiten darf, erreicht auch seine Einstellungen, Notizen und Aufträge."
+            "value" : "Besitzer des Bots: %@. Sein Hauptchat öffnet sich samt den letzten Nachrichten für alle, mit denen er geteilt ist; die übrigen Chats gehören dem, der sie begonnen hat. Wer ihn ändern darf, erreicht auch Einstellungen, Notizen und Aufgaben."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Propietario del bot: %1$@. Los chats pertenecen a quien los tuvo; quienes pueden editar también acceden a sus ajustes, notas y tareas."
+            "value" : "Propietario del bot: %@. Su chat principal se abre, con los últimos mensajes, a quienes se comparte; los demás chats son de quien los abrió. Quienes pueden editar también acceden a sus ajustes, notas y tareas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Propriétaire du bot : %1$@. Les conversations appartiennent à ceux qui les ont eues ; ceux qui peuvent modifier accèdent aussi à ses réglages, notes et tâches."
+            "value" : "Propriétaire du bot : %@. Sa discussion principale s'ouvre, derniers messages compris, à ceux avec qui il est partagé ; les autres restent à qui les a ouvertes. Ceux qui peuvent modifier accèdent aussi à ses réglages, notes et tâches."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बॉट का मालिक: %1$@। बातचीतें उसी की होती हैं जिसने उन्हें की; संपादन कर सकने वाले इसकी सेटिंग, नोट और काम भी देख सकते हैं।"
+            "value" : "बॉट के मालिक: %@। इसकी मुख्य चैट हाल के संदेशों सहित उनके लिए खुलती है जिनके साथ यह साझा है; बाकी चैट उन्हें खोलने वालों की रहती हैं। जो बदल सकते हैं वे इसकी सेटिंग, नोट और काम भी देखते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pemilik bot: %1$@. Obrolan milik orang yang melakukannya; mereka yang dapat mengedit juga dapat mengakses pengaturan, catatan, dan tugasnya."
+            "value" : "Pemilik bot: %@. Obrolan utamanya terbuka, termasuk pesan terbaru, untuk orang yang dibagikan; obrolan lain milik yang membukanya. Yang bisa mengubah juga dapat membuka pengaturan, catatan, dan tugasnya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il proprietario del bot: %1$@. Le conversazioni appartengono a chi le ha avute; chi può modificare accede anche alle sue impostazioni, note e attività."
+            "value" : "Proprietario del bot: %@. La sua chat principale si apre, ultimi messaggi compresi, a chi lo condivide; le altre restano di chi le ha aperte. Chi può modificarlo accede anche a impostazioni, note e attività."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Właściciel bota: %1$@. Rozmowy należą do tego, kto je prowadził; osoby, które mogą edytować, mają też dostęp do jego ustawień, notatek i zadań."
+            "value" : "Właściciel bota: %@. Jego główny czat, z ostatnimi wiadomościami, otwiera się dla osób, którym jest udostępniony; pozostałe należą do tych, którzy je otworzyli. Osoby z prawem edycji mają też dostęp do ustawień, notatek i zadań."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O dono do bot: %1$@. As conversas pertencem a quem as teve; quem pode editar também acessa as configurações, anotações e tarefas dele."
+            "value" : "Dono do bot: %@. A conversa principal se abre, com as últimas mensagens, a quem ele é compartilhado; as outras são de quem as abriu. Quem pode editar também acessa configurações, notas e tarefas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Владелец бота: %1$@. Чаты принадлежат тем, кто их вёл; те, кто может редактировать, получают также доступ к настройкам, заметкам и заданиям бота."
+            "value" : "Владелец бота: %@. Его основной чат с последними сообщениями открывается тем, кому бот доступен; остальные чаты принадлежат тем, кто их начал. Кто может изменять бота, видит также его настройки, заметки и задания."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Botun sahibi: %1$@. Konuşabilen herkesin sohbetleri kendine aittir; değiştirebilenler ayarlarına, notlarına ve işlerine de erişir."
+            "value" : "Botun sahibi: %@. Ana sohbeti, son mesajlarıyla birlikte paylaştığın kişilere de açılır; öbür sohbetler açanda kalır. Değiştirebilenler ayarlarına, notlarına ve işlerine de erişir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Власник бота: %1$@. Чати належать тим, хто їх вів; ті, хто може редагувати, отримують також доступ до налаштувань, нотаток і завдань бота."
+            "value" : "Власник бота: %@. Його основний чат з останніми повідомленнями відкривається тим, кому бот доступний; решта чатів належить тим, хто їх почав. Хто може змінювати бота, бачить також його налаштування, нотатки й завдання."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chủ sở hữu bot: %1$@. Cuộc trò chuyện thuộc về người đã có chúng; những ai có quyền chỉnh sửa cũng truy cập được cài đặt, ghi chú và công việc của bot."
+            "value" : "Chủ của bot: %@. Cuộc trò chuyện chính, gồm các tin nhắn gần đây, được mở cho những người được chia sẻ; các cuộc khác thuộc về người đã mở. Người có quyền sửa cũng xem được cài đặt, ghi chú và công việc của bot."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "机器人的所有者：%1$@。会话属于拥有它们的人；有编辑权限的人也可以访问它的设置、笔记和任务。"
+            "value" : "机器人所有者：%@。它的主聊天连同最近的消息会向共享对象开放；其他聊天归各自的开启者所有。可编辑的人还能访问其设置、笔记和任务。"
           }
         }
       }
@@ -104866,6 +104866,629 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · 截止 %2$@"
+          }
+        }
+      }
+    },
+    "Open this chat to those you share the bot with? They would read its latest messages and write here: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد فتح هذه المحادثة لمن تشارك البوت معهم؟ سيقرؤون آخر الرسائل ويكتبون هنا: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Chat für die öffnen, mit denen du den Bot teilst? Sie lesen die letzten Nachrichten und schreiben hier: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir este chat a quienes compartes el bot? Leerán los últimos mensajes y escribirán aquí: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir cette discussion aux personnes avec qui vous partagez le bot ? Elles liront les derniers messages et écriront ici : %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्या यह चैट उनके लिए खोलें जिनके साथ बॉट साझा है? वे हाल के संदेश पढ़ेंगे और यहाँ लिखेंगे: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka obrolan ini untuk orang yang berbagi bot denganmu? Mereka akan membaca pesan terbaru dan menulis di sini: %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprire questa chat a chi condivide il bot con te? Leggeranno gli ultimi messaggi e scriveranno qui: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otworzyć ten czat dla osób, którym udostępniasz bota? Przeczytają ostatnie wiadomości i będą tu pisać: %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir esta conversa a quem você compartilha o bot? Eles lerão as últimas mensagens e escreverão aqui: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть этот чат тем, кому доступен бот? Они увидят последние сообщения и смогут писать здесь: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sohbet botu paylaştığın kişilere de açılsın mı? Son mesajları görür ve buraya yazarlar: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити цей чат тим, кому доступний бот? Вони побачать останні повідомлення й зможуть писати тут: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở cuộc trò chuyện này cho những người được chia sẻ bot? Họ sẽ đọc các tin nhắn gần đây và viết ở đây: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要向共享该机器人的人开放此聊天吗？他们会看到最近的消息并可在此发言：%@"
+          }
+        }
+      }
+    },
+    "Keep to myself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إبقاؤها لي وحدي"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für mich behalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo para mí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder pour moi"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "केवल मेरे लिए रखें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya untukku"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per me"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tylko dla mnie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só para mim"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только для меня"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca bende kalsın"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише для мене"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ mình tôi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅自己可见"
+          }
+        }
+      }
+    },
+    "everyone on the server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل من على الخادم"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "alle auf dem Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "todos en el servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tout le monde sur le serveur"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सर्वर पर सभी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "semua orang di server"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tutti sul server"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wszyscy na serwerze"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "todos no servidor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "все на сервере"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sunucudaki herkes"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "усі на сервері"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mọi người trên máy chủ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器上的所有人"
+          }
+        }
+      }
+    },
+    "Shared · Read by: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مشتركة · يقرؤها: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geteilt · Mitlesende: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartido · Lo leen: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partagée · Lue par : %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "साझा · पढ़ने वाले: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bersama · Dibaca oleh: %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condivisa · La leggono: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wspólny · Czytają: %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhada · Lida por: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Общий · Читают: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ortak · Görenler: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спільний · Читають: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chung · Người đọc: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享 · 可见者：%@"
+          }
+        }
+      }
+    },
+    "Open to those I share with" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتحها لمن أشارك معهم"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Mitnutzende öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir a quienes comparto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir à ceux avec qui je partage"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "साझा लोगों के लिए खोलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka untuk yang berbagi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri a chi condivide il bot"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz dla osób z dostępem"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir a quem compartilho"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть тем, кому доступен бот"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaştığım kişilere aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити тим, кому доступний бот"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở cho người được chia sẻ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向共享对象开放"
+          }
+        }
+      }
+    },
+    "you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أنت"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "du"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tú"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vous"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kamu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tu"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ty"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "você"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вы"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ви"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bạn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你"
+          }
+        }
+      }
+    },
+    "Only the chat's owner can answer this." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وحده مالك المحادثة يمكنه الرد على هذا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das kann nur beantworten, wem der Chat gehört."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo el dueño del chat puede responder a esto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seul le propriétaire de la discussion peut répondre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसका उत्तर केवल चैट के मालिक दे सकते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya pemilik obrolan yang bisa menjawab ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo il proprietario della chat può rispondere."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odpowiedzieć może tylko właściciel czatu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só o dono da conversa pode responder a isto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответить может только владелец чата."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunu yalnızca sohbetin sahibi cevaplayabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відповісти може лише власник чату."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chỉ chủ của cuộc trò chuyện mới trả lời được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有聊天的所有者可以回答。"
           }
         }
       }

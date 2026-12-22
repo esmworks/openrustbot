@@ -427,6 +427,7 @@
   "chat_icon": "O ícone de uma conversa é um emoji.",
   "snooze_in_past": "Uma conversa só pode ser guardada até um horário que ainda vai chegar.",
   "chat_not_for_group": "Uma conversa em grupo é compartilhada, então não pode ser fixada no topo, guardada nem recomeçada.",
+  "chat_not_together": "Só a sua própria conversa com um bot seu pode ser aberta às pessoas com quem o bot é compartilhado.",
   "chat_kept": "Esta conversa pertence a uma rotina, uma tarefa, uma reunião ou um tópico e vai embora quando eles forem.",
   "context_reset": "Recomeçou: o bot lê o que vem a seguir como um novo começo. As mensagens acima continuam aqui.",
   "locked_dir_relative": "Uma pasta mantida como está precisa ser um caminho completo, começando com /: {dir}",

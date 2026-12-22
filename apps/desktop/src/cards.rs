@@ -64,7 +64,9 @@ pub fn letter(i: usize) -> String {
 
 fn card(s: &Host, p: &Pal, card: &Card) -> El {
     let color = s.open_bot_id().and_then(|id| s.store.bots().iter().find(|b| b.id == id)).map_or(p.accent, bot_color);
-    let waiting = card.state == CardState::Pending;
+    // A question whose answer is the chat's owner's shows without its buttons.
+    let others = card.state == CardState::Pending && s.store.others_to_answer(card);
+    let waiting = card.state == CardState::Pending && !others;
     // Amber stays for the review warning only: a whole card tinted in it reads as an alarm, not a question.
     let amber = hex("#f59e0b");
     // A card that waits on the person keeps the plain card surface and stands out by an edge in the bot's colour,
@@ -177,6 +179,10 @@ fn card(s: &Host, p: &Pal, card: &Card) -> El {
     match card.state {
         CardState::Skipped => body = body.child(hint(p, t!("cards_skipped"))),
         CardState::Expired => body = body.child(hint(p, t!("cards_expired"))),
+        CardState::Pending if others => {
+            let owner = s.store.others_chat(&card.chat).map(|o| s.person_name(o)).unwrap_or_default();
+            body = body.child(hint(p, &t!("together_owner_answers", name = owner)));
+        }
         CardState::Pending if !card.spec.shows_only() => {
             let id = card.id.clone();
             let mut foot = row().key("card-foot").w_full().mt(-8.0).gap(8.0).center_y().child(spacer()).child(

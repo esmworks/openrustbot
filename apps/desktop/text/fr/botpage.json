@@ -80,7 +80,7 @@
   "botpage_shape": "Forme : {{id}}",
   "botpage_share_label": "{{name}} : partage",
   "botpage_sharing": "Partage",
-  "botpage_sharing_hint": "Propriétaire du bot : {{owner}}. Les conversations appartiennent à ceux qui les ont eues ; ceux qui peuvent modifier accèdent aussi à ses réglages, notes et tâches.",
+  "botpage_sharing_hint": "Propriétaire du bot : {{owner}}. Sa discussion principale s'ouvre, derniers messages compris, à ceux avec qui il est partagé ; les autres restent à qui les a ouvertes. Ceux qui peuvent modifier accèdent aussi à ses réglages, notes et tâches.",
   "botpage_spent_month": "ce mois-ci {{spent}}",
   "botpage_spent_month_limit": "ce mois-ci {{spent}} / {{limit}}",
   "botpage_spent_today": "Aujourd’hui {{spent}}",

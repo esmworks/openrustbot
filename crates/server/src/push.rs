@@ -525,8 +525,7 @@ async fn forget(app: &App, ids: &[String]) {
 
 /// `PUT /api/chats/{chat}/activity`.
 pub async fn start_activity(app: &App, caller: &Caller, chat: &str, given: ActivityStart) -> Result<ActivityStarted, Failure> {
-    let row = app.hub.chat(chat).await?.filter(|c| c.owner == caller.person.id);
-    if row.is_none() {
+    if app.hub.is_group_chat(chat) || !app.hub.can_see(&caller.person.id, chat).await {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchChat.into()));
     }
     let token = given.token.trim().to_ascii_lowercase();
@@ -674,14 +673,20 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 _ => return,
             };
             let Ok(Some(chat)) = app.hub.chat(&card.chat).await else { return };
-            if !crate::push_away::reaches_phones(app, &chat.owner, PushKind::NeedsYou, card.place(), News::Question(&card.id)).await {
-                return;
-            }
             let title = Said::Text(Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]));
-            // Opened where it shows: a card asked between bots shows where the person reads.
-            if let Err(e) = notify(app, &chat.owner, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &Said::Plain(question)).await {
-                tracing::debug!("a card's notice did not go: {e}");
-            }
+            let question = Said::Plain(question);
+            // What a bot may do is the owner's to answer alone.
+            let people = if crate::cards::is_approval(card) { vec![chat.owner.clone()] } else { concerned(app, &chat).await };
+            let telling = people.iter().map(|person| async {
+                if !crate::push_away::reaches_phones(app, person, PushKind::NeedsYou, card.place(), News::Question(&card.id)).await {
+                    return;
+                }
+                // Opened where it shows: a card asked between bots shows where the person reads.
+                if let Err(e) = notify(app, person, PushKind::NeedsYou, Some(card.place()), Some(&card.bot), &title, &question).await {
+                    tracing::debug!("a card's notice did not go: {e}");
+                }
+            });
+            futures_util::future::join_all(telling).await;
         }
         _ => {}
     }
@@ -732,12 +737,28 @@ async fn on_message(app: &App, m: &ChatMessage) {
             Said::Plain(words)
         }
     };
-    if !crate::push_away::reaches_phones(app, &chat.owner, kind, &m.chat, News::Answer(&m.id)).await {
-        return;
-    }
-    if let Err(e) = notify(app, &chat.owner, kind, Some(&m.chat), Some(bot), &Said::Plain(name.clone()), &body).await {
-        tracing::debug!("an answer's notice did not go: {e}");
-    }
+    let title = Said::Plain(name.clone());
+    // Side by side: each waits until its person is away from their computer.
+    let people = concerned(app, &chat).await;
+    let telling = people.iter().map(|person| async {
+        if !crate::push_away::reaches_phones(app, person, kind, &m.chat, News::Answer(&m.id)).await {
+            return;
+        }
+        if let Err(e) = notify(app, person, kind, Some(&m.chat), Some(bot), &title, &body).await {
+            tracing::debug!("an answer's notice did not go: {e}");
+        }
+    });
+    futures_util::future::join_all(telling).await;
+}
+
+/// Whose phones hear of a chat's news: its owner's, and in a shared chat those of the others who wrote there.
+async fn concerned(app: &App, chat: &crate::hub::ChatRow) -> Vec<String> {
+    let mut people = vec![chat.owner.clone()];
+    people.extend(app.hub.wrote_together(&chat.id).await.unwrap_or_else(|e| {
+        tracing::warn!(chat = chat.id, "cannot read who writes in a shared chat: {e:#}");
+        vec![]
+    }));
+    people
 }
 
 /// Tells `chat`'s owner that a look at a guest's conversation answered yes to questions they asked to hear about.

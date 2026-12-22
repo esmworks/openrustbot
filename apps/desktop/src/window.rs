@@ -304,6 +304,7 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
                 .h_full()
                 .fill(wallpaper::stage_fill(s, p))
                 .child(shell::header(s, p))
+                .children(together::line(s, p))
                 .child(match file_preview::on_screen(s).filter(|_| file_beside.is_none()) {
                     Some(preview) => file_preview::view(p, preview, false, s.window.get().w - s.sidebar_w()),
                     None => col().key("chat-place").w_full().grow(1.0).min_h(0.0).items_center().child(column),

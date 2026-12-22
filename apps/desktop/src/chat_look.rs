@@ -14,6 +14,13 @@ pub(crate) fn bubble_fill(s: &Host) -> Option<Color> {
     Some(shell::bot_color(bot).mix(Color::BLACK, 0.18))
 }
 
+/// Whether someone else wrote the message, in a chat several people write in; the person's own keep the right side and
+/// the bot's colour to themselves.
+pub(crate) fn prompt_of_another(s: &Host, chat: &str, id: &str) -> bool {
+    let Some(me) = s.me.as_ref() else { return false };
+    s.store.messages(chat).iter().any(|m| m.id == id && matches!(&m.author, protocol::Author::Person { id, .. } if *id != me.id))
+}
+
 /// Code in a reply breaks its long lines: a command a bot gives is read and copied whole, and a line running past the
 /// card's edge hides its end with nothing to show it goes on. Each block's button still unwraps it.
 pub(crate) const WRAP_CODE: bool = true;

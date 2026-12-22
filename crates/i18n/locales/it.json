@@ -427,6 +427,7 @@
   "chat_icon": "L’icona di una conversazione è un solo emoji.",
   "snooze_in_past": "Una conversazione può essere messa da parte solo fino a un orario ancora da venire.",
   "chat_not_for_group": "Una conversazione di gruppo è condivisa, quindi non si può tenere in alto, mettere da parte o ricominciare.",
+  "chat_not_together": "Solo la tua chat con un tuo bot può essere aperta alle persone con cui il bot è condiviso.",
   "chat_kept": "Questa conversazione appartiene a una routine, un’attività, una riunione o un thread e sparisce con loro.",
   "context_reset": "Si ricomincia: il bot legge ciò che segue come un nuovo inizio. I messaggi sopra restano qui.",
   "locked_dir_relative": "Una cartella mantenuta com’è deve essere un percorso completo, che inizia con /: {dir}",

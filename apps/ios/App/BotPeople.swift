@@ -100,7 +100,7 @@ struct SharesSection: View {
         VStack(alignment: .leading, spacing: 6) {
             PageSection(
                 title: String(localized: "Sharing"),
-                footer: String(localized: "The bot's owner: \(owner). Chats belong to whoever had them; those who can edit also reach its settings, notes and jobs.")
+                footer: String(localized: "The bot's owner: \(owner). Its main chat opens to those it is shared with, the latest messages included; the other chats belong to whoever opened them. Those who can edit also reach its settings, notes and jobs.")
             ) {
                 row(person: nil, name: String(localized: "Everyone"))
                 ForEach(others, id: \.id) { person in
@@ -153,7 +153,7 @@ struct SharesSection: View {
         problem = nil
         Task {
             do {
-                updated(try await api.setShares(bot: bot.id, BotShares(shares: shares)))
+                updated(try await api.setShares(bot: bot.id, BotShares(shares: shares, together: true)))
             } catch {
                 shares = before
                 problem = error.localizedDescription

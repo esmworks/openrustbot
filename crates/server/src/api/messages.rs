@@ -133,11 +133,26 @@ pub(crate) async fn deliver_with(
                 Some((_, words)) => replying(words, &said),
                 None => said,
             };
-            let said = format!("{}{}{said}", crate::plan_gate::aside(app, chat, by_key), aside.unwrap_or_default());
+            let who = if app.hub.is_together(&chat.id) { who_writes(app, me, chat, &said).await } else { String::new() };
+            let said = format!("{}{}{who}{said}", crate::plan_gate::aside(app, chat, by_key), aside.unwrap_or_default());
             app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
         }
     }
     Ok(sent)
+}
+
+/// Who writes, put before the words of a shared chat, where the bot would take everyone for its owner. A command to the
+/// agent has to come first, so it goes as it is.
+async fn who_writes(app: &App, me: &Person, chat: &crate::hub::ChatRow, said: &str) -> String {
+    if said.starts_with('/') {
+        return String::new();
+    }
+    let plain = |name: &str| name.chars().filter(|c| !c.is_control() && !matches!(c, '[' | ']')).collect::<String>();
+    if chat.owner == me.id {
+        return format!("[{} writes, the person you work for.]\n\n", plain(&me.name));
+    }
+    let owner = app.hub.person(&chat.owner).await.ok().flatten().map(|p| p.name).unwrap_or_default();
+    format!("[{} writes, whom {} shares this chat with.]\n\n", plain(&me.name), plain(&owner))
 }
 
 /// The person's words answering one of the bot's earlier messages, `words`, quoted before them so the bot knows

@@ -17,6 +17,7 @@ pub use pictures::NoBotPictures;
 pub mod rfb;
 pub mod store;
 mod today;
+mod together;
 mod voice;
 mod whatsapp;
 mod feed;
@@ -24,6 +25,7 @@ mod push;
 
 pub use feed::{Update, connect, connect_following};
 pub use store::ChatStore;
+pub use together::is_approval;
 pub use voice::{CallEvent, CallFeed, CallLine};
 
 use futures_util::{SinkExt, StreamExt};
@@ -245,15 +247,6 @@ impl Api {
     /// Removes a group; its bots stay, ungrouped.
     pub async fn delete_group(&self, group: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/groups/{group}")))).await
-    }
-
-    pub async fn bot_shares(&self, bot: &str) -> anyhow::Result<protocol::BotShares> {
-        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/shares")))).await
-    }
-
-    /// Replaces everyone the bot is shared with.
-    pub async fn set_bot_shares(&self, bot: &str, shares: &protocol::BotShares) -> anyhow::Result<protocol::Bot> {
-        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/shares"))).json(shares)).await
     }
 
     /// A bot's notes, or with no bot the person's own.

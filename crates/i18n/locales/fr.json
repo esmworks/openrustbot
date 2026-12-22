@@ -427,6 +427,7 @@
   "chat_icon": "L’icône d’une conversation est un seul émoji.",
   "snooze_in_past": "Une conversation ne peut être reportée que jusqu’à un moment à venir.",
   "chat_not_for_group": "Une conversation de groupe est partagée ; elle ne peut donc pas être épinglée en haut, mise de côté ni recommencée.",
+  "chat_not_together": "Seule votre propre discussion avec un de vos bots peut être ouverte aux personnes avec qui le bot est partagé.",
   "chat_kept": "Cette conversation appartient à une routine, une tâche, une réunion ou un fil et disparaît avec eux.",
   "context_reset": "Recommencé : le bot lit ce qui suit comme un nouveau départ. Les messages ci-dessus restent ici.",
   "locked_dir_relative": "Un dossier laissé tel quel doit être un chemin complet, commençant par / : {dir}",

@@ -15,6 +15,8 @@ public struct LiveTurn: Equatable, Sendable {
 @MainActor @Observable
 public final class ChatStore {
     public private(set) var chat: String?
+    /// The person whose copy this is, which tells their own shared chats from other people's.
+    public var me: String?
     /// Every chat's saved messages, oldest first, as the feed brought them: a chat opened shows its own at once,
     /// without the feed brought again from the start.
     private var saved: [String: [ChatMessage]] = [:]

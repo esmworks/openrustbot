@@ -139,16 +139,18 @@ pub const REPLY_PY: f32 = 16.0;
 /// `message-part.css:1931-1967`), or in its place when it has none.
 #[allow(clippy::too_many_arguments)]
 pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, body: &str, place: Place, glow: f32, pending: bool, quotes: Option<El>) -> El {
+    let another = s.prompt_of_another(session, id);
+    let to_side = |e: El| if another { e.items_start() } else { e.items_end() };
     // Lines the host draws itself (a file sent with the prompt) stand above the bubble, in the order sent.
     if body.contains(crate::HOST_PART) {
         let (own, rest): (Vec<&str>, Vec<&str>) = body.lines().partition(|l| l.starts_with(crate::HOST_PART));
-        let own = col().key("own-parts").items_end().gap(8.0).children(own.into_iter().enumerate().filter_map(|(i, l)| s.host_part(p, l).map(|e| el().key(format!("own-{i}")).child(e))));
+        let own = to_side(col().key("own-parts")).gap(8.0).children(own.into_iter().enumerate().filter_map(|(i, l)| s.host_part(p, l).map(|e| el().key(format!("own-{i}")).child(e))));
         let rest = rest.join("\n");
         if rest.trim().is_empty() {
-            return col().key("own-only").w_full().items_end().child(own);
+            return to_side(col().key("own-only").w_full()).child(own);
         }
         let bubble = user_bubble(s, p, session, id, &rest, place, glow, pending, quotes);
-        return col().key("own-and-bubble").w_full().items_end().gap(8.0).child(own).child(bubble);
+        return to_side(col().key("own-and-bubble").w_full()).gap(8.0).child(own).child(bubble);
     }
     let Place { top: over, fold, .. } = place;
     let menu = s.user_menu(p, session, id, body, pending);
@@ -156,7 +158,7 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     // A round bubble of its own, the same at every corner. Prompts one after another keep their actions' row between
     // them, so they never sit close enough for a tightened shared corner to read as one run; it read as a fault.
     let (top, end) = (BUBBLE_R, BUBBLE_R);
-    let tint = if pending { None } else { s.bubble_fill(p) };
+    let tint = if pending || another { None } else { s.bubble_fill(p) };
     let fill = tint.unwrap_or(if pending { p.layer1 } else { p.layer2 });
     let mut bubble = col()
         .key("bubble")
@@ -333,11 +335,16 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     let c = col()
         .w_full()
         .pt(over)
-        .child(row().w_full().justify_end().child(row().w_frac(0.80).justify_end().items_end().children(beside).child(face)));
+        .child(if another {
+            row().w_full().justify_start().child(row().w_frac(0.80).justify_start().items_end().child(face).children(beside.map(|b| b.mr(0.0).ml(8.0))))
+        } else {
+            row().w_full().justify_end().child(row().w_frac(0.80).justify_end().items_end().children(beside).child(face))
+        });
     if status.is_none() && buttons.is_none() {
         return if hovers { c.hover_group_focus().hover_motion(INSTANT, INSTANT) } else { c };
     }
-    let act = row().key("actions").w_full().h(20.0).mt(8.0).gap(6.0).justify_end().center_y().children(buttons).children(status);
+    let act = row().key("actions").w_full().h(20.0).mt(8.0).gap(6.0);
+    let act = if another { act.justify_start() } else { act.justify_end() }.center_y().children(buttons).children(status);
     c.hover_group_focus().hover_motion(INSTANT, INSTANT).child(if folded { act.ride_bottom(0.0) } else { act })
 }
 

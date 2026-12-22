@@ -185,6 +185,10 @@ impl Hub {
                 let seen = owners.group_for(person, group);
                 (seen != *group).then_some(ServerMsg::Group { rev: *rev, group: seen })
             }
+            ServerMsg::Chat { rev, chat } if chat.owner.as_deref().is_some_and(|o| o != person) => {
+                let seen = super::together::for_reader(chat);
+                (seen != *chat).then_some(ServerMsg::Chat { rev: *rev, chat: seen })
+            }
             _ => None,
         }
     }
@@ -359,6 +363,8 @@ impl Hub {
         F: for<'a> FnOnce(&'a mut SqliteConnection, &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send + 'a>>,
     {
         let mut inner = self.inner.lock().await;
+        let theirs: Vec<String> = sqlx::query_scalar("SELECT id FROM bots WHERE group_id = ?").bind(space).fetch_all(&mut inner.conn).await?;
+        let readers = self.readers(&mut inner.conn, &theirs).await?;
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         change(&mut tx, space).await?;
         let group = group_row(&mut tx, space).await?;
@@ -389,6 +395,7 @@ impl Hub {
         for e in events {
             let _ = self.tx.send(Arc::new(e));
         }
+        self.tell_readers(&mut inner, &theirs, readers).await?;
         Ok(group)
     }
 

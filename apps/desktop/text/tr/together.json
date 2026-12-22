@@ -1,0 +1,14 @@
+{
+  "together_ask": "Bu sohbet botu paylaştığın kişilere de açılsın mı? Son mesajları görür ve buraya yazarlar: {{who}}",
+  "together_chat_of": "{{name}} ile ortak",
+  "together_close": "Yalnızca bende kalsın",
+  "together_closed": "Bu sohbeti artık yalnızca sen görüyorsun.",
+  "together_everyone": "sunucudaki herkes",
+  "together_line": "Ortak · Görenler: {{who}}",
+  "together_no": "Hayır",
+  "together_open": "Paylaştığım kişilere aç",
+  "together_opened": "Sohbet botu paylaştığın kişilere açıldı.",
+  "together_owner_answers": "Bunu yalnızca {{name}} cevaplayabilir.",
+  "together_yes": "Evet",
+  "together_you": "sen"
+}

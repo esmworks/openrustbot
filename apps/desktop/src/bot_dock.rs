@@ -330,7 +330,7 @@ impl Host {
     fn dock_send(&mut self, bot: String, words: String) {
         // Opened and closed again before the words came: they still go to the bot's chat.
         let known = LOOKING.with_borrow(|l| l.as_ref().filter(|l| l.bot == bot).and_then(|l| l.chat.clone()));
-        let chat = known.or_else(|| crate::chat_menu::main_chat(self.store.chats(), &bot).map(|c| c.id.clone()));
+        let chat = known.or_else(|| self.main_chat_of(&bot).map(|c| c.id.clone()));
         if let Some(chat) = chat {
             self.send_from_outside(chat, words);
             feed(self);

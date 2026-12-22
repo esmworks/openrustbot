@@ -4,7 +4,10 @@ use super::*;
 
 /// A chat the person may still write in: theirs, with a bot they may still use.
 pub(super) async fn writable_chat(app: &App, me: &Person, chat: &str) -> Result<crate::hub::ChatRow, Failure> {
-    let chat = visible_chat(app, me, chat).await?;
+    let chat = member_chat(app, me, chat).await?;
+    if chat.group && chat.owner != me.id {
+        return Err(not_found());
+    }
     if app.hub.use_of(&me.id, &chat.bot.id).is_none() {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::NoLongerShared.into()));
     }
@@ -97,8 +100,8 @@ pub(crate) async fn visible_chat(app: &App, me: &Person, chat: &str) -> Result<c
     }
 }
 
-/// A chat the person is in: their own, or a group chat they were added to. Most routes want `visible_chat`, the
-/// person's own; a group's members only write in it and stop its turn.
+/// A chat the person is in: their own, a group chat they were added to, or the shared chat of a bot shared with them.
+/// Most routes want `visible_chat`, the person's own; the others only write in it and stop its turn.
 pub(crate) async fn member_chat(app: &App, me: &Person, chat: &str) -> Result<crate::hub::ChatRow, Failure> {
     match app.hub.chat(chat).await? {
         Some(c) if app.hub.can_see(&me.id, &c.id).await => Ok(c),
@@ -127,6 +130,8 @@ pub(super) async fn set_group_members(
 pub(super) async fn delete_chat(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(chat): Path<String>) -> Result<StatusCode, Failure> {
     let chat = member_chat(&app, &me, &chat).await?;
     if !chat.group {
+        // Someone the chat is shared with does not delete it, nor leave it while they have the bot.
+        visible_chat(&app, &me, &chat.id).await?;
         crate::chats::delete(&app, &me, &chat.id).await?;
         return Ok(StatusCode::NO_CONTENT);
     }
@@ -137,6 +142,30 @@ pub(super) async fn delete_chat(State(app): State<AppState>, axum::Extension(me)
         app.hub.leave_group_chat(&chat.id, &me.id).await?;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/chats/{chat}/together`: whether those the bot is shared with read and write in the chat too. Only for the
+/// person's own chat with a bot of their own.
+pub(super) async fn set_together(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(chat): Path<String>,
+    b: Body<protocol::SetTogether>,
+) -> Result<Json<protocol::Chat>, Failure> {
+    let set = body(b)?;
+    let chat = visible_chat(&app, &me, &chat).await?;
+    own_bot(&app, &me, &chat.bot.id).await?;
+    let private = chat.group || chat.guest.is_some() || chat.bot.assistant;
+    let plain = app.hub.chats(&me.id).await?.into_iter().find(|c| c.id == chat.id).is_some_and(|c| {
+        c.routine.is_none() && c.task.is_none() && c.meeting.is_none() && c.thread_of.is_none() && c.from_bot.is_none()
+    });
+    if set.together && (private || !plain) {
+        return Err(bad(Key::ChatNotTogether));
+    }
+    let made = app.hub.set_together(&chat.id, set.together).await?;
+    let how = if set.together { "chat:shared" } else { "chat:private" };
+    crate::access_log::record(&app, Some(&who_is(&me)), "bot.sharing", &chat.bot.id, Some(&chat.bot.name), &[how.to_owned()]).await;
+    Ok(Json(made))
 }
 
 /// Pins a message of the chat over it, or unpins.
@@ -211,10 +240,11 @@ pub(super) async fn search_messages(
     axum::extract::Query(q): axum::extract::Query<SearchQuery>,
 ) -> Result<Json<protocol::MessageHits>, Failure> {
     let limit = q.limit.unwrap_or(20).clamp(1, SEARCH_MAX);
-    let mut hits = crate::search::for_person(&app.hub.read, &q.q, &caller.person.id, limit).await?;
+    let shared = app.hub.together_with(&caller.person.id);
+    let mut hits = crate::search::for_person(&app.hub.read, &q.q, &caller.person.id, &shared, limit).await?;
     // Files sent in the chats, by name: a file is often remembered by its name rather than by what was said with it.
     // Files by name are an extra: when they cannot be read, the messages found still come back.
-    match crate::search::files_for_person(&app.hub.read, &q.q, &caller.person.id, (limit as usize).min(FILE_HITS)).await {
+    match crate::search::files_for_person(&app.hub.read, &q.q, &caller.person.id, &shared, (limit as usize).min(FILE_HITS)).await {
         Ok(files) => hits.extend(files),
         Err(e) => tracing::warn!("cannot search files by name: {e:#}"),
     }

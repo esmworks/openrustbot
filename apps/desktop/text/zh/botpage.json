@@ -80,7 +80,7 @@
   "botpage_shape": "形状：{{id}}",
   "botpage_share_label": "{{name}}：共享",
   "botpage_sharing": "共享",
-  "botpage_sharing_hint": "机器人的所有者：{{owner}}。会话属于拥有它们的人；有编辑权限的人也可以访问它的设置、笔记和任务。",
+  "botpage_sharing_hint": "机器人所有者：{{owner}}。它的主聊天连同最近的消息会向共享对象开放；其他聊天归各自的开启者所有。可编辑的人还能访问其设置、笔记和任务。",
   "botpage_spent_month": "本月 {{spent}}",
   "botpage_spent_month_limit": "本月 {{spent}} / {{limit}}",
   "botpage_spent_today": "今天 {{spent}}",

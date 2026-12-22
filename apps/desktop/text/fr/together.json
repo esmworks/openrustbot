@@ -1,0 +1,14 @@
+{
+  "together_ask": "Ouvrir cette discussion aux personnes avec qui vous partagez le bot ? Elles liront les derniers messages et écriront ici : {{who}}",
+  "together_chat_of": "Partagée avec {{name}}",
+  "together_close": "Garder pour moi",
+  "together_closed": "Vous seul lisez désormais cette discussion.",
+  "together_everyone": "tout le monde sur le serveur",
+  "together_line": "Partagée · Lue par : {{who}}",
+  "together_no": "Non",
+  "together_open": "Ouvrir à ceux avec qui je partage",
+  "together_opened": "La discussion est ouverte aux personnes avec qui vous partagez le bot.",
+  "together_owner_answers": "Seul(e) {{name}} peut répondre.",
+  "together_yes": "Oui",
+  "together_you": "vous"
+}

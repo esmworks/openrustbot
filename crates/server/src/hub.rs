@@ -45,6 +45,8 @@ struct Owners {
     space_bots: HashMap<String, String>,
     /// Those who manage the server: the owner and the admins.
     managers: std::collections::HashSet<String>,
+    /// The chats their owners opened to those the bot is shared with, each with its bot (`together`).
+    together: HashMap<String, String>,
 }
 
 /// What a person may do with a bot.
@@ -56,9 +58,10 @@ pub enum Use {
 }
 
 impl Owners {
-    /// Whether `person` owns the chat or is a member of the group chat. The one rule for who sees a chat.
+    /// Whether `person` owns the chat, is a member of the group chat, or has the bot whose shared chat it is. The one
+    /// rule for who sees a chat.
     fn sees(&self, person: &str, chat: &str) -> bool {
-        self.chats.get(chat).is_some_and(|o| o == person) || self.members.get(chat).is_some_and(|m| m.iter().any(|p| p == person))
+        self.chats.get(chat).is_some_and(|o| o == person) || self.members.get(chat).is_some_and(|m| m.iter().any(|p| p == person)) || self.reads_together(person, chat)
     }
 
     /// What `person` may do with `bot`: the most of owning it, its shares and the space it is in. The one rule for
@@ -147,6 +150,7 @@ mod marks;
 mod messages;
 mod rerun;
 mod spaces;
+mod together;
 mod turns;
 mod unheld;
 pub use messages::Who;
@@ -187,6 +191,9 @@ impl Hub {
         }
         for r in sqlx::query("SELECT bot, person, level FROM bot_shares").fetch_all(&self.read).await? {
             owners.shares.entry(r.get(0)).or_default().push((r.get(1), ShareLevel::parse(r.get(2))));
+        }
+        for r in sqlx::query("SELECT id, bot FROM chats WHERE together = 1").fetch_all(&self.read).await? {
+            owners.together.insert(r.get(0), r.get(1));
         }
         spaces::load(&self.read, &mut owners).await?;
         *self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner) = owners;

@@ -70,7 +70,7 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
     let chat = s.store.chats().iter().find(|c| c.id == side.chat)?;
     let bot = s.store.bots().iter().find(|b| b.id == chat.bot);
     let bot_name = bot.map(|b| b.name.clone()).unwrap_or_default();
-    let main = crate::chat_menu::main_chat(s.store.chats(), &chat.bot).map(|c| c.id.as_str()) == Some(chat.id.as_str());
+    let main = s.main_chat_of(&chat.bot).map(|c| c.id.as_str()) == Some(chat.id.as_str());
     let name = if main && (chat.title.is_empty() || chat.title == bot_name) { t!("chat_menu_main").to_owned() } else { chat.title.clone() };
     let bar = row()
         .key("side-bar")

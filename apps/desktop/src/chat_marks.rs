@@ -344,7 +344,7 @@ impl Host {
             .between_back
             .take()
             .filter(|c| self.store.chats().iter().any(|x| &x.id == c))
-            .or_else(|| from.and_then(|b| crate::chat_menu::main_chat(self.store.chats(), &b).map(|c| c.id.clone())));
+            .or_else(|| from.and_then(|b| self.main_chat_of(&b).map(|c| c.id.clone())));
         match back {
             Some(chat) => self.select(&chat),
             None => self.chat_chosen = false,

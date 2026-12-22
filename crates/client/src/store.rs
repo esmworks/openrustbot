@@ -54,8 +54,10 @@ pub struct ChatStore {
     connected_at: Option<u64>,
     /// A change to the lists was passed over while the feed caught up; they are read again once it has.
     catalog_stale: bool,
+    /// The person whose copy this is; empty until said.
+    pub(crate) me: String,
     /// See [`ChatStore::changes`].
-    changes: u64,
+    pub(crate) changes: u64,
 }
 
 impl ChatStore {
@@ -219,9 +221,9 @@ impl ChatStore {
         self.cards.get(id)
     }
 
-    /// Every card that waits on the person for an answer, in no order.
+    /// Every card that waits on the person for an answer, in no order; not one that waits on someone else.
     pub fn waiting_cards(&self) -> impl Iterator<Item = &Card> {
-        self.cards.values().filter(|c| c.state == CardState::Pending)
+        self.cards.values().filter(|c| c.state == CardState::Pending && !self.others_to_answer(c))
     }
 
     /// The card that waits for an answer in the chat; what is written there answers it. A card another bot's turn

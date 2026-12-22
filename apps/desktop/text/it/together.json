@@ -1,0 +1,14 @@
+{
+  "together_ask": "Aprire questa chat a chi condivide il bot con te? Leggeranno gli ultimi messaggi e scriveranno qui: {{who}}",
+  "together_chat_of": "Condivisa con {{name}}",
+  "together_close": "Solo per me",
+  "together_closed": "Ora solo tu leggi questa chat.",
+  "together_everyone": "tutti sul server",
+  "together_line": "Condivisa · La leggono: {{who}}",
+  "together_no": "No",
+  "together_open": "Apri a chi condivide il bot",
+  "together_opened": "La chat è aperta a chi condivide il bot con te.",
+  "together_owner_answers": "Solo {{name}} può rispondere.",
+  "together_yes": "Sì",
+  "together_you": "tu"
+}

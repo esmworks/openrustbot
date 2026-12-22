@@ -1731,6 +1731,27 @@
         "archived": {
           "type": "boolean",
           "description": "Put away in the archive. The person's next message in it brings it back."
+        },
+        "together": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether those the bot is shared with read and write here too. None while the owner has not said, as for the\nchat of a bot shared before there was a choice: their client asks them once."
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For such a shared chat: the person whose chat it is."
+        },
+        "readers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Those the bot is shared with, by id, `*` for everyone on the server: who reads the chat beside its owner when it\nis `together`, and who would when the owner has not said. Empty for a chat it does not concern."
         }
       },
       "required": [
@@ -12788,12 +12809,28 @@
           "items": {
             "$ref": "#/$defs/BotShare"
           }
+        },
+        "together": {
+          "type": "boolean",
+          "description": "Sharing the bot for the first time also opens the person's main chat with it to those it is shared with. Said\nby a client that tells the person so; an older one does not, and the chat stays closed until they are asked."
         }
       },
       "required": [
         "shares"
       ],
       "description": "`PUT /api/bots/{bot}/shares`: everyone the bot is shared with, replacing the list."
+    },
+    "SetTogether": {
+      "type": "object",
+      "properties": {
+        "together": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "together"
+      ],
+      "description": "`PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or\nkeeps it to the person."
     },
     "WhatsAppStatus": {
       "type": "object",

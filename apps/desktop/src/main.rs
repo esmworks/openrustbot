@@ -129,6 +129,7 @@ mod office_view;
 mod chat_marks;
 mod chat_look;
 mod chat_menu;
+mod together;
 mod chat_notes;
 mod side_chat;
 mod discover;

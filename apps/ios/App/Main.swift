@@ -55,6 +55,7 @@ struct MainView: View {
         let store = ChatStore()
         let kept = StoreCache.load(server: server.id)
         if let kept { store.restore(kept) }
+        store.me = kept?.me?.id
         _store = State(initialValue: store)
         _me = State(initialValue: kept?.me)
         _people = State(initialValue: kept?.people ?? [])
@@ -151,7 +152,7 @@ struct MainView: View {
         case .chat(let id):
             if let me {
                 ChatView(
-                    store: store, api: api, me: me,
+                    store: store, api: api, me: me, people: people,
                     openChat: { path.append(.chat($0)) },
                     switchChat: { put(chat: $0) },
                     newChat: newChat(bot:),
@@ -257,6 +258,7 @@ struct MainView: View {
                 let state = try await api.state()
                 store.setCatalog(bots: state.bots, groups: state.groups ?? [], chats: state.chats, routines: state.routines ?? [], places: state.places ?? [])
                 me = state.me
+                store.me = state.me.id
                 people = state.people ?? []
                 reached = true
                 pictures.retry()
@@ -316,6 +318,7 @@ struct MainView: View {
         pictures.retry()
         store.setCatalog(bots: state.bots, groups: state.groups ?? [], chats: state.chats, routines: state.routines ?? [], places: state.places ?? [])
         me = state.me
+        store.me = state.me.id
         people = state.people ?? []
         if let tasks = try? await api.tasks() { store.setTasks(tasks) }
         // The list read again can differ while the rev stays: written whatever the mark says.
