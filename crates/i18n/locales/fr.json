@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} s'est arrêté : il a fait autant d'étapes que permis en un tour. Envoyez « continue » pour qu'il poursuive.",
   "session_renewed_lost": "La session précédente de {bot} est introuvable ; il a donc continué dans une nouvelle et a reçu la conversation récente.",
   "session_renewed_full": "La session de {bot} était devenue trop longue pour le modèle ; il a donc continué dans une nouvelle et a reçu la conversation récente.",
+  "session_renewed_refused": "Le modèle n'acceptait plus la session de {bot} ; il a donc continué dans une nouvelle et a reçu la conversation récente.",
   "fallback_also_failed": "{why}\n\nLe modèle de secours {model} a été essayé et a échoué lui aussi : {fallback}",
   "voice_transcription_model": "Le modèle de reconnaissance vocale doit être un fournisseur et un modèle, comme openai/gpt-4o-mini-transcribe, d’un fournisseur qui propose la transcription audio.",
   "transcribe_off": "Choisissez d’abord un modèle de reconnaissance vocale dans les réglages de la voix.",

@@ -565,6 +565,10 @@ async fn hold(app: &App, row: &ChatRow, r: &mut Running, event: engine::Event) -
             r.shown = true;
             Some(Event::Text(std::mem::take(&mut r.held)))
         }
+        Event::TakenBack(t) => {
+            r.held.truncate(r.held.strip_suffix(t.as_str()).map_or(r.held.len(), str::len));
+            None
+        }
         Event::Ended(end) => {
             if !(r.held.is_empty() || is_quiet(&r.held) && matches!(end, engine::End::Done)) {
                 r.shown = true;
@@ -902,11 +906,7 @@ async fn renew(app: &App, room: &ChatRow, done: Running, failed: &ChatMessage, t
         return None;
     }
     let name = app.hub.bot(&turn.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
-    let key = match trouble {
-        crate::turn_trouble::SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
-        crate::turn_trouble::SessionTrouble::Full => i18n::Key::SessionRenewedFull,
-    };
-    let line = i18n::Text::with(key, [("bot", name)]).render(app.locale_of(&room.owner));
+    let line = trouble.line(&name, app.locale_of(&room.owner));
     if let Err(e) = app.hub.add_system_message(&room.id, &line).await {
         tracing::error!(chat = room.id, "cannot say that a bot's session was renewed: {e:#}");
     }

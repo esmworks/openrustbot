@@ -782,11 +782,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             let context = crate::turn_context::unsent(&app, &chat).await;
                             let text = with_handoff(&app, &chat.id, attempt.person, &attempt.plain).await;
                             let text = crate::memory_recall::with(&app, &chat, attempt.person, &attempt.plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
-                            let key = match trouble {
-                                crate::turn_trouble::SessionTrouble::Lost => i18n::Key::SessionRenewedLost,
-                                crate::turn_trouble::SessionTrouble::Full => i18n::Key::SessionRenewedFull,
-                            };
-                            let line = i18n::Text::with(key, [("bot", chat.bot.name.trim().to_owned())]).render(app.locale_of(&chat.owner));
+                            let line = trouble.line(&chat.bot.name, app.locale_of(&chat.owner));
                             if let Err(e) = app.hub.reset_turn(&chat.id).await {
                                 tracing::error!(chat = chat.id, "cannot drop what the failed run wrote: {e:#}");
                             }
@@ -1223,6 +1219,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             app.hub.add_system_message(chat, &line.render(app.locale_of(&row.owner))).await.map(|_| ())
         }
         Event::Text(t) => app.hub.text(chat, t).await,
+        Event::TakenBack(t) => app.hub.take_back(chat, t).await,
         Event::Thought(t) => app.hub.thought(chat, t).await,
         Event::ToolStarted { id, name } => {
             note_free_step(app, row, id, name).await;

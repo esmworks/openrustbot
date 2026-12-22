@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} berhenti: ia sudah mengambil langkah sebanyak yang boleh dalam satu giliran. Kirim \"lanjut\" agar ia meneruskan.",
   "session_renewed_lost": "Sesi {bot} sebelumnya tidak ditemukan, jadi ia melanjutkan di sesi baru dan diberi tahu percakapan terakhir.",
   "session_renewed_full": "Sesi {bot} sudah terlalu panjang untuk model, jadi ia melanjutkan di sesi baru dan diberi tahu percakapan terakhir.",
+  "session_renewed_refused": "Model tidak lagi menerima sesi {bot}, jadi ia melanjutkan di sesi baru dan diberi tahu percakapan terakhir.",
   "fallback_also_failed": "{why}\n\nModel cadangan {model} dicoba dan juga gagal: {fallback}",
   "voice_transcription_model": "Model suara ke teks harus berupa penyedia dan model, seperti openai/gpt-4o-mini-transcribe, dari penyedia yang menyediakan transkripsi audio.",
   "transcribe_off": "Pilih model suara ke teks di pengaturan suara dulu.",

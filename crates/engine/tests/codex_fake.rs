@@ -43,6 +43,8 @@ while IFS= read -r line; do
     *'"method":"thread/resume"'*)
       if [ -f "$CODEX_HOME/resume-fails" ]; then
         out '{"id":'$id',"error":{"code":-32600,"message":"failed to load rollout: database is locked"}}'
+      elif [ -f "$CODEX_HOME/source-gone" ]; then
+        out '{"id":'$id',"error":{"code":-32600,"message":"invalid paginated history lineage for th-1: missing source rollout"}}'
       elif [ -f "$CODEX_HOME/thread-ok" ] && case "$line" in *'"threadId":"th-1"'*) true;; *) false;; esac; then
         out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}'
       else
@@ -67,6 +69,14 @@ while IFS= read -r line; do
         *die*)
           out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"'$t'","tokenUsage":{"total":{"inputTokens":'$((n*1000))',"cachedInputTokens":'$((n*600))',"cacheWriteInputTokens":0,"outputTokens":'$((n*5))',"reasoningOutputTokens":0,"totalTokens":0}}}}'
           exit 3 ;;
+        *redo*)
+          out '{"method":"item/started","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"agentMessage","id":"m1","text":""}}}'
+          out '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"'$t'","itemId":"m1","delta":"The ans"}}'
+          out '{"method":"error","params":{"threadId":"th-1","turnId":"'$t'","willRetry":true,"error":{"message":"stream disconnected"}}}'
+          out '{"method":"item/started","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"agentMessage","id":"m2","text":""}}}'
+          out '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"'$t'","itemId":"m2","delta":"The answer."}}'
+          out '{"method":"item/completed","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"agentMessage","id":"m2","text":"The answer."}}}'
+          out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"'$t'","status":"completed","items":[]}}}' ;;
         *boom*)
           out '{"method":"error","params":{"threadId":"th-1","turnId":"'$t'","willRetry":false,"error":{"message":"usage limit reached"}}}'
           out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"'$t'","status":"failed","items":[],"error":{"message":"usage limit reached","additionalDetails":"try later"}}}}' ;;
@@ -297,6 +307,34 @@ async fn a_thread_that_is_gone_is_started_again_and_failures_are_told() {
     assert_eq!(usage(&events), (400, 5, 600, 0));
     let events = turn(&mut codex, "hello").await;
     assert_eq!(events.last(), Some(&Event::Ended(End::Done)));
+    codex.close().await;
+}
+
+/// A thread whose earlier part is gone can never be opened again: a new one takes its place and is told the chat.
+#[tokio::test]
+async fn a_thread_whose_earlier_part_is_gone_is_replaced_by_one_told_the_chat() {
+    let rig = rig();
+    let mut codex = rig.driver();
+    turn(&mut codex, "hello").await;
+    codex.close().await;
+    std::fs::write(rig.setup.private_dir.join("codex-home/source-gone"), "").unwrap();
+    let mut codex = rig.driver();
+    codex.set_recap(Some("Person: my cat is Mavi".into()));
+    let events = turn(&mut codex, "and now?").await;
+    assert_eq!(events.last(), Some(&Event::Ended(End::Done)), "{events:?}");
+    let log = rig.log();
+    assert_eq!(log.matches("thread/start").count(), 2);
+    assert!(log.lines().any(|l| l.contains("turn/start") && l.contains("my cat is Mavi") && l.contains("and now?")), "{log}");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_message_lost_in_the_middle_is_taken_back_before_it_comes_anew() {
+    let rig = rig();
+    let mut codex = rig.driver();
+    let events = turn(&mut codex, "redo").await;
+    let words: Vec<&Event> = events.iter().filter(|e| matches!(e, Event::Text(_) | Event::TakenBack(_))).collect();
+    assert_eq!(words, [&Event::Text("The ans".into()), &Event::TakenBack("The ans".into()), &Event::Text("The answer.".into())]);
     codex.close().await;
 }
 

@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} se detuvo: dio todos los pasos que puede en un turno. Envía \"continúa\" para que siga.",
   "session_renewed_lost": "No se encontró la sesión anterior de {bot}, así que continuó en una nueva y se le contó la conversación reciente.",
   "session_renewed_full": "La sesión de {bot} se hizo demasiado larga para el modelo, así que continuó en una nueva y se le contó la conversación reciente.",
+  "session_renewed_refused": "El modelo ya no aceptaba la sesión de {bot}, así que continuó en una nueva y se le contó la conversación reciente.",
   "fallback_also_failed": "{why}\n\nSe probó el modelo de reserva {model} y también falló: {fallback}",
   "voice_transcription_model": "El modelo de voz a texto debe ser un proveedor y un modelo, como openai/gpt-4o-mini-transcribe, de un proveedor que ofrezca transcripción de audio.",
   "transcribe_off": "Elige primero un modelo de voz a texto en los ajustes de voz.",

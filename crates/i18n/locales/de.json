@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} hat aufgehört: Es hat so viele Schritte gemacht, wie in einem Durchgang erlaubt sind. Sende „weiter“, damit es fortfährt.",
   "session_renewed_lost": "Die frühere Sitzung von {bot} wurde nicht gefunden, daher ging er in einer neuen weiter und bekam die jüngste Unterhaltung mitgeteilt.",
   "session_renewed_full": "Die Sitzung von {bot} war für das Modell zu lang geworden, daher ging er in einer neuen weiter und bekam die jüngste Unterhaltung mitgeteilt.",
+  "session_renewed_refused": "Das Modell nahm die Sitzung von {bot} nicht mehr an, daher ging er in einer neuen weiter und bekam die jüngste Unterhaltung mitgeteilt.",
   "fallback_also_failed": "{why}\n\nDas Ausweichmodell {model} wurde versucht und ist ebenfalls fehlgeschlagen: {fallback}",
   "voice_transcription_model": "Das Modell für Sprache zu Text muss ein Anbieter und ein Modell sein, wie openai/gpt-4o-mini-transcribe, von einem Anbieter, der Audio-Transkription bereitstellt.",
   "transcribe_off": "Wähle zuerst in den Spracheinstellungen ein Modell für Sprache zu Text.",

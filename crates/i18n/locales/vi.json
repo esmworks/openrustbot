@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} đã dừng: nó đã thực hiện tối đa số bước trong một lượt. Gửi \"tiếp tục\" để nó làm tiếp.",
   "session_renewed_lost": "Không tìm thấy phiên trước của {bot}, nên nó tiếp tục trong phiên mới và được cho biết cuộc trò chuyện gần đây.",
   "session_renewed_full": "Phiên của {bot} đã quá dài so với mô hình, nên nó tiếp tục trong phiên mới và được cho biết cuộc trò chuyện gần đây.",
+  "session_renewed_refused": "Mô hình không còn nhận phiên của {bot}, nên nó tiếp tục trong phiên mới và được cho biết cuộc trò chuyện gần đây.",
   "fallback_also_failed": "{why}\n\nMô hình dự phòng {model} cũng đã được thử và thất bại: {fallback}",
   "voice_transcription_model": "Mô hình chuyển giọng nói thành văn bản phải gồm một nhà cung cấp và một mô hình, như openai/gpt-4o-mini-transcribe, từ nhà cung cấp có phục vụ phiên âm âm thanh.",
   "transcribe_off": "Hãy chọn mô hình chuyển giọng nói thành văn bản trong cài đặt giọng nói trước.",

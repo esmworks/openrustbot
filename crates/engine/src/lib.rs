@@ -45,6 +45,9 @@ use std::path::PathBuf;
 pub enum Event {
     /// Text appended to the turn.
     Text(String),
+    /// Text of the turn that no longer counts, exactly as it was sent last: the engine lost the message in the middle
+    /// and writes it again from its start.
+    TakenBack(String),
     /// What the model thinks before it answers or acts, appended to the thought it is writing. Shown apart from
     /// the answer, so the person sees the bot at work during the seconds before its first word.
     Thought(String),

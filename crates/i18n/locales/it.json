@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} si è fermato: ha fatto tutti i passi consentiti in un turno. Invia \"continua\" per farlo proseguire.",
   "session_renewed_lost": "La sessione precedente di {bot} non è stata trovata, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
   "session_renewed_full": "La sessione di {bot} era diventata troppo lunga per il modello, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
+  "session_renewed_refused": "Il modello non accettava più la sessione di {bot}, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
   "fallback_also_failed": "{why}\n\nÈ stato provato anche il modello di riserva {model}, ma è fallito: {fallback}",
   "voice_transcription_model": "Il modello di dettatura deve essere un provider e un modello, come openai/gpt-4o-mini-transcribe, di un provider che offre la trascrizione audio.",
   "transcribe_off": "Scegli prima un modello di dettatura nelle impostazioni della voce.",

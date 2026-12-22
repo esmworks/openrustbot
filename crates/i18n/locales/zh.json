@@ -585,6 +585,7 @@
   "answer_cut_steps": "{bot} 停下了：它在一轮中已用完可走的步数。发送“继续”让它接着做。",
   "session_renewed_lost": "找不到 {bot} 之前的会话，所以它在新会话中继续，并被告知了最近的对话。",
   "session_renewed_full": "{bot} 的会话对模型来说已经太长，所以它在新会话中继续，并被告知了最近的对话。",
+  "session_renewed_refused": "模型不再接受 {bot} 的会话，所以它在新会话中继续，并被告知了最近的对话。",
   "fallback_also_failed": "{why}\n\n也尝试了备用模型 {model}，同样失败：{fallback}",
   "voice_transcription_model": "语音转文字模型必须是提供方加模型，例如 openai/gpt-4o-mini-transcribe，并且该提供方提供音频转写服务。",
   "transcribe_off": "请先在语音设置中选择语音转文字模型。",
