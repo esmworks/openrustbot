@@ -170,7 +170,7 @@ mod tests {
         let info = |v: Value| rejection(&v);
         let rejected = serde_json::json!({"status": "rejected", "resetsAt": 1796350200, "rateLimitType": "five_hour", "overageStatus": "rejected", "isUsingOverage": false});
         assert_eq!(info(rejected.clone()), Some(Trouble { kind: Kind::Limit, resets_at: Some(1796350200) }));
-        // The recorded 2.1.336 shape of an event that is not a failure.
+        // The recorded 2.1.354 shape of an event that is not a failure.
         let allowed = serde_json::json!({"status": "allowed", "resetsAt": 1796350200, "rateLimitType": "five_hour", "overageStatus": "rejected", "overageDisabledReason": "out_of_credits", "isUsingOverage": false});
         assert_eq!(info(allowed), None);
         assert_eq!(info(serde_json::json!({"status": "allowed_warning"})), None);

@@ -441,7 +441,7 @@ mod tests {
         if platform().is_some() {
             let p = pinned(Path::new("data"), "claude").unwrap();
             assert!(p.executable().is_absolute(), "{}", p.executable().display());
-            assert!(p.executable().ends_with("data/runtimes/claude/2.1.336-".to_owned() + platform().unwrap() + "/package/claude"));
+            assert!(p.executable().ends_with("data/runtimes/claude/2.1.354-".to_owned() + platform().unwrap() + "/package/claude"));
         }
     }
 
