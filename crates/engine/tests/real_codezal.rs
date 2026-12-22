@@ -26,6 +26,8 @@ struct Seen {
     requests: Vec<(String, std::collections::HashMap<String, String>)>,
     /// Every model request's `reasoning_effort`, null when not sent.
     efforts: Vec<Value>,
+    /// Every model request's `model`.
+    models: Vec<Value>,
 }
 
 const MCP_KEY: &str = "mcp-key-for-this-process";
@@ -81,6 +83,7 @@ async fn answer(conn: TcpStream, seen: Arc<Mutex<Seen>>) {
     seen.lock().unwrap().history.push(body["messages"].to_string());
     seen.lock().unwrap().requests.push((path.clone(), headers));
     seen.lock().unwrap().efforts.push(body["reasoning_effort"].clone());
+    seen.lock().unwrap().models.push(body["model"].clone());
     // Only Chat Completions is answered; another API is refused, after what reached it was seen.
     if !path.ends_with("/chat/completions") {
         let body = r#"{"error":{"message":"not served here","type":"authentication_error"}}"#;
@@ -364,6 +367,23 @@ async fn other_apis_get_the_key_in_their_own_header() {
         }
         driver.close().await;
     }
+}
+
+/// Codezal sends a model's id on as it is given, so what Venice reads from the name reaches it.
+#[tokio::test]
+#[ignore = "needs the codezal binary (ORB_CODEZAL_BIN)"]
+async fn venice_gets_the_model_with_its_own_system_prompt_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, seen) = serve().await;
+    let provider = Provider { id: "venice".into(), api_key: "venice-test-key".into(), base_url: Some(format!("http://127.0.0.1:{port}/api/v1")) };
+    let mut driver = Driver::Codezal(Box::new(Codezal::new(config(dir.path()), setup(dir.path(), "venice/zai-org-glm-5-2", port), provider)));
+    let (_, _, end) = turn(&mut driver, "hello", None).await;
+    assert_eq!(end, End::Done);
+    driver.close().await;
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.requests[0].0, "/api/v1/chat/completions");
+    assert_eq!(seen.model_auth[0], "Bearer venice-test-key");
+    assert_eq!(seen.models[0], "zai-org-glm-5-2:include_venice_system_prompt=false");
 }
 
 /// Runs a turn to its end, with whether each tool it started failed.

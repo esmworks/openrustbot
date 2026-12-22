@@ -76,6 +76,7 @@ Its model names the provider:
 | --- | --- |
 | `openrouter/moonshotai/kimi-k2` | OpenRouter |
 | `anthropic/claude-haiku-4-5` | Anthropic |
+| `venice/zai-org-glm-5-2` | Venice, asked to leave out the system prompt it adds by default |
 | `custom/llama3.2` | An OpenAI-compatible endpoint of your own (Ollama, a gateway) |
 
 Give the key once per provider:

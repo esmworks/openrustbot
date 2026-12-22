@@ -1,4 +1,4 @@
-# Claude Code 2.1.336 stdio fixture (Faz 1, 4 Dec 2026)
+# Claude Code 2.1.354 stdio fixture (22 Dec 2026)
 
 `stdio.jsonl` holds both sides of the exchange between the `claude` driver (`crates/engine`) and the CLI, in order:
 `{"dir":"in","line":…}` is what the driver wrote to stdin, `{"dir":"out","line":…}` what the CLI printed.

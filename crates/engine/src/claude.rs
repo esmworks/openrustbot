@@ -1318,7 +1318,7 @@ mod tests {
     /// Both sides of a recorded chat: the driver's stdin decides where turns begin and stops are asked.
     #[test]
     fn recorded_exchange_with_stdin_replays_to_the_same_ends() {
-        let recorded = include_str!("../../../fixtures/claude-2.1.336/stdio.jsonl");
+        let recorded = include_str!("../../../fixtures/claude-2.1.354/stdio.jsonl");
         let mut p = Parser::default();
         let (mut ends, mut tools, mut titles, mut allows) = (vec![], vec![], vec![], 0);
         for entry in recorded.lines() {
@@ -1347,9 +1347,9 @@ mod tests {
         assert!(p.session_reported);
         assert_eq!(tools.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>(), ["Bash"]);
         // The finished message says what the command is for, under the id the call started with.
-        assert_eq!(titles, [(tools[0].0.clone(), "Run echo orb-check once".to_owned())]);
-        // The CLI let `echo` run without asking; no permission request was needed.
-        assert_eq!(allows, 0);
+        assert_eq!(titles, [(tools[0].0.clone(), "Print orb-check string".to_owned())]);
+        // The settings have the CLI ask before each command, and the driver allows it.
+        assert_eq!(allows, 1);
     }
 
     #[test]

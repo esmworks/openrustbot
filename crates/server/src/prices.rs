@@ -36,6 +36,7 @@ const PROVIDERS: &[(&str, &str)] = &[
     ("moonshotai", "https://api.moonshot.ai/v1"),
     ("zai", "https://api.z.ai/api/coding/paas/v4"),
     ("groq", "https://api.groq.com/openai/v1"),
+    ("venice", "https://api.venice.ai/api/v1"),
 ];
 
 /// What a model's tokens cost, per million.
