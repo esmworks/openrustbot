@@ -6604,6 +6604,8 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     public var needsClient: Bool
     /// Where to make that app.
     public var clientHelp: String?
+    /// Where this service's sign-in comes back to, when it takes another address than `Connections::redirect_url`.
+    public var redirectUrl: String?
     /// The MCP server's address.
     public var url: String?
     public var auth: ConnectionAuth?
@@ -6623,12 +6625,13 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
     public var starter: CatalogStarter?
 
-    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
+    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
         self.id = id
         self.name = name
         self.description = description
         self.needsClient = needsClient
         self.clientHelp = clientHelp
+        self.redirectUrl = redirectUrl
         self.url = url
         self.auth = auth
         self.category = category

@@ -19,6 +19,10 @@ start.
   (`openrustbot://mcp/install?name=…&config=…`). The form opens with the name and the address, says that a link filled
   it, and nothing is added until the person presses the button. A link that would run a command on the computer or
   brings a key of its own is refused.
+- Outlook can be connected, with a work or a personal Microsoft account: bots find and read mail, keep its files, write
+  drafts, send and answer, look at the calendar, find free time, and make, change and answer events. A bot set to
+  ask first shows a mail, or an event with people invited, on a card before it goes, as with Gmail. It signs in
+  through the person's own app at Microsoft; `docs/outlook.md` says how to make it.
 - A cell of an Excel file open beside the chat is changed by hand: select it and type, or press it twice. The totals
   follow at once. The changed file goes with the person's next message, so the bot sees what they changed, and the file
   they opened stays as it was.

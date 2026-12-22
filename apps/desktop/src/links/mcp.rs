@@ -13,7 +13,7 @@ const NAME_MAX: usize = 80;
 const URL_MAX: usize = 2_000;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
-pub(super) struct McpLink {
+pub(crate) struct McpLink {
     pub name: String,
     pub url: String,
 }

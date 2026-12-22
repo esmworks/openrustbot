@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// `GET /api/mail` and `PUT /api/mail`: the addresses, or `@domain`s, the person's bots mail from the person's own
-/// Gmail without a card. A mail with anyone else on it still asks. `PUT` gives the whole list.
+/// Gmail or Outlook without a card. A mail with anyone else on it still asks. `PUT` gives the whole list.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct MailSettings {

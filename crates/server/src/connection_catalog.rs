@@ -91,6 +91,7 @@ pub fn catalog(locale: i18n::Locale) -> Vec<CatalogConnection> {
             asks: if tr { e.asks.tr.clone() } else { e.asks.en.clone() },
             needs_client: e.client.is_some(),
             client_help: e.client.as_ref().map(|c| c.help.clone()),
+            redirect_url: None,
             url: e.url.clone(),
             auth: e.auth,
             category: e.category.clone(),

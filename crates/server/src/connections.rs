@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::Row as _;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex};
 
 /// Where an OAuth sign-in comes back to, under the server's address.
 pub const CALLBACK_PATH: &str = "/api/connections/oauth/callback";
@@ -44,33 +44,10 @@ pub struct Connections {
     /// One change of a connection's secrets at a time: a refresh token that works once is spent once, and a sign-in
     /// or an edit writes over the tokens as they are then, not as its request first read them.
     refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    gmail: RwLock<GmailAddresses>,
-    calendar_api: RwLock<String>,
+    pub(crate) addresses: crate::service_addresses::Addresses,
     /// The clients that trust a connection's own authority, by its certificate and whether private addresses are
     /// reached, so connections are kept open between calls as the usual clients keep them.
     with_authority: Mutex<HashMap<(String, bool), reqwest::Client>>,
-}
-
-/// Where Gmail is; tests point it at fakes.
-#[derive(Clone, Debug)]
-pub struct GmailAddresses {
-    pub mcp: String,
-    pub authorize: String,
-    pub token: String,
-    pub revoke: String,
-    pub api: String,
-}
-
-impl Default for GmailAddresses {
-    fn default() -> Self {
-        GmailAddresses {
-            mcp: "https://gmailmcp.googleapis.com/mcp/v1".into(),
-            authorize: "https://accounts.google.com/o/oauth2/v2/auth".into(),
-            token: "https://oauth2.googleapis.com/token".into(),
-            revoke: "https://oauth2.googleapis.com/revoke".into(),
-            api: "https://gmail.googleapis.com/gmail/v1/users/me".into(),
-        }
-    }
 }
 
 struct Pending {
@@ -93,28 +70,9 @@ impl Connections {
             sessions: Default::default(),
             sign_ins: Default::default(),
             refreshing: Default::default(),
-            gmail: RwLock::new(GmailAddresses::default()),
-            calendar_api: RwLock::new("https://www.googleapis.com/calendar/v3".into()),
+            addresses: Default::default(),
             with_authority: Default::default(),
         })
-    }
-
-    /// For tests: Gmail's addresses.
-    pub fn set_gmail(&self, addresses: GmailAddresses) {
-        *self.gmail.write().unwrap_or_else(std::sync::PoisonError::into_inner) = addresses;
-    }
-
-    pub fn gmail(&self) -> GmailAddresses {
-        self.gmail.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
-    }
-
-    /// For tests: where Google Calendar's API is.
-    pub fn set_calendar_api(&self, api: &str) {
-        *self.calendar_api.write().unwrap_or_else(std::sync::PoisonError::into_inner) = api.trim_end_matches('/').to_owned();
-    }
-
-    pub fn calendar_api(&self) -> String {
-        self.calendar_api.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     pub(crate) fn secrets_lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -123,6 +81,8 @@ impl Connections {
 }
 
 // ---- The catalog ----------------------------------------------------------------------------------------------
+
+pub use crate::service_addresses::{GmailAddresses, MicrosoftAddresses};
 
 pub const GMAIL: &str = "gmail";
 /// Reading, sending and labels, and settings for the filters and the vacation reply this server sets
@@ -142,7 +102,11 @@ fn known(app: &App, catalog: Option<&str>) -> oauth::Known {
             scope: Some(if e.id == GMAIL { GOOGLE_MAIL_SCOPES.into() } else { e.scope.clone().unwrap_or_default() }),
             // A refresh token, and asked again so Google gives one also on a second sign-in.
             extra: vec![("access_type".into(), "offline".into()), ("prompt".into(), "consent".into())],
+            ..oauth::Known::default()
         };
+    }
+    if e.id == crate::outlook::CATALOG {
+        return crate::outlook::sign_in(app);
     }
     oauth::Known { scope: e.scope.clone(), ..oauth::Known::default() }
 }
@@ -387,12 +351,13 @@ fn checked_ca(given: Option<&str>) -> Result<Option<String>, Failure> {
     Ok(Some(pem.to_owned()))
 }
 
-/// The address an OAuth sign-in comes back to.
-pub fn redirect_url(app: &App) -> String {
-    match &app.config.public_url {
+/// The address an OAuth sign-in to the service `catalog` comes back to.
+pub fn redirect_url(app: &App, catalog: Option<&str>) -> String {
+    let usual = match &app.config.public_url {
         Some(u) => format!("{}{CALLBACK_PATH}", u.trim_end_matches('/')),
         None => format!("http://127.0.0.1:{}{CALLBACK_PATH}", app.port.get().copied().unwrap_or(app.config.listen.port())),
-    }
+    };
+    if catalog == Some(crate::outlook::CATALOG) { crate::outlook::redirect(usual) } else { usual }
 }
 
 // ---- The API --------------------------------------------------------------------------------------------------
@@ -411,7 +376,12 @@ pub(crate) fn not_found() -> Failure {
 
 pub async fn list(app: &App, me: &Person, locale: i18n::Locale) -> Result<protocol::Connections, Failure> {
     let rows = of_person(app, &me.id).await?;
-    Ok(protocol::Connections { connections: rows.iter().map(Row::view).collect(), redirect_url: redirect_url(app), catalog: catalog(locale) })
+    let usual = redirect_url(app, None);
+    let mut catalog = catalog(locale);
+    for e in &mut catalog {
+        e.redirect_url = Some(redirect_url(app, Some(&e.id))).filter(|own| *own != usual);
+    }
+    Ok(protocol::Connections { connections: rows.iter().map(Row::view).collect(), redirect_url: usual, catalog })
 }
 
 pub(crate) async fn mine(app: &App, me: &Person, id: &str) -> Result<Row, Failure> {
@@ -675,7 +645,7 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     if row.auth != ConnectionAuth::Oauth {
         return Err(refuse(Key::ConnectionNotOauth));
     }
-    let redirect = redirect_url(app);
+    let redirect = redirect_url(app, row.catalog.as_deref());
     let private = private_allowed(app, &row.owner);
     let client = &client_of(app, &row);
     let secrets = &row.secrets;
@@ -687,9 +657,13 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
         None => {
             let url: reqwest::Url = row.url.parse().map_err(|_| refuse(Key::ConnectionUrl))?;
             // The server's 401 names its metadata and the scopes it wants.
-            let (metadata, scope) = match mcp_client::initialize(client, &Remote { url: url.clone(), authorization: None, headers: secrets.headers.clone(), private_allowed: private }).await {
-                Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
-                _ => (None, None),
+            let (metadata, scope) = if crate::here_tools::all_here(row.catalog.as_deref()) {
+                (None, None)
+            } else {
+                match mcp_client::initialize(client, &Remote { url: url.clone(), authorization: None, headers: secrets.headers.clone(), private_allowed: private }).await {
+                    Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
+                    _ => (None, None),
+                }
             };
             // A catalog service's app is made at its provider, whose site is the one its help points to.
             let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
@@ -857,6 +831,19 @@ async fn session(app: &App, row: &Row, remote: &Remote) -> Result<Session, mcp_c
     Ok(s)
 }
 
+/// The tools of the connection's own server; none for a service whose tools are all this server's, which is asked only
+/// whether it takes the sign-in.
+async fn list_tools(app: &App, row: &Row, remote: &Remote) -> Result<Vec<Value>, mcp_client::Failure> {
+    if crate::here_tools::all_here(row.catalog.as_deref()) {
+        return crate::here_tools::sign_in_works(app, row, remote).await.map(|()| Vec::new());
+    }
+    with_session(app, row, remote, |client, s| {
+        let r = remote.clone();
+        async move { mcp_client::list_tools(&client, &r, &s).await }
+    })
+    .await
+}
+
 /// Lists the server's tools and keeps them, with the connection's state. The person's on/off choices stay.
 pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
     let row = load(app, id).await?.context("the connection is gone")?;
@@ -864,23 +851,14 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
         // Nothing to sign the call with is a connection to sign in to, not one that fails.
         Err(e) if e.downcast_ref::<SignedOut>().is_some() => Err(mcp_client::Failure::Unauthorized { resource_metadata: None, scope: None, insufficient_scope: false }),
         Err(e) => Err(mcp_client::Failure::Other(format!("{e:#}"))),
-        Ok(r) => match with_session(app, &row, &r, |client, s| {
-            let r = r.clone();
-            async move { mcp_client::list_tools(&client, &r, &s).await }
-        })
-        .await
-        {
+        Ok(r) => match list_tools(app, &row, &r).await {
             // A renewal that could not be made now is a reason the tools cannot be read, not a failure of the request.
             Err(mcp_client::Failure::Unauthorized { .. }) if row.auth == ConnectionAuth::Oauth => match refresh_token(app, &row).await {
                 Err(e) => Err(mcp_client::Failure::Other(format!("{e:#}"))),
                 Ok(Some(_)) => {
                     let row = load(app, id).await?.context("the connection is gone")?;
                     let r = remote(app, &row).await?;
-                    with_session(app, &row, &r, |client, s| {
-                        let r = r.clone();
-                        async move { mcp_client::list_tools(&client, &r, &s).await }
-                    })
-                    .await
+                    list_tools(app, &row, &r).await
                 }
                 Ok(None) => Err(mcp_client::Failure::Unauthorized { resource_metadata: None, scope: None, insufficient_scope: false }),
             },

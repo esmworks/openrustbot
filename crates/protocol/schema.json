@@ -10194,6 +10194,13 @@
           ],
           "description": "Where to make that app."
         },
+        "redirectUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where this service's sign-in comes back to, when it takes another address than `Connections::redirect_url`."
+        },
         "url": {
           "type": "string",
           "description": "The MCP server's address.",

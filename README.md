@@ -164,6 +164,7 @@ are in [Installing the server](docs/install.md#running-the-server-in-docker).
 | [The bots' computers](docs/computers.md) | A Linux desktop per bot, its browser, and using the screen of your Mac |
 | [What a bot can reach](docs/sandbox.md) | Its folders or the whole computer, and the sandboxes that keep the server's data closed |
 | [Chat apps](docs/chat-apps.md) | Telegram, Slack, Discord, Microsoft Teams and WhatsApp |
+| [Outlook](docs/outlook.md) | Connecting a Microsoft account's mail and calendar |
 | [People, phones and accounts](docs/people.md) | Pairing a phone, inviting people, sharing bots, the account service |
 | [Backups](docs/backups.md) | One password-sealed archive of the data folder |
 
