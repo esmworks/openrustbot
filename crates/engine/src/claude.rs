@@ -154,7 +154,7 @@ impl Claude {
         self.forget_exited();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
-            self.parser.totals.new_process(self.setup.resume);
+            self.parser.totals.process_of(&self.setup);
             self.respawn = false;
         }
         if let Some(process) = self.process.as_mut() {
@@ -230,7 +230,7 @@ impl Claude {
                         match self.spawn() {
                             Ok(p) => {
                                 self.process = Some(p);
-                                self.parser.totals.new_process(self.setup.resume);
+                                self.parser.totals.process_of(&self.setup);
                                 // Words steered into the turn are in its text now; the new process never saw
                                 // them go, so none of its results waits for them.
                                 self.parser.steers.clear();

@@ -72,6 +72,7 @@ start.
 - In a voice call the bot's question is told, with its choices, as soon as it is asked. The call fell silent until the
   question was answered on the screen.
 - An update whose download is refused offers the release's page beside "Check now", which could bring the same file.
+- The first turn of a Claude bot after the server starts counts what its sub-agents wrote.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen
