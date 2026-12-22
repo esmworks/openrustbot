@@ -6,6 +6,36 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- Work a Claude bot leaves running in the background (a command, a sub-agent) shows over the message field on the
+  desktop and the phone, each with a Stop of its own. It went on unseen before, and Stop, which ends an answer, did not
+  reach it.
+- Bots, routines and the assistant following your work see when someone mentions you in a WhatsApp group they may read,
+  and that you have not written there since. Before, a question put to you in a group looked like the rest of its talk.
+- A bot searching its chats finds the steps it took there too: the tool, what it was for and why it failed. It read only
+  what was said, so what it had done without speaking of it was not found, and could be done again.
+- Settings, Providers on the desktop gives many bots a source, a model and an effort at once: pick them, leave out the
+  bots that keep theirs, and press once. Before, each bot's page had to be opened when a model changed.
+- While a Claude bot writes or edits a file, a line over the message field on the desktop and the phone names it and counts
+  its lines as they come; a press shows the last of them. A long file showed nothing until it was done, so one that went
+  the wrong way could not be stopped sooner.
+
+### Changed
+
+- A bot asks before a connected app's tool spends credits there, whatever its mode: one with full access asks too, and one
+  that decides by itself does not decide this. A tool counts when its own description says a call costs credits. "Always
+  allow" on the card, or for 12 hours, lets that tool go on; a routine whose step uses such a tool asks once this way.
+
+### Fixed
+
+- An app whose sign-in server refuses tokens that renew themselves connects. The registration asked for them always, and
+  such a server turned the whole registration down; it is asked again without them.
+- On Linux an agent and what it left running in the background end with the server when it crashes or is killed. They
+  went on with nobody reading them.
+
 ## 0.64.0 — 2026-12-23
 
 ### Added
@@ -41,18 +71,6 @@ start.
 - The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
   chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
   button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
-- Work a Claude bot leaves running in the background (a command, a sub-agent) shows over the message field on the
-  desktop and the phone, each with a Stop of its own. It went on unseen before, and Stop, which ends an answer, did not
-  reach it.
-- Bots, routines and the assistant following your work see when someone mentions you in a WhatsApp group they may read,
-  and that you have not written there since. Before, a question put to you in a group looked like the rest of its talk.
-- A bot searching its chats finds the steps it took there too: the tool, what it was for and why it failed. It read only
-  what was said, so what it had done without speaking of it was not found, and could be done again.
-- Settings, Providers on the desktop gives many bots a source, a model and an effort at once: pick them, leave out the
-  bots that keep theirs, and press once. Before, each bot's page had to be opened when a model changed.
-- While a Claude bot writes or edits a file, a line over the message field on the desktop and the phone names it and counts
-  its lines as they come; a press shows the last of them. A long file showed nothing until it was done, so one that went
-  the wrong way could not be stopped sooner.
 
 ### Changed
 
@@ -79,9 +97,6 @@ start.
   5.5 models stay in the list.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
   list already says it is connecting.
-- A bot asks before a connected app's tool spends credits there, whatever its mode: one with full access asks too, and one
-  that decides by itself does not decide this. A tool counts when its own description says a call costs credits. "Always
-  allow" on the card, or for 12 hours, lets that tool go on; a routine whose step uses such a tool asks once this way.
 
 ### Fixed
 
@@ -106,10 +121,6 @@ start.
   and sends again. A bot reading its own mailbox is told it too.
 - A model's answer is read when the words around it hold braces of their own. It was thrown away, and with it a look
   over the notes, over what is left to do or over how the person writes.
-- An app whose sign-in server refuses tokens that renew themselves connects. The registration asked for them always, and
-  such a server turned the whole registration down; it is asked again without them.
-- On Linux an agent and what it left running in the background end with the server when it crashes or is killed. They
-  went on with nobody reading them.
 
 ## 0.63.0 — 2026-12-22
 
