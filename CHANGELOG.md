@@ -22,6 +22,11 @@ start.
 - The assistant following your work compares what is ahead in your calendar with what you agreed to in chats and mails,
   and brings up two plans that cannot both be kept, with a message ready to move one. This reaches those who switched it
   on before, too.
+- KolayBi can be connected, in two parts, as each takes a key of its own. "KolayBi" is its tool server: reading and
+  adding invoices, customers, products and payments. "KolayBi API" does what that one cannot: send and cancel e-invoices
+  and e-archive invoices, keep a document's PDF, read the movements of connected banks and match them with invoices,
+  delete records, and transfer between accounts. Before each step that sends an official document, deletes or books
+  money, a card asks you, naming the record as KolayBi has it, whatever the bot's mode.
 
 ### Changed
 

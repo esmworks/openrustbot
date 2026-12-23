@@ -126,6 +126,8 @@ const FILES: &[(&str, &[u8])] = &[
     ("jotform", include_bytes!("../../../assets/connections/jotform.png")),
     ("kiwi-com", include_bytes!("../../../assets/connections/kiwi-com.png")),
     ("klaviyo", include_bytes!("../../../assets/connections/klaviyo.png")),
+    ("kolaybi", include_bytes!("../../../assets/connections/kolaybi.png")),
+    ("kolaybi-api", include_bytes!("../../../assets/connections/kolaybi-api.png")),
     ("krisp", include_bytes!("../../../assets/connections/krisp.png")),
     ("linear", include_bytes!("../../../assets/connections/linear.png")),
     ("lucid", include_bytes!("../../../assets/connections/lucid.png")),

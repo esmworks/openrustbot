@@ -1,0 +1,98 @@
+//! The card that asks before an official document is sent, a record is deleted or money is booked in KolayBi. It names
+//! the records as KolayBi has them, read just before, not as the bot tells them: an id alone says nothing to a person.
+
+use super::api::{Api, Request};
+use super::table::{Shown, Tool, filled, named_in};
+use crate::App;
+use crate::cards::{self, Confirmed};
+use crate::connections::Row;
+use crate::mcp::Caller;
+use anyhow::Context;
+use i18n::{Key, Text};
+use serde_json::{Map, Value, json};
+
+/// The question of the tools that ask as `asks`.
+pub(super) fn question(asks: &str) -> Option<Key> {
+    Some(match asks {
+        "send_e_document" => Key::KolaybiSendEDocument,
+        "resend_e_document" => Key::KolaybiResendEDocument,
+        "cancel_e_document" => Key::KolaybiCancelEDocument,
+        "delete_invoice" => Key::KolaybiDeleteInvoice,
+        "delete_invoice_payments" => Key::KolaybiDeleteInvoicePayments,
+        "delete_associate" => Key::KolaybiDeleteAssociate,
+        "delete_associate_address" => Key::KolaybiDeleteAssociateAddress,
+        "delete_product" => Key::KolaybiDeleteProduct,
+        "map_online_bank_transaction" => Key::KolaybiMapOnlineBankTransaction,
+        "unmap_online_bank_transaction" => Key::KolaybiUnmapOnlineBankTransaction,
+        "transfer_between_associates" => Key::KolaybiTransferBetweenAssociates,
+        _ => return None,
+    })
+}
+
+/// Asks the person to allow `tool` with `args`: none when they did, or else what to tell the bot.
+pub(super) async fn agreed(app: &App, caller: &Caller, row: &Row, api: &Api<'_>, tool: &Tool, args: &Value) -> anyhow::Result<Option<String>> {
+    let key = tool.asks.as_deref().and_then(question).context("this tool has no question to ask")?;
+    let shown = detail(api, tool, args).await?;
+    let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
+    let locale = app.locale_of(&caller.person);
+    let question = Text::with(key, [("bot", bot), ("connection", row.name.clone())]).render(locale);
+    let not_done = |why: &str| Some(json!({ "status": "not done", "note": why }).to_string());
+    Ok(match cards::confirm_always(app, caller, &question, &shown, Key::KolaybiAllow.into(), Key::KolaybiDeny.into()).await? {
+        // A card can wait for hours, and the person agreed to the record as it was.
+        Confirmed::Yes if detail(api, tool, args).await? != shown => {
+            not_done("The record changed in KolayBi while the card waited, so nothing was done. Read it again, and call the tool again if it is still right.")
+        }
+        Confirmed::Yes => None,
+        Confirmed::No => not_done("The person said no on the card."),
+        Confirmed::Expired => not_done("Nobody answered the card in time; the person can do it in KolayBi."),
+        Confirmed::Wrote(words) => not_done(&format!(
+            "The person wrote in the chat instead of pressing a button: {words:?}. Words in the chat are not a yes here; if they want it, call the tool again for a new card."
+        )),
+    })
+}
+
+/// What the card shows under its question: each record the call names, a line each, and then the rest of what it says.
+async fn detail(api: &Api<'_>, tool: &Tool, args: &Value) -> anyhow::Result<String> {
+    let none = Map::new();
+    let args = args.as_object().unwrap_or(&none);
+    let mut lines = Vec::new();
+    for s in &tool.shows {
+        match &s.each {
+            None => {
+                // An optional record the call does not name.
+                if args.iter().any(|(k, v)| !v.is_null() && named_in(&s.path, k)) {
+                    lines.push(record(api, s, args).await?);
+                }
+            }
+            Some(list) => {
+                for entry in args.get(list).and_then(Value::as_array).into_iter().flatten() {
+                    let entry = entry.as_object().with_context(|| format!("{list} is a list of ids and amounts"))?;
+                    let amount = entry.get("amount").map(|a| format!(": {a}")).unwrap_or_default();
+                    lines.push(format!("{}{amount}", record(api, s, entry).await?));
+                }
+            }
+        }
+    }
+    let told = |k: &str| tool.shows.iter().any(|s| s.each.as_deref() == Some(k) || (s.each.is_none() && named_in(&s.path, k)));
+    for (k, v) in args.iter().filter(|(k, v)| !v.is_null() && !told(k)) {
+        lines.push(format!("{k}: {}", v.as_str().map_or_else(|| v.to_string(), str::to_owned)));
+    }
+    Ok(lines.join("\n"))
+}
+
+/// A record in one line, as KolayBi has it now.
+async fn record(api: &Api<'_>, shown: &Shown, args: &Map<String, Value>) -> anyhow::Result<String> {
+    let path = filled(&shown.path, args)?;
+    let found = api.ask(&Request::get(&path)).await.map_err(|e| anyhow::anyhow!("{path} cannot be shown to the person, so nothing was done. {e}"))?;
+    let data = found.get("data").unwrap_or(&Value::Null);
+    let words: Vec<String> = shown
+        .fields
+        .iter()
+        .filter_map(|f| match data.pointer(f)? {
+            Value::String(s) => Some(s.trim().to_owned()).filter(|s| !s.is_empty()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        })
+        .collect();
+    Ok(if words.is_empty() { path } else { words.join(" · ") })
+}

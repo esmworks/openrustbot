@@ -10604,6 +10604,17 @@
           ],
           "description": "Where to make the token, for a service signed in to with one."
         },
+        "header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CatalogHeader"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A header the service wants with its token, for the person to fill in."
+        },
         "family": {
           "type": [
             "string",
@@ -10640,6 +10651,22 @@
         "needsClient"
       ],
       "description": "A service a connection can be made to by name."
+    },
+    "CatalogHeader": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "description": "A header a service wants beside the token: its name, and what the service calls it, in the app's language."
     },
     "CatalogStarter": {
       "type": "object",

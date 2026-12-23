@@ -26,6 +26,7 @@ pub(crate) struct Addresses {
     gmail: RwLock<GmailAddresses>,
     calendar_api: RwLock<String>,
     microsoft: RwLock<MicrosoftAddresses>,
+    kolaybi_api: RwLock<String>,
 }
 
 impl Default for Addresses {
@@ -44,6 +45,7 @@ impl Default for Addresses {
                 token: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
                 api: "https://graph.microsoft.com/v1.0/me".into(),
             }),
+            kolaybi_api: RwLock::new("https://ofis-api.kolaybi.com/kolaybi/v1".into()),
         }
     }
 }
@@ -74,5 +76,14 @@ impl Connections {
 
     pub fn microsoft(&self) -> MicrosoftAddresses {
         self.addresses.microsoft.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// For tests: where KolayBi's API is.
+    pub fn set_kolaybi_api(&self, api: &str) {
+        *self.addresses.kolaybi_api.write().unwrap_or_else(PoisonError::into_inner) = api.trim_end_matches('/').to_owned();
+    }
+
+    pub fn kolaybi_api(&self) -> String {
+        self.addresses.kolaybi_api.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }

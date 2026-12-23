@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock};
 /// A service's websites, by the catalog id: a host, or a suffix starting with a dot for any of its hosts.
 const SITES: &[(&str, &[&str])] = &[
     ("gmail", &["mail.google.com"]),
+    ("kolaybi", &["ofis.kolaybi.com"]),
     ("outlook", &["outlook.live.com", "outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft"]),
     ("google-calendar", &["calendar.google.com"]),
     ("google-drive", &["drive.google.com"]),
