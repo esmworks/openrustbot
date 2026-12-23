@@ -285,8 +285,9 @@ async fn start_sign_in(State(app): State<Arc<App>>, extensions: axum::http::Exte
         }
     }
     let new = account_by_email(&app, &address).await?.is_none();
-    if let Err(met) = app.codes.take(signin_limits::place(&extensions, &headers, &app.caller_header), new, now) {
-        tracing::warn!(?met, "a sign-in code was refused: too many were asked for");
+    let ask = app.codes.take(signin_limits::place(&extensions, &headers, &app.caller_header), new, now);
+    if ask == signin_limits::Ask::Refuse {
+        tracing::warn!("a sign-in code was refused: too many were asked for from one place");
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "Too many sign-in codes were asked for; try again in an hour.".into()));
     }
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
@@ -311,8 +312,15 @@ async fn start_sign_in(State(app): State<Arc<App>>, extensions: axum::http::Exte
     if written.rows_affected() == 0 {
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
     }
+    if ask == signin_limits::Ask::NoMail {
+        tracing::warn!("a sign-in code for a new address was not mailed: too many new ones were asked for this hour");
+        app.codes.as_long_as_a_mail().await;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let began = std::time::Instant::now();
     // The same mail whether or not the address has an account: the first sign-in makes one.
     app.send(&address, &format!("{code} is your OpenRustBot code"), format!("Your OpenRustBot sign-in code is {code}.\n\nIt works for ten minutes. If you did not ask for it, you can ignore this email.\n")).await?;
+    app.codes.mailed(began.elapsed());
     Ok(StatusCode::NO_CONTENT)
 }
 

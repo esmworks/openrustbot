@@ -199,6 +199,26 @@ async fn one_caller_cannot_have_codes_sent_to_any_number_of_addresses() {
 }
 
 #[tokio::test]
+async fn the_limit_on_new_addresses_does_not_tell_who_has_an_account() {
+    use openrustbot_account::signin_limits::{FROM_ONE_PLACE, TO_NEW};
+    let s = Service::start().await;
+    s.sign_in("ada@example.com", "Mac").await;
+    s.later(3_600_000);
+    let ask = |caller: String, email: String| {
+        let s = &s;
+        async move { s.http_from(Some(&caller), "POST", "/v1/signin/start", None, Some(json!({ "email": email }))).await }
+    };
+    for n in 0..TO_NEW {
+        assert_eq!(ask(format!("198.51.100.{}", n / FROM_ONE_PLACE), format!("stranger{n}@example.com")).await.0, 204);
+    }
+    let before = s.mail.last_to("ada@example.com");
+    let (new, known) = (ask("203.0.113.9".into(), "nobody@example.com".into()).await, ask("203.0.113.9".into(), "ada@example.com".into()).await);
+    assert_eq!(new, known, "both are answered alike");
+    assert!(s.mail.last_to("nobody@example.com").is_none(), "no stranger is mailed past the limit");
+    assert_ne!(s.mail.last_to("ada@example.com"), before, "someone with an account still gets their code");
+}
+
+#[tokio::test]
 async fn a_session_unused_for_half_a_year_ends_and_answers_say_https_only() {
     let s = Service::start().await;
     let ada = s.sign_in("ada@example.com", "Mac").await;

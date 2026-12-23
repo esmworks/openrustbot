@@ -98,6 +98,7 @@ cargo run -p openrustbot-account -- --data-dir ./account-data --issuer https://a
 - `--mail-to-log` writes the emails to the log instead, for trying the service out; the sign-in codes are then in the
   log.
 - Sign-in codes are limited: five an hour to one address, 20 an hour from one place on the network, and 200 an hour to
-  addresses that have no account yet. Behind a proxy on the same machine or a private network, the caller is read from
+  addresses that have no account yet. Past the last one, a new address is answered as always but gets no mail, so the
+  answer does not tell who has an account; the log says so. Behind a proxy on the same machine or a private network, the caller is read from
   `X-Forwarded-For`; name another header with `--caller-header` (`cf-connecting-ip` behind Cloudflare).
 - A plain `smtp://` URL to another machine is sent with STARTTLS.
