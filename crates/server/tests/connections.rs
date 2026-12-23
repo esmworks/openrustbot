@@ -54,6 +54,8 @@ struct Fake {
     drop_next: usize,
     /// A scope the tools want that the sign-in lacks: calls are refused for it.
     lacks: Option<String>,
+    /// Every request is refused for it, the first of a session too.
+    lacks_all: bool,
     /// The scopes the last sign-in asked for.
     asked_scope: Option<String>,
 }
@@ -75,6 +77,11 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
     }
     let id = msg["id"].clone();
     let team = headers.get("x-team").and_then(|h| h.to_str().ok()).unwrap_or("-").to_owned();
+    let lacks_all = Some(f.lock().unwrap()).filter(|f| f.lacks_all).and_then(|f| f.lacks.clone());
+    if let Some(scope) = lacks_all {
+        let header = format!(r#"Bearer error="insufficient_scope", scope="{scope}""#);
+        return (StatusCode::FORBIDDEN, [("www-authenticate", header)]).into_response();
+    }
     match msg["method"].as_str().unwrap() {
         "initialize" => (
             [("mcp-session-id", "s1"), ("content-type", "application/json")],
@@ -786,7 +793,7 @@ async fn an_oauth_connection_signs_in_with_pkce_and_refreshes() {
 }
 
 /// One call refused for a permission takes nothing from the connection's other tools, and the next sign-in asks for that
-/// permission, once: a provider that blocks the sign-in for it lets the person in at the try after.
+/// permission, but not every one after: a provider that refuses the sign-in for it lets the person in at the next try.
 #[tokio::test]
 async fn a_call_refused_for_a_permission_keeps_the_connection_and_the_next_sign_in_asks_for_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -809,21 +816,33 @@ async fn a_call_refused_for_a_permission_keeps_the_connection_and_the_next_sign_
 
     f.lock().unwrap().lacks = Some("tools.write".into());
     echo().await.unwrap();
-    // Started and left, as when the provider's page refuses it: the one after asks for what it did at first.
-    let scope_of = async || {
+    let begin = async || {
         let (_, text) = s.http("POST", &format!("/api/connections/{}/signin", c.id), None, &[]).await;
         let url: reqwest::Url = serde_json::from_str::<Value>(&text).unwrap()["url"].as_str().unwrap().parse().unwrap();
-        url.query_pairs().find(|(k, _)| k == "scope").map(|(_, v)| v.into_owned())
+        let of = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned());
+        (of("scope"), of("state").unwrap())
     };
-    assert_eq!(scope_of().await.as_deref(), Some("tools.read tools.write"));
-    assert_eq!(scope_of().await.as_deref(), Some("tools.read"));
+    // Pressed again, as when the browser did not open, it asks for the same; refused by the provider, the one after
+    // asks for what it did at first.
+    assert_eq!(begin().await.0.as_deref(), Some("tools.read tools.write"));
+    let (scope, state) = begin().await;
+    assert_eq!(scope.as_deref(), Some("tools.read tools.write"));
+    s.http("GET", &format!("/api/connections/oauth/callback?error=invalid_scope&state={state}"), None, &[]).await;
+    assert_eq!(begin().await.0.as_deref(), Some("tools.read"));
 
     // Made, the sign-in keeps it: a later one asks for both, and a refusal for it now is not one signing in mends.
     echo().await.unwrap();
     sign_in(&s, &c.id).await;
-    assert_eq!(scope_of().await.as_deref(), Some("tools.read tools.write"));
+    assert_eq!(begin().await.0.as_deref(), Some("tools.read tools.write"));
     let got = echo().await.unwrap().to_string();
     assert!(got.contains("did not get that permission"), "{got}");
+
+    // A service that refuses everything for it has no other tools to go on with.
+    f.lock().unwrap().lacks_all = true;
+    let got = echo().await.unwrap().to_string();
+    assert!(got.contains("wants more permissions"), "{got}");
+    let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
+    assert!(text.contains("signed_out"), "{text}");
     s.shutdown().await;
 }
 

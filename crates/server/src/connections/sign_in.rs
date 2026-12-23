@@ -16,6 +16,9 @@ use std::sync::Arc;
 
 /// How long a sign-in that was started may be finished.
 const SIGN_IN_FOR_MS: i64 = 15 * 60 * 1000;
+/// How long after a sign-in that asks for more was begun another one asks for the same: a person whose browser did not
+/// open presses again. Past it the provider may be one that blocks the wider sign-in without coming back to say so.
+const AGAIN_FOR_MS: i64 = 2 * 60 * 1000;
 
 /// A sign-in the person has started in the browser.
 pub(super) struct Pending {
@@ -25,6 +28,8 @@ pub(super) struct Pending {
     redirect: String,
     /// The scopes asked for when they are more than the connection's own; kept as its own once the sign-in is made.
     scope: Option<String>,
+    /// When the first sign-in that asked for them was begun.
+    asked_at: i64,
     created_at: i64,
 }
 
@@ -38,9 +43,9 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     let private = private_allowed(app, &row.owner);
     let client = &client_of(app, &row);
     let secrets = &row.secrets;
-    // What the service refused for wanting more is asked for with this sign-in, and only this one: a provider that blocks
-    // the whole sign-in for it would otherwise never let the person back in.
-    let wanted = secrets.oauth.as_ref().filter(|s| s.wanted.is_some()).cloned();
+    // What the service refused for wanting more is asked for with this sign-in, and not with every one after: a provider
+    // that blocks the whole sign-in for it would otherwise never let the person back in.
+    let had = secrets.oauth.clone().unwrap_or_default();
     // A client registered for this redirect address is used again; anything else is found anew.
     let reuse = secrets.oauth.as_ref().filter(|_| secrets.redirect.as_deref() == Some(redirect.as_str()));
     let new_client = reuse.is_none();
@@ -68,7 +73,11 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     };
     let (verifier, challenge) = oauth::pkce();
     let nonce = oauth::random_token();
-    let widened = wanted.and_then(|had| widened(&had));
+    let now = crate::now_ms();
+    let (widened, asked_at) = {
+        let pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        asks_for(&state, &had, pending.values().find(|p| p.connection == row.id), now)
+    };
     let asked = oauth::State { scope: widened.clone().or(state.scope.clone()), ..state.clone() };
     let url = oauth::sign_in_url(&asked, &redirect, &nonce, &challenge)?;
     {
@@ -86,10 +95,9 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
         save_secrets(app, &row, &secrets).await?;
     }
     let mut pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let now = crate::now_ms();
     // Only the newest sign-in of a connection may finish; old and expired ones go.
     pending.retain(|_, p| p.connection != row.id && now - p.created_at < SIGN_IN_FOR_MS);
-    pending.insert(nonce, Pending { connection: row.id.clone(), person: me.id.clone(), verifier, redirect, scope: widened, created_at: now });
+    pending.insert(nonce, Pending { connection: row.id.clone(), person: me.id.clone(), verifier, redirect, scope: widened, asked_at, created_at: now });
     Ok(protocol::SignInUrl { url })
 }
 
@@ -153,11 +161,19 @@ fn joined(have: Option<&str>, more: &str) -> String {
     all.join(" ")
 }
 
-/// The scopes a sign-in asks for when the service wanted more than `had` has: those and the ones it wanted. A sign-in
-/// that named none got the server's usual ones, which naming only the new would lose, so those it was given are named.
-fn widened(had: &oauth::State) -> Option<String> {
-    let wanted = had.wanted.as_deref()?;
-    Some(joined(had.scope.as_deref().or(had.granted.as_deref()), wanted))
+/// The scopes a sign-in with `state` asks for when they are more than its own, and since when they are asked for: those
+/// the service wanted of the connection as it was, `had`, and those of the sign-in `before` it when that was begun just
+/// now. A sign-in that named none got the server's usual ones, which naming only the new would lose, so those it was
+/// given are named.
+fn asks_for(state: &oauth::State, had: &oauth::State, before: Option<&Pending>, now: i64) -> (Option<String>, i64) {
+    let again = before.filter(|p| p.scope.is_some() && now - p.asked_at < AGAIN_FOR_MS);
+    let more: Vec<&str> = [again.and_then(|p| p.scope.as_deref()), had.wanted.as_deref()].into_iter().flatten().collect();
+    if more.is_empty() {
+        return (None, now);
+    }
+    let own = state.scope.as_deref().or(had.scope.as_deref()).or(had.granted.as_deref());
+    let asked_at = again.filter(|_| had.wanted.is_none()).map_or(now, |p| p.asked_at);
+    (Some(joined(own, &more.join(" "))), asked_at)
 }
 
 /// Keeps the scopes the service wants for the connection's next sign-in. Whether there is one the sign-in it has did not
@@ -184,9 +200,9 @@ pub(super) async fn want(app: &App, id: &str, scope: Option<&str>) -> anyhow::Re
 /// What the bot is told when the service refused one call for a permission the connection lacks. The connection stays
 /// as it is: the service took the sign-in, so the rest of its tools work, and signing it out would take them from every
 /// bot for one call.
-pub(super) async fn lacking(app: &App, row: &Row, scope: Option<&str>) -> anyhow::Result<String> {
+/// `more` is whether the next sign-in asks for something new.
+pub(super) fn lacking(row: &Row, more: bool) -> String {
     let name = &row.name;
-    let more = want(app, &row.id, scope).await?;
     let mend = match row.auth {
         ConnectionAuth::Oauth if more => "If the person wants it done from here, they sign in to it again in Settings › Connections, which asks for that permission too.",
         ConnectionAuth::Oauth => {
@@ -194,20 +210,44 @@ pub(super) async fn lacking(app: &App, row: &Row, scope: Option<&str>) -> anyhow
         }
         _ => "The person can give the connection a token that has it, in Settings › Connections.",
     };
-    Ok(format!("{name} refused this call: it needs a permission the connection does not have. The connection still works for its other tools. {mend}"))
+    format!("{name} refused this call: it needs a permission the connection does not have. The connection still works for its other tools. {mend}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{joined, widened};
+    use super::{AGAIN_FOR_MS, Pending, asks_for, joined};
     use crate::oauth::State;
+
+    fn scope(s: &str) -> Option<String> {
+        Some(s.to_owned())
+    }
 
     #[test]
     fn a_sign_in_that_named_no_scopes_keeps_what_it_was_given_when_it_asks_for_more() {
-        let had = State { granted: Some("mail.read".into()), ..Default::default() };
-        assert_eq!(widened(&had), None);
-        let had = State { wanted: Some("mail.send".into()), ..had };
-        assert_eq!(widened(&had).as_deref(), Some("mail.read mail.send"));
+        let had = State { granted: scope("mail.read"), ..Default::default() };
+        assert_eq!(asks_for(&had, &had, None, 5).0, None);
+        let had = State { wanted: scope("mail.send"), ..had };
+        assert_eq!(asks_for(&had, &had, None, 5), (scope("mail.read mail.send"), 5));
+        // What the service names as the client is registered anew is asked for too.
+        let anew = State { scope: scope("mail.read profile"), ..Default::default() };
+        assert_eq!(asks_for(&anew, &had, None, 5).0, scope("mail.read profile mail.send"));
+    }
+
+    #[test]
+    fn a_sign_in_pressed_again_asks_for_the_same_but_not_for_good() {
+        let state = State { scope: scope("mail.read"), ..Default::default() };
+        let before = Pending {
+            connection: "c".into(),
+            person: "p".into(),
+            verifier: String::new(),
+            redirect: String::new(),
+            scope: scope("mail.read mail.send"),
+            asked_at: 10,
+            created_at: 10,
+        };
+        // It counts from the first press, or pressing on would never end it.
+        assert_eq!(asks_for(&state, &state, Some(&before), 20), (scope("mail.read mail.send"), 10));
+        assert_eq!(asks_for(&state, &state, Some(&before), 10 + AGAIN_FOR_MS).0, None);
     }
 
     #[test]

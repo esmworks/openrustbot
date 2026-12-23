@@ -912,7 +912,19 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
     let mask = |text: &str| now.as_ref().map_or_else(|| row.mask(text), |n| n.mask(&row.mask(text)));
     match result {
         Ok(v) => Ok(serde_json::from_str(&mask(&v.to_string())).unwrap_or(v)),
-        Err(mcp_client::Failure::Unauthorized { insufficient_scope: true, scope, .. }) => anyhow::bail!(sign_in::lacking(app, &row, scope.as_deref()).await?),
+        Err(mcp_client::Failure::Unauthorized { insufficient_scope: true, scope, .. }) => {
+            let row = now.unwrap_or(row);
+            let more = sign_in::want(app, &row.id, scope.as_deref()).await?;
+            // The refused call closed its session. A service that opens no new one either refuses more than this call:
+            // nothing of the connection works until the person signs in again.
+            if let Ok(r) = remote(app, &row).await
+                && matches!(session(app, &row, &r).await, Err(mcp_client::Failure::Unauthorized { .. }))
+            {
+                set_status(app, &row.id, ConnectionStatus::SignedOut, Some("The service wants more permissions; sign in again.")).await?;
+                anyhow::bail!("{} wants more permissions. The person signs in again in Settings › Connections.", row.name)
+            }
+            anyhow::bail!(sign_in::lacking(&row, more))
+        }
         Err(mcp_client::Failure::Unauthorized { .. }) => {
             let why = "The sign-in ended; sign in again.";
             set_status(app, &row.id, ConnectionStatus::SignedOut, Some(why)).await?;
