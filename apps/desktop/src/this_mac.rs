@@ -251,7 +251,8 @@ impl Host {
     /// Lets the bots ask to use this Mac's screen, or not.
     fn set_this_mac(&mut self, on: bool) {
         self.prefs.this_mac = on;
-        if !on {
+        // On a server elsewhere this is not what its bots go by: they stay shown, and their yes ends with their work.
+        if !on && self.on_this_mac() {
             self.this_mac.acting.clear();
         }
         self.save_prefs();

@@ -238,6 +238,44 @@ async fn on_a_server_elsewhere_only_an_app_that_asks_the_person_itself_is_used()
     s.shutdown().await;
 }
 
+/// Two machines of one person stay linked side by side, or each would throw the other out as it links again; on the
+/// server of one of them the other's app asks for itself.
+#[tokio::test]
+async fn the_newest_of_a_persons_machines_is_used_and_the_other_stays_linked() {
+    for local in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Server::start_with(dir.path(), |c| c.local = local).await;
+        let (key, _) = caller(&s, None).await;
+        let chat = s.chat().await;
+        let offer = MacTell::Offer { bots: vec![], ask: true, here: true };
+        let mut desk = open(&s).await.unwrap();
+        tell(&mut desk, &offer).await;
+        tools_become(&s, &key, true).await;
+        s.send(&chat, "t1", &format!("slowest {}", "word ".repeat(80))).await;
+        turn_runs(&s, &chat).await;
+        let look = || rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+
+        // Linked but not offering yet: the other one is still used.
+        let mut lap = open(&s).await.unwrap();
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+        tell(&mut lap, &offer).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let blind = refused(&s, &key, "mac_click", json!({ "x": 1, "y": 1 })).await;
+        assert!(blind.contains("Look at it first"), "a press meant for one screen does not land on another: {blind}");
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut lap));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+
+        lap.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "the older link was kept: {seen}");
+        s.shutdown().await;
+    }
+}
+
 #[tokio::test]
 async fn a_bot_asks_on_a_card_once_a_turn_and_always_is_kept_by_the_app() {
     let dir = tempfile::tempdir().unwrap();

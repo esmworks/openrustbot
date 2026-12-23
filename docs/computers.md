@@ -111,6 +111,9 @@ so there:
   after half an hour at the longest;
 - the step that waited for the yes is taken only if it was a look, as the screen may have changed meanwhile.
 
+With the app open on several of your Macs, the one that linked last is used. When that changes in the middle of a bot's
+work, the bot has to look at the screen again before it clicks or types.
+
 While a yes holds, whoever runs the server could still act through the bot. Switch it on only for a server you trust.
 
 **Only while the app runs.** The app takes each step itself, so the screen is used only while the app runs, and it

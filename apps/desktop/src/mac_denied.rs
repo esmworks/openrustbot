@@ -4,6 +4,9 @@
 //! and opens the pane. Screen recording and accessibility are checked again each time the window is drawn, so coming
 //! back from System Settings shows them given; the others macOS does not let an app read, so their bar says to ask
 //! the bot to try again.
+//!
+//! On a server elsewhere a bot's commands run on another machine, whose refusals no switch here changes: there only a
+//! step this app itself could not take on this Mac's screen is read.
 
 use crate::actions::button;
 use crate::{Host, shell, t};
@@ -49,8 +52,9 @@ impl Need {
     /// Whether it is given now, for the two macOS lets an app ask about; none for the others. What macOS says of this
     /// window holds for the bot's commands only when a desktop app started the server they run under: one started by
     /// hand, or joined from elsewhere, has the permissions of whatever started it.
-    fn given(self) -> Option<bool> {
-        if crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() {
+    /// A step on the screen is this app's own (`ours`), so there it always holds.
+    fn given(self, ours: bool) -> Option<bool> {
+        if !ours && crate::STARTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_none() {
             return None;
         }
         match self {
@@ -86,6 +90,11 @@ pub(crate) fn need_in(error: &str) -> Option<Need> {
     }
 }
 
+/// The refusal in a failed step's words on a server elsewhere: only of a step this app was to take here.
+fn need_from_elsewhere(error: &str) -> Option<Need> {
+    error.contains(crate::mac_control::NOT_YET).then(|| need_in(error)).flatten()
+}
+
 thread_local! {
     /// The answers whose bar the person closed, for as long as the window is open; the window is drawn on one thread.
     static CLOSED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
@@ -97,6 +106,7 @@ fn found(s: &Host) -> Option<(String, Need)> {
         return None;
     }
     let chat = s.chat.as_deref()?;
+    let need_in = if s.on_this_mac() { need_in } else { need_from_elsewhere };
     let in_parts = |parts: &[Part]| {
         parts.iter().rev().find_map(|p| match p {
             Part::Tool { status: ToolStatus::Failed, error: Some(error), .. } => need_in(error),
@@ -115,7 +125,7 @@ pub fn bar(s: &Host, p: &Pal) -> Option<El> {
     if CLOSED.with(|c| c.borrow().contains(&answer)) {
         return None;
     }
-    let given = need.given();
+    let given = need.given(!s.on_this_mac());
     let words = if given == Some(true) { t!("mac_denied_given", need = need.name()) } else { t!("mac_denied_needs", need = need.name()) };
     let mut line = row()
         .key("mac-denied")
@@ -156,5 +166,12 @@ mod tests {
         assert_eq!(need_in("ls: /Users/me/Library/Mail: Operation not permitted"), Some(Need::Files));
         assert_eq!(need_in("ls: nope: No such file or directory"), None);
         assert_eq!(need_in("chmod: /usr/bin/x: Operation not permitted"), None, "not a folder macOS guards");
+    }
+
+    #[test]
+    fn what_another_machine_refuses_asks_for_nothing_here() {
+        assert_eq!(need_from_elsewhere("chown: /data/documents/a.txt: Operation not permitted"), None);
+        let ours = format!("{}see the screen yet: the person has to allow it in System Settings › Privacy & Security › Screen Recording.", crate::mac_control::NOT_YET);
+        assert_eq!(need_from_elsewhere(&ours), Some(Need::ScreenRecording));
     }
 }
