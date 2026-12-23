@@ -6,7 +6,7 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.65.0 — 2026-12-23
 
 ### Added
 
@@ -74,6 +74,10 @@ start.
   own apps do. The bot was told it could not be fetched.
 - A question with very long words, such as a bot's new instructions to allow, can be answered in the strip at the top of
   the Mac's screen: the words scroll, and the buttons stay below them. They were pushed out of sight.
+- `NO_REPLY`, with which a bot says it has nothing to tell, no longer shows in the chat or in a phone's notice when the
+  bot wrote something before it. A routine's run that ends so is taken out with the notes on the way; elsewhere what the
+  bot wrote stays, without the word.
+- A connected service that asks to be signed in to again has a button for it on the phone too.
 
 ## 0.64.0 — 2026-12-23
 
