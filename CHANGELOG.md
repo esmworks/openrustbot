@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.67.0 — 2026-12-23
+
+### Fixed
+
+- A file a bot on ChatGPT made and linked in its reply, such as a table or a report, opens on the desktop when the link
+  is pressed. Such a link starts with `sandbox:`, which the app took for a kind of address it does not open, so the
+  press did nothing and said nothing. This holds for links in earlier messages too, as long as the file is still there.
+
 ## 0.66.0 — 2026-12-23
 
 ### Added
