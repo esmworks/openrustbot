@@ -34,6 +34,9 @@ pub(super) struct Tool {
     /// The question of the card that asks before it runs; none runs as the bot's mode has it.
     #[serde(default)]
     pub(super) asks: Option<String>,
+    /// The fields that make it ask, when it does not ask each time.
+    #[serde(default)]
+    asks_with: Vec<String>,
     /// The records that card names.
     #[serde(default)]
     pub(super) shows: Vec<Shown>,
@@ -73,12 +76,18 @@ impl Tool {
         self.method == "GET"
     }
 
+    /// Whether a card asks before it runs with `args`.
+    pub(super) fn asks_for(&self, args: &Value) -> bool {
+        self.asks.is_some() && (self.asks_with.is_empty() || self.asks_with.iter().any(|k| args.get(k).is_some_and(|v| !v.is_null())))
+    }
+
     fn fields(&self) -> Option<&Map<String, Value>> {
         self.input.get("properties").and_then(Value::as_object)
     }
 
     /// The request `args` make. A field the tool does not have is refused rather than passed over: a filter that is
-    /// silently dropped would give a list that looks like the answer.
+    /// silently dropped would give a list that looks like the answer. So is a value of another shape than the field's:
+    /// a card says what a call does by reading those shapes, and must not pass over what KolayBi may still take.
     pub(super) fn request(&self, args: &Value) -> anyhow::Result<Request> {
         let none = Map::new();
         let args = match args {
@@ -91,6 +100,9 @@ impl Tool {
         for (k, v) in args.iter().filter(|(_, v)| !v.is_null()) {
             if !known.contains_key(k) {
                 bail!("{} has no field {k}; it has {}", self.name, known.keys().map(String::as_str).collect::<Vec<_>>().join(", "));
+            }
+            if let Some(schema) = known.get(k) {
+                fits(k, schema, v)?;
             }
             if !named_in(&self.path, k) {
                 rest.insert(k.clone(), v.clone());
@@ -130,6 +142,47 @@ impl Tool {
             }
         }
     }
+}
+
+/// Whether `v` has the shape `schema` gives the field `name`, down to what is inside it. A number may come as text, as
+/// models write ids; one of a few choices is exactly one of them.
+fn fits(name: &str, schema: &Value, v: &Value) -> anyhow::Result<()> {
+    if let Some(choices) = schema.get("enum").and_then(Value::as_array) {
+        if choices.contains(v) {
+            return Ok(());
+        }
+        bail!("{name} is one of {}", choices.iter().map(Value::to_string).collect::<Vec<_>>().join(", "));
+    }
+    let kind = schema.get("type").and_then(Value::as_str).unwrap_or_default();
+    let right = match (kind, v) {
+        ("integer", Value::Number(n)) => n.is_i64() || n.is_u64(),
+        ("integer", Value::String(s)) => s.trim().parse::<i64>().is_ok(),
+        ("number", Value::String(s)) => s.trim().parse::<f64>().is_ok_and(f64::is_finite),
+        ("number", Value::Number(_)) | ("string", Value::String(_) | Value::Number(_)) | ("boolean", Value::Bool(_)) => true,
+        ("array", Value::Array(items)) => {
+            let item = schema.get("items").unwrap_or(&Value::Null);
+            for (i, v) in items.iter().enumerate() {
+                fits(&format!("{name}[{i}]"), item, v)?;
+            }
+            true
+        }
+        ("object", Value::Object(o)) => {
+            let known = schema.get("properties").and_then(Value::as_object).context("the field has no fields")?;
+            for (k, v) in o.iter().filter(|(_, v)| !v.is_null()) {
+                fits(&format!("{name}.{k}"), known.get(k).with_context(|| format!("{name} has no field {k}"))?, v)?;
+            }
+            let needed = schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+            if let Some(missing) = needed.into_iter().find(|k| o.get(*k).is_none_or(Value::is_null)) {
+                bail!("{name}.{missing} is needed");
+            }
+            true
+        }
+        _ => false,
+    };
+    if !right {
+        bail!("{name} is not {} {kind}", if matches!(kind, "integer" | "array" | "object") { "an" } else { "a" });
+    }
+    Ok(())
 }
 
 /// Whether `path` takes the argument `key`.
@@ -198,6 +251,7 @@ mod tests {
             for s in &t.shows {
                 assert!(s.fields.iter().all(|f| f.starts_with('/')) && s.each.as_ref().is_none_or(|e| fields.contains_key(e)), "{}", t.name);
             }
+            assert!(t.asks_with.iter().all(|k| t.asks.is_some() && fields.contains_key(k)), "{}", t.name);
             if let Some(asks) = &t.asks {
                 assert!(super::super::ask::question(asks).is_some(), "{}: no question {asks}", t.name);
             }
@@ -232,6 +286,30 @@ mod tests {
         }
         assert!(get.request(&json!({})).unwrap_err().to_string().contains("document_id is needed"));
         assert!(named("list_invoices").unwrap().request(&json!({ "customer": 1 })).unwrap_err().to_string().contains("associate_id"));
+    }
+
+    #[test]
+    fn a_value_a_card_could_not_show_is_refused() {
+        let map = named("map_online_bank_transaction").unwrap();
+        let entry = json!({ "id": 1, "amount": 2.5 });
+        for invoices in [json!({ "0": entry }), json!("[]"), json!([{ "id": 1 }]), json!([{ "id": 1, "amount": 2, "note": "x" }]), json!([1])] {
+            assert!(map.request(&json!({ "transaction_id": "66d0", "vault_id": 12, "invoices": invoices })).is_err(), "{invoices}");
+        }
+        let transfer = |way: Value| json!({ "associate_id": 1, "destination_associate_id": 2, "amount": "10.5", "currency": "try", "cash_flow_direction": way });
+        let tool = named("transfer_between_associates").unwrap();
+        for way in [json!("1"), json!(-1.0), json!(0), json!(5)] {
+            assert!(tool.request(&transfer(way.clone())).is_err(), "{way}");
+        }
+        assert!(tool.request(&transfer(json!(-1))).is_ok());
+    }
+
+    #[test]
+    fn preparing_asks_only_when_it_says_where_the_document_goes_or_is_paid() {
+        let prepare = named("prepare_e_document").unwrap();
+        assert!(!prepare.asks_for(&json!({ "document_id": 18, "receiver_email": null })));
+        assert!(prepare.asks_for(&json!({ "document_id": 18, "receiver_email": "a@example.com" })));
+        assert!(named("convert_order_to_invoice").unwrap().asks_for(&json!({ "document_id": 1, "receiver_email": "a@example.com" })));
+        assert!(named("send_e_document").unwrap().asks_for(&json!({ "document_id": 18 })));
     }
 
     #[test]

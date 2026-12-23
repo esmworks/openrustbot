@@ -13,6 +13,9 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 /// The most one answer may take here, a file as text included.
 const ANSWER_MAX: usize = 40 * 1024 * 1024;
 
+/// What a bot is told of a change that no answer settles.
+const MAYBE_DONE: &str = "It may have been done: look at the record before trying again.";
+
 /// The tokens given so far, by the connection and what they were given for. KolayBi gives the same one until the key is
 /// renewed, so asking before each call would only spend the calls a minute it allows.
 static TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
@@ -120,6 +123,10 @@ impl<'a> Api<'a> {
             return Ok(v);
         }
         let why = refusal(status, &v);
+        // A server's own trouble, or a gateway's that waited no longer, can come after the change was made.
+        if status.is_server_error() && request.method != Method::GET {
+            return Err(Refused::Lost(format!("KolayBi answered {}: {why} {MAYBE_DONE}", status.as_u16())));
+        }
         Err(if status == StatusCode::UNAUTHORIZED { Refused::SignIn(why) } else { Refused::Said { status: status.as_u16(), why } })
     }
 
@@ -141,7 +148,7 @@ impl<'a> Api<'a> {
 
 /// The answer to `req`. When none comes to a request that `changes`, the bot is told not to just repeat it.
 async fn answer(req: reqwest::RequestBuilder, changes: bool) -> Result<(StatusCode, Value), Refused> {
-    let lost = |why: String| Refused::Lost(if changes { format!("{why} It may have been done: look at the record before trying again.") } else { why });
+    let lost = |why: String| Refused::Lost(if changes { format!("{why} {MAYBE_DONE}") } else { why });
     let mut resp = req.send().await.map_err(|e| {
         let never_went = e.is_connect();
         let why = format!("KolayBi cannot be reached: {}.", outbound::why(e));

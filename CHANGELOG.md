@@ -26,7 +26,8 @@ start.
   adding invoices, customers, products and payments. "KolayBi API" does what that one cannot: send and cancel e-invoices
   and e-archive invoices, keep a document's PDF, read the movements of connected banks and match them with invoices,
   delete records, and transfer between accounts. Before each step that sends an official document, deletes or books
-  money, a card asks you, naming the record as KolayBi has it, whatever the bot's mode.
+  money, a card asks you, naming the record as KolayBi has it, whatever the bot's mode; so does preparing a document
+  with an e-mail address or payment details of the bot's.
 
 ### Changed
 

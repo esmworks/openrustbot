@@ -243,6 +243,8 @@
   "x_repost_confirm": "{bot}, {author} gönderisini {account} hesabından repost etmek istiyor.",
   "x_repost_allow": "Repost et",
   "x_repost_deny": "Etme",
+  "kolaybi_prepare_e_document": "{bot}, bu faturayı {connection} hesabında aşağıdaki bilgilerle resmî e-belge olarak gönderime hazırlamak istiyor. Gönderirken çıkan kart bu bilgileri göstermez.",
+  "kolaybi_convert_order_to_invoice": "{bot}, {connection} hesabında bu siparişten fatura oluşturmak istiyor. E-belgesi aşağıdaki adrese gider; gönderirken çıkan kart bu adresi göstermez.",
   "kolaybi_send_e_document": "{bot}, bu faturayı {connection} üzerinden resmî e-belge olarak alıcısına ve GİB'e göndermek istiyor.",
   "kolaybi_resend_e_document": "{bot}, bu resmî faturayı {connection} üzerinden yeniden göndermek istiyor.",
   "kolaybi_cancel_e_document": "{bot}, bu resmî faturayı {connection} üzerinden iptal etmek istiyor. Fatura KolayBi'den de silinir.",

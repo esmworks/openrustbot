@@ -4,7 +4,8 @@
 //!
 //! The tools are a table (`tools.json`), one for each address of the API: its fields, whether it only reads, and what a
 //! card shows before it runs. One that sends an official document, deletes, or books money asks the person each time,
-//! whatever the bot's mode ([`ask`]): the tax authority and the books do not forget it.
+//! whatever the bot's mode ([`ask`]): the tax authority and the books do not forget it. So does one that sets where
+//! an official document goes or is paid to, as KolayBi does not document giving that back for the sending card to show.
 
 mod api;
 mod ask;
@@ -52,7 +53,7 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, key: &str, name: &str, 
     let tool = table::named(name).with_context(|| format!("no tool {name}"))?;
     let request = tool.request(args)?;
     let api = api::Api::of(app, row, key);
-    if tool.asks.is_some()
+    if tool.asks_for(args)
         && let Some(not_done) = ask::agreed(app, caller, row, &api, tool, args).await?
     {
         return Ok(not_done);

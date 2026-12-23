@@ -243,6 +243,8 @@
   "x_repost_confirm": "{bot} wants to repost {author}'s post from {account}.",
   "x_repost_allow": "Repost",
   "x_repost_deny": "Don't repost",
+  "kolaybi_prepare_e_document": "{bot} wants to prepare this invoice for sending as an official e-document in {connection}, with the details below. The card that asks before it is sent does not show them.",
+  "kolaybi_convert_order_to_invoice": "{bot} wants to make an invoice from this order in {connection}. Its e-document goes to the address below, which the card that asks before it is sent does not show.",
   "kolaybi_send_e_document": "{bot} wants to send this invoice to its buyer and the tax authority as an official e-document, through {connection}.",
   "kolaybi_resend_e_document": "{bot} wants to send this official invoice again, through {connection}.",
   "kolaybi_cancel_e_document": "{bot} wants to cancel this official invoice through {connection}. The invoice is deleted in KolayBi too.",

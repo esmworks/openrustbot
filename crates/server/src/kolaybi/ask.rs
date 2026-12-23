@@ -7,13 +7,18 @@ use crate::App;
 use crate::cards::{self, Confirmed};
 use crate::connections::Row;
 use crate::mcp::Caller;
-use anyhow::Context;
+use anyhow::{Context, bail};
 use i18n::{Key, Text};
 use serde_json::{Map, Value, json};
+
+/// The most of a record's field a card shows: its words are others', and long ones must not crowd out the rest.
+const FIELD_MAX: usize = 200;
 
 /// The question of the tools that ask as `asks`.
 pub(super) fn question(asks: &str) -> Option<Key> {
     Some(match asks {
+        "prepare_e_document" => Key::KolaybiPrepareEDocument,
+        "convert_order_to_invoice" => Key::KolaybiConvertOrderToInvoice,
         "send_e_document" => Key::KolaybiSendEDocument,
         "resend_e_document" => Key::KolaybiResendEDocument,
         "cancel_e_document" => Key::KolaybiCancelEDocument,
@@ -33,6 +38,10 @@ pub(super) fn question(asks: &str) -> Option<Key> {
 pub(super) async fn agreed(app: &App, caller: &Caller, row: &Row, api: &Api<'_>, tool: &Tool, args: &Value) -> anyhow::Result<Option<String>> {
     let key = tool.asks.as_deref().and_then(question).context("this tool has no question to ask")?;
     let shown = detail(api, tool, args).await?;
+    // The card cuts a longer detail, and the person must not agree to what they could not read.
+    if shown.chars().count() > cards::CONFIRM_DETAIL_MAX {
+        bail!("This does not fit on one card for the person to read whole, so nothing was done. Give shorter texts, or fewer records at once.");
+    }
     let bot = app.hub.bot(&caller.bot).await?.map(|(_, b)| b.name).unwrap_or_default();
     let locale = app.locale_of(&caller.person);
     let question = Text::with(key, [("bot", bot), ("connection", row.name.clone())]).render(locale);
@@ -80,7 +89,7 @@ async fn detail(api: &Api<'_>, tool: &Tool, args: &Value) -> anyhow::Result<Stri
     }
     let told = |k: &str| k == "cash_flow_direction" || tool.shows.iter().any(|s| s.each.as_deref() == Some(k) || (s.each.is_none() && named_in(&s.path, k)));
     for (k, v) in args.iter().filter(|(k, v)| !v.is_null() && !told(k)) {
-        lines.push(format!("{k}: {}", v.as_str().map_or_else(|| v.to_string(), str::to_owned)));
+        lines.push(format!("{k}: {}", line(&v.as_str().map_or_else(|| v.to_string(), str::to_owned))));
     }
     Ok(lines.join("\n"))
 }
@@ -94,10 +103,31 @@ async fn record(api: &Api<'_>, shown: &Shown, args: &Map<String, Value>) -> anyh
         .fields
         .iter()
         .filter_map(|f| match data.pointer(f)? {
-            Value::String(s) => Some(s.trim().to_owned()).filter(|s| !s.is_empty()),
+            Value::String(s) => Some(short(line(s))).filter(|s| !s.is_empty()),
             Value::Number(n) => Some(n.to_string()),
             _ => None,
         })
         .collect();
     Ok(if words.is_empty() { path } else { words.join(" · ") })
+}
+
+/// `text` on one line, without what shows as nothing: a line break in it would read as a line of the card's own.
+fn line(text: &str) -> String {
+    let text: String = engine::unseen::clean(text).chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn short(text: String) -> String {
+    if text.chars().count() <= FIELD_MAX { text } else { text.chars().take(FIELD_MAX).chain(['…']).collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_cannot_draw_a_line_of_the_card() {
+        assert_eq!(line("mahsup\namount: 10\r\n\u{2028}currency:\u{200b} try "), "mahsup amount: 10 currency: try");
+        assert_eq!(short("x".repeat(300)).chars().count(), FIELD_MAX + 1);
+    }
 }

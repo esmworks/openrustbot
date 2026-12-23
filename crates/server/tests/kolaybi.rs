@@ -25,6 +25,8 @@ struct Fake {
     /// How many tokens were given; only the last is taken.
     tokens: usize,
     total: f64,
+    /// Changes are made, and answered as a gateway that waited no longer answers.
+    gateway: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -47,6 +49,9 @@ async fn api(State(f): State<Shared>, method: Method, uri: Uri, headers: HeaderM
         return said(StatusCode::UNAUTHORIZED, "Yetkisiz erişim.");
     }
     f.asked.push((format!("{method} {}", uri.to_string().trim_start_matches("/v1/")), body));
+    if f.gateway && method != Method::GET {
+        return (StatusCode::GATEWAY_TIMEOUT, "<html>").into_response();
+    }
     let ok = |v: Value| axum::Json(json!({ "data": v, "success": true })).into_response();
     match (method.as_str(), uri.path().trim_start_matches("/v1/")) {
         ("GET", "companies") => ok(json!([{ "name": "ACME", "logo": "iVBOR" }])),
@@ -228,9 +233,30 @@ async fn kolaybi_sends_and_books_only_what_the_person_agreed_to() {
         moved.await.unwrap().unwrap();
     }
 
+    // Where the document goes is not on the sending card, so preparing it with an address asks; without one it does not.
+    let refused = call(&s, &key, "prepare_e_document", json!({ "document_id": 18 })).await.unwrap().unwrap_err();
+    assert!(refused.contains("Kayıt bulunamadı."), "{refused}");
+    let prepared = call(&s, &key, "prepare_e_document", json!({ "document_id": 18, "receiver_email": "a@example.com" }));
+    let card = asked_card(&mut feed).await;
+    assert!(detail(&card).ends_with("try\nreceiver_email: a@example.com"), "{}", detail(&card));
+    press(&s, &card, "no").await;
+    prepared.await.unwrap().unwrap();
+
+    // What a card cannot show whole is not asked about.
+    let args = json!({ "description": "x".repeat(7000), "associate_id": 1, "destination_associate_id": 2, "amount": 10, "currency": "try", "cash_flow_direction": 1 });
+    let refused = call(&s, &key, "transfer_between_associates", args).await.unwrap().unwrap_err();
+    assert!(refused.contains("does not fit"), "{refused}");
+
+    // A gateway's answer does not say whether the change was made.
+    f.lock().unwrap().gateway = true;
+    let sent = call(&s, &key, "send_e_document", json!({ "document_id": 18 }));
+    press(&s, &asked_card(&mut feed).await, "yes").await;
+    let unsure = sent.await.unwrap().unwrap_err();
+    assert!(unsure.contains("may have been done") && !unsure.contains("refused"), "{unsure}");
+
     // A record that cannot be shown is not asked about, and nothing is done.
     let refused = call(&s, &key, "delete_invoice", json!({ "document_id": 7 })).await.unwrap().unwrap_err();
     assert!(refused.contains("nothing was done"), "{refused}");
-    assert_eq!(changed(&f).len(), 3);
+    assert_eq!(changed(&f).len(), 5);
     s.shutdown().await;
 }
