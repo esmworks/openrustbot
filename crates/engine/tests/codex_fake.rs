@@ -707,3 +707,29 @@ async fn a_voice_note_is_given_as_sound_beside_the_words() {
     assert_eq!(input[1], serde_json::json!({ "type": "localAudio", "path": note }));
     codex.close().await;
 }
+
+/// One question outside any chat: its words go to a thread that can only answer, and what it cost is told.
+#[tokio::test]
+async fn a_question_beside_the_chats_is_answered_and_a_step_instead_ends_it() {
+    let rig = rig();
+    let ask = async |name: &str, words: &str, wait: u64| {
+        let scratch = rig.dir.path().join(name);
+        let answer = engine::codex::complete(&rig.config, &scratch, Some("gpt-small"), Some("low"), "Answer in JSON.", words, Duration::from_millis(wait)).await;
+        (answer, std::fs::read_to_string(scratch.join("codex-home/fake.log")).unwrap_or_default())
+    };
+    let (answer, log) = ask("a", "redo this", 20_000).await;
+    let answer = answer.unwrap();
+    assert_eq!((answer.text.as_str(), answer.usage.models[0].model.as_str()), ("The answer.", "gpt-default"), "the whole message, not one that was taken back");
+    let sent = |what: &str| assert!(log.contains(what), "{what} in {log}");
+    for what in [r#""experimentalApi":true"#, r#""environments":[]"#, r#""ephemeral":true"#, r#""baseInstructions":"Answer in JSON.""#, r#""features.shell_tool":false"#, r#""model":"gpt-small""#, r#""effort":"low""#] {
+        sent(what);
+    }
+    assert!(log.contains("KEY none"), "no tool server is reached");
+
+    let (answer, log) = ask("b", "approve", 20_000).await;
+    assert!(answer.unwrap_err().to_string().contains("commandExecution"), "{log}");
+    let (answer, _) = ask("c", "boom", 20_000).await;
+    assert!(answer.unwrap_err().to_string().contains("usage limit reached"));
+    let (answer, _) = ask("d", "slow", 700).await;
+    assert!(answer.unwrap_err().to_string().contains("in time"));
+}
