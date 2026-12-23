@@ -17,7 +17,7 @@ pub fn allow(bots: &[String]) {
     *ALLOWED.write().unwrap_or_else(std::sync::PoisonError::into_inner) = bots.to_vec();
 }
 
-fn allowed(bot: &str) -> bool {
+pub fn allowed(bot: &str) -> bool {
     ALLOWED.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|b| b == bot)
 }
 

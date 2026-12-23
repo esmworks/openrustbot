@@ -44,6 +44,7 @@ pub(crate) fn top(s: &Host, p: &Pal) -> Vec<El> {
     crate::space_pick::dialog(s, p);
     // Last, so a box that asks over another box is the one in front.
     asking(s, p);
+    crate::screen_leave::dialog(s, p);
     let mut out = LAYER.with(|l| std::mem::take(&mut *l.borrow_mut()));
     out.extend(toast(s, p));
     out

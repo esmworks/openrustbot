@@ -93,7 +93,7 @@ thread_local! {
 
 /// The refusal in the open chat's running turn, or else in its last answer, with the answer's id.
 fn found(s: &Host) -> Option<(String, Need)> {
-    if !s.on_this_mac() {
+    if !s.offers_screen() {
         return None;
     }
     let chat = s.chat.as_deref()?;

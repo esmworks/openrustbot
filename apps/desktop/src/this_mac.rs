@@ -4,6 +4,9 @@
 //! this Mac's screen, and takes each step itself (`mac_control`). The settings' "This Mac" section turns asking off,
 //! shows the system's permissions and takes a bot's from-now-on back. While a bot uses the screen, the strip at the
 //! top of the screen and the menu bar say so, and stopping it there takes its from-now-on back too.
+//!
+//! A server elsewhere is offered the screen only once the person turned it on for that server
+//! (`Prefs::screen_servers`), and there the app asks them itself, for the work at hand alone (`screen_leave`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,6 +36,8 @@ pub enum Event {
     Step(String),
     /// The person let a bot use the screen from now on, on a card in its chat.
     Always(String),
+    /// What the app asks the person about a bot changed (`screen_leave`).
+    Asks,
 }
 
 /// The offer while there is one to make, the bots that used the screen lately with the time of their last step, and
@@ -43,14 +48,12 @@ pub struct ThisMac {
     acting: HashMap<String, i64>,
     stopped: std::collections::HashSet<String>,
     pub(crate) at: crate::at_computer::AtThis,
+    pub(crate) leaves: crate::screen_leave::Leaves,
 }
-
-/// The bots that need not ask, and whether the others may.
-type Offer = (Vec<String>, bool);
 
 struct Link {
     base: String,
-    offer: tokio::sync::watch::Sender<Offer>,
+    offer: tokio::sync::watch::Sender<MacTell>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -79,20 +82,34 @@ impl Host {
         cfg!(target_os = "macos") && self.open == Open::Here && self.me.is_some()
     }
 
+    /// The saved server elsewhere the window is on, by id, when this is a Mac.
+    fn elsewhere(&self) -> Option<&str> {
+        match &self.open {
+            Open::Remote(id) if cfg!(target_os = "macos") && self.me.is_some() => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether the bots of the server the window is on may come to use this screen.
+    pub(crate) fn offers_screen(&self) -> bool {
+        self.on_this_mac() || self.elsewhere().is_some_and(|id| self.prefs.screen_servers.iter().any(|s| s == id))
+    }
+
     /// The person's own bots here.
-    fn own_bots(&self) -> Vec<&Bot> {
+    pub(crate) fn own_bots(&self) -> Vec<&Bot> {
         let me = self.me.as_ref().map(|m| m.id.as_str());
         self.store.bots().iter().filter(|b| b.owner.as_deref() == me && b.archived != Some(true)).collect()
     }
 
-    /// What this Mac offers: none away from its own server.
-    fn screen_offer(&self) -> Offer {
+    /// What this Mac offers the server the window is on: on one elsewhere never a bot that need not ask.
+    fn screen_offer(&self) -> MacTell {
         if !self.on_this_mac() {
-            return (vec![], false);
+            let on = self.offers_screen();
+            return MacTell::Offer { bots: vec![], ask: on, here: on };
         }
         let mut always: Vec<String> = self.own_bots().into_iter().filter(|b| self.prefs.screen_bots.contains(&b.id)).map(|b| b.id.clone()).collect();
         always.sort();
-        (always, self.prefs.this_mac)
+        MacTell::Offer { bots: always, ask: self.prefs.this_mac, here: false }
     }
 
     /// Keeps the offer to this computer's server, told anew on the same link when it changes, and no link while there
@@ -100,12 +117,18 @@ impl Host {
     pub(crate) fn this_mac_sync(&mut self) {
         self.at_computer_sync();
         let offer = self.screen_offer();
-        let allowed: Vec<String> = if offer.1 { self.own_bots().into_iter().map(|b| b.id.clone()).collect() } else { offer.0.clone() };
+        let (always, ask) = match &offer {
+            MacTell::Offer { bots, ask, .. } => (bots.clone(), *ask),
+            _ => return,
+        };
+        let nothing = always.is_empty() && !ask;
+        let allowed: Vec<String> = if ask { self.own_bots().into_iter().map(|b| b.id.clone()).collect() } else { always };
         let allowed: Vec<String> = allowed.into_iter().filter(|b| !self.this_mac.stopped.contains(b)).collect();
         crate::mac_control::allow(&allowed);
         let base = self.endpoint.base.clone();
-        if offer.0.is_empty() && !offer.1 {
+        if nothing {
             self.this_mac.link = None;
+            self.this_mac.leaves.close(false);
             return;
         }
         if let Some(link) = self.this_mac.link.as_ref().filter(|l| l.base == base) {
@@ -119,19 +142,28 @@ impl Host {
         self.this_mac.link = self.this_mac_link(base, offer);
     }
 
-    fn this_mac_link(&self, base: String, offer: Offer) -> Option<Link> {
+    fn this_mac_link(&self, base: String, offer: MacTell) -> Option<Link> {
         let (Some(rt), Some(waker)) = (&self.runtime, self.waker.clone()) else { return None };
         let (offer, offered) = tokio::sync::watch::channel(offer);
         let (api, inbox) = (self.api.clone(), self.inbox.clone());
-        let take: Arc<dyn Fn(&MacAsk) -> MacTell + Send + Sync> = Arc::new(answer);
+        let tell = Arc::new(move |event: Event| {
+            inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::ThisMac(event));
+            waker();
+        });
+        let take: Arc<dyn Fn(&MacAsk) -> MacTell + Send + Sync> = if self.on_this_mac() {
+            Arc::new(answer)
+        } else {
+            let (leaves, tell) = (self.this_mac.leaves.asker(), tell.clone());
+            Arc::new(move |ask| {
+                // A bot not offered, or stopped by the person, is refused without a question.
+                let may = if crate::mac_control::allowed(&ask.bot) { leaves.wait(&ask.bot, &ask.step, || tell(Event::Asks)) } else { Ok(()) };
+                may.map_or_else(|why| MacTell::Failed { id: ask.id, why }, |()| answer(ask))
+            })
+        };
         let task = rt.spawn(async move {
             let mut pause = RETRY_FIRST;
             loop {
                 let opened = std::time::Instant::now();
-                let tell = |event: Event| {
-                    inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push_back(Incoming::ThisMac(event));
-                    waker();
-                };
                 let heard = |ask: &MacAsk| tell(Event::Step(ask.bot.clone()));
                 let kept = |bot: &str| tell(Event::Always(bot.to_owned()));
                 if let Err(e) = api.serve_this_mac(offered.clone(), take.clone(), heard, kept).await {
@@ -146,10 +178,10 @@ impl Host {
 
     pub(crate) fn this_mac_event(&mut self, event: Event) {
         match event {
-            Event::Step(bot) => {
-                self.this_mac.acting.insert(bot, self.now_ms);
-                self.refresh_tray();
-            }
+            // Elsewhere a step first waits for the person's yes, which shows the bot as using the screen.
+            Event::Step(bot) if self.on_this_mac() || self.this_mac.leaves.given(&bot) => self.screen_used(&bot),
+            Event::Step(_) => {}
+            Event::Asks => self.screen_asks(),
             Event::Always(bot) => {
                 if !self.prefs.screen_bots.contains(&bot) {
                     self.prefs.screen_bots.push(bot);
@@ -158,6 +190,19 @@ impl Host {
                 self.this_mac_sync();
             }
         }
+    }
+
+    pub(crate) fn screen_used(&mut self, bot: &str) {
+        self.this_mac.acting.insert(bot.to_owned(), self.now_ms);
+        self.refresh_tray();
+    }
+
+    /// A box waits for the person, who may be in another app.
+    fn screen_asks(&self) {
+        let Some(id) = self.this_mac.leaves.asking().filter(|_| !self.window_focused) else { return };
+        let Some(bot) = self.own_bots().into_iter().find(|b| b.id == id) else { return };
+        let chat = self.store.chats().iter().find(|c| c.bot == id && self.store.live(&c.id).is_some()).map(|c| c.id.clone()).unwrap_or_default();
+        crate::os_notice::post(&format!("screen-{id}"), &t!("screen_leave_title", bot = bot.name), t!("screen_leave_notice"), &chat);
     }
 
     /// Forgets the bots that stopped using the screen: their turn ended, or a while went by since their last step
@@ -177,7 +222,15 @@ impl Host {
         if self.this_mac.stopped.len() != stopped {
             self.this_mac_sync();
         }
-        self.this_mac.acting.retain(|_, last| at - *last < SHOWN_FOR);
+        let leaves = &self.this_mac.leaves;
+        self.this_mac.acting.retain(|bot, last| {
+            let still = at - *last < SHOWN_FOR;
+            // A yes given here is for the work it was asked for.
+            if !still {
+                leaves.take_back(bot);
+            }
+            still
+        });
         if let Some(next) = self.this_mac.acting.values().map(|last| last + SHOWN_FOR).min() {
             tx.wake_at(now + (next - at).max(0) as f64 / 1000.0);
         }
@@ -206,6 +259,20 @@ impl Host {
         self.refresh_tray();
     }
 
+    /// Lets the bots of the server elsewhere the window is on ask to use this Mac's screen, or not.
+    fn set_screen_server(&mut self, on: bool) {
+        let Some(id) = self.elsewhere().map(str::to_owned) else { return };
+        self.prefs.screen_servers.retain(|s| *s != id);
+        if on {
+            self.prefs.screen_servers.push(id);
+        } else {
+            self.this_mac.acting.clear();
+        }
+        self.save_prefs();
+        self.this_mac_sync();
+        self.refresh_tray();
+    }
+
     /// The bot asks again before it uses the screen.
     fn forget_always(&mut self, bot: &str) {
         self.prefs.screen_bots.retain(|b| b != bot);
@@ -218,6 +285,7 @@ impl Host {
     pub(crate) fn stop_screen(&mut self, bot: &str) {
         let name = self.store.bots().iter().find(|b| b.id == bot).map(|b| b.name.clone()).unwrap_or_default();
         self.this_mac.acting.remove(bot);
+        self.this_mac.leaves.take_back(bot);
         self.this_mac.stopped.insert(bot.to_owned());
         self.prefs.screen_bots.retain(|b| b != bot);
         self.save_prefs();
@@ -234,6 +302,12 @@ pub(crate) fn settings(s: &Host, p: &Pal) -> Vec<El> {
     let asking = card(p, "this-mac", Some(t!("this_mac_title")), None, vec![item(p, "this-mac-ask", None, t!("this_mac_ask"), Some(hint), vec![
         shell::switch(p, "this-mac-ask-switch", on).on_press(move |s: &mut Host| s.set_this_mac(!on)),
     ])]);
+    let there = s.elsewhere().map(|_| {
+        let on = s.offers_screen();
+        card(p, "this-mac-there", Some(t!("this_mac_there_title", server = s.server_name(&s.open)).as_str()), None, vec![item(p, "this-mac-there-ask", None, t!("this_mac_there"), Some(t!("this_mac_there_hint").to_owned()), vec![
+            shell::switch(p, "this-mac-there-switch", on).on_press(move |s: &mut Host| s.set_screen_server(!on)),
+        ])])
+    });
     let permission = |key: &str, label: &str, given: bool, pane: &'static str| {
         let state = if given { t!("this_mac_permission_given") } else { t!("this_mac_permission_missing") };
         let open = button(p, &format!("{key}-open"), t!("this_mac_permission_open"), Variant::Neutral, None, true).on_press(move |_: &mut Host| {
@@ -258,5 +332,5 @@ pub(crate) fn settings(s: &Host, p: &Pal) -> Vec<El> {
         .collect();
     let none = always.is_empty().then(|| t!("this_mac_always_none").to_owned());
     let bots = card(p, "this-mac-always", Some(t!("this_mac_always")), none, always);
-    vec![asking, permissions, bots]
+    there.into_iter().chain([asking, permissions, bots]).collect()
 }

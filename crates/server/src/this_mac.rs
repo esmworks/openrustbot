@@ -1,9 +1,15 @@
-//! The screen of the machine the server runs on, used by a bot as a person would: it looks at it and uses the mouse
-//! and keyboard there. Only on the desktop app's own server, and only while the app there offers it over a WebSocket:
-//! the app takes each step itself, as only it has the system's leave to see the screen and to move the mouse. A bot
-//! of the person's own asks on a card in its chat the first time in a turn, unless the person let it use the screen
-//! from now on; that choice is kept by the app, on that machine, and the server keeps none of its own. With the app
-//! closed the bot is offered none of these tools. The app shows while a bot uses the screen and stops it at a press.
+//! The screen of the person's own machine, used by a bot as a person would: it looks at it and uses the mouse and
+//! keyboard there. Only while the desktop app there offers it over a WebSocket: the app takes each step itself, as only
+//! it has the system's leave to see the screen and to move the mouse. With the app closed the bot is offered none of
+//! these tools. The app shows while a bot uses the screen and stops it at a press.
+//!
+//! On the desktop app's own server a bot of the person's own asks on a card in its chat the first time in a turn,
+//! unless the person let it use the screen from now on; that choice is kept by the app, on that machine, and the server
+//! keeps none of its own.
+//!
+//! On a server elsewhere whoever runs it could answer such a card, and so reach into a machine that is not theirs.
+//! There the app asks the person itself, on the machine, and this side only passes the steps on; an app that would leave
+//! the asking to the server is offered to nobody. Each person's link serves their own bots alone.
 
 use crate::App;
 use crate::access::Caller as Person;
@@ -27,6 +33,9 @@ use tokio::sync::{mpsc, oneshot};
 
 /// How long a step may take on the machine, the picture after it included.
 const STEP_WAIT: Duration = Duration::from_secs(60);
+/// How much longer one may take when the app asks the person first: longer than the app waits for their answer, so the
+/// bot hears why.
+const ASKED_THERE: Duration = Duration::from_secs(150);
 /// The longest text typed in one step.
 const TYPE_MAX: usize = 4000;
 const MODIFIERS: [&str; 4] = ["shift", "ctrl", "alt", "cmd"];
@@ -34,12 +43,12 @@ const PING: Duration = Duration::from_secs(25);
 
 type Answer = Result<(Vec<u8>, u32, u32), String>;
 
-/// The app's link while it is open: whose machine it is, whether a bot may ask for the screen, the bots that need not
-/// ask, and the steps sent and not yet answered.
+/// A person's app's link while it is open: whether a bot may ask for the screen, whether the app does the asking, the
+/// bots that need not ask, and the steps sent and not yet answered.
 struct Held {
     number: u64,
-    person: String,
     ask: bool,
+    here: bool,
     always: HashSet<String>,
     asks: mpsc::UnboundedSender<String>,
     waiting: HashMap<i64, oneshot::Sender<Answer>>,
@@ -50,7 +59,8 @@ type Turn = (String, String);
 
 #[derive(Default)]
 pub struct ThisMac {
-    held: Mutex<Option<Held>>,
+    /// By person.
+    held: Mutex<HashMap<String, Held>>,
     links: AtomicU64,
     steps: AtomicI64,
     /// By chat, the messages a published page sent that no turn has taken yet: the page opens without a sign-in, so
@@ -113,14 +123,15 @@ impl ThisMac {
         said.insert(turn, yes);
     }
 
-    fn always(&self, bot: &str) -> bool {
-        self.with(|h| h.as_ref().is_some_and(|h| h.always.contains(bot)))
+    /// Whether the server need not ask before the bot's step: the person let it from now on, or their app asks.
+    fn need_not_ask(&self, bot: &str, person: &str) -> bool {
+        self.with(|h| h.get(person).is_some_and(|h| h.here || h.always.contains(bot)))
     }
 
     /// The person let the bot use the screen from now on: the app keeps it so.
-    fn keep_always(&self, bot: &str) {
+    fn keep_always(&self, bot: &str, person: &str) {
         self.with(|h| {
-            if let Some(held) = h.as_mut() {
+            if let Some(held) = h.get_mut(person) {
                 held.always.insert(bot.to_owned());
                 if let Ok(text) = serde_json::to_string(&MacAlways { always: bot.to_owned() }) {
                     let _ = held.asks.send(text);
@@ -129,42 +140,39 @@ impl ThisMac {
         });
     }
 
-    fn with<R>(&self, f: impl FnOnce(&mut Option<Held>) -> R) -> R {
+    fn with<R>(&self, f: impl FnOnce(&mut HashMap<String, Held>) -> R) -> R {
         f(&mut self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
     /// Whether `bot` may use the screen, asking first or not, in a chat of `person`'s: the machine's own person, not
     /// someone the bot is shared with.
     pub fn offers(&self, bot: &str, person: &str) -> bool {
-        self.with(|h| h.as_ref().is_some_and(|h| h.person == person && (h.ask || h.always.contains(bot))))
+        self.with(|h| h.get(person).is_some_and(|h| h.ask || h.always.contains(bot)))
     }
 
     fn attach(&self, person: &str, asks: mpsc::UnboundedSender<String>) -> u64 {
         let number = self.links.fetch_add(1, Ordering::Relaxed) + 1;
-        // The newest link of the app is the one asked; an older one's steps end with it.
-        self.with(|h| *h = Some(Held { number, person: person.to_owned(), ask: false, always: HashSet::new(), asks, waiting: HashMap::new() }));
+        // The newest link of the person's is the one asked; an older one's steps end with it.
+        self.with(|h| h.insert(person.to_owned(), Held { number, ask: false, here: false, always: HashSet::new(), asks, waiting: HashMap::new() }));
         number
     }
 
     fn detach(&self, number: u64) {
-        self.with(|h| {
-            if h.as_ref().is_some_and(|held| held.number == number) {
-                *h = None;
-            }
-        });
+        self.with(|h| h.retain(|_, held| held.number != number));
     }
 
-    fn offer(&self, number: u64, always: HashSet<String>, ask: bool) {
+    fn offer(&self, number: u64, always: HashSet<String>, ask: bool, here: bool) {
         self.with(|h| {
-            if let Some(held) = h.as_mut().filter(|held| held.number == number) {
+            if let Some(held) = h.values_mut().find(|held| held.number == number) {
                 held.always = always;
                 held.ask = ask;
+                held.here = here;
             }
         });
     }
 
     fn answer(&self, number: u64, id: i64, answer: Answer) {
-        let waiting = self.with(|h| h.as_mut().filter(|held| held.number == number).and_then(|held| held.waiting.remove(&id)));
+        let waiting = self.with(|h| h.values_mut().find(|held| held.number == number).and_then(|held| held.waiting.remove(&id)));
         if let Some(waiting) = waiting {
             let _ = waiting.send(answer);
         }
@@ -175,17 +183,18 @@ impl ThisMac {
         let id = self.steps.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = oneshot::channel();
         let sent = self.with(|h| {
-            let held = h.as_mut().filter(|held| held.person == person && (held.ask || held.always.contains(bot)))?;
+            let held = h.get_mut(person).filter(|held| held.ask || held.always.contains(bot))?;
             let text = serde_json::to_string(&MacAsk { id, bot: bot.to_owned(), step }).ok()?;
             held.waiting.insert(id, tx);
-            held.asks.send(text).ok()
+            held.asks.send(text).ok()?;
+            Some(if held.here { STEP_WAIT + ASKED_THERE } else { STEP_WAIT })
         });
-        if sent.is_none() {
+        let Some(wait) = sent else {
             bail!("You may not use the person's screen now: they took it back, or their app is closed. Do not try again unless they ask.");
-        }
-        let answer = tokio::time::timeout(STEP_WAIT, rx).await;
+        };
+        let answer = tokio::time::timeout(wait, rx).await;
         self.with(|h| {
-            if let Some(held) = h.as_mut() {
+            if let Some(held) = h.get_mut(person) {
                 held.waiting.remove(&id);
             }
         });
@@ -193,19 +202,15 @@ impl ThisMac {
             Ok(Ok(Ok(shot))) => Ok(shot),
             Ok(Ok(Err(why))) => bail!("{why}"),
             Ok(Err(_)) => bail!("The person stopped you using their screen, or their app closed. Do not try again unless they ask."),
-            Err(_) => bail!("The person's machine did not take the step in {} seconds.", STEP_WAIT.as_secs()),
+            Err(_) => bail!("The person's machine did not take the step in {} seconds.", wait.as_secs()),
         }
     }
 }
 
-/// `GET THIS_MAC_PATH`: the app on the server's own machine offers its screen, as a WebSocket.
+/// `GET THIS_MAC_PATH`: a person's desktop app offers its machine's screen, as a WebSocket.
 pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Person>, upgrade: WebSocketUpgrade) -> Response {
-    if !app.config.local {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    // The screen is the machine's owner's: a new link takes the place of the one before, so another member could
-    // otherwise cut the owner's.
-    if caller.role != protocol::account::Role::Owner {
+    // On the app's own server the screen is that machine's, whoever is signed in, and so its owner's alone.
+    if app.config.local && caller.role != protocol::account::Role::Owner {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
@@ -213,10 +218,10 @@ pub async fn socket(State(app): State<AppState>, axum::Extension(caller): axum::
             let person = caller.person.id.clone();
             let (asks, rx) = mpsc::unbounded_channel();
             let number = app.this_mac.attach(&person, asks);
-            tracing::info!(person, "this machine's screen is offered to the person's bots");
+            tracing::info!(person, "a machine's screen is offered to its person's bots");
             carry(&app, &person, number, socket, rx).await;
             app.this_mac.detach(number);
-            tracing::info!(person, "this machine's screen is no longer offered");
+            tracing::info!(person, "a machine's screen is no longer offered");
         })
         .into_response()
 }
@@ -230,7 +235,8 @@ async fn carry(app: &App, person: &str, number: u64, mut socket: WebSocket, mut 
             _ = async { stopping.wait_for(|s| *s).await.map(|_| ()) } => return,
             msg = socket.recv() => match msg {
                 Some(Ok(WsMessage::Text(text))) => match serde_json::from_str::<MacTell>(&text) {
-                    Ok(MacTell::Offer { bots, ask }) => app.this_mac.offer(number, own_bots(app, person, bots).await, ask),
+                    Ok(MacTell::Offer { bots, ask, here }) if app.config.local => app.this_mac.offer(number, own_bots(app, person, bots).await, ask && !here, false),
+                    Ok(MacTell::Offer { ask, here, .. }) => app.this_mac.offer(number, HashSet::new(), ask && here, here),
                     Ok(MacTell::Done { id, png, width, height }) => {
                         let answer = base64::engine::general_purpose::STANDARD.decode(png).map(|p| (p, width, height)).map_err(|_| "The picture of the screen did not come whole.".to_owned());
                         app.this_mac.answer(number, id, answer);
@@ -273,7 +279,7 @@ async fn own_bots(app: &App, person: &str, bots: Vec<String>) -> HashSet<String>
 
 /// Whether the bot is offered the screen's tools in the caller's chat.
 pub fn offered(app: &App, caller: &Caller) -> bool {
-    app.config.local && app.this_mac.offers(&caller.bot, &caller.person)
+    app.this_mac.offers(&caller.bot, &caller.person)
 }
 
 pub fn is_tool(name: &str) -> bool {
@@ -287,7 +293,7 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool {
             name: "mac_screenshot",
-            description: "Look at the screen of the person's own Mac, where this server runs: their real apps, windows, files \
+            description: "Look at the screen of the person's own Mac, the one they sit at: their real apps, windows, files \
                           and signed-in accounts, which they let you use. Returns a picture of the main display. Use it only \
                           for what is on their Mac alone (an app, a file, an account signed in there); work that needs \
                           nothing of theirs goes in your browser or on your own computer. Act on it as carefully as you \
@@ -400,7 +406,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
         Some((owner, bot)) if owner == caller.person => bot.name,
         _ => bail!("Only the person's own bots use their screen."),
     };
-    if !app.this_mac.always(&caller.bot) {
+    if !app.this_mac.need_not_ask(&caller.bot, &caller.person) {
         let turn = (caller.chat.clone(), app.hub.running_turn(&caller.chat).await.unwrap_or_default());
         match app.this_mac.said(&turn) {
             Some(true) => {}
@@ -411,7 +417,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 let detail = Text::from(Key::ThisMacAskDetail).render(locale);
                 match crate::cards::allow(app, caller, &question, &detail, Key::ThisMacAllowAlways).await? {
                     Allowed::Once => app.this_mac.say(turn, true),
-                    Allowed::Always => app.this_mac.keep_always(&caller.bot),
+                    Allowed::Always => app.this_mac.keep_always(&caller.bot, &caller.person),
                     Allowed::No => {
                         app.this_mac.say(turn, false);
                         bail!("The person did not let you use their screen. Do not ask again in this turn; go on without it.");

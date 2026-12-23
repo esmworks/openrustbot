@@ -94,12 +94,24 @@ starts no browser, keeps none open and takes no input.
 
 Beside its own computer, a bot can use the screen of the Mac the desktop app runs on, with the tools
 `mac_screenshot`, `mac_click`, `mac_type`, `mac_key`, `mac_scroll` and `mac_drag`. They are offered to the person's
-own bots while the window is on this Mac's server.
+own bots while the window is on this Mac's server, or on a server elsewhere they are switched on for.
 
 **It asks first.** The first time in a turn, the bot asks on a card in its chat: this once, always for this bot, or
 not. Settings › This Mac turns asking off, shows the macOS permissions and lists the bots that no longer ask, each with
 a way to have it ask again. These choices are kept on this Mac only. A bot set to ask before its steps asks before
 each one except looking.
+
+**On a server elsewhere the Mac itself asks.** Whoever runs that server could answer a card in the chat for the person,
+so there:
+
+- it is off until switched on for that server, in Settings › This Mac with the window on it;
+- the app asks in a box of its own, on the Mac, and sends the server nothing before the yes; with nobody there to
+  answer within two minutes, the bot goes on without the screen;
+- there is no "always": the yes ends with the bot's turn, when the bot is stopped, when the window leaves the server, and
+  after half an hour at the longest;
+- the step that waited for the yes is taken only if it was a look, as the screen may have changed meanwhile.
+
+While a yes holds, whoever runs the server could still act through the bot. Switch it on only for a server you trust.
 
 **Only while the app runs.** The app takes each step itself, so the screen is used only while the app runs, and it
 needs the Screen Recording and Accessibility permissions.
