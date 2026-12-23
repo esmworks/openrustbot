@@ -6,8 +6,21 @@ use serde_json::Value;
 const MOST: usize = 300;
 
 /// A tool's error output as the line a failed step shows: its first lines that say something, on one line, cut to
-/// `MOST` characters. None when it says nothing.
+/// `MOST` characters. None when it says nothing. A failed command's output, which begins with its exit code, is shown
+/// by its end: what it wrote before the error says nothing of why it failed.
 pub fn step_error(text: &str) -> Option<String> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    if let Some(code) = lines.next().filter(|l| l.strip_prefix("Exit code ").is_some_and(|c| c.parse::<i32>().is_ok())) {
+        let mut last: Vec<&str> = lines.rev().take(2).collect();
+        last.reverse();
+        let last = last.join(" ");
+        let (room, long) = (MOST.saturating_sub(code.chars().count() + 1), last.chars().count());
+        return Some(match long {
+            0 => code.to_owned(),
+            _ if long <= room => format!("{code} {last}"),
+            _ => format!("{code} …{}", last.chars().skip(long + 1 - room).collect::<String>()),
+        });
+    }
     let joined = text.lines().map(str::trim).filter(|l| !l.is_empty()).take(3).collect::<Vec<_>>().join(" ");
     if joined.is_empty() {
         return None;
@@ -67,6 +80,18 @@ mod tests {
         let long = step_error(&"x".repeat(1000)).unwrap();
         assert_eq!(long.chars().count(), 300);
         assert!(long.ends_with('…'));
+    }
+
+    #[test]
+    fn a_failed_commands_error_is_the_end_of_what_it_wrote() {
+        let ran = "Exit code 3\nstep one\nstep two\nstep three\nerror: no such table";
+        assert_eq!(step_error(ran).as_deref(), Some("Exit code 3 step three error: no such table"));
+        assert_eq!(step_error("Exit code 2\nls: nope: No such file").as_deref(), Some("Exit code 2 ls: nope: No such file"));
+        assert_eq!(step_error("Exit code 1").as_deref(), Some("Exit code 1"));
+        // A long line before the error does not push it out.
+        let long = step_error(&format!("Exit code 1\n{}\nerror: no such table", "x".repeat(1000))).unwrap();
+        assert!(long.starts_with("Exit code 1 …") && long.ends_with("error: no such table"), "{long}");
+        assert_eq!(long.chars().count(), 300);
     }
 
     #[test]
