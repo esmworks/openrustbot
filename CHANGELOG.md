@@ -41,8 +41,25 @@ start.
 - The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
   chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
   button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
+- The person's own bots on a server elsewhere can use the Mac the desktop app runs on, which only the bots of that
+  Mac's own server could. It is off until switched on for that server in Settings › This Mac. The app itself then asks
+  on the Mac, not the server on a card, and the yes ends with the bot's work, half an hour at the longest.
+- A voice note goes to a Codex bot as sound, beside its words, for a model that hears; so it does to a command-line
+  agent that says it takes sound.
+- A bot's page sent to someone shows its name, and its own description where it has one, in the chat or social app it
+  is sent in, instead of a bare address.
+- The account service holds back sign-in codes asked for from one network (20 an hour) and for addresses new to it (200
+  an hour in all), so nobody can have it mail strangers. `--caller-header` names the proxy's header with the caller's
+  address.
 
 ### Changed
+
+- A turn cut off by a lost connection or an overloaded model after the bot had taken a step carries on once, by itself,
+  from where it stopped, and the chat says so. It ended there before, as running it again could repeat the step.
+- Work nobody asked for just now (a routine, a follow-up) waits for a Codex bot too once its plan's allowance is 95%
+  used, as it did for Claude, so what is left is kept for the person's own messages.
+- A long Codex chat is summed up while it rests, once it fills three quarters of what the model can take in, so the
+  person does not wait for that in the middle of a turn.
 
 - The following of the person's work no longer shows as a routine, which they never made: it is left out of the
   routines in Settings, on Today, in search, in the days ahead and in the calendar feed, "Pause all" leaves it to its
@@ -70,6 +87,9 @@ start.
 
 ### Fixed
 
+- Words a speech-to-text model writes over and over, as it can on silence or music, are kept once.
+- A file in a WhatsApp message that waited so long that WhatsApp let it go is asked of the phone again, as WhatsApp's
+  own apps do. The bot was told it could not be fetched.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen
