@@ -645,6 +645,7 @@ fn incoming(chat: &str, id: &str, name: &str, text: &str, at: i64) -> Incoming {
         from_me: false,
         at,
         text: text.into(),
+        mentions_me: false,
         quoted: None,
         file: None,
     }
@@ -1424,5 +1425,33 @@ async fn the_person_talks_to_a_bot_in_their_chat_with_themselves() {
     fake.message(to_myself("M5", "a note"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(fake.sent().len(), before + 1, "{:?}", fake.sent());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn in_a_group_only_words_that_mention_the_person_wait_for_their_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    let chat = s.chat().await;
+    let (key, _) = key_of(&s, &chat).await;
+    set_reads(&s, &link, "chosen").await;
+    set_rule(&s, &link, GROUP, Some("read")).await;
+    take(&s, &link, incoming(GROUP, "G1", "Ali", "Yarın hava güzel", 1_800_000_000_000)).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(listed.contains(GROUP) && !listed.contains("mentioned"), "{listed}");
+
+    take(&s, &link, Incoming { mentions_me: true, ..incoming(GROUP, "G2", "Ali", "@905321234567 teklif hazır mı?", 1_800_000_060_000) }).await;
+    take(&s, &link, incoming(GROUP, "G3", "Veli", "Ben de geliyorum", 1_800_000_120_000)).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(listed.contains("the person was mentioned, no written answer since 2027-01-15 08:01 UTC"), "{listed}");
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": GROUP })).await.unwrap();
+    assert!(read.contains("Ali (+905551112233) (mentions the person): @905321234567 teklif hazır mı?"), "{read}");
+    assert_eq!(read.matches("mentions the person").count(), 1, "{read}");
+
+    take(&s, &link, Incoming { from_me: true, ..incoming(GROUP, "G4", "Ada", "Akşama gönderiyorum", 1_800_000_180_000) }).await;
+    let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
+    assert!(!listed.contains("mentioned"), "{listed}");
     s.shutdown().await;
 }

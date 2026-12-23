@@ -156,6 +156,21 @@ pub async fn connections_own(app: &App, caller: &Caller, tool: &str) -> bool {
     }
 }
 
+/// Whether `tool` is a connection's `run_tool`, whose name does not say which tool it runs.
+pub fn runs_another(tool: &str) -> bool {
+    tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")).is_some_and(|(server, name)| server != engine::MCP_SERVER_NAME && name == RUN)
+}
+
+/// The tool a call of the connection's `tool` runs, with its arguments, as [`seen_through`] tells them; a tool of the
+/// connection's own by one of the three names is itself, as [`call`] runs it.
+pub async fn run_by(app: &App, caller: &Caller, tool: &str, input: &Value) -> Option<(String, Value)> {
+    let of_three = tool.rsplit_once("__").is_some_and(|(_, name)| [FIND, DESCRIBE, RUN].contains(&name));
+    if of_three && !tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) && connections_own(app, caller, tool).await {
+        return Some((tool.to_owned(), input.clone()));
+    }
+    seen_through(tool, input)
+}
+
 /// Answers a call to one of the three, or `None` for a tool of the connection's own.
 pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: &Value) -> Option<anyhow::Result<Value>> {
     if ![FIND, DESCRIBE, RUN].contains(&name) {

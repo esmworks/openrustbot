@@ -76,12 +76,17 @@ pub(crate) async fn refold(conn: &mut sqlx::SqliteConnection) -> anyhow::Result<
                     crate::meetings::index(&mut tx, id, &r.get::<String, _>(0), minutes.as_ref(), &r.get::<String, _>(2)).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
                 }
             }
+            "steps" => {
+                let parts: Option<String> = sqlx::query_scalar("SELECT parts FROM messages WHERE id = ?").bind(id).fetch_optional(&mut *tx).await?;
+                let parts: Vec<protocol::Part> = parts.and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default();
+                crate::step_search::keep(&mut tx, id, &parts).await?;
+            }
             _ => {}
         }
         sqlx::query("DELETE FROM search_refold WHERE kind = ? AND id = ?").bind(kind).bind(id).execute(&mut *tx).await?;
     }
     tx.commit().await?;
-    tracing::info!("indexed {} rows again for searches in Chinese, Japanese and Korean", rows.len());
+    tracing::info!("indexed {} rows for the searches of this version", rows.len());
     Ok(())
 }
 
@@ -129,7 +134,7 @@ fn prefix_terms(query: &str) -> Option<String> {
 
 /// The FTS5 query for any word of `query` or a longer word it begins, for a search that found nothing with every word.
 /// Words of one or two letters are left out: as the start of a word they match nearly every message.
-fn any_terms(query: &str) -> Option<String> {
+pub(crate) fn any_terms(query: &str) -> Option<String> {
     let folded = fold(query);
     let long: Vec<&str> = folded.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).collect();
     let each: Vec<String> = long.iter().filter_map(|w| terms(w, "*")).collect();
@@ -146,20 +151,23 @@ fn terms(query: &str, after: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
+/// What [`Find`] asks of a message `m` of a chat `c`, its fields bound from `?2` on in the order its searches name them.
+pub(crate) const IN_SCOPE: &str = "c.owner = ?2 AND m.created_at >= ?3
+           AND (c.bot = ?4 OR (?4 IS NULL AND c.group_chat = 0 AND c.id NOT IN (SELECT chat FROM guest_chats)
+                AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))))
+           AND (?6 IS NULL OR c.id = ?6)";
+
 /// Messages of the chats `find` names that hold every word of `query`, best match first; with `any`, those that hold
 /// one of its words or a longer word it begins.
 pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: bool) -> anyhow::Result<Vec<Hit>> {
     let terms = if any { any_terms(query) } else { match_terms(query) };
     let Some(terms) = terms else { return Ok(vec![]) };
-    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(
+    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(&format!(
         "SELECT c.title, m.author_kind, m.text, m.created_at, b.name
          FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat LEFT JOIN bots b ON b.id = c.bot
-         WHERE messages_fts MATCH ?1 AND c.owner = ?2 AND m.created_at >= ?3
-           AND (c.bot = ?4 OR (?4 IS NULL AND c.group_chat = 0 AND c.id NOT IN (SELECT chat FROM guest_chats)
-                AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))))
-           AND (?6 IS NULL OR c.id = ?6)
-         ORDER BY f.rank LIMIT ?5",
-    )
+         WHERE messages_fts MATCH ?1 AND {IN_SCOPE}
+         ORDER BY f.rank LIMIT ?5"
+    ))
     .bind(terms)
     .bind(find.person)
     .bind(find.since)

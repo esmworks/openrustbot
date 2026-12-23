@@ -151,10 +151,9 @@ impl Hub {
         let mut members: Vec<(String, String)> = sqlx::query_as(&format!("SELECT person, chat FROM group_chat_members WHERE chat IN {in_list}")).bind(&list).fetch_all(&mut *tx).await?;
         // So do those a shared chat was open to.
         members.extend(self.readers_of(&mut tx, &ids).await?);
-        sqlx::query(&format!("DELETE FROM messages_fts WHERE message IN (SELECT id FROM messages WHERE chat IN {in_list})"))
-            .bind(&list)
-            .execute(&mut *tx)
-            .await?;
+        for table in ["messages_fts", "steps_fts"] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE message IN (SELECT id FROM messages WHERE chat IN {in_list})")).bind(&list).execute(&mut *tx).await?;
+        }
         sqlx::query(&format!("DELETE FROM threads WHERE parent IN {in_list} OR chat IN {in_list}")).bind(&list).bind(&list).execute(&mut *tx).await?;
         for table in ["cards", "events", "chats"] {
             let column = if table == "chats" { "id" } else { "chat" };

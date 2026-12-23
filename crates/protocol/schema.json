@@ -684,6 +684,69 @@
             "plan"
           ],
           "description": "How much of a subscription's usage limits is used, newly heard; carries no `rev`. `account` is a Claude\naccount's id from `GET /api/accounts` (`default` for the server's own sign-in), `antigravity` or `codex` for the\nbots' logins, sent to everyone as every bot on it runs against it; or `opencode-go:<person>` for a person's\nOpenCode Go key, sent to that person alone. A client that connects is sent the last one of each it may see."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "work": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BackgroundWork"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "background"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "work"
+          ],
+          "description": "The work a chat's bot left running in the background, whole each time it changes and empty once none runs;\ncarries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "lines": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "writing"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "turn",
+            "id",
+            "path",
+            "lines",
+            "text"
+          ],
+          "description": "The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is\nnot sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It\nis over when that call ends, another begins or the turn ends."
         }
       ],
       "description": "From the server to a client, over the WebSocket."
@@ -4447,6 +4510,31 @@
         "kind"
       ],
       "description": "One window of the plan's limit: `five_hour`, `seven_day`, `month` (thirty days), a model's own weekly window\n(`seven_day_opus`), or one the account names (`model:Fable`, with `label`)."
+    },
+    "BackgroundWork": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string",
+          "description": "What it does, in the bot's words; empty when it did not say."
+        },
+        "since": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it began, in milliseconds since the epoch."
+        }
+      },
+      "required": [
+        "id",
+        "what"
+      ],
+      "description": "Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`\nends it."
     },
     "ClientMsg": {
       "oneOf": [
@@ -10311,7 +10399,7 @@
         },
         "reads": {
           "type": "boolean",
-          "description": "It only reads, as the service says or its name does: a routine may call it on its own to watch for a change."
+          "description": "It only reads, as the service says or its name does, and spends no credits: a routine may call it on its own to\nwatch for a change."
         }
       },
       "required": [

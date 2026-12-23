@@ -49,7 +49,8 @@ pub struct ConnectionTool {
     /// changes a setting asks the person first on a card.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub here: bool,
-    /// It only reads, as the service says or its name does: a routine may call it on its own to watch for a change.
+    /// It only reads, as the service says or its name does, and spends no credits: a routine may call it on its own to
+    /// watch for a change.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reads: bool,
 }

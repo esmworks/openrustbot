@@ -269,11 +269,27 @@ async fn authorization_server(client: &reqwest::Client, issuer: &str, private_al
     bail!("the authorization server's metadata cannot be found")
 }
 
+/// Registers the app with the authorization server and gives its client id and secret. A server that gives no refresh
+/// tokens may refuse a client that names that grant rather than leave it out, so a refused registration is tried once
+/// more without it: signing in again when the access ends is better than not connecting at all.
 async fn register(client: &reqwest::Client, endpoint: &str, redirect_uri: &str) -> anyhow::Result<(String, Option<String>)> {
+    match register_for(client, endpoint, redirect_uri, &["authorization_code", "refresh_token"]).await? {
+        Ok(registered) => Ok(registered),
+        Err(first) => match register_for(client, endpoint, redirect_uri, &["authorization_code"]).await {
+            Ok(Ok(registered)) => Ok(registered),
+            // The refusal of the usual registration says more of what is wrong than the second's.
+            _ => bail!("the authorization server refused to register the app: {first}"),
+        },
+    }
+}
+
+/// One registration for the grants `grants`. The inner error is the server's refusal of what was asked, in its words;
+/// a server that cannot be reached or fails in itself is the outer one, which asking for less would not mend.
+async fn register_for(client: &reqwest::Client, endpoint: &str, redirect_uri: &str, grants: &[&str]) -> anyhow::Result<Result<(String, Option<String>), String>> {
     let body = serde_json::json!({
         "client_name": "OpenRustBot",
         "redirect_uris": [redirect_uri],
-        "grant_types": ["authorization_code", "refresh_token"],
+        "grant_types": grants,
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
     });
@@ -281,10 +297,14 @@ async fn register(client: &reqwest::Client, endpoint: &str, redirect_uri: &str) 
     let status = resp.status();
     let v: Value = resp.json().await.unwrap_or_default();
     if !status.is_success() {
-        bail!("the authorization server refused to register the app: {}", v.get("error_description").and_then(Value::as_str).or(v.get("error").and_then(Value::as_str)).unwrap_or(status.as_str()));
+        let why = v.get("error_description").and_then(Value::as_str).or(v.get("error").and_then(Value::as_str)).unwrap_or(status.as_str()).to_owned();
+        if status != reqwest::StatusCode::BAD_REQUEST && status != reqwest::StatusCode::UNPROCESSABLE_ENTITY {
+            bail!("the authorization server refused to register the app: {why}");
+        }
+        return Ok(Err(why));
     }
     let id = v.get("client_id").and_then(Value::as_str).context("the authorization server registered no client id")?.to_owned();
-    Ok((id, v.get("client_secret").and_then(Value::as_str).map(str::to_owned)))
+    Ok(Ok((id, v.get("client_secret").and_then(Value::as_str).map(str::to_owned))))
 }
 
 /// A new PKCE verifier and its challenge.
@@ -515,6 +535,43 @@ mod tests {
         let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
         assert_eq!(e.to_string(), "the authorization server refused: invalid_grant");
         assert!(state.secret_basic);
+    }
+
+    /// A registration endpoint that answers 400 to a client naming a grant not in `taken`, and counts what it was asked.
+    async fn registration_endpoint(taken: &'static [&'static str]) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use axum::{Router, http::StatusCode, response::IntoResponse, routing::post};
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        let register = move |axum::Json(body): axum::Json<Value>| async move {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let refused = body["grant_types"].as_array().unwrap().iter().filter_map(Value::as_str).find(|g| !taken.contains(g)).map(str::to_owned);
+            match refused {
+                Some(g) => (StatusCode::BAD_REQUEST, axum::Json(serde_json::json!({ "error": "invalid_client_metadata", "error_description": format!("grant {g} is not taken") }))).into_response(),
+                None => (StatusCode::CREATED, axum::Json(serde_json::json!({ "client_id": "cid" }))).into_response(),
+            }
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, Router::new().route("/register", post(register))).await.unwrap() });
+        (format!("http://{addr}/register"), asked)
+    }
+
+    #[tokio::test]
+    async fn a_server_that_refuses_the_refresh_grant_still_registers_the_app() {
+        let client = reqwest::Client::new();
+        let (strict, asked) = registration_endpoint(&["authorization_code"]).await;
+        assert_eq!(register(&client, &strict, "https://example.com/cb").await.unwrap(), ("cid".to_owned(), None));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let (usual, asked) = registration_endpoint(&["authorization_code", "refresh_token"]).await;
+        register(&client, &usual, "https://example.com/cb").await.unwrap();
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "a server that takes the grant is asked once");
+    }
+
+    #[tokio::test]
+    async fn a_registration_refused_for_another_reason_says_the_first_refusal() {
+        let (closed, _) = registration_endpoint(&[]).await;
+        let e = register(&reqwest::Client::new(), &closed, "https://example.com/cb").await.unwrap_err();
+        assert_eq!(e.to_string(), "the authorization server refused to register the app: grant authorization_code is not taken");
     }
 
     #[test]

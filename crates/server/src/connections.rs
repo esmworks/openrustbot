@@ -257,7 +257,7 @@ impl Row {
                     description: t.description.clone(),
                     enabled: t.enabled,
                     here: t.here,
-                    reads: t.only_reads(),
+                    reads: t.reads_unasked(),
                 })
                 .collect(),
             all_bots: self.all_bots,

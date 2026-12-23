@@ -232,6 +232,8 @@ mod cut_turn;
 mod quiet_hold;
 pub mod reactions;
 mod runner_agent;
+mod runner_command;
+mod runner_titled;
 mod runner_unasked;
 pub mod restart_turns;
 mod runner_watch;
@@ -290,6 +292,9 @@ mod chatapp_tools;
 mod waits;
 mod teams;
 pub mod instructions_doc;
+mod credits;
+pub mod left_running;
+mod step_search;
 pub mod library;
 pub mod stop_words;
 pub mod tools;
@@ -427,6 +432,8 @@ pub struct App {
     pub jars: browser_sync::Jars,
     /// How much of the Claude subscription's usage limits is used, as last heard.
     pub plan: plan::Plan,
+    /// The work agents left running in the background.
+    pub left_running: left_running::LeftRunning,
     /// The sign-ins of the agent CLIs to the people's subscriptions under way.
     pub sign_ins: subscriptions::SignIns,
     /// The Leaf Bot backup an app sent and the last import of one.
@@ -542,6 +549,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         exits: Default::default(),
         jars: Default::default(),
         plan: Default::default(),
+        left_running: Default::default(),
         sign_ins: Default::default(),
         leafbot_imports: Default::default(),
     });

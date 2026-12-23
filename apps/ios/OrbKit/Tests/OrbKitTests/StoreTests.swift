@@ -24,6 +24,30 @@ struct StoreTests {
         #expect(store.resumableTurn == "t2")
     }
 
+    @Test func whatRunsInTheBackgroundIsReplacedWholeAndForgottenOnConnectingAgain() {
+        let store = ChatStore()
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[{"id":"b1","what":"Build it","since":7}]}"#.utf8))
+        #expect(store.background["c1"] == [BackgroundWork(id: "b1", what: "Build it", since: 7)])
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[]}"#.utf8))
+        #expect(store.background["c1"] == nil)
+        store.apply(json: Data(#"{"type":"background","chat":"c1","work":[{"id":"b2","what":""}]}"#.utf8))
+        store.apply(.hello(ServerMsgHello(rev: 0, minApp: "0.1.0", serverVersion: "0.1.0")))
+        #expect(store.background.isEmpty)
+    }
+
+    @Test func aFileBeingWrittenShowsUntilItsStepEnds() {
+        let store = ChatStore()
+        store.select(chat: "c1")
+        store.apply(json: Data(#"{"type":"turn.started","chat":"c1","turn":"t1","bot":"b1"}"#.utf8))
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Write","status":"running"}"#.utf8))
+        store.apply(json: Data(#"{"type":"writing","chat":"c1","turn":"another","id":"x","path":"a.txt","lines":9,"text":"no"}"#.utf8))
+        #expect(store.live?.writing == nil)
+        store.apply(json: Data(#"{"type":"writing","chat":"c1","turn":"t1","id":"x","path":"a.txt","lines":2,"text":"one\ntwo"}"#.utf8))
+        #expect(store.live?.writing?.lines == 2)
+        store.apply(json: Data(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Write","status":"completed"}"#.utf8))
+        #expect(store.live?.writing == nil)
+    }
+
     @Test func liveTurnStreamsAndGivesWayToTheSavedMessage() throws {
         let store = ChatStore()
         store.select(chat: "c1")

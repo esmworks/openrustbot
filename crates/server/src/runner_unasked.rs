@@ -12,6 +12,8 @@ pub(crate) enum Next {
     Event(Option<Event>),
     /// No turn ran, and the agent started answering on its own.
     Unasked,
+    /// No turn ran, and work in the background began or ended.
+    Background,
 }
 
 /// Waits on the running turn's next event, or, while no turn runs, on the agent starting one by itself.
@@ -19,8 +21,10 @@ pub(crate) async fn next(driver: &mut Driver, running: bool) -> Next {
     if running {
         Next::Event(driver.next_event().await)
     } else {
-        driver.unasked().await;
-        Next::Unasked
+        match driver.unasked().await {
+            engine::Woke::Answer => Next::Unasked,
+            engine::Woke::Background => Next::Background,
+        }
     }
 }
 

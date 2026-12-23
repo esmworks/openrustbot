@@ -168,11 +168,14 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             let ran = if name == crate::tool_catalog::RUN { args.get("name").and_then(Value::as_str).unwrap_or(name) } else { name }.to_owned();
             let done = match &served {
                 Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
-                Served::Connection(slug) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
-                    Some(done) => done,
-                    None => match crate::connections::call(&app, &caller, slug, name, args).await {
-                        Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
-                        failed => failed,
+                Served::Connection(slug) => match crate::credits::guard(&app, &caller, slug, name, &args).await {
+                    Err(held) => Err(held),
+                    Ok(()) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
+                        Some(done) => done,
+                        None => match crate::connections::call(&app, &caller, slug, name, args).await {
+                            Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
+                            failed => failed,
+                        },
                     },
                 },
             };

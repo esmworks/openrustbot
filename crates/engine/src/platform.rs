@@ -169,6 +169,58 @@ pub fn own_group(command: &mut tokio::process::Command) -> &mut tokio::process::
     command
 }
 
+/// Starts an agent's program so that it does not outlive the server. A server that ends in order closes its agents; one
+/// that is killed or crashes cannot, and an agent with work in the background goes on without it, on the person's
+/// plan and in their files, with nobody to read it. On Linux the kernel then asks the program to end; elsewhere
+/// nothing does, and it ends when it notices its input is closed.
+///
+/// The kernel sends that signal when the *thread* that started the program ends, not the process, and an async
+/// runtime ends threads it has no use for. So one thread, which lives as long as the server, starts them all.
+#[cfg(target_os = "linux")]
+pub(crate) fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
+    use std::sync::{OnceLock, mpsc};
+    type Job = Box<dyn FnOnce() + Send>;
+    static STARTER: OnceLock<Option<mpsc::Sender<Job>>> = OnceLock::new();
+    let starter = STARTER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Job>();
+        let run = move || rx.into_iter().for_each(|job| job());
+        std::thread::Builder::new().name("agent-starter".into()).spawn(run).ok().map(|_| tx)
+    });
+    let Some(starter) = starter else { return command.spawn() };
+    let server = std::process::id() as libc::pid_t;
+    let mut taken = std::mem::replace(command, tokio::process::Command::new(""));
+    // SAFETY: between fork and exec only `prctl` and `getppid` run; neither allocates nor locks.
+    unsafe {
+        taken.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // The server ended before the kernel was asked: no signal would come.
+            if libc::getppid() != server {
+                return Err(io::Error::from_raw_os_error(libc::ESRCH));
+            }
+            Ok(())
+        });
+    }
+    let runtime = tokio::runtime::Handle::current();
+    let (tx, rx) = mpsc::channel();
+    let job = move || {
+        let _in_runtime = runtime.enter();
+        let started = taken.spawn();
+        let _ = tx.send((taken, started));
+    };
+    let gone = || io::Error::other("the thread that starts agents ended");
+    starter.send(Box::new(job)).map_err(|_| gone())?;
+    let (taken, started) = rx.recv().map_err(|_| gone())?;
+    *command = taken;
+    started
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
+    command.spawn()
+}
+
 /// Gives the program `command` starts each of `fds` at the number paired with it, open across its start: as
 /// `--remote-debugging-pipe` asks of a browser, which reads its DevTools on 3 and writes on 4. The descriptors are
 /// the program's alone; the server's own copies close when `command` is dropped.

@@ -47,6 +47,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/state", get(state))
         .route("/api/chats/{chat}/messages", post(send_message))
         .route("/api/chats/{chat}/stop", post(stop))
+        .route("/api/chats/{chat}/background/{work}/stop", post(stop_background))
         .route("/api/chats/{chat}/continue", post(continue_turn))
         .route("/api/chats/{chat}", axum::routing::patch(edit_chat).delete(delete_chat))
         .route("/api/chats/{chat}/fresh", post(start_chat_over))

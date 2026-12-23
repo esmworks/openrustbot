@@ -1,0 +1,10 @@
+{
+  "writing_hide": "إخفاء ما يُكتب",
+  "writing_show": "إظهار ما يُكتب",
+  "writing_lines.zero": "{{count}} سطر",
+  "writing_lines.one": "سطر واحد ({{count}})",
+  "writing_lines.two": "سطران ({{count}})",
+  "writing_lines.few": "{{count}} أسطر",
+  "writing_lines.many": "{{count}} سطرًا",
+  "writing_lines.other": "{{count}} سطر"
+}
