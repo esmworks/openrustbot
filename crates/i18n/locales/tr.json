@@ -253,7 +253,7 @@
   "kolaybi_delete_product": "{bot}, bu ürünü ya da hizmeti {connection} hesabından silmek istiyor.",
   "kolaybi_map_online_bank_transaction": "{bot}, bu banka hareketini {connection} hesabında aşağıdaki kayıtlarla eşleştirmek istiyor; hareket ödeme olarak işlenir.",
   "kolaybi_unmap_online_bank_transaction": "{bot}, bu banka hareketinin {connection} hesabındaki eşleşmesini kaldırmak istiyor; eşleşmeyle oluşan ödeme kaydı silinir.",
-  "kolaybi_transfer_between_associates": "{bot}, {connection} hesabında aşağıdaki ilk cariden ikincisine virman işlemek istiyor.",
+  "kolaybi_transfer_between_associates": "{bot}, {connection} hesabında iki cari arasında şu virmanı işlemek istiyor.",
   "kolaybi_allow": "Yap",
   "kolaybi_deny": "Yapma",
   "mail_from": "Kimden",

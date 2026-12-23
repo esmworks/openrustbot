@@ -56,6 +56,9 @@ async fn api(State(f): State<Shared>, method: Method, uri: Uri, headers: HeaderM
         })),
         ("GET", "invoices/e-document/view") => ok(json!({ "src": base64::engine::general_purpose::STANDARD.encode("%PDF-1.4"), "output_type": "pdf" })),
         ("GET", "online_bank/transactions/66d0") => ok(json!({ "receipt_date": "2026-09-05", "receipt_amount": 15000.5, "currency": "TRY", "explanation": "ACME EFT" })),
+        ("DELETE", "invoices/18") => axum::Json(json!({ "success": true })).into_response(),
+        ("GET", "associates/1") => ok(json!({ "full_name": "ACME LTD", "code": "CAR1" })),
+        ("GET", "associates/2") => ok(json!({ "full_name": "Beta AŞ", "code": "CAR2" })),
         ("GET", "vaults/12") => ok(json!({ "name": "Ana Banka" })),
         ("POST", "invoices/e-document/create") => ok(json!({ "document_id": 18, "status": "sent_to_receiver" })),
         ("POST", "online_bank/transactions/66d0/map") => ok(json!({ "id": "66d0", "mapped_transaction_id": 90312 })),
@@ -133,9 +136,9 @@ async fn kolaybi_wants_a_key_and_a_channel() {
     let (status, why) = connect(&s, KEY, None).await;
     assert!(status == 400 && why.to_string().contains("API channel"), "{why}");
     assert_eq!(f.lock().unwrap().tokens, 0, "nothing is asked of KolayBi without it");
-    for (key, channel) in [("wrong-key-1", CHANNEL), (KEY, "another")] {
+    for (key, channel, why) in [("wrong-key-1", CHANNEL, "API anahtarı geçersiz."), (KEY, "another", "Kanal zorunludur.")] {
         let (status, made) = connect(&s, key, Some(channel)).await;
-        assert!(status == 200 && made["status"] == "signed_out", "{made}");
+        assert!(status == 200 && made["status"] == "error" && made["error"].as_str().unwrap().contains(why), "{made}");
     }
     let (_, made) = connect(&s, KEY, Some(CHANNEL)).await;
     assert_eq!(made["status"], "connected", "{made}");
@@ -212,9 +215,22 @@ async fn kolaybi_sends_and_books_only_what_the_person_agreed_to() {
     assert_eq!(booked.await.unwrap().unwrap()["data"]["mapped_transaction_id"], 90312);
     assert_eq!(serde_json::from_str::<Value>(&changed(&f)[1].1).unwrap(), json!({ "vault_id": 12, "invoices": [{ "id": 18, "amount": 9999 }] }));
 
+    // A change answered with nothing says it was done, and a transfer's card says which way it goes.
+    let gone = call(&s, &key, "delete_invoice", json!({ "document_id": 18 }));
+    press(&s, &asked_card(&mut feed).await, "yes").await;
+    assert_eq!(gone.await.unwrap().unwrap(), json!({ "status": "done" }));
+    for (way, words) in [(-1, "ACME LTD · CAR1 → Beta AŞ · CAR2"), (1, "Beta AŞ · CAR2 → ACME LTD · CAR1")] {
+        let args = json!({ "associate_id": 1, "destination_associate_id": 2, "amount": 10, "currency": "try", "cash_flow_direction": way });
+        let moved = call(&s, &key, "transfer_between_associates", args);
+        let card = asked_card(&mut feed).await;
+        assert_eq!(detail(&card), format!("{words}\namount: 10\ncurrency: try"));
+        press(&s, &card, "no").await;
+        moved.await.unwrap().unwrap();
+    }
+
     // A record that cannot be shown is not asked about, and nothing is done.
     let refused = call(&s, &key, "delete_invoice", json!({ "document_id": 7 })).await.unwrap().unwrap_err();
     assert!(refused.contains("nothing was done"), "{refused}");
-    assert_eq!(changed(&f).len(), 2);
+    assert_eq!(changed(&f).len(), 3);
     s.shutdown().await;
 }

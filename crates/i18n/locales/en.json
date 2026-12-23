@@ -253,7 +253,7 @@
   "kolaybi_delete_product": "{bot} wants to delete this product or service from {connection}.",
   "kolaybi_map_online_bank_transaction": "{bot} wants to match this bank movement with the records below in {connection}, which books it as a payment.",
   "kolaybi_unmap_online_bank_transaction": "{bot} wants to undo this bank movement's match in {connection}, which deletes the payment it made.",
-  "kolaybi_transfer_between_associates": "{bot} wants to book a transfer from the first account below to the second in {connection}.",
+  "kolaybi_transfer_between_associates": "{bot} wants to book this transfer between two accounts in {connection}.",
   "kolaybi_allow": "Do it",
   "kolaybi_deny": "Don't",
   "mail_from": "From",

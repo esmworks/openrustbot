@@ -36,10 +36,8 @@ pub fn tools() -> Vec<StoredTool> {
 /// details with that.
 pub(crate) async fn works(app: &App, row: &Row, key: &str) -> Result<(), crate::mcp_client::Failure> {
     use crate::mcp_client::Failure;
-    let refused = |e: api::Refused| match e {
-        api::Refused::SignIn(_) => Failure::Unauthorized { resource_metadata: None, scope: None, insufficient_scope: false },
-        other => Failure::Other(other.to_string()),
-    };
+    // In KolayBi's words, a wrong key or channel too: there is no sign-in to offer, only a reason to act on.
+    let refused = |e: api::Refused| Failure::Other(e.to_string());
     let api = api::Api::of(app, row, key);
     api.token(true).await.map_err(refused)?;
     match api.ask(&api::Request::get("companies")).await {
@@ -67,6 +65,12 @@ pub async fn call(app: &App, caller: &Caller, row: &Row, key: &str, name: &str, 
         return keep(app, caller, args, &answer).await;
     }
     tool.trim(&mut answer);
+    // A change can be answered with nothing but that it worked, which must not read as nothing done.
+    if !tool.reads()
+        && let Some(o) = answer.as_object_mut()
+    {
+        o.insert("status".into(), json!("done"));
+    }
     Ok(answer.to_string())
 }
 

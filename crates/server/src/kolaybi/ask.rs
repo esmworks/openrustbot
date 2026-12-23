@@ -73,7 +73,12 @@ async fn detail(api: &Api<'_>, tool: &Tool, args: &Value) -> anyhow::Result<Stri
             }
         }
     }
-    let told = |k: &str| tool.shows.iter().any(|s| s.each.as_deref() == Some(k) || (s.each.is_none() && named_in(&s.path, k)));
+    // Which way a transfer goes is an arrow rather than the 1 or -1 the API takes: -1 is money out of the first account.
+    let direction = args.get("cash_flow_direction").and_then(Value::as_i64);
+    if let ([first, second], Some(way)) = (lines.as_slice(), direction) {
+        lines = vec![if way < 0 { format!("{first} → {second}") } else { format!("{second} → {first}") }];
+    }
+    let told = |k: &str| k == "cash_flow_direction" || tool.shows.iter().any(|s| s.each.as_deref() == Some(k) || (s.each.is_none() && named_in(&s.path, k)));
     for (k, v) in args.iter().filter(|(k, v)| !v.is_null() && !told(k)) {
         lines.push(format!("{k}: {}", v.as_str().map_or_else(|| v.to_string(), str::to_owned)));
     }
