@@ -84,7 +84,7 @@ while IFS= read -r line; do
         *renew*)
           rm -f "$CODEX_HOME/auth.json"
           printf '%s' '{"tokens":"renewed"}' > "$CODEX_HOME/auth.json"
-          touch -d "@$(( $(date +%s) + 60 ))" "$CODEX_HOME/auth.json" ;;
+          touch -t 203701010000 "$CODEX_HOME/auth.json" ;;
       esac
       case "$line" in
         *fills*)
