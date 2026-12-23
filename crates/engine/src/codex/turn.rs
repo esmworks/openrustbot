@@ -11,6 +11,7 @@ impl Codex {
         self.interrupt_due = false;
         self.tools.clear();
         self.answer = Default::default();
+        self.held.clear();
         self.failure = None;
         self.named = None;
         self.retry_told = false;

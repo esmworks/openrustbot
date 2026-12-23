@@ -41,6 +41,7 @@ mod commands;
 mod context;
 mod errors;
 mod input;
+mod items;
 mod spending;
 mod steps;
 mod turn;
@@ -163,6 +164,8 @@ pub struct Codex {
     /// Tool items of the turn that began, so one that is only reported done is still shown.
     tools: HashSet<String>,
     answer: answer::Answer,
+    /// The steps that began or ended while the message being written is not complete (`items`).
+    held: VecDeque<Event>,
     spending: spending::Spending,
     context: context::Context,
     sound: input::Sound,
@@ -212,6 +215,7 @@ impl Codex {
             model: None,
             next_id: 0,
             queue: VecDeque::new(),
+            held: VecDeque::new(),
             running: false,
             stop_requested: false,
             waiting: None,
@@ -272,7 +276,7 @@ impl Codex {
 
     pub async fn next_event(&mut self) -> Option<Event> {
         loop {
-            if let Some(event) = self.queue.pop_front() {
+            if let Some(event) = self.next_queued() {
                 if matches!(event, Event::Ended(_)) {
                     self.running = false;
                     self.waiting = None;
@@ -383,6 +387,7 @@ impl Codex {
                 }
                 Some(true) => {
                     self.queue.extend(self.answer.cut());
+                    self.tell_held();
                     if !std::mem::replace(&mut self.retry_told, true) {
                         self.queue.push_back(Event::Notice(crate::Notice::Retrying { tries: None, reachable: true }));
                     }
@@ -435,7 +440,11 @@ impl Codex {
         match method {
             "item/agentMessage/delta" => {
                 let Some(text) = p["delta"].as_str().filter(|t| !t.is_empty()) else { return };
-                let text = self.answer.more(p["itemId"].as_str().unwrap_or_default(), text);
+                let item = p["itemId"].as_str().unwrap_or_default();
+                if !self.answer.goes_on(item) {
+                    self.tell_held();
+                }
+                let text = self.answer.more(item, text);
                 self.queue.push_back(text);
             }
             "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
@@ -452,50 +461,6 @@ impl Codex {
             "item/completed" => self.item(&p["item"], true),
             "turn/completed" => self.completed(&p["turn"]),
             _ => {}
-        }
-    }
-
-    fn item(&mut self, item: &Value, done: bool) {
-        let kind = item["type"].as_str().unwrap_or("");
-        let id = item["id"].as_str().unwrap_or_default().to_owned();
-        if kind == "agentMessage" {
-            if done {
-                self.answer.complete();
-            } else {
-                self.answer.separate();
-            }
-            return;
-        }
-        if kind == "fileChange" && !done {
-            let files = item["changes"].as_array().into_iter().flatten().filter_map(|c| c["path"].as_str()).map(str::to_owned).collect();
-            self.edits.insert(id.clone(), files);
-        }
-        let name = match kind {
-            "commandExecution" => "bash".to_owned(),
-            "fileChange" => "edit".to_owned(),
-            "webSearch" => "websearch".to_owned(),
-            "imageView" => "read".to_owned(),
-            "mcpToolCall" => format!("mcp__{}__{}", item["server"].as_str().unwrap_or("mcp"), item["tool"].as_str().unwrap_or("tool")),
-            "dynamicToolCall" => item["tool"].as_str().unwrap_or("tool").to_owned(),
-            "collabAgentToolCall" => "agent".to_owned(),
-            _ => return,
-        };
-        if self.tools.insert(id.clone()) {
-            self.answer.separate();
-            self.queue.extend(std::iter::once(Event::ToolStarted { id: id.clone(), name }).chain(crate::step_input::of_codex(&id, item)));
-            if kind == "commandExecution" {
-                let command = item["command"].as_str().unwrap_or_default();
-                for (skill, path) in crate::skill_loads::in_command(command) {
-                    self.queue.push_back(Event::SkillLoaded { skill, path: Some(path) });
-                }
-            }
-        }
-        if done {
-            let failed = matches!(item["status"].as_str(), Some("failed" | "declined"));
-            if failed && let Some(error) = crate::step_error::of_codex_item(item) {
-                self.queue.push_back(Event::ToolError { id: id.clone(), error });
-            }
-            self.queue.push_back(Event::ToolEnded { id, failed });
         }
     }
 

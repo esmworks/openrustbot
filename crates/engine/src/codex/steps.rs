@@ -25,6 +25,8 @@ impl Codex {
             return;
         }
         if self.ask_gate(method, &id, params) {
+            // The question may wait on a person, who sees the step it is about.
+            self.tell_held();
             return;
         }
         let result = match method {

@@ -108,6 +108,7 @@ while IFS= read -r line; do
           out '{"method":"item/started","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"agentMessage","id":"m1","text":""}}}'
           out '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"'$t'","itemId":"m1","delta":"working"}}'
           case "$line" in *command*)
+            out '{"method":"item/completed","params":{"threadId":"th-1","turnId":"'$t'","item":{"type":"agentMessage","id":"m1","text":"working"}}}'
             for c in 'th-1","turnId":"'$t'|c1|11|started' 'th-1","turnId":"'$t'|c2|12|started' 'th-sub","turnId":"tu-sub|c3|13|started' 'th-1","turnId":"'$t'|c2|12|completed'; do
               out "$(printf '%s' "$c" | sed 's/^\(.*\)|\(.*\)|\(.*\)|\(.*\)$/{"method":"item\/\4","params":{"threadId":"\1","item":{"type":"commandExecution","id":"\2","processId":"\3","command":"sleep 60","status":"inProgress"}}}/')"
             done ;;

@@ -28,9 +28,19 @@ impl Answer {
         self.separate_next = true;
     }
 
+    /// Whether a message is under way whose end Codex will tell.
+    pub(super) fn being_written(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| !o.item.is_empty())
+    }
+
+    /// Whether more of `item` belongs to the message under way.
+    pub(super) fn goes_on(&self, item: &str) -> bool {
+        self.being_written() && self.open.as_ref().is_some_and(|o| o.item == item)
+    }
+
     /// The text of message `item` goes on.
     pub(super) fn more(&mut self, item: &str, text: &str) -> Event {
-        let text = if self.separate_next && self.wrote { format!("\n\n{text}") } else { text.to_owned() };
+        let text = if self.separate_next && self.wrote && !self.goes_on(item) { format!("\n\n{text}") } else { text.to_owned() };
         let open = match self.open.take() {
             Some(mut open) if open.item == item => {
                 open.shown.push_str(&text);
