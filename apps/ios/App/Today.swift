@@ -23,9 +23,9 @@ struct TodayView: View {
                 looseEndsSection(today)
                 let alerts = today.alerts ?? []
                 AlertsSection(title: String(localized: "What your assistant is following"), alerts: alerts.filter { isWork($0.routine) },
-                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
                 AlertsSection(title: String(localized: "Routine alerts"), alerts: alerts.filter { !isWork($0.routine) },
-                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -36,7 +36,7 @@ struct TodayView: View {
                 Text("Loading…").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
             }
         }
-        .refreshable { await load() }
+        .refreshable { _ = await load() }
         // Each move of the feed's revision reads the day again, a moment later so a burst of events costs one read.
         .task(id: store.lastRev) {
             if loadedOnce {
@@ -48,7 +48,9 @@ struct TodayView: View {
         }
     }
 
-    func load() async {
+    /// Reads the day; whether it could be.
+    @discardableResult
+    func load() async -> Bool {
         // The day starts at the phone's own midnight, whatever clock the server keeps.
         let since = Int64(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
         do {
@@ -56,8 +58,10 @@ struct TodayView: View {
             problem = nil
             // A server that cannot say which routines need a look still shows the day.
             attention = (try? await api.routinesHealth()) ?? attention
+            return true
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
+            return false
         }
     }
 
@@ -195,6 +199,8 @@ struct TodayView: View {
         Task {
             do {
                 try await act()
+                // The server knows the person's morning, so once the day is read again it says what shows and when.
+                if await load() { hidden[id] = nil }
             } catch {
                 hidden[id] = nil
             }

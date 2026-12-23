@@ -21,7 +21,7 @@ pub fn fold(text: &str) -> String {
 
 /// Chinese, Japanese and Korean letters: written without spaces between words, so each is a word to the index. The
 /// same ranges are in the migration that indexes such text again (`0103_search_cjk.sql`).
-fn is_cjk(c: char) -> bool {
+pub(crate) fn is_cjk(c: char) -> bool {
     matches!(c, '\u{2E80}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF66}'..='\u{FF9F}')
 }
 

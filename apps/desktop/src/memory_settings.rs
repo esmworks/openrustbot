@@ -64,7 +64,7 @@ fn reminder_hours(s: &Host, p: &Pal, memory: &MemorySettings) -> Vec<El> {
         let picked = labels.clone();
         let control = choose(s, p, select, title, &labels, &hour_label(now), move |s, chosen| {
             if let Some(hour) = picked.iter().position(|l| l == chosen).and_then(|at| hours.clone().nth(at)) {
-                s.save_memory(EditMemorySettings { timezone: Some(crate::panels::local_zone()), ..change(hour) });
+                s.save_memory(EditMemorySettings { timezone: client::today::local_zone(), ..change(hour) });
             }
         });
         item(p, key, None, title, hint.map(Into::into), vec![control])

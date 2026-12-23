@@ -136,6 +136,22 @@ async fn track(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Strin
     }
 }
 
+/// Moves the reminders still to come into the person's new hours.
+pub(crate) async fn hours_changed(app: &App, person: &str, hours: &crate::person_hours::Hours) -> anyhow::Result<()> {
+    let now = crate::now_ms();
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT reminder, due FROM promises WHERE owner = ? AND state = 'open' AND reminder IS NOT NULL AND due IS NOT NULL")
+        .bind(person)
+        .fetch_all(&app.hub.read)
+        .await?;
+    for (reminder, day) in rows {
+        let Ok(morning) = crate::followups::parse_when(&day, now, &hours.tz) else { continue };
+        if let Some(at) = hours.remind_at(morning, true, now) {
+            crate::followups::put_at(app, &reminder, at).await?;
+        }
+    }
+    Ok(())
+}
+
 /// Closes an open promise of `owner`'s, and drops its reminder; whether there was one.
 async fn close(app: &App, owner: &str, id: &str, state: &str) -> anyhow::Result<bool> {
     let reminder: Option<Option<String>> = sqlx::query_scalar("SELECT reminder FROM promises WHERE id = ? AND owner = ? AND state = 'open'")

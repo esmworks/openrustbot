@@ -34,6 +34,8 @@ pub const DONE: &str = "loose_end_done";
 pub const QUIET_MS: i64 = 60_000;
 /// Looks one person's chats get in a day.
 pub const LOOKS_PER_DAY: i64 = 12;
+/// How many of these go to chats left over from an earlier day, so the rest are there for what is said today.
+pub const LATE_LOOKS: i64 = 4;
 /// Messages one look reads, the latest kept.
 const MESSAGES: usize = 12;
 const MESSAGE_CHARS: usize = 1_500;
@@ -167,7 +169,7 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
 
 /// Looks at the chats that have been quiet long enough by `now`; how many loose ends changed.
 pub async fn round(app: &App, now: i64) -> anyhow::Result<usize> {
-    let due: Vec<String> = sqlx::query_scalar("SELECT chat FROM loose_end_scans WHERE due_at IS NOT NULL AND due_at <= ? ORDER BY due_at LIMIT ?")
+    let due: Vec<String> = sqlx::query_scalar("SELECT chat FROM loose_end_scans WHERE due_at IS NOT NULL AND due_at <= ? ORDER BY due_at, read_until LIMIT ?")
         .bind(now)
         .bind(PER_ROUND)
         .fetch_all(&app.hub.read)
@@ -251,24 +253,37 @@ fn masked(text: &str, max: usize) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
 }
 
-/// Counts one look on the person's day; whether it is still within [`LOOKS_PER_DAY`].
-async fn count_look(app: &App, person: &str, day: &str) -> anyhow::Result<bool> {
+/// Counts one look on the person's day; whether it is still within [`LOOKS_PER_DAY`], and within [`LATE_LOOKS`] when
+/// the last words it reads, said at `until`, are from an earlier day. Yesterday's count stays, as a person whose zone
+/// changed may be back on that day.
+async fn count_look(app: &App, person: &str, hours: &Hours, until: i64, now: i64) -> anyhow::Result<bool> {
+    let day = hours.day(now);
+    let late = hours.day(until) < day;
     let mut w = app.hub.writer().await;
-    sqlx::query("DELETE FROM loose_end_looks WHERE person = ? AND day != ?").bind(person).bind(day).execute(&mut *w).await?;
+    sqlx::query("DELETE FROM loose_end_looks WHERE person = ? AND day < ?").bind(person).bind(hours.day(now - 86_400_000)).execute(&mut *w).await?;
     let counted: Option<i64> = sqlx::query_scalar(
-        "INSERT INTO loose_end_looks (person, day, looks) VALUES (?, ?, 1) ON CONFLICT(person, day) DO UPDATE SET looks = looks + 1 WHERE looks < ? RETURNING looks",
+        "INSERT INTO loose_end_looks (person, day, looks, late) VALUES (?, ?, 1, ?) ON CONFLICT(person, day)
+            DO UPDATE SET looks = looks + 1, late = late + excluded.late WHERE looks < ? AND late + excluded.late <= ? RETURNING looks",
     )
     .bind(person)
-    .bind(day)
+    .bind(&day)
+    .bind(late)
     .bind(LOOKS_PER_DAY)
+    .bind(LATE_LOOKS)
     .fetch_optional(&mut *w)
     .await?;
     Ok(counted.is_some())
 }
 
-/// Leaves the look at `chat` for `at`, unless a turn that ended meanwhile marked it again.
-async fn look_later(app: &App, chat: &str, at: i64) -> anyhow::Result<()> {
-    sqlx::query("UPDATE loose_end_scans SET due_at = ? WHERE chat = ? AND due_at IS NULL").bind(at).bind(chat).execute(&mut *app.hub.writer().await).await?;
+/// Leaves the look at `chat` for `at`, unless a turn that ended meanwhile marked it again. A chat never looked at keeps
+/// from where it would have been read `now`: by `at` that may be further back than a first look goes.
+async fn look_later(app: &App, chat: &str, at: i64, now: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE loose_end_scans SET due_at = COALESCE(due_at, ?), read_until = COALESCE(read_until, ?) WHERE chat = ?")
+        .bind(at)
+        .bind(now - FIRST_LOOK_MS)
+        .bind(chat)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
     Ok(())
 }
 
@@ -290,13 +305,13 @@ pub async fn scan(app: &App, chat_id: &str, now: i64) -> anyhow::Result<usize> {
     }
     // The last of a plan is kept for what the person asks themselves.
     if let Some(free) = crate::plan_gate::held_until(app, &chat, now) {
-        look_later(app, chat_id, free).await?;
+        look_later(app, chat_id, free, now).await?;
         return Ok(0);
     }
     let hours = crate::person_hours::of(app, &chat.owner).await?;
-    if !count_look(app, &chat.owner, &hours.day(now)).await? {
+    if !count_look(app, &chat.owner, &hours, until, now).await? {
         tracing::debug!(chat = chat_id, "the person's looks at loose ends are used up for the day");
-        look_later(app, chat_id, hours.next_day(now)).await?;
+        look_later(app, chat_id, hours.next_day(now), now).await?;
         return Ok(0);
     }
     let (zone, tz) = (&hours.zone, &hours.tz);
@@ -476,13 +491,18 @@ async fn update(app: &App, owner: &str, op: &Value, lines: &[Line], now: i64, ho
     let before: (Option<i64>, bool) = (row.get("due"), row.get("all_day"));
     let due = due_of(op, now, &hours.tz).filter(|(at, _)| *at > now).map_or(before, |(at, day)| (Some(at), day));
     let detail = written(op, "detail", DETAIL_CHARS);
-    // Only while still open: closed meanwhile, it gets no new day and no reminder.
-    let done = sqlx::query("UPDATE loose_ends SET title = ?, detail = COALESCE(?, detail), due = ?, all_day = ?, updated_at = ? WHERE id = ? AND owner = ? AND state = 'open'")
+    // Only while still open: closed meanwhile, it gets no new day and no reminder. A new day brings back one that was
+    // put off: the person put off the old one.
+    let done = sqlx::query(
+        "UPDATE loose_ends SET title = ?, detail = COALESCE(?, detail), due = ?, all_day = ?, updated_at = ?, snoozed_until = IIF(?, NULL, snoozed_until)
+          WHERE id = ? AND owner = ? AND state = 'open'",
+    )
         .bind(&title)
         .bind(detail)
         .bind(due.0)
         .bind(due.1)
         .bind(now)
+        .bind(due != before)
         .bind(id)
         .bind(owner)
         .execute(&mut *app.hub.writer().await)
@@ -500,6 +520,9 @@ async fn update(app: &App, owner: &str, op: &Value, lines: &[Line], now: i64, ho
             crate::followups::drop_one(app, owner, None, &old).await?;
         }
         remind(app, place, id, &title, at, due.1, now, hours).await?;
+        if let Some(watch) = row.get::<Option<String>, _>("watch") {
+            crate::followups::look_by(app, &watch, now).await?;
+        }
     }
     if let Some(who) = written(op, "waits", crate::awaited_mail::WHO_MAX) {
         if let Some(old) = row.get::<Option<String>, _>("watch") {
@@ -541,21 +564,26 @@ async fn wait_for(app: &App, place: Place<'_>, id: &str, title: &str, who: &str,
     let note = format!(
         "The person said they will see to this once they hear from {who} (loose end {id}): \"{title}\". When the new mail \
          is what they waited for, say so in a sentence or two and offer to prepare what comes next. When it is about \
-         something else, say only that, and keep waiting with followup_add and the same mail. When it is done or no \
+         something else, say only that, and keep waiting with followup_add and mail {who}. When it is done or no \
          longer stands, close it with loose_end_done."
     );
     let watch = crate::awaited_mail::watch(&who, said.unwrap_or(now));
     keep(app, place, id, "watch", &note, now + AWAIT_MS, Some(watch)).await
 }
 
-/// Sets a follow-up for the loose end `id` and keeps its id in `column`.
+/// Sets a follow-up for the loose end `id` and keeps its id in `column`; for one that is put off it waits till then.
 async fn keep(app: &App, place: Place<'_>, id: &str, column: &'static str, note: &str, at: i64, watch: Option<protocol::FollowUpWatch>) -> anyhow::Result<()> {
     match crate::followups::add(app, place.owner, place.bot, place.chat, note, at, watch).await {
         Ok(made) => {
-            let kept = sqlx::query(&format!("UPDATE loose_ends SET {column} = ? WHERE id = ? AND state = 'open'")).bind(&made.id).bind(id).execute(&mut *app.hub.writer().await).await?;
-            // Closed while it was being made: it is not left to come.
-            if kept.rows_affected() == 0 {
-                crate::followups::drop_one(app, place.owner, None, &made.id).await?;
+            let kept: Option<Option<i64>> = sqlx::query_scalar(&format!("UPDATE loose_ends SET {column} = ? WHERE id = ? AND state = 'open' RETURNING snoozed_until"))
+                .bind(&made.id)
+                .bind(id)
+                .fetch_optional(&mut *app.hub.writer().await)
+                .await?;
+            match kept {
+                Some(off) => crate::followups::put_after(app, &made.id, off.unwrap_or(0)).await?,
+                // Closed while it was being made: it is not left to come.
+                None => _ = crate::followups::drop_one(app, place.owner, None, &made.id).await?,
             }
         }
         Err(e) => tracing::debug!(id, column, "no follow-up for a loose end: {e}"),
@@ -563,22 +591,40 @@ async fn keep(app: &App, place: Place<'_>, id: &str, column: &'static str, note:
     Ok(())
 }
 
-/// Moves the reminders still to come into the person's new hours.
-pub(crate) async fn hours_changed(app: &App, person: &str) -> anyhow::Result<()> {
-    let hours = crate::person_hours::of(app, person).await?;
+/// The bot goes on waiting for the same mail with the follow-up `new`, after `old` woke it: the loose end that hung on
+/// `old` hangs on `new`, so closing or putting it off reaches the wait there is. False, with `new` dropped, when that
+/// loose end was closed meanwhile.
+pub(crate) async fn waits_on(app: &App, owner: &str, old: &str, new: &str) -> anyhow::Result<bool> {
+    let kept: Option<Option<i64>> = sqlx::query_scalar("UPDATE loose_ends SET watch = ? WHERE watch = ? AND owner = ? AND state = 'open' RETURNING snoozed_until")
+        .bind(new)
+        .bind(old)
+        .bind(owner)
+        .fetch_optional(&mut *app.hub.writer().await)
+        .await?;
+    if let Some(off) = kept {
+        crate::followups::put_after(app, new, off.unwrap_or(0)).await?;
+        return Ok(true);
+    }
+    let closed: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM loose_ends WHERE watch = ? AND owner = ?)").bind(old).bind(owner).fetch_one(&app.hub.read).await?;
+    if closed {
+        crate::followups::drop_one(app, owner, None, new).await?;
+    }
+    Ok(!closed)
+}
+
+/// Moves the reminders still to come into the person's new hours; those of one put off, not before it is back.
+pub(crate) async fn hours_changed(app: &App, person: &str, hours: &Hours) -> anyhow::Result<()> {
     let now = crate::now_ms();
-    let rows: Vec<(String, i64, bool)> = sqlx::query_as(
-        "SELECT reminder, due, all_day FROM loose_ends WHERE owner = ? AND state = 'open' AND reminder IS NOT NULL AND due > ?
-            AND COALESCE(snoozed_until, 0) <= ?",
+    let rows: Vec<(String, i64, bool, i64)> = sqlx::query_as(
+        "SELECT reminder, due, all_day, COALESCE(snoozed_until, 0) FROM loose_ends WHERE owner = ? AND state = 'open' AND reminder IS NOT NULL AND due > ?",
     )
     .bind(person)
     .bind(now)
-    .bind(now)
     .fetch_all(&app.hub.read)
     .await?;
-    for (reminder, due, all_day) in rows {
+    for (reminder, due, all_day, off) in rows {
         if let Some(at) = hours.remind_at(due, all_day, now) {
-            crate::followups::put_at(app, &reminder, at).await?;
+            crate::followups::put_at(app, &reminder, at.max(off)).await?;
         }
     }
     Ok(())
@@ -601,21 +647,21 @@ async fn close(app: &App, owner: &str, id: &str) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-/// Puts an open loose end of `owner`'s off to the person's next morning; whether there was one. Its reminder waits till
-/// then too, unless it would come too late.
+/// Puts an open loose end of `owner`'s off to the person's next morning; whether there was one. Its reminder and its
+/// wait for a mail hold till then too, also when it is due before: the person said not now.
 async fn put_off(app: &App, owner: &str, id: &str, now: i64) -> anyhow::Result<bool> {
-    let until = crate::person_hours::of(app, owner).await?.tomorrow(now);
-    let kept: Option<(Option<String>, Option<i64>)> =
-        sqlx::query_as("UPDATE loose_ends SET snoozed_until = ?, updated_at = ? WHERE id = ? AND owner = ? AND state = 'open' RETURNING reminder, due")
+    let until = crate::person_hours::of(app, owner).await?.next_morning(now);
+    let kept: Option<(Option<String>, Option<String>)> =
+        sqlx::query_as("UPDATE loose_ends SET snoozed_until = ?, updated_at = ? WHERE id = ? AND owner = ? AND state = 'open' RETURNING reminder, watch")
             .bind(until)
             .bind(now)
             .bind(id)
             .bind(owner)
             .fetch_optional(&mut *app.hub.writer().await)
             .await?;
-    let Some((reminder, due)) = kept else { return Ok(false) };
-    if let Some(reminder) = reminder.filter(|_| due.is_some_and(|due| until < due)) {
-        crate::followups::put_after(app, &reminder, until).await?;
+    let Some((reminder, watch)) = kept else { return Ok(false) };
+    for followup in reminder.iter().chain(&watch) {
+        crate::followups::put_after(app, followup, until).await?;
     }
     Ok(true)
 }

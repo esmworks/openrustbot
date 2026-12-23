@@ -17,7 +17,7 @@ mod pictures;
 pub use pictures::NoBotPictures;
 pub mod rfb;
 pub mod store;
-mod today;
+pub mod today;
 mod together;
 mod voice;
 mod whatsapp;

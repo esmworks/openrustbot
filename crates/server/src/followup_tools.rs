@@ -25,12 +25,19 @@ pub(crate) async fn add(app: &App, caller: &Caller, args: &Value) -> anyhow::Res
     if waits.next().is_some() {
         bail!("give one of page, file and mail");
     }
-    let watch = watch
+    let mut watch = watch
         .map(|(kind, target)| crate::followup_watch::checked(kind, target, given("holds"), args["every_minutes"].as_u64()))
         .transpose()
         .map_err(anyhow::Error::msg)?;
     if watch.as_ref().is_some_and(|w| w.kind == protocol::WatchKind::Mail) && crate::awaited_mail::mailboxes(app, &caller.person, &caller.bot, &caller.chat).await?.is_empty() {
         bail!("No Gmail or Outlook of the person's can be read here, so no mail can be waited for. Give a when instead.");
+    }
+    let goes_on = match &watch {
+        Some(w) if w.kind == protocol::WatchKind::Mail => crate::followups::woken_by_mail(app, &caller.person, &caller.bot, &caller.chat, &w.target).await?,
+        _ => None,
+    };
+    if let (Some(w), Some((_, since))) = (&mut watch, &goes_on) {
+        w.since = Some(*since);
     }
     let when = match (given("when"), &watch) {
         (Some(w), _) => w,
@@ -50,6 +57,11 @@ pub(crate) async fn add(app: &App, caller: &Caller, args: &Value) -> anyhow::Res
         bail!("a follow-up waits at most 30 days for what it watches; give an earlier when");
     }
     let made = crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, note, due, watch).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    if let Some((old, _)) = &goes_on
+        && !crate::loose_ends::waits_on(app, &caller.person, old, &made.id).await?
+    {
+        bail!("The loose end that waited for this mail is closed, so nothing is waited for.");
+    }
     Ok(match &made.watch {
         Some(w) => format!(
             "Kept follow-up {}: {} is looked at every {} minutes, and you will be woken in this chat when it is seen, or at {} (read in {zone}) if it never is.",

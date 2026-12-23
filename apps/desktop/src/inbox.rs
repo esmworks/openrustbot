@@ -19,7 +19,7 @@ impl Host {
             self.read_open_bot_models();
         }
         if after.today && self.screen == panels::Screen::Tool(today::Tool::Today) {
-            self.ask_today();
+            self.ask_today(false);
         }
         if after.apps {
             self.ask_apps_quietly();

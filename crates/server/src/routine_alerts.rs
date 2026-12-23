@@ -234,7 +234,7 @@ pub(crate) async fn close(app: &App, routine: &str, key: &str, unwanted: bool) -
 
 /// The person put an open alert of `routine` off to their next morning; whether there was one.
 pub(crate) async fn put_off(app: &App, person: &str, routine: &str, key: &str) -> anyhow::Result<bool> {
-    let until = crate::person_hours::of(app, person).await?.tomorrow(crate::now_ms());
+    let until = crate::person_hours::of(app, person).await?.next_morning(crate::now_ms());
     let done = sqlx::query("UPDATE routine_alerts SET snoozed_until = ? WHERE routine = ? AND key = ? AND closed IS NULL")
         .bind(until)
         .bind(routine)

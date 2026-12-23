@@ -73,7 +73,7 @@ impl Host {
         self.account_menu = false;
         self.screen = Screen::Tool(tool);
         match tool {
-            Tool::Today => self.ask_today(),
+            Tool::Today => self.ask_today(true),
             Tool::Discover => self.open_discover(self.discover.part),
             Tool::Tasks => {
                 self.board.read = false;
@@ -99,20 +99,17 @@ impl Host {
         let since = midnight(self.now_ms);
         self.job(async move {
             api.loose_end_done(&id).await?;
-            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
+            Ok(Loaded::Today(api.today(since, client::today::local_zone().as_deref()).await?))
         });
     }
 
-    /// Puts one off to the next morning.
+    /// Puts one off to the next morning. It leaves the page once the server did, so one it refuses stays there.
     fn put_off_loose_end(&mut self, id: &str) {
-        if let Some(day) = &mut self.today {
-            day.loose_ends.retain(|x| x.id != id);
-        }
         let (api, id) = (self.api.clone(), id.to_owned());
         let since = midnight(self.now_ms);
         self.job(async move {
             api.put_off_loose_end(&id).await?;
-            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
+            Ok(Loaded::Today(api.today(since, client::today::local_zone().as_deref()).await?))
         });
     }
 
@@ -124,14 +121,17 @@ impl Host {
         let since = midnight(self.now_ms);
         self.job(async move {
             api.promise_done(&id).await?;
-            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
+            Ok(Loaded::Today(api.today(since, client::today::local_zone().as_deref()).await?))
         });
     }
 
-    pub(crate) fn ask_today(&self) {
+    /// Reads the day again. `there` is whether the person asked for it: a read the app makes by itself says no zone, as
+    /// the person may be somewhere else with their phone.
+    pub(crate) fn ask_today(&self, there: bool) {
         let api = self.api.clone();
         let since = midnight(self.now_ms);
-        self.job(async move { Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?)) });
+        let zone = client::today::local_zone().filter(|_| there);
+        self.job(async move { Ok(Loaded::Today(api.today(since, zone.as_deref()).await?)) });
     }
 
     /// Opens a new routine for the bot with the words the person kept sending, named by their first words.

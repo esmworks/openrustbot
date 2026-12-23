@@ -35,7 +35,7 @@ start.
 ### Fixed
 
 - A chat that went quiet after the day's looks were used up was never looked at, unless more was said in it. It is
-  looked at the next day.
+  looked at in the days after, a few a day, so that what you say on a new day is still noticed that day.
 
 ## 0.67.0 — 2026-12-23
 

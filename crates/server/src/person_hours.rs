@@ -32,17 +32,27 @@ pub async fn of(app: &App, person: &str) -> anyhow::Result<Hours> {
     Ok(Hours { zone, tz, from, until })
 }
 
+/// The zone the person's app last said, if any did.
+pub async fn known(app: &App, person: &str) -> anyhow::Result<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT timezone FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?.flatten())
+}
+
 /// Keeps the zone the person's app says it is in; one that is not a zone is passed over.
 pub async fn heard(app: &App, person: &str, zone: &str) -> anyhow::Result<()> {
-    if TimeZone::get(zone).is_err() {
+    let Ok(tz) = TimeZone::get(zone) else { return Ok(()) };
+    if known(app, person).await?.as_deref() == Some(zone) {
         return Ok(());
     }
-    let known: Option<String> = sqlx::query_scalar("SELECT timezone FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?.flatten();
-    if known.as_deref() == Some(zone) {
-        return Ok(());
-    }
+    move_reminders(app, person, &Hours { zone: zone.to_owned(), tz, ..of(app, person).await? }).await?;
     sqlx::query("UPDATE people SET timezone = ? WHERE id = ?").bind(zone).bind(person).execute(&mut *app.hub.writer().await).await?;
-    crate::loose_ends::hours_changed(app, person).await
+    Ok(())
+}
+
+/// Moves what the person is still to be reminded of into `hours`. Done before these are saved: what is saved already
+/// is not changed again, so a move that broke off after it would never be finished.
+async fn move_reminders(app: &App, person: &str, hours: &Hours) -> anyhow::Result<()> {
+    crate::loose_ends::hours_changed(app, person, hours).await?;
+    crate::promises::hours_changed(app, person, hours).await
 }
 
 /// Changes the first and the last hour, the one not given staying as it was.
@@ -56,6 +66,7 @@ pub async fn choose(app: &App, person: &str, from: Option<u8>, until: Option<u8>
     if (from, until) == (now.from, now.until) {
         return Ok(());
     }
+    move_reminders(app, person, &Hours { from, until, ..now }).await?;
     sqlx::query("UPDATE people SET remind_from = ?, remind_until = ? WHERE id = ?")
         .bind(from)
         .bind(until)
@@ -63,7 +74,7 @@ pub async fn choose(app: &App, person: &str, from: Option<u8>, until: Option<u8>
         .execute(&mut *app.hub.writer().await)
         .await
         .map_err(anyhow::Error::from)?;
-    Ok(crate::loose_ends::hours_changed(app, person).await?)
+    Ok(())
 }
 
 fn at_hour(t: &jiff::ZonedDateTime, hour: i8) -> Option<i64> {
@@ -85,9 +96,10 @@ impl Hours {
         self.local(now).and_then(|t| t.tomorrow().ok()?.start_of_day().ok()).map_or(now + 86_400_000, |t| t.timestamp().as_millisecond())
     }
 
-    /// The first hour they are reminded in on their next day.
-    pub fn tomorrow(&self, now: i64) -> i64 {
-        self.local(now).and_then(|t| at_hour(&t.tomorrow().ok()?, self.from)).unwrap_or(now + 86_400_000)
+    /// The next time their first hour comes: in the night, that of the day already begun.
+    pub fn next_morning(&self, now: i64) -> i64 {
+        let morning = |t: jiff::ZonedDateTime| at_hour(&if t.hour() < self.from { t } else { t.tomorrow().ok()? }, self.from);
+        self.local(now).and_then(morning).unwrap_or(now + 86_400_000)
     }
 
     /// When something due at `due` is brought up: [`AHEAD_MS`] before a time, the morning of a day alone, kept within
@@ -160,6 +172,7 @@ mod tests {
         let h = hours(9, 21);
         let now = at(&h, "2026-12-20T00:30");
         assert_eq!(h.day(now), "2026-12-20", "still the 19th in UTC");
-        assert_eq!((h.next_day(now), h.tomorrow(now)), (at(&h, "2026-12-21T00:00"), at(&h, "2026-12-21T09:00")));
+        assert_eq!((h.next_day(now), h.next_morning(now)), (at(&h, "2026-12-21T00:00"), at(&h, "2026-12-20T09:00")), "at night the morning still to come");
+        assert_eq!(h.next_morning(at(&h, "2026-12-20T09:00")), at(&h, "2026-12-21T09:00"));
     }
 }

@@ -66,10 +66,18 @@ async fn in_gmail(app: &App, row: &Row, who: &str, since: i64) -> anyhow::Result
     Ok(found.get("messages").and_then(serde_json::Value::as_array).is_some_and(|m| !m.is_empty()))
 }
 
-/// Whether a sender, a name and an address, is `who`: each word of it is in one of them.
+/// Whether a sender, a name and an address, is `who`: each word of it is a word of one of them ("Ada" is not in "Canada
+/// Post"), and an address is the sender's whole one. A name in letters written without spaces is found inside one.
 pub(crate) fn is(who: &str, name: &str, address: &str) -> bool {
-    let sender = crate::search::fold(&format!("{name} {address}"));
-    crate::search::fold(who).split_whitespace().all(|word| sender.contains(word))
+    let (address, sender) = (crate::search::fold(address), crate::search::fold(&format!("{name} {address}")));
+    let words = |text: &str| text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let theirs = words(&sender);
+    crate::search::fold(who).split_whitespace().all(|given| {
+        if given.contains('@') {
+            return address == given;
+        }
+        words(given).iter().all(|word| theirs.contains(word) || (word.chars().any(crate::search::is_cjk) && sender.contains(word)))
+    })
 }
 
 #[cfg(test)]
@@ -89,5 +97,9 @@ mod tests {
         assert!(is("ayşe yılmaz", "Ayşe YILMAZ", "a.yilmaz@x.io"));
         assert!(is("Ada@X.io", "", "ada@x.io"));
         assert!(!is("Ada Byron", "Ada Lovelace", "ada@x.io"));
+        assert!(is("Ada Lovelace", "Lovelace, Ada", "al@x.io"));
+        assert!(!is("Ada", "Canada Post", "post@canada.ca"), "a word, not a part of one");
+        assert!(!is("ada@x.io", "", "canada@x.io") && !is("ada@x.io", "", "ada@x.io.example.com"), "a whole address");
+        assert!(is("田中", "田中太郎", "t@x.jp"));
     }
 }

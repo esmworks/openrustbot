@@ -1,11 +1,19 @@
 //! The person's day: what it shows, and what they close or turn down from it.
 
+/// This computer's time zone by its IANA name, on every system; none when it cannot be told.
+pub fn local_zone() -> Option<String> {
+    jiff::tz::TimeZone::system().iana_name().map(str::to_owned)
+}
+
 impl crate::Api {
-    /// The person's day from `since` (Unix milliseconds, the app's own midnight). `tz` is the person's time zone, in
-    /// which the rhythm of what they send by hand is read.
-    pub async fn today(&self, since: i64, tz: &str) -> anyhow::Result<protocol::Today> {
+    /// The person's day from `since` (Unix milliseconds, the app's own midnight). `tz` is the time zone the person is in,
+    /// which the server keeps and reminds them by: none when it is not known, or nobody is at the app.
+    pub async fn today(&self, since: i64, tz: Option<&str>) -> anyhow::Result<protocol::Today> {
         // Escaped as a query value, so a zone's `+` does not read as a space.
-        let url = reqwest::Url::parse_with_params(&self.url("/api/today"), &[("since", since.to_string().as_str()), ("tz", tz)])?;
+        let mut url = reqwest::Url::parse_with_params(&self.url("/api/today"), &[("since", since.to_string())])?;
+        if let Some(tz) = tz {
+            url.query_pairs_mut().append_pair("tz", tz);
+        }
         self.call(self.http.get(url)).await
     }
 

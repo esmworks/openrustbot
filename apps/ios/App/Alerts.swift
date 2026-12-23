@@ -11,6 +11,8 @@ struct AlertsSection: View {
     let api: Api
     let openChat: (String) -> Void
     let openRoutine: (String) -> Void
+    /// Reads the day again; whether it could be.
+    let readAgain: () async -> Bool
     /// Alerts closed or put off here, hidden before the day is read again, and until when: one put off comes back.
     @State private var hidden: [[String]: Date] = [:]
     /// Every one shows, not only the first few: the assistant keeps up to twenty.
@@ -111,6 +113,8 @@ struct AlertsSection: View {
         Task {
             do {
                 try await act()
+                // The server knows the person's morning, so once the day is read again it says what shows and when.
+                if await readAgain() { hidden[id] = nil }
             } catch {
                 hidden[id] = nil
             }

@@ -610,6 +610,25 @@ async fn a_login_codex_renews_while_it_runs_goes_back_as_its_process_ends() {
 }
 
 #[tokio::test]
+async fn a_login_renewed_for_a_question_nobody_waits_for_any_more_goes_back() {
+    let rig = rig();
+    let scratch = rig.dir.path().join("aside");
+    let renewed = async {
+        let auth = scratch.join("codex-home/auth.json");
+        while !std::fs::read_to_string(&auth).is_ok_and(|t| t.contains("renewed")) || std::fs::metadata(&auth).unwrap().modified().unwrap() <= std::time::SystemTime::now() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::select! {
+        _ = engine::codex::complete(&rig.config, &scratch, None, None, "Answer.", "renew, slow", Duration::from_secs(20)) => panic!("it is still answering"),
+        () = renewed => {}
+    }
+    std::fs::remove_dir_all(&scratch).unwrap();
+    let login = rig.config.login_home.clone().unwrap().join("auth.json");
+    assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
+}
+
+#[tokio::test]
 async fn a_stopped_turn_ends_the_commands_it_left_running() {
     let rig = rig();
     let mut codex = rig.driver();

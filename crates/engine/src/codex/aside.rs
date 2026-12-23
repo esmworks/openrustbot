@@ -58,7 +58,7 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
         aside.request(method, params).await
     })
     .await;
-    aside.end(config).await;
+    aside.end().await;
     read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
 }
 
@@ -72,12 +72,13 @@ pub async fn complete(config: &CodexConfig, scratch: &Path, model: Option<&str>,
         aside.answer(scratch, model, effort, system, user).await
     })
     .await;
-    aside.end(config).await;
+    aside.end().await;
     answered.map_err(|_| anyhow::anyhow!("Codex did not answer in time"))?
 }
 
 /// A process with no chat, and the id of its last request.
 struct Aside {
+    config: CodexConfig,
     process: Process,
     id: u64,
 }
@@ -88,13 +89,13 @@ impl Aside {
         let workdir = scratch.join("work");
         std::fs::create_dir_all(&workdir)?;
         // No command runs: no walls are needed.
-        Ok(Aside { process: spawn_process(config, &scratch.join("codex-home"), &workdir, None, None)?, id: 0 })
+        Ok(Aside { config: config.clone(), process: spawn_process(config, &scratch.join("codex-home"), &workdir, None, None)?, id: 0 })
     }
 
     /// The caller removes the home; a login Codex renewed in it goes back as the process ends, or it would be lost
     /// with it.
-    async fn end(mut self, config: &CodexConfig) {
-        end_process(config, &mut self.process).await;
+    async fn end(mut self) {
+        end_process(&self.config, &mut self.process).await;
     }
 
     async fn begin(&mut self, experimental: bool) -> anyhow::Result<()> {
@@ -178,6 +179,24 @@ impl Aside {
                 _ => {}
             }
         }
+    }
+}
+
+/// One let go of before its end (who asked is gone, or the server stops) gives a renewed login back too: the one it
+/// replaced is no longer taken, so every Codex bot would be signed out.
+impl Drop for Aside {
+    fn drop(&mut self) {
+        // One that ended has no id, and its login went back then.
+        let Some(pid) = self.process.child.id() else { return };
+        crate::platform::kill_group(pid);
+        // Waited for a moment, so a login is not read while it is being written.
+        for _ in 0..50 {
+            if !matches!(self.process.child.try_wait(), Ok(None)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        super::give_back_login(&self.config, &self.process);
     }
 }
 
