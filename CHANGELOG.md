@@ -44,6 +44,8 @@ start.
 - Words a speech-to-text model writes over and over, as it can on silence or music, are kept once.
 - A file in a WhatsApp message that waited so long that WhatsApp let it go is asked of the phone again, as WhatsApp's
   own apps do. The bot was told it could not be fetched.
+- A question with very long words, such as a bot's new instructions to allow, can be answered in the strip at the top of
+  the Mac's screen: the words scroll, and the buttons stay below them. They were pushed out of sight.
 
 ## 0.64.0 — 2026-12-23
 
