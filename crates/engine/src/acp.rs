@@ -419,14 +419,14 @@ impl Stream {
     /// input is complete, in an update), and a skill it reads.
     fn step_said(&mut self, id: &str, u: &Value, queue: &mut VecDeque<Event>) {
         let name = self.names.get(id).cloned().unwrap_or_else(|| tool_name(u));
-        if let Some(title) = u.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty())
+        let title = u.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty())
             // A title that only names the tool says nothing the name does not.
-            && !name.eq_ignore_ascii_case(title)
-            && !name.starts_with("mcp__")
-            && self.titles.get(id).map(String::as_str) != Some(title)
-        {
-            self.titles.insert(id.to_owned(), title.to_owned());
-            queue.push_back(Event::ToolTitled { id: id.to_owned(), title: title.to_owned() });
+            .filter(|t| !name.eq_ignore_ascii_case(t) && !name.starts_with("mcp__"))
+            .map(str::to_owned)
+            .or_else(|| crate::step_input::runs(&name, u.get("rawInput").unwrap_or(&Value::Null)));
+        if let Some(title) = title.filter(|t| self.titles.get(id) != Some(t)) {
+            self.titles.insert(id.to_owned(), title.clone());
+            queue.push_back(Event::ToolTitled { id: id.to_owned(), title });
         }
         queue.extend(crate::step_input::of_acp(id, u));
         // Only a step that reads counts: a shell command that shows the file, or a read of it, not an edit or a search.

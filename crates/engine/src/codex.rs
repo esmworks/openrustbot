@@ -1093,6 +1093,27 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_run_by_name_is_told_with_its_name_and_the_error_it_answered() {
+        let mut c = Codex::new(CodexConfig::default(), ChatSetup::default());
+        let call = |status: &str, result: Value| {
+            json!({ "type": "mcpToolCall", "id": "i1", "server": "crm", "tool": "run_tool", "status": status, "error": null, "result": result,
+                "arguments": { "name": "searchQuotes", "arguments": "{}" } })
+        };
+        c.item(&call("inProgress", Value::Null), false);
+        c.item(&call("failed", json!({ "content": [{ "type": "text", "text": "dateFrom is not a date" }] })), true);
+        let events: Vec<_> = c.queue.drain(..).filter(|e| !matches!(e, Event::ToolAsked { .. })).collect();
+        assert_eq!(
+            events,
+            [
+                Event::ToolStarted { id: "i1".into(), name: "mcp__crm__run_tool".into() },
+                Event::ToolTitled { id: "i1".into(), title: "searchQuotes".into() },
+                Event::ToolError { id: "i1".into(), error: "dateFrom is not a date".into() },
+                Event::ToolEnded { id: "i1".into(), failed: true },
+            ]
+        );
+    }
+
+    #[test]
     fn a_tool_server_codex_could_not_start_is_told_with_the_turn_once() {
         let mut c = Codex::new(CodexConfig::default(), ChatSetup::default());
         c.phase = Phase::Ready { start: None };

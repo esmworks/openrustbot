@@ -120,9 +120,13 @@ pub(crate) async fn waits_on_someone(app: &App, chat: &str) -> bool {
     pending.map_or(true, |p| p.is_some())
 }
 
-/// How many times in a row the same step may fail before the turn is stopped: an agent retrying an unchanged call
-/// rarely gets another answer, and each try spends the person's tokens.
+/// How many times in a row the same step may fail with the same input before the turn is stopped: an agent retrying an
+/// unchanged call rarely gets another answer, and each try spends the person's tokens.
 pub(crate) const FAILURE_STOP: u32 = 5;
+
+/// How many times in a row the same step may fail whatever its input: an agent that changes what it asks is reading the
+/// errors and may yet get there, so it is given longer, but not for ever when the tool itself does not work.
+pub(crate) const FAILURE_STOP_CHANGED: u32 = 12;
 
 /// How many failures in a row of the same step earn the agent a word to try another way, before the stop: by then it
 /// has seen the same answer more than once, and a nudge spends less than two more tries.
@@ -137,10 +141,13 @@ const ERROR_KEPT: usize = 300;
 /// together, before it could read any of their answers, are one try, not a retry of each other.
 #[derive(Default)]
 pub(crate) struct FailStreak {
-    /// Each running call's step and how many calls had failed when it started.
-    open: HashMap<String, (String, u64)>,
+    open: HashMap<String, OpenCall>,
     last: Option<String>,
     count: u32,
+    /// What the last counted failure was asked, and how many in a row were asked the same. An input the engine does
+    /// not tell reads the same as another it does not tell.
+    last_asked: Option<u64>,
+    unchanged: u32,
     /// Calls that have failed so far in the turn.
     failed: u64,
     /// `failed` when the last counted failure ended; a call started before then was sent alongside it.
@@ -151,6 +158,15 @@ pub(crate) struct FailStreak {
     last_error: Option<String>,
     /// The same call working again and again.
     repeats: crate::repeat_watch::Repeats,
+}
+
+/// A running call.
+struct OpenCall {
+    step: String,
+    /// How many calls had failed when it started.
+    started_at: u64,
+    /// The digest of its input, when the engine tells it.
+    asked: Option<u64>,
 }
 
 /// What the run of failures, or of the same call working again and again, calls for now.
@@ -164,27 +180,32 @@ pub(crate) enum Streak {
 
 impl FailStreak {
     /// Notes an event; gives the hint when the same step has failed `FAILURE_HINT` times in a row, and the stop when
-    /// it has failed `FAILURE_STOP` times.
+    /// it has failed `FAILURE_STOP` times with the same input or `FAILURE_STOP_CHANGED` times with any.
     pub(crate) fn see(&mut self, event: &engine::Event) -> Option<Streak> {
         use engine::Event;
         match event {
             Event::ToolStarted { id, name } => {
                 self.repeats.started(id, name);
-                self.open.insert(id.clone(), (name.clone(), self.failed));
+                self.open.insert(id.clone(), OpenCall { step: name.clone(), started_at: self.failed, asked: None });
             }
-            Event::ToolAsked { id, digest } => self.repeats.asked(id, *digest),
+            Event::ToolAsked { id, digest } => {
+                self.repeats.asked(id, *digest);
+                if let Some(call) = self.open.get_mut(id) {
+                    call.asked = Some(*digest);
+                }
+            }
             Event::ToolError { id, error } => {
                 self.errors.insert(id.clone(), error.clone());
             }
             Event::ToolTitled { id, title } => {
-                if let Some((name, _)) = self.open.get_mut(id) {
-                    *name = format!("{} {title}", name.split_once(' ').map_or(name.as_str(), |(n, _)| n));
+                if let Some(OpenCall { step, .. }) = self.open.get_mut(id) {
+                    *step = format!("{} {title}", step.split_once(' ').map_or(step.as_str(), |(n, _)| n));
                 }
             }
             Event::ToolEnded { id, failed } => {
                 let error = self.errors.remove(id);
                 let again = self.repeats.ended(id, *failed);
-                let (step, started_at) = self.open.remove(id)?;
+                let OpenCall { step, started_at, asked } = self.open.remove(id)?;
                 if !failed {
                     (self.last, self.count, self.last_error) = (None, 0, None);
                     return again.map(Streak::Hint);
@@ -195,6 +216,8 @@ impl FailStreak {
                     return None;
                 }
                 self.count = if same { self.count + 1 } else { 1 };
+                self.unchanged = if same && self.last_asked == asked { self.unchanged + 1 } else { 1 };
+                self.last_asked = asked;
                 self.last = Some(step.clone());
                 self.counted_at = self.failed;
                 self.last_error = error.as_deref().map(shortened).filter(|e| !e.is_empty());
@@ -204,9 +227,10 @@ impl FailStreak {
                         "The same step ({step}) has failed {FAILURE_HINT} times in a row, and trying it again unchanged is unlikely to work: this way does not work, so try another way or another tool.{said}"
                     )));
                 }
-                if self.count == FAILURE_STOP {
+                if self.unchanged == FAILURE_STOP || self.count == FAILURE_STOP_CHANGED {
                     return Some(Streak::Stop(format!(
-                        "The same step ({step}) failed {FAILURE_STOP} times in a row, so the turn was stopped. Say what to do differently to carry on.{said}"
+                        "The same step ({step}) failed {} times in a row, so the turn was stopped. Say what to do differently to carry on.{said}",
+                        self.count
                     )));
                 }
             }
@@ -294,6 +318,33 @@ mod tests {
         }
         start(&mut streak, "b3");
         assert!(matches!(end(&mut streak, "b3"), Some(Streak::Stop(why)) if why.contains("(query)")));
+    }
+
+    /// The number of the failing `run_tool` call, of `calls` made one after another, that stops the turn. Each call
+    /// is the tool it runs and the digest of what it asks.
+    fn stopped_at(calls: impl IntoIterator<Item = (&'static str, u64)>) -> Option<usize> {
+        use engine::Event;
+        let mut streak = FailStreak::default();
+        calls.into_iter().position(|(runs, digest)| {
+            let id = "a".to_owned();
+            streak.see(&Event::ToolStarted { id: id.clone(), name: "mcp__crm__run_tool".into() });
+            streak.see(&Event::ToolTitled { id: id.clone(), title: runs.into() });
+            streak.see(&Event::ToolAsked { id: id.clone(), digest });
+            matches!(streak.see(&Event::ToolEnded { id, failed: true }), Some(Streak::Stop(_)))
+        }).map(|at| at + 1)
+    }
+
+    #[test]
+    fn an_agent_that_changes_what_it_asks_is_given_longer_than_one_that_does_not() {
+        assert_eq!(stopped_at((0..20).map(|_| ("searchQuotes", 1))), Some(5));
+        assert_eq!(stopped_at((0..20).map(|i| ("searchQuotes", i))), Some(12));
+        // Two inputs tried in turn are no way out of the limit.
+        assert_eq!(stopped_at((0..20).map(|i| ("searchQuotes", i % 2))), Some(12));
+    }
+
+    #[test]
+    fn different_tools_run_by_name_are_different_steps() {
+        assert_eq!(stopped_at((0..20).map(|i| (if i % 2 == 0 { "searchQuotes" } else { "searchOrders" }, i))), None);
     }
 
     /// Runs one failing `make test` call through `streak`, saying `error` before it ends when there is one.
