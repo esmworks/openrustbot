@@ -165,6 +165,7 @@ pub struct Codex {
     answer: answer::Answer,
     spending: spending::Spending,
     context: context::Context,
+    sound: input::Sound,
     failure: Option<String>,
     /// The kind of trouble Codex named on the turn's error, which says it more surely than its words.
     named: Option<crate::trouble::Kind>,
@@ -220,6 +221,7 @@ impl Codex {
             answer: Default::default(),
             spending: Default::default(),
             context: Default::default(),
+            sound: Default::default(),
             failure: None,
             named: None,
             retry_told: false,
@@ -630,6 +632,9 @@ impl Codex {
             Phase::Ready { start: Some(want) } if want == id => {
                 if let Some(e) = error {
                     self.phase = Phase::Ready { start: None };
+                    if self.sent_without_sound(e) {
+                        return;
+                    }
                     self.queue.push_back(Event::Ended(End::Failed(error_text(e))));
                     return;
                 }
@@ -792,37 +797,6 @@ impl Codex {
         self.deadline = None;
         let Some(mut process) = self.process.take() else { return };
         end_process(&self.config, &mut process).await;
-    }
-
-    fn send_turn(&mut self, text: &str) {
-        let Some(thread) = self.thread.clone() else {
-            self.queue.push_back(Event::Ended(End::Failed("The agent has no thread.".into())));
-            return;
-        };
-        // A thread started in place of a lost one has none of the chat: it is told it first.
-        let said = match (std::mem::take(&mut self.lost), self.recap.take()) {
-            (true, Some(recap)) => crate::handoff_text(&recap, text),
-            _ => text.to_owned(),
-        };
-        let mut params = json!({ "threadId": thread, "input": input::of(&said, text, &self.setup.workdir) });
-        if let Some(effort) = self.setup.effort.as_deref().filter(|e| !e.is_empty()) {
-            put(&mut params, "effort", json!(effort));
-        }
-        // Only a turn can be told the sandbox is outside Codex; the thread starts in its own.
-        if !self.config.own_sandbox {
-            put(&mut params, "sandboxPolicy", json!({ "type": "externalSandbox", "networkAccess": "enabled" }));
-            if self.setup.read_only || self.floor_only() {
-                put(&mut params, "approvalPolicy", json!("untrusted"));
-            }
-        } else if self.setup.whole_computer {
-            // The whole computer: no sandbox, and each command not known to be harmless is asked about as above.
-            put(&mut params, "sandboxPolicy", json!({ "type": "dangerFullAccess" }));
-            if self.floor_only() {
-                put(&mut params, "approvalPolicy", json!("untrusted"));
-            }
-        }
-        let id = self.request("turn/start", params);
-        self.phase = Phase::Ready { start: Some(id) };
     }
 
     fn request(&mut self, method: &str, params: Value) -> u64 {

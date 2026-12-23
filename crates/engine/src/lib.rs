@@ -427,6 +427,15 @@ impl Driver {
         }
     }
 
+    /// Ends a turn that sums the session up before it is done, and says what it used. The session is as it was.
+    pub async fn leave_summary(&mut self) -> Option<Usage> {
+        if let Driver::Codex(d) = self {
+            return d.leave_summary().await;
+        }
+        self.close().await;
+        None
+    }
+
     /// Waits, while no turn runs, until the agent starts answering on its own (only Claude does, about background
     /// work that ended); the driver then runs that answer as a turn. Never ends for the other agents.
     pub async fn unasked(&mut self) {

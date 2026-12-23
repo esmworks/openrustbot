@@ -83,16 +83,28 @@ impl Resting {
             Ok(Some(came)) => {
                 tracing::info!(chat = chat.id, held, "summing up a chat at rest gave way to what came");
                 self.came = Some(came);
-                driver.close().await;
+                leave(app, chat, driver).await;
             }
             Ok(None) => tracing::info!(chat = chat.id, held, left = driver.held().map(Held::tokens), "summed up a chat at rest"),
             Err(e) => {
-                // The session is as it was; the next turn takes it up in a new process.
                 tracing::warn!(chat = chat.id, held, "a chat at rest was not summed up: {e:#}");
-                driver.close().await;
+                leave(app, chat, driver).await;
             }
         }
     }
+}
+
+/// Lets go of a summing up that did not come to its end; the session is as it was, for the next turn.
+async fn leave(app: &App, chat: &ChatRow, driver: &mut Driver) {
+    if let Some(used) = driver.leave_summary().await
+        && let Err(e) = crate::usage::record_in(app, chat, &summary_id(), &used).await
+    {
+        tracing::warn!(chat = chat.id, "cannot keep what a summary used: {e:#}");
+    }
+}
+
+fn summary_id() -> String {
+    format!("summary-{}", uuid::Uuid::now_v7())
 }
 
 fn after(app: &App, held: Held) -> Duration {
@@ -125,7 +137,7 @@ async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut Unbounded
     if !driver.sum_up().await? {
         return Ok(None);
     }
-    let id = format!("summary-{}", uuid::Uuid::now_v7());
+    let id = summary_id();
     loop {
         let event = tokio::select! {
             event = driver.next_event() => event,

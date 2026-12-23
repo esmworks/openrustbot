@@ -834,8 +834,8 @@ impl Agent {
         let mut prompt = vec![json!({ "type": "text", "text": said })];
         if self.caps.audio {
             for note in crate::voice_notes::in_text(text, &self.setup.workdir) {
-                if let Some(bytes) = crate::voice_notes::read(&note) {
-                    prompt.push(json!({ "type": "audio", "mimeType": note.mime, "data": STANDARD.encode(bytes) }));
+                if let Some((bytes, kind)) = crate::voice_notes::read(&note) {
+                    prompt.push(json!({ "type": "audio", "mimeType": kind, "data": STANDARD.encode(bytes) }));
                 }
             }
         }

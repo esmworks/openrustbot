@@ -416,7 +416,7 @@ async fn an_agent_that_takes_sound_is_given_a_voice_note_and_another_is_not() {
         std::fs::create_dir_all(&rig.setup.workdir).unwrap();
         std::fs::write(rig.setup.workdir.join("voice-7.ogg"), b"OggS\0\x02").unwrap();
         let mut agent = rig.driver();
-        turn(&mut agent, "Files sent with this message, in your working folder:\n- voice-7.ogg (audio/ogg, 6 bytes)").await;
+        turn(&mut agent, "Files sent with this message, in your working folder:\n- voice-7.ogg (application/octet-stream, 6 bytes)").await;
         let log = rig.log();
         let sent: serde_json::Value = serde_json::from_str(log.lines().find(|l| l.contains("session/prompt")).unwrap()).unwrap();
         let sound = sent["params"]["prompt"].get(1).cloned();

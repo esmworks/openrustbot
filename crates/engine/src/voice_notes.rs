@@ -9,13 +9,6 @@ pub const MAX_BYTES: u64 = 10_000_000;
 /// At most this many go with one turn, the first ones sent.
 const MAX_NOTES: usize = 4;
 
-/// A voice note to give the model: where it is and its kind as the message says it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Note {
-    pub path: PathBuf,
-    pub mime: String,
-}
-
 /// Whether a file is a voice note: how a chat app names one (`voice-<id>.<ext>`), or the app does.
 pub fn is_voice_note(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
@@ -24,41 +17,50 @@ pub fn is_voice_note(name: &str) -> bool {
 }
 
 /// The voice notes among the files a turn's text lists. Other sound (a song, a recording to work on) stays a file.
-pub fn in_text(text: &str, workdir: &Path) -> Vec<Note> {
+pub fn in_text(text: &str, workdir: &Path) -> Vec<PathBuf> {
     crate::pictures::listed(text, workdir)
         .into_iter()
-        .filter(|(path, _)| path.file_name().is_some_and(|n| is_voice_note(&n.to_string_lossy())))
+        .map(|(path, _)| path)
+        .filter(|path| path.file_name().is_some_and(|n| is_voice_note(&n.to_string_lossy())))
         .take(MAX_NOTES)
-        .map(|(path, mime)| Note { path, mime: mime.to_owned() })
         .collect()
 }
 
 /// Whether the note is small enough to give and its first bytes are sound, for a model that is given the path.
 pub fn givable(path: &Path) -> bool {
+    kind(path).is_some()
+}
+
+fn kind(path: &Path) -> Option<&'static str> {
     use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else { return false };
-    if file.metadata().map_or(true, |m| m.len() == 0 || m.len() > MAX_BYTES) {
-        return false;
+    let file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    if size == 0 || size > MAX_BYTES {
+        return None;
     }
     let mut head = Vec::with_capacity(16);
-    file.take(16).read_to_end(&mut head).is_ok() && is_sound(&head)
+    file.take(16).read_to_end(&mut head).ok()?;
+    kind_of(&head)
 }
 
-/// The note's bytes, when it can be given.
-pub fn read(note: &Note) -> Option<Vec<u8>> {
-    givable(&note.path).then(|| std::fs::read(&note.path).ok()).flatten()
+/// The note's bytes and the kind they are, when it can be given. The kind is read from the bytes, not taken from what
+/// came with the file: a chat app may name none, and a provider refuses the whole message over a kind that is no sound.
+pub fn read(path: &Path) -> Option<(Vec<u8>, &'static str)> {
+    let kind = kind(path)?;
+    Some((std::fs::read(path).ok()?, kind))
 }
 
-fn is_sound(bytes: &[u8]) -> bool {
-    matches!(
-        bytes,
-        [b'O', b'g', b'g', b'S', ..]
-            | [b'I', b'D', b'3', ..]
-            | [0xFF, 0xE0..=0xFF, ..]
-            | [_, _, _, _, b'f', b't', b'y', b'p', ..]
-            | [0x1A, 0x45, 0xDF, 0xA3, ..]
-            | [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..]
-    )
+fn kind_of(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [b'O', b'g', b'g', b'S', ..] => Some("audio/ogg"),
+        // AAC as it is streamed starts like an MP3 frame, with the two bits that name the layer unset.
+        [0xFF, second, ..] if second & 0xF6 == 0xF0 => Some("audio/aac"),
+        [b'I', b'D', b'3', ..] | [0xFF, 0xE0..=0xFF, ..] => Some("audio/mpeg"),
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => Some("audio/mp4"),
+        [0x1A, 0x45, 0xDF, 0xA3, ..] => Some("audio/webm"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E', ..] => Some("audio/wav"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -71,7 +73,7 @@ mod tests {
                     - attachments/p/1/voice-7.ogg (audio/ogg, 120 bytes)\n\
                     - attachments/p/2/song.mp3 (audio/mpeg, 9 bytes)\n\
                     - attachments/p/3/voice-8.png (image/png, 9 bytes)";
-        assert_eq!(in_text(text, Path::new("/w")), [Note { path: "/w/attachments/p/1/voice-7.ogg".into(), mime: "audio/ogg".into() }]);
+        assert_eq!(in_text(text, Path::new("/w")), [PathBuf::from("/w/attachments/p/1/voice-7.ogg")]);
         assert!(in_text("- voice-7.ogg (audio/ogg, 1 bytes)", Path::new("/w")).is_empty(), "words are no list");
     }
 
@@ -80,12 +82,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("voice-1.ogg");
         std::fs::write(&path, b"OggS\0\x02").unwrap();
-        let note = Note { path: path.clone(), mime: "audio/ogg".into() };
-        assert_eq!(read(&note).as_deref(), Some(&b"OggS\0\x02"[..]));
+        assert_eq!(read(&path), Some((b"OggS\0\x02".to_vec(), "audio/ogg")));
         std::fs::write(&path, b"<html>").unwrap();
-        assert!(read(&note).is_none());
+        assert!(read(&path).is_none());
         std::fs::write(&path, b"").unwrap();
         assert!(!givable(&path));
+    }
+
+    #[test]
+    fn a_notes_kind_is_read_from_its_bytes() {
+        assert_eq!(kind_of(b"\0\0\0\x20ftypM4A "), Some("audio/mp4"));
+        assert_eq!(kind_of(&[0xFF, 0xF1, 0x50]), Some("audio/aac"));
+        assert_eq!(kind_of(&[0xFF, 0xFB, 0x90]), Some("audio/mpeg"));
+        assert_eq!(kind_of(b"RIFF\x10\0\0\0WAVEfmt "), Some("audio/wav"));
     }
 
     #[test]

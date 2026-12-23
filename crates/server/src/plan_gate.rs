@@ -12,7 +12,7 @@
 //! told once a chat when the first item waits, with when it goes on.
 //!
 //! Every Codex bot runs on the server's one Codex login, so that login's plan holds them all; a bot on an OpenAI key
-//! has no plan told, and is not held.
+//! has no plan, and is not held, also not by what the login before it had used.
 //!
 //! A routine set to skip its times at the limit (`skip_at_limit`) skips them from [`HOLD`] too (`routines::at_limit`);
 //! another runs, and a run that meets the limit is taken up again once it resets (`routine_retry`). An answer the
@@ -39,7 +39,7 @@ const APART: i64 = 10_000;
 pub fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
     let accounts: Vec<(Option<i64>, Option<protocol::plan::PlanUsage>)> = match chat.engine.as_str() {
         "claude" => crate::turn_trouble::chain(&chat.bot).iter().map(|a| (app.runners.resting.until(a, now), app.plan.of(a))).collect(),
-        "codex" => vec![(None, app.plan.of(CODEX_PLAN))],
+        "codex" => vec![(None, codex_plan(app))],
         _ => return None,
     };
     until_free(&accounts, now)
@@ -56,14 +56,19 @@ fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now
     first
 }
 
+/// The plan of the server's Codex login. The last told stays known when another login takes its place, and one with an
+/// OpenAI key tells none.
+fn codex_plan(app: &App) -> Option<protocol::plan::PlanUsage> {
+    app.plan.of(CODEX_PLAN).filter(|_| engine::codex_plan::has_plan(&app.config.codex))
+}
+
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
 fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
-    let account = match chat.engine.as_str() {
-        "claude" => crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now),
-        "codex" => CODEX_PLAN.to_owned(),
+    let plan = match chat.engine.as_str() {
+        "claude" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now))?,
+        "codex" => codex_plan(app)?,
         _ => return None,
     };
-    let plan = app.plan.of(&account)?;
     plan.windows
         .iter()
         .filter(|w| WINDOWS.contains(&w.kind.as_str()))

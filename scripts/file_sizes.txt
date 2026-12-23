@@ -14,7 +14,7 @@ apps/desktop/src/panels.rs 1175
 apps/desktop/src/routine.rs 1716
 crates/client/src/lib.rs 1508
 crates/engine/src/claude.rs 1019
-crates/engine/src/codex.rs 1035
+crates/engine/src/codex.rs 1009
 crates/server/src/browser.rs 1445
 crates/server/src/connections.rs 1032
 crates/server/src/leafbot.rs 1015

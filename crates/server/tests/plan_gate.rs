@@ -85,7 +85,8 @@ async fn a_wake_waits_while_the_plan_is_nearly_used_up_and_goes_on_when_it_start
 #[tokio::test]
 async fn a_codex_bots_wake_waits_for_the_codex_login_s_plan_not_for_claudes() {
     let dir = tempfile::tempdir().unwrap();
-    let s = Server::start(dir.path()).await;
+    let codex_home = dir.path().join("codex-login");
+    let s = Server::start_with(dir.path(), |c| c.codex.login_home = Some(codex_home.clone())).await;
     let owner = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap().owner;
     let new = protocol::CreateBot { name: "Kodcu".into(), ..Default::default() };
     let made = s.app.hub.create_bot(&owner, &new, "codex").await.unwrap();
@@ -93,6 +94,11 @@ async fn a_codex_bots_wake_waits_for_the_codex_login_s_plan_not_for_claudes() {
     fill(&s, "default", 0.99, 600_000);
     assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()), None, "Claude's plan is another");
     fill(&s, protocol::plan::CODEX_PLAN, 0.97, 600_000);
+    let login = engine::sign_in::codex_login(&codex_home);
+    std::fs::create_dir_all(&codex_home).unwrap();
+    std::fs::write(&login, r#"{"OPENAI_API_KEY":"k","tokens":null}"#).unwrap();
+    assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()), None, "an OpenAI key is not held by the plan of the login before");
+    std::fs::write(&login, r#"{"tokens":{"access_token":"a"}}"#).unwrap();
     wake(&s, &row, "go on with the report").await;
     until("the wake waits", || async { parked(&s, &row.id).await == 1 }).await;
     assert_eq!(turns(&s, &row.id).await, 0, "nothing ran");

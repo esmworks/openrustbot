@@ -3,8 +3,12 @@
 //! chat rests, nobody does.
 
 use super::{Codex, Phase};
-use crate::Held;
+use crate::{Event, Held, Usage};
 use serde_json::{Value, json};
+use std::time::Duration;
+
+/// How long a summary asked to stop has for it; the chat waits meanwhile.
+const GIVES_WAY: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub(super) struct Context {
@@ -48,6 +52,28 @@ impl Codex {
         self.phase = Phase::Ready { start: Some(id) };
         self.running = true;
         Ok(true)
+    }
+
+    /// Ends a summing up that has to give way, and says what it used. The process is kept where it can be: commands the
+    /// bot left running on purpose, such as a server the person looks at, run in it and would end with it.
+    pub async fn leave_summary(&mut self) -> Option<Usage> {
+        let mut used = None;
+        let ended = tokio::time::timeout(GIVES_WAY, async {
+            if self.running && self.stop().await.is_err() {
+                return;
+            }
+            while self.running {
+                if let Some(Event::Usage(usage)) = self.next_event().await {
+                    used = Some(usage);
+                }
+            }
+        })
+        .await;
+        if ended.is_err() {
+            tracing::warn!("codex did not stop summing up; closing it");
+            self.close().await;
+        }
+        used
     }
 }
 
