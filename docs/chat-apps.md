@@ -52,6 +52,8 @@ A person can link their WhatsApp accounts the way WhatsApp Web does: the server 
 phone scans a QR code or takes a pairing code.
 
 - A link reads only the chats the person chooses.
+- In a group that is read, a message that mentions the person is marked as said to them, and the group's chat says since
+  when it has no written answer.
 - What bots write goes out in the person's name only when the person allows it, on a card or from the drafts list.
 - The one exception is a routine the person lets answer the direct chat that started its run: that answer goes by
   itself, to that chat only, a few times an hour at most.

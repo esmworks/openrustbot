@@ -1,0 +1,6 @@
+{
+  "writing_hide": "Ocultar o que está sendo escrito",
+  "writing_show": "Mostrar o que está sendo escrito",
+  "writing_lines.one": "{{count}} linha",
+  "writing_lines.other": "{{count}} linhas"
+}

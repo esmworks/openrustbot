@@ -153,6 +153,7 @@ mod spaces;
 mod together;
 mod turns;
 mod unheld;
+mod writing;
 pub use messages::Who;
 pub(crate) use messages::excerpt;
 pub use unheld::Unheld;
@@ -217,6 +218,8 @@ impl Hub {
             | ServerMsg::Thought { chat, .. }
             | ServerMsg::Tool { chat, .. }
             | ServerMsg::TurnSnapshot { chat, .. }
+            | ServerMsg::Background { chat, .. }
+            | ServerMsg::Writing { chat, .. }
             | ServerMsg::MessagesDeleted { chat, .. } => owners.sees(person, chat),
             ServerMsg::Chat { chat, .. } => owners.sees(person, &chat.id),
             ServerMsg::Card { card, .. } => owners.sees(person, &card.chat),

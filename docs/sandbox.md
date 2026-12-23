@@ -15,7 +15,8 @@ Even with the whole computer:
 - the server's own data folder (its database, keys and every other person's chats) stays closed, except the chat's
   own folders in it;
 - the folders the person keeps as they are stay unchanged;
-- commands that wipe a disk or a home folder, or stop the machine, are refused.
+- commands that wipe a disk or a home folder, or stop the machine, are refused;
+- a connected app's tool that says it spends credits is asked about first, until the person allows it always.
 
 ## Claude Code
 

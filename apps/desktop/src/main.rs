@@ -43,6 +43,8 @@ mod chat_media;
 mod told;
 mod type_look;
 mod sub_agents;
+mod background_bar;
+mod writing_bar;
 mod bot_mail;
 mod bot_models;
 mod second_yes;
@@ -271,6 +273,8 @@ struct Host {
     window_focused: bool,
     /// What bots are doing while their turns run, and which have just answered.
     doings: doing::Doings,
+    /// The last lines of a file a bot is writing show under its name.
+    writing_open: bool,
     now_ms: i64,
     endpoint: Endpoint,
     /// The data folder in local mode, where a server started again names the port it took.
@@ -562,6 +566,7 @@ impl Host {
             // Started at sign-in the app has no window yet, so nothing is in the person's sight.
             window_focused: !login_item::started_at_login(),
             doings: doing::Doings::default(),
+            writing_open: false,
             now_ms: now_ms(),
             api: Api::new(endpoint.clone()).with_language(&locale),
             endpoint,

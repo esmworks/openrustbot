@@ -613,7 +613,7 @@ impl engine::PermissionGate for Gate {
         let folders = self.folders.clone();
         Box::pin(async move {
             let Some(app) = app.upgrade() else { return Decision::Deny("The server is stopping.".into()) };
-            match decide(&app, &chat, &bot, &owner, &secrets, request, false, folders.as_ref()).await {
+            match decide(&app, &chat, &bot, &owner, &secrets, request, Asker::Gate, folders.as_ref()).await {
                 Ok(d) => d,
                 Err(e) => {
                     tracing::error!(chat, bot, "cannot decide a permission request: {e:#}");
@@ -629,11 +629,39 @@ impl engine::PermissionGate for Gate {
 pub async fn ask_outside_own(app: &App, chat: &str, bot: &str, owner: &str, tool: &str, args: &Value) -> anyhow::Result<Decision> {
     let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
     let request = PermissionRequest { tool: format!("mcp__{}__{tool}", engine::MCP_SERVER_NAME), command: None, input: args.clone(), summary: None };
-    decide(&app, chat, bot, owner, &[], request, true, None).await
+    decide(&app, chat, bot, owner, &[], request, Asker::OwnTool, None).await
 }
 
-/// Decides one request. `own_asked` is a call of the server's own tool that `tools::guard` asks about; at the gate
-/// such a tool of a run that someone else's words started goes on, to be asked there once whatever the engine.
+/// Asks the person on a card about a call that spends a connected app's credits, unless a rule of the bot allows it.
+/// Only for a bot whose steps go unasked: another's gate has decided the call before it came.
+pub async fn ask_for_credits(app: &App, caller: &crate::mcp::Caller, tool: &str, args: &Value) -> anyhow::Result<Decision> {
+    let (chat, bot, owner) = (caller.chat.as_str(), caller.bot.as_str(), caller.person.as_str());
+    let request = PermissionRequest { tool: tool.to_owned(), command: None, input: args.clone(), summary: None };
+    let approval = app.hub.bot(bot).await?.and_then(|(_, b)| b.approval);
+    let decided = matches!(approval.as_deref(), Some("ask" | crate::approval_judge::MODE))
+        || crate::routine_trials::look_of_chat(app, chat).await?.is_some()
+        || crate::routine_outside::holds(app, chat).await
+        || blocked_by(&crate::second_yes::rules(app, bot).await?, &request, None).is_some();
+    if decided {
+        return Ok(Decision::Allow);
+    }
+    let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
+    decide(&app, chat, bot, owner, &[], request, Asker::Credits, None).await
+}
+
+/// Who puts a request to [`decide`].
+#[derive(Clone, Copy, PartialEq)]
+enum Asker {
+    /// The engine, before a step.
+    Gate,
+    /// `tools::guard`, for a call of the server's own tool.
+    OwnTool,
+    /// [`ask_for_credits`], which asks whatever the bot's mode.
+    Credits,
+}
+
+/// Decides one request. At the gate a server's own tool of a run that someone else's words started goes on, to be
+/// asked about once, whatever the engine, by `tools::guard`.
 /// `folders` are the chat's, when the gate knows them.
 #[allow(clippy::too_many_arguments)]
 async fn decide(
@@ -643,18 +671,14 @@ async fn decide(
     owner: &str,
     secrets: &[String],
     mut request: PermissionRequest,
-    own_asked: bool,
+    asker: Asker,
     folders: Option<&Folders>,
 ) -> anyhow::Result<Decision> {
     let here = folders.map(|f| f.work.as_path());
     // A connection given as three tools: its search only reads what the server keeps, and a run is the tool it runs.
-    match crate::tool_catalog::seen_through(&request.tool, &request.input) {
-        None => {
-            let caller = crate::mcp::Caller { chat: chat.to_owned(), bot: bot.to_owned(), person: owner.to_owned() };
-            if !crate::tool_catalog::connections_own(app, &caller, &request.tool).await {
-                return Ok(Decision::Allow);
-            }
-        }
+    let caller = crate::mcp::Caller { chat: chat.to_owned(), bot: bot.to_owned(), person: owner.to_owned() };
+    match crate::tool_catalog::run_by(app, &caller, &request.tool, &request.input).await {
+        None => return Ok(Decision::Allow),
         Some((tool, input)) => (request.tool, request.input) = (tool, input),
     }
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.
@@ -701,10 +725,11 @@ async fn decide(
     {
         return Ok(Decision::Allow);
     }
-    if outside && !own_asked && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
+    if outside && asker != Asker::OwnTool && request.tool.starts_with(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
         return Ok(Decision::Allow);
     }
     let asks = outside
+        || asker == Asker::Credits
         || match current.approval.as_deref() {
             Some("ask") | Some(crate::approval_judge::MODE) => true,
             Some("plan") => plan,
@@ -712,8 +737,9 @@ async fn decide(
         };
     if !asks && second.is_none() {
         // A bot with full access, or one whose plan was approved, has a gate for its two-person steps; its other steps
-        // are written down here rather than where they start (`runner::note_free_step`).
-        if !two.is_empty() && !reads {
+        // are written down here rather than where they start (`bot_actions::note_free_step`). One that spends credits
+        // is asked about when it is called (`credits::guard`), and written down with that answer.
+        if !two.is_empty() && !reads && crate::credits::spends(app, owner, &request.tool).await?.is_none() {
             note.with(crate::bot_actions::How::Free).await;
         }
         return Ok(Decision::Allow);
@@ -753,13 +779,16 @@ async fn decide(
     {
         return Ok(Decision::Allow);
     }
+    let credits = crate::credits::spends(app, owner, &request.tool).await?;
     // A bot that decides by itself puts the step to its approval model before a card asks; a step the owner's rules
-    // always ask about, and every card above that only its own answer settles, is not put to it.
+    // always ask about or that spends the person's credits, and every card above that only its own answer settles, is
+    // not put to it.
     let judged = if current.approval.as_deref() == Some(crate::approval_judge::MODE)
         && !plan
         && !outside
         && second.is_none()
         && imitates.is_none()
+        && credits.is_none()
         && !asked_by(&current.ask_rules, &request, here)
     {
         let (what, detail) = describe(&request, secrets);
@@ -780,7 +809,7 @@ async fn decide(
     let keep = remembered(&request, here).filter(|_| keepable);
     let keep_never = remembered(&request, None).filter(|_| keepable);
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
-    let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside };
+    let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside, credits: credits.as_deref() };
     let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care, secrets);
     let detail = if plan { detail } else { crate::approval_words::detail(locale, &request, secrets, detail, &more) }.map(|d| cut_told(&d, DETAIL_MAX, locale));
     let mut options = vec![

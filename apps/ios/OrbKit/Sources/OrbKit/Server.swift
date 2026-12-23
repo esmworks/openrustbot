@@ -132,6 +132,11 @@ public struct Api: Sendable {
         _ = try await raw("POST", "/api/chats/\(chat)/stop", body: nil)
     }
 
+    /// Ends work the chat's bot left running in the background; the server then says what is left.
+    public func stopBackground(chat: String, work: String) async throws {
+        _ = try await raw("POST", "/api/chats/\(chat)/background/\(work)/stop", body: nil)
+    }
+
     public func continueTurn(chat: String) async throws {
         _ = try await raw("POST", "/api/chats/\(chat)/continue", body: nil)
     }

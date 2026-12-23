@@ -371,6 +371,7 @@ pub(super) async fn write_message(tx: &mut SqliteConnection, message: &ChatMessa
             .execute(&mut *tx)
             .await?;
     }
+    crate::step_search::keep(tx, &message.id, &message.parts).await?;
     Ok((rev as u64, event))
 }
 
@@ -409,6 +410,7 @@ async fn delete_messages_in(tx: &mut SqliteConnection, chat: &str, ids: &[String
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM messages_fts WHERE message IN (SELECT value FROM json_each(?))").bind(&list).execute(&mut *tx).await?;
+    crate::step_search::forget(tx, &list).await?;
     sqlx::query(
         "DELETE FROM events WHERE chat = ? AND json_extract(payload, '$.type') = 'message'
            AND json_extract(payload, '$.message.id') IN (SELECT value FROM json_each(?))",

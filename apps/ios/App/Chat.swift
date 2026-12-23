@@ -101,6 +101,8 @@ struct ChatView: View {
                 messageList
             }
             threadLines
+            backgroundLines
+            if let w = store.live?.writing { WritingLines(writing: w) }
             if let bot, chat?.group == nil, bot.owner == nil || bot.owner == me.id {
                 BrowserCard(store: store, api: api, bot: bot).id(store.chat)
             }
@@ -536,7 +538,11 @@ struct ChatView: View {
     }
 
     func threadStop(_ id: String) -> some View {
-        Button { run { try await api.stop(chat: id) } } label: {
+        stopButton { try await api.stop(chat: id) }
+    }
+
+    func stopButton(_ stop: @escaping @Sendable () async throws -> Void) -> some View {
+        Button { run(stop) } label: {
             HStack(spacing: 4) {
                 Glyph.square.image(12)
                 Text("Stop").font(.system(size: 13, weight: .medium))

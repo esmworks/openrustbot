@@ -22,6 +22,8 @@ pub(crate) struct Care<'a> {
     pub imitates: Option<(&'a str, &'a str)>,
     pub needs_second: bool,
     pub outside: bool,
+    /// The app whose credits the step spends.
+    pub credits: Option<&'a str>,
 }
 
 /// The card's title: the most serious warning, then what the bot wants. The other warnings go to the detail's end.
@@ -37,6 +39,9 @@ pub(crate) fn question(locale: Locale, bot: &str, what: &str, care: &Care, secre
     }
     if care.outside {
         warnings.push(Text::from(Key::ApprovalFromOutside).render(locale));
+    }
+    if let Some(service) = care.credits {
+        warnings.push(Text::with(Key::ApprovalSpendsCredits, [("service", service.to_owned())]).render(locale));
     }
     let asks = Text::with(Key::ApprovalAsk, [("bot", bot.to_owned()), ("what", what.to_owned())]).render(locale);
     let mut rest = warnings.into_iter();
@@ -185,7 +190,7 @@ mod tests {
 
     #[test]
     fn a_lookalike_address_shows_no_password() {
-        let care = Care { imitates: Some(("https://admin:hunter2@paypa1.com/api?token=abc", "paypal.com")), needs_second: false, outside: false };
+        let care = Care { imitates: Some(("https://admin:hunter2@paypa1.com/api?token=abc", "paypal.com")), needs_second: false, outside: false, credits: None };
         let (title, _) = question(Locale::En, "Ada", "x", &care, &[]);
         assert!(!title.contains("hunter2") && !title.contains("abc") && title.contains("paypa1.com"), "{title}");
     }
@@ -219,11 +224,11 @@ mod tests {
 
     #[test]
     fn the_title_has_one_warning_and_the_others_follow() {
-        let care = Care { imitates: Some(("paypa1.com", "paypal.com")), needs_second: true, outside: true };
+        let care = Care { imitates: Some(("paypa1.com", "paypal.com")), needs_second: true, outside: true, credits: None };
         let (title, more) = question(Locale::En, "Ada", "Bash: curl paypa1.com", &care, &[]);
         assert!(title.starts_with("Careful: paypa1.com imitates paypal.com") && title.ends_with("Ada wants to: Bash: curl paypa1.com"), "{title}");
         assert!(!title.contains("Another manager") && more.len() == 2 && more[0].contains("Another manager"), "{more:?}");
-        let (title, more) = question(Locale::En, "Ada", "x", &Care { imitates: None, needs_second: false, outside: false }, &[]);
+        let (title, more) = question(Locale::En, "Ada", "x", &Care { imitates: None, needs_second: false, outside: false, credits: None }, &[]);
         assert_eq!((title.as_str(), more.len()), ("Ada wants to: x", 0));
     }
 

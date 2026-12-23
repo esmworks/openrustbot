@@ -25,11 +25,10 @@ pub struct StoredTool {
 }
 
 /// Whether a routine of `owner` on `bot` may call `tool` of the connection `slug` on its own at each of its times, to
-/// see whether its answer changed: a tool the bot sees and that is on, and that only reads, as the service says
-/// (`readOnlyHint`) or as its name says, since it is called with no one looking.
+/// see whether its answer changed: a tool the bot sees and that is on, and that may be called with no one looking.
 pub async fn watchable(app: &App, owner: &str, bot: &str, slug: &str, tool: &str) -> anyhow::Result<bool> {
     let Some(row) = crate::connections::by_slug(app, owner, slug).await?.filter(|r| r.sees(bot)) else { return Ok(false) };
-    Ok(row.tools.iter().any(|t| t.name == tool && t.enabled && t.only_reads()))
+    Ok(row.tools.iter().any(|t| t.name == tool && t.enabled && t.reads_unasked()))
 }
 
 impl StoredTool {
@@ -37,6 +36,11 @@ impl StoredTool {
     pub(crate) fn only_reads(&self) -> bool {
         let hinted = self.annotations.as_ref().and_then(|a| a.get("readOnlyHint")).and_then(Value::as_bool);
         hinted.unwrap_or_else(|| name_reads(&self.name))
+    }
+
+    /// Whether it may be called with no one looking: it only reads, and a call spends none of the person's credits.
+    pub(crate) fn reads_unasked(&self) -> bool {
+        self.only_reads() && !self.description.as_deref().is_some_and(crate::credits::says_so)
     }
 }
 

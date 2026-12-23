@@ -193,6 +193,29 @@ pub async fn page_csv(
     Ok(r)
 }
 
+/// A step of a bot nothing decides (full access, or a plan already approved) is written down as it starts; a bot that
+/// asks first, and the plan itself, are written down where they are decided. A guest's chat takes no step, and a
+/// chat that may only look takes none of its own.
+pub(crate) async fn note_free_step(app: &App, row: &crate::hub::ChatRow, step: Option<&str>, tool: &str) {
+    let decided = crate::approval_judge::asks_first(row.bot.approval.as_deref()) || tool == engine::claude::PLAN_TOOL;
+    // As a `run_tool` starts, which tool it runs is not known: it is written down once called, with no `step`
+    // (`credits::guard`).
+    let unnamed = step.is_some() && crate::tool_catalog::runs_another(tool);
+    if decided || unnamed || row.guest.is_some() || crate::approvals::only_reads(tool) {
+        return;
+    }
+    // A gate kept for the steps that need two people writes down the bot's other steps too.
+    let gated = row.bot.approval.as_deref() == Some("plan") || crate::second_yes::gates_full_access(app, &row.bot.id, &row.engine).await;
+    if (gated && crate::second_yes::has_rules(app, &row.bot.id).await) || !matches!(crate::routine_trials::look_of_chat(app, &row.id).await, Ok(None)) {
+        return;
+    }
+    // One that spends credits is asked about when it is called, and written down with that answer.
+    if !matches!(crate::credits::spends(app, &row.owner, tool).await, Ok(None)) {
+        return;
+    }
+    record(app, Step { bot: &row.bot.id, chat: Some(&row.id), step, tool, what: None, how: How::Free }).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

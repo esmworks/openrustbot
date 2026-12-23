@@ -1,0 +1,6 @@
+{
+  "writing_hide": "Yazılanı gizle",
+  "writing_show": "Yazılanı göster",
+  "writing_lines.one": "{{count}} satır",
+  "writing_lines.other": "{{count}} satır"
+}

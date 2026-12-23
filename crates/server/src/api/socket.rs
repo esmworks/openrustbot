@@ -71,6 +71,13 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
+    // Nor does the work left running in the background, which is no longer told of once it ended.
+    for (chat, work) in app.left_running.all() {
+        let msg = ServerMsg::Background { chat, work };
+        if shows(&msg) {
+            socket.send(WsMessage::Text(text(&msg)?.into())).await?;
+        }
+    }
     app.plan.refresh(&app, protocol::DEFAULT_ACCOUNT);
     app.plan.refresh_antigravity(&app);
     app.plan.refresh_codex(&app);

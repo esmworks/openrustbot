@@ -30,6 +30,7 @@ pub mod step_paths;
 mod step_error;
 mod step_input;
 mod step_unread;
+pub use claude::unasked::Woke;
 pub use step_error::step_error;
 pub mod trouble;
 pub mod unseen;
@@ -55,6 +56,9 @@ pub enum Event {
     ToolStarted { id: String, name: String },
     /// What the model says it does with a tool call it started ("Checking the disk space"), in its own words.
     ToolTitled { id: String, title: String },
+    /// How far a call that writes a file is, now and then while the model still writes it: the file's path, how many
+    /// lines there are and the last of them.
+    Writing { id: String, path: String, lines: u32, text: String },
     /// What a tool call was asked, as a digest of its input: the same call made again has the same one.
     ToolAsked { id: String, digest: u64 },
     /// Why a tool call failed, in its tool's words, sent just before the `ToolEnded` that says it failed.
@@ -356,6 +360,17 @@ pub(crate) const PASSED_ENV: &[&str] = &[
 
 pub(crate) use platform::{replace_private, write_private};
 
+/// Work an agent started that goes on with no turn running: a command, or a sub-agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundWork {
+    /// As the agent names it, to stop it by.
+    pub id: String,
+    /// What it does, in the agent's words.
+    pub what: String,
+    /// When it began, in milliseconds since the epoch.
+    pub since: Option<i64>,
+}
+
 pub enum Driver {
     Claude(Box<claude::Claude>),
     Codezal(Box<codezal::Codezal>),
@@ -437,8 +452,9 @@ impl Driver {
     }
 
     /// Waits, while no turn runs, until the agent starts answering on its own (only Claude does, about background
-    /// work that ended); the driver then runs that answer as a turn. Never ends for the other agents.
-    pub async fn unasked(&mut self) {
+    /// work that ended), which the driver then runs as a turn, or until what runs in the background changes. Never
+    /// ends for the other agents.
+    pub async fn unasked(&mut self) -> Woke {
         match self {
             Driver::Claude(d) => d.unasked().await,
             _ => std::future::pending().await,
@@ -460,6 +476,19 @@ impl Driver {
             Driver::Claude(d) => d.works_in_background(),
             _ => false,
         }
+    }
+
+    /// The work the agent started in the background that still runs; only Claude tells of it.
+    pub fn background(&self) -> &[BackgroundWork] {
+        match self {
+            Driver::Claude(d) => d.background(),
+            _ => &[],
+        }
+    }
+
+    /// Ends the work `id` of the background; false when no such work runs.
+    pub fn stop_background(&mut self, id: &str) -> bool {
+        if let Driver::Claude(d) = self { d.stop_background(id) } else { false }
     }
 
     /// Lets go of an answer taken up that could not be opened as a turn.
@@ -608,7 +637,7 @@ pub(crate) fn start(cmd: &mut tokio::process::Command, bin: &std::path::Path) ->
     const BUSY_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
     let mut busy = 0;
     loop {
-        match cmd.spawn() {
+        match platform::spawn_tied(cmd) {
             Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && busy < BUSY_TRIES => {
                 busy += 1;
                 std::thread::sleep(BUSY_PAUSE);

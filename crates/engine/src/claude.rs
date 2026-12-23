@@ -15,8 +15,10 @@
 mod context;
 mod settings;
 mod steer;
+mod titles;
 mod totals;
-mod unasked;
+pub mod unasked;
+mod writing;
 
 use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
 use serde_json::{Value, json};
@@ -27,6 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::process::Child;
+use titles::{agent_calls, agent_step, tool_titles};
 use tokio::sync::mpsc;
 
 /// How the server starts `claude`. Shared by every chat.
@@ -76,8 +79,8 @@ pub struct Claude {
     stop_by: Option<tokio::time::Instant>,
     /// What the CLI wrote while no turn ran (see [`unasked`]).
     between: unasked::Between,
-    /// Work the agent started in the background still runs.
-    background: bool,
+    /// The work the agent started in the background that still runs.
+    background: Vec<crate::BackgroundWork>,
     /// The process was started with the five-minute prompt cache and a person's turn comes: the next turn starts a
     /// process with the hour-long one, as they may well write again within it.
     respawn: bool,
@@ -115,7 +118,7 @@ impl Claude {
             plain_turn: false,
             stop_by: None,
             between: Default::default(),
-            background: false,
+            background: vec![],
             respawn: false,
         }
     }
@@ -148,7 +151,7 @@ impl Claude {
         anyhow::ensure!(!self.running, "a turn is already running");
         // Work the agent left running in the background would end with the process: it is started again at the
         // first turn that comes after that work.
-        if (self.respawn || self.walls_moved()) && !self.background {
+        if (self.respawn || self.walls_moved()) && !self.works_in_background() {
             self.close().await;
         }
         self.forget_exited();
@@ -219,6 +222,8 @@ impl Claude {
                 None => {
                     // stdout closed: the process is gone. Wait for it so its status and stderr are known.
                     let Some(mut process) = self.process.take() else { continue };
+                    // What it left running in the background was its own, and no later line tells of its end.
+                    self.background.clear();
                     let status = tokio::time::timeout(Duration::from_secs(5), process.child.wait()).await;
                     let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
                     // The session was created by an earlier process whose start was never recorded (the server
@@ -278,7 +283,7 @@ impl Claude {
         let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
         tracing::warn!(?status, stderr = %crate::output::logged(&tail), "claude exited between turns; starting it again");
         self.process = None;
-        self.background = false;
+        self.background.clear();
     }
 
     pub async fn stop(&mut self) -> anyhow::Result<()> {
@@ -318,12 +323,12 @@ impl Claude {
     }
 
     pub async fn close(&mut self) {
+        self.stop_all_background();
         let Some(mut process) = self.process.take() else { return };
-        self.background = false;
+        self.background.clear();
         self.between = Default::default();
         drop(process.to_cli);
-        // The CLI leads its own process group; this also ends the helpers it shares the group with. Shell commands
-        // it starts lead groups of their own and are not reached (an open item).
+        // The CLI leads its own process group; this also ends the helpers it shares the group with.
         crate::platform::close_led(&mut process.child).await;
         if self.running {
             self.running = false;
@@ -605,6 +610,7 @@ pub struct Parser {
     /// The title each sub-agent call of this turn was given, by the call's id, so its row can show what the
     /// sub-agent does now and go back to its own title when the call ends.
     agents: std::collections::HashMap<String, (String, u32)>,
+    writing: writing::Writing,
 }
 
 impl Parser {
@@ -744,6 +750,9 @@ impl Parser {
     }
 
     fn stream_event(&mut self, e: &Value) -> Vec<Output> {
+        if let Some(now) = self.writing.heard(e) {
+            return vec![Output::Event(now)];
+        }
         match e["type"].as_str().unwrap_or("") {
             "content_block_start" => {
                 let block = &e["content_block"];
@@ -829,65 +838,6 @@ impl Parser {
             End::Failed(reason)
         }
     }
-}
-
-/// What the model says it does with each tool call of a finished message: a shell command and a sub-agent carry a
-/// short `description` of it ("Checking the disk space"), which shows while the call runs.
-fn tool_titles(v: &Value) -> Vec<Output> {
-    let Some(blocks) = v.pointer("/message/content").and_then(Value::as_array) else { return vec![] };
-    blocks
-        .iter()
-        .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
-        .filter_map(|b| {
-            let id = b["id"].as_str().filter(|i| !i.is_empty())?;
-            let title = b.pointer("/input/description").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty())?;
-            Some(Output::Event(Event::ToolTitled { id: id.into(), title: title.into() }))
-        })
-        .collect()
-}
-
-/// The sub-agent calls of a finished message with the titles `titles` gave them (or the agent's kind).
-fn agent_calls(v: &Value, titles: &[Output]) -> Vec<(String, String)> {
-    let Some(blocks) = v.pointer("/message/content").and_then(Value::as_array) else { return vec![] };
-    blocks
-        .iter()
-        .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use") && matches!(b.get("name").and_then(Value::as_str), Some("Task" | "Agent")))
-        .filter_map(|b| {
-            let id = b["id"].as_str().filter(|i| !i.is_empty())?;
-            let titled = titles.iter().find_map(|o| match o {
-                Output::Event(Event::ToolTitled { id: t, title }) if t == id => Some(title.clone()),
-                _ => None,
-            });
-            let title = titled.or_else(|| b.pointer("/input/subagent_type").and_then(Value::as_str).map(str::to_owned)).unwrap_or_else(|| "Task".into());
-            Some((id.to_owned(), title))
-        })
-        .collect()
-}
-
-/// What a sub-agent's message does, in a few words: the last tool call's own description, or the tool and what it
-/// works on (a file's name, a pattern, an address).
-fn agent_step(v: &Value) -> Option<String> {
-    let blocks = v.pointer("/message/content").and_then(Value::as_array)?;
-    let call = blocks.iter().rev().find(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))?;
-    let input = call.get("input").unwrap_or(&Value::Null);
-    if let Some(d) = input.get("description").and_then(Value::as_str).map(str::trim).filter(|d| !d.is_empty()) {
-        return Some(cut_step(d));
-    }
-    let name = call.get("name").and_then(Value::as_str).unwrap_or("tool");
-    let on = ["file_path", "path", "pattern", "url", "query", "command"]
-        .iter()
-        .find_map(|k| input.get(*k).and_then(Value::as_str))
-        .map(|s| if s.contains('/') && !s.contains(' ') { s.rsplit('/').find(|p| !p.is_empty()).unwrap_or(s).to_owned() } else { s.to_owned() });
-    Some(cut_step(&match on {
-        Some(on) => format!("{name} {on}"),
-        None => name.to_owned(),
-    }))
-}
-
-/// A step's words on one short line.
-fn cut_step(s: &str) -> String {
-    let line = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() > 60 { format!("{}…", line.chars().take(59).collect::<String>()) } else { line }
 }
 
 /// The skills the model's tool calls load: the Skill tool by name, a `SKILL.md` read or shown by a command.

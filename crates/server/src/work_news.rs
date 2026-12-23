@@ -130,7 +130,7 @@ fn askable(row: &Row) -> bool {
 /// Whether a look may find something new in the service: it has a tool that reads, the only kind a look may call, and
 /// is not one things are only looked up in.
 fn read_by_a_look(row: &Row) -> bool {
-    !row.catalog.as_deref().is_some_and(|c| LOOKED_UP.contains(&c)) && row.tools.iter().any(|t| t.enabled && t.only_reads())
+    !row.catalog.as_deref().is_some_and(|c| LOOKED_UP.contains(&c)) && row.tools.iter().any(|t| t.enabled && t.reads_unasked())
 }
 
 /// Whether there is new mail anywhere but in the spam and the trash (what the person read and put away meanwhile, or
