@@ -10,6 +10,7 @@ use whatsapp_rust::bot::{Bot, BotHandle};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::types::events::{Event as WaEvent, InboundMessage};
+use whatsapp_rust::types::message::MessageInfo;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -134,7 +135,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> 
     let base = m.message.get_base_message();
     let text = base.text_content().or_else(|| base.get_caption()).unwrap_or_default().to_owned();
     let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
-    let file = attachment(client, base, info.id.as_ref());
+    let file = attachment(client, base, info);
     if text.trim().is_empty() && file.is_none() {
         return None;
     }
@@ -153,7 +154,8 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> 
 }
 
 /// The file a message carries, fetched only when the inbox wants it.
-fn attachment(client: &Arc<Client>, base: &wa::Message, id: &str) -> Option<Attachment> {
+fn attachment(client: &Arc<Client>, base: &wa::Message, info: &Arc<MessageInfo>) -> Option<Attachment> {
+    let id = info.id.to_string();
     let extension = |mime: Option<&str>| mime.and_then(|m| m.split(';').next()).and_then(|m| m.split('/').nth(1)).map(|e| e.trim().to_owned()).unwrap_or_else(|| "bin".into());
     macro_rules! carried {
         ($field:ident, $kind:literal, $name:expr) => {
@@ -163,13 +165,13 @@ fn attachment(client: &Arc<Client>, base: &wa::Message, id: &str) -> Option<Atta
                 let name: Option<String> = $name(&media);
                 let name = name.unwrap_or_else(|| format!("{}-{id}.{}", $kind, extension(mime.as_deref())));
                 let size = media.file_length;
-                let client = client.clone();
+                let (client, info) = (client.clone(), info.clone());
                 return Some(Attachment {
                     name,
                     mime,
                     size,
                     fetch: Box::new(move || {
-                        Box::pin(async move { client.download(&media, Default::default()).await.map_err(|e| anyhow::anyhow!("cannot fetch the file: {e}")) })
+                        Box::pin(async move { super::media::fetch(&client, &media, &info).await })
                     }),
                 });
             }

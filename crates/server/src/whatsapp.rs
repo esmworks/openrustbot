@@ -18,6 +18,7 @@ pub mod chats;
 mod device;
 pub mod drafts;
 pub mod inbox;
+mod media;
 pub mod recipients;
 pub mod talk;
 pub mod tools;
