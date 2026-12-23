@@ -98,8 +98,11 @@ pub fn loose(text: &str) -> String {
 
 /// A message found by [`in_bot_chats`].
 pub struct Hit {
+    pub id: String,
     pub chat_title: String,
     pub author_kind: String,
+    /// The message is the prompt a routine sent in the person's name.
+    pub by_routine: bool,
     pub text: String,
     pub created_at: i64,
     /// The chat's bot, when the search was not kept to one.
@@ -157,13 +160,23 @@ pub(crate) const IN_SCOPE: &str = "c.owner = ?2 AND m.created_at >= ?3
                 AND (c.thread_of IS NULL OR c.thread_of NOT IN (SELECT chat FROM guest_chats))))
            AND (?6 IS NULL OR c.id = ?6)";
 
+/// Whether a message `m` is the prompt a routine sent in the person's name: its nonce is the run's id, with the place
+/// after it for a later step of a chain.
+pub(crate) const BY_ROUTINE: &str =
+    "(m.author_kind = 'person' AND EXISTS (SELECT 1 FROM routine_runs r WHERE r.id = substr(m.client_nonce, 1, 36)))";
+/// How such a prompt is marked where a bot reads it, so it is not taken for what the person said or agreed to.
+pub(crate) const ROUTINE_MARK: &str = " (the prompt of a routine, not typed by them now)";
+
+/// A row of [`in_bot_chats`]: a [`Hit`]'s fields in their order.
+type HitRow = (String, String, String, bool, String, i64, Option<String>);
+
 /// Messages of the chats `find` names that hold every word of `query`, best match first; with `any`, those that hold
 /// one of its words or a longer word it begins.
 pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: bool) -> anyhow::Result<Vec<Hit>> {
     let terms = if any { any_terms(query) } else { match_terms(query) };
     let Some(terms) = terms else { return Ok(vec![]) };
-    let rows: Vec<(String, String, String, i64, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT c.title, m.author_kind, m.text, m.created_at, b.name
+    let rows: Vec<HitRow> = sqlx::query_as(&format!(
+        "SELECT m.id, c.title, m.author_kind, {BY_ROUTINE}, m.text, m.created_at, b.name
          FROM messages_fts f JOIN messages m ON m.id = f.message JOIN chats c ON c.id = m.chat LEFT JOIN bots b ON b.id = c.bot
          WHERE messages_fts MATCH ?1 AND {IN_SCOPE}
          ORDER BY f.rank LIMIT ?5"
@@ -179,7 +192,15 @@ pub async fn in_bot_chats(read: &SqlitePool, query: &str, find: &Find<'_>, any: 
     let named = find.bot.is_none();
     Ok(rows
         .into_iter()
-        .map(|(chat_title, author_kind, text, created_at, bot)| Hit { chat_title, author_kind, text, created_at, bot_name: bot.filter(|_| named) })
+        .map(|(id, chat_title, author_kind, by_routine, text, created_at, bot)| Hit {
+            id,
+            chat_title,
+            author_kind,
+            by_routine,
+            text,
+            created_at,
+            bot_name: bot.filter(|_| named),
+        })
         .collect())
 }
 
