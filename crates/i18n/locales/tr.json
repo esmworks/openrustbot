@@ -620,6 +620,7 @@
   "account_default_label": "varsayılan oturum",
   "account_moved": "{bot}, {reason} için \"{label}\" hesabına geçti.",
   "account_carries_on": "{bot}, {reason} için işin ortasında \"{label}\" hesabına geçti; yaptıklarını koruyarak kaldığı yerden devam ediyor.",
+  "cut_work_goes_on": "{bot} işin ortasında kesildi, çünkü {reason}; yaptıkları duruyor, kaldığı yerden sürdürüyor.",
   "accounts_all_resting": "{bot} botunun bütün AI hesapları sınırında; yazdıklarınız bekliyor ve ilk hesap yeniden cevap verebildiğinde, yaklaşık {minutes} dakika sonra cevaplanacak.",
   "fallback_used": "Bu yanıt, {reason} için yedek model {model} tarafından verildi.",
   "trouble_limit": "hesap sınırına ulaştı",

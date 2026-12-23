@@ -1,5 +1,5 @@
 //! A person's turn that failed as the AI provider was overloaded, before it did anything, is tried again by itself at
-//! growing spans, until the person writes again; one that took a step is not.
+//! growing spans, until the person writes again; one that took a step carries on from where it was cut instead.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -67,13 +67,19 @@ async fn an_overloaded_turn_is_tried_again_by_itself_until_the_person_writes() {
 }
 
 #[tokio::test]
-async fn a_turn_that_took_a_step_is_not_tried_again() {
+async fn a_turn_cut_after_a_step_carries_on_where_it_stopped_and_is_not_run_again() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
     let mut feed = s.connect(None).await;
     s.send(&chat, "n1", &format!("tool {OVERLOADED}")).await;
-    feed.until_bot_message().await;
+    let (_, m) = feed.until_bot_message().await;
+    assert_eq!(m.status, protocol::MessageStatus::Done, "{:?}", m.error);
+    let said = text_of(&m);
+    assert!(said.contains("Carry on from where you stopped"), "it is asked to carry on: {said}");
+    assert!(said.contains("overloaded_error\n\nYou wrote: The connection"), "what it wrote before the cut stays, in a paragraph of its own: {said}");
+    let notes: Vec<String> = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'system'").bind(&chat).fetch_all(&s.app.hub.read).await.unwrap();
+    assert!(notes.iter().any(|n| n.contains("carries on from where it stopped")), "the chat says why: {notes:?}");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(kept(&s, &chat).await.is_none());
     s.shutdown().await;
