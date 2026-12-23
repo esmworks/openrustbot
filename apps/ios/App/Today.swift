@@ -12,8 +12,8 @@ struct TodayView: View {
     @State private var attention: [RoutineAttention] = []
     @State private var problem: String?
     @State private var loadedOnce = false
-    /// Loose ends closed here, hidden before the day is read again.
-    @State private var closed: Set<String> = []
+    /// Loose ends closed or put off here, hidden before the day is read again, and until when: one put off comes back.
+    @State private var hidden: [String: Date] = [:]
 
     var body: some View {
         Page(title: String(localized: "Today")) {
@@ -23,9 +23,9 @@ struct TodayView: View {
                 looseEndsSection(today)
                 let alerts = today.alerts ?? []
                 AlertsSection(title: String(localized: "What your assistant is following"), alerts: alerts.filter { isWork($0.routine) },
-                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
                 AlertsSection(title: String(localized: "Routine alerts"), alerts: alerts.filter { !isWork($0.routine) },
-                              store: store, api: api, openChat: openChat, openRoutine: openRoutine)
+                              store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -36,7 +36,7 @@ struct TodayView: View {
                 Text("Loading…").font(.system(size: 15)).foregroundStyle(Palette.mutedText)
             }
         }
-        .refreshable { await load() }
+        .refreshable { _ = await load() }
         // Each move of the feed's revision reads the day again, a moment later so a burst of events costs one read.
         .task(id: store.lastRev) {
             if loadedOnce {
@@ -48,7 +48,9 @@ struct TodayView: View {
         }
     }
 
-    func load() async {
+    /// Reads the day; whether it could be.
+    @discardableResult
+    func load() async -> Bool {
         // The day starts at the phone's own midnight, whatever clock the server keeps.
         let since = Int64(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
         do {
@@ -56,8 +58,10 @@ struct TodayView: View {
             problem = nil
             // A server that cannot say which routines need a look still shows the day.
             attention = (try? await api.routinesHealth()) ?? attention
+            return true
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
+            return false
         }
     }
 
@@ -148,14 +152,18 @@ struct TodayView: View {
     /// once seen to.
     @ViewBuilder
     func looseEndsSection(_ d: Today) -> some View {
-        let ends = (d.looseEnds ?? []).filter { !closed.contains($0.id) }
+        let ends = (d.looseEnds ?? []).filter { (hidden[$0.id] ?? .distantPast) <= Date() }
         if !ends.isEmpty {
             PageSection(title: String(localized: "To follow up")) {
                 ForEach(Array(ends.enumerated()), id: \.element.id) { i, end in
                     if i > 0 { RowDivider() }
                     HStack(spacing: 0) {
                         PageRow(label: end.title, detail: looseEndDetail(end), destructive: looseEndLate(end), action: end.chat.map { chat in { openChat(chat) } })
-                        Button(String(localized: "Close")) { close(end.id) }
+                        Button(String(localized: "Later")) { away(end.id, until: nextDay()) { try await api.putOffLooseEnd(end.id) } }
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Palette.mutedText)
+                            .padding(.trailing, 16)
+                        Button(String(localized: "Close")) { away(end.id, until: .distantFuture) { try await api.looseEndDone(end.id) } }
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(Palette.mutedText)
                             .padding(.trailing, 16)
@@ -185,13 +193,16 @@ struct TodayView: View {
         return end.allDay == true ? date < Calendar.current.startOfDay(for: Date()) : date < Date()
     }
 
-    func close(_ id: String) {
-        closed.insert(id)
+    /// Hides a loose end while `act` tells the server, and shows it again when that fails.
+    func away(_ id: String, until: Date, _ act: @escaping () async throws -> Void) {
+        hidden[id] = until
         Task {
             do {
-                try await api.looseEndDone(id)
+                try await act()
+                // The server knows the person's morning, so once the day is read again it says what shows and when.
+                if await load() { hidden[id] = nil }
             } catch {
-                closed.remove(id)
+                hidden[id] = nil
             }
         }
     }

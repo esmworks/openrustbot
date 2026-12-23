@@ -20,6 +20,8 @@ struct Followed {
     s: Server,
     db: sqlx::SqliteConnection,
     routine: String,
+    /// Why the last look that did not go was left out.
+    why: Option<String>,
     _dir: tempfile::TempDir,
 }
 
@@ -31,7 +33,7 @@ impl Followed {
         let (status, text) = s.http("PATCH", "/api/memory", Some(&json!({ "workFinder": true, "timezone": "UTC" }).to_string()), &[]).await;
         assert_eq!(status, 200, "{text}");
         let db = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
-        let mut f = Followed { s, db, routine: String::new(), _dir: dir };
+        let mut f = Followed { s, db, routine: String::new(), why: None, _dir: dir };
         f.routine = f.shown().await.id;
         f.stop().await;
         let ahead = 12 - (server::now_ms() / 3_600_000 % 24);
@@ -116,7 +118,7 @@ impl Followed {
         server::routines::tick(&self.s.app, now).await.unwrap();
         let (status, reason) = self.newest().await;
         if status == "skipped" {
-            assert_eq!(reason.as_deref(), Some("Nothing new came since the last look."));
+            self.why = reason;
             return false;
         }
         self.stop().await;
@@ -164,6 +166,7 @@ async fn a_look_with_nothing_new_is_left_out_and_words_said_to_a_bot_let_it_go()
 
     let at = f.looked(0).await;
     assert!(!f.goes().await);
+    assert_eq!(f.why.as_deref(), Some("Nothing new came since the last look."));
     assert!(f.shown().await.looked_at.unwrap() > at, "the person sees that it looked");
 
     // A routine's instructions stand in a chat as the person's message, but they said nothing.
@@ -385,5 +388,49 @@ async fn everyone_s_looks_are_asked_about_at_once() {
     assert_eq!(f.newest().await.0, "skipped");
     f.routine = first;
     assert_eq!(f.newest().await.0, "skipped");
+    f.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn looks_whose_words_go_unanswered_are_spaced_out_until_the_person_reacts() {
+    let mut f = Followed::start().await;
+    f.looked(0).await;
+    let chat = f.s.chat().await;
+    let bot = f.shown().await.bot;
+    let base = server::now_ms() - 600_000;
+    let told = |n: i64| {
+        format!(
+            "INSERT INTO messages (id, chat, author_kind, author_id, parts, text, status, created_at, rev) VALUES ('m{n}', '{chat}', 'bot', '{bot}', '[]', 'x', 'done', {at}, 0);
+             INSERT INTO routine_runs (id, routine, started_at, ended_at, status, outcome, message, chat) VALUES ('r{n}', '{}', {at}, {at}, 'done', 'ok', 'm{n}', '{chat}');",
+            f.routine,
+            at = base + n * 1000,
+        )
+    };
+    let all: Vec<String> = (0..6).map(told).collect();
+    // Something new comes below, so only the silence can hold a look back.
+    for one in &all[..5] {
+        f.sql(one).await;
+    }
+    let (status, text) = f.s.http("POST", "/api/tasks", Some(&json!({ "title": "Teklifi bugün gönder" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert!(f.goes().await, "five are not enough");
+    f.sql(&all[5]).await;
+    assert!(!f.goes().await);
+    assert!(f.why.as_deref().unwrap().contains("did not react"), "{:?}", f.why);
+    assert!(f.shown().await.looked_at.is_some());
+
+    // Closing or putting off one of its matters is a reaction, and so are words in the chat.
+    let routine = f.routine.clone();
+    let alert = |column: &str| format!("INSERT INTO routine_alerts (routine, key, title, first_at, updated_at, {column}) VALUES ('{routine}', 'k', 't', 0, 0, {});", server::now_ms());
+    for column in ["closed_at", "snoozed_until"] {
+        f.sql(&alert(column)).await;
+        assert!(f.goes().await, "{column}");
+        f.sql("DELETE FROM routine_alerts;").await;
+        assert!(!f.goes().await);
+    }
+    let before = f.over().await;
+    f.s.send(&chat, "n1", "tamam").await;
+    f.answered(before).await;
+    assert!(f.goes().await);
     f.s.shutdown().await;
 }

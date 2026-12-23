@@ -97,6 +97,7 @@
   "botpage_watch_page": "Wartet, bis sich {{page}} ändert",
   "botpage_watch_page_holds": "Wartet, bis {{page}} enthält: {{words}}",
   "botpage_watch_file": "Wartet auf die Datei {{file}}",
+  "botpage_watch_mail": "Wartet auf Post von {{who}}",
   "botpage_watch_every": "alle {{minutes}} Min. geprüft, bis {{until}}",
   "botpage_watch_trouble": "letzte Prüfung fehlgeschlagen: {{why}}",
   "botpage_notes": "Notizen",

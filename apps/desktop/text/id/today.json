@@ -73,5 +73,6 @@
   "today_loose_end_next": "Langkah berikutnya",
   "today_loose_end_idea": "Ide",
   "today_loose_end_done": "Tutup",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_put_off": "Nanti"
 }

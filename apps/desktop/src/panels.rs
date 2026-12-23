@@ -523,15 +523,7 @@ pub(crate) fn edit(text: &str) -> TextEdit {
 
 /// The time zone a new routine runs in: the computer's own.
 pub(crate) fn local_zone() -> String {
-    if let Ok(tz) = std::env::var("TZ")
-        && !tz.is_empty()
-    {
-        return tz.trim_start_matches(':').to_owned();
-    }
-    std::fs::read_link("/etc/localtime")
-        .ok()
-        .and_then(|p| p.to_str().and_then(|s| s.split("zoneinfo/").nth(1)).map(str::to_owned))
-        .unwrap_or_else(|| "UTC".into())
+    client::today::local_zone().unwrap_or_else(|| "UTC".into())
 }
 
 impl Host {

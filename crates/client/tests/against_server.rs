@@ -213,7 +213,7 @@ async fn the_panels_change_a_bot_its_notes_routines_and_providers() {
     assert!(state.groups.is_empty() && state.bots.iter().all(|b| b.group.is_none()));
 
     // The day and the usage report are asked with their values in a query, a zone with a `+` among them.
-    api.today(0, "Etc/GMT+3").await.unwrap();
+    api.today(0, Some("Etc/GMT+3")).await.unwrap();
     assert_eq!(api.usage(7, Some(&bot)).await.unwrap().days, 7);
 
     // The owner's access key is no device session, so there is none to end.

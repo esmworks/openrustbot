@@ -33,6 +33,11 @@ extension Api {
         _ = try await raw("POST", "/api/routines/\(routine)/alerts/close", body: try JSONEncoder().encode(close))
     }
 
+    /// Puts an open alert a routine keeps off to the person's next morning.
+    public func putOffAlert(routine: String, _ off: PutOffAlert) async throws {
+        _ = try await raw("POST", "/api/routines/\(routine)/alerts/later", body: try JSONEncoder().encode(off))
+    }
+
     /// The person's routines that need a look, the most pressing first.
     public func routinesHealth() async throws -> [RoutineAttention] {
         let list: RoutinesHealth = try await get("/api/routines/health")

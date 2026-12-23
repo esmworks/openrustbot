@@ -97,6 +97,7 @@
   "botpage_watch_page": "Чекає змін {{page}}",
   "botpage_watch_page_holds": "Чекає, коли на {{page}} з'явиться: {{words}}",
   "botpage_watch_file": "Чекає файл {{file}}",
+  "botpage_watch_mail": "Чекає на лист від: {{who}}",
   "botpage_watch_every": "перевірка кожні {{minutes}} хв, до {{until}}",
   "botpage_watch_trouble": "остання перевірка не вдалася: {{why}}",
   "botpage_notes": "Нотатки",

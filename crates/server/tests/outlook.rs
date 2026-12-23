@@ -69,7 +69,7 @@ async fn graph(State(f): State<Shared>, method: Method, uri: Uri, headers: Heade
     let merge = |into: &mut Value, change: &Value| into.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
     match (method.as_str(), path.as_slice()) {
         ("GET", []) => ok(json!({ "id": "me" })),
-        ("GET", ["messages"]) => ok(json!({ "value": f.mails.values().collect::<Vec<_>>(), "@odata.nextLink": format!("{}/me/messages?$skip=1", f.base) })),
+        ("GET", ["messages"]) if !uri.query().unwrap_or_default().contains("select=from") => ok(json!({ "value": f.mails.values().collect::<Vec<_>>(), "@odata.nextLink": format!("{}/me/messages?$skip=1", f.base) })),
         ("GET", ["mailFolders", "inbox", "messages"]) if !uri.query().unwrap_or_default().contains("desc") => {
             // As a routine looks: the oldest first from the time asked for, two a page.
             let q: HashMap<String, String> = Query::try_from_uri(&uri).unwrap().0;
@@ -84,6 +84,13 @@ async fn graph(State(f): State<Shared>, method: Method, uri: Uri, headers: Heade
             });
             let page: Vec<Value> = found.iter().skip(skip).take(2).map(|m| json!({ "id": m["id"], "receivedDateTime": m["receivedDateTime"] })).collect();
             ok(json!({ "value": page, "@odata.nextLink": next }))
+        }
+        ("GET", ["mailFolders", name @ ("sentitems" | "drafts" | "junkemail" | "deleteditems")]) => ok(json!({ "id": format!("id-{name}") })),
+        // As a wait for someone's mail looks: the newest of every folder first, with who sent each.
+        ("GET", ["messages"]) if uri.query().unwrap_or_default().contains("select=from") => {
+            let q: HashMap<String, String> = Query::try_from_uri(&uri).unwrap().0;
+            let since = q["$filter"].strip_prefix("receivedDateTime ge ").unwrap();
+            ok(json!({ "value": f.mails.values().filter(|m| m["receivedDateTime"].as_str().is_some_and(|at| at >= since)).collect::<Vec<_>>() }))
         }
         ("POST", ["messages"]) | ("POST", ["messages", _, "createReply" | "createForward"]) => {
             f.made += 1;
@@ -524,5 +531,32 @@ async fn a_mail_outlook_cannot_give_does_not_hold_back_those_after_it() {
     server::routine_mail::poll(&s.app, now + 72 * 60_000).await;
     assert_eq!((tries(&fake), since().await), (3, now + 67 * 60_000));
     assert_eq!(given(&s, &routine).await.len(), 1);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_wait_for_someones_mail_is_over_once_they_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, shared, row, _) = signed_in(dir.path()).await;
+    let now = server::now_ms();
+    let mail_in = |id: &str, at: i64, name: &str, folder: &str| {
+        let at = jiff::Timestamp::from_millisecond(at).unwrap().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
+        (id.to_owned(), json!({ "id": id, "receivedDateTime": at, "parentFolderId": folder, "from": { "emailAddress": { "name": name, "address": "a.l@example.com" } } }))
+    };
+    let mail = |id: &str, at: i64, name: &str| mail_in(id, at, name, "id-inbox");
+    let watch = server::followup_watch::checked("mail", "ada lovelace", None, None).unwrap();
+    let look = async || match server::followup_watch::look(&s.app, &row.owner, &row.bot.id, &row.id, &watch, None).await {
+        server::followup_watch::Look::Seen(what) => what,
+        server::followup_watch::Look::NotYet(_) => "not yet".to_owned(),
+        server::followup_watch::Look::Unread(why) => format!("unread: {why}"),
+    };
+    let add = |m: (String, Value)| shared.lock().unwrap().mails.insert(m.0, m.1);
+    add(mail("old", now - 3_600_000, "Ada LOVELACE"));
+    add(mail("other", now + 60_000, "Grace Hopper"));
+    assert_eq!(look().await, "not yet", "neither one from before the wait nor someone else's");
+    add(mail_in("junk", now + 60_000, "Ada LOVELACE", "id-junkemail"));
+    assert_eq!(look().await, "not yet", "one taken for junk is none");
+    add(mail_in("new", now + 60_000, "Ada LOVELACE", "a-folder-a-rule-files-it-in"));
+    assert_eq!(look().await, "A new mail from ada lovelace came.");
     s.shutdown().await;
 }

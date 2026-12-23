@@ -4469,17 +4469,23 @@ public struct MemorySettings: Codable, Sendable, Equatable {
     /// A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40.
     public var reviewEvery: UInt32
     /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
-    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
+    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day for each person.
     public var looseEnds: Bool?
     /// The person's assistant goes over their chats and connected apps three times a working day, prepares what it can
     /// and keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
     public var workFinder: Bool?
+    /// The hours the person is reminded in on their own clock, 0 to 23: from the first, until the last begins. None from
+    /// a server that keeps none.
+    public var remindFrom: Int64?
+    public var remindUntil: Int64?
 
-    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil) {
+    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
         self.workFinder = workFinder
+        self.remindFrom = remindFrom
+        self.remindUntil = remindUntil
     }
 }
 
@@ -4601,14 +4607,20 @@ public struct EditMemorySettings: Codable, Sendable, Equatable {
     public var reviewEvery: UInt32?
     public var looseEnds: Bool?
     public var workFinder: Bool?
-    /// The person's time zone, for the times of the routine `work_finder` makes; the server's without one.
+    /// The first hour the person is reminded in, before `remind_until`.
+    public var remindFrom: Int64?
+    public var remindUntil: Int64?
+    /// The time zone the person is in, for the times of the routine `work_finder` makes and for their reminders; the
+    /// server's without one.
     public var timezone: String?
 
-    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil, workFinder: Bool? = nil, timezone: String? = nil) {
+    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil, timezone: String? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
         self.workFinder = workFinder
+        self.remindFrom = remindFrom
+        self.remindUntil = remindUntil
         self.timezone = timezone
     }
 }
@@ -5237,6 +5249,16 @@ public struct CloseAlert: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /api/routines/{routine}/alerts/later`: the person puts an open alert off to their next morning. It stays open,
+/// off Today till then.
+public struct PutOffAlert: Codable, Sendable, Equatable {
+    public var key: String
+
+    public init(key: String) {
+        self.key = key
+    }
+}
+
 /// `GET /api/routines/{routine}/trials`, newest first.
 public struct RoutineTrials: Codable, Sendable, Equatable {
     public var trials: [RoutineTrial]
@@ -5546,7 +5568,7 @@ public struct FollowUp: Codable, Sendable, Equatable {
 /// seen, or at `due_at` when it never was.
 public struct FollowUpWatch: Codable, Sendable, Equatable {
     public var kind: WatchKind
-    /// The page's address, or the path of the file inside the bot's folder.
+    /// The page's address, the path of the file inside the bot's folder, or the name or address whose mail is waited for.
     public var target: String
     /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
     /// them, any change of the page counts. A file has none: it counts once it is there and not empty.
@@ -5557,14 +5579,17 @@ public struct FollowUpWatch: Codable, Sendable, Equatable {
     public var checkedAt: Int64?
     /// Why the last look could not read it.
     public var trouble: String?
+    /// For mail: only what came after this counts (Unix ms).
+    public var since: Int64?
 
-    public init(kind: WatchKind, target: String, holds: String? = nil, everyMinutes: UInt32, checkedAt: Int64? = nil, trouble: String? = nil) {
+    public init(kind: WatchKind, target: String, holds: String? = nil, everyMinutes: UInt32, checkedAt: Int64? = nil, trouble: String? = nil, since: Int64? = nil) {
         self.kind = kind
         self.target = target
         self.holds = holds
         self.everyMinutes = everyMinutes
         self.checkedAt = checkedAt
         self.trouble = trouble
+        self.since = since
     }
 }
 
@@ -5572,6 +5597,7 @@ public struct FollowUpWatch: Codable, Sendable, Equatable {
 public enum WatchKind: Codable, Sendable, Equatable {
     case page
     case file
+    case mail
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -5580,6 +5606,7 @@ public enum WatchKind: Codable, Sendable, Equatable {
         switch s {
         case "page": self = .page
         case "file": self = .file
+        case "mail": self = .mail
         default: self = .unknown(s)
         }
     }
@@ -5589,6 +5616,7 @@ public enum WatchKind: Codable, Sendable, Equatable {
         switch self {
         case .page: try c.encode("page")
         case .file: try c.encode("file")
+        case .mail: try c.encode("mail")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -6137,7 +6165,8 @@ public struct RoutineAlert: Codable, Sendable, Equatable {
 }
 
 /// Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a
-/// chat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`).
+/// chat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`, put off to the next morning with
+/// `POST /api/loose-ends/{id}/later`).
 public struct LooseEnd: Codable, Sendable, Equatable {
     public var id: String
     public var bot: String

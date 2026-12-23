@@ -86,5 +86,6 @@
   "today_loose_end_next": "Prochaine étape",
   "today_loose_end_idea": "Idée",
   "today_loose_end_done": "Fermer",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_put_off": "Plus tard"
 }

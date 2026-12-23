@@ -6674,13 +6674,32 @@
         },
         "looseEnds": {
           "type": "boolean",
-          "description": "A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a\ndeadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.",
+          "description": "A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a\ndeadline, a reply they owe, a next step, an idea) for Today, within a few looks a day for each person.",
           "default": true
         },
         "workFinder": {
           "type": "boolean",
           "description": "The person's assistant goes over their chats and connected apps three times a working day, prepares what it can\nand keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.",
           "default": false
+        },
+        "remindFrom": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The hours the person is reminded in on their own clock, 0 to 23: from the first, until the last begins. None from\na server that keeps none."
+        },
+        "remindUntil": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
         }
       },
       "required": [
@@ -6867,12 +6886,33 @@
           ],
           "default": null
         },
+        "remindFrom": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "The first hour the person is reminded in, before `remind_until`.",
+          "default": null
+        },
+        "remindUntil": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255,
+          "default": null
+        },
         "timezone": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The person's time zone, for the times of the routine `work_finder` makes; the server's without one.",
+          "description": "The time zone the person is in, for the times of the routine `work_finder` makes and for their reminders; the\nserver's without one.",
           "default": null
         }
       },
@@ -7832,6 +7872,18 @@
       ],
       "description": "`POST /api/routines/{routine}/alerts/close`: the person closes an open alert, and the routine's later runs leave it\nclosed."
     },
+    "PutOffAlert": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "`POST /api/routines/{routine}/alerts/later`: the person puts an open alert off to their next morning. It stays open,\noff Today till then."
+    },
     "RoutineTrials": {
       "type": "object",
       "properties": {
@@ -8346,7 +8398,7 @@
         },
         "target": {
           "type": "string",
-          "description": "The page's address, or the path of the file inside the bot's folder."
+          "description": "The page's address, the path of the file inside the bot's folder, or the name or address whose mail is waited for."
         },
         "holds": {
           "type": [
@@ -8375,6 +8427,14 @@
             "null"
           ],
           "description": "Why the last look could not read it."
+        },
+        "since": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "For mail: only what came after this counts (Unix ms)."
         }
       },
       "required": [
@@ -8385,10 +8445,19 @@
       "description": "What a follow-up waits for. The server looks at it every so often with no AI, and wakes the bot once when it is\nseen, or at `due_at` when it never was."
     },
     "WatchKind": {
-      "type": "string",
-      "enum": [
-        "page",
-        "file"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "page",
+            "file"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "mail",
+          "description": "A mail of someone's to the person."
+        }
       ],
       "description": "What a follow-up watches."
     },
@@ -9388,7 +9457,7 @@
         "title",
         "createdAt"
       ],
-      "description": "Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a\nchat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`)."
+      "description": "Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a\nchat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`, put off to the next morning with\n`POST /api/loose-ends/{id}/later`)."
     },
     "LooseEndKind": {
       "oneOf": [

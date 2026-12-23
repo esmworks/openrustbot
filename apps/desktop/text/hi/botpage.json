@@ -97,6 +97,7 @@
   "botpage_watch_page": "{{page}} बदलने का इंतज़ार",
   "botpage_watch_page_holds": "{{page}} पर यह आने का इंतज़ार: {{words}}",
   "botpage_watch_file": "फ़ाइल {{file}} का इंतज़ार",
+  "botpage_watch_mail": "{{who}} के मेल का इंतज़ार",
   "botpage_watch_every": "हर {{minutes}} मिनट जाँच, {{until}} तक",
   "botpage_watch_trouble": "पिछली जाँच विफल: {{why}}",
   "botpage_notes": "नोट्स",

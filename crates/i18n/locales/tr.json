@@ -588,6 +588,7 @@
   "private_not_yours": "Bir botu alandan yalnızca sahibi ya da sunucuyu yönetenler çıkarabilir.",
   "memory_embeddings_model": "Gömme modeli bir sağlayıcı ve model olmalı (openai/text-embedding-3-small gibi) ve sağlayıcı gömme sunmalı.",
   "memory_review_every": "Notlar 0, 10, 20 ya da 40 turunda bir gözden geçirilir.",
+  "reminder_hours": "Hatırlatmaların ilk saati son saatinden önce olmalı, ikisi de 0 ile 23 arasında.",
   "whatsapp_phone": "Numarayı ülke koduyla yazın, örneğin +90 532 123 45 67.",
   "routine_step_command": "{step}. adımın en çok {max} karakterlik bir komutu olmalı.",
   "routine_step_timeout": "{step}. adım komutuna 1 ile {max} saniye arası süre verir.",

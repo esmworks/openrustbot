@@ -188,7 +188,7 @@ async fn learn(app: &App, person: &str, locale: i18n::Locale) -> anyhow::Result<
         return Ok(false);
     }
     // An agent that answers nothing on the side would have the person's mail read every day for nothing.
-    chats.retain(|c| crate::loose_ends::has_side_model(app, c));
+    chats.retain(|c| one_shot::can_ask(app, c));
     let connections = crate::connections::of_person(app, person).await?;
     let reads_mail = |c: &ChatRow| connections.iter().any(|r| r.catalog.as_deref() == Some(crate::connections::GMAIL) && r.status == ConnectionStatus::Connected && r.sees(&c.bot.id));
     let at = chats.iter().position(reads_mail).unwrap_or(0);

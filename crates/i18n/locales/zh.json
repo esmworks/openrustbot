@@ -535,6 +535,7 @@
   "private_not_yours": "只有机器人的所有者、服务器的所有者或管理员才能把机器人移出团队空间。",
   "memory_embeddings_model": "嵌入模型必须是提供方加模型，例如 openai/text-embedding-3-small，并且该提供方提供嵌入服务。",
   "memory_review_every": "笔记会在你的 0、10、20 或 40 轮之后回顾。",
+  "reminder_hours": "提醒的开始时间必须早于结束时间，均为 0 到 23 点。",
   "routine_step_command": "步骤 {step} 需要一个最多 {max} 个字符的命令。",
   "routine_step_timeout": "步骤 {step} 给它的命令 1 到 {max} 秒。",
   "routine_step_ask": "步骤 {step} 的问题最多 {max} 个字符。",

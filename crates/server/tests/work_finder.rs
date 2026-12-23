@@ -46,9 +46,10 @@ async fn get<T: serde::de::DeserializeOwned>(s: &Server, path: &str) -> T {
     serde_json::from_str(&text).unwrap()
 }
 
-/// Waits until no run of `routine` goes on, and gives the newest one's answer.
+/// Waits until no run of `routine` goes on, and gives the newest one's answer. The script engine writes back the whole
+/// of what a look is told, piece by piece, which takes about ten seconds on a busy machine.
 async fn answered(s: &Server, routine: &str) -> String {
-    for _ in 0..1000 {
+    for _ in 0..3000 {
         let runs = get::<RoutineRuns>(s, &format!("/api/routines/{routine}/runs")).await.runs;
         if let Some(run) = runs.first()
             && run.status != RunStatus::Running
@@ -180,10 +181,10 @@ async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
     assert!(said.contains("follow the person's work") && !said.contains("your routine") && !said.contains("50 7"), "{said}");
     // The first, stopped, did not go over the week, so this one does; the one after it would read only what came since,
     // and one in a later week goes over that week again.
-    use server::work_finder::{KEEP_ALL_NOTE, WIDE_NOTE, look_note};
+    use server::work_finder::{CLASH_NOTE, KEEP_ALL_NOTE, WIDE_NOTE, look_note};
     assert!(said.contains(KEEP_ALL_NOTE) && said.contains(WIDE_NOTE), "whatever its instructions say: {said}");
     let said = look_note(&s.app, &id, "Europe/Istanbul", "").await.unwrap();
-    assert!(said.contains(KEEP_ALL_NOTE) && !said.contains(WIDE_NOTE) && said.contains("Your last look began at"), "{said}");
+    assert!(said.contains(KEEP_ALL_NOTE) && said.contains(CLASH_NOTE) && !said.contains(WIDE_NOTE) && said.contains("Your last look began at"), "{said}");
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join(server::db_seal::DB));
     let mut db = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
     sqlx::query("UPDATE routine_runs SET started_at = started_at - 7 * 86400000 WHERE routine = ?").bind(&id).execute(&mut db).await.unwrap();

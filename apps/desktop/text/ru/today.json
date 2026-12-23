@@ -112,5 +112,6 @@
   "today_loose_end_next": "Следующий шаг",
   "today_loose_end_idea": "Идея",
   "today_loose_end_done": "Закрыть",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_put_off": "Позже"
 }

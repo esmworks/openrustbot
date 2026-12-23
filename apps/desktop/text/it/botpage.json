@@ -97,6 +97,7 @@
   "botpage_watch_page": "Aspetta che {{page}} cambi",
   "botpage_watch_page_holds": "Aspetta che {{page}} riporti: {{words}}",
   "botpage_watch_file": "Aspetta il file {{file}}",
+  "botpage_watch_mail": "Attende una mail da {{who}}",
   "botpage_watch_every": "controllato ogni {{minutes}} min, fino al {{until}}",
   "botpage_watch_trouble": "ultimo controllo non riuscito: {{why}}",
   "botpage_notes": "Note",

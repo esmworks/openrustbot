@@ -1,9 +1,9 @@
 //! One question to a model and its one answer, outside a turn: for the small jobs beside a chat that need a model's
 //! judgement (going over what a bot noted, deciding a routine's condition, a bot's advisor). A bot on Claude asks
-//! through the Claude CLI; a bot on codezal asks its provider directly with its owner's key, so the text goes where
-//! the bot's own turns already go. Bots on other agents get no answer here, rather than their chats going to a
-//! provider they never use. A bot over its spending limit gets no answer, and what an answer costs is
-//! written to the bot's usage.
+//! through the Claude CLI and one on Codex through Codex; a bot on codezal asks its provider directly with its owner's
+//! key, so the text goes where the bot's own turns already go. Bots on other agents get no answer here, rather than
+//! their chats going to a provider they never use. A bot over its spending limit gets no answer, and what an answer
+//! costs is written to the bot's usage.
 
 use crate::App;
 use crate::hub::ChatRow;
@@ -17,13 +17,19 @@ const MAX_TOKENS: u32 = 4000;
 /// Which model answers.
 #[derive(Clone, Copy, Debug)]
 pub enum Model<'a> {
-    /// A small, quick model of the bot's engine: Haiku for Claude; on codezal the bot's own model, as no smaller one
-    /// of its provider is known.
+    /// A small, quick model of the bot's engine: Haiku for Claude, the light one of those Codex lists; on codezal the
+    /// bot's own model, as no smaller one of its provider is known.
     Small,
     /// The bot's own model.
     Own,
     /// A model given by name: a Claude model, or `provider/model` for codezal.
     Named(&'a str),
+}
+
+/// Whether a model can be asked here for `chat`'s bot: a job that keeps count of its asks leaves the others out first.
+pub(crate) fn can_ask(app: &App, chat: &ChatRow) -> bool {
+    use crate::EngineChoice;
+    matches!((&app.config.engine, chat.engine.as_str()), (EngineChoice::Script, _) | (_, "codezal" | "codex") | (EngineChoice::Claude(_), "claude"))
 }
 
 /// Asks once, for `chat`'s bot. `system` holds only fixed instructions (for Claude it goes on a command line);
@@ -45,7 +51,7 @@ pub async fn ask(
 }
 
 /// As `ask`, with the longest answer a provider is asked for, in tokens; a reasoning model's thinking counts in it.
-/// The Claude CLI takes no such limit.
+/// The Claude CLI and Codex take no such limit.
 #[expect(clippy::too_many_arguments)]
 pub async fn ask_up_to(
     app: &App,
@@ -62,6 +68,8 @@ pub async fn ask_up_to(
         anyhow::bail!("{}", why.render(i18n::Locale::En));
     }
     let answer = match (&app.config.engine, chat.engine.as_str()) {
+        // Codex answers its bots whatever answers the others.
+        (_, "codex") => codex(app, chat, model, system, user, wait).await?,
         (crate::EngineChoice::Script, _) => {
             let usage = engine::ModelUsage { model: "script-one-shot".into(), input_tokens: 10, output_tokens: 5, cost_usd: Some(0.0), ..Default::default() };
             Completion { text: script(), usage: engine::Usage { models: vec![usage] } }
@@ -90,6 +98,29 @@ pub async fn ask_up_to(
         None => crate::usage::record(app, chat, &answer.usage).await?,
     }
     Ok(answer)
+}
+
+/// Asks through the server's Codex login. Its light model answers the small jobs, with the least effort it takes: the
+/// plan they are paid from is the one every Codex bot works on.
+async fn codex(app: &App, chat: &ChatRow, model: Model<'_>, system: &str, user: &str, wait: Duration) -> anyhow::Result<Completion> {
+    let listed = crate::models::codex(app, i18n::Locale::En).await.models;
+    let own = chat.bot.model.clone().filter(|m| !m.is_empty() && !m.contains('/'));
+    let named = match model {
+        Model::Named(m) => Some(m.to_owned()),
+        Model::Own => own,
+        Model::Small => light(&listed).or(own),
+    };
+    // The one with an empty id stands for Codex's default.
+    let efforts = listed.iter().find(|m| m.id == named.as_deref().unwrap_or_default()).and_then(|m| m.efforts.as_ref());
+    let effort = (matches!(model, Model::Small) && efforts.is_some_and(|e| e.iter().any(|e| e == "low"))).then_some("low");
+    let scratch = Scratch(app.config.data_dir.join("private").join(format!("ask-{}", uuid::Uuid::new_v4())));
+    engine::codex::complete(&app.config.codex, &scratch.0, named.as_deref(), effort, system, user, wait).await
+}
+
+/// The newest of the light models Codex lists. Codex says nothing that tells them apart but their names, which keep a
+/// word for the tier.
+fn light(listed: &[protocol::ModelChoice]) -> Option<String> {
+    listed.iter().find(|m| m.id.split('-').any(|word| matches!(word, "luna" | "mini" | "nano"))).map(|m| m.id.clone())
 }
 
 /// Asks a codezal bot's provider with its owner's key: Anthropic's messages API, or chat completions, which every
@@ -222,6 +253,14 @@ mod tests {
         assert_eq!(compatible["messages"][0]["role"], "system");
         let anthropic = body("anthropic", "claude-opus", "s", "u", 4000);
         assert_eq!((anthropic["max_tokens"].as_u64(), anthropic["system"].as_str()), (Some(4000), Some("s")));
+    }
+
+    #[test]
+    fn the_small_jobs_go_to_the_newest_light_model_codex_lists() {
+        let listed = |ids: &[&str]| ids.iter().map(|id| protocol::ModelChoice { id: (*id).into(), ..Default::default() }).collect::<Vec<_>>();
+        assert_eq!(light(&listed(&["", "gpt-6.2-sol", "gpt-6-luna", "gpt-5.6-luna"])).as_deref(), Some("gpt-6-luna"));
+        assert_eq!(light(&listed(&["", "gpt-5.4", "gpt-5.4-mini"])).as_deref(), Some("gpt-5.4-mini"));
+        assert_eq!(light(&listed(&["", "gemini-3"])), None, "a word of the name, not a part of one");
     }
 
     #[test]

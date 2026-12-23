@@ -1,8 +1,9 @@
-//! Follow-ups that wait for something instead of a time: a page that changes or comes to hold some words, or a file
-//! that appears in the bot's folder (a build's output, an export). The server looks every so often with no AI, so
-//! the waiting costs nothing, and wakes the bot once in its chat when it sees it; at the follow-up's time it gives
-//! up and wakes the bot to say so. What is looked at is read as the routines' checks read it: a page through the
-//! server's fetch with its guards, a file only inside the folder the bot works in, in the chat it was set in.
+//! Follow-ups that wait for something instead of a time: a page that changes or comes to hold some words, a file that
+//! appears in the bot's folder (a build's output, an export), or someone's mail to the person (`awaited_mail`). The
+//! server looks every so often with no AI, so the waiting costs nothing, and wakes the bot once in its chat when it
+//! sees it; at the follow-up's time it gives up and wakes the bot to say so. What is looked at is read as the
+//! routines' checks read it: a page through the server's fetch with its guards, a file only inside the folder the bot
+//! works in, in the chat it was set in.
 //!
 //! What was seen is not put in the bot's words: a page is someone else's text, which may be written to steer the
 //! bot, and the server reads a file as itself, not with the bot's walls. The bot is told only that it was seen, and
@@ -54,20 +55,26 @@ pub fn checked(kind: &str, target: &str, holds: Option<&str>, every_minutes: Opt
             }
             WatchKind::File
         }
-        other => return Err(format!("a follow-up watches a page or a file, not {other}")),
+        "mail" => WatchKind::Mail,
+        other => return Err(format!("a follow-up watches a page, a file or mail, not {other}")),
     };
+    let who = if kind == WatchKind::Mail { crate::awaited_mail::who(target).ok_or("mail is the name or the address of who writes it")? } else { target.to_owned() };
     let holds = holds.map(str::trim).filter(|h| !h.is_empty()).map(str::to_owned);
+    if holds.is_some() && kind == WatchKind::Mail {
+        return Err("holds is for a page; you read the mail yourself once woken".into());
+    }
     if holds.is_some() && kind == WatchKind::File {
         return Err("holds is for a page; a file is watched until it is there, and you read it yourself once woken".into());
     }
     if holds.as_ref().is_some_and(|h| h.chars().count() > HOLDS_MAX) {
         return Err(format!("holds is at most {HOLDS_MAX} characters"));
     }
-    let every = every_minutes.unwrap_or(EVERY_DEFAULT.into());
+    let every = every_minutes.unwrap_or(if kind == WatchKind::Mail { crate::awaited_mail::EVERY_DEFAULT } else { EVERY_DEFAULT }.into());
     if !(u64::from(EVERY_MIN)..=u64::from(EVERY_MAX)).contains(&every) {
         return Err(format!("every_minutes is from {EVERY_MIN} to {EVERY_MAX}"));
     }
-    Ok(FollowUpWatch { kind, target: target.to_owned(), holds, every_minutes: every as u32, checked_at: None, trouble: None })
+    let since = (kind == WatchKind::Mail).then(crate::now_ms);
+    Ok(FollowUpWatch { kind, target: who, holds, every_minutes: every as u32, checked_at: None, trouble: None, since })
 }
 
 /// Looks once at what `bot` of `owner` waits for, set in `chat`. `before` is the page's first fingerprint, for a page
@@ -90,6 +97,15 @@ pub async fn look(app: &App, owner: &str, bot: &str, chat: &str, w: &FollowUpWat
                 Ok(Ok(false)) => Look::NotYet(None),
                 Ok(Err(why)) => Look::Unread(why),
                 Err(e) => Look::Unread(format!("{e}")),
+            };
+        }
+        WatchKind::Mail => {
+            let came = crate::awaited_mail::came(app, owner, bot, chat, &w.target, w.since.unwrap_or_else(crate::now_ms));
+            return match tokio::time::timeout(LOOK, came).await {
+                Ok(Ok(true)) => Look::Seen(format!("A new mail from {} came.", w.target)),
+                Ok(Ok(false)) => Look::NotYet(None),
+                Ok(Err(why)) => Look::Unread(why),
+                Err(_) => Look::Unread(format!("The mailbox did not answer within {} seconds.", LOOK.as_secs())),
             };
         }
         WatchKind::Unknown => Err("This follow-up watches something this server does not know.".into()),
@@ -164,6 +180,7 @@ pub fn describe(w: &FollowUpWatch) -> String {
     let what = match w.kind {
         WatchKind::Page => format!("the page {}", w.target),
         WatchKind::File => format!("the file {} in your folder", w.target),
+        WatchKind::Mail => return format!("the person's mail, until {} writes", w.target),
         WatchKind::Unknown => w.target.clone(),
     };
     match (&w.holds, w.kind) {
@@ -191,6 +208,10 @@ mod tests {
         assert!(checked("file", "build/out.csv", Some("DONE"), None).is_err(), "a file's words are not read");
         assert!(checked("page", "https://example.com", None, Some(1)).is_err());
         assert!(checked("command", "make", None, None).is_err());
+        let mail = checked("mail", "Ada Lovelace", None, None).unwrap();
+        assert_eq!((mail.every_minutes, mail.since.is_some()), (crate::awaited_mail::EVERY_DEFAULT, true), "asked often, and only for what comes from now on");
+        assert!(checked("mail", "\"", None, None).is_err());
+        assert!(checked("mail", "ada@x.io", Some("yes"), None).is_err(), "its words are not read here");
     }
 
     #[test]

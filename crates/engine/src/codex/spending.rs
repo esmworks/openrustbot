@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 /// Token counts as Codex adds them up for a thread. Input includes what was read from and written to the cache.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Totals {
+pub(super) struct Totals {
     input: u64,
     cached: u64,
     cache_write: u64,
@@ -16,7 +16,7 @@ struct Totals {
 }
 
 impl Totals {
-    fn of(v: &Value) -> Totals {
+    pub(super) fn of(v: &Value) -> Totals {
         let n = |k: &str| v[k].as_u64().unwrap_or(0);
         Totals { input: n("inputTokens"), cached: n("cachedInputTokens"), cache_write: n("cacheWriteInputTokens"), output: n("outputTokens") }
     }
@@ -32,7 +32,7 @@ impl Totals {
 
     /// Codex counts cached input inside `inputTokens`; here it is taken out, so the four counts do not overlap, as the
     /// other engines report them. Reasoning tokens are not added to the output: they are taken to be part of it.
-    fn on(self, model: String) -> ModelUsage {
+    pub(super) fn on(self, model: String) -> ModelUsage {
         ModelUsage {
             model,
             input_tokens: self.input.saturating_sub(self.cached + self.cache_write),

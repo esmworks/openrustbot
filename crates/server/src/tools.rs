@@ -163,13 +163,13 @@ fn always() -> Vec<Tool> {
         input_schema: json!({
             "type": "object",
             "properties": {
-                "when": { "type": "string", "description": "An ISO time (2026-12-10T09:00:00+03:00, or 2026-12-10 09:00 read in the time zone) or a relative one (in 3 days, in 2 hours, tomorrow at 09:00). Needed unless you give page or file." },
+                "when": { "type": "string", "description": "An ISO time (2026-12-10T09:00:00+03:00, or 2026-12-10 09:00 read in the time zone) or a relative one (in 3 days, in 2 hours, tomorrow at 09:00). Needed unless you give page, file or mail." },
                 "note": { "type": "string", "description": "What to come back to, at most 1000 characters." },
                 "timezone": { "type": "string", "description": "The person's IANA time zone for a time without an offset. When left out: the zone of your routines, else UTC." },
                 "page": { "type": "string", "description": "An http(s) address to wait on." },
-                "file": { "type": "string", "description": "A path inside your folder to wait for (out/report.csv)." },
+                "file": { "type": "string", "description": "A path inside your folder to wait for (out/report.csv)." }, "mail": { "type": "string", "description": "Whose mail to the person to wait for: their address, or their name as it stands in their mails." },
                 "holds": { "type": "string", "description": "Words the page must hold, or field conditions on a JSON page (status=done), one a line." },
-                "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15)." }
+                "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15; 5 for mail)." }
             },
             "required": ["note"]
         }),
