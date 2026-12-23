@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Фильтр писем",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "По одному условию в строке, все должны выполняться: field=value, field!=value, field~=text или одно поле само по себе (не пусто). Поля: from, to, subject, text. Если пусто, проходят все письма. Число сравнивается через field>n, field<n, field>=n или field<=n.",
-  "routine_triggers_email_hint": "Запуск для каждого нового письма в подключённом ящике Gmail, прошедшего фильтр. Письма, которые уже там, не трогаются.",
+  "routine_triggers_email_hint": "Запуск для каждого нового письма в выбранном ниже ящике, прошедшего фильтр. Письма, которые уже там, не затрагиваются.",
   "routine_triggers_minutes_format": "Запишите минуты числом от 0 до 1440.",
   "routine_triggers_problem_calendar": "Триггер календаря не может прочитать ваш Google Календарь. Подключите его в настройках, в разделе «Подключения».",
   "routine_triggers_problem_email": "Триггер почты не может прочитать ваш Gmail. Подключите его в настройках, в разделе «Подключения».",

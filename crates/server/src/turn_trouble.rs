@@ -128,6 +128,8 @@ pub struct Attempt {
     pub fell_back: bool,
     /// The turn runs again in a new session, its own one lost or full; that is done once.
     pub renewed: bool,
+    /// The turn went on after a dropped connection; that is done once.
+    pub went_on: bool,
     first_failure: Option<String>,
     /// The agent started the turn on its own: nothing was asked, so nothing is sent again.
     pub unasked: bool,
@@ -167,7 +169,13 @@ pub enum Step {
     /// Carry on on this account, in the same session, from where the turn stopped: it had taken steps already, which
     /// running it again could take twice.
     Continue(String),
+    /// Carry on once with the same agent, from where a dropped connection cut the turn: it had taken steps already.
+    GoOn,
 }
+
+/// What a turn cut by a dropped connection, after taking steps, is told.
+const GO_ON: &str = "The connection to your AI provider dropped in the middle of your work. Carry on from where you stopped: check what \
+     is done already, the step under way then included, and do not do any step a second time.";
 
 /// What a turn that stopped at its account's limit, after taking steps, is told on the next account.
 pub const CARRY_ON: &str = "The AI account you were running on reached its limit in the middle of your work, so you now run on \
@@ -196,6 +204,8 @@ pub fn decide(a: &Attempt, kind: Kind, o: &Options) -> Step {
     if a.acted {
         return match next() {
             Some(next) if kind.is_about_account() => Step::Continue(next.clone()),
+            // The agent has tried the call again itself by now, for minutes; a second drop is an outage.
+            _ if matches!(kind, Kind::Network | Kind::Overloaded) && !a.went_on => Step::GoOn,
             _ => Step::Fail,
         };
     }
@@ -220,6 +230,8 @@ pub enum Recovery {
     Account(String),
     /// Carry on on this account with what the turn did kept: send it this text.
     Continue(String, String),
+    /// Send the agent that ran the turn this text, to carry on with what it did kept.
+    GoOn(&'static str),
     /// Run it on the fallback model: the chat as that run sees it (another engine and session), and its prompt.
     Fallback { row: Box<ChatRow>, text: String, line: String },
 }
@@ -295,6 +307,14 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
             a.current = Some(next.clone());
             say(app, chat, &line).await;
             Recovery::Continue(next, CARRY_ON.to_owned())
+        }
+        Step::GoOn => {
+            a.went_on = true;
+            let line = Text::with(Key::CutWorkGoesOn, [("bot", chat.bot.name.trim().to_owned()), ("reason", reason(seen.kind, locale))]).render(locale);
+            say(app, chat, &line).await;
+            // What was written up to the cut may end in the middle of a sentence; what follows starts a paragraph.
+            crate::runner::apply(app, chat, Event::Text("\n\n".into())).await;
+            Recovery::GoOn(GO_ON)
         }
         Step::Fallback => {
             let Some(fallback) = fallback else { return Recovery::Pass };
@@ -385,6 +405,11 @@ fn untrusted_certificate(why: &str) -> bool {
     .any(|n| lower.contains(n))
 }
 
+/// The turn's end when the run meant to follow could not start; none when it did.
+pub(crate) fn not_started(started: anyhow::Result<()>) -> Option<Event> {
+    started.err().map(|e| Event::Ended(engine::End::Failed(format!("{e:#}"))))
+}
+
 /// Drops the words the failed run wrote and says in the chat what happens next.
 async fn drop_partial_and_say(app: &App, chat: &ChatRow, line: &str) {
     drop_partial(app, chat).await;
@@ -468,7 +493,15 @@ mod tests {
         assert_eq!(decide(&acted, Kind::Limit, &opts(Some(&chain), &resting, 0, Some("openai/gpt"), false)), Step::Fail);
         let mut acted = attempt("default");
         acted.see(&Event::ToolStarted { id: "1".into(), name: "Bash".into() });
-        assert_eq!(decide(&acted, Kind::Overloaded, &opts(Some(&chain), &resting, 0, Some("openai/gpt"), false)), Step::Fail);
+        // A dropped connection says nothing of the account: the same agent carries on, once.
+        for kind in [Kind::Overloaded, Kind::Network] {
+            acted.went_on = false;
+            assert_eq!(decide(&acted, kind, &opts(Some(&chain), &resting, 0, Some("openai/gpt"), false)), Step::GoOn);
+            assert_eq!(decide(&acted, kind, &opts(None, &resting, 0, None, false)), Step::GoOn, "on an engine without accounts too");
+            assert_eq!(decide(&acted, kind, &opts(None, &resting, 0, None, true)), Step::Fail, "a spending limit stopped it");
+            acted.went_on = true;
+            assert_eq!(decide(&acted, kind, &opts(Some(&chain), &resting, 0, Some("openai/gpt"), false)), Step::Fail);
+        }
         let mut stopped = attempt("default");
         stopped.stopped = true;
         assert_eq!(decide(&stopped, Kind::Limit, &opts(Some(&chain), &resting, 0, Some("openai/gpt"), false)), Step::Fail);

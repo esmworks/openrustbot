@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "E-Mail-Filter",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Eine Bedingung pro Zeile, alle müssen zutreffen: field=value, field!=value, field~=text oder ein Feld allein (nicht leer). Felder: from, to, subject, text. Leer lässt jede Mail durch. Eine Zahl wird mit field>n, field<n, field>=n oder field<=n verglichen.",
-  "routine_triggers_email_hint": "Ein Lauf für jede neue Mail in deinem verbundenen Gmail-Posteingang, die den Filter passiert. Bereits vorhandene Mails bleiben unberührt.",
+  "routine_triggers_email_hint": "Ein Lauf für jede neue Mail im unten gewählten Postfach, die den Filter passiert. Bereits vorhandene Mails bleiben unberührt.",
   "routine_triggers_minutes_format": "Schreibe die Minuten als Zahl von 0 bis 1440.",
   "routine_triggers_problem_calendar": "Der Kalender-Auslöser kann deinen Google-Kalender nicht lesen. Verbinde ihn in den Einstellungen unter Verbindungen.",
   "routine_triggers_problem_email": "Der E-Mail-Auslöser kann dein Gmail nicht lesen. Verbinde es in den Einstellungen unter Verbindungen.",

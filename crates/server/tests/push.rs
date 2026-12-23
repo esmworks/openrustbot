@@ -61,6 +61,7 @@ async fn account_service(apns: &str) -> (String, Arc<Memory>, tempfile::TempDir)
             production: apns.into(),
             sandbox: apns.into(),
         }),
+        caller_header: axum::http::HeaderName::from_static("x-forwarded-for"),
     })
     .await
     .unwrap();

@@ -858,10 +858,11 @@ mod tests {
             hook_filter: Some("action=opened".into()),
             send_to: Some(protocol::ResultPlace { app: "slack".into(), channel: "C1".into() }),
             run_in: protocol::RunPlace::Chat,
-            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into(), own: true }),
+            email: Some(protocol::EmailTrigger { filter: "from~=@example.com".into(), own: true, outlook: false }),
             table: Some(protocol::TableTrigger { table: "t1".into(), filter: "Status=new".into() }),
             slack: Some(protocol::SlackTrigger { channel: "C0123ABCD".into(), filter: String::new(), reactions: true }),
             teams: Some(protocol::TeamsTrigger { channel: "19:abc@thread.tacv2".into(), filter: "text~=order".into() }),
+            telegram: Some(protocol::TelegramTrigger { chat: "-1001234567890".into(), filter: "from=@ada".into() }),
             calendar: Some(protocol::CalendarTrigger { when: protocol::CalendarWhen::After, minutes: 0, filter: "title~=sync".into() }),
             whatsapp: Some(protocol::WhatsAppTrigger { link: "l1".into(), chat: Some("905321234567".into()), filter: "text~=teklif".into(), answer: true, wait: 0 }),
             hook_post: true,
@@ -876,6 +877,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(Draft::of(&group).settings().unwrap(), group);
+        let outlook = RoutineSettings { email: Some(protocol::EmailTrigger { outlook: true, ..Default::default() }), ..Default::default() };
+        assert_eq!(Draft::of(&outlook).settings().unwrap(), outlook);
         assert_eq!(Draft::of(&RoutineSettings::default()).settings().unwrap(), RoutineSettings::default());
     }
 

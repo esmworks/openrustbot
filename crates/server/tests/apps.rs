@@ -110,7 +110,7 @@ async fn a_page_a_bot_shows_opens_sandboxed_keeps_its_data_and_joins_the_apps() 
     let csp = header(&headers, "content-security-policy");
     assert!(csp.starts_with("sandbox allow-scripts") && !csp.contains("allow-same-origin"), "{csp}");
     assert_eq!(header(&headers, "referrer-policy"), "no-referrer");
-    assert!(body.starts_with("<!doctype html><html><head><script>(()=>{const d={};"), "{body}");
+    assert!(body.starts_with("<!doctype html><html><head><meta property=\"og:type\" content=\"website\"><meta property=\"og:title\" content=\"Harcama takibi\"><script>(()=>{const d={};"), "{body}");
     assert!(body.contains("<title>Harcama</title>"));
     // A wrong token opens nothing.
     assert_eq!(browser(&s, "GET", "/p/0123456789", "", &[]).await.0, 404);

@@ -33,6 +33,7 @@ mod step_unread;
 pub use step_error::step_error;
 pub mod trouble;
 pub mod unseen;
+pub mod voice_notes;
 
 /// A turn that ended because the agent took as many steps as it may in one turn.
 pub const OUT_OF_STEPS: &str = "The agent took as many steps as it may in one turn. Send \"continue\" to let it go on.";
@@ -367,6 +368,23 @@ pub enum Driver {
     Unavailable(String),
 }
 
+/// The tokens an agent's session holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// The provider keeps them ready for an hour (Claude on a signed-in account).
+    ForAnHour(u64),
+    /// Of the `window` the model can take in (Codex).
+    Of { tokens: u64, window: u64 },
+}
+
+impl Held {
+    pub fn tokens(self) -> u64 {
+        match self {
+            Held::ForAnHour(tokens) | Held::Of { tokens, .. } => tokens,
+        }
+    }
+}
+
 impl Driver {
     /// Starts a turn with a person's text. The process is started first if it is not running.
     /// Starts a turn with `text`, without the characters in it that show as nothing ([`unseen`]): the words of a
@@ -391,16 +409,31 @@ impl Driver {
         }
     }
 
-    /// The tokens the agent's session holds, when the provider keeps them ready for an hour (Claude on a signed-in
-    /// account); none otherwise.
-    pub fn kept_an_hour(&self) -> Option<u64> {
-        if let Driver::Claude(d) = self { d.kept_an_hour() } else { None }
+    /// What the agent's session holds, when summing it up while the chat rests may be worth it.
+    pub fn held(&self) -> Option<Held> {
+        match self {
+            Driver::Claude(d) => d.kept_an_hour().map(Held::ForAnHour),
+            Driver::Codex(d) => d.held(),
+            _ => None,
+        }
     }
 
     /// Starts a turn that only sums the session up, when the agent can; false when it cannot.
     pub async fn sum_up(&mut self) -> anyhow::Result<bool> {
-        let Driver::Claude(d) = self else { return Ok(false) };
-        d.sum_up().await.map(|()| true)
+        match self {
+            Driver::Claude(d) => d.sum_up().await.map(|()| true),
+            Driver::Codex(d) => d.sum_up(),
+            _ => Ok(false),
+        }
+    }
+
+    /// Ends a turn that sums the session up before it is done, and says what it used. The session is as it was.
+    pub async fn leave_summary(&mut self) -> Option<Usage> {
+        if let Driver::Codex(d) = self {
+            return d.leave_summary().await;
+        }
+        self.close().await;
+        None
     }
 
     /// Waits, while no turn runs, until the agent starts answering on its own (only Claude does, about background

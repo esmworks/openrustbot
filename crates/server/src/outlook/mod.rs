@@ -13,6 +13,9 @@ mod files;
 mod mail;
 mod send;
 mod time;
+mod watch;
+
+pub(crate) use watch::watch;
 
 use crate::App;
 use crate::connections::{Row, StoredTool};

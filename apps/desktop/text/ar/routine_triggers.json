@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "مرشّح البريد",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "شرط واحد في كل سطر، ويجب أن تتحقق كلها: field=value أو field!=value أو field~=text أو حقل وحده (غير فارغ). الحقول: from وto وsubject وtext. وإن تُرك فارغًا مرّ كل بريد. يُقارن الرقم بـ field>n أو field<n أو field>=n أو field<=n.",
-  "routine_triggers_email_hint": "تشغيل لكل بريد جديد في صندوق Gmail المتصل الخاص بك يجتاز المرشّح. أما البريد الموجود بالفعل فيُترك.",
+  "routine_triggers_email_hint": "تشغيل لكل بريد جديد في صندوق البريد المختار أدناه يجتاز المرشّح. أما البريد الموجود بالفعل فيُترك.",
   "routine_triggers_minutes_format": "اكتب الدقائق رقمًا من 0 إلى 1440.",
   "routine_triggers_problem_calendar": "لا يستطيع مشغّل التقويم قراءة تقويم Google الخاص بك. اربطه في الإعدادات، تحت «الاتصالات».",
   "routine_triggers_problem_email": "لا يستطيع مشغّل البريد قراءة Gmail الخاص بك. اربطه في الإعدادات، تحت «الاتصالات».",

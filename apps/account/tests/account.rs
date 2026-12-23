@@ -35,6 +35,7 @@ impl Service {
             mailer: mail.clone(),
             clock: Arc::new(move || c.load(Ordering::SeqCst)),
             apns,
+            caller_header: axum::http::HeaderName::from_static("x-forwarded-for"),
         })
         .await
         .unwrap();
@@ -53,11 +54,19 @@ impl Service {
     }
 
     async fn http(&self, method: &str, path: &str, token: Option<&str>, body: Option<Value>) -> (u16, String) {
+        self.http_from(None, method, path, token, body).await
+    }
+
+    /// A request the proxy in front of the service passes on for `caller`.
+    async fn http_from(&self, caller: Option<&str>, method: &str, path: &str, token: Option<&str>, body: Option<Value>) -> (u16, String) {
         let body = body.map(|b| b.to_string()).unwrap_or_default();
         let mut req = format!(
             "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
             body.len()
         );
+        if let Some(c) = caller {
+            req.push_str(&format!("X-Forwarded-For: {c}\r\n"));
+        }
         if let Some(t) = token {
             req.push_str(&format!("Authorization: Bearer {t}\r\n"));
         }
@@ -170,6 +179,43 @@ async fn people_sign_in_with_a_code_and_keep_device_sessions() {
     assert_eq!(s.http("GET", "/v1/me", Some("garbage"), None).await.0, 401);
     assert_eq!(s.http("POST", "/v1/signout", Some(&ada.token), None).await.0, 204);
     assert_eq!(s.http("GET", "/v1/me", Some(&ada.token), None).await.0, 401);
+}
+
+#[tokio::test]
+async fn one_caller_cannot_have_codes_sent_to_any_number_of_addresses() {
+    let s = Service::start().await;
+    let ask = |caller: &'static str, email: String| {
+        let s = &s;
+        async move { s.http_from(Some(caller), "POST", "/v1/signin/start", None, Some(json!({ "email": email }))).await.0 }
+    };
+    for n in 0..openrustbot_account::signin_limits::FROM_ONE_PLACE {
+        assert_eq!(ask("198.51.100.7", format!("stranger{n}@example.com")).await, 204);
+    }
+    assert_eq!(ask("198.51.100.7", "one-more@example.com".into()).await, 429);
+    assert!(s.mail.last_to("one-more@example.com").is_none(), "no mail goes out for a refused ask");
+    assert_eq!(ask("203.0.113.9", "one-more@example.com".into()).await, 204, "another caller is not held");
+    s.later(3_600_000);
+    assert_eq!(ask("198.51.100.7", "one-more@example.com".into()).await, 204);
+}
+
+#[tokio::test]
+async fn the_limit_on_new_addresses_does_not_tell_who_has_an_account() {
+    use openrustbot_account::signin_limits::{FROM_ONE_PLACE, TO_NEW};
+    let s = Service::start().await;
+    s.sign_in("ada@example.com", "Mac").await;
+    s.later(3_600_000);
+    let ask = |caller: String, email: String| {
+        let s = &s;
+        async move { s.http_from(Some(&caller), "POST", "/v1/signin/start", None, Some(json!({ "email": email }))).await }
+    };
+    for n in 0..TO_NEW {
+        assert_eq!(ask(format!("198.51.100.{}", n / FROM_ONE_PLACE), format!("stranger{n}@example.com")).await.0, 204);
+    }
+    let before = s.mail.last_to("ada@example.com");
+    let (new, known) = (ask("203.0.113.9".into(), "nobody@example.com".into()).await, ask("203.0.113.9".into(), "ada@example.com".into()).await);
+    assert_eq!(new, known, "both are answered alike");
+    assert!(s.mail.last_to("nobody@example.com").is_none(), "no stranger is mailed past the limit");
+    assert_ne!(s.mail.last_to("ada@example.com"), before, "someone with an account still gets their code");
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@
 
 pub mod mail;
 pub mod push;
+pub mod signin_limits;
 
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
@@ -55,6 +56,8 @@ pub struct Config {
     pub clock: Clock,
     /// Apple's key for notices; without it the push relay answers that it cannot send.
     pub apns: Option<push::ApnsConfig>,
+    /// The header in which the proxy in front of the service writes the caller's address (`signin_limits::place`).
+    pub caller_header: axum::http::HeaderName,
 }
 
 pub struct App {
@@ -63,6 +66,8 @@ pub struct App {
     mailer: Arc<dyn mail::Mailer>,
     now: Clock,
     relay: push::Relay,
+    codes: signin_limits::Limits,
+    caller_header: axum::http::HeaderName,
     pub issuer: String,
 }
 
@@ -93,7 +98,16 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         }
     };
     let relay = push::Relay::new(config.apns)?;
-    Ok(Arc::new(App { db, signer, mailer: config.mailer, now: config.clock, relay, issuer: config.issuer.trim_end_matches('/').to_owned() }))
+    Ok(Arc::new(App {
+        db,
+        signer,
+        mailer: config.mailer,
+        now: config.clock,
+        relay,
+        codes: signin_limits::Limits::default(),
+        caller_header: config.caller_header,
+        issuer: config.issuer.trim_end_matches('/').to_owned(),
+    }))
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -141,7 +155,7 @@ async fn https_only(mut response: Response) -> Response {
 }
 
 pub async fn serve(app: Arc<App>, listener: tokio::net::TcpListener, stop: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
-    axum::serve(listener, router(app)).with_graceful_shutdown(stop).await?;
+    axum::serve(listener, router(app).into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(stop).await?;
     Ok(())
 }
 
@@ -247,7 +261,7 @@ impl App {
 
 // --- signing in ---
 
-async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Result<StatusCode, Failure> {
+async fn start_sign_in(State(app): State<Arc<App>>, extensions: axum::http::Extensions, headers: axum::http::HeaderMap, b: Body<StartSignIn>) -> Result<StatusCode, Failure> {
     let address = email(&body(b)?.email)?;
     let now = app.now();
     let row = sqlx::query("SELECT last_sent_at, window_start, sent_in_window FROM signin_codes WHERE email = ?")
@@ -269,6 +283,12 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
             }
             (window_start, sent) = (start, count);
         }
+    }
+    let new = account_by_email(&app, &address).await?.is_none();
+    let ask = app.codes.take(signin_limits::place(&extensions, &headers, &app.caller_header), new, now);
+    if ask == signin_limits::Ask::Refuse {
+        tracing::warn!("a sign-in code was refused: too many were asked for from one place");
+        return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "Too many sign-in codes were asked for; try again in an hour.".into()));
     }
     let code = format!("{:06}", rand::random_range(0..1_000_000u32));
     // Written only over the row as it was read. Requests sent at once all passed the checks above on the same row;
@@ -292,8 +312,15 @@ async fn start_sign_in(State(app): State<Arc<App>>, b: Body<StartSignIn>) -> Res
     if written.rows_affected() == 0 {
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::BadRequest, "A code was just sent; wait half a minute.".into()));
     }
+    if ask == signin_limits::Ask::NoMail {
+        tracing::warn!("a sign-in code for a new address was not mailed: too many new ones were asked for this hour");
+        app.codes.as_long_as_a_mail().await;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let began = std::time::Instant::now();
     // The same mail whether or not the address has an account: the first sign-in makes one.
     app.send(&address, &format!("{code} is your OpenRustBot code"), format!("Your OpenRustBot sign-in code is {code}.\n\nIt works for ten minutes. If you did not ask for it, you can ignore this email.\n")).await?;
+    app.codes.mailed(began.elapsed());
     Ok(StatusCode::NO_CONTENT)
 }
 

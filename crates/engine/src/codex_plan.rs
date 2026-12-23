@@ -65,6 +65,12 @@ pub fn from_read(answer: &Value) -> Vec<PlanWindow> {
     out
 }
 
+/// Whether Codex is signed in with an account that has a plan: one with an OpenAI key keeps no tokens beside it.
+pub fn has_plan(config: &CodexConfig) -> bool {
+    let login = std::fs::read(crate::sign_in::codex_login(&config.login_home())).ok();
+    login.and_then(|text| serde_json::from_slice::<Value>(&text).ok()).is_some_and(|login| login.get("tokens").is_some_and(|t| !t.is_null()))
+}
+
 /// The login's windows, asked of Codex in `scratch`, which the caller removes. Empty without a login: an OpenAI key
 /// alone has no plan.
 pub async fn usage(config: &CodexConfig, scratch: &Path) -> anyhow::Result<Vec<PlanWindow>> {
@@ -79,6 +85,17 @@ pub async fn usage(config: &CodexConfig, scratch: &Path) -> anyhow::Result<Vec<P
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_a_login_with_an_account_has_a_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = CodexConfig { login_home: Some(dir.path().to_owned()), ..Default::default() };
+        assert!(!has_plan(&config), "not signed in");
+        for (login, has) in [(r#"{"OPENAI_API_KEY":null,"tokens":{"access_token":"a"}}"#, true), (r#"{"OPENAI_API_KEY":"k","tokens":null}"#, false), (r#"{"OPENAI_API_KEY":"k"}"#, false)] {
+            std::fs::write(dir.path().join("auth.json"), login).unwrap();
+            assert_eq!(has_plan(&config), has, "{login}");
+        }
+    }
 
     #[test]
     fn the_free_plans_one_window_is_a_month_and_its_reset_is_read_in_seconds() {

@@ -7,7 +7,7 @@
   "this_mac_title": "Bu Mac'in ekranı",
   "this_mac_ask": "Botlar bu Mac'in ekranını kullanmak için sorabilsin",
   "this_mac_ask_hint": "Bir bot yalnızca bu Mac'te olan bir uygulamaya ya da dosyaya ihtiyaç duyunca sohbetinde sorar: bu sefer, her zaman ya da izin verme. Sonra ekranı görür, burada tıklar ve yazar.",
-  "this_mac_elsewhere": "Bunu yalnızca bu Mac'in kendi sunucusundaki botlar yapabilir; bu pencere şu an başka bir sunucuda.",
+  "this_mac_elsewhere": "Bu ayar, bu Mac'in kendi sunucusundaki botlar içindir; bu pencere şu an başka bir sunucuda, onun seçeneği yukarıda.",
   "this_mac_permissions": "macOS izinleri",
   "this_mac_permissions_hint": "macOS bunları bir bot ilk kez baktığında ya da tıkladığında sorar. Birine izin verdikten sonra uygulamadan çıkıp yeniden açın.",
   "this_mac_capture": "Ekran Kaydı",
@@ -26,5 +26,13 @@
   "mac_denied_automation": "Otomasyon (başka uygulamalara iş yaptırmak için)",
   "mac_denied_accessibility": "Erişilebilirlik (başka uygulamaları kullanmak için)",
   "mac_denied_screen": "Ekran Kaydı",
-  "mac_denied_files": "Tam Disk Erişimi (macOS'un koruduğu klasörler için)"
+  "mac_denied_files": "Tam Disk Erişimi (macOS'un koruduğu klasörler için)",
+  "this_mac_there_title": "{{server}} için bu Mac'in ekranı",
+  "this_mac_there": "Bu sunucudaki botlarınız bu Mac'in ekranını kullanmak için sorabilsin",
+  "this_mac_there_hint": "Bir bot her başladığında bu uygulama size burada sorar; izin, işi bitince sona erer. O sunucuyu yöneten kişi botlarınız üzerinden iş yapabilir, bu yüzden bunu yalnızca güvendiğiniz bir sunucu için açın.",
+  "screen_leave_title": "{{bot}} bu Mac'i kullanmak istiyor",
+  "screen_leave_words": "{{server}} üzerinde çalışıyor. İşi bitene kadar bu ekrandaki her şeyi görecek, fareyi ve klavyeyi kullanacak. İstediğiniz an menü çubuğundan durdurabilirsiniz.",
+  "screen_leave_yes": "Bu sefer izin ver",
+  "screen_leave_no": "İzin verme",
+  "screen_leave_notice": "Yanıtlamak için OpenRustBot'u açın."
 }

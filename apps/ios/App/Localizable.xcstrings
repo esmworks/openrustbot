@@ -70696,91 +70696,536 @@
         }
       }
     },
-    "Mail to the bot's own address" : {
+    "Mailbox" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بريد إلى عنوان البوت الخاص"
+            "value" : "صندوق البريد"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "E-Mail an die eigene Adresse des Bots"
+            "value" : "Postfach"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Correo a la dirección propia del bot"
+            "value" : "Buzón"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "E-mail à l’adresse propre du bot"
+            "value" : "Boîte mail"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "बॉट के अपने पते पर मेल"
+            "value" : "मेलबॉक्स"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Surel ke alamat milik bot sendiri"
+            "value" : "Kotak surat"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mail all'indirizzo proprio del bot"
+            "value" : "Casella di posta"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "E-mail na własny adres bota"
+            "value" : "Skrzynka"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "E-mail para o endereço próprio do bot"
+            "value" : "Caixa de e-mail"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Письмо на собственный адрес бота"
+            "value" : "Почтовый ящик"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Botun kendi adresine gelen posta"
+            "value" : "Posta kutusu"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Лист на власну адресу бота"
+            "value" : "Поштова скринька"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Thư gửi đến địa chỉ riêng của bot"
+            "value" : "Hộp thư"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发给机器人自己地址的邮件"
+            "value" : "邮箱"
+          }
+        }
+      }
+    },
+    "Your Gmail inbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بريد Gmail الوارد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Gmail-Posteingang"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu bandeja de Gmail"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre boîte Gmail"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका Gmail इनबॉक्स"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kotak masuk Gmail Anda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua casella Gmail"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoja skrzynka Gmail"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua caixa do Gmail"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш ящик Gmail"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gmail gelen kutun"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша скринька Gmail"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hộp thư Gmail của bạn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Gmail 收件箱"
+          }
+        }
+      }
+    },
+    "Your Outlook inbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بريد Outlook الوارد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Outlook-Posteingang"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu bandeja de Outlook"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre boîte Outlook"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका Outlook इनबॉक्स"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kotak masuk Outlook Anda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua casella Outlook"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoja skrzynka Outlook"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sua caixa do Outlook"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш ящик Outlook"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outlook gelen kutun"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша скринька Outlook"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hộp thư Outlook của bạn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Outlook 收件箱"
+          }
+        }
+      }
+    },
+    "The bot's own address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عنوان البوت الخاص"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die eigene Adresse des Bots"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dirección propia del bot"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’adresse propre du bot"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बॉट का अपना पता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alamat milik bot sendiri"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'indirizzo proprio del bot"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Własny adres bota"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O endereço próprio do bot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собственный адрес бота"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botun kendi adresi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Власна адреса бота"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Địa chỉ riêng của bot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机器人自己的地址"
+          }
+        }
+      }
+    },
+    "Mail sent to the bot's address starts its run as it arrives, with no account connected." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البريد المرسل إلى عنوان البوت يبدأ تشغيله لحظة وصوله، دون ربط أي حساب."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine E-Mail an die Adresse des Bots startet ihren Lauf, sobald sie ankommt, ohne verbundenes Konto."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un correo enviado a la dirección del bot inicia su ejecución en cuanto llega, sin conectar ninguna cuenta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un e-mail envoyé à l’adresse du bot lance son exécution dès son arrivée, sans compte connecté."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बॉट के पते पर भेजा गया मेल आते ही उसका रन शुरू कर देता है, कोई खाता जोड़े बिना।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surel yang dikirim ke alamat bot memulai eksekusinya begitu masuk, tanpa akun yang terhubung."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una mail inviata all'indirizzo del bot avvia la sua esecuzione appena arriva, senza alcun account collegato."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-mail wysłany na adres bota uruchamia przebieg, gdy tylko nadejdzie, bez podłączonego konta."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um e-mail enviado ao endereço do bot inicia a execução assim que chega, sem nenhuma conta conectada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Письмо на адрес бота запускает рутину сразу, как приходит; подключать аккаунт не нужно."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botun adresine gönderilen e-posta, hesap bağlamak gerekmeden, gelir gelmez çalışmayı başlatır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лист на адресу бота запускає рутину, щойно надходить; підключати обліковий запис не потрібно."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thư gửi đến địa chỉ của bot bắt đầu lần chạy ngay khi đến, không cần kết nối tài khoản nào."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发到机器人地址的邮件一到就会启动运行，无需连接任何账户。"
+          }
+        }
+      }
+    },
+    "The account is connected in Settings, under Connections." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُربط الحساب في الإعدادات، تحت «الاتصالات»."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Konto wird in den Einstellungen unter Verbindungen verbunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cuenta se conecta en Ajustes, en Conexiones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le compte se connecte dans Réglages, sous Connexions."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाता सेटिंग में कनेक्शन के अंतर्गत जोड़ा जाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akunnya dihubungkan di Pengaturan, bagian Koneksi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’account si collega in Impostazioni, in Connessioni."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto podłącza się w Ustawieniach, w sekcji Połączenia."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A conta é conectada em Configurações, em Conexões."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт подключается в настройках, в разделе «Подключения»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesap, Ayarlar'da Bağlantılar bölümünden bağlanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обліковий запис підключається в Налаштуваннях, у розділі «Підключення»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tài khoản được kết nối trong Cài đặt, mục Kết nối."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账户在“设置”的“连接”中连接。"
           }
         }
       }
@@ -74430,6 +74875,95 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邮件触发器无法读取你的 Gmail。请在“设置”的“连接”中连接它。"
+          }
+        }
+      }
+    },
+    "The email trigger cannot read your Outlook. Connect it in Settings, under Connections." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يستطيع مشغّل البريد قراءة Outlook الخاص بك. اربطه في الإعدادات، تحت «الاتصالات»."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der E-Mail-Auslöser kann dein Outlook nicht lesen. Verbinde es in den Einstellungen unter Verbindungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El disparador de correo no puede leer tu Outlook. Conéctalo en Ajustes, en Conexiones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le déclencheur d’e-mail ne peut pas lire votre Outlook. Connectez-le dans Réglages, sous Connexions."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ईमेल ट्रिगर आपका Outlook नहीं पढ़ सकता। इसे सेटिंग में कनेक्शन के अंतर्गत जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemicu email tidak bisa membaca Outlook Anda. Hubungkan di Pengaturan, bagian Koneksi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’attivazione dall’email non riesce a leggere il tuo Outlook. Collegalo in Impostazioni, in Connessioni."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyzwalacz e-mail nie może odczytać twojego Outlooka. Połącz go w Ustawieniach, w sekcji Połączenia."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O gatilho de e-mail não consegue ler seu Outlook. Conecte-o em Configurações, em Conexões."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Триггер почты не может прочитать ваш Outlook. Подключите его в настройках, в разделе «Подключения»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-posta tetikleyicisi Outlook'unu okuyamıyor. Ayarlar'da Bağlantılar bölümünden bağla."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тригер пошти не може прочитати ваш Outlook. Підключіть його в Налаштуваннях, у розділі «Підключення»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trình kích hoạt email không đọc được Outlook của bạn. Hãy kết nối nó trong Cài đặt, mục Kết nối."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邮件触发器无法读取你的 Outlook。请在“设置”的“连接”中连接它。"
           }
         }
       }
@@ -80397,6 +80931,95 @@
         }
       }
     },
+    "Each message in a Telegram group" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل رسالة في مجموعة Telegram"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Nachricht in einer Telegram-Gruppe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada mensaje de un grupo de Telegram"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque message d’un groupe Telegram"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram समूह का हर संदेश"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setiap pesan di grup Telegram"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni messaggio in un gruppo Telegram"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Każda wiadomość w grupie na Telegramie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada mensagem em um grupo do Telegram"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждое сообщение в группе Telegram"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir Telegram grubundaki her mesaj"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кожне повідомлення в групі Telegram"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mỗi tin nhắn trong một nhóm Telegram"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram 群组中的每条消息"
+          }
+        }
+      }
+    },
     "Each row you add or change in a table" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -83423,95 +84046,6 @@
         }
       }
     },
-    "Mail in your connected Gmail inbox." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "البريد في صندوق Gmail المتصل."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E-Mails in deinem verbundenen Gmail-Posteingang."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Correo de tu bandeja de Gmail conectada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E-mails de votre boîte Gmail connectée."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "आपके जुड़े Gmail इनबॉक्स का मेल।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Surel di kotak masuk Gmail Anda yang terhubung."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mail nella tua casella Gmail collegata."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E-mail w podłączonej skrzynce Gmail."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E-mail na sua caixa do Gmail conectada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Почта в подключённом ящике Gmail."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bağlı Gmail gelen kutundaki e-postalar."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пошта в підключеній скриньці Gmail."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thư trong hộp thư Gmail đã kết nối của bạn."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你已连接的 Gmail 收件箱中的邮件。"
-          }
-        }
-      }
-    },
     "Make a copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84576,95 +85110,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 的新说明"
-          }
-        }
-      }
-    },
-    "No Gmail connection is needed, and a mail starts its run as it arrives." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا حاجة إلى اتصال Gmail، ويبدأ البريد تشغيله لحظة وصوله."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es ist keine Gmail-Verbindung nötig, und eine E-Mail startet ihren Lauf, sobald sie ankommt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hace falta conexión con Gmail, y un correo inicia su ejecución en cuanto llega."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune connexion Gmail n’est nécessaire, et un e-mail lance son exécution dès son arrivée."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gmail कनेक्शन की ज़रूरत नहीं है, और मेल आते ही उसका रन शुरू हो जाता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidak perlu koneksi Gmail, dan surel memulai eksekusinya begitu masuk."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non serve alcuna connessione a Gmail, e una mail avvia la sua esecuzione appena arriva."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie trzeba połączenia z Gmailem, a e-mail uruchamia przebieg, gdy tylko nadejdzie."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não precisa de conexão com o Gmail, e um e-mail inicia a execução assim que chega."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключение Gmail не нужно, письмо запускает рутину сразу, как приходит."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gmail bağlantısı gerekmez ve e-posta gelir gelmez çalışmayı başlatır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Підключення Gmail не потрібне, лист запускає рутину, щойно надходить."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không cần kết nối Gmail, và thư bắt đầu lần chạy ngay khi đến."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无需 Gmail 连接，邮件一到就会启动运行。"
           }
         }
       }
@@ -89564,91 +90009,91 @@
         }
       }
     },
-    "Their channel or table is picked on the desktop; here they can be taken off." : {
+    "Their channel, group or table is picked on the desktop; here they can be taken off." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تُختار قناتها أو جدولها على الكمبيوتر؛ ويمكن هنا إزالتها فقط."
+            "value" : "تُختار قناتها أو مجموعتها أو جدولها على الكمبيوتر؛ ويمكن هنا إزالتها فقط."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ihr Kanal oder ihre Tabelle wird am Desktop gewählt; hier lassen sie sich entfernen."
+            "value" : "Ihr Kanal, ihre Gruppe oder ihre Tabelle wird am Desktop gewählt; hier lassen sie sich entfernen."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Su canal o tabla se elige en el escritorio; aquí se pueden quitar."
+            "value" : "Su canal, grupo o tabla se elige en el escritorio; aquí se pueden quitar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leur canal ou tableau se choisit sur l’ordinateur ; ici, on peut seulement les retirer."
+            "value" : "Leur canal, groupe ou tableau se choisit sur l’ordinateur ; ici, on peut seulement les retirer."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "उनका चैनल या टेबल डेस्कटॉप पर चुना जाता है; यहाँ उन्हें हटाया जा सकता है।"
+            "value" : "उनका चैनल, समूह या टेबल डेस्कटॉप पर चुना जाता है; यहाँ उन्हें हटाया जा सकता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kanal atau tabelnya dipilih di desktop; di sini keduanya bisa dilepas."
+            "value" : "Kanal, grup, atau tabelnya dipilih di desktop; di sini semuanya bisa dilepas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il loro canale o tabella si sceglie sul desktop; qui si possono togliere."
+            "value" : "Il loro canale, gruppo o tabella si sceglie sul desktop; qui si possono togliere."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ich kanał lub tabelę wybiera się na komputerze; tutaj można je usunąć."
+            "value" : "Ich kanał, grupę lub tabelę wybiera się na komputerze; tutaj można je usunąć."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O canal ou a tabela deles se escolhe no desktop; aqui podem ser removidos."
+            "value" : "O canal, o grupo ou a tabela deles se escolhe no desktop; aqui podem ser removidos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Их канал или таблица выбираются на компьютере; здесь их можно только убрать."
+            "value" : "Их канал, группа или таблица выбираются на компьютере; здесь их можно только убрать."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kanalları ya da tabloları masaüstünde seçilir; burada kaldırılabilirler."
+            "value" : "Kanalları, grupları ya da tabloları masaüstünde seçilir; burada kaldırılabilirler."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Їхній канал або таблиця вибираються на комп’ютері; тут їх можна лише прибрати."
+            "value" : "Їхній канал, група або таблиця вибираються на комп’ютері; тут їх можна лише прибрати."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kênh hoặc bảng của chúng được chọn trên máy tính; ở đây có thể gỡ chúng đi."
+            "value" : "Kênh, nhóm hoặc bảng của chúng được chọn trên máy tính; ở đây có thể gỡ chúng đi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它们的频道或表格需在桌面端选择；这里可以将其移除。"
+            "value" : "它们的频道、群组或表格需在桌面端选择；这里可以将其移除。"
           }
         }
       }

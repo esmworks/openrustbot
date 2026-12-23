@@ -31,6 +31,7 @@ impl Accounts {
             mailer: mail.clone(),
             clock: openrustbot_account::system_clock(),
             apns: None,
+            caller_header: axum::http::HeaderName::from_static("x-forwarded-for"),
         })
         .await
         .unwrap();

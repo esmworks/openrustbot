@@ -7,13 +7,17 @@
 //! and a person who set a high limit wants the details kept. One the provider keeps for five minutes is left alone,
 //! as most pauses are longer than that.
 //!
+//! A Codex thread is summed up for the wait, not the price: Codex does it by itself once the thread is nearly full,
+//! in the middle of a turn someone waits for. One that fills most of the model's window by the time its chat rests
+//! would come to that within a turn or two, so it is done after a few minutes' rest, before the person is back.
+//!
 //! A chat being summed up answers nobody, so the summing up gives way to whatever comes: a person who writes in that
 //! moment would wait minutes for a saving they did not ask for.
 
 use crate::App;
 use crate::hub::ChatRow;
 use crate::runner::Command;
-use engine::{Driver, End, Event, Notice};
+use engine::{Driver, End, Event, Held, Notice};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -21,6 +25,8 @@ use tokio::time::Instant;
 
 /// How long a chat rests before it is summed up, leaving the summing up time to end within the provider's hour.
 pub const AFTER: Duration = Duration::from_secs(50 * 60);
+/// How long a chat on Codex rests first: a person still writing back and forth keeps the whole of it.
+pub const AFTER_FULL: Duration = Duration::from_secs(5 * 60);
 /// By the clock on the wall, how much later it is still worth it. A computer that slept meanwhile wakes with the timer
 /// where it was, and the provider's hour gone.
 const LATE: i64 = 7 * 60 * 1000;
@@ -46,8 +52,8 @@ impl Resting {
         if std::mem::take(&mut self.works) {
             self.since = Some((Instant::now(), crate::now_ms()));
         }
-        driver.kept_an_hour()?;
-        self.since.map(|(at, _)| at + after(app))
+        let held = driver.held()?;
+        self.since.map(|(at, _)| at + after(app, held))
     }
 
     /// The next command for the chat's runner.
@@ -61,11 +67,13 @@ impl Resting {
     /// Sums the chat up now, once for each rest. A command that comes meanwhile ends it, and is the next one the
     /// runner takes.
     pub(crate) async fn sum_up(&mut self, app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut UnboundedReceiver<Command>) {
-        let Some((_, since)) = self.since.take() else { return };
-        if crate::now_ms() - since > after(app).as_millis() as i64 + LATE || !worth_it(app, chat, driver).await {
+        let (Some((_, since)), Some(held)) = (self.since.take(), driver.held()) else { return };
+        // Past the provider's hour nothing is saved any more; a full thread is as full later.
+        let late = matches!(held, Held::ForAnHour(_)) && crate::now_ms() - since > after(app, held).as_millis() as i64 + LATE;
+        if late || !worth_it(app, chat, driver, held).await {
             return;
         }
-        let held = driver.kept_an_hour().unwrap_or(0);
+        let held = held.tokens();
         let mut stopping = app.stopping.subscribe();
         let done = tokio::select! {
             done = tokio::time::timeout(TAKES, turn(app, chat, driver, rx)) => done.unwrap_or_else(|_| Err(anyhow::anyhow!("it took too long"))),
@@ -75,29 +83,51 @@ impl Resting {
             Ok(Some(came)) => {
                 tracing::info!(chat = chat.id, held, "summing up a chat at rest gave way to what came");
                 self.came = Some(came);
-                driver.close().await;
+                leave(app, chat, driver).await;
             }
-            Ok(None) => tracing::info!(chat = chat.id, held, left = driver.kept_an_hour(), "summed up a chat at rest"),
+            Ok(None) => tracing::info!(chat = chat.id, held, left = driver.held().map(Held::tokens), "summed up a chat at rest"),
             Err(e) => {
-                // The session is as it was; the next turn takes it up in a new process.
                 tracing::warn!(chat = chat.id, held, "a chat at rest was not summed up: {e:#}");
-                driver.close().await;
+                leave(app, chat, driver).await;
             }
         }
     }
 }
 
-fn after(app: &App) -> Duration {
-    Duration::from_secs(app.runners.summary_after_secs.load(Ordering::Relaxed))
+/// Lets go of a summing up that did not come to its end; the session is as it was, for the next turn.
+async fn leave(app: &App, chat: &ChatRow, driver: &mut Driver) {
+    if let Some(used) = driver.leave_summary().await
+        && let Err(e) = crate::usage::record_in(app, chat, &summary_id(), &used).await
+    {
+        tracing::warn!(chat = chat.id, "cannot keep what a summary used: {e:#}");
+    }
 }
 
-async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver) -> bool {
-    let (_, limit) = crate::usage::agent_cache(app).await;
-    chat.bot.paused != Some(true)
+fn summary_id() -> String {
+    format!("summary-{}", uuid::Uuid::now_v7())
+}
+
+fn after(app: &App, held: Held) -> Duration {
+    let hour = Duration::from_secs(app.runners.summary_after_secs.load(Ordering::Relaxed));
+    match held {
+        Held::ForAnHour(_) => hour,
+        Held::Of { .. } => hour.min(AFTER_FULL),
+    }
+}
+
+/// Whether so much is held that summing it up now saves a cost or a wait later, and the chat's account can take it.
+async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver, held: Held) -> bool {
+    let now = crate::now_ms();
+    let enough = match held {
+        Held::ForAnHour(tokens) => {
+            tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.bot, now).is_none()
+        }
+        Held::Of { tokens, window } => tokens >= window / 4 * 3 && crate::plan_gate::held_until(app, chat, now).is_none(),
+    };
+    enough
+        && chat.bot.paused != Some(true)
         && !*app.draining.borrow()
         && !driver.works_in_background()
-        && driver.kept_an_hour().is_some_and(|held| held >= limit / 2)
-        && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.bot, crate::now_ms()).is_none()
         && matches!(crate::usage::reached(app, chat).await, Ok(None))
 }
 
@@ -107,7 +137,7 @@ async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut Unbounded
     if !driver.sum_up().await? {
         return Ok(None);
     }
-    let id = format!("summary-{}", uuid::Uuid::now_v7());
+    let id = summary_id();
     loop {
         let event = tokio::select! {
             event = driver.next_event() => event,

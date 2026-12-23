@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "ईमेल फ़िल्टर",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "हर पंक्ति में एक शर्त, सभी सही होनी चाहिए: field=value, field!=value, field~=text, या अकेला फ़ील्ड (खाली न हो)। फ़ील्ड: from, to, subject, text। खाली होने पर हर मेल गुज़र जाता है। संख्या की तुलना field>n, field<n, field>=n या field<=n से होती है।",
-  "routine_triggers_email_hint": "आपके जुड़े Gmail इनबॉक्स में फ़िल्टर पार करने वाले हर नए मेल के लिए एक रन। जो मेल पहले से वहाँ हैं उन्हें छोड़ दिया जाता है।",
+  "routine_triggers_email_hint": "नीचे चुने गए मेलबॉक्स में फ़िल्टर पार करने वाले हर नए मेल के लिए एक रन। पहले से मौजूद मेल को नहीं छेड़ा जाता।",
   "routine_triggers_minutes_format": "मिनट 0 से 1440 के बीच की संख्या में लिखें।",
   "routine_triggers_problem_calendar": "कैलेंडर ट्रिगर आपका Google Calendar नहीं पढ़ सकता। इसे सेटिंग में कनेक्शन के अंतर्गत जोड़ें।",
   "routine_triggers_problem_email": "ईमेल ट्रिगर आपका Gmail नहीं पढ़ सकता। इसे सेटिंग में कनेक्शन के अंतर्गत जोड़ें।",

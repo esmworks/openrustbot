@@ -17,7 +17,10 @@ pub fn allow(bots: &[String]) {
     *ALLOWED.write().unwrap_or_else(std::sync::PoisonError::into_inner) = bots.to_vec();
 }
 
-fn allowed(bot: &str) -> bool {
+/// How this app's words begin when macOS does not let it take a step yet (`mac_denied`).
+pub const NOT_YET: &str = "OpenRustBot may not ";
+
+pub fn allowed(bot: &str) -> bool {
     ALLOWED.read().unwrap_or_else(std::sync::PoisonError::into_inner).iter().any(|b| b == bot)
 }
 

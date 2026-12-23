@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "E-posta süzgeci",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Her satırda bir koşul, hepsi sağlanmalı: alan=değer, alan!=değer, alan~=metin ya da tek başına bir alan (boş olmasın). Alanlar: from, to, subject, text. Boş bırakırsan her posta geçer. Sayı field>n, field<n, field>=n ya da field<=n ile karşılaştırılır.",
-  "routine_triggers_email_hint": "Bağlı Gmail gelen kutuna düşen ve süzgeçten geçen her yeni posta için bir çalıştırma başlar. Kutuda zaten olan postalara dokunulmaz.",
+  "routine_triggers_email_hint": "Aşağıdaki posta kutusuna gelen ve süzgeçten geçen her yeni posta için bir çalışma. Zaten orada olan postaya dokunulmaz.",
   "routine_triggers_minutes_format": "Dakikayı 0 ile 1440 arasında bir sayı olarak yaz.",
   "routine_triggers_problem_calendar": "Takvim tetikleyicisi Google Takvim'ini okuyamıyor. Ayarlar'da Bağlantılar bölümünden bağla.",
   "routine_triggers_problem_email": "E-posta tetikleyicisi Gmail'ini okuyamıyor. Ayarlar'da Bağlantılar bölümünden bağla.",

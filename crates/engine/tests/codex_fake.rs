@@ -50,6 +50,27 @@ while IFS= read -r line; do
       else
         out '{"id":'$id',"error":{"code":-32600,"message":"no rollout found for thread id"}}'
       fi ;;
+    *'"method":"thread/compact/start"'*)
+      out '{"id":'$id',"result":{}}'
+      out '{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-c","status":"inProgress","items":[]}}}'
+      if [ -f "$CODEX_HOME/long-summary" ]; then
+        IFS= read -r more
+        printf '%s\n' "$more" >> "$LOG"
+        case "$more" in *'"method":"turn/interrupt"'*'"turnId":"tu-c"'*) ;; *) exit 4 ;; esac
+        out '{"id":'$(id_of "$more")',"result":{}}'
+        out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-c","status":"interrupted","items":[]}}}'
+        continue
+      fi
+      out '{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-c","item":{"type":"contextCompaction","id":"k1"}}}'
+      out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"tu-c","tokenUsage":{"total":{"inputTokens":201000,"cachedInputTokens":600,"cacheWriteInputTokens":0,"outputTokens":905,"totalTokens":0},"last":{"totalTokens":4000},"modelContextWindow":258400}}}'
+      out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-c","status":"completed","items":[]}}}' ;;
+    *'"method":"turn/start"'*'"type":"localAudio"'*)
+      if [ -f "$CODEX_HOME/no-sound" ]; then
+        out '{"id":'$id',"error":{"code":-32600,"message":"Invalid request: unknown variant `localAudio`, expected one of `text`, `image`, `localImage`, `skill`, `mention`"}}'
+      else
+        out '{"id":'$id',"result":{"turn":{"id":"tu-s","status":"inProgress","items":[]}}}'
+        out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-s","status":"completed","items":[]}}}'
+      fi ;;
     *'"method":"turn/start"'*)
       n=$(cat "$CODEX_HOME/n" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$CODEX_HOME/n"
       t="tu-$n"
@@ -66,6 +87,9 @@ while IFS= read -r line; do
           touch -d "@$(( $(date +%s) + 60 ))" "$CODEX_HOME/auth.json" ;;
       esac
       case "$line" in
+        *fills*)
+          out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"'$t'","tokenUsage":{"total":{"inputTokens":1000,"cachedInputTokens":600,"cacheWriteInputTokens":0,"outputTokens":5,"totalTokens":0},"last":{"totalTokens":200000},"modelContextWindow":258400}}}'
+          out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"'$t'","status":"completed","items":[]}}}' ;;
         *die*)
           out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-1","turnId":"'$t'","tokenUsage":{"total":{"inputTokens":'$((n*1000))',"cachedInputTokens":'$((n*600))',"cacheWriteInputTokens":0,"outputTokens":'$((n*5))',"reasoningOutputTokens":0,"totalTokens":0}}}}'
           exit 3 ;;
@@ -607,5 +631,79 @@ async fn a_stopped_turn_ends_the_commands_it_left_running() {
     assert_eq!(ended.len(), 2, "{ended:?}");
     assert!(ended[0].contains(r#""processId":"11""#) && ended[0].contains(r#""threadId":"th-1""#), "{ended:?}");
     assert!(ended[1].contains(r#""processId":"13""#), "a sub-agent's command ends too: {ended:?}");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_thread_that_fills_its_window_is_told_and_summed_up_in_a_turn_of_its_own() {
+    let rig = rig();
+    let mut codex = rig.driver();
+    assert!(!codex.sum_up().unwrap(), "no process has the thread open");
+    turn(&mut codex, "hello").await;
+    assert_eq!(codex.held(), None, "a window not told is not guessed");
+    turn(&mut codex, "fills").await;
+    assert_eq!(codex.held(), Some(engine::Held::Of { tokens: 200_000, window: 258_400 }));
+    assert!(codex.sum_up().unwrap());
+    let mut events = vec![];
+    while !matches!(events.last(), Some(Event::Ended(_))) {
+        events.push(tokio::time::timeout(Duration::from_secs(20), codex.next_event()).await.expect("it ends").unwrap());
+    }
+    assert!(events.contains(&Event::Notice(engine::Notice::Compacted)) && events.contains(&Event::Ended(End::Done)), "{events:?}");
+    assert_eq!(usage(&events), (200_000, 900, 0, 0), "only what the summing up used");
+    assert_eq!(codex.held().map(engine::Held::tokens), Some(4_000));
+    // The thread goes on in the same process.
+    assert_eq!(said(&turn(&mut codex, "again").await), "ok");
+    codex.close().await;
+    assert_eq!(codex.held(), None);
+}
+
+#[tokio::test]
+async fn a_summary_that_gives_way_leaves_the_process_and_what_runs_in_it() {
+    let rig = rig();
+    let mut codex = rig.driver();
+    turn(&mut codex, "fills").await;
+    std::fs::write(rig.setup.private_dir.join("codex-home/long-summary"), "").unwrap();
+    assert!(codex.sum_up().unwrap());
+    // As it goes on: Codex has told the turn.
+    let _ = tokio::time::timeout(Duration::from_millis(300), codex.next_event()).await;
+    codex.leave_summary().await;
+    assert_eq!(said(&turn(&mut codex, "now change the title").await), "ok");
+    assert_eq!(rig.log().matches("\"method\":\"initialize\"").count(), 1, "the same process answers");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_codex_that_knows_no_sound_gets_the_turn_without_it() {
+    let rig = rig();
+    std::fs::create_dir_all(&rig.setup.workdir).unwrap();
+    std::fs::write(rig.setup.workdir.join("voice-7.ogg"), b"OggS\0\x02").unwrap();
+    let mut codex = rig.driver();
+    turn(&mut codex, "hello").await;
+    std::fs::write(rig.setup.private_dir.join("codex-home/no-sound"), "").unwrap();
+    let text = "Files sent with this message, in your working folder:\n- voice-7.ogg (audio/ogg, 6 bytes)";
+    for _ in 0..2 {
+        let events = turn(&mut codex, text).await;
+        assert_eq!((said(&events).as_str(), events.last()), ("ok", Some(&Event::Ended(End::Done))));
+    }
+    let log = rig.log();
+    let sounds = log.lines().filter(|l| l.contains("turn/start") && l.contains("localAudio")).count();
+    assert_eq!(sounds, 1, "it is not tried again");
+    codex.close().await;
+}
+
+#[tokio::test]
+async fn a_voice_note_is_given_as_sound_beside_the_words() {
+    let rig = rig();
+    let note = rig.setup.workdir.join("attachments/p/1/voice-7.ogg");
+    std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+    std::fs::write(&note, b"OggS\0\x02").unwrap();
+    let mut codex = rig.driver();
+    let text = "🎤 bring milk\n\nFiles sent with this message, in your working folder:\n- attachments/p/1/voice-7.ogg (audio/ogg, 6 bytes)";
+    turn(&mut codex, text).await;
+    let log = rig.log();
+    let sent: serde_json::Value = serde_json::from_str(log.lines().find(|l| l.contains("turn/start")).unwrap()).unwrap();
+    let input = &sent["params"]["input"];
+    assert!(input[0]["text"].as_str().unwrap().contains("bring milk"), "{input}");
+    assert_eq!(input[1], serde_json::json!({ "type": "localAudio", "path": note }));
     codex.close().await;
 }

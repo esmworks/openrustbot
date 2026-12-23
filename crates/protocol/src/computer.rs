@@ -242,8 +242,8 @@ pub struct KeyError {
     pub message: String,
 }
 
-/// `GET`, as a WebSocket: the desktop app on the machine of the server's own offers that machine's screen to the bots
-/// of the person signed in (`MacTell::Offer`), and carries out their steps on it.
+/// `GET`, as a WebSocket: the desktop app offers its machine's screen to the bots of the person signed in
+/// (`MacTell::Offer`), and carries out their steps on it.
 pub const THIS_MAC_PATH: &str = "/api/computer/this-mac";
 
 /// The longest side of a picture of this machine's screen sent to a bot, in pixels; the steps' places are in it.
@@ -328,11 +328,15 @@ pub struct MacAlways {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum MacTell {
     /// Each offer replaces the last. With `ask`, every bot of the person's may use the screen once they say yes on a
-    /// card in its chat; `bots` use it without asking.
+    /// card in its chat; `bots` use it without asking. With `here`, the app itself asks the person on its machine
+    /// instead, and answers a step only once they said yes there: the only offer a server on another machine takes, as
+    /// a yes it gave for the person could be anyone's who runs that server.
     Offer {
         bots: Vec<String>,
         #[serde(default)]
         ask: bool,
+        #[serde(default)]
+        here: bool,
     },
     /// The step was taken: the screen afterwards, a PNG in base64, and its size.
     Done { id: i64, png: String, width: u32, height: u32 },

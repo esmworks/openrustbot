@@ -1,7 +1,7 @@
 //! A bot uses the screen of the server's own machine only while the desktop app there offers it and in a turn the
 //! person's own message started: the app takes each step and sends the screen back, a bot not offered or a chat of
 //! someone else's gets none of the tools, a turn the person did not start gets refused, and a link that closes takes
-//! them away. The bot's own computer is not started for it. The app is played by a WebSocket of the test's own.
+//! them away. On a server elsewhere only an app that asks the person itself is taken, and each person's is their own. The bot's own computer is not started for it. The app is played by a WebSocket of the test's own.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -138,7 +138,7 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     assert!(mac_tools(&s, &key).await.is_empty(), "nothing is offered before the app is");
 
     let mut app = open(&s).await.unwrap();
-    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone(), "not-the-persons-bot".into()], ask: false }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone(), "not-the-persons-bot".into()], ask: false, here: false }).await;
     tools_become(&s, &key, true).await;
     assert_eq!(mac_tools(&s, &key).await, ["mac_screenshot", "mac_click", "mac_type", "mac_key", "mac_scroll", "mac_drag"]);
     assert!(mac_tools(&s, &stranger).await.is_empty(), "a chat of someone the bot is shared with gets none");
@@ -194,21 +194,86 @@ async fn a_bot_offered_by_the_app_takes_steps_on_its_screen_only_in_the_persons_
     let calls = std::fs::read_to_string(&docker_called).unwrap_or_default();
     assert!(!calls.lines().any(|l| l.starts_with("run") || l.starts_with("start") || l.starts_with("create")), "the bot's own computer was not started for steps on this screen: {calls}");
 
-    tell(&mut app, &MacTell::Offer { bots: vec![], ask: false }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![], ask: false, here: false }).await;
     tools_become(&s, &key, false).await;
-    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()], ask: false }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()], ask: false, here: false }).await;
     tools_become(&s, &key, true).await;
     app.close(None).await.unwrap();
     tools_become(&s, &key, false).await;
     s.shutdown().await;
 }
 
+/// Whoever runs a server elsewhere could answer a card for the person, so there a yes counts only when their own app
+/// asked for it, on their machine.
 #[tokio::test]
-async fn a_server_elsewhere_offers_no_machine_screen() {
+async fn on_a_server_elsewhere_only_an_app_that_asks_the_person_itself_is_used() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
-    assert!(open(&s).await.is_err(), "only the desktop app's own server takes the link");
+    let (key, bot) = caller(&s, None).await;
+    let chat = s.chat().await;
+    let (stranger, _) = caller(&s, Some("someone-else")).await;
+    let mut feed = s.connect(None).await;
+    let mut app = open(&s).await.unwrap();
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()], ask: true, here: false }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![bot.clone()], ask: false, here: true }).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(mac_tools(&s, &key).await.is_empty(), "the server is not left the asking");
+    tell(&mut app, &MacTell::Offer { bots: vec![], ask: true, here: true }).await;
+    tools_become(&s, &key, true).await;
+    assert!(mac_tools(&s, &stranger).await.is_empty(), "another member's bots do not reach this machine");
+    assert!(refused_text(&s, &key).await.contains("only in a turn their own message"));
+
+    s.send(&chat, "e1", &format!("slowest {}", "word ".repeat(40))).await;
+    turn_runs(&s, &chat).await;
+    let look = rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
+    let (seen, ()) = tokio::join!(look, look_taken(&mut app));
+    assert_ne!(seen["result"]["isError"], true, "{seen}");
+    while let Ok(told) = tokio::time::timeout(Duration::from_millis(300), feed.next()).await {
+        assert!(!matches!(told, ServerMsg::Card { .. }), "no card asks in the chat: {told:?}");
+    }
+    s.app.hub.set_together(&chat, true).await.unwrap();
+    assert!(refused_text(&s, &key).await.contains("someone other than the person writes too"));
+    app.close(None).await.unwrap();
+    tools_become(&s, &key, false).await;
     s.shutdown().await;
+}
+
+/// Two machines of one person stay linked side by side, or each would throw the other out as it links again; on the
+/// server of one of them the other's app asks for itself.
+#[tokio::test]
+async fn the_newest_of_a_persons_machines_is_used_and_the_other_stays_linked() {
+    for local in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Server::start_with(dir.path(), |c| c.local = local).await;
+        let (key, _) = caller(&s, None).await;
+        let chat = s.chat().await;
+        let offer = MacTell::Offer { bots: vec![], ask: true, here: true };
+        let mut desk = open(&s).await.unwrap();
+        tell(&mut desk, &offer).await;
+        tools_become(&s, &key, true).await;
+        s.send(&chat, "t1", &format!("slowest {}", "word ".repeat(80))).await;
+        turn_runs(&s, &chat).await;
+        let look = || rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+
+        // Linked but not offering yet: the other one is still used.
+        let mut lap = open(&s).await.unwrap();
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+        tell(&mut lap, &offer).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let blind = refused(&s, &key, "mac_click", json!({ "x": 1, "y": 1 })).await;
+        assert!(blind.contains("Look at it first"), "a press meant for one screen does not land on another: {blind}");
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut lap));
+        assert_ne!(seen["result"]["isError"], true, "{seen}");
+
+        lap.close(None).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let (seen, ()) = tokio::join!(look(), look_taken(&mut desk));
+        assert_ne!(seen["result"]["isError"], true, "the older link was kept: {seen}");
+        s.shutdown().await;
+    }
 }
 
 #[tokio::test]
@@ -219,7 +284,7 @@ async fn a_bot_asks_on_a_card_once_a_turn_and_always_is_kept_by_the_app() {
     let chat = s.chat().await;
     let mut feed = s.connect(None).await;
     let mut app = open(&s).await.unwrap();
-    tell(&mut app, &MacTell::Offer { bots: vec![], ask: true }).await;
+    tell(&mut app, &MacTell::Offer { bots: vec![], ask: true, here: false }).await;
     tools_become(&s, &key, true).await;
     let look = || rpc(&s, &key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
 

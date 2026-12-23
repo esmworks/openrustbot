@@ -108,9 +108,10 @@ A routine is a prompt a bot runs on a schedule, in a chat of its own.
 **What else starts it.** Besides its clock, a routine can be started by:
 
 - a call to its own address;
-- a new mail in the owner's Gmail;
+- a new mail in the owner's Gmail or Outlook, or to the bot's own address;
 - a row added to or changed in a table;
-- a Slack message, a Google Calendar event or WhatsApp messages.
+- a message in a Slack or Teams channel or in a [Telegram group](chat-apps.md#a-telegram-group-that-starts-a-routine);
+- a Google Calendar event or WhatsApp messages.
 
 **Without a routine.** Your assistant, the bot at the head of your list, can follow your work by itself: switch it on
 in its panel or in Settings › General. Three times a working day it looks at what you said in your chats and what came

@@ -1,5 +1,5 @@
-//! What starts a routine besides its clock: a new mail in the owner's Gmail, a row the person adds or changes in a
-//! table, a message in a Slack channel, an event of the person's Google Calendar. Each trigger is a setting of the
+//! What starts a routine besides its clock: a new mail in the owner's Gmail or Outlook, a row the person adds or
+//! changes in a table, a message in a Slack channel, an event of the person's Google Calendar. Each trigger is a setting of the
 //! routine (`email`, `table`, `slack`, `calendar`) with a filter, and each finds its items its own way (mail and
 //! calendar are polled from the scheduler's loop, a table row and a Slack message arrive as they happen).
 //!
@@ -12,10 +12,11 @@
 use crate::App;
 use crate::notes::Error;
 use crate::routine_filter;
+use crate::routine_mail::Mailbox;
 use crate::routines::{COLUMNS, RUNNABLE, from_row};
 use crate::tables;
 use i18n::{Key, Text};
-use protocol::{BotTable, CalendarTrigger, CalendarWhen, EmailTrigger, Routine, RoutineSettings, SlackTrigger, TableTrigger, TeamsTrigger, WhatsAppTrigger};
+use protocol::{BotTable, CalendarTrigger, CalendarWhen, EmailTrigger, Routine, RoutineSettings, SlackTrigger, TableTrigger, TeamsTrigger, TelegramTrigger, WhatsAppTrigger};
 
 /// The most of an item's text a run is given.
 pub const TEXT_MAX: usize = 8000;
@@ -26,6 +27,7 @@ pub const MINUTES_MAX: u32 = 1440;
 pub const EMAIL_FIELDS: &[&str] = &["from", "to", "subject", "text"];
 pub const SLACK_FIELDS: &[&str] = &["from", "text", "emoji", "bot"];
 pub const TEAMS_FIELDS: &[&str] = &["from", "text"];
+pub const TELEGRAM_FIELDS: &[&str] = &["from", "chat", "text"];
 pub const CALENDAR_FIELDS: &[&str] = &["title", "guest", "organizer", "description"];
 pub const WHATSAPP_FIELDS: &[&str] = &["from", "chat", "text"];
 
@@ -35,6 +37,7 @@ pub(crate) struct Kept {
     pub table: Option<TableTrigger>,
     pub slack: Option<SlackTrigger>,
     pub teams: Option<TeamsTrigger>,
+    pub telegram: Option<TelegramTrigger>,
     pub calendar: Option<CalendarTrigger>,
     pub whatsapp: Option<WhatsAppTrigger>,
 }
@@ -57,7 +60,7 @@ fn channel_id(id: &str) -> bool {
 /// The triggers of `s`, checked for what can be known without the database.
 pub(crate) fn checked(s: &RoutineSettings) -> Result<Kept, Error> {
     let email = match &s.email {
-        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))?, own: t.own }),
+        Some(t) => Some(EmailTrigger { filter: filter_of(&t.filter, Some(EMAIL_FIELDS))?, own: t.own, outlook: t.outlook && !t.own }),
         None => None,
     };
     let table = match &s.table {
@@ -82,6 +85,13 @@ pub(crate) fn checked(s: &RoutineSettings) -> Result<Kept, Error> {
             }
             Some(TeamsTrigger { channel: channel.to_owned(), filter: filter_of(&t.filter, Some(TEAMS_FIELDS))? })
         }
+        None => None,
+    };
+    let telegram = match &s.telegram {
+        Some(t) => Some(TelegramTrigger {
+            chat: crate::telegram::group_as_kept(&t.chat).ok_or_else(|| Error::Refused(Key::RoutineTriggerTelegramChat.into()))?,
+            filter: filter_of(&t.filter, Some(TELEGRAM_FIELDS))?,
+        }),
         None => None,
     };
     let calendar = match &s.calendar {
@@ -118,7 +128,7 @@ pub(crate) fn checked(s: &RoutineSettings) -> Result<Kept, Error> {
         }
         None => None,
     };
-    Ok(Kept { email, table, slack, teams, calendar, whatsapp })
+    Ok(Kept { email, table, slack, teams, telegram, calendar, whatsapp })
 }
 
 /// A table and its filter as they are kept, before the table itself is looked at: a trigger's, or the one a routine
@@ -205,9 +215,9 @@ pub async fn fire(app: &App, owner: &str, routine: &Routine, key: &str, given: S
     fire_as(app, owner, routine, key, given, false).await
 }
 
-/// As [`fire`], for an item that arrives once (a Slack or Teams message, a reaction, a row): nothing offers it again,
+/// As [`fire`], for an item that arrives once (a Slack, Teams or Telegram message, a reaction, a row): nothing offers it again,
 /// so one the routine is too busy for waits in the routine's line, as a call to its address does.
-async fn offer(app: &App, owner: &str, routine: &Routine, key: &str, given: String) {
+pub(crate) async fn offer(app: &App, owner: &str, routine: &Routine, key: &str, given: String) {
     fire_as(app, owner, routine, key, given, true).await;
 }
 
@@ -323,6 +333,7 @@ pub async fn problems(app: &App, routine: &str) -> Vec<String> {
         .into_iter()
         .filter_map(|k| match k.as_str() {
             "problem:email" => Some("email-needs-gmail".to_owned()),
+            "problem:outlook" => Some("email-needs-outlook".to_owned()),
             "problem:calendar" => Some("calendar-needs-google".to_owned()),
             "problem:signin" => Some("signin-lost".to_owned()),
             _ => None,
@@ -330,16 +341,22 @@ pub async fn problems(app: &App, routine: &str) -> Vec<String> {
         .collect()
 }
 
-/// After a routine was saved: mail counts from now on when the email trigger just came on (or the routine did),
-/// so mail from before never starts a run; a trigger that is gone has no more to remember.
-pub(crate) async fn saved(app: &App, routine: &Routine, was_watching_mail: bool) {
-    let watching = routine.enabled && routine.settings.email.is_some();
-    if watching && !was_watching_mail {
+/// After a routine was saved: mail counts from now on when the email trigger just came on (or the routine did, or it
+/// watches another mailbox than `watched`, the one before), so mail from before never starts a run; a trigger that is
+/// gone has no more to remember.
+pub(crate) async fn saved(app: &App, routine: &Routine, watched: Option<Mailbox>) {
+    let watches = Mailbox::of(routine);
+    if watches.is_some() && watches != watched {
         note(app, &routine.id, "since:email", crate::now_ms()).await;
     }
     if routine.settings.email.is_none() {
         forget(app, &routine.id, "since:email").await;
-        forget(app, &routine.id, "problem:email").await;
+    }
+    // What was wrong with another mailbox says nothing of the one watched now.
+    for (mailbox, problem) in [(Mailbox::Gmail, "problem:email"), (Mailbox::Outlook, "problem:outlook")] {
+        if routine.settings.email.as_ref().map(Mailbox::named) != Some(mailbox) {
+            forget(app, &routine.id, problem).await;
+        }
     }
     if routine.settings.calendar.is_none() {
         forget(app, &routine.id, "problem:calendar").await;
@@ -519,7 +536,7 @@ pub async fn poll_due(app: &App, polled: &mut Polled, now: i64) {
 /// row does: a row can be changed again years later, and it ran once already.
 pub async fn prune(app: &App, now: i64) {
     let done = sqlx::query(
-        "DELETE FROM routine_events WHERE (at < ?1 AND (key LIKE 'mail:%' OR key LIKE 'slackmsg:%' OR key LIKE 'slackreact:%' OR key LIKE 'teamsmsg:%'
+        "DELETE FROM routine_events WHERE (at < ?1 AND (key LIKE 'mail:%' OR key LIKE 'slackmsg:%' OR key LIKE 'slackreact:%' OR key LIKE 'teamsmsg:%' OR key LIKE 'tgmsg:%'
             OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%' OR key LIKE 'alert:%' OR key LIKE 'alert-told:%' OR key LIKE 'mend:%'))
             OR (key LIKE 'table:%' AND NOT EXISTS (SELECT 1 FROM bot_table_rows t WHERE t.id = substr(routine_events.key, 7)))",
     )

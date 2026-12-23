@@ -37,6 +37,10 @@ struct Args {
     /// The phone app's bundle id.
     #[arg(long, env = "OPENRUSTBOT_APNS_TOPIC", default_value = "com.openrustbot.phone")]
     apns_topic: String,
+    /// The header in which the proxy in front of the service writes the caller's address, read only from a proxy on
+    /// this machine or a private network. Behind Cloudflare it is `cf-connecting-ip`.
+    #[arg(long, env = "OPENRUSTBOT_CALLER_HEADER", default_value = "x-forwarded-for")]
+    caller_header: axum::http::HeaderName,
 }
 
 #[tokio::main]
@@ -68,6 +72,7 @@ async fn main() -> anyhow::Result<()> {
         mailer,
         clock: openrustbot_account::system_clock(),
         apns,
+        caller_header: args.caller_header,
     })
     .await?;
     let listener = tokio::net::TcpListener::bind(args.listen).await?;

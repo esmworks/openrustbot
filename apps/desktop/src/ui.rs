@@ -44,6 +44,7 @@ pub(crate) fn top(s: &Host, p: &Pal) -> Vec<El> {
     crate::space_pick::dialog(s, p);
     // Last, so a box that asks over another box is the one in front.
     asking(s, p);
+    crate::screen_leave::dialog(s, p);
     let mut out = LAYER.with(|l| std::mem::take(&mut *l.borrow_mut()));
     out.extend(toast(s, p));
     out
@@ -170,6 +171,8 @@ pub(crate) enum YesFor {
     DeleteChat(String, String),
     /// One of the person's WhatsApp accounts, by id: its device off the phone and the account forgotten.
     UnlinkWhatsApp(String),
+    /// The model or effort picked for all the person's bots.
+    GiveBotsAModel,
 }
 
 pub(crate) enum Ask {
@@ -436,6 +439,7 @@ impl Host {
             YesFor::SignOutSubscription(id) => self.sign_out_subscription(id),
             YesFor::DeleteBrowserProfile(id) => self.delete_browser_profile(id),
             YesFor::DeleteConnection(id) => self.delete_connection(id),
+            YesFor::GiveBotsAModel => self.give_bots_a_model(),
             YesFor::UnlinkWhatsApp(link) => self.unlink_whatsapp(link),
             YesFor::DeleteVaultKey(id) => self.delete_vault_key(id),
             YesFor::DeleteVaultLogin(id) => self.delete_vault_login(id),
