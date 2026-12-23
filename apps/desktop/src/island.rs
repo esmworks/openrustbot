@@ -53,9 +53,8 @@ const WING: f32 = 54.0;
 /// The small shape on a display with no notch.
 const PLAIN_WIDTH: f32 = 148.0;
 const OPEN_WIDTH: f32 = 520.0;
-/// The most of an open card's words seen at once, and with a talk's card above it; the rest scrolls.
-const WORDS_HEIGHT: f32 = 320.0;
-const WORDS_HEIGHT_IN_A_TALK: f32 = 200.0;
+/// The least of an open card's long words seen at once, however many options stand below them.
+const WORDS_LEAST: f32 = 120.0;
 /// Between the open card and the end of the surface, which would cut its lower edge and shadow.
 const OPEN_MARGIN: f32 = 24.0;
 /// Between the capsule on a plain menu bar and the bar's edges.
@@ -873,9 +872,10 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
     let question = (!several).then(|| text(card.question.clone()).font(style(15.0, 500.0)).color(Color::WHITE).wrap());
     let detail = card.detail.as_ref().map(|d| text(d.clone()).font(style(13.0, 400.0)).color(white(0.6)).wrap());
     if question.is_some() || detail.is_some() {
-        let most = if st.feed.live.is_some() { WORDS_HEIGHT_IN_A_TALK } else { WORDS_HEIGHT };
+        let brief = brief([(!several).then_some(card.question.as_str()), card.detail.as_deref()]);
         let words = col().key("island-words-all").w_full().gap(12.0).children(question).children(detail);
-        body = body.child(scrolls("island-words").max_h(most).child(words));
+        // Long words give way before the options do, down to their least; brief ones stay whole, and the options give way.
+        body = body.child(if brief { words } else { scrolls("island-words").shrink_by(1000.0).min_h(WORDS_LEAST).child(words) });
     }
     let at_a_press = card.answer.at_a_press();
     if let Answer::Ask(asked) = &card.answer {
@@ -929,6 +929,11 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
     }
     let width = if st.feed.live.is_some() { menu::MENU_WIDTH } else { OPEN_WIDTH };
     menu::dropped("island-open-card", width).shrink().min_h(0.0).mb(OPEN_MARGIN).child(body.child(foot))
+}
+
+/// Whether a card's words take only a few lines, counted at the narrower card's width.
+fn brief(words: [Option<&str>; 2]) -> bool {
+    words.into_iter().flatten().flat_map(str::lines).map(|l| 1 + l.chars().count() / 45).sum::<usize>() <= 8
 }
 
 /// A part of the open card that gives way when the card is taller than its room: a bot may write words of any length,
@@ -1097,6 +1102,46 @@ mod tests {
         let mut rt = laid_out(Feed { cards: vec![ask(40)], ..tall });
         rt.try_click("island-foot/island-later").unwrap();
         assert_eq!(rt.state.mode, Mode::Compact);
+    }
+
+    /// Where the elements keyed `keys` are laid out, as top and height.
+    fn heights<const N: usize>(rt: &mut rune::Runtime<Island>, keys: [&str; N]) -> [(f32, f32); N] {
+        rt.frame(0.0);
+        let all = rt.elements();
+        keys.map(|key| all.iter().find(|e| e.key.as_deref() == Some(key)).map(|e| (e.target[1], e.target[3])).unwrap())
+    }
+
+    #[test]
+    fn a_short_question_stays_whole_above_many_options() {
+        let asked = |id: usize, options: usize| Asked {
+            id: format!("q{id}"),
+            question: "Which one?".into(),
+            options: (0..options).map(|n| (format!("o{n}"), format!("Option {n}"))).collect(),
+            multiple: false,
+        };
+        let height = |questions: usize, options: usize| {
+            let answer = Answer::Ask((0..questions).map(|id| asked(id, options)).collect());
+            let card = Waiting { question: "Which one?".into(), detail: Some("Pick what fits.".into()), answer, ..asking("c", 1) };
+            let mut rt = laid_out(fed(vec![card]));
+            let [words, options] = heights(&mut rt, ["island-words-all", "island-questions"]);
+            assert!(words.0 + words.1 <= options.0, "{words:?} {options:?}");
+            rt.try_click("island-foot/island-later").unwrap();
+            words.1
+        };
+        assert_eq!(height(1, 25), height(1, 2));
+        assert_eq!(height(4, 4), height(2, 1));
+    }
+
+    #[test]
+    fn words_that_fit_are_shown_whole() {
+        let options = ["a", "b"].map(|o| (o.to_owned(), o.to_owned())).to_vec();
+        let answer = Answer::Ask(vec![Asked { id: "q".into(), question: "?".into(), options, multiple: false }]);
+        let card = Waiting { detail: Some("A line of what is asked.\n".repeat(25)), answer, ..asking("c", 1) };
+        let mut rt = laid_out(fed(vec![card]));
+        let [seen, whole] = heights(&mut rt, ["island-words", "island-words-all"]);
+        assert!(whole.1 > 320.0 && (seen.1 - whole.1).abs() < 0.5, "{seen:?} {whole:?}");
+        rt.try_click("option-q-b").unwrap();
+        assert_eq!(rt.state.mode, Mode::Sent);
     }
 
     #[test]
