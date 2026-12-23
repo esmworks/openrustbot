@@ -13,6 +13,7 @@ use futures_util::{SinkExt, StreamExt};
 use protocol::computer::{MacAlways, MacAsk, MacStep, MacTell, THIS_MAC_PATH};
 use protocol::{Card, CardSpec, CardState, ServerMsg};
 use serde_json::{Value, json};
+use sha2::Digest;
 use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
 
@@ -338,4 +339,59 @@ async fn a_bot_asks_on_a_card_once_a_turn_and_always_is_kept_by_the_app() {
 
 async fn refused_text(s: &Server, key: &str) -> String {
     refused(s, key, "mac_screenshot", json!({})).await
+}
+
+/// Asks for the owner's screen while a turn runs in a chat others write in too: no step may reach the app.
+async fn stays_away(s: &Server, key: &str, app: &mut Socket) {
+    let look = rpc(s, key, "tools/call", json!({ "name": "mac_screenshot", "arguments": {} }));
+    let (said, reached) = tokio::join!(look, tokio::time::timeout(Duration::from_secs(2), look_taken(app)));
+    assert!(reached.is_err(), "the step reached the owner's Mac: {said}");
+    assert!(said["result"]["content"][0]["text"].as_str().unwrap().contains("someone other than the person writes too"), "{said}");
+}
+
+/// Others write also into a turn the owner started, so a bot let use the screen for good does not use it there.
+#[tokio::test]
+async fn a_chat_others_write_in_does_not_reach_the_owners_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.local = true).await;
+    let (key, bot) = caller(&s, None).await;
+    let chat = s.chat().await;
+    let mut app = open(&s).await.unwrap();
+    tell(&mut app, &MacTell::Offer { bots: vec![bot], ask: false, here: false }).await;
+    tools_become(&s, &key, true).await;
+    s.app.hub.set_together(&chat, true).await.unwrap();
+    s.send(&chat, "t1", &format!("slowest {}", "word ".repeat(40))).await;
+    turn_runs(&s, &chat).await;
+    stays_away(&s, &key, &mut app).await;
+    s.shutdown().await;
+}
+
+/// A turn someone the bot is shared with starts counts as a person's, though the owner wrote nothing and may be away.
+#[tokio::test]
+async fn someone_the_bot_is_shared_with_does_not_reach_the_owners_screen_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.local = true).await;
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    let hash: String = sha2::Sha256::digest(b"ada-secret").iter().map(|b| format!("{b:02x}")).collect();
+    sqlx::query("INSERT INTO device_sessions (id, person, secret_hash, device, created_at, last_seen_at) VALUES ('d-ada', 'p-ada', ?, 'Mac', 0, 0)")
+        .bind(hash)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let (key, bot) = caller(&s, None).await;
+    let chat = s.chat().await;
+    let share = json!({ "shares": [{ "person": "p-ada", "level": "talk" }], "together": true }).to_string();
+    let (status, text) = s.http("PUT", &format!("/api/bots/{bot}/shares"), Some(&share), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let mut app = open(&s).await.unwrap();
+    tell(&mut app, &MacTell::Offer { bots: vec![bot], ask: false, here: false }).await;
+    tools_become(&s, &key, true).await;
+    let words = json!({ "clientNonce": "a1", "text": format!("slowest {}", "word ".repeat(40)) }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&words), &[("Authorization", "Bearer d-ada.ada-secret")]).await;
+    assert_eq!(status, 200, "{text}");
+    turn_runs(&s, &chat).await;
+    stays_away(&s, &key, &mut app).await;
+    s.shutdown().await;
 }
