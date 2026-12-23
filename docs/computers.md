@@ -120,7 +120,8 @@ needs the Screen Recording and Accessibility permissions.
 or from their own paired Telegram, Slack or Discord account. These are refused:
 
 - a routine's, a task's, another bot's or a published page's turn;
-- work between turns.
+- work between turns;
+- a shared bot's chat that others write in too, as their words could steer it.
 
 A guest on a chat app gets none of the server's tools, and a chat of someone the bot is shared with never gets these
 tools.

@@ -401,6 +401,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                another bot's, a page's or a script's with an ask key, nor between turns. Tell them what you would do \
                there instead.");
     }
+    // Others write in a shared chat, also into a turn the person started, and their words are not the person's.
+    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
+    if chat.guest.is_some() || app.hub.is_together(&chat.id) {
+        bail!("Here someone other than the person writes too, so their screen is not used from this chat; they can ask \
+               you in a chat of their own.");
+    }
     let step = step(name, args)?;
     let name = match app.hub.bot(&caller.bot).await? {
         Some((owner, bot)) if owner == caller.person => bot.name,

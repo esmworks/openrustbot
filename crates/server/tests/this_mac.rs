@@ -231,6 +231,8 @@ async fn on_a_server_elsewhere_only_an_app_that_asks_the_person_itself_is_used()
     while let Ok(told) = tokio::time::timeout(Duration::from_millis(300), feed.next()).await {
         assert!(!matches!(told, ServerMsg::Card { .. }), "no card asks in the chat: {told:?}");
     }
+    s.app.hub.set_together(&chat, true).await.unwrap();
+    assert!(refused_text(&s, &key).await.contains("someone other than the person writes too"));
     app.close(None).await.unwrap();
     tools_become(&s, &key, false).await;
     s.shutdown().await;
