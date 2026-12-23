@@ -46,6 +46,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
         .await?;
     let hashes = app.hub.delete_chats(person, chats).await?;
     for chat in chats {
+        crate::chat_gone::forget(app, chat);
         // A group chat's bots also worked in a folder of the chat's own, and shared one at their desks.
         let data = &app.config.data_dir;
         for dir in [data.join("private").join(chat), crate::project_dir::group_dir(data, chat), crate::project_dir::desks_dir(data, chat)] {

@@ -58,9 +58,11 @@ async fn the_other_chats_go_with_their_messages_files_and_folders() {
     let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
     let empty = new_chat().await;
     std::fs::create_dir_all(dir.path().join("private").join(&with_file)).unwrap();
+    s.app.hub.set_card_place(&with_file, Some(first.clone()));
 
     let (status, body) = s.http("DELETE", &format!("/api/bots/{bot}/chats"), None, &[]).await;
     assert_eq!(status, 200, "{body}");
+    assert_eq!(s.app.hub.card_place(&with_file), None, "nothing is kept in memory under a chat that is gone");
     let deleted: protocol::DeletedChats = serde_json::from_str(&body).unwrap();
     assert_eq!(deleted.chats, vec![with_file.clone(), busy.clone(), empty.clone()]);
 

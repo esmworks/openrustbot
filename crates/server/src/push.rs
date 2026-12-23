@@ -580,6 +580,11 @@ pub async fn start_activity(app: &App, caller: &Caller, chat: &str, given: Activ
     Ok(ActivityStarted { pushing: true })
 }
 
+/// The chat was deleted: its activities have nothing left to follow.
+pub(crate) fn chat_gone(app: &App, chat: &str) {
+    app.push.activities.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+}
+
 /// Moves a chat's activities to `phase`, or ends them.
 async fn move_activities(app: &App, chat: &str, phase: ActivityPhase, end: bool) {
     let due: Vec<Activity> = {
@@ -619,8 +624,14 @@ async fn move_activities(app: &App, chat: &str, phase: ActivityPhase, end: bool)
                 false
             }
         };
-        if gone && let Some(list) = app.push.activities.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_mut(chat) {
-            list.retain(|x| x.token != a.token);
+        if gone {
+            let mut all = app.push.activities.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(list) = all.get_mut(chat) {
+                list.retain(|x| x.token != a.token);
+                if list.is_empty() {
+                    all.remove(chat);
+                }
+            }
         }
     }
 }

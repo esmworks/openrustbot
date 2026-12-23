@@ -12,9 +12,9 @@ use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use protocol::computer::{EngineAsk, EngineTell};
-use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
@@ -29,7 +29,10 @@ pub struct Opened {
     pub port: u16,
 }
 
-type Answer = Result<(u64, String, u16), String>;
+/// Whether the app closed a tab, set by the link and read by the tab's session.
+type Closed = Arc<AtomicBool>;
+
+type Answer = Result<(u64, String, u16, Closed), String>;
 
 struct Held {
     number: u64,
@@ -46,10 +49,10 @@ pub struct EngineLink {
     held: Mutex<Option<Held>>,
     links: AtomicU64,
     asks: AtomicI64,
-    /// Tabs the app said closed, by the link they were opened on: their sessions are over.
-    closed: Mutex<HashSet<(u64, u64)>>,
+    /// The tabs a session holds, by the link they were opened on, for the app to say closed: their sessions are over.
+    tabs: Mutex<HashMap<(u64, u64), Weak<AtomicBool>>>,
     /// The engine's download into the data folder (`engine_install`).
-    pub(crate) install: std::sync::Arc<crate::browser_shell::Shell>,
+    pub(crate) install: Arc<crate::browser_shell::Shell>,
 }
 
 /// A bot's tab in the app's engine: asking the app to close it is how a session there ends.
@@ -57,6 +60,7 @@ pub struct Tab {
     pub id: u64,
     link: u64,
     asks: mpsc::UnboundedSender<String>,
+    closed: Closed,
 }
 
 impl Tab {
@@ -106,7 +110,7 @@ impl EngineLink {
     /// Whether the tab is gone: the app closed it, or the link it was opened on is.
     pub fn gone(&self, tab: &Tab) -> bool {
         let link_now = self.with(|h| h.as_ref().map(|held| held.number));
-        link_now != Some(tab.link) || self.closed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&(tab.link, tab.id))
+        link_now != Some(tab.link) || tab.closed.load(Ordering::Acquire)
     }
 
     /// Asks the app for a tab at `url` in the context named `context`.
@@ -128,7 +132,7 @@ impl EngineLink {
             }
         });
         match answer {
-            Ok(Ok(Ok((tab, target, port)))) => Ok(Opened { tab: Tab { id: tab, link, asks }, target, port }),
+            Ok(Ok(Ok((tab, target, port, closed)))) => Ok(Opened { tab: Tab { id: tab, link, asks, closed }, target, port }),
             Ok(Ok(Err(why))) => bail!("The app's browser did not open the tab: {why}"),
             Ok(Err(_)) => bail!("The app closed before its browser opened the tab."),
             Err(_) => bail!("The app's browser did not open the tab in {} seconds.", OPEN_WAIT.as_secs()),
@@ -147,7 +151,7 @@ impl EngineLink {
                 *h = None;
             }
         });
-        self.closed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|(link, _)| *link != number);
+        self.tabs().retain(|(link, _), _| *link != number);
     }
 
     fn answer(&self, number: u64, id: i64, answer: Answer) {
@@ -157,8 +161,24 @@ impl EngineLink {
         }
     }
 
+    fn tabs(&self) -> std::sync::MutexGuard<'_, HashMap<(u64, u64), Weak<AtomicBool>>> {
+        self.tabs.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Follows a tab the app opened, from before its session has it: the app may close it at once.
+    fn opened(&self, number: u64, tab: u64) -> Closed {
+        let closed = Closed::default();
+        let mut tabs = self.tabs();
+        // A tab the bot closed is told of by no one but its session, which is gone by now.
+        tabs.retain(|_, t| t.strong_count() > 0);
+        tabs.insert((number, tab), Arc::downgrade(&closed));
+        closed
+    }
+
     fn closed(&self, number: u64, tab: u64) {
-        self.closed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert((number, tab));
+        if let Some(closed) = self.tabs().remove(&(number, tab)).and_then(|t| t.upgrade()) {
+            closed.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -199,7 +219,7 @@ async fn carry(app: &App, number: u64, mut socket: WebSocket, mut asks: mpsc::Un
             _ = async { stopping.wait_for(|s| *s).await.map(|_| ()) } => return,
             msg = socket.recv() => match msg {
                 Some(Ok(WsMessage::Text(text))) => match serde_json::from_str::<EngineTell>(&text) {
-                    Ok(EngineTell::Opened { id, tab, target, port }) => app.engine_link.answer(number, id, Ok((tab, target, port))),
+                    Ok(EngineTell::Opened { id, tab, target, port }) => app.engine_link.answer(number, id, Ok((tab, target, port, app.engine_link.opened(number, tab)))),
                     Ok(EngineTell::Failed { id, why }) => app.engine_link.answer(number, id, Err(why)),
                     Ok(EngineTell::Closed { tab }) => app.engine_link.closed(number, tab),
                     Ok(EngineTell::Offer { own }) => app.engine_link.offered(number, own),
@@ -222,5 +242,31 @@ async fn carry(app: &App, number: u64, mut socket: WebSocket, mut asks: mpsc::Un
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_tab_is_followed_only_while_its_session_has_it() {
+        let link = EngineLink::default();
+        let (asks, _rx) = mpsc::unbounded_channel();
+        let number = link.attach(asks.clone());
+        let tab = |id| Tab { id, link: number, asks: asks.clone(), closed: link.opened(number, id) };
+        let kept = tab(1);
+        for id in 2..100 {
+            link.closed(number, id);
+            drop(tab(id));
+        }
+        assert!(!link.gone(&kept));
+        assert!(link.tabs().len() <= 2, "the tabs that came and went are not kept");
+        link.closed(number, 1);
+        assert!(link.gone(&kept));
+        // Closed before its session was told of it.
+        let early = link.opened(number, 200);
+        link.closed(number, 200);
+        assert!(link.gone(&Tab { id: 200, link: number, asks, closed: early }));
     }
 }

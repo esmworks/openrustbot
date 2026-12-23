@@ -1,11 +1,12 @@
 //! One runner task per chat. It owns the chat's agent driver, runs one turn at a time and queues messages
 //! that arrive while a turn runs (each becomes the next turn). The agent process stays open between turns and
-//! is closed after a quiet spell.
+//! is closed after a quiet spell, and the runner ends after another (`runner_leave`).
 
 use crate::turn_info::TurnInfo;
 use crate::turn_trouble::Recovery;
 use crate::{App, hub::ChatRow};
 pub use crate::runner_command::Command;
+use crate::runner_recap::{HANDOFF_MESSAGES, recap, with_handoff};
 pub(crate) use crate::runner_agent::{Plan, codezal_provider, make_driver, make_driver_with, unrunnable, write_in};
 use engine::{Driver, End, Event};
 use protocol::ToolStatus;
@@ -225,6 +226,9 @@ impl Runners {
             return;
         }
         let Some(app) = self.app.upgrade() else { return };
+        // The row in hand may have been read before the chat's last runner ended, and miss the session that one began.
+        let fresh = app.hub.chat(&chat.id).await.ok().flatten();
+        let chat = fresh.as_ref().unwrap_or(chat);
         let (tx, rx) = mpsc::unbounded_channel();
         let _ = tx.send(cmd);
         let run = if chat.group { crate::group_chats::boxed_run(app.clone(), chat.clone(), rx) } else { boxed_run(app.clone(), chat.clone(), rx) };
@@ -565,6 +569,16 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         // Codezal keeps a person's turn's cache alive for a while after it, and needs its process for that.
         let idle_for = driver.idle_close(idle);
         let sum_up = resting.due(&app, &driver, running && parked.is_none());
+        // What a runner started anew would not know keeps this one: what waits, and what only it was told.
+        let may_leave = !running
+            && !driver.is_open()
+            && queue.is_empty()
+            && held.is_none()
+            && missed.is_empty()
+            && !resting.has_command()
+            // A long chat is still to be summed up, after its agent closed (`early_summary`).
+            && sum_up.is_none()
+            && (session_saved || !crate::runner_leave::only_here(&driver));
         tokio::select! {
             cmd = resting.next(&mut rx) => match cmd {
                 Some(Command::Message(text)) => queue.push_back((text, Origin::Person)),
@@ -925,6 +939,12 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 tracing::info!(chat = chat.id, "closing idle agent");
                 driver.close().await;
             }
+            _ = tokio::time::sleep(idle_for), if may_leave => {
+                if app.runners.leave(&chat.id, &mut rx).await {
+                    app.left_running.told(&app, &chat.id, &[]);
+                    return;
+                }
+            }
         }
     }
 }
@@ -945,50 +965,6 @@ fn with_session(chat: &ChatRow, started: bool) -> ChatRow {
 /// The model the chat's own agent runs on, which a failed turn names to the fallback.
 async fn failed_model(app: &App, chat: &ChatRow) -> String {
     crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default()
-}
-
-/// How many of the chat's last messages a new session is told.
-const HANDOFF_MESSAGES: i64 = 40;
-
-/// `text` with the chat so far before it, for an agent session that started again (the chat was taken back to an
-/// earlier message, or copied from another): the new session remembers nothing of it. `person` says the newest
-/// saved message is the one being sent now, so it is not told twice.
-pub(crate) async fn with_handoff(app: &App, chat: &str, person: bool, text: &str) -> String {
-    match recap(app, chat, person, text, HANDOFF_MESSAGES).await {
-        Some(said) => engine::handoff_text(&said, text),
-        None => text.to_owned(),
-    }
-}
-
-/// The chat's last `limit` messages, oldest first, for a session that remembers none of it; `None` when there are
-/// none. `person` is as for [`with_handoff`]; the newest message is left out too when `sent`, what the turn is sent,
-/// holds it (another bot's message, a routine's prompt), since the turn tells it.
-async fn recap(app: &App, chat: &str, person: bool, sent: &str, limit: i64) -> Option<String> {
-    let mut lines = match app.hub.handoff_lines(chat, limit + 1).await {
-        Ok(lines) => lines,
-        Err(e) => {
-            tracing::error!(chat, "cannot read the chat for a new session: {e:#}");
-            return None;
-        }
-    };
-    // A short message ("yes") is found inside many a prompt, so only one long enough to be told is matched.
-    let told_now = |(who, words): &(crate::hub::Who, String)| {
-        (person && matches!(who, crate::hub::Who::Person | crate::hub::Who::Other(_)))
-            || (*who != crate::hub::Who::Me && (words.trim() == sent.trim() || (words.trim().chars().count() >= 40 && sent.contains(words.trim()))))
-    };
-    if lines.last().is_some_and(told_now) {
-        lines.pop();
-    }
-    if lines.len() as i64 > limit {
-        lines.remove(0);
-    }
-    let said: Vec<String> = lines
-        .iter()
-        .map(|(who, words)| {
-            format!("{}: {}", who.told(), crate::hub::excerpt(words, 2000))
-        })
-        .collect();
-    (!said.is_empty()).then(|| said.join("\n\n"))
 }
 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when

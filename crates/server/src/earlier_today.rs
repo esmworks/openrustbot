@@ -65,7 +65,7 @@ async fn found(app: &App, chat: &ChatRow) -> anyhow::Result<Option<String>> {
     let told = told_at(saved.as_deref(), &chat.session_id);
     let since = told.unwrap_or(0).max(now - WINDOW_MS);
     // A chat copied from another or taken back to an earlier message starts where the person chose: its new session is
-    // told that chat's words (`runner::with_handoff`), not what came after elsewhere, and from then on only what is new.
+    // told that chat's words (`runner_recap::with_handoff`), not what came after elsewhere, and from then on only what is new.
     let block = if chat.handoff && told.is_none() {
         None
     } else {
@@ -93,7 +93,7 @@ fn told_at(saved: Option<&str>, session: &str) -> Option<i64> {
 
 /// The person's latest words since `since` in their other chats, with the answers among them, newest chat first and
 /// each chat's messages oldest first. A message this chat holds too is left out: a chat copied from another, or taken
-/// back to an earlier message, tells its new session what was said already (`runner::with_handoff`).
+/// back to an earlier message, tells its new session what was said already (`runner_recap::with_handoff`).
 async fn elsewhere(app: &App, chat: &ChatRow, since: i64) -> anyhow::Result<Vec<Said>> {
     let chats = sqlx::query(
         "SELECT c.id, c.title, c.bot, b.name, MAX(m.created_at) AS last FROM chats c JOIN messages m ON m.chat = c.id

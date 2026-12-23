@@ -56,6 +56,11 @@ impl Resting {
         self.since.map(|(at, _)| at + after(app, held))
     }
 
+    /// Whether a command that came while the chat was summed up is still to be taken.
+    pub(crate) fn has_command(&self) -> bool {
+        self.came.is_some()
+    }
+
     /// The next command for the chat's runner.
     pub(crate) async fn next(&mut self, rx: &mut UnboundedReceiver<Command>) -> Option<Command> {
         match self.came.take() {

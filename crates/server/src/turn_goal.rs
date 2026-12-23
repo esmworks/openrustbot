@@ -94,7 +94,11 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     let by_person = app.runners.started_by_person(&caller.chat);
     let set_at = crate::now_ms();
-    goals().insert(caller.chat.clone(), Goal { text: goal, checks, set_at, set_in: turn, by_person, woke: false });
+    let mut goals = goals();
+    // One left a day counts for nothing, and its chat may never have the turn that would take it out.
+    goals.retain(|_, g| set_at - g.set_at <= KEPT_MS);
+    goals.insert(caller.chat.clone(), Goal { text: goal, checks, set_at, set_in: turn, by_person, woke: false });
+    drop(goals);
     Ok("The goal is set. It shows under your answer with its checks as the server sees them as your turn ends. Say \
         you are done only when the work is: an open check gets you one turn more, not the person's trust."
         .into())
@@ -175,6 +179,11 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
         });
     }
     Some(shown)
+}
+
+/// The chat was deleted: no turn of it ends any more.
+pub(crate) fn chat_gone(chat: &str) {
+    goals().remove(chat);
 }
 
 /// For each check, whether it is a file in the bot's folder changed since the goal was set: a turn that goes on by

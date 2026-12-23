@@ -543,9 +543,17 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 }
             }
             _ = tokio::time::sleep(desks::HELD_AFTER), if desks.untold() => desks.tell_held(&app, &room).await,
-            _ = tokio::time::sleep(idle), if running.is_none() && open.values().any(|o| o.driver.is_open()) => {
+            _ = tokio::time::sleep(idle), if running.is_none() && !open.is_empty() => {
                 for o in open.values_mut() {
                     o.driver.close().await;
+                }
+                // Each is made again for its next turn, but one whose session could not be saved is known only here.
+                open.retain(|_, o| !o.session_saved && crate::runner_leave::only_here(&o.driver));
+            }
+            // Which bot asked last is known only here, so it answers first; without that a new runner does as well.
+            _ = tokio::time::sleep(idle), if running.is_none() && desks.idle() && queue.is_empty() && open.is_empty() && asked.is_none() => {
+                if app.runners.leave(&room.id, &mut rx).await {
+                    return;
                 }
             }
         }

@@ -173,6 +173,8 @@ pub async fn sweep(app: &App, now: i64) -> anyhow::Result<usize> {
                 Err(e) => {
                     // Not written down: the stretch is looked at again, after a while.
                     if let Ok(mut f) = FAILED.lock() {
+                        // Those past the wait are tried again anyway; a chat deleted meanwhile never would be.
+                        f.retain(|_, at| now - *at < RETRY_AFTER_MS);
                         f.insert(chat.clone(), now);
                     }
                     tracing::warn!(chat, "cannot look over a guest's conversation: {e:#}");

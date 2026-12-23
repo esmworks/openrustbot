@@ -38,6 +38,11 @@ fn told() -> &'static Mutex<HashSet<(String, &'static str)>> {
     TOLD.get_or_init(Default::default)
 }
 
+/// The chat was deleted: what it was pointed at is not asked for again.
+pub(crate) fn chat_gone(chat: &str) {
+    told().lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|(c, _)| c != chat);
+}
+
 /// What to use instead of opening `url`, the first time in this chat; none to open it.
 pub async fn instead(app: &App, caller: &Caller, url: &str) -> Option<String> {
     let host = url::Url::parse(url).ok()?.host_str()?.to_owned();

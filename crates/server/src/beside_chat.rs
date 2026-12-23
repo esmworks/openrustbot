@@ -140,6 +140,12 @@ pub(crate) fn forget(chat: &str) {
     TOLD.lock().unwrap_or_else(PoisonError::into_inner).remove(chat);
 }
 
+/// The chat was deleted: nothing kept of it is asked for again.
+pub(crate) fn chat_gone(chat: &str) {
+    forget(chat);
+    note(chat, None);
+}
+
 /// The block for `beside`; none when it has no new message and no turn running. When the messages pass
 /// [`MAX_CHARS`], the oldest are left out; nothing written in the chat can close the block.
 pub(crate) fn render(beside: &Beside) -> Option<String> {

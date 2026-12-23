@@ -22,17 +22,34 @@ const REQUEST_CHARS: usize = 2000;
 static AT_ONCE: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(2));
 /// What the looks have cost each running turn, by turn id, for the turn's limit; the agent's own spending is counted
 /// apart, from its engine.
-static SPENT: LazyLock<Mutex<HashMap<String, f64>>> = LazyLock::new(Default::default);
+static SPENT: LazyLock<Mutex<HashMap<String, Spent>>> = LazyLock::new(Default::default);
+/// A turn that hung or failed ends without its count being taken, and a look may end after its turn: what was last
+/// added to so long ago is of no running turn, as one that sends nothing is stopped well before.
+const SPENT_KEPT_MS: i64 = 86_400_000;
+
+struct Spent {
+    cost: f64,
+    last: i64,
+}
 
 /// What the looks at `turn`'s steps have cost so far.
 pub fn spent_on(turn: &str) -> f64 {
-    SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(turn).copied().unwrap_or(0.0)
+    SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(turn).map_or(0.0, |s| s.cost)
 }
 
 /// Counts what a second model's look cost toward `turn`'s limit: this reviewer's, or the approval model's
 /// (`approval_judge`).
 pub(crate) fn spend(turn: &str, cost: f64) {
-    *SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(turn.to_owned()).or_default() += cost;
+    count(&mut SPENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner), turn, cost, crate::now_ms());
+}
+
+fn count(spent: &mut HashMap<String, Spent>, turn: &str, cost: f64, now: i64) {
+    if !spent.contains_key(turn) {
+        spent.retain(|_, s| now - s.last < SPENT_KEPT_MS);
+    }
+    let of_turn = spent.entry(turn.to_owned()).or_insert(Spent { cost: 0.0, last: now });
+    of_turn.cost += cost;
+    of_turn.last = now;
 }
 
 /// Forgets what was counted for `turn`, once it has ended.
@@ -188,6 +205,17 @@ pub(crate) fn language(locale: Locale) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_turn_that_ended_unseen_spent_is_let_go_of_a_day_later() {
+        let mut spent = HashMap::new();
+        count(&mut spent, "hung", 0.5, 0);
+        count(&mut spent, "long", 0.25, 0);
+        count(&mut spent, "long", 0.25, SPENT_KEPT_MS);
+        count(&mut spent, "new", 0.1, SPENT_KEPT_MS + 1);
+        assert!(!spent.contains_key("hung"));
+        assert_eq!(spent.get("long").map(|s| s.cost), Some(0.5), "one still counted keeps all of it");
+    }
 
     #[test]
     fn only_a_concern_with_words_becomes_a_line() {

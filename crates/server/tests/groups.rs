@@ -106,6 +106,31 @@ async fn answer(feed: &mut Feed, chat: &str) -> protocol::ChatMessage {
 }
 
 #[tokio::test]
+async fn a_group_at_rest_keeps_no_runner_and_its_bots_go_on_where_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.idle_close = Duration::from_millis(200)).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let ada = bot(&s, &owner, "Ada").await;
+    share(&s, &[&ada]).await;
+    // Someone else is in it, so the bot answers in the chat itself; and one with the owner alone, where it has a desk.
+    for with in [&["p-ada"][..], &[]] {
+        let chat = make(&s, "Ekip", &[&ada], with).await;
+        let mut feed = s.connect(None).await;
+        for nonce in ["n1", "n2"] {
+            assert_eq!(say(&s, None, &chat.id, &format!("{nonce}-{}", with.len()), "@Ada say \"merhaba\"").await.0, 200);
+            assert_eq!(text_of(&answer(&mut feed, &chat.id).await), "merhaba");
+            let deadline = std::time::Instant::now() + Duration::from_secs(15);
+            while s.app.runners.has_runner(&chat.id).await {
+                assert!(std::time::Instant::now() < deadline, "the group's runner leaves");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn named_bots_answer_and_a_message_naming_none_is_offered_to_every_bot() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
