@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Email filter",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "One condition a line, all must hold: field=value, field!=value, field~=text, or a field alone (not empty). Fields: from, to, subject, text. Empty lets every mail through. A number is compared with field>n, field<n, field>=n or field<=n.",
-  "routine_triggers_email_hint": "A run for each new mail in your connected Gmail inbox that passes the filter. Mail that is already there is left alone.",
+  "routine_triggers_email_hint": "A run for each new mail in the mailbox below that passes the filter. Mail that is already there is left alone.",
   "routine_triggers_minutes_format": "Write the minutes as a number from 0 to 1440.",
   "routine_triggers_problem_calendar": "The calendar trigger cannot read your Google Calendar. Connect it in Settings, under Connections.",
   "routine_triggers_problem_email": "The email trigger cannot read your Gmail. Connect it in Settings, under Connections.",

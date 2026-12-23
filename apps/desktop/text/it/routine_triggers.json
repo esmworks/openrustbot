@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filtro delle email",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Una condizione per riga, tutte da soddisfare: campo=valore, campo!=valore, campo~=testo, oppure un campo da solo (non vuoto). Campi: from, to, subject, text. Vuoto lascia passare ogni email. Un numero si confronta con field>n, field<n, field>=n o field<=n.",
-  "routine_triggers_email_hint": "Un’esecuzione per ogni nuova email nella casella Gmail collegata che supera il filtro. Le email già presenti non vengono toccate.",
+  "routine_triggers_email_hint": "Un’esecuzione per ogni nuova email nella casella scelta qui sotto che supera il filtro. Le email già presenti non vengono toccate.",
   "routine_triggers_minutes_format": "Scrivi i minuti come un numero da 0 a 1440.",
   "routine_triggers_problem_calendar": "L’attivazione dal calendario non riesce a leggere il tuo Google Calendar. Collegalo in Impostazioni, in Connessioni.",
   "routine_triggers_problem_email": "L’attivazione dall’email non riesce a leggere il tuo Gmail. Collegalo in Impostazioni, in Connessioni.",

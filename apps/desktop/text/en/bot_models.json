@@ -1,11 +1,18 @@
 {
-  "bot_models_title": "Your bots",
-  "bot_models_hint": "Give the bots ticked below the same model and effort at once. What stays \"As it is\" is not touched.",
+  "bot_models_title": "Your bots' models",
+  "bot_models_hint": "Each bot's connection, model and effort. A change is saved at once, for all the bot's chats.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Connection",
   "bot_models_model": "Model",
-  "bot_models_as_is": "As it is",
-  "bot_models_effort_hint": "A bot whose model does not take the effort keeps its own.",
-  "bot_models_changed": "Changed: {{names}}.",
-  "bot_models_failed": "Not changed: {{name}} ({{error}}).",
-  "bot_models_change.one": "Change {{count}} bot",
-  "bot_models_change.other": "Change {{count}} bots"
+  "bot_models_all": "All bots",
+  "bot_models_keeps": "As it is",
+  "bot_models_give": "Give to all",
+  "bot_models_give_title.one": "Change {{count}} bot?",
+  "bot_models_give_title.other": "Change {{count}} bots?",
+  "bot_models_give_words": "The choice is given to: {{bots}}.",
+  "bot_models_give_words_moves": "The choice is given to: {{bots}}. Those that move to another connection start their chats' sessions anew; the messages stay.",
+  "bot_models_given.one": "{{count}} bot changed.",
+  "bot_models_given.other": "{{count}} bots changed.",
+  "bot_models_not_given": "Not changed: {{why}}",
+  "bot_models_same_already": "All your bots have it already."
 }

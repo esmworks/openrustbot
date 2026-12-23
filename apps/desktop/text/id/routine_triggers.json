@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filter email",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Satu syarat per baris, semuanya harus terpenuhi: field=nilai, field!=nilai, field~=teks, atau sebuah field saja (tidak kosong). Kolom: from, to, subject, text. Kosong meloloskan semua email. Angka dibandingkan dengan field>n, field<n, field>=n atau field<=n.",
-  "routine_triggers_email_hint": "Satu proses untuk setiap email baru di kotak masuk Gmail Anda yang terhubung dan lolos filter. Email yang sudah ada dibiarkan.",
+  "routine_triggers_email_hint": "Satu proses untuk setiap email baru di kotak surat yang dipilih di bawah dan lolos filter. Email yang sudah ada dibiarkan.",
   "routine_triggers_minutes_format": "Tulis menit sebagai angka dari 0 sampai 1440.",
   "routine_triggers_problem_calendar": "Pemicu kalender tidak bisa membaca Google Calendar Anda. Hubungkan di Pengaturan, bagian Koneksi.",
   "routine_triggers_problem_email": "Pemicu email tidak bisa membaca Gmail Anda. Hubungkan di Pengaturan, bagian Koneksi.",

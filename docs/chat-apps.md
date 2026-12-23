@@ -20,7 +20,25 @@ bot, and the bot's finished answers go back to it.
 
 **Files** go both ways.
 
-**A public address** is needed only for Teams:
+### A Telegram group that starts a routine
+
+A routine of the bot can run for each message of a Telegram group, whoever writes it; what the paired account says to
+the bot there is answered as before and starts no run.
+
+1. Add the Telegram bot to the group and let it see the messages: make it an admin there, or turn its privacy mode off
+   in @BotFather (`/setprivacy`) and then add it to the group again. Until then Telegram gives it only the messages
+   that speak to it.
+2. From the paired account, write `/id@<your bot's username>` in the group. The bot answers with the group's number.
+3. In the routine's settings, turn on "Run for each message in a Telegram group" and give that number, or the
+   `@username` of a public group.
+
+The routine names its group because anyone can add a Telegram bot to a group of theirs. For the same reason, name a
+person in the filter by their `@username` or number (`from=@ada_l`): the name shown is whatever the sender chose. When
+Telegram gives the group another number, as when it becomes a supergroup, the routine follows it.
+
+### A public address
+
+It is needed only for Teams:
 
 | App | Needs a public address | Why |
 | --- | --- | --- |

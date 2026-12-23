@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filtre d’e-mails",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Une condition par ligne, toutes doivent être vraies : champ=valeur, champ!=valeur, champ~=texte, ou un champ seul (non vide). Champs : from, to, subject, text. Vide, tous les e-mails passent. Un nombre se compare avec field>n, field<n, field>=n ou field<=n.",
-  "routine_triggers_email_hint": "Une exécution pour chaque nouvel e-mail de votre boîte Gmail connectée qui passe le filtre. Les e-mails déjà présents sont ignorés.",
+  "routine_triggers_email_hint": "Une exécution pour chaque nouvel e-mail de la boîte choisie ci-dessous qui passe le filtre. Les e-mails déjà présents sont ignorés.",
   "routine_triggers_minutes_format": "Écrivez les minutes sous forme d’un nombre de 0 à 1440.",
   "routine_triggers_problem_calendar": "Le déclencheur d’agenda ne peut pas lire votre Google Agenda. Connectez-le dans Réglages, sous Connexions.",
   "routine_triggers_problem_email": "Le déclencheur d’e-mail ne peut pas lire votre Gmail. Connectez-le dans Réglages, sous Connexions.",

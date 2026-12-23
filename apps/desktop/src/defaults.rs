@@ -48,8 +48,8 @@ pub struct Defaults {
     /// The engine new bots should start on after a save on its way: a server without the setting answers without
     /// it, and is told so rather than seeming to have taken it.
     pub(crate) sent_engine: Option<String>,
-    /// What is picked for the bots there are.
-    pub(crate) bots: crate::bot_models::Picks,
+    /// The rows of the person's bots under these.
+    pub(crate) bots: crate::bot_models::BotModels,
 }
 
 /// The connection and the model a row has now: the engine and model new bots start on, or a `provider/model`.
@@ -96,14 +96,8 @@ pub(crate) fn has_default(source: &str) -> bool {
 /// The connections a row offers, as `(id, name)`; the first, with an empty id, turns it off.
 fn sources(s: &Host, choice: Choice) -> Vec<(String, String)> {
     let first = if choice == Choice::NewBots { t!("defaults_server_default") } else { t!("defaults_off") };
-    offered(s, first, choice == Choice::NewBots)
-}
-
-/// The connections that can answer, as `(id, name)`, after `first`, which has an empty id. With `engines`, Claude,
-/// Codex and the coding agents too, which bots run on and a single question does not.
-pub(crate) fn offered(s: &Host, first: &str, engines: bool) -> Vec<(String, String)> {
     let mut out = vec![(String::new(), first.to_owned())];
-    if engines {
+    if choice == Choice::NewBots {
         out.push((CLAUDE.into(), "Claude".into()));
         out.push((CODEX.into(), "Codex".into()));
         let agents = s.settings.agents.iter().flatten().filter(|a| a.installed);
@@ -145,7 +139,7 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
 }
 
 /// A row's words over its lists.
-pub(crate) fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>) -> El {
+fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>) -> El {
     col()
         .key(key.to_owned())
         .w_full()
@@ -153,7 +147,7 @@ pub(crate) fn row_of(p: &Pal, key: &str, label: &str, hint: &str, lists: Vec<El>
         .py(12.0)
         .gap(8.0)
         .child(text(label.to_owned()).color(p.text).wrap())
-        .children((!hint.is_empty()).then(|| text(hint.to_owned()).font(type_::LABEL).color(p.muted).wrap()))
+        .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).wrap())
         .child(row().key("lists").w_full().gap(8.0).children(lists))
 }
 
@@ -236,7 +230,7 @@ fn limit_row(s: &Host, p: &Pal, settings: &ServerSettings) -> El {
 
 /// A list open while `key` is the open one; picking closes it and runs `pick` with the name picked.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn list<O: AsRef<str>>(
+fn list<O: AsRef<str>>(
     s: &Host,
     p: &Pal,
     key: &'static str,
@@ -276,7 +270,6 @@ impl Host {
         let api = self.api.clone();
         self.spawn(async move { api.server_settings().await.ok().map(|x| crate::Incoming::Panel(Loaded::ServerSettings(x))) });
         self.read_agents();
-        self.load_bot_models();
     }
 
     pub(crate) fn server_settings_loaded(&mut self, settings: ServerSettings) {

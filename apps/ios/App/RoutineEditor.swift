@@ -183,7 +183,7 @@ struct RoutineEditor: View {
     /// How many ways besides its clock start it.
     var triggerCount: Int {
         let s = settings
-        return [s.email != nil, s.table != nil, s.slack != nil, s.teams != nil, s.calendar != nil, s.whatsapp != nil, s.onStartup == true, routine?.webhook != nil]
+        return [s.email != nil, s.table != nil, s.slack != nil, s.teams != nil, s.telegram != nil, s.calendar != nil, s.whatsapp != nil, s.onStartup == true, routine?.webhook != nil]
             .filter { $0 }.count
     }
 

@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "邮件筛选",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "每行一个条件，必须全部成立：字段=值、字段!=值、字段~=文本，或单独一个字段（不为空）。字段：from、to、subject、text。留空则放行所有邮件。数字用 field>n、field<n、field>=n 或 field<=n 比较。",
-  "routine_triggers_email_hint": "你已连接的 Gmail 收件箱中每封通过筛选的新邮件各运行一次。已经在里面的邮件不会处理。",
+  "routine_triggers_email_hint": "下方所选邮箱中每封通过筛选的新邮件各运行一次。已经在里面的邮件不会处理。",
   "routine_triggers_minutes_format": "请把分钟写成 0 到 1440 的数字。",
   "routine_triggers_problem_calendar": "日历触发器无法读取你的 Google 日历。请在“设置”的“连接”中连接它。",
   "routine_triggers_problem_email": "邮件触发器无法读取你的 Gmail。请在“设置”的“连接”中连接它。",

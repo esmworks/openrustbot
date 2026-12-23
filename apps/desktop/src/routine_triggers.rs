@@ -1,8 +1,8 @@
 //! What starts a routine besides its time, on the settings: a new email, a row the person adds or changes, a message
-//! in a Slack channel, an event of the calendar, new messages in a WhatsApp chat. Each is a switch with the fields it needs and a filter written one
+//! in a Slack or Teams channel or a Telegram group, an event of the calendar, new messages in a WhatsApp chat. Each is a switch with the fields it needs and a filter written one
 //! condition a line. The settings window and the page both show them through [`section`].
 
-use protocol::{BotTable, CalendarTrigger, CalendarWhen, EmailTrigger, RoutineHealth, RoutineSettings, SlackTrigger, TableTrigger, TeamsTrigger, WhatsAppStatus, WhatsAppTrigger};
+use protocol::{BotTable, CalendarTrigger, CalendarWhen, EmailTrigger, RoutineHealth, RoutineSettings, SlackTrigger, TableTrigger, TeamsTrigger, TelegramTrigger, WhatsAppStatus, WhatsAppTrigger};
 use rune::{El, TextEdit, TextStyle, col, text};
 use rune_kit::{Select, SelectAppearance};
 use session_view::palette::Pal;
@@ -16,11 +16,41 @@ use crate::{Host, ui};
 /// The longest a trigger waits on the minutes, as the server takes it.
 const MINUTES_MAX: u32 = 1440;
 
-/// The four triggers as they are being written.
+/// Where the mail that starts the routine comes.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Mailbox {
+    #[default]
+    Gmail,
+    Outlook,
+    /// The bot's own address.
+    Own,
+}
+
+impl Mailbox {
+    const ALL: [Mailbox; 3] = [Mailbox::Gmail, Mailbox::Outlook, Mailbox::Own];
+
+    fn of(t: &EmailTrigger) -> Mailbox {
+        match (t.own, t.outlook) {
+            (true, _) => Mailbox::Own,
+            (false, true) => Mailbox::Outlook,
+            (false, false) => Mailbox::Gmail,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Mailbox::Gmail => t!("routine_triggers_email_from_gmail"),
+            Mailbox::Outlook => t!("routine_triggers_email_from_outlook"),
+            Mailbox::Own => t!("routine_triggers_email_from_own"),
+        }
+    }
+}
+
+/// The triggers as they are being written.
 pub struct Draft {
     email: bool,
-    /// Mail to the bot's own address instead of the person's Gmail inbox.
-    email_own: bool,
+    email_from: Mailbox,
+    email_open: bool,
     email_filter: TextEdit,
     table: bool,
     /// The chosen table's id.
@@ -41,6 +71,9 @@ pub struct Draft {
     teams: bool,
     teams_channel: TextEdit,
     teams_filter: TextEdit,
+    telegram: bool,
+    telegram_chat: TextEdit,
+    telegram_filter: TextEdit,
     calendar: bool,
     when: CalendarWhen,
     when_open: bool,
@@ -74,7 +107,8 @@ impl Draft {
         let wa = s.whatsapp.clone().unwrap_or_default();
         Draft {
             email: s.email.is_some(),
-            email_own: s.email.as_ref().is_some_and(|e| e.own),
+            email_from: s.email.as_ref().map(Mailbox::of).unwrap_or_default(),
+            email_open: false,
             email_filter: TextEdit::new(s.email.as_ref().map_or("", |e| e.filter.as_str())),
             table: s.table.is_some(),
             table_id: table.table,
@@ -92,6 +126,9 @@ impl Draft {
             teams: s.teams.is_some(),
             teams_channel: TextEdit::new(s.teams.as_ref().map_or("", |c| c.channel.as_str())),
             teams_filter: TextEdit::new(s.teams.as_ref().map_or("", |c| c.filter.as_str())),
+            telegram: s.telegram.is_some(),
+            telegram_chat: TextEdit::new(s.telegram.as_ref().map_or("", |c| c.chat.as_str())),
+            telegram_filter: TextEdit::new(s.telegram.as_ref().map_or("", |c| c.filter.as_str())),
             calendar: s.calendar.is_some(),
             when: calendar.when,
             when_open: false,
@@ -116,7 +153,7 @@ impl Draft {
     /// Writes the triggers into `out`, or says why they cannot be.
     pub fn apply(&self, out: &mut RoutineSettings) -> Result<(), String> {
         let filter = |e: &TextEdit| e.text.trim().to_owned();
-        out.email = self.email.then(|| EmailTrigger { filter: filter(&self.email_filter), own: self.email_own });
+        out.email = self.email.then(|| EmailTrigger { filter: filter(&self.email_filter), own: self.email_from == Mailbox::Own, outlook: self.email_from == Mailbox::Outlook });
         out.table = None;
         if self.table {
             if self.table_id.is_empty() {
@@ -148,6 +185,15 @@ impl Draft {
             }
             out.teams = Some(TeamsTrigger { channel: channel.to_owned(), filter: filter(&self.teams_filter) });
         }
+        out.telegram = None;
+        if self.telegram {
+            let chat = self.telegram_chat.text.trim();
+            // The server checks its shape; an empty one is told here, before anything is sent.
+            if chat.is_empty() {
+                return Err(t!("routine_triggers_telegram_chat_format").into());
+            }
+            out.telegram = Some(TelegramTrigger { chat: chat.to_owned(), filter: filter(&self.telegram_filter) });
+        }
         out.calendar = None;
         if self.calendar {
             let minutes = self.minutes.text.trim().parse::<u32>().ok().filter(|m| *m <= MINUTES_MAX).ok_or_else(|| t!("routine_triggers_minutes_format").to_owned())?;
@@ -167,12 +213,12 @@ impl Draft {
 
     /// Whether a menu of these fields is open.
     pub fn any_open(&self) -> bool {
-        self.table_open || self.when_open || self.wa_open
+        self.table_open || self.when_open || self.wa_open || self.email_open
     }
 
     /// Closes the menus; whether one was open.
     pub fn close_menus(&mut self) -> bool {
-        std::mem::take(&mut self.table_open) | std::mem::take(&mut self.when_open) | std::mem::take(&mut self.wa_open)
+        std::mem::take(&mut self.table_open) | std::mem::take(&mut self.when_open) | std::mem::take(&mut self.wa_open) | std::mem::take(&mut self.email_open)
     }
 }
 
@@ -227,15 +273,13 @@ fn filter_field(p: &Pal, key: &str, label: &str, hint: &str, example: &str, valu
     labelled(p, key, label, Some(hint)).child(input(p, key, label, example, value, true, get))
 }
 
-/// The four triggers' cards. Menus go into `popups`.
+/// The triggers' cards. Menus go into `popups`.
 pub fn section(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
     let d = &s.routine_page.set.triggers;
     let mut out = col().key("routine-triggers").w_full().gap(12.0);
     out = out.child(switch_card(p, "trg-email", t!("routine_triggers_email"), t!("routine_triggers_email_hint"), d.email, |d: &mut Settings| d.triggers.email = !d.triggers.email));
     if d.email {
-        out = out.child(switch_card(p, "trg-email-own", t!("routine_triggers_email_own"), t!("routine_triggers_email_own_hint"), d.email_own, |d: &mut Settings| {
-            d.triggers.email_own = !d.triggers.email_own
-        }));
+        out = out.child(mailbox_choice(d, p, popups));
         out = out.child(filter_field(
             p,
             "trg-email-filter",
@@ -309,6 +353,28 @@ pub fn section(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
         ));
     }
 
+    out = out.child(switch_card(p, "trg-telegram", t!("routine_triggers_telegram"), t!("routine_triggers_telegram_hint"), d.telegram, |d: &mut Settings| {
+        d.triggers.telegram = !d.triggers.telegram
+    }));
+    if d.telegram {
+        out = out.child(
+            labelled(p, "trg-telegram-chat", t!("routine_triggers_telegram_chat"), Some(t!("routine_triggers_telegram_chat_hint")))
+                .w(420.0)
+                .child(input(p, "trg-telegram-chat", t!("routine_triggers_telegram_chat"), "-1001234567890", &d.telegram_chat, false, |s| {
+                    &mut s.routine_page.set.triggers.telegram_chat
+                })),
+        );
+        out = out.child(filter_field(
+            p,
+            "trg-telegram-filter",
+            t!("routine_triggers_telegram_filter"),
+            t!("routine_triggers_telegram_filter_hint"),
+            t!("routine_triggers_telegram_filter_example"),
+            &d.telegram_filter,
+            |s| &mut s.routine_page.set.triggers.telegram_filter,
+        ));
+    }
+
     out = out.child(switch_card(
         p,
         "trg-calendar",
@@ -369,6 +435,30 @@ pub fn section(s: &Host, p: &Pal, popups: &mut Vec<El>) -> El {
         ));
     }
     out
+}
+
+/// The mailbox the email trigger watches.
+fn mailbox_choice(d: &Draft, p: &Pal, popups: &mut Vec<El>) -> El {
+    let names = Mailbox::ALL.map(Mailbox::name);
+    let select = Select::new("trg-email-from", &names)
+        .label(t!("routine_triggers_email_from"))
+        .current(Some(d.email_from.name()))
+        .appearance(SelectAppearance::Field)
+        .width(320.0)
+        .menu_width(320.0)
+        .open(d.email_open)
+        .on_toggle(|s: &mut Host| s.routine_page.set.triggers.email_open = !s.routine_page.set.triggers.email_open)
+        .on_close(|s: &mut Host| s.routine_page.set.triggers.email_open = false)
+        .on_choose(|s: &mut Host, chosen: &str, _: &mut rune::Tx| {
+            let d = &mut s.routine_page.set.triggers;
+            d.email_from = Mailbox::ALL.into_iter().find(|m| m.name() == chosen).unwrap_or_default();
+            d.email_open = false;
+        });
+    let hint = match d.email_from {
+        Mailbox::Own => t!("routine_triggers_email_from_own_hint"),
+        Mailbox::Gmail | Mailbox::Outlook => t!("routine_triggers_email_from_hint"),
+    };
+    labelled(p, "trg-email-from-field", t!("routine_triggers_email_from"), Some(hint)).child(select.build(&ui::kit(p), popups))
 }
 
 /// The WhatsApp account to watch, from the person's; one that is no longer among them is shown by its id.
@@ -504,6 +594,7 @@ pub fn problems(p: &Pal, h: &RoutineHealth) -> Vec<El> {
         .iter()
         .filter_map(|code| match code.as_str() {
             "email-needs-gmail" => Some(t!("routine_triggers_problem_email")),
+            "email-needs-outlook" => Some(t!("routine_triggers_problem_outlook")),
             "calendar-needs-google" => Some(t!("routine_triggers_problem_calendar")),
             "signin-lost" => Some(t!("routine_problem_signin")),
             _ => None,

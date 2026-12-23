@@ -12,6 +12,8 @@
 //! written there from the app go to Telegram too, so both show the same conversation. An answer is sent once: the
 //! link keeps the time of the last one sent, which also carries over a restart.
 //!
+//! A group's messages that are not for the bot can start its person's routines (`telegram/watch.rs`).
+//!
 //! Files sent there reach the bot as files, and the bot's files go back (`telegram/files.rs`).
 //!
 //! The token is part of every request's address, so no request error is logged or kept with its address.
@@ -19,6 +21,9 @@
 mod files;
 mod places;
 mod poll;
+mod watch;
+
+pub(crate) use watch::{check_watching, group_as_kept};
 
 use crate::App;
 use crate::api::{Failure, bad};
@@ -374,11 +379,12 @@ fn addressed(m: &Value, text: &str, username: &str) -> Option<String> {
     }
 }
 
-/// What follows `/name` (or `/name@thisbot`) when the text is that command.
+/// What follows `/name` (or `/name@thisbot`) when the text is that command. The bot's name counts in any case, as
+/// Telegram's names do, since people also type it by hand.
 fn command<'a>(text: &'a str, name: &str, username: &str) -> Option<&'a str> {
     let rest = text.strip_prefix('/')?.strip_prefix(name)?;
     let rest = match rest.strip_prefix('@') {
-        Some(after) => after.strip_prefix(username)?,
+        Some(after) => after.split_at_checked(username.len()).filter(|(name, _)| name.eq_ignore_ascii_case(username))?.1,
         None => rest,
     };
     match rest.chars().next() {
@@ -417,12 +423,13 @@ pub async fn connect(app: &Arc<App>, me: &Person, bot: &str, given: &str) -> Res
     if let Err(e) = client.send("deleteWebhook", json!({})).await {
         tracing::warn!(bot, "cannot remove the Telegram bot's webhook: {e}");
     }
-    let commands = json!({ "commands": [
-        { "command": "new", "description": "Start a new chat" },
-        { "command": "stop", "description": "Stop the bot's work" },
-    ] });
-    if let Err(e) = client.send("setMyCommands", commands).await {
-        tracing::warn!(bot, "cannot set the Telegram bot's commands: {e}");
+    let commands = [("new", "Start a new chat"), ("stop", "Stop the bot's work"), ("id", "Tell this group's number, for a routine that watches it")];
+    let commands = commands.map(|(command, description)| json!({ "command": command, "description": description }));
+    // A group has a list of its own, as only there does a number help.
+    for list in [json!({ "commands": commands[..2] }), json!({ "commands": commands, "scope": { "type": "all_group_chats" } })] {
+        if let Err(e) = client.send("setMyCommands", list).await {
+            tracing::warn!(bot, "cannot set the Telegram bot's commands: {e}");
+        }
     }
     let now = crate::now_ms();
     {
@@ -536,9 +543,13 @@ async fn handle(app: &Arc<App>, bot: &str, client: &Client, update: &Value) -> a
     let Some(link) = load(app, bot).await? else { return Ok(()) };
     let written = m.get("text").and_then(Value::as_str).or_else(|| m.get("caption").and_then(Value::as_str)).unwrap_or("").trim();
     let paired = link.paired_user == Some(from);
-    // In a group the bot hears only the paired account, and only words for it.
+    if group && let Some(to) = m.get("migrate_to_chat_id").and_then(Value::as_i64) {
+        return watch::moved(app, &link, tg_chat, to).await;
+    }
+    // In a group the bot hears only the paired account, and only words for it; the rest may start its routines.
     let named = if group { addressed(m, written, &link.username) } else { None };
     if group && (!paired || named.is_none()) {
+        watch::offer(app, &link, m, tg_chat, id, written).await;
         return Ok(());
     }
     let text = named.as_deref().unwrap_or(written);
@@ -594,6 +605,10 @@ async fn handle(app: &Arc<App>, bot: &str, client: &Client, update: &Value) -> a
             app.runners.stop(&chat).await;
         }
         say(Key::TelegramStopped.into(), locale).await;
+        return Ok(());
+    }
+    if group && command(text, "id", &link.username).is_some() {
+        say(Text::with(Key::TelegramGroupId, [("id", tg_chat.to_string())]), locale).await;
         return Ok(());
     }
     if command(text, "new", &link.username).is_some() {
@@ -927,6 +942,8 @@ mod tests {
         assert_eq!(command("/start abc", "start", "openrustbot"), Some("abc"));
         assert_eq!(command("/start", "start", "openrustbot"), Some(""));
         assert_eq!(command("/new@openrustbot", "new", "openrustbot"), Some(""));
+        assert_eq!(command("/id@OpenRustBot now", "id", "openrustbot"), Some("now"));
+        assert_eq!(command("/new@ş", "new", "openrustbot"), None);
         assert_eq!(command("/new@otherbot", "new", "openrustbot"), None);
         assert_eq!(command("/newer", "new", "openrustbot"), None);
         assert_eq!(command("start", "start", "openrustbot"), None);

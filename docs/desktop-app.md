@@ -70,7 +70,8 @@ The gear at the top of the list (or ⌘,) opens the settings over the whole wind
 search over them:
 
 - your profile and the look;
-- the model providers of codezal bots and their keys;
+- the model providers of codezal bots and their keys, and the model and effort of each of your bots, which can also be
+  given to all of them at once;
 - your own notes, every routine, and the groups and which bot is in which;
 - the people on the server;
 - a QR code that pairs a phone (only when the server runs with `--public-url`), with the signed-in devices;

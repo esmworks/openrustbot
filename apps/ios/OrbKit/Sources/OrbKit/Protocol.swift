@@ -1813,7 +1813,8 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     /// Where its runs write: always the bot's main chat, which a model of its own or looking only holds while a
     /// run goes on.
     public var runIn: RunPlace?
-    /// It also runs for each new mail in its owner's connected Gmail inbox that passes the filter.
+    /// It also runs for each new mail that passes the filter: in its owner's connected Gmail or Outlook inbox, or to
+    /// the bot's own address.
     public var email: EmailTrigger?
     /// It also runs for each row the person adds or changes in one of their tables (a bot's own writes do not).
     public var table: TableTrigger?
@@ -1821,6 +1822,8 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     public var slack: SlackTrigger?
     /// It also runs for each new message in a Microsoft Teams channel the bot's Teams app reads.
     public var teams: TeamsTrigger?
+    /// It also runs for each new message in a Telegram group its bot's Telegram bot is in.
+    public var telegram: TelegramTrigger?
     /// It also runs shortly before or after an event of the person's primary Google Calendar.
     public var calendar: CalendarTrigger?
     /// It also runs when a chat one of the person's WhatsApp links reads goes quiet after new messages.
@@ -1841,7 +1844,7 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
     /// is asked whether it brings anything new to do; when it says no, the run is skipped with its reason.
     public var gate: Bool?
 
-    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil, hookPost: Bool? = nil, holdRepeats: Bool? = nil, checks: [RoutineCheck]? = nil, otherwise: String? = nil, gate: Bool? = nil) {
+    public init(endsOn: String? = nil, inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, onStartup: Bool? = nil, model: String? = nil, watchUrl: String? = nil, watchTool: WatchedTool? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkTable: TableTrigger? = nil, checkFile: String? = nil, checkArrived: [String]? = nil, checkAgainMinutes: UInt32? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, hookSecret: String? = nil, hookFilter: String? = nil, sendTo: ResultPlace? = nil, runIn: RunPlace? = nil, email: EmailTrigger? = nil, table: TableTrigger? = nil, slack: SlackTrigger? = nil, teams: TeamsTrigger? = nil, telegram: TelegramTrigger? = nil, calendar: CalendarTrigger? = nil, whatsapp: WhatsAppTrigger? = nil, hookPost: Bool? = nil, holdRepeats: Bool? = nil, checks: [RoutineCheck]? = nil, otherwise: String? = nil, gate: Bool? = nil) {
         self.endsOn = endsOn
         self.inputs = inputs
         self.missed = missed
@@ -1866,6 +1869,7 @@ public struct RoutineSettings: Codable, Sendable, Equatable {
         self.table = table
         self.slack = slack
         self.teams = teams
+        self.telegram = telegram
         self.calendar = calendar
         self.whatsapp = whatsapp
         self.hookPost = hookPost
@@ -1992,10 +1996,13 @@ public struct EmailTrigger: Codable, Sendable, Equatable {
     /// Mail to the bot's own address, not to the person's Gmail inbox: no Gmail connection is needed, and a mail
     /// starts its run as it arrives.
     public var own: Bool?
+    /// Mail in the inbox of the person's connected Outlook, not of their Gmail. Means nothing with `own`.
+    public var outlook: Bool?
 
-    public init(filter: String? = nil, own: Bool? = nil) {
+    public init(filter: String? = nil, own: Bool? = nil, outlook: Bool? = nil) {
         self.filter = filter
         self.own = own
+        self.outlook = outlook
     }
 }
 
@@ -2025,6 +2032,21 @@ public struct TeamsTrigger: Codable, Sendable, Equatable {
 
     public init(channel: String, filter: String? = nil) {
         self.channel = channel
+        self.filter = filter
+    }
+}
+
+/// A Telegram group's message as the trigger, read by the Telegram bot the routine's own bot is connected to. The
+/// filter's fields are `from` (the sender's name, `@username` or number), `chat` (the group's title) and `text`.
+/// Telegram gives a bot only the messages that speak to it, unless its privacy mode is off or it is an admin there.
+public struct TelegramTrigger: Codable, Sendable, Equatable {
+    /// The group: its number (`-100…`), or a public group's `@username`. Always named, since anyone may add a
+    /// Telegram bot to a group of theirs, and its messages would then start runs.
+    public var chat: String
+    public var filter: String?
+
+    public init(chat: String, filter: String? = nil) {
+        self.chat = chat
         self.filter = filter
     }
 }
@@ -5108,7 +5130,8 @@ public struct RoutineHealth: Codable, Sendable, Equatable {
     public var costUsd: Double?
     /// A turn's cost was not known (its model is not on the price list), so the runs cost more than `cost_usd`.
     public var costUnknown: Bool?
-    /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.
+    /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `email-needs-outlook`,
+    /// `calendar-needs-google`.
     public var triggerProblems: [String]?
     /// What its runs show that could be mended or done better, the most pressing first.
     public var findings: [HealthFinding]?

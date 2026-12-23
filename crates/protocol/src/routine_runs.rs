@@ -129,7 +129,8 @@ pub struct RoutineHealth {
     /// A turn's cost was not known (its model is not on the price list), so the runs cost more than `cost_usd`.
     #[serde(default)]
     pub cost_unknown: bool,
-    /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `calendar-needs-google`.
+    /// What keeps a trigger of the routine from working now, by code: `email-needs-gmail`, `email-needs-outlook`,
+    /// `calendar-needs-google`.
     #[serde(default)]
     pub trigger_problems: Vec<String>,
     /// What its runs show that could be mended or done better, the most pressing first.
