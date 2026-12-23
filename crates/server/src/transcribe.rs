@@ -6,6 +6,8 @@
 //! the words are logged. Nothing here may stop a message from being delivered: a voice note whose words cannot be
 //! had is delivered as the file it is.
 
+mod loops;
+
 use crate::App;
 use crate::api::{Failure, bad};
 use axum::Json;
@@ -70,7 +72,7 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
         anyhow::bail!("{provider_id} answered {status}: {why}");
     }
     let text = v.get("text").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("the answer has no text"))?;
-    Ok(unechoed(text, prompt))
+    Ok(loops::cut(&unechoed(text, prompt)))
 }
 
 /// The punctuated words to show the model, for a provider whose transcription endpoint is known to take them; another
