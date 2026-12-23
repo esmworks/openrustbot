@@ -178,8 +178,22 @@ impl Host {
             self.seen_until_now(chat);
         }
         self.entered = here;
+        // What the chat left drew is let go of; the diagrams of the one shown are noted again as it is drawn.
+        self.media.chat_changed();
+        self.view.diagram.rest();
         self.rebuild();
         true
+    }
+
+    /// Chats that were deleted: what is kept to draw them again goes with them.
+    pub(crate) fn forget_chats(&mut self, chats: &[String]) {
+        session_view::forget_sessions(chats);
+        for chat in chats {
+            self.view.expanded.forget_session(chat);
+            self.view.working.forget_session(chat);
+            self.drafts.remove(chat);
+            self.seen.remove(chat);
+        }
     }
 
     /// The first bot message after what the person read in `chat`, by the rule the list's unread dot follows; none

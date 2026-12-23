@@ -386,6 +386,9 @@ public final class ChatStore {
                 unread.remove(gone)
                 saved[gone] = nil
                 lives[gone] = nil
+                background[gone] = nil
+                drafts[gone] = nil
+                seen[gone] = nil
             }
             unconfirmed.removeAll { d.chats.contains($0.chat) }
             cards = cards.filter { !d.chats.contains($0.value.chat) }

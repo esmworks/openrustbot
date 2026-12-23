@@ -237,7 +237,13 @@ fn icon_pixels(svg: &str) -> Option<rune::Pixels> {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     svg.hash(&mut h);
     let key = h.finish();
+    /// Icons kept: past them they are all drawn again as asked for, since a bot that redraws its icon leaves the one
+    /// before here for good.
+    const KEPT: usize = 512;
     DRAWN.with_borrow_mut(|drawn| {
+        if drawn.len() >= KEPT && !drawn.contains_key(&key) {
+            drawn.clear();
+        }
         drawn
             .entry(key)
             .or_insert_with(|| {

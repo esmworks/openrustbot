@@ -296,6 +296,9 @@ impl Host {
                         ServerMsg::Message { message, .. } => Some(message.clone()),
                         _ => None,
                     };
+                    if let ServerMsg::ChatsDeleted { chats, .. } = &event {
+                        self.forget_chats(chats);
+                    }
                     self.store.apply(event);
                     // A headless look at the lines of messages between two bots opened; the messages come after the
                     // lists, where the other `--open`s are read.

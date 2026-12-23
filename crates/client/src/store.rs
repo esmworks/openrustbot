@@ -435,6 +435,7 @@ impl ChatStore {
                 for chat in &chats {
                     self.messages.remove(chat);
                     self.live.remove(chat);
+                    self.background.remove(chat);
                 }
             }
             ServerMsg::MessagesDeleted { chat, ids, .. } => {
@@ -720,9 +721,11 @@ mod tests {
         }
         s.apply(ServerMsg::Message { rev: 2, message: bot_msg("m", "t", "Merhaba", 1), about: None });
         s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "u".into(), bot: "b".into() });
+        s.apply(ServerMsg::Background { chat: "c".into(), work: vec![protocol::BackgroundWork { id: "w".into(), what: "make".into(), since: Some(1) }] });
         s.apply(ServerMsg::ChatsDeleted { rev: 3, person: "p".into(), chats: vec!["c".into()] });
         assert_eq!(s.chats().iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["d"]);
         assert!(s.messages("c").is_empty() && s.live("c").is_none());
+        assert!(s.background.is_empty());
         assert_eq!(s.last_rev, Some(3));
     }
 

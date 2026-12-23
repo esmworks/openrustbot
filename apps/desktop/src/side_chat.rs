@@ -212,6 +212,7 @@ impl Host {
             self.seen_until_now(chat);
             return;
         }
+        self.forget_chats(std::slice::from_ref(&chat));
         self.store.apply(protocol::ServerMsg::ChatsDeleted { rev: 0, person: String::new(), chats: vec![chat.clone()] });
         let api = self.api.clone();
         // Quietly: the person never saw it as a chat of its own. One the server keeps comes back with the next update.

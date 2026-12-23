@@ -83,6 +83,7 @@ final class AppLock {
     /// takes the app off the screen for a moment and a refused one must not ask again and again.
     private var askOnReturn: Bool
     private var window: UIWindow?
+    private var listening: [any NSObjectProtocol] = []
 
     private init() {
         let on = Self.defaults.bool(forKey: Self.key)
@@ -118,16 +119,20 @@ final class AppLock {
         host.view.backgroundColor = .clear
         window.rootViewController = host
         self.window = window
+        // The system may let a scene go and connect a new one while the app runs: only the latest is listened to.
         let center = NotificationCenter.default
-        center.addObserver(forName: UIScene.willDeactivateNotification, object: scene, queue: .main) { _ in
-            MainActor.assumeIsolated { self.left() }
-        }
-        center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { _ in
-            MainActor.assumeIsolated { self.wentAway() }
-        }
-        center.addObserver(forName: UIScene.didActivateNotification, object: scene, queue: .main) { _ in
-            MainActor.assumeIsolated { self.cameBack() }
-        }
+        listening.forEach(center.removeObserver)
+        listening = [
+            center.addObserver(forName: UIScene.willDeactivateNotification, object: scene, queue: .main) { _ in
+                MainActor.assumeIsolated { self.left() }
+            },
+            center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { _ in
+                MainActor.assumeIsolated { self.wentAway() }
+            },
+            center.addObserver(forName: UIScene.didActivateNotification, object: scene, queue: .main) { _ in
+                MainActor.assumeIsolated { self.cameBack() }
+            },
+        ]
         show(locked)
     }
 

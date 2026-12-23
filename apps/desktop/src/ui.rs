@@ -238,6 +238,7 @@ impl Host {
     pub(crate) fn chats_deleted(&mut self, bot: String, chats: Vec<String>) {
         let open = self.chat.as_ref().is_some_and(|c| chats.contains(c));
         let count = chats.len();
+        self.forget_chats(&chats);
         self.store.apply(protocol::ServerMsg::ChatsDeleted { rev: 0, person: String::new(), chats });
         if open {
             self.open_after_delete(&bot);

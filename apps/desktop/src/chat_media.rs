@@ -75,7 +75,7 @@ pub enum Shown {
 /// The files shown in the chats, by their place: drawn with the chat, filled as they arrive.
 #[derive(Default)]
 pub struct ChatMedia {
-    shown: RefCell<HashMap<String, Shown>>,
+    shown: RefCell<crate::shown_files::Files>,
     /// The one looked at large, over the window.
     pub(crate) viewer: crate::media_viewer::Viewer,
 }
@@ -84,13 +84,13 @@ impl ChatMedia {
     /// Whether a picture or a video is still on its way: a check of the window waits for it.
     pub fn fetching(&self) -> bool {
         // A bot's picture on its way is waited for the same way.
-        self.shown.borrow().values().any(|s| matches!(s, Shown::Fetching)) || crate::botpage::picture::fetching() || self.viewer.fetching()
+        self.shown.borrow().fetching() || crate::botpage::picture::fetching() || self.viewer.fetching()
     }
 
     /// Forgets the files that could not be fetched, so the next drawing asks again: a connection that dropped while
     /// they were fetched does not leave them unshown.
     pub fn forget_missing(&self) {
-        self.shown.borrow_mut().retain(|_, s| !matches!(s, Shown::Missing));
+        self.shown.borrow_mut().forget_missing();
         // So are the bots' pictures.
         crate::botpage::picture::forget_missing();
     }
@@ -110,7 +110,12 @@ impl ChatMedia {
     }
 
     fn get(&self, key: &str) -> Option<Shown> {
-        self.shown.borrow().get(key).cloned()
+        self.shown.borrow_mut().get(key)
+    }
+
+    /// Another chat opens: what the ones before showed is not all kept.
+    pub(crate) fn chat_changed(&self) {
+        self.shown.borrow_mut().chat_changed();
     }
 }
 
