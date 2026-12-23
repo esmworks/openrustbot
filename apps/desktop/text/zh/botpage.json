@@ -97,6 +97,7 @@
   "botpage_watch_page": "等待 {{page}} 变化",
   "botpage_watch_page_holds": "等待 {{page}} 出现:{{words}}",
   "botpage_watch_file": "等待文件 {{file}}",
+  "botpage_watch_mail": "等待 {{who}} 的邮件",
   "botpage_watch_every": "每 {{minutes}} 分钟检查一次,截至 {{until}}",
   "botpage_watch_trouble": "上次检查失败:{{why}}",
   "botpage_notes": "笔记",

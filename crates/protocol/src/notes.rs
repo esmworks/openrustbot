@@ -102,13 +102,19 @@ pub struct MemorySettings {
     /// A bot goes over a chat and updates its notes after this many of the person's turns: 0 (never), 10, 20 or 40.
     pub review_every: u32,
     /// A minute after one of the person's chats goes quiet, a small model notes what they still have to see to (a
-    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day on the server.
+    /// deadline, a reply they owe, a next step, an idea) for Today, within a few looks a day for each person.
     #[serde(default = "yes")]
     pub loose_ends: bool,
     /// The person's assistant goes over their chats and connected apps three times a working day, prepares what it can
     /// and keeps what waits for them on Today. Kept as a routine of theirs, which this switches on and off.
     #[serde(default)]
     pub work_finder: bool,
+    /// The hours the person is reminded in on their own clock, 0 to 23: from the first, until the last begins. None from
+    /// a server that keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind_from: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind_until: Option<u8>,
 }
 
 fn yes() -> bool {
@@ -127,7 +133,13 @@ pub struct EditMemorySettings {
     pub loose_ends: Option<bool>,
     #[serde(default)]
     pub work_finder: Option<bool>,
-    /// The person's time zone, for the times of the routine `work_finder` makes; the server's without one.
+    /// The first hour the person is reminded in, before `remind_until`.
+    #[serde(default)]
+    pub remind_from: Option<u8>,
+    #[serde(default)]
+    pub remind_until: Option<u8>,
+    /// The time zone the person is in, for the times of the routine `work_finder` makes and for their reminders; the
+    /// server's without one.
     #[serde(default)]
     pub timezone: Option<String>,
 }

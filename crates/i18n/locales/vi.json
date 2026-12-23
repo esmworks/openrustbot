@@ -535,6 +535,7 @@
   "private_not_yours": "Chỉ chủ của nó, chủ sở hữu máy chủ hoặc một quản trị viên mới đưa bot ra khỏi không gian nhóm.",
   "memory_embeddings_model": "Mô hình embeddings phải gồm một nhà cung cấp và một mô hình, như openai/text-embedding-3-small, từ nhà cung cấp có phục vụ embeddings.",
   "memory_review_every": "Ghi chú được xem lại sau 0, 10, 20 hoặc 40 lượt của bạn.",
+  "reminder_hours": "Giờ nhắc đầu tiên phải trước giờ cuối cùng, cả hai từ 0 đến 23.",
   "routine_step_command": "Bước {step} cần một lệnh tối đa {max} ký tự.",
   "routine_step_timeout": "Bước {step} cho lệnh của nó từ 1 đến {max} giây.",
   "routine_step_ask": "Câu hỏi của bước {step} tối đa {max} ký tự.",

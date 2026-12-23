@@ -103,6 +103,19 @@ impl Host {
         });
     }
 
+    /// Puts one off to the next morning.
+    fn put_off_loose_end(&mut self, id: &str) {
+        if let Some(day) = &mut self.today {
+            day.loose_ends.retain(|x| x.id != id);
+        }
+        let (api, id) = (self.api.clone(), id.to_owned());
+        let since = midnight(self.now_ms);
+        self.job(async move {
+            api.put_off_loose_end(&id).await?;
+            Ok(Loaded::Today(api.today(since, &crate::panels::local_zone()).await?))
+        });
+    }
+
     fn promise_done(&mut self, id: &str) {
         if let Some(day) = &mut self.today {
             day.promises.retain(|x| x.id != id);
@@ -434,7 +447,7 @@ fn promises(s: &Host, p: &Pal, d: &Today) -> El {
 }
 
 /// What the person still has to see to, noticed in their chats: each says what it is and when it is due, in red once
-/// that has passed, opens the chat it was noticed in, and closes once seen to.
+/// that has passed, opens the chat it was noticed in, and closes once seen to or is put off to the next morning.
 fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
     let mut b = boxed("today-loose-ends", p);
     for l in &d.loose_ends {
@@ -460,11 +473,14 @@ fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
         let id = l.id.clone();
         let done = session_view::dock::button(p, &format!("loose-end-done-{}", l.id), t!("today_loose_end_done"), session_view::dock::Variant::Ghost, None, true)
             .on_press(move |s: &mut Host| s.loose_end_done(&id));
+        let id = l.id.clone();
+        let later = session_view::dock::button(p, &format!("loose-end-later-{}", l.id), t!("today_put_off"), session_view::dock::Variant::Ghost, None, true)
+            .on_press(move |s: &mut Host| s.put_off_loose_end(&id));
         let line = match &l.chat {
             Some(chat) => opens(format!("loose-end-{}", l.id), chat.clone(), p),
             None => panels::line(format!("loose-end-{}", l.id)),
         };
-        b = b.child(line.child(words(p, l.title.clone(), Some(second), late)).child(done));
+        b = b.child(line.child(words(p, l.title.clone(), Some(second), late)).child(later).child(done));
     }
     b
 }
@@ -473,7 +489,8 @@ fn loose_ends(s: &Host, p: &Pal, d: &Today) -> El {
 const FIRST_FOUND: usize = 6;
 
 /// The open alerts the person's routines keep, the soonest due first: each names its routine and when it is due, in
-/// red once that has passed, and opens the routine. The person closes one as seen to, or as a kind they want none of.
+/// red once that has passed, and opens the routine. The person closes one as seen to or as a kind they want none of,
+/// or puts it off to the next morning.
 fn alerts(s: &Host, p: &Pal, key: &'static str, list: &[&protocol::RoutineAlert]) -> El {
     let mut b = boxed(key, p);
     let routines = s.store.routines();
@@ -502,9 +519,12 @@ fn alerts(s: &Host, p: &Pal, key: &'static str, list: &[&protocol::RoutineAlert]
             session_view::dock::button(p, &format!("{key}-{routine}-{matter}"), label, session_view::dock::Variant::Ghost, None, true)
                 .on_press(move |s: &mut Host| s.close_alert(&routine, &matter, unwanted))
         };
+        let (routine, matter) = (a.routine.clone(), a.key.clone());
+        let later = session_view::dock::button(p, &format!("alert-later-{}-{}", a.routine, a.key), t!("today_put_off"), session_view::dock::Variant::Ghost, None, true)
+            .on_press(move |s: &mut Host| s.put_off_alert(&routine, &matter));
         let said = words(p, a.title.clone(), Some(second), late)
             .children(a.detail.clone().map(|d| text(d).key("alert-detail").font(type_::LABEL).color(p.muted).wrap()));
-        b = b.child(line.child(said).child(button("alert-unwanted", t!("today_alert_unwanted"), true)).child(button("alert-done", t!("today_alert_done"), false)));
+        b = b.child(line.child(said).child(button("alert-unwanted", t!("today_alert_unwanted"), true)).child(later).child(button("alert-done", t!("today_alert_done"), false)));
     }
     b
 }

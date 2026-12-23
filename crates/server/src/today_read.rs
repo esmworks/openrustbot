@@ -24,8 +24,8 @@ pub fn tool() -> Tool {
 
 pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<String> {
     let day = crate::today::of(app, &caller.person, crate::now_ms(), None).await?;
-    let (_, tz) = crate::usage::zone(app).await?;
-    let today = jiff::Timestamp::now().to_zoned_datetime(tz).date().to_string();
+    let tz = crate::person_hours::of(app, &caller.person).await?.tz;
+    let today = jiff::Timestamp::now().to_zoned_datetime(tz.clone()).date().to_string();
     let names = bot_names(app, &caller.person).await?;
     let name = |id: &str| names.iter().find(|(b, _)| b == id).map_or(id.to_owned(), |(_, n)| n.clone());
     let mut out = vec![format!("Today is {today}.")];
@@ -53,7 +53,6 @@ pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<S
         }
     }
     if !day.loose_ends.is_empty() {
-        let (_, tz) = crate::usage::zone(app).await?;
         out.push(format!("Loose ends noticed in their chats ({}), with ids for loose_end_done:", day.loose_ends.len()));
         for l in &day.loose_ends {
             let due = l.due.map(|at| {
@@ -63,6 +62,12 @@ pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<S
             });
             out.push(format!("- [{}] {:?}: {}{}", l.id, l.kind, l.title, due.unwrap_or_default()));
         }
+    }
+    // Told of, or a run that reads this to find the person's work would raise them anew.
+    let off = crate::loose_ends::open(app, &caller.person, crate::loose_ends::Which::PutOff).await?;
+    if !off.is_empty() {
+        out.push("Loose ends the person put off to a later day; do not bring them up:".to_owned());
+        out.extend(off.iter().map(|l| format!("- [{}] {}", l.id, l.title)));
     }
     if !day.failing.is_empty() {
         let failing = routine_names(app, &day.failing).await?;

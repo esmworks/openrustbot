@@ -159,6 +159,19 @@ impl Host {
             Ok(Loaded::Today(api.today(since, &panels::local_zone()).await?))
         });
     }
+
+    /// Puts an alert off to the next morning: it leaves the page now, and comes back if the server refuses.
+    pub(crate) fn put_off_alert(&mut self, routine: &str, key: &str) {
+        if let Some(day) = &mut self.today {
+            day.alerts.retain(|a| a.routine != routine || a.key != key);
+        }
+        let (api, routine, key) = (self.api.clone(), routine.to_owned(), key.to_owned());
+        let since = crate::today::midnight(self.now_ms);
+        self.job(async move {
+            api.put_off_alert(&routine, &key).await?;
+            Ok(Loaded::Today(api.today(since, &panels::local_zone()).await?))
+        });
+    }
 }
 
 #[cfg(test)]

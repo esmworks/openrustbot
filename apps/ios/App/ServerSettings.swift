@@ -366,7 +366,7 @@ struct MemorySettingsSection: View {
                     }
                     PageSection(
                         title: String(localized: "To follow up"),
-                        footer: String(localized: "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; what looks like a key or token is masked.")
+                        footer: String(localized: "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day at your chats, the rest the next day; what looks like a key or token is masked.")
                     ) {
                         ToggleRow(
                             label: String(localized: "Notice what to follow up"),
@@ -375,6 +375,16 @@ struct MemorySettingsSection: View {
                                 set: { on in Task { await save(EditMemorySettings(looseEnds: on)) } }
                             )
                         )
+                    }
+                    if let from = loaded.remindFrom, let until = loaded.remindUntil, 0 <= from, from < until, until < 24 {
+                        PageSection(
+                            title: String(localized: "Reminder hours"),
+                            footer: String(localized: "The hours of your day in which a deadline or a promise is brought up, in the time zone of the app you used last.")
+                        ) {
+                            hourRow(String(localized: "Remind me from"), 0..<until, from) { EditMemorySettings(remindFrom: $0, timezone: TimeZone.current.identifier) }
+                            RowDivider()
+                            hourRow(String(localized: "Remind me until"), (from + 1)..<24, until) { EditMemorySettings(remindUntil: $0, timezone: TimeZone.current.identifier) }
+                        }
                     }
                     switch saved {
                     case .nothing: EmptyView()
@@ -397,6 +407,20 @@ struct MemorySettingsSection: View {
                 problem = error.localizedDescription
             }
         }
+    }
+
+    /// One end of the hours the person is reminded in, offered only on its side of the other.
+    func hourRow(_ label: String, _ hours: Range<Int64>, _ now: Int64, _ change: @escaping (Int64) -> EditMemorySettings) -> some View {
+        SettingsChoiceRow(
+            label: label,
+            choices: hours.map { (value: String($0), title: String(format: "%02d:00", Int($0))) },
+            value: Binding(
+                get: { String(now) },
+                set: { chosen in
+                    if let hour = Int64(chosen), hour != now { Task { await save(change(hour)) } }
+                }
+            )
+        )
     }
 
     /// Saves what changed; the server's words answer a model it cannot use.

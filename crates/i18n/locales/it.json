@@ -535,6 +535,7 @@
   "private_not_yours": "Solo il suo proprietario, il proprietario del server o un amministratore toglie un bot da uno spazio di team.",
   "memory_embeddings_model": "Il modello di embeddings deve essere un provider e un modello, come openai/text-embedding-3-small, di un provider che offre embeddings.",
   "memory_review_every": "Le note vengono riviste dopo 0, 10, 20 o 40 tuoi turni.",
+  "reminder_hours": "La prima ora dei promemoria deve precedere l'ultima, entrambe tra 0 e 23.",
   "routine_step_command": "Il passo {step} richiede un comando di al massimo {max} caratteri.",
   "routine_step_timeout": "Il passo {step} dà al suo comando da 1 a {max} secondi.",
   "routine_step_ask": "La domanda del passo {step} è lunga al massimo {max} caratteri.",

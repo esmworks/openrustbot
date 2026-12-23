@@ -99,6 +99,7 @@
   "botpage_watch_page": "{{page}} değişince uyanır",
   "botpage_watch_page_holds": "{{page}} şunu yazınca uyanır: {{words}}",
   "botpage_watch_file": "{{file}} dosyası gelince uyanır",
+  "botpage_watch_mail": "{{who}} mail atınca uyanır",
   "botpage_watch_every": "{{minutes}} dakikada bir bakılır, en geç {{until}}",
   "botpage_watch_trouble": "son bakış okuyamadı: {{why}}",
   "botpage_notes": "Notlar",

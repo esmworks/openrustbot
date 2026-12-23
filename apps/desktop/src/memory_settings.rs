@@ -1,11 +1,12 @@
-//! The Memory page's settings that belong to the person: how often a bot goes over a chat to update its notes, and
-//! whether quiet chats are looked over for what the person still has to see to. The embeddings model that lets a bot
-//! find a note by what it means is set with the other AI services.
+//! The Memory page's settings that belong to the person: how often a bot goes over a chat to update its notes, whether
+//! quiet chats are looked over for what the person still has to see to, and the hours they are reminded in. The
+//! embeddings model that lets a bot find a note by what it means is set with the other AI services.
 
 use crate::panels::Loaded;
 use crate::settings::{card, choose, item, label_at};
 use crate::text::t;
 use crate::Host;
+use protocol::{EditMemorySettings, MemorySettings};
 use rune::{El, row};
 use session_view::palette::Pal;
 
@@ -31,7 +32,7 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
             if let Some(at) = picked.iter().position(|l| l == chosen)
                 && let Some(n) = REVIEW_CHOICES.get(at)
             {
-                s.save_memory(None, Some(*n), None);
+                s.save_memory(EditMemorySettings { review_every: Some(*n), ..Default::default() });
             }
         })],
     );
@@ -48,10 +49,34 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
                 .role("switch")
                 .label(t!("settings_memory_loose_ends").to_owned())
                 .child(crate::shell::switch(p, "memory-loose-ends-switch", on))
-                .on_press(move |s: &mut Host| s.save_memory(None, None, Some(!on))),
+                .on_press(move |s: &mut Host| s.save_memory(EditMemorySettings { loose_ends: Some(!on), ..Default::default() })),
         ],
     );
-    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, vec![review, loose_ends])]
+    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, [vec![review, loose_ends], reminder_hours(s, p, memory)].concat())]
+}
+
+/// The first and the last hour the person is reminded in, each offered only on its side of the other. None from a
+/// server that keeps none.
+fn reminder_hours(s: &Host, p: &Pal, memory: &MemorySettings) -> Vec<El> {
+    let (Some(from), Some(until)) = (memory.remind_from, memory.remind_until) else { return vec![] };
+    let row = |key: &'static str, select: &'static str, title: &'static str, hint: Option<&'static str>, hours: std::ops::Range<u8>, now: u8, change: fn(u8) -> EditMemorySettings| {
+        let labels: Vec<String> = hours.clone().map(hour_label).collect();
+        let picked = labels.clone();
+        let control = choose(s, p, select, title, &labels, &hour_label(now), move |s, chosen| {
+            if let Some(hour) = picked.iter().position(|l| l == chosen).and_then(|at| hours.clone().nth(at)) {
+                s.save_memory(EditMemorySettings { timezone: Some(crate::panels::local_zone()), ..change(hour) });
+            }
+        });
+        item(p, key, None, title, hint.map(Into::into), vec![control])
+    };
+    vec![
+        row("memory-remind-from", "memory-remind-from-hour", t!("settings_memory_remind_from"), Some(t!("settings_memory_remind_hint")), 0..until, from, |h| EditMemorySettings { remind_from: Some(h), ..Default::default() }),
+        row("memory-remind-until", "memory-remind-until-hour", t!("settings_memory_remind_until"), None, from + 1..24, until, |h| EditMemorySettings { remind_until: Some(h), ..Default::default() }),
+    ]
+}
+
+fn hour_label(hour: u8) -> String {
+    format!("{hour:02}:00")
 }
 
 impl Host {
@@ -66,8 +91,8 @@ impl Host {
     }
 
     /// Saves what changed; the server's words answer a model it cannot use.
-    pub(crate) fn save_memory(&self, embeddings: Option<String>, review_every: Option<u32>, loose_ends: Option<bool>) {
+    pub(crate) fn save_memory(&self, change: EditMemorySettings) {
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&protocol::EditMemorySettings { embeddings, review_every, loose_ends, ..Default::default() }).await?)) });
+        self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&change).await?)) });
     }
 }

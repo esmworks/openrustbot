@@ -535,6 +535,7 @@
   "private_not_yours": "Nur sein Eigentümer, der Eigentümer des Servers oder ein Admin nimmt einen Bot aus einem Team-Bereich.",
   "memory_embeddings_model": "Das Embeddings-Modell muss ein Anbieter und ein Modell sein, wie openai/text-embedding-3-small, von einem Anbieter, der Embeddings bereitstellt.",
   "memory_review_every": "Notizen werden nach 0, 10, 20 oder 40 deiner Durchgänge durchgesehen.",
+  "reminder_hours": "Die erste Stunde für Erinnerungen muss vor der letzten liegen, beide zwischen 0 und 23.",
   "routine_step_command": "Schritt {step} braucht einen Befehl mit höchstens {max} Zeichen.",
   "routine_step_timeout": "Schritt {step} gibt seinem Befehl 1 bis {max} Sekunden.",
   "routine_step_ask": "Die Frage von Schritt {step} hat höchstens {max} Zeichen.",

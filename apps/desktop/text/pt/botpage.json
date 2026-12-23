@@ -97,6 +97,7 @@
   "botpage_watch_page": "Espera {{page}} mudar",
   "botpage_watch_page_holds": "Espera {{page}} mostrar: {{words}}",
   "botpage_watch_file": "Espera o arquivo {{file}}",
+  "botpage_watch_mail": "Espera um e-mail de {{who}}",
   "botpage_watch_every": "verificado a cada {{minutes}} min, até {{until}}",
   "botpage_watch_trouble": "a última verificação falhou: {{why}}",
   "botpage_notes": "Notas",

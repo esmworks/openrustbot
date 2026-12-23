@@ -6,6 +6,37 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- What to follow up and what the assistant found can be put off with "Later", on the desktop and the phone: it leaves
+  Today and comes back the next morning, and nothing about it is sent till then. Until now a matter not for today could
+  only be closed, or passed over every time.
+- Settings › Memory sets the hours you are reminded in, eight to nine in the evening until you change them. They are
+  read in the time zone of the app you used last, not the server's, whose morning could be your night.
+- A bot can wait for someone's mail: "I'll send the contract once Ada approves" wakes it in that chat within minutes of
+  Ada writing, through Gmail or Outlook. It looks with no AI for two weeks at most, and only whether a mail came; the bot
+  then reads it as it reads any other. A look at what a chat leaves to do sets this by itself, and a bot can set it when
+  asked.
+- The assistant following your work compares what is ahead in your calendar with what you agreed to in chats and mails,
+  and brings up two plans that cannot both be kept, with a message ready to move one. This reaches those who switched it
+  on before, too.
+
+### Changed
+
+- What a server asks a small model beside the chats now works for Codex bots too: noticing what to follow up, going over
+  a chat to update notes, and the checks a routine makes before it runs. It is asked of the light model Codex offers,
+  with no tools, and is counted on your Codex plan; the switches in Settings › Memory turn off the first two.
+- The looks at what chats leave to do are counted for each person, 12 a day, where a whole server shared 12.
+- When six notices of the assistant following your work in a row get no reaction, it looks once a day until you write in
+  that chat, react to one or close or put off a matter.
+
+### Fixed
+
+- A chat that went quiet after the day's looks were used up was never looked at, unless more was said in it. It is
+  looked at the next day.
+
 ## 0.67.0 — 2026-12-23
 
 ### Fixed

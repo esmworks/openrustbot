@@ -300,5 +300,8 @@
   "settings_note_learned": "appris le {{day}}",
   "settings_note_source": "Ouvrir la discussion où il l'a appris",
   "settings_memory_loose_ends": "Repérer ce qui reste à faire",
-  "settings_memory_loose_ends_hint": "Une minute après qu'une discussion se calme, un petit modèle lit les derniers messages et note dans Aujourd'hui les échéances, les réponses à donner, les prochaines étapes et les idées. Une échéance est rappelée dans cette discussion avant son terme. Au plus 12 lectures par jour sur ce serveur ; ce qui ressemble à une clé ou un jeton est masqué."
+  "settings_memory_loose_ends_hint": "Une minute après qu'une discussion se calme, un petit modèle lit les derniers messages et note dans Aujourd'hui les échéances, les réponses à donner, les prochaines étapes et les idées. Une échéance est rappelée dans cette discussion avant son terme. Au plus 12 lectures de vos discussions par jour, le reste le lendemain ; ce qui ressemble à une clé ou un jeton est masqué.",
+  "settings_memory_remind_from": "Rappeler à partir de",
+  "settings_memory_remind_until": "Rappeler jusqu'à",
+  "settings_memory_remind_hint": "Les heures de votre journée où une échéance ou une promesse est rappelée, dans le fuseau de la dernière application utilisée."
 }

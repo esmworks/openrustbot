@@ -157,7 +157,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         // Told once per key, when it is first due soon: a later run that moves the date up tells it then.
         let soon = due.is_some_and(|d| d <= now + SOON_HOURS * 3_600_000);
         if soon {
-            let first = sqlx::query("UPDATE routine_alerts SET told = 1 WHERE routine = ? AND key = ? AND told = 0").bind(&routine).bind(&a.key).execute(&mut *tx).await?;
+            let first = sqlx::query("UPDATE routine_alerts SET told = 1 WHERE routine = ? AND key = ? AND told = 0 AND COALESCE(snoozed_until, 0) <= ?").bind(&routine).bind(&a.key).bind(now).execute(&mut *tx).await?;
             if first.rows_affected() > 0 && !quiet {
                 tell.push((&a.title, detail));
             }
@@ -191,15 +191,17 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
 type AlertRow = (String, String, String, String, Option<String>, Option<i64>, Option<String>, i64, i64, Option<String>);
 
 /// The open alerts of the person's routines that are on, the soonest due first, then the newest: one switched off has
-/// no run left to resolve them, so they would stay on the Today page for good.
+/// no run left to resolve them, so they would stay on the Today page for good. Those the person put off stay out till
+/// then.
 pub async fn open(app: &App, person: &str) -> anyhow::Result<Vec<protocol::RoutineAlert>> {
     let rows: Vec<AlertRow> = sqlx::query_as(
         "SELECT a.routine, r.name, a.key, a.title, a.detail, a.due, a.source, a.first_at, a.updated_at,
                 (SELECT u.chat FROM routine_runs u WHERE u.routine = a.routine AND u.chat IS NOT NULL ORDER BY u.started_at DESC LIMIT 1)
            FROM routine_alerts a JOIN routines r ON r.id = a.routine
-          WHERE r.owner = ? AND r.enabled = 1 AND a.closed IS NULL ORDER BY a.due IS NULL, a.due, a.updated_at DESC, a.first_at DESC, a.key",
+          WHERE r.owner = ? AND r.enabled = 1 AND a.closed IS NULL AND COALESCE(a.snoozed_until, 0) <= ? ORDER BY a.due IS NULL, a.due, a.updated_at DESC, a.first_at DESC, a.key",
     )
     .bind(person)
+    .bind(crate::now_ms())
     .fetch_all(&app.hub.read)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -230,18 +232,31 @@ pub(crate) async fn close(app: &App, routine: &str, key: &str, unwanted: bool) -
     Ok(done.rows_affected() > 0)
 }
 
+/// The person put an open alert of `routine` off to their next morning; whether there was one.
+pub(crate) async fn put_off(app: &App, person: &str, routine: &str, key: &str) -> anyhow::Result<bool> {
+    let until = crate::person_hours::of(app, person).await?.tomorrow(crate::now_ms());
+    let done = sqlx::query("UPDATE routine_alerts SET snoozed_until = ? WHERE routine = ? AND key = ? AND closed IS NULL")
+        .bind(until)
+        .bind(routine)
+        .bind(key)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
 /// What a run is told of the alerts `routine` keeps, as it may run in a session that does not remember setting them:
 /// the open ones with their keys, and those the person closed. Their words may repeat a mail's, so they are data.
 pub(crate) async fn standing(app: &App, routine: &str) -> anyhow::Result<Option<String>> {
-    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT key, title, closed FROM (
-             SELECT key, title, closed, updated_at AS at FROM routine_alerts WHERE routine = ?1 AND closed IS NULL
+    let rows: Vec<(String, String, Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT key, title, closed, off FROM (
+             SELECT key, title, closed, updated_at AS at, IIF(snoozed_until > ?3, snoozed_until, NULL) AS off FROM routine_alerts WHERE routine = ?1 AND closed IS NULL
              UNION ALL
-             SELECT * FROM (SELECT key, title, closed, closed_at FROM routine_alerts WHERE routine = ?1 AND closed IS NOT NULL ORDER BY closed_at DESC LIMIT ?2)
+             SELECT * FROM (SELECT key, title, closed, closed_at, NULL FROM routine_alerts WHERE routine = ?1 AND closed IS NOT NULL ORDER BY closed_at DESC LIMIT ?2)
          ) ORDER BY closed IS NOT NULL, at DESC",
     )
     .bind(routine)
     .bind(CLOSED_TOLD)
+    .bind(crate::now_ms())
     .fetch_all(&app.hub.read)
     .await?;
     if rows.is_empty() {
@@ -249,11 +264,12 @@ pub(crate) async fn standing(app: &App, routine: &str) -> anyhow::Result<Option<
     }
     let list: String = rows
         .iter()
-        .map(|(key, title, closed)| {
-            let state = match closed.as_deref() {
-                None => "open",
-                Some("unwanted") => "closed, the person wants none like it",
-                Some(_) => "closed, seen to",
+        .map(|(key, title, closed, off)| {
+            let state = match (closed.as_deref(), off) {
+                (None, None) => "open".to_owned(),
+                (None, Some(until)) => format!("open, the person put it off until {}: keep it, and say nothing of it before", crate::tools::iso(*until)),
+                (Some("unwanted"), _) => "closed, the person wants none like it".to_owned(),
+                (Some(_), _) => "closed, seen to".to_owned(),
             };
             format!("[{state}] {key}: {title}\n")
         })

@@ -369,7 +369,7 @@ impl Host {
         let api = self.api.clone();
         self.settings.services.sent = Some((kind, model.clone(), voice.clone()));
         match kind {
-            Kind::Embeddings => self.save_memory(Some(model), None, None),
+            Kind::Embeddings => self.save_memory(protocol::EditMemorySettings { embeddings: Some(model), ..Default::default() }),
             Kind::Transcription => {
                 let change = EditVoiceSettings { transcription: Some(model), dictation_language: Some(voice), ..Default::default() };
                 self.job(async move { Ok(Loaded::Voice(api.edit_voice_settings(&change).await?)) });

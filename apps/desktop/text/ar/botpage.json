@@ -97,6 +97,7 @@
   "botpage_watch_page": "ينتظر تغيّر {{page}}",
   "botpage_watch_page_holds": "ينتظر أن تعرض {{page}}: {{words}}",
   "botpage_watch_file": "ينتظر الملف {{file}}",
+  "botpage_watch_mail": "ينتظر بريدًا من {{who}}",
   "botpage_watch_every": "يُفحص كل {{minutes}} دقيقة، حتى {{until}}",
   "botpage_watch_trouble": "فشل الفحص الأخير: {{why}}",
   "botpage_notes": "الملاحظات",

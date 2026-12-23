@@ -1,6 +1,8 @@
 //! A quiet chat is looked over for what the person still has to see to: a deadline gets a reminder before it, bare
-//! acknowledgements are not sent to a model, only the person's own lines count, the server's looks stay within a day's
-//! number, and the person closes them on Today, a bot with a tool, or a later look.
+//! acknowledgements are not sent to a model, only the person's own lines count, one person's looks stay within a
+//! day's number and what they leave out is looked at the next day, one is put off to the person's next morning, what
+//! waits for someone's mail wakes the bot when it comes, and the person closes them on Today, a bot with a tool, or a
+//! later look.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -24,7 +26,7 @@ async fn today(s: &Server) -> Today {
 }
 
 async fn looks_today(s: &Server) -> i64 {
-    sqlx::query_scalar("SELECT COALESCE(SUM(scans), 0) FROM loose_end_days").fetch_one(&s.app.hub.read).await.unwrap()
+    sqlx::query_scalar("SELECT COALESCE(SUM(looks), 0) FROM loose_end_looks").fetch_one(&s.app.hub.read).await.unwrap()
 }
 
 /// Says `text` in the chat, waits for the answer, and lets the server look once the chat went quiet.
@@ -115,11 +117,17 @@ async fn a_quiet_chat_is_looked_over_for_loose_ends() {
     assert_eq!(s.http("POST", &format!("/api/loose-ends/{}/done", venue.id), None, &[]).await.0, 404);
     assert!(server::followups::list(&s.app, &row.owner, &row.bot.id).await.unwrap().is_empty());
 
-    // The day's looks used up: what was said waits.
-    exec(dir.path(), &format!("UPDATE loose_end_days SET scans = {}", server::loose_ends::SCANS_PER_DAY)).await;
+    // The person's looks of the day used up: what was said is looked at when their next day begins.
+    exec(dir.path(), &format!("UPDATE loose_end_looks SET looks = {}", server::loose_ends::LOOKS_PER_DAY)).await;
     let idea = op(json!({ "op": "add", "kind": "idea", "title": "A podcast about bots", "from": 1 }));
     assert_eq!(say_and_look(&s, &mut feed, &chat, "n8", &idea).await, 0);
     assert!(today(&s).await.loose_ends.is_empty());
+    let hours = server::person_hours::of(&s.app, &row.owner).await.unwrap();
+    let waits: Option<i64> = sqlx::query_scalar("SELECT due_at FROM loose_end_scans WHERE chat = ?").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    let tomorrow = hours.next_day(server::now_ms());
+    assert_eq!(waits, Some(tomorrow));
+    assert_eq!(server::loose_ends::round(&s.app, tomorrow).await.unwrap(), 1, "and it is not lost");
+    assert_eq!(today(&s).await.loose_ends[0].title, "A podcast about bots");
 
     // Switched off, a chat is not marked any more.
     let (status, body) = s.http("PATCH", "/api/memory", Some(&json!({ "looseEnds": false }).to_string()), &[]).await;
@@ -131,5 +139,147 @@ async fn a_quiet_chat_is_looked_over_for_loose_ends() {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     let marked: Option<i64> = sqlx::query_scalar("SELECT due_at FROM loose_end_scans WHERE chat = ?").bind(&chat).fetch_optional(&s.app.hub.read).await.unwrap().flatten();
     assert_eq!(marked, None);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn one_put_off_is_away_until_the_persons_next_morning_and_reminders_keep_their_hours() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let mut feed = s.connect(None).await;
+    let settings = async |body: serde_json::Value| {
+        let (status, text) = s.http("PATCH", "/api/memory", Some(&body.to_string()), &[]).await;
+        (status, text)
+    };
+    // The person's own hours and clock, which are not the server's.
+    let (status, text) = settings(json!({ "timezone": "Asia/Tokyo", "remindFrom": 10, "remindUntil": 18 })).await;
+    assert_eq!(status, 200, "{text}");
+    let kept: protocol::MemorySettings = serde_json::from_str(&text).unwrap();
+    assert_eq!((kept.remind_from, kept.remind_until), (Some(10), Some(18)));
+    for wrong in [json!({ "remindFrom": 18 }), json!({ "remindUntil": 24 }), json!({ "remindUntil": 9 })] {
+        assert_eq!(settings(wrong.clone()).await.0, 400, "{wrong}");
+    }
+
+    let hours = server::person_hours::of(&s.app, &row.owner).await.unwrap();
+    assert_eq!(hours.zone, "Asia/Tokyo");
+    let day = jiff::Timestamp::now().to_zoned_datetime(hours.tz.clone()).checked_add(jiff::Span::new().days(3)).unwrap().date();
+    let at = |hour: i8| day.at(hour, 0, 0, 0).to_zoned_datetime(hours.tz.clone()).unwrap().timestamp().as_millisecond();
+    let op = json!({ "op": "add", "kind": "deadline", "title": "Send the offer", "due": format!("{day}T12:00"), "from": 1 });
+    assert_eq!(say_and_look(&s, &mut feed, &chat, "n1", &format!("Send the offer loose-end-op: {op}")).await, 1);
+    let offer = today(&s).await.loose_ends.remove(0);
+    assert_eq!(offer.due, Some(at(12)), "read on the person's clock");
+    let reminder = async || server::followups::list(&s.app, &row.owner, &row.bot.id).await.unwrap()[0].due_at;
+    assert_eq!(reminder().await, at(10), "not at eight, which is before their day");
+    assert_eq!(settings(json!({ "remindFrom": 7 })).await.0, 200);
+    assert_eq!(reminder().await, at(8), "the reminder still to come follows the new hours");
+
+    // Put off: away from Today, still open for the bots, back in the morning.
+    let later = format!("/api/loose-ends/{}/later", offer.id);
+    assert_eq!(s.http("POST", &later, None, &[]).await.0, 204);
+    assert!(today(&s).await.loose_ends.is_empty());
+    let caller = server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() };
+    let read = server::tools::call(&s.app, &caller, "today_read", json!({})).await.unwrap();
+    assert!(read.contains("put off") && read.contains(&offer.id), "{read}");
+    assert_eq!(reminder().await, at(8), "a reminder that comes after it stays");
+    exec(dir.path(), &format!("UPDATE loose_ends SET snoozed_until = {}", server::now_ms() - 1)).await;
+    assert_eq!(today(&s).await.loose_ends.len(), 1);
+
+    // A reminder that would come before the person wants to hear of it waits till then.
+    exec(dir.path(), &format!("UPDATE followups SET due_at = {}", server::now_ms() + 60_000)).await;
+    assert_eq!(s.http("POST", &later, None, &[]).await.0, 204);
+    assert!(reminder().await >= hours.next_day(server::now_ms()));
+
+    assert_eq!(s.http("POST", &format!("/api/loose-ends/{}/done", offer.id), None, &[]).await.0, 204);
+    assert_eq!(s.http("POST", &later, None, &[]).await.0, 404);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn what_waits_for_someones_mail_wakes_the_bot_when_it_comes() {
+    use axum::extract::{OriginalUri, State};
+    use std::sync::{Arc, Mutex};
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let mut feed = s.connect(None).await;
+    let waits = |title: &str, line: usize| format!("{title} loose-end-op: {}", json!({ "op": "add", "kind": "next", "title": title, "waits": "Ada \"Lovelace\"", "from": line }));
+
+    // With no mailbox to look in, nothing is waited for.
+    assert_eq!(say_and_look(&s, &mut feed, &chat, "n1", &waits("Send the plan", 1)).await, 1);
+    let list = async || server::followups::list(&s.app, &row.owner, &row.bot.id).await.unwrap();
+    assert!(list().await.is_empty());
+
+    type Mail = Arc<Mutex<(bool, Vec<String>)>>;
+    async fn gmail(State(m): State<Mail>, OriginalUri(uri): OriginalUri) -> axum::Json<serde_json::Value> {
+        let mut m = m.lock().unwrap();
+        m.1.push(uri.to_string());
+        axum::Json(if m.0 { json!({ "messages": [{ "id": "a" }] }) } else { json!({ "resultSizeEstimate": 0 }) })
+    }
+    let mail: Mail = Default::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = format!("http://{}/gmail", listener.local_addr().unwrap());
+    let router = axum::Router::new().fallback(gmail).with_state(mail.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    s.app.connections.set_gmail(server::connections::GmailAddresses { api, ..s.app.connections.gmail() });
+    let sealed = s.app.secrets.seal(&json!({ "token": "tok-0001" }).to_string(), format!("connection:g:{}", row.owner).as_bytes());
+    sqlx::query(
+        "INSERT INTO connections (id, owner, slug, name, catalog, url, auth, secrets, status, tools, all_bots, created_at, updated_at)
+         VALUES ('g', ?, 'gmail', 'Gmail', 'gmail', 'https://example.com/mcp', 'token', ?, 'connected', '[]', 1, 0, 0)",
+    )
+    .bind(&row.owner)
+    .bind(sealed)
+    .execute(&mut {
+        use sqlx::Connection;
+        sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap()
+    })
+    .await
+    .unwrap();
+
+    let before = server::now_ms() / 1000;
+    assert_eq!(say_and_look(&s, &mut feed, &chat, "n2", &waits("Send the contract", 1)).await, 1);
+    let kept = list().await;
+    let watch = kept[0].watch.clone().unwrap();
+    assert_eq!((kept.len(), watch.kind, watch.target.as_str(), watch.every_minutes), (1, protocol::WatchKind::Mail, "Ada Lovelace", 5));
+
+    // A look that finds none leaves it; asked is only for mail of theirs since the person said so.
+    let look = async || {
+        exec(dir.path(), "UPDATE followups SET next_check_at = 1 WHERE status = 'open'").await;
+        server::followups::tick(&s.app, server::now_ms()).await.unwrap();
+    };
+    look().await;
+    for _ in 0..100 {
+        if list().await[0].watch.as_ref().is_some_and(|w| w.checked_at.is_some()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(list().await[0].watch.as_ref().unwrap().trouble, None);
+    let asked = mail.lock().unwrap().1.remove(0);
+    let since: i64 = asked.split("after%3A").nth(1).unwrap().split(['+', '&']).next().unwrap().parse().unwrap();
+    assert!(asked.contains("from%3A%22Ada+Lovelace%22") && since >= before, "{asked}");
+
+    // Once it came the bot is woken, with no word of the mail.
+    mail.lock().unwrap().0 = true;
+    look().await;
+    let said = loop {
+        let text = text_of(&feed.until_bot_message().await.1);
+        if text.contains("Send the contract") {
+            break text;
+        }
+    };
+    assert!(said.contains("A new mail from Ada Lovelace came."), "{said}");
+    assert!(list().await.is_empty());
+
+    // Closed before it came, it waits for nothing.
+    mail.lock().unwrap().0 = false;
+    // The bot's words as it was woken are the first line there.
+    assert_eq!(say_and_look(&s, &mut feed, &chat, "n3", &waits("Send the invoice", 2)).await, 1);
+    assert_eq!(list().await.len(), 1);
+    let invoice = today(&s).await.loose_ends.into_iter().find(|l| l.title == "Send the invoice").unwrap();
+    assert_eq!(s.http("POST", &format!("/api/loose-ends/{}/done", invoice.id), None, &[]).await.0, 204);
+    assert!(list().await.is_empty());
     s.shutdown().await;
 }

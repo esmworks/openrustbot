@@ -21,6 +21,12 @@ impl crate::Api {
         self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/alerts/close"))).json(&body)).await
     }
 
+    /// Puts an open alert a routine keeps off to the person's next morning.
+    pub async fn put_off_alert(&self, routine: &str, key: &str) -> anyhow::Result<()> {
+        let body = protocol::PutOffAlert { key: key.to_owned() };
+        self.call_empty(self.http.post(self.url(&format!("/api/routines/{routine}/alerts/later"))).json(&body)).await
+    }
+
     /// Closes one of the promises the person made someone else: kept.
     pub async fn promise_done(&self, promise: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/promises/{promise}/done")))).await
@@ -29,5 +35,10 @@ impl crate::Api {
     /// Closes one of the person's loose ends: seen to, or no longer standing.
     pub async fn loose_end_done(&self, id: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/loose-ends/{id}/done")))).await
+    }
+
+    /// Puts one of the person's loose ends off to their next morning.
+    pub async fn put_off_loose_end(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/loose-ends/{id}/later")))).await
     }
 }

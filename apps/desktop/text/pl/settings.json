@@ -306,5 +306,8 @@
   "settings_note_learned": "poznane {{day}}",
   "settings_note_source": "Otwórz czat, w którym to poznał",
   "settings_memory_loose_ends": "Wyłapuj sprawy do załatwienia",
-  "settings_memory_loose_ends_hint": "Minutę po tym, jak czat ucichnie, mały model czyta ostatnie wiadomości i zapisuje w Dziś terminy, odpowiedzi do wysłania, następne kroki i pomysły. O terminie przypomina w tym czacie przed czasem. Najwyżej 12 przeglądów dziennie na tym serwerze; to, co wygląda na klucz lub token, jest ukrywane."
+  "settings_memory_loose_ends_hint": "Minutę po tym, jak czat ucichnie, mały model czyta ostatnie wiadomości i zapisuje w Dziś terminy, odpowiedzi do wysłania, następne kroki i pomysły. O terminie przypomina w tym czacie przed czasem. Najwyżej 12 przeglądów twoich czatów dziennie, reszta następnego dnia; to, co wygląda na klucz lub token, jest ukrywane.",
+  "settings_memory_remind_from": "Przypominaj od",
+  "settings_memory_remind_until": "Przypominaj do",
+  "settings_memory_remind_hint": "Godziny dnia, w których przypomina się o terminach i obietnicach, w strefie czasowej ostatnio używanej aplikacji."
 }

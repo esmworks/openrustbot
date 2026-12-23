@@ -132,6 +132,19 @@ pub async fn drop_one(app: &App, owner: &str, bot: Option<&str>, id: &str) -> an
     Ok(done.rows_affected() > 0)
 }
 
+/// Moves an open follow-up still to come to `at`.
+pub(crate) async fn put_at(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE followups SET due_at = ? WHERE id = ? AND status = 'open' AND due_at > ?").bind(at).bind(id).bind(now_ms()).execute(&mut *app.hub.writer().await).await?;
+    app.routines_changed.notify_one();
+    Ok(())
+}
+
+/// Moves an open follow-up that would come before `at` to it.
+pub(crate) async fn put_after(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE followups SET due_at = ? WHERE id = ? AND status = 'open' AND due_at < ?").bind(at).bind(id).bind(at).execute(&mut *app.hub.writer().await).await?;
+    Ok(())
+}
+
 /// Who owns an open follow-up and which bot keeps it.
 pub async fn owner_of(app: &App, id: &str) -> anyhow::Result<Option<(String, String)>> {
     Ok(sqlx::query_as("SELECT owner, bot FROM followups WHERE id = ? AND status = 'open'").bind(id).fetch_optional(&app.hub.read).await?)

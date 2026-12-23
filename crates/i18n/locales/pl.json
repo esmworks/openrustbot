@@ -535,6 +535,7 @@
   "private_not_yours": "Bota z przestrzeni zespołowej wyjmuje tylko jego właściciel, właściciel serwera lub administrator.",
   "memory_embeddings_model": "Model osadzeń musi być dostawcą i modelem, np. openai/text-embedding-3-small, od dostawcy, który obsługuje osadzenia.",
   "memory_review_every": "Notatki są przeglądane po 0, 10, 20 lub 40 twoich turach.",
+  "reminder_hours": "Pierwsza godzina przypomnień musi być przed ostatnią, obie od 0 do 23.",
   "routine_step_command": "Krok {step} wymaga polecenia o długości do {max} znaków.",
   "routine_step_timeout": "Krok {step} daje swojemu poleceniu od 1 do {max} sekund.",
   "routine_step_ask": "Pytanie kroku {step} ma najwyżej {max} znaków.",

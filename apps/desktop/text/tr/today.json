@@ -91,5 +91,6 @@
   "today_loose_end_done": "Kapat",
   "today_loose_end_due": "{{kind}} · {{when}}",
   "today_alert_done": "Bitti",
-  "today_alert_unwanted": "Böylelerini gösterme"
+  "today_alert_unwanted": "Böylelerini gösterme",
+  "today_put_off": "Sonra"
 }

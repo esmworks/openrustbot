@@ -340,7 +340,7 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
             };
             let held_back = match held_back {
                 Some(why) => Some(why),
-                None if quiet.contains(&routine.id) => Some(crate::work_news::NOTHING_NEW.to_owned()),
+                None if quiet.contains_key(&routine.id) => quiet.get(&routine.id).map(|why| (*why).to_owned()),
                 None => match checked_before(app, &owner, &routine, first, &mut with.inputs).await {
                     None => None,
                     Some(why) => {

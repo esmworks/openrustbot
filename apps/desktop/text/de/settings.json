@@ -300,5 +300,8 @@
   "settings_note_learned": "gelernt am {{day}}",
   "settings_note_source": "Chat öffnen, in dem es gelernt wurde",
   "settings_memory_loose_ends": "Offene Punkte erkennen",
-  "settings_memory_loose_ends_hint": "Eine Minute nachdem ein Chat ruhig wird, liest ein kleines Modell die letzten Nachrichten und trägt Fristen, ausstehende Antworten, nächste Schritte und Ideen in Heute ein. An eine Frist wird in diesem Chat vorher erinnert. Höchstens 12 Durchsichten am Tag auf diesem Server; was wie ein Schlüssel oder Token aussieht, wird verdeckt."
+  "settings_memory_loose_ends_hint": "Eine Minute nachdem ein Chat ruhig wird, liest ein kleines Modell die letzten Nachrichten und trägt Fristen, ausstehende Antworten, nächste Schritte und Ideen in Heute ein. An eine Frist wird in diesem Chat vorher erinnert. Höchstens 12 Durchsichten deiner Chats am Tag, der Rest am nächsten; was wie ein Schlüssel oder Token aussieht, wird verdeckt.",
+  "settings_memory_remind_from": "Erinnern ab",
+  "settings_memory_remind_until": "Erinnern bis",
+  "settings_memory_remind_hint": "Die Stunden deines Tages, in denen an Fristen und Zusagen erinnert wird, in der Zeitzone der zuletzt genutzten App."
 }

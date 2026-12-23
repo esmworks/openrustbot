@@ -67,6 +67,21 @@ async fn a_runs_alerts_replace_the_list_and_show_on_today() {
     let alerts = today().await;
     assert_eq!((alerts[0].detail.as_deref(), alerts[0].source.as_deref(), alerts[0].due), (None, Some("Ayşe'nin maili"), None), "given empty, it is cleared");
 
+    // Put off by the person, it is off Today till their next morning; the run is told, and does not tell of it anew.
+    let later = format!("/api/routines/{id}/alerts/later");
+    assert_eq!(s.http("POST", &later, Some(&json!({ "key": "PO-1" }).to_string()), &[]).await.0, 204);
+    assert_eq!(s.http("POST", &later, Some(&json!({ "key": "PO-9" }).to_string()), &[]).await.0, 404);
+    assert!(today().await.is_empty());
+    let (failed, said) = call("routine_alerts", json!({ "alerts": [{ "key": "PO-1", "title": "PO-1 hâlâ gecikti", "due": soon }] })).await;
+    assert!(!failed && !said.contains("told"), "{said}");
+    assert!(today().await.is_empty(), "a run that keeps it does not bring it back");
+    {
+        use sqlx::Connection;
+        let mut db = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("UPDATE routine_alerts SET snoozed_until = 1").execute(&mut db).await.unwrap();
+    }
+    assert_eq!(today().await.len(), 1);
+
     // A routine switched off has no run left to resolve them, so they leave the Today page; on again, they are back.
     let on = |on: bool| json!({ "enabled": on }).to_string();
     assert_eq!(s.http("PATCH", &format!("/api/routines/{id}"), Some(&on(false)), &[]).await.0, 200);

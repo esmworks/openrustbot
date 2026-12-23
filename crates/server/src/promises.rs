@@ -78,7 +78,8 @@ async fn track(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Strin
     if what.is_empty() || to.is_empty() {
         bail!("what and to are needed");
     }
-    let (zone, tz) = crate::usage::zone(app).await?;
+    let hours = crate::person_hours::of(app, &caller.person).await?;
+    let (zone, tz) = (&hours.zone, &hours.tz);
     let today = jiff::Timestamp::now().to_zoned_datetime(tz.clone()).date();
     let due = match args["due"].as_str().map(str::trim).filter(|d| !d.is_empty()) {
         Some(d) => {
@@ -120,9 +121,9 @@ async fn track(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Strin
     sqlx::query("DELETE FROM promises WHERE owner = ? AND state != 'open' AND closed_at < ?").bind(&caller.person).bind(now - KEEP_MS).execute(&mut *conn).await?;
     drop(conn);
     let Some(day) = due else { return Ok(format!("Kept promise {id}; the person sees it on Today.")) };
-    // Nine that morning; one due today and past nine is brought up in a minute.
-    let morning = crate::followups::parse_when(&day.to_string(), now, &tz).unwrap_or(now);
-    let at = morning.max(now + 60_000);
+    // That morning, in the person's hours; one due today is brought up in a minute when the morning is past.
+    let morning = crate::followups::parse_when(&day.to_string(), now, tz).unwrap_or(now);
+    let at = hours.remind_at(morning, true, now).unwrap_or(now + 60_000);
     let note = format!(
         "Reminder for promise {id}: the person promised {to} \"{what}\", due {day}. Remind them, and close it with promise_done when they say it is kept."
     );

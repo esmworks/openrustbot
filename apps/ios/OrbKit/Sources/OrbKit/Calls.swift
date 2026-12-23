@@ -6,13 +6,20 @@ extension Api {
     /// What happened since `since` (milliseconds), by default the last day: the questions waiting, what each bot did,
     /// the routines that ran.
     public func today(since: Int64? = nil) async throws -> Today {
-        let query = since.map { [URLQueryItem(name: "since", value: String($0))] } ?? []
+        // The zone is where the person is: the server reminds them within the hours of their own day.
+        var query = [URLQueryItem(name: "tz", value: TimeZone.current.identifier)]
+        if let since { query.append(URLQueryItem(name: "since", value: String(since))) }
         return try await get("/api/today", query: query)
     }
 
     /// Closes one of the person's loose ends: seen to, or no longer standing.
     public func looseEndDone(_ id: String) async throws {
         _ = try await raw("POST", "/api/loose-ends/\(id)/done", body: nil)
+    }
+
+    /// Puts one of the person's loose ends off to their next morning.
+    public func putOffLooseEnd(_ id: String) async throws {
+        _ = try await raw("POST", "/api/loose-ends/\(id)/later", body: nil)
     }
 
     /// The person's messages and the bots' answers that hold `text`, the best first.
