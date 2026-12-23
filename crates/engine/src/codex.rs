@@ -38,9 +38,12 @@
 
 mod answer;
 mod commands;
+mod context;
 mod errors;
+mod input;
 mod spending;
 mod steps;
+mod turn;
 
 use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, PASSED_ENV, Usage, write_private};
 use errors::{error_text, named_trouble, thread_gone};
@@ -161,6 +164,7 @@ pub struct Codex {
     tools: HashSet<String>,
     answer: answer::Answer,
     spending: spending::Spending,
+    context: context::Context,
     failure: Option<String>,
     /// The kind of trouble Codex named on the turn's error, which says it more surely than its words.
     named: Option<crate::trouble::Kind>,
@@ -215,6 +219,7 @@ impl Codex {
             tools: HashSet::new(),
             answer: Default::default(),
             spending: Default::default(),
+            context: Default::default(),
             failure: None,
             named: None,
             retry_told: false,
@@ -244,23 +249,11 @@ impl Codex {
 
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
-        self.stop_requested = false;
-        self.turn = None;
-        self.interrupt_due = false;
-        self.tools.clear();
-        self.answer = Default::default();
-        self.failure = None;
-        self.named = None;
-        self.retry_told = false;
-        self.compaction_told = false;
-        self.compactions = (0, None);
-        self.gave_up = None;
-        self.commands.clear();
-        self.forget_exited();
-        self.spending.turn_starts();
+        self.turn_begins();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
             self.spending.new_process();
+            self.context = Default::default();
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
             let id = self.request(
                 "initialize",
@@ -370,6 +363,7 @@ impl Codex {
             return;
         }
         if method == "thread/tokenUsage/updated" {
+            self.context.heard(p, self.thread.as_deref());
             // What the running turn has used so far, so a limit on one turn can stop it as it goes.
             if self.spending.heard(p, self.thread.as_deref(), self.turn.as_deref()) && let Some(usage) = self.usage() {
                 self.queue.push_back(Event::Spent(usage));
@@ -648,22 +642,6 @@ impl Codex {
         }
     }
 
-    /// The running turn has its id: a stop asked for before is sent now.
-    fn turn_known(&mut self, id: Option<&str>) {
-        let Some(id) = id else { return };
-        self.turn = Some(id.to_owned());
-        if self.interrupt_due {
-            self.interrupt_due = false;
-            self.send_interrupt();
-        }
-    }
-
-    fn send_interrupt(&mut self) {
-        if let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) {
-            self.request("turn/interrupt", json!({ "threadId": thread, "turnId": turn }));
-        }
-    }
-
     /// The thread is open: the turn waiting for it is sent.
     fn ready(&mut self) {
         self.deadline = None;
@@ -826,14 +804,7 @@ impl Codex {
             (true, Some(recap)) => crate::handoff_text(&recap, text),
             _ => text.to_owned(),
         };
-        let mut input = vec![json!({ "type": "text", "text": said })];
-        // The pictures sent with the message, for the model to see, not only to open.
-        for picture in crate::pictures::in_text(text, &self.setup.workdir) {
-            if crate::pictures::givable(&picture) {
-                input.push(json!({ "type": "localImage", "path": picture.path }));
-            }
-        }
-        let mut params = json!({ "threadId": thread, "input": input });
+        let mut params = json!({ "threadId": thread, "input": input::of(&said, text, &self.setup.workdir) });
         if let Some(effort) = self.setup.effort.as_deref().filter(|e| !e.is_empty()) {
             put(&mut params, "effort", json!(effort));
         }

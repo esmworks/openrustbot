@@ -172,3 +172,38 @@ async fn without_codex_or_its_login_the_models_and_the_turns_say_why() {
     }
     s.shutdown().await;
 }
+
+/// A thread that fills most of the model's window would be summed up by Codex in the middle of one of the next turns,
+/// while the person waits; it is done while the chat rests instead.
+#[tokio::test]
+async fn a_codex_thread_nearly_full_is_summed_up_while_its_chat_rests() {
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let config = fake(scratch.path());
+    let summed = scratch.path().join("summed");
+    let compact = format!(
+        "case \"$line\" in\n    *'\"method\":\"thread/compact/start\"'*)\n      echo x >> '{}'\n      out '{{\"id\":'$id',\"result\":{{}}}}'\n      out '{{\"method\":\"turn/started\",\"params\":{{\"threadId\":\"th-1\",\"turn\":{{\"id\":\"tu-c\",\"status\":\"inProgress\",\"items\":[]}}}}}}'\n      out '{{\"method\":\"item/completed\",\"params\":{{\"threadId\":\"th-1\",\"turnId\":\"tu-c\",\"item\":{{\"type\":\"contextCompaction\",\"id\":\"k\"}}}}}}'\n      out '{{\"method\":\"thread/tokenUsage/updated\",\"params\":{{\"threadId\":\"th-1\",\"turnId\":\"tu-c\",\"tokenUsage\":{{\"total\":{{\"inputTokens\":3000,\"cachedInputTokens\":600,\"outputTokens\":95}},\"last\":{{\"totalTokens\":4000}},\"modelContextWindow\":258400}}}}}}'\n      out '{{\"method\":\"turn/completed\",\"params\":{{\"threadId\":\"th-1\",\"turn\":{{\"id\":\"tu-c\",\"status\":\"completed\",\"items\":[]}}}}}}' ;;\n",
+        summed.display()
+    );
+    let full = r#""totalTokens":1005},"last":{"totalTokens":200000},"modelContextWindow":258400}}}'"#;
+    let script = FAKE.replacen("case \"$line\" in\n", &compact, 1).replacen(r#""totalTokens":1005}}}}'"#, full, 1);
+    assert!(script.contains("200000") && script.contains("compact"));
+    std::fs::write(&config.bin, script).unwrap();
+    let s = Server::start_with(dir.path(), |c| c.codex = config).await;
+    s.app.runners.summary_after_secs.store(1, std::sync::atomic::Ordering::Relaxed);
+    let created = codex_bot(&s, Some("gpt-a")).await;
+    s.send(&created.chat.id, "n1", "selam").await;
+    let used = || async {
+        sqlx::query_scalar::<_, i64>("SELECT output_tokens FROM turn_usage WHERE turn LIKE 'summary-%'").fetch_all(&s.app.hub.read).await.unwrap()
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while used().await.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the thread is summed up");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(used().await, [90], "only what the summing up wrote");
+    // It holds little now, so it is left alone.
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    assert_eq!(std::fs::read_to_string(&summed).unwrap().lines().count(), 1);
+    s.shutdown().await;
+}

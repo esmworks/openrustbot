@@ -12,6 +12,7 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use futures_util::StreamExt;
+pub use engine::voice_notes::is_voice_note;
 use i18n::{Key, Text};
 use protocol::{ErrorCode, FileInfo, Person, TranscribeAvailable, Transcript};
 use serde_json::Value;
@@ -23,13 +24,6 @@ use std::time::Duration;
 pub const MAX_BYTES: u64 = 24 << 20;
 /// How long a provider has to answer.
 const TIMEOUT: Duration = Duration::from_secs(120);
-
-/// Whether a file is a voice note: how a chat app names one (`voice-<id>.<ext>`), or the app does.
-pub fn is_voice_note(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    let Some(rest) = name.strip_prefix("voice-") else { return false };
-    rest.rsplit_once('.').is_some_and(|(_, ext)| matches!(ext, "ogg" | "oga" | "opus" | "m4a" | "mp3" | "wav" | "webm"))
-}
 
 /// The name a chat app's voice note is kept under, `voice-<id>.<ext>`, so it is told from other audio files. The
 /// extension follows the type, then the name the app gave it, and is `m4a` when neither says.
@@ -241,16 +235,6 @@ mod tests {
         assert_eq!(prompt_for("openai", Some("de")), punctuated("de"));
         assert_eq!(prompt_for("custom", Some("tr")), None, "an endpoint not known to take it is not sent it");
         assert_eq!(prompt_for("openai", None), None);
-    }
-
-    #[test]
-    fn voice_notes_are_told_by_the_name_a_chat_app_gives_them() {
-        for yes in ["voice-1.ogg", "voice-20260101-101010.m4a", "Voice-7.OGA", "voice-x.opus", "voice-x.mp3", "voice-x.wav", "voice-x.webm"] {
-            assert!(is_voice_note(yes), "{yes}");
-        }
-        for no in ["voice.ogg", "voice-1.png", "my-voice-1.ogg", "voice-1", "audio-1.mp3", "voice-1.ogg.exe", ""] {
-            assert!(!is_voice_note(no), "{no}");
-        }
     }
 
     #[test]

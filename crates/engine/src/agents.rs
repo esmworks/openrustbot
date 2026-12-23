@@ -33,6 +33,8 @@
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 pub use crate::step_paths::{allowed, changes_locked, reaches};
 pub(crate) use crate::step_paths::{inside, request_paths};
 use serde_json::{Value, json};
@@ -223,6 +225,8 @@ struct Caps {
     load: bool,
     resume: bool,
     http: bool,
+    /// It takes sound in a prompt.
+    audio: bool,
     /// The first way the agent offers to sign in, tried once when it says its login is missing.
     auth: Option<String>,
 }
@@ -234,6 +238,7 @@ impl Caps {
             load: c.get("loadSession").and_then(Value::as_bool).unwrap_or(false),
             resume: c.pointer("/sessionCapabilities/resume").is_some_and(Value::is_object),
             http: c.pointer("/mcpCapabilities/http").and_then(Value::as_bool).unwrap_or(false),
+            audio: c.pointer("/promptCapabilities/audio").and_then(Value::as_bool).unwrap_or(false),
             auth: result["authMethods"].as_array().and_then(|m| m.first()).and_then(|m| m["id"].as_str()).map(str::to_owned),
         }
     }
@@ -826,7 +831,15 @@ impl Agent {
             _ => said.push_str(text),
         }
         self.spend.prompt();
-        let id = self.request("session/prompt", json!({ "sessionId": session, "prompt": [{ "type": "text", "text": said }] }));
+        let mut prompt = vec![json!({ "type": "text", "text": said })];
+        if self.caps.audio {
+            for note in crate::voice_notes::in_text(text, &self.setup.workdir) {
+                if let Some(bytes) = crate::voice_notes::read(&note) {
+                    prompt.push(json!({ "type": "audio", "mimeType": note.mime, "data": STANDARD.encode(bytes) }));
+                }
+            }
+        }
+        let id = self.request("session/prompt", json!({ "sessionId": session, "prompt": prompt }));
         self.phase = Phase::Ready { prompt: Some(id) };
     }
 

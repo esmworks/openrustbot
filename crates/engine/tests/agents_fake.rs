@@ -27,7 +27,7 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
       resume='{}'; [ "$RESUME" = 1 ] && resume='{"resume":{}}'
-      out '{"jsonrpc":"2.0","id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":'$([ "$LOAD" = 1 ] && echo true || echo false)',"mcpCapabilities":{"http":'$([ "$HTTP" = 1 ] && echo true || echo false)'},"sessionCapabilities":'$resume'},"authMethods":[{"id":"fake-login","name":"Login"}],"agentInfo":{"name":"Fake"}}}' ;;
+      out '{"jsonrpc":"2.0","id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":'$([ "$LOAD" = 1 ] && echo true || echo false)',"mcpCapabilities":{"http":'$([ "$HTTP" = 1 ] && echo true || echo false)'},"promptCapabilities":{"audio":'$([ -f "$DIR/hears" ] && echo true || echo false)'},"sessionCapabilities":'$resume'},"authMethods":[{"id":"fake-login","name":"Login"}],"agentInfo":{"name":"Fake"}}}' ;;
     *'"method":"authenticate"'*)
       out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32000,"message":"Authentication required"}}' ;;
     *'"method":"session/new"'*)
@@ -404,4 +404,24 @@ async fn the_effort_is_set_from_the_levels_the_bot_s_model_offers() {
     let log = rig.log();
     assert!(log.contains(r#""configId":"model","value":"m/b""#), "{log}");
     assert!(log.contains(r#""configId":"effort","value":"high""#), "{log}");
+}
+
+#[tokio::test]
+async fn an_agent_that_takes_sound_is_given_a_voice_note_and_another_is_not() {
+    for hears in [true, false] {
+        let rig = rig(false, false, true, false);
+        if hears {
+            std::fs::write(rig.dir.path().join("hears"), "").unwrap();
+        }
+        std::fs::create_dir_all(&rig.setup.workdir).unwrap();
+        std::fs::write(rig.setup.workdir.join("voice-7.ogg"), b"OggS\0\x02").unwrap();
+        let mut agent = rig.driver();
+        turn(&mut agent, "Files sent with this message, in your working folder:\n- voice-7.ogg (audio/ogg, 6 bytes)").await;
+        let log = rig.log();
+        let sent: serde_json::Value = serde_json::from_str(log.lines().find(|l| l.contains("session/prompt")).unwrap()).unwrap();
+        let sound = sent["params"]["prompt"].get(1).cloned();
+        let given = serde_json::json!({ "type": "audio", "mimeType": "audio/ogg", "data": "T2dnUwAC" });
+        assert_eq!(sound, hears.then_some(given));
+        agent.close().await;
+    }
 }

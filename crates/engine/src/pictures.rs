@@ -21,8 +21,8 @@ pub struct Picture {
     pub mime: &'static str,
 }
 
-/// The pictures among the files a turn's text lists, with a path relative to `workdir` made whole.
-pub fn in_text(text: &str, workdir: &Path) -> Vec<Picture> {
+/// The files a turn's text lists, each with its kind, and with a path relative to `workdir` made whole.
+pub(crate) fn listed<'a>(text: &'a str, workdir: &Path) -> Vec<(PathBuf, &'a str)> {
     let mut found = vec![];
     let mut listing = false;
     for line in text.lines() {
@@ -35,14 +35,17 @@ pub fn in_text(text: &str, workdir: &Path) -> Vec<Picture> {
             continue;
         };
         let Some((path, about)) = item.rsplit_once(" (") else { continue };
-        let Some(mime) = about.split(',').next().and_then(|m| KINDS.iter().find(|k| **k == m.trim())) else { continue };
+        let Some(kind) = about.split(',').next() else { continue };
         let path = Path::new(path);
-        let path = if path.is_absolute() { path.to_owned() } else { workdir.join(path) };
-        if found.len() < MAX_PICTURES {
-            found.push(Picture { path, mime });
-        }
+        found.push((if path.is_absolute() { path.to_owned() } else { workdir.join(path) }, kind.trim()));
     }
     found
+}
+
+/// The pictures among the files a turn's text lists.
+pub fn in_text(text: &str, workdir: &Path) -> Vec<Picture> {
+    let known = |(path, kind): (PathBuf, &str)| KINDS.iter().find(|k| **k == kind).map(|mime| Picture { path, mime });
+    listed(text, workdir).into_iter().filter_map(known).take(MAX_PICTURES).collect()
 }
 
 /// Words someone other than the server wrote, with any line that would start a list of files sent turned aside:
