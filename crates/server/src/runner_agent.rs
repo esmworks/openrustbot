@@ -157,12 +157,16 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         let shown = account.map(|(key, c)| (key, c.map_or("sign-in", |c| if c.kind == engine::CredentialKind::ApiKey { "api_key" } else { "token" }).to_owned()));
         return (Driver::Script(engine::script::Script::with_gate(gate(vec![])).with_model(model).with_account(shown)), None);
     }
-    // A group chat's agents get none of the server's tools and none of the owner's connections (the other people in
-    // the chat would reach them through the bot), and work in a folder of the chat's own, not the bot's.
+    // A group chat's agents get none of the server's tools and of the owner's connections only those opened to the chat
+    // (the other people in it reach them through the bot), and work in a folder of the chat's own, not the bot's.
     // A guest's chat gets them neither.
     let apart = chat.group || chat.guest.is_some();
-    let connections = if apart { vec![] } else { crate::connections::for_chat(app, &chat.owner, &chat.bot.id).await };
-    let key = app.mcp_url.get().filter(|_| !apart).map(|url| {
+    let connections = match (apart, chat.group) {
+        (false, _) => crate::connections::for_chat(app, &chat.owner, &chat.bot.id).await,
+        (true, true) => crate::group_chats::connections::open_to(app, &chat.id, &chat.owner, &chat.bot.id).await.into_iter().map(|r| r.slug).collect(),
+        (true, false) => vec![],
+    };
+    let key = app.mcp_url.get().filter(|_| !apart || !connections.is_empty()).map(|url| {
         let caller = crate::mcp::Caller { chat: chat.id.clone(), bot: chat.bot.id.clone(), person: chat.owner.clone() };
         // The tools are listed for the model the agent runs on, which a routine or the fallback may have changed.
         let runs_on = crate::mcp::RunsOn { engine: chat.engine.clone(), model: model.clone() };
@@ -258,7 +262,9 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     }
     if chat.group {
         // The owner's notes are theirs alone; the other people in the chat would read them through the bot.
-        let parts: Vec<String> = [Some(preamble(&chat.bot, None)), own, Some(crate::group_chats::RULES.to_owned())].into_iter().flatten().collect();
+        let open = crate::group_chats::connections::open_to(app, &chat.id, &chat.owner, &chat.bot.id).await;
+        let rules = format!("{} {}", crate::group_chats::RULES, crate::group_chats::connections::rules(&open));
+        let parts: Vec<String> = [Some(preamble(&chat.bot, None)), own, Some(rules)].into_iter().flatten().collect();
         return Some(parts.join("\n\n"));
     }
     let language = app.known_locale_of(&chat.owner);

@@ -26,6 +26,12 @@ import Testing
         #expect(ada.shareable(shared) == true)
     }
 
+    @Test func aCardInAGroupChatIsForTheOneWhoMadeIt() {
+        let group = Chat(id: "g", title: "Fiyat", bot: "b", group: GroupInfo(owner: Person(id: "ada", name: "Ada"), bots: [], people: []))
+        #expect(store(me: "bo", [group]).othersToAnswer(approval("g")) == "ada")
+        #expect(store(me: "ada", [group]).othersToAnswer(approval("g")) == nil)
+    }
+
     @Test func theOwnerIsAskedOnceAndOnTheMainChatOnly() {
         let main = Chat(id: "c", title: "Fiyat", bot: "b", readers: ["bo"])
         let later = Chat(id: "d", title: "Yeni", bot: "b", readers: ["bo"])

@@ -446,8 +446,9 @@ pub async fn settle(app: &App, person: &str, id: &str, values: Option<&[CardValu
     if card.state != CardState::Pending {
         return Ok(Err(Refused::Closed));
     }
-    // What a bot may do is the owner's to allow: a member of a group chat sees the card but cannot answer it.
-    if is_approval(&card) && app.hub.chat(&card.chat).await?.is_none_or(|c| c.owner != person) {
+    // What a bot may do is the owner's to allow: a member of a group chat sees the card but cannot answer it. There
+    // that holds for every card, as a mail to send or a post to make is one of the owner's account.
+    if (is_approval(&card) || app.hub.is_group_chat(&card.chat)) && app.hub.chat(&card.chat).await?.is_none_or(|c| c.owner != person) {
         return Ok(Err(Refused::NotYours));
     }
     let (state, outcome) = match values {

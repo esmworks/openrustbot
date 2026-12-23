@@ -118,9 +118,10 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
     }
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(json!({}));
-    // A group chat's bots have no tools, the server's or a connection's: the other people in the chat would reach what
-    // the owner keeps privately through them. Whatever key a process holds, this is answered first.
-    if app.hub.is_group_chat(&caller.chat) && matches!(method, "tools/list" | "tools/call") {
+    // A group chat's bots have none of the server's tools: the other people in the chat would reach what the owner
+    // keeps privately through them. Whatever key a process holds, this is answered first. Of the owner's connections
+    // they have those opened to the chat (`connections::for_caller`).
+    if matches!(served, Served::Own) && app.hub.is_group_chat(&caller.chat) && matches!(method, "tools/list" | "tools/call") {
         let result = if method == "tools/list" {
             json!({ "tools": [] })
         } else {
@@ -168,7 +169,7 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             let ran = if name == crate::tool_catalog::RUN { args.get("name").and_then(Value::as_str).unwrap_or(name) } else { name }.to_owned();
             let done = match &served {
                 Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
-                Served::Connection(slug) => match crate::credits::guard(&app, &caller, slug, name, &args).await {
+                Served::Connection(slug) => match crate::group_chats::connections::guard(&app, &caller, slug, name, &args).await {
                     Err(held) => Err(held),
                     Ok(()) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
                         Some(done) => done,

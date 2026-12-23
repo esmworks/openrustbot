@@ -1322,11 +1322,14 @@ public struct GroupInfo: Codable, Sendable, Equatable {
     public var bots: [GroupBot]
     /// The other people in it.
     public var people: [Person]
+    /// The connections of the owner's its bots may use while others are in it; everyone in the chat sees which.
+    public var connections: [GroupConnection]?
 
-    public init(owner: Person, bots: [GroupBot], people: [Person]) {
+    public init(owner: Person, bots: [GroupBot], people: [Person], connections: [GroupConnection]? = nil) {
         self.owner = owner
         self.bots = bots
         self.people = people
+        self.connections = connections
     }
 }
 
@@ -1352,6 +1355,20 @@ public struct GroupBot: Codable, Sendable, Equatable {
         self.name = name
         self.avatar = avatar
         self.color = color
+    }
+}
+
+/// A connection open to a group chat, as much of it as the chat's members may see.
+public struct GroupConnection: Codable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    /// The catalog entry it was made from (`gmail`), for its logo.
+    public var catalog: String?
+
+    public init(id: String, name: String, catalog: String? = nil) {
+        self.id = id
+        self.name = name
+        self.catalog = catalog
     }
 }
 
@@ -5640,6 +5657,17 @@ public struct SetGroupMembers: Codable, Sendable, Equatable {
     public init(bots: [String], people: [String]? = nil) {
         self.bots = bots
         self.people = people
+    }
+}
+
+/// `PUT /api/chats/{chat}/connections` (the chat's owner): which of their connections the chat's bots may use while
+/// others are in it, as the whole list. Not a part of [`SetGroupMembers`], where a client that does not know it would
+/// close them all.
+public struct SetGroupConnections: Codable, Sendable, Equatable {
+    public var connections: [String]
+
+    public init(connections: [String]) {
+        self.connections = connections
     }
 }
 

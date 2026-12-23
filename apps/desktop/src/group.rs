@@ -20,6 +20,8 @@ pub struct Form {
     pub title: TextEdit,
     pub bots: Vec<String>,
     pub people: Vec<String>,
+    /// The person's connections open to the chat.
+    pub connections: Vec<String>,
     pub busy: bool,
     pub error: Option<String>,
 }
@@ -365,6 +367,13 @@ pub(crate) fn panel(s: &Host, p: &Pal) -> Option<El> {
         let lead = s.store.bots().iter().find(|b| b.id == bot.id).map(|b| shell::avatar(b, 28.0)).unwrap_or_else(|| face(bot, 28.0));
         list = list.child(line(format!("bot-{}", bot.id), lead, &bot.name, None));
     }
+    // Everyone in the chat sees what its bots reach, not only the one who opened it.
+    if !info.connections.is_empty() {
+        list = list.child(title("t-connections", t!("connect_title")));
+    }
+    for c in &info.connections {
+        list = list.child(line(format!("connection-{}", c.id), crate::discover_apps::logo(p, c.catalog.as_deref(), &c.name, 28.0), &c.name, None));
+    }
     list = list.child(
         col().key("group-hint").w_full().min_w(0.0).pt(12.0).child(
             text(t!("group_panel_hint"))
@@ -432,6 +441,7 @@ impl Host {
             if let Some(g) = &c.group {
                 form.bots = g.bots.iter().map(|b| b.id.clone()).collect();
                 form.people = g.people.iter().map(|x| x.id.clone()).collect();
+                form.connections = g.connections.iter().map(|x| x.id.clone()).collect();
             }
         } else if let Some(bot) = self.store.bots().iter().find(|b| b.archived != Some(true)) {
             // A chat of one bot answers everything said in it, so a new group starts with the first bot ticked.
@@ -439,6 +449,7 @@ impl Host {
         }
         self.group = form;
         self.screen = Screen::Group(chat);
+        self.load_connections();
         self.account_menu = false;
         self.chats_menu = false;
         self.model_menu = None;
@@ -470,6 +481,10 @@ impl Host {
             return;
         }
         let (bots, people, chat, api) = (f.bots.clone(), f.people.clone(), f.chat.clone(), self.api.clone());
+        // One removed since the page opened has no row to switch it off, and the server would refuse the whole list.
+        let all = self.settings.connect.list.as_ref();
+        let connections: Vec<String> = f.connections.iter().filter(|id| all.is_none_or(|l| l.connections.iter().any(|c| c.id == **id))).cloned().collect();
+        let open: Vec<String> = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).map(open_in).unwrap_or_default();
         let renamed = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).is_some_and(|c| c.title != title) && !title.is_empty();
         self.group.busy = true;
         self.group.error = None;
@@ -477,22 +492,42 @@ impl Host {
             let made = match &chat {
                 None => api.create_group_chat(&protocol::CreateGroupChat { title, bots, people }).await,
                 Some(id) => {
-                    let set = api.set_group_members(id, &protocol::SetGroupMembers { bots, people }).await;
+                    // What is closed is closed before anyone is let in, and what is opened only once those left out
+                    // are gone: nobody is in the chat with an account they were not meant to reach.
+                    let kept: Vec<String> = open.iter().filter(|c| connections.contains(c)).cloned().collect();
+                    let closed = if kept.len() < open.len() { api.set_group_connections(id, kept).await.map(|_| ()) } else { Ok(()) };
+                    let set = match closed {
+                        Ok(()) => api.set_group_members(id, &protocol::SetGroupMembers { bots, people }).await,
+                        Err(e) => Err(e),
+                    };
                     match set {
                         Ok(c) if renamed => api.rename_chat(&c.id, &title).await,
                         other => other,
                     }
                 }
             };
+            // The chat is there though its connections could not be opened: pressing again must not make another.
+            let id = made.as_ref().ok().map(|c| c.id.clone());
+            let made = match made {
+                Ok(c) if opens_others(&c, &connections) => api.set_group_connections(&c.id, connections).await,
+                other => other,
+            };
             Some(match made {
                 Ok(chat) => Incoming::Opened(chat),
-                Err(e) => Incoming::Panel(Loaded::GroupRefused(format!("{e:#}"))),
+                Err(e) => Incoming::Panel(Loaded::GroupRefused(id, format!("{e:#}"))),
             })
         });
     }
 
-    /// The server refused the page: the button works again, and the reason shows over the page.
-    pub(crate) fn group_refused(&mut self, why: String) {
+    /// The server refused the page: the button works again, and the reason shows over the page. `made` is the chat
+    /// when it was made or changed before that, which the page goes on with.
+    pub(crate) fn group_refused(&mut self, made: Option<String>, why: String) {
+        if self.group.chat.is_none() && let Some(made) = made {
+            self.group.chat = Some(made.clone());
+            if matches!(self.screen, Screen::Group(None)) {
+                self.screen = Screen::Group(Some(made));
+            }
+        }
         self.group.busy = false;
         self.group.error = Some(why);
     }
@@ -506,6 +541,17 @@ impl Host {
         };
         self.asking = Some(crate::ui::Ask::Yes { title: title.into(), words: words.into(), yes, then: crate::ui::YesFor::LeaveGroupChat(chat.to_owned()) });
     }
+}
+
+/// The connections open to the chat.
+fn open_in(chat: &Chat) -> Vec<String> {
+    chat.group.iter().flat_map(|g| g.connections.iter().map(|c| c.id.clone())).collect()
+}
+
+/// Whether `wanted` are other connections than those open to the chat.
+fn opens_others(chat: &Chat, wanted: &[String]) -> bool {
+    let open = open_in(chat);
+    open.len() != wanted.len() || wanted.iter().any(|w| !open.contains(w))
 }
 
 /// The page that makes a group chat or changes who is in one.
@@ -579,6 +625,36 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
             list = list.child(toggle_row(format!("gperson-{}", x.id), person_face(p, &x.name, 28.0), x.name.clone(), on, flip));
         }
         sections.push(list);
+    }
+    if mine && let Some(all) = &s.settings.connect.list {
+        // One that is signed out, or that none of the chosen bots may use, shows only while it is open here, so it can
+        // be closed: open, it would do nothing.
+        let connected = |c: &protocol::Connection| c.status == protocol::ConnectionStatus::Connected;
+        let used = |c: &protocol::Connection| c.all_bots || f.bots.iter().any(|b| c.bots.contains(b));
+        let shown: Vec<&protocol::Connection> = all.connections.iter().filter(|c| connected(c) && used(c) || f.connections.contains(&c.id)).collect();
+        let unused: Vec<&str> = all.connections.iter().filter(|c| connected(c) && !used(c)).map(|c| c.name.as_str()).collect();
+        sections.push(crate::botpage::section_title(p, "t-connections", t!("connect_title")));
+        let words = if shown.is_empty() && unused.is_empty() { t!("group_connections_none") } else { t!("group_connections_hint") };
+        sections.push(text(words).font(type_::LABEL).color(p.muted).wrap());
+        let mut list = col().key("group-connections").w_full().radius(16.0).border(1.0, p.border);
+        for (i, c) in shown.iter().enumerate() {
+            if i > 0 {
+                list = list.child(el().key(format!("rule-{}", c.id)).w_full().h(1.0).fill(p.border));
+            }
+            let id = c.id.clone();
+            let flip: Box<dyn Fn(&mut Host) + Send + Sync> = Box::new(move |s: &mut Host| Host::toggle(&mut s.group.connections, &id));
+            list = list.child(toggle_row(format!("gconnection-{}", c.id), crate::discover_apps::logo(p, c.catalog.as_deref(), &c.name, 28.0), c.name.clone(), f.connections.contains(&c.id), flip));
+        }
+        if !shown.is_empty() {
+            sections.push(list);
+        }
+        if !unused.is_empty() {
+            sections.push(text(t!("group_connections_unused", names = unused.join(", "))).font(type_::LABEL).color(p.muted).wrap());
+        }
+    }
+    if mine && s.settings.connect.list.is_none() {
+        sections.push(crate::botpage::section_title(p, "t-connections", t!("connect_title")));
+        sections.push(crate::discover::reading(p));
     }
     let save = mine.then(|| button(p, "group-save", if editing { t!("group_save") } else { t!("group_create") }, Variant::Submit, None, !f.busy).on_press(|s: &mut Host| s.save_group()));
     let heading = if editing { t!("group_heading_edit") } else { t!("group_new") };

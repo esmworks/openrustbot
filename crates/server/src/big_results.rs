@@ -134,16 +134,28 @@ async fn remove_loose(dir: &Path) {
     }
 }
 
-/// Removes what connection `slug` of `person` answered, from every bot's folder: the connection is gone.
+/// Removes what connection `slug` of `person` answered, from every bot's and group chat's folder: the connection is
+/// gone.
 pub async fn forget(app: &App, person: &str, slug: &str) {
+    for folders in ["workspaces", "group-workspaces"] {
+        let Ok(mut read) = tokio::fs::read_dir(app.config.data_dir.join(folders)).await else { continue };
+        while let Ok(Some(folder)) = read.next_entry().await {
+            forget_in(&folder.path(), person, slug).await;
+        }
+    }
+}
+
+/// Removes what connection `slug` of `person` answered in the group chat, to which it is no longer open.
+pub(crate) async fn forget_in_group(app: &App, chat: &str, person: &str, slug: &str) {
+    forget_in(&crate::project_dir::group_dir(&app.config.data_dir, chat), person, slug).await;
+}
+
+async fn forget_in(folder: &Path, person: &str, slug: &str) {
     let prefix = format!("{}.", plain(slug));
-    let Ok(mut bots) = tokio::fs::read_dir(app.config.data_dir.join("workspaces")).await else { return };
-    while let Ok(Some(bot)) = bots.next_entry().await {
-        let Ok(mut read) = tokio::fs::read_dir(bot.path().join(FOLDER).join(plain(person))).await else { continue };
-        while let Ok(Some(entry)) = read.next_entry().await {
-            if entry.file_name().to_str().is_some_and(|n| n.starts_with(&prefix)) {
-                let _ = tokio::fs::remove_file(entry.path()).await;
-            }
+    let Ok(mut read) = tokio::fs::read_dir(folder.join(FOLDER).join(plain(person))).await else { return };
+    while let Ok(Some(entry)) = read.next_entry().await {
+        if entry.file_name().to_str().is_some_and(|n| n.starts_with(&prefix)) {
+            let _ = tokio::fs::remove_file(entry.path()).await;
         }
     }
 }

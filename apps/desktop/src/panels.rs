@@ -376,7 +376,7 @@ pub enum Loaded {
     /// A bot as its page saved it.
     Saved(protocol::Bot),
     /// Why the group chat page was not saved.
-    GroupRefused(String),
+    GroupRefused(Option<String>, String),
     /// Why a bot's page was not saved, and a folder the save made before it failed.
     Refused(String, Option<String>),
     /// A bot as it was archived.
@@ -646,7 +646,7 @@ impl Host {
             Loaded::Library(bot, library) => self.library_loaded(bot, library),
             Loaded::ScreenChecked(id, state, was_live) => self.screen_checked(id, state, was_live),
             Loaded::Refused(why, folder) => self.refused(why, folder),
-            Loaded::GroupRefused(why) => self.group_refused(why),
+            Loaded::GroupRefused(made, why) => self.group_refused(made, why),
             Loaded::Saved(bot) => self.saved(bot),
             Loaded::Archived(bot) => self.archived(bot),
             Loaded::Bot(bot) => self.store.apply(protocol::ServerMsg::Bot { rev: 0, bot }),

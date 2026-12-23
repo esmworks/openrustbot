@@ -143,6 +143,7 @@ pub const DEFAULT_OWNER_NAME: &str = "Owner";
 mod bots;
 mod cards;
 mod chats;
+mod group_connections;
 mod group_members;
 mod import;
 mod live_words;

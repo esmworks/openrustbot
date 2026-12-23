@@ -27,8 +27,13 @@ answered by those with something to say.
   accounts, up to three work at once, and one at work does not hold up the others. The chat shows who is working; what
   they say, and the cards that wait for you, come to the chat, and their steps stay at the desk. The bots share a folder
   for the files they hand each other.
-- Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without tools,
-  so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
+- Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without the
+  app's tools, so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
+- For work on something shared, such as a table in Google Sheets, open that connection to the chat: Group settings ›
+  Connections on the desktop, by the one who made the chat. Its bots then read it for everyone in the chat, and the
+  panel beside the chat shows everyone what is open. A call that may change something waits on a card only you can
+  answer. "Always allow" on it holds for that tool in that chat, until you close the connection there; what you allowed
+  always elsewhere does not count in the chat. Your other connections stay closed.
 
 ## A file being written
 

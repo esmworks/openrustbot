@@ -27,6 +27,8 @@ pub(crate) async fn save(app: &App, row: &Row, bots: Option<Vec<String>>) -> any
         }
     }
     w.commit().await?;
+    drop(conn);
+    app.hub.tell_group_chats(&app.hub.group_chats_with(&row.id).await?).await?;
     Ok(())
 }
 

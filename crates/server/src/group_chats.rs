@@ -17,13 +17,15 @@
 //! The chat belongs to the person who made it, and every bot works for them: the bots must be ones they may use, and
 //! each runs on its own engine and model under its own instructions. The other people in the chat must not reach what
 //! the owner keeps privately through a bot, so with other people in the chat a bot has none of the server's tools (no notes or
-//! memory, no tables, vault, browser or computer, no other bots, tasks, routines or follow-ups, no cards) and none of
-//! the owner's connections, and its instructions leave out the owner's notes. It works in a folder of the chat's own.
+//! memory, no tables, vault, browser or computer, no other bots, tasks, routines or follow-ups) and of the owner's
+//! connections only those the owner opened to the chat ([`connections`]), and its instructions leave out the owner's
+//! notes. It works in a folder of the chat's own.
 //! What it spends counts against the owner's limits. The engines' own file and shell tools are not confined to that
 //! folder (they are not for any chat), and they run as the server's user: so a person may be in a group chat only with
 //! bots they could talk to on their own (theirs, or shared with them), and a bot answers a run of turns only when the
 //! person who began it may use it. A group chat then lets nobody do through a bot more than sharing already let them.
 
+pub(crate) mod connections;
 pub(crate) mod desks;
 
 use crate::api::{Failure, bad};
@@ -61,8 +63,8 @@ Answer the person or bot who wrote to you. When a message names no one and is of
 concerns you or you have something useful to add that the others have not said; otherwise answer with only NO_REPLY, \
 which nobody sees. Do not repeat what another bot already said. To hand a question to another bot of the chat, write its \
 name with an @ in your answer, as @Name; that bot answers next. Hand over only when it helps, since hand-overs stop \
-after a few in a row. In this chat you have no memory or notes, no accounts and none of the chat app's own tools; what \
-you know of the people is only what is said here. Say so if someone asks for more.";
+after a few in a row. In this chat you have no memory or notes and none of the chat app's own tools; what you know of \
+the people is only what is said here. Say so if someone asks for more.";
 
 /// How a bot was asked to answer, which decides whether it may stay quiet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,6 +352,8 @@ struct Open<'a> {
     driver: Driver,
     _key: Option<McpKey<'a>>,
     session_saved: bool,
+    /// What it was told of the connections open to the chat.
+    connections: String,
 }
 
 struct Running {
@@ -716,18 +720,22 @@ async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open
         group: true,
         guest: None,
     };
-    // The agent is made again when its bot or session changed since it was opened.
-    if open.get(&bot.id).is_some_and(|o| o.row.bot != row.bot || o.row.session_id != row.session_id) && let Some(mut old) = open.remove(&bot.id) {
+    let connections = connections::rules(&connections::open_to(app, &room.id, &room.owner, &bot.id).await);
+    // The agent is made again when its bot or session changed since it was opened, or the connections open to the chat.
+    if open.get(&bot.id).is_some_and(|o| o.row.bot != row.bot || o.row.session_id != row.session_id || o.connections != connections) && let Some(mut old) = open.remove(&bot.id) {
         old.driver.close().await;
     }
     if !open.contains_key(&bot.id) {
         let (driver, key) = crate::runner::make_driver(app, &row).await;
-        open.insert(bot.id.clone(), Open { session_saved: row.session_started, row: row.clone(), driver, _key: key });
+        open.insert(bot.id.clone(), Open { session_saved: row.session_started, row: row.clone(), driver, _key: key, connections });
     }
     let o = open.get_mut(&bot.id).ok_or_else(|| "the bot's agent could not be opened".to_owned())?;
     o.row = row;
     let (prompt, upto) = prompt(app, room, seat, &seats, turn, Session::Seat).await.map_err(|e| format!("{e:#}"))?;
-    let prompt = crate::clock::with(app, &o.row, "", prompt).await;
+    let mut prompt = crate::clock::with(app, &o.row, "", prompt).await;
+    if matches!(o.driver, Driver::Agent(_)) && seat.session_started {
+        prompt = connections::as_now(&prompt, &o.connections);
+    }
     // An agent that cannot open its session again starts a new one that has to be told the chat.
     if matches!(o.driver, Driver::Agent(_)) && !o.driver.is_open() && seat.session_started {
         o.driver.set_recap(recap(app, &room.id, &bot.id).await);

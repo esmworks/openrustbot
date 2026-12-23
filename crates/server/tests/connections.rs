@@ -1575,3 +1575,100 @@ async fn a_step_that_costs_credits_is_written_down_once_with_the_persons_answer(
     assert_eq!(of_draw, [("mcp__studio__draw".to_owned(), "refused".to_owned())]);
     s.shutdown().await;
 }
+
+/// With someone else in a group chat its bots reach only the connections its owner opened to it, and what would change
+/// something there waits for the owner alone, though the bot has full access.
+#[tokio::test]
+async fn a_group_chats_bot_uses_the_connections_its_owner_opened_and_writes_only_with_their_yes() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-1".into()];
+    let add = |name: &str| json!({ "url": format!("{base}/mcp"), "name": name, "auth": "token", "token": "tok-1" });
+    let (sheets, private) = (made(&s, add("Sheets")).await, made(&s, add("Private")).await);
+
+    let row = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap();
+    let (owner, bot) = (row.owner.clone(), row.bot.id.clone());
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    s.app.hub.set_shares(&bot, &[("p-ada".into(), protocol::ShareLevel::Talk)]).await.unwrap();
+    let new = json!({ "title": "Fiyat", "bots": [bot], "people": ["p-ada"] }).to_string();
+    let (status, text) = s.http("POST", "/api/group-chats", Some(&new), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let group: protocol::Chat = serde_json::from_str(&text).unwrap();
+    let room = s.app.hub.chat(&group.id).await.unwrap().unwrap();
+    s.app.hub.start_turn(&room, &[]).await.unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: group.id.clone(), bot: bot.clone(), person: owner.clone() });
+    let open = |ids: Vec<String>| {
+        let (s, path) = (&s, format!("/api/chats/{}/connections", group.id));
+        async move { s.http("PUT", &path, Some(&json!({ "connections": ids }).to_string()), &[]).await }
+    };
+    let read = |slug: &str| call_tool(&s, &key, &format!("/mcp/c/{slug}"), "search_threads", json!({ "text": "prices" }));
+    let write = |args: Value| call_tool(&s, &key, "/mcp/c/sheets", "echo", args);
+    let calls = || f.lock().unwrap().calls.len();
+
+    // Nothing is open until the owner opens it.
+    assert!(read("sheets").await.unwrap()["error"].is_string());
+    assert!(list_tools(&s, &key, "/mcp/c/sheets").await["error"].is_object());
+    assert_eq!(calls(), 0);
+    assert_eq!(open(vec!["nope".into()]).await.0, 404, "only a connection of the owner's");
+    let (status, text) = open(vec![sheets.id.clone()]).await;
+    assert_eq!(status, 200, "{text}");
+    let info = serde_json::from_str::<protocol::Chat>(&text).unwrap().group.unwrap();
+    assert_eq!(info.connections, [protocol::GroupConnection { id: sheets.id.clone(), name: "Sheets".into(), catalog: None }]);
+
+    // What reads goes on; the connection left closed and the server's own tools stay out of reach.
+    assert!(read("sheets").await.unwrap().as_str().unwrap().starts_with("prices"));
+    assert!(read("private").await.unwrap()["error"].is_string());
+    assert_eq!(list_tools(&s, &key, "/mcp").await["result"]["tools"], json!([]));
+    assert_eq!(calls(), 1);
+
+    // A file named in a call is one of the chat's own folder, not of the bot's or its owner's.
+    let folders = server::project_dir::reachable(&s.app, &room).await;
+    assert_eq!(folders, [server::project_dir::group_dir(dir.path(), &group.id)]);
+
+    // What may write asks, and another member cannot answer.
+    let mut feed = s.connect(None).await;
+    let (refused, ()) = tokio::join!(write(json!({ "text": "row" })), async {
+        let card = asked_card(&mut feed).await;
+        assert_eq!(card.chat, group.id);
+        let yes = [protocol::CardValue { id: "approval".into(), values: vec!["allow".into()] }];
+        let theirs = server::cards::settle(&s.app, "p-ada", &card.id, Some(&yes)).await.unwrap();
+        assert!(matches!(theirs, Err(server::cards::Refused::NotYours)));
+        press(&s, &card, "approval", "deny").await;
+    });
+    assert!(refused.unwrap().to_string().contains("did not allow it"));
+    assert_eq!(calls(), 1, "nothing was written");
+    let (written, ()) = tokio::join!(write(json!({ "text": "row" })), async { press(&s, &asked_card(&mut feed).await, "approval", "allow").await });
+    assert!(written.unwrap().as_str().unwrap().starts_with("row"));
+    assert_eq!(calls(), 2);
+
+    // What the bot may always do elsewhere is asked about here all the same: that rule was not made for these people.
+    let always = protocol::UpdateBot { allow_rules: Some(vec!["mcp__sheets__echo".into()]), ..Default::default() };
+    s.app.hub.update_bot(&bot, &always).await.unwrap();
+    let (written, ()) = tokio::join!(write(json!({ "text": "row" })), async { press(&s, &asked_card(&mut feed).await, "approval", "always").await });
+    assert!(written.unwrap().as_str().unwrap().starts_with("row"));
+    // Allowed always on this chat's card, it goes on, also when another connection is opened beside it.
+    assert_eq!(s.app.hub.group_allowed(&group.id).await.unwrap(), ["mcp__sheets__echo"]);
+    assert_eq!(open(vec![sheets.id.clone(), private.id.clone()]).await.0, 200);
+    assert!(write(json!({ "text": "row" })).await.unwrap().as_str().unwrap().starts_with("row"));
+    assert_eq!(calls(), 4);
+
+    // Closed again, it is closed for the agent that is open already, with what it answered at length and what was
+    // allowed; one removed leaves the chat's list.
+    let kept = server::project_dir::group_dir(dir.path(), &group.id).join("mcp-results").join(&owner);
+    std::fs::create_dir_all(&kept).unwrap();
+    let (gone, stays) = (kept.join("sheets.read.1.a.txt"), kept.join("private.read.1.a.txt"));
+    std::fs::write(&gone, "prices").unwrap();
+    std::fs::write(&stays, "prices").unwrap();
+    assert_eq!(open(vec![private.id.clone()]).await.0, 200);
+    assert!(!gone.exists() && stays.exists());
+    assert!(s.app.hub.group_allowed(&group.id).await.unwrap().is_empty());
+    assert!(read("sheets").await.unwrap()["error"].is_string());
+    assert!(read("private").await.unwrap().is_string());
+    assert_eq!(s.http("DELETE", &format!("/api/connections/{}", private.id), None, &[]).await.0, 204);
+    let (_, text) = s.http("GET", "/api/state", None, &[]).await;
+    let state: protocol::ServerState = serde_json::from_str(&text).unwrap();
+    let info = state.chats.iter().find(|c| c.id == group.id).unwrap().group.clone().unwrap();
+    assert!(info.connections.is_empty());
+    s.shutdown().await;
+}

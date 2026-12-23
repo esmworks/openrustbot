@@ -209,6 +209,11 @@ pub(crate) async fn note_free_step(app: &App, row: &crate::hub::ChatRow, step: O
     if (gated && crate::second_yes::has_rules(app, &row.bot.id).await) || !matches!(crate::routine_trials::look_of_chat(app, &row.id).await, Ok(None)) {
         return;
     }
+    // So is what a group chat's owner is asked about (`group_chats::connections`).
+    let caller = crate::mcp::Caller { chat: row.id.clone(), bot: row.bot.id.clone(), person: row.owner.clone() };
+    if crate::group_chats::connections::asks(app, &caller, tool).await {
+        return;
+    }
     // One that spends credits is asked about when it is called, and written down with that answer.
     if !matches!(crate::credits::spends(app, &row.owner, tool).await, Ok(None)) {
         return;

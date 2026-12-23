@@ -180,7 +180,7 @@ fn card(s: &Host, p: &Pal, card: &Card) -> El {
         CardState::Skipped => body = body.child(hint(p, t!("cards_skipped"))),
         CardState::Expired => body = body.child(hint(p, t!("cards_expired"))),
         CardState::Pending if others => {
-            let owner = s.store.others_chat(&card.chat).map(|o| s.person_name(o)).unwrap_or_default();
+            let owner = s.store.card_owner(card).map(|o| s.person_name(o)).unwrap_or_default();
             body = body.child(hint(p, &t!("together_owner_answers", name = owner)));
         }
         CardState::Pending if !card.spec.shows_only() => {

@@ -17,6 +17,12 @@ impl Api {
     pub async fn set_together(&self, chat: &str, together: bool) -> anyhow::Result<Chat> {
         self.call(self.http.put(self.url(&format!("/api/chats/{chat}/together"))).json(&protocol::SetTogether { together })).await
     }
+
+    /// Sets which of the person's connections the bots of a group chat they made may use while others are in it, as
+    /// the whole list.
+    pub async fn set_group_connections(&self, chat: &str, connections: Vec<String>) -> anyhow::Result<Chat> {
+        self.call(self.http.put(self.url(&format!("/api/chats/{chat}/connections"))).json(&protocol::SetGroupConnections { connections })).await
+    }
 }
 
 /// Whether the card asks if a bot may do something, which is its owner's alone to allow.
@@ -36,9 +42,18 @@ impl ChatStore {
         self.chats().iter().find(|c| c.id == chat)?.owner.as_deref().filter(|o| *o != self.me)
     }
 
-    /// Whether the card waits on someone else: an approval in another person's shared chat.
+    /// Who alone may answer the card, when that is someone else: an approval in their shared chat, or any card in a
+    /// group chat they made, as its bots ask there about the owner's accounts.
+    pub fn card_owner(&self, card: &Card) -> Option<&str> {
+        match self.chats().iter().find(|c| c.id == card.chat)?.group.as_ref() {
+            Some(group) => Some(group.owner.id.as_str()).filter(|o| *o != self.me),
+            None => self.others_chat(&card.chat).filter(|_| is_approval(card)),
+        }
+    }
+
+    /// Whether the card waits on someone else.
     pub fn others_to_answer(&self, card: &Card) -> bool {
-        is_approval(card) && self.others_chat(&card.chat).is_some()
+        self.card_owner(card).is_some()
     }
 }
 
@@ -72,5 +87,19 @@ mod tests {
         waits.sort_unstable();
         assert_eq!(waits, ["b", "q"]);
         assert_eq!((store.others_chat("shared"), store.others_chat("own")), (Some("ada"), None));
+    }
+
+    #[test]
+    fn a_card_in_a_group_chat_waits_on_the_one_who_made_it() {
+        let group = protocol::GroupInfo { owner: protocol::Person { id: "ada".into(), name: "Ada".into() }, ..Default::default() };
+        let chat = Chat { id: "g".into(), bot: "b".into(), group: Some(group), ..Default::default() };
+        for (me, waits) in [("bo", 0), ("ada", 2)] {
+            let mut store = ChatStore::default();
+            store.set_me(me);
+            store.set_catalog(vec![], vec![], vec![chat.clone()]);
+            store.apply(asked("a", "g", "approval"));
+            store.apply(asked("q", "g", "when"));
+            assert_eq!(store.waiting_cards().count(), waits, "{me}");
+        }
     }
 }

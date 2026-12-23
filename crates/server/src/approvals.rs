@@ -550,7 +550,7 @@ pub fn look_allows(look: Look, request: &PermissionRequest) -> bool {
 }
 
 /// Whether `tool` (`mcp__<slug>__<name>`) is one of `owner`'s connections' that `bot` sees and that only reads.
-async fn connection_reads(app: &App, owner: &str, bot: &str, tool: &str) -> anyhow::Result<bool> {
+pub(crate) async fn connection_reads(app: &App, owner: &str, bot: &str, tool: &str) -> anyhow::Result<bool> {
     match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
         Some((slug, name)) if slug != engine::MCP_SERVER_NAME => crate::connections::watchable(app, owner, bot, slug, name).await,
         _ => Ok(false),
@@ -649,6 +649,14 @@ pub async fn ask_for_credits(app: &App, caller: &crate::mcp::Caller, tool: &str,
     decide(&app, chat, bot, owner, &[], request, Asker::Credits, None).await
 }
 
+/// Asks the owner of the caller's group chat on a card about a call of a connection opened to it that may change
+/// something, whatever the bot's mode, unless they allowed that tool always there (`group_chats::connections`).
+pub async fn ask_in_group(app: &App, caller: &crate::mcp::Caller, tool: &str, args: &Value) -> anyhow::Result<Decision> {
+    let request = PermissionRequest { tool: tool.to_owned(), command: None, input: args.clone(), summary: None };
+    let Some(app) = app.runners.app() else { return Ok(Decision::Deny("The server is stopping.".into())) };
+    decide(&app, &caller.chat, &caller.bot, &caller.person, &[], request, Asker::Group, None).await
+}
+
 /// Who puts a request to [`decide`].
 #[derive(Clone, Copy, PartialEq)]
 enum Asker {
@@ -658,6 +666,8 @@ enum Asker {
     OwnTool,
     /// [`ask_for_credits`], which asks whatever the bot's mode.
     Credits,
+    /// [`ask_in_group`], which asks the person themself whatever the bot's mode.
+    Group,
 }
 
 /// Decides one request. At the gate a server's own tool of a run that someone else's words started goes on, to be
@@ -699,9 +709,17 @@ async fn decide(
     if let Some(look) = crate::routine_trials::look_of_chat(app, chat).await? {
         return look_decide(app, chat, (bot, owner), look, secrets, &request).await;
     }
+    // What may change something in a connection opened to a group chat is asked about once, by [`ask_in_group`],
+    // whatever the engine.
+    if asker == Asker::Gate && crate::group_chats::connections::asks(app, &caller, &request.tool).await {
+        return Ok(Decision::Allow);
+    }
     let Some((bot_owner, mut current)) = app.hub.bot(bot).await? else { return Ok(Decision::Deny("The bot is gone.".into())) };
     // The owner's rules for all their bots come first.
     (current.allow_rules, current.ask_rules, current.block_rules) = crate::person_rules::with_bot(app, &bot_owner, &current).await?;
+    if asker == Asker::Group {
+        current.allow_rules = app.hub.group_allowed(chat).await?;
+    }
     // Switched to full access since the agent started: nothing is asked. A bot that plans first is asked only
     // about its plan; once that is approved, its steps go on as with full access.
     let plan = request.tool == engine::claude::PLAN_TOOL;
@@ -729,7 +747,7 @@ async fn decide(
         return Ok(Decision::Allow);
     }
     let asks = outside
-        || asker == Asker::Credits
+        || matches!(asker, Asker::Credits | Asker::Group)
         || match current.approval.as_deref() {
             Some("ask") | Some(crate::approval_judge::MODE) => true,
             Some("plan") => plan,
@@ -784,6 +802,7 @@ async fn decide(
     // always ask about or that spends the person's credits, and every card above that only its own answer settles, is
     // not put to it.
     let judged = if current.approval.as_deref() == Some(crate::approval_judge::MODE)
+        && asker != Asker::Group
         && !plan
         && !outside
         && second.is_none()
@@ -805,9 +824,12 @@ async fn decide(
     let locale = app.locale_of(owner);
     // A rule is the owner's to make: someone the bot is shared with answers for this chat only. A command's yes is kept
     // for the folder the chat works in; its "never" holds everywhere, as a wider refusal is the safe side.
-    let keepable = bot_owner == owner && !plan && !outside && second.is_none() && imitates.is_none();
-    let keep = remembered(&request, here).filter(|_| keepable);
-    let keep_never = remembered(&request, None).filter(|_| keepable);
+    // In a group chat it is kept for that chat, which is the owner's whoever's the bot is.
+    let theirs = bot_owner == owner;
+    let keepable = !plan && !outside && second.is_none() && imitates.is_none();
+    let keep = remembered(&request, here).filter(|_| keepable && (theirs || asker == Asker::Group));
+    // A "never" is the bot's in every chat, more than a card about these people's work should settle.
+    let keep_never = remembered(&request, None).filter(|_| keepable && theirs && asker != Asker::Group);
     let (what, detail) = if plan { plan_words(&request, secrets, locale) } else { describe(&request, secrets) };
     let care = crate::approval_words::Care { imitates: imitates.as_ref().map(|(a, s)| (a.as_str(), s.as_str())), needs_second: second.is_some(), outside, credits: credits.as_deref() };
     let (question, more) = crate::approval_words::question(locale, &current.name, &what, &care, secrets);
@@ -816,17 +838,21 @@ async fn decide(
         CardOption { id: "allow".into(), label: Text::from(Key::ApprovalAllow).render(locale), description: None },
         CardOption { id: "deny".into(), label: Text::from(Key::ApprovalDeny).render(locale), description: None },
     ];
-    if let (Some(rule), Some(never)) = (&keep, &keep_never) {
+    if let Some(rule) = &keep {
         options.push(CardOption {
             id: "always".into(),
             label: Text::from(Key::ApprovalAlways).render(locale),
             description: Some(Text::with(Key::ApprovalRemembered, [("rule", rule.clone())]).render(locale)),
         });
+    }
+    if let Some(never) = &keep_never {
         options.push(CardOption {
             id: "never".into(),
             label: Text::from(Key::ApprovalNever).render(locale),
             description: Some(Text::with(Key::ApprovalNeverKept, [("rule", never.clone())]).render(locale)),
         });
+    }
+    if let Some(rule) = keep.as_ref().filter(|_| asker != Asker::Group) {
         options.push(crate::timed_allow::option(rule, locale));
     }
     let step = crate::reviewer::Step { what: what.clone(), detail: detail.clone() };
@@ -850,7 +876,7 @@ async fn decide(
         }
         None => crate::reviewer::start(app, &current, &card, step, locale),
     };
-    let listed = (!plan && !outside && second.is_none() && imitates.is_none()).then(|| {
+    let listed = (asker != Asker::Group && !plan && !outside && second.is_none() && imitates.is_none()).then(|| {
         waiting().insert(card.id.clone(), (bot.to_owned(), owner.to_owned(), request.clone(), here.map(Path::to_path_buf)));
         Listed(card.id.clone())
     });
@@ -874,6 +900,10 @@ async fn decide(
                 let chose = a.values.iter().find(|v| v.id == APPROVAL).and_then(|v| v.values.first().cloned()).unwrap_or_default();
                 match (chose.as_str(), keep, keep_never) {
                     ("allow", _, _) => Decision::Allow,
+                    ("always", Some(rule), _) if asker == Asker::Group => {
+                        crate::group_chats::connections::allow_always(app, chat, &rule).await?;
+                        Decision::Allow
+                    }
                     ("always" | "hours", Some(rule), _) => {
                         if chose == "hours" { crate::timed_allow::keep(app, bot, &rule).await? } else { remember(app, bot, &rule, Kept::Allow).await? }
                         allow_covered(app, bot, &rule).await;

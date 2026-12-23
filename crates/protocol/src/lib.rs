@@ -339,6 +339,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<GroupInfo>();
     generator.subschema_for::<CreateGroupChat>();
     generator.subschema_for::<SetGroupMembers>();
+    generator.subschema_for::<SetGroupConnections>();
     generator.subschema_for::<BotTables>();
     generator.subschema_for::<TableRows>();
     generator.subschema_for::<PageApps>();

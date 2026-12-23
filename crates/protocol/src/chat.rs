@@ -301,6 +301,20 @@ pub struct GroupInfo {
     pub bots: Vec<GroupBot>,
     /// The other people in it.
     pub people: Vec<Person>,
+    /// The connections of the owner's its bots may use while others are in it; everyone in the chat sees which.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<GroupConnection>,
+}
+
+/// A connection open to a group chat, as much of it as the chat's members may see.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupConnection {
+    pub id: String,
+    pub name: String,
+    /// The catalog entry it was made from (`gmail`), for its logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<String>,
 }
 
 /// A bot of a group chat, as much of it as the chat's members may see.
@@ -335,6 +349,15 @@ pub struct SetGroupMembers {
     pub bots: Vec<String>,
     #[serde(default)]
     pub people: Vec<String>,
+}
+
+/// `PUT /api/chats/{chat}/connections` (the chat's owner): which of their connections the chat's bots may use while
+/// others are in it, as the whole list. Not a part of [`SetGroupMembers`], where a client that does not know it would
+/// close them all.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SetGroupConnections {
+    pub connections: Vec<String>,
 }
 
 /// `POST /api/chats/{chat}/messages`.

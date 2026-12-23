@@ -411,7 +411,14 @@ pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyho
         .iter()
         .map(|r| protocol::Person { id: r.get(0), name: r.get(1) })
         .collect();
-    Ok(Some(protocol::GroupInfo { owner, bots, people }))
+    let connections = sqlx::query("SELECT c.id, c.name, c.catalog FROM group_chat_connections g JOIN connections c ON c.id = g.connection WHERE g.chat = ? ORDER BY c.created_at, c.id")
+        .bind(chat)
+        .fetch_all(&mut *conn)
+        .await?
+        .iter()
+        .map(|r| protocol::GroupConnection { id: r.get(0), name: r.get(1), catalog: r.get(2) })
+        .collect();
+    Ok(Some(protocol::GroupInfo { owner, bots, people, connections }))
 }
 
 pub(super) fn pinned_of(json: Option<String>) -> Option<protocol::Quoted> {

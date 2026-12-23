@@ -1914,6 +1914,13 @@
             "$ref": "#/$defs/Person"
           },
           "description": "The other people in it."
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupConnection"
+          },
+          "description": "The connections of the owner's its bots may use while others are in it; everyone in the chat sees which."
         }
       },
       "required": [
@@ -1965,6 +1972,29 @@
         "name"
       ],
       "description": "A bot of a group chat, as much of it as the chat's members may see."
+    },
+    "GroupConnection": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "catalog": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The catalog entry it was made from (`gmail`), for its logo."
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "description": "A connection open to a group chat, as much of it as the chat's members may see."
     },
     "Routine": {
       "type": "object",
@@ -8483,6 +8513,21 @@
         "bots"
       ],
       "description": "`PUT /api/chats/{chat}/members` (the chat's owner): who is in the chat from now on. A bot or person left out is\nout; a removed person no longer sees the chat."
+    },
+    "SetGroupConnections": {
+      "type": "object",
+      "properties": {
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "connections"
+      ],
+      "description": "`PUT /api/chats/{chat}/connections` (the chat's owner): which of their connections the chat's bots may use while\nothers are in it, as the whole list. Not a part of [`SetGroupMembers`], where a client that does not know it would\nclose them all."
     },
     "BotTables": {
       "type": "object",

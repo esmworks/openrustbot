@@ -590,10 +590,12 @@ pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure
     if let Some(state) = &row.secrets.oauth {
         oauth::revoke(&client_of(app, &row), state).await;
     }
+    let groups = app.hub.group_chats_with(id).await?;
     {
         let mut w = app.hub.writer().await;
         sqlx::query("DELETE FROM connections WHERE id = ?").bind(id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    app.hub.tell_group_chats(&groups).await?;
     crate::big_results::forget(app, &me.id, &row.slug).await;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);
     crate::connection_requests::changed(app, &me.id).await;
@@ -833,9 +835,10 @@ pub async fn for_chat(app: &App, person: &str, bot: &str) -> Vec<String> {
     }
 }
 
-async fn for_caller(app: &App, caller: &Caller, slug: &str) -> anyhow::Result<Row> {
+/// The caller's connection `slug`, when its bot sees it and, in a group chat, the owner opened it to the chat.
+pub(crate) async fn for_caller(app: &App, caller: &Caller, slug: &str) -> anyhow::Result<Row> {
     match by_slug(app, &caller.person, slug).await? {
-        Some(r) if r.sees(&caller.bot) => Ok(r),
+        Some(r) if r.sees(&caller.bot) && (!app.hub.is_group_chat(&caller.chat) || app.hub.group_connection_open(&caller.chat, &r.id).await?) => Ok(r),
         _ => anyhow::bail!("This bot has no connection called {slug}."),
     }
 }

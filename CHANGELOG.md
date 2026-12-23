@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- The one who made a group chat can open connections of theirs to it, one by one, in its settings on the desktop, so its
+  bots can work in a shared table while others are in the chat. Until now they reached none, whoever asked. A call that
+  may change something waits on a card that only the one who made the chat can answer.
+
 ## 0.65.0 — 2026-12-23
 
 ### Added

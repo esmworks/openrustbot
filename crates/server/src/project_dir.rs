@@ -160,6 +160,10 @@ pub fn locked_note(dirs: &[String]) -> Option<String> {
 /// The folders `chat`'s agent reaches: where it works and the folders beside it, at a desk of a group chat also the
 /// one its bots share.
 pub async fn reachable(app: &crate::App, chat: &ChatRow) -> Vec<PathBuf> {
+    if chat.group {
+        // Not the bot's own folder or its owner's: a file named there would go out to the chat's other people.
+        return vec![group_dir(&app.config.data_dir, &chat.id)];
+    }
     let place = crate::group_chats::desks::place(app, chat).await;
     std::iter::once(place.workdir).chain(place.extra).collect()
 }

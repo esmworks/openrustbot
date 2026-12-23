@@ -790,9 +790,10 @@ impl Host {
         let read = match self.screen {
             panels::Screen::Chat => true,
             panels::Screen::Bot(_) => self.bot_panel.notes.is_some() && self.bot_panel.follow_ups.is_some() && self.bot_panel.tables.is_some() && self.bot_panel.table_open.as_ref().is_none_or(|o| o.rows.is_some()),
-            panels::Screen::NewBot | panels::Screen::Group(_) => true,
+            panels::Screen::NewBot => true,
             panels::Screen::Routine => routine::read(self),
             panels::Screen::Tool(_) => today::read(self),
+            panels::Screen::Group(_) => self.settings.connect.list.is_some(),
             panels::Screen::Settings => settings::read(self, pairing),
         };
         if !read && self.said.is_none() {
