@@ -7,7 +7,7 @@
   "this_mac_title": "This Mac's screen",
   "this_mac_ask": "Let bots ask to use this Mac's screen",
   "this_mac_ask_hint": "When a bot needs an app or a file that is only on this Mac, it asks in its chat: this once, always, or not. It then sees the screen and clicks and types here.",
-  "this_mac_elsewhere": "Only bots on this Mac's own server can; this window is on another server now.",
+  "this_mac_elsewhere": "This is for the bots on this Mac's own server; this window is on another server now, with a choice of its own above.",
   "this_mac_permissions": "macOS permissions",
   "this_mac_permissions_hint": "macOS asks for these the first time a bot looks or clicks. After allowing one, quit and open the app again.",
   "this_mac_capture": "Screen Recording",
@@ -26,5 +26,13 @@
   "mac_denied_automation": "Automation (to tell other apps what to do)",
   "mac_denied_accessibility": "Accessibility (to use other apps)",
   "mac_denied_screen": "Screen Recording",
-  "mac_denied_files": "Full Disk Access (for folders macOS guards)"
+  "mac_denied_files": "Full Disk Access (for folders macOS guards)",
+  "this_mac_there_title": "This Mac's screen for {{server}}",
+  "this_mac_there": "Let your bots on this server ask to use this Mac's screen",
+  "this_mac_there_hint": "This app asks you here each time a bot starts, and the yes ends with its work. Whoever runs that server could act through your bots, so turn this on only for a server you trust.",
+  "screen_leave_title": "{{bot}} wants to use this Mac",
+  "screen_leave_words": "It runs on {{server}}. It will see everything on this screen and use the mouse and keyboard until its work is done. You can stop it from the menu bar at any time.",
+  "screen_leave_yes": "Allow this time",
+  "screen_leave_no": "Don't allow",
+  "screen_leave_notice": "Open OpenRustBot to answer."
 }

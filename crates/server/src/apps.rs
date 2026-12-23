@@ -11,6 +11,7 @@
 pub(crate) mod ask;
 mod icon;
 mod kit;
+mod link_tags;
 pub(crate) mod preview;
 pub(crate) mod tell;
 pub mod tiles;
@@ -632,17 +633,7 @@ connectors:{list:async()=>[],call:lbNo('Calling a connected app')},bot:{tell:(t)
 /// The page with the helper first: right after `<head>`, else after `<html>`, else after the doctype, else at the very
 /// start.
 fn with_helper(page: &str, helper: &str) -> String {
-    // Comments are blanked, at the same length, so a `<head>` written in one is not taken for the page's.
-    let mut lower = page.to_ascii_lowercase().into_bytes();
-    let mut from = 0;
-    while let Some(start) = lower.get(from..).and_then(|rest| find(rest, b"<!--")).map(|i| i + from) {
-        let end = lower.get(start + 4..).and_then(|rest| find(rest, b"-->")).map_or(lower.len(), |i| start + 4 + i + 3);
-        if let Some(comment) = lower.get_mut(start..end) {
-            comment.fill(b' ');
-        }
-        from = end;
-    }
-    let lower = String::from_utf8(lower).unwrap_or_default();
+    let lower = blanked(page);
     let after = |tag: &str| {
         let mut from = 0;
         while let Some(at) = lower[from..].find(tag).map(|i| i + from) {
@@ -660,6 +651,21 @@ fn with_helper(page: &str, helper: &str) -> String {
         Some(at) => format!("{}{helper}{}", &page[..at], &page[at..]),
         None => format!("{helper}{page}"),
     }
+}
+
+/// The page in lower case with its comments blanked, at the same length, so a tag written in one is not taken for the
+/// page's.
+fn blanked(page: &str) -> String {
+    let mut lower = page.to_ascii_lowercase().into_bytes();
+    let mut from = 0;
+    while let Some(start) = lower.get(from..).and_then(|rest| find(rest, b"<!--")).map(|i| i + from) {
+        let end = lower.get(start + 4..).and_then(|rest| find(rest, b"-->")).map_or(lower.len(), |i| start + 4 + i + 3);
+        if let Some(comment) = lower.get_mut(start..end) {
+            comment.fill(b' ');
+        }
+        from = end;
+    }
+    String::from_utf8(lower).unwrap_or_default()
 }
 
 fn find(text: &[u8], what: &[u8]) -> Option<usize> {
@@ -687,18 +693,18 @@ pub async fn serve_page(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath
     if !crate::api::host_allowed(&app, &headers) {
         return plain(StatusCode::FORBIDDEN, "Unknown host.");
     }
-    let (page, kept, ask) = match preview::draft(&token) {
+    let (page, kept, first) = match preview::draft(&token) {
         // A page a bot is looking at before showing it (`page_preview`), without the ask box.
-        Some(d) => (d.page, d.kept, String::new()),
+        Some(d) => (d.page, d.kept, Default::default()),
         None => {
-            let found: Option<(String, String, i64, Option<String>)> = match sqlx::query_as(&format!("SELECT a.id, a.page, a.updated_at, a.bot FROM apps a WHERE a.token = ? AND {OWNER_IN}")).bind(&token).fetch_optional(&app.hub.read).await {
+            let found: Option<(String, String, i64, Option<String>, String)> = match sqlx::query_as(&format!("SELECT a.id, a.page, a.updated_at, a.bot, a.name FROM apps a WHERE a.token = ? AND {OWNER_IN}")).bind(&token).fetch_optional(&app.hub.read).await {
                 Ok(f) => f,
                 Err(e) => {
                     tracing::error!("cannot read a page: {e}");
                     return plain(StatusCode::INTERNAL_SERVER_ERROR, "The page cannot be read now.");
                 }
             };
-            let Some((id, page, updated, bot)) = found else { return plain(StatusCode::NOT_FOUND, "This page is not here any more.") };
+            let Some((id, page, updated, bot, name)) = found else { return plain(StatusCode::NOT_FOUND, "This page is not here any more.") };
             // Not opened without what it keeps: a page that found nothing would write its first values over the kept ones.
             let kept: Vec<(String, String)> = match sqlx::query_as("SELECT key, value FROM app_state WHERE app = ?").bind(&id).fetch_all(&app.hub.read).await {
                 Ok(kept) => kept,
@@ -713,10 +719,12 @@ pub async fn serve_page(State(app): State<Arc<App>>, headers: HeaderMap, UrlPath
                 None => None,
             };
             let ask = bot.map(|name| ask::script(&name, updated)).unwrap_or_default();
-            (page, kept.into_iter().map(|(k, v)| (k, Value::String(v))).collect::<Map<String, Value>>(), ask)
+            let tags = link_tags::of(&page, &name);
+            (page, kept.into_iter().map(|(k, v)| (k, Value::String(v))).collect::<Map<String, Value>>(), (tags, ask))
         }
     };
-    let body = with_helper(&page, &format!("{}{ask}", helper(&kept)));
+    let (tags, ask) = first;
+    let body = with_helper(&page, &format!("{tags}{}{ask}", helper(&kept)));
     let mut r = body.into_response();
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));

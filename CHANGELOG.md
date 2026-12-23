@@ -20,6 +20,16 @@ start.
 - While a Claude bot writes or edits a file, a line over the message field on the desktop and the phone names it and counts
   its lines as they come; a press shows the last of them. A long file showed nothing until it was done, so one that went
   the wrong way could not be stopped sooner.
+- The person's own bots on a server elsewhere can use the Mac the desktop app runs on, which only the bots of that
+  Mac's own server could. It is off until switched on for that server in Settings › This Mac. The app itself then asks
+  on the Mac, not the server on a card, and the yes ends with the bot's work, half an hour at the longest.
+- A voice note goes to a Codex bot as sound, beside its words, for a model that hears; so it does to a command-line
+  agent that says it takes sound.
+- A bot's page sent to someone shows its name, and its own description where it has one, in the chat or social app it
+  is sent in, instead of a bare address.
+- The account service holds back sign-in codes asked for from one network (20 an hour) and for addresses new to it (200
+  an hour in all), so nobody can have it mail strangers. `--caller-header` names the proxy's header with the caller's
+  address.
 - A routine can run for each new mail in the person's Outlook inbox, with the same filter as for Gmail. The routine says
   so when it cannot read the mailbox.
 - A routine can run for each message in a Telegram group the bot is in, whoever writes it. The routine names its group,
@@ -34,6 +44,12 @@ start.
   that decides by itself does not decide this. A tool counts when its own description says a call costs credits. "Always
   allow" on the card, or for 12 hours, lets that tool go on; a routine whose step uses such a tool asks once this way.
   A routine can no longer watch such a tool for a change, as each look would spend credits with nobody asked.
+- A turn cut off by a lost connection or an overloaded model after the bot had taken a step carries on once, by itself,
+  from where it stopped, and the chat says so. It ended there before, as running it again could repeat the step.
+- Work nobody asked for just now (a routine, a follow-up) waits for a Codex bot too once its plan's allowance is 95%
+  used, as it did for Claude, so what is left is kept for the person's own messages.
+- A long Codex chat is summed up while it rests, once it fills three quarters of what the model can take in, so the
+  person does not wait for that in the middle of a turn.
 
 ### Fixed
 
@@ -41,6 +57,11 @@ start.
   such a server turned the whole registration down; it is asked again without them.
 - On Linux an agent and what it left running in the background end with the server when it crashes or is killed. They
   went on with nobody reading them.
+- A bot does not use the Mac's screen from a chat others write in too: their words could have steered it on a machine
+  that is not theirs. The person asks for it in a chat of their own.
+- Words a speech-to-text model writes over and over, as it can on silence or music, are kept once.
+- A file in a WhatsApp message that waited so long that WhatsApp let it go is asked of the phone again, as WhatsApp's
+  own apps do. The bot was told it could not be fetched.
 
 ## 0.64.0 — 2026-12-23
 

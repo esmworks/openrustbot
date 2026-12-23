@@ -732,7 +732,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             }
                             None
                         }
-                        Err(e) => Some(Event::Ended(End::Failed(format!("{e:#}")))),
+                        started => crate::turn_trouble::not_started(started),
                     };
                 }
                 if let Some(trouble) = renew {
@@ -788,7 +788,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             let (next, text) = match recovery {
                                 Recovery::Continue(next, text) => (next, text),
                                 Recovery::Account(next) => (next, attempt.sent.clone()),
-                                Recovery::Pass | Recovery::Failed(_) | Recovery::Fallback { .. } => unreachable!("matched above"),
+                                Recovery::Pass | Recovery::Failed(_) | Recovery::GoOn(_) | Recovery::Fallback { .. } => unreachable!("matched above"),
                             };
                             let started = session_saved || driver.session_started();
                             let run_started = driver.session_started();
@@ -805,11 +805,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             }
                             on = Some(next);
                             driver.set_person(attempt.person);
-                            match driver.start_turn(&text).await {
-                                Ok(()) => None,
-                                Err(e) => Some(Event::Ended(End::Failed(format!("{e:#}")))),
-                            }
+                            crate::turn_trouble::not_started(driver.start_turn(&text).await)
                         }
+                        Recovery::GoOn(text) => crate::turn_trouble::not_started(driver.start_turn(text).await),
                         Recovery::Fallback { row, text, line } => {
                             let plan = Plan { model: row.bot.model.clone(), private_sub: Some(crate::fallback::PRIVATE_SUB), ..Plan::default() };
                             let (own, key) = make_driver_with(&app, &row, &plan).await;

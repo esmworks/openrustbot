@@ -696,23 +696,22 @@ impl Api {
         }
     }
 
-    /// Offers this machine's screen as `offer` holds it (the bots that need not ask, and whether the others may ask),
+    /// Offers this machine's screen as `offer` holds it (`MacTell::Offer`),
     /// anew each time it changes, until the link closes or the connection drops. `take` takes each step the server
     /// sends, one after the other on a thread of its own, and its answer goes back; `heard` hears each step before it
     /// is taken, and `kept` each bot the person let use the screen from now on.
     pub async fn serve_this_mac(
         &self,
-        mut offer: tokio::sync::watch::Receiver<(Vec<String>, bool)>,
+        mut offer: tokio::sync::watch::Receiver<protocol::computer::MacTell>,
         take: std::sync::Arc<dyn Fn(&protocol::computer::MacAsk) -> protocol::computer::MacTell + Send + Sync>,
         heard: impl Fn(&protocol::computer::MacAsk) + Send,
         kept: impl Fn(&str) + Send,
     ) -> anyhow::Result<()> {
         use protocol::computer::{MacAlways, MacAsk, MacTell};
-        let offered = |offer: &(Vec<String>, bool)| MacTell::Offer { bots: offer.0.clone(), ask: offer.1 };
         let req = self.ws_request(protocol::computer::THIS_MAC_PATH)?;
         let (ws, _) = tokio_tungstenite::connect_async(req).await?;
         let (mut tx, mut rx) = ws.split();
-        let first = offered(&offer.borrow_and_update());
+        let first = offer.borrow_and_update().clone();
         tx.send(tungstenite::Message::Text(serde_json::to_string(&first)?.into())).await?;
         let mut stepping: Option<(i64, tokio::task::JoinHandle<MacTell>)> = None;
         loop {
@@ -721,7 +720,7 @@ impl Api {
                     if changed.is_err() {
                         return Ok(());
                     }
-                    let now = offered(&offer.borrow_and_update());
+                    let now = offer.borrow_and_update().clone();
                     tx.send(tungstenite::Message::Text(serde_json::to_string(&now)?.into())).await?;
                 }
                 Some(told) = futures_util::future::OptionFuture::from(stepping.as_mut().map(|(_, task)| task)), if stepping.is_some() => {

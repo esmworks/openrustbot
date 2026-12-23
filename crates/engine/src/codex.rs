@@ -38,9 +38,12 @@
 
 mod answer;
 mod commands;
+mod context;
 mod errors;
+mod input;
 mod spending;
 mod steps;
+mod turn;
 
 use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, PASSED_ENV, Usage, write_private};
 use errors::{error_text, named_trouble, thread_gone};
@@ -161,6 +164,8 @@ pub struct Codex {
     tools: HashSet<String>,
     answer: answer::Answer,
     spending: spending::Spending,
+    context: context::Context,
+    sound: input::Sound,
     failure: Option<String>,
     /// The kind of trouble Codex named on the turn's error, which says it more surely than its words.
     named: Option<crate::trouble::Kind>,
@@ -215,6 +220,8 @@ impl Codex {
             tools: HashSet::new(),
             answer: Default::default(),
             spending: Default::default(),
+            context: Default::default(),
+            sound: Default::default(),
             failure: None,
             named: None,
             retry_told: false,
@@ -244,23 +251,11 @@ impl Codex {
 
     pub async fn start_turn(&mut self, text: &str) -> anyhow::Result<()> {
         anyhow::ensure!(!self.running, "a turn is already running");
-        self.stop_requested = false;
-        self.turn = None;
-        self.interrupt_due = false;
-        self.tools.clear();
-        self.answer = Default::default();
-        self.failure = None;
-        self.named = None;
-        self.retry_told = false;
-        self.compaction_told = false;
-        self.compactions = (0, None);
-        self.gave_up = None;
-        self.commands.clear();
-        self.forget_exited();
-        self.spending.turn_starts();
+        self.turn_begins();
         if self.process.is_none() {
             self.process = Some(self.spawn()?);
             self.spending.new_process();
+            self.context = Default::default();
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
             let id = self.request(
                 "initialize",
@@ -370,6 +365,7 @@ impl Codex {
             return;
         }
         if method == "thread/tokenUsage/updated" {
+            self.context.heard(p, self.thread.as_deref());
             // What the running turn has used so far, so a limit on one turn can stop it as it goes.
             if self.spending.heard(p, self.thread.as_deref(), self.turn.as_deref()) && let Some(usage) = self.usage() {
                 self.queue.push_back(Event::Spent(usage));
@@ -636,6 +632,9 @@ impl Codex {
             Phase::Ready { start: Some(want) } if want == id => {
                 if let Some(e) = error {
                     self.phase = Phase::Ready { start: None };
+                    if self.sent_without_sound(e) {
+                        return;
+                    }
                     self.queue.push_back(Event::Ended(End::Failed(error_text(e))));
                     return;
                 }
@@ -645,22 +644,6 @@ impl Codex {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// The running turn has its id: a stop asked for before is sent now.
-    fn turn_known(&mut self, id: Option<&str>) {
-        let Some(id) = id else { return };
-        self.turn = Some(id.to_owned());
-        if self.interrupt_due {
-            self.interrupt_due = false;
-            self.send_interrupt();
-        }
-    }
-
-    fn send_interrupt(&mut self) {
-        if let (Some(thread), Some(turn)) = (self.thread.clone(), self.turn.clone()) {
-            self.request("turn/interrupt", json!({ "threadId": thread, "turnId": turn }));
         }
     }
 
@@ -814,44 +797,6 @@ impl Codex {
         self.deadline = None;
         let Some(mut process) = self.process.take() else { return };
         end_process(&self.config, &mut process).await;
-    }
-
-    fn send_turn(&mut self, text: &str) {
-        let Some(thread) = self.thread.clone() else {
-            self.queue.push_back(Event::Ended(End::Failed("The agent has no thread.".into())));
-            return;
-        };
-        // A thread started in place of a lost one has none of the chat: it is told it first.
-        let said = match (std::mem::take(&mut self.lost), self.recap.take()) {
-            (true, Some(recap)) => crate::handoff_text(&recap, text),
-            _ => text.to_owned(),
-        };
-        let mut input = vec![json!({ "type": "text", "text": said })];
-        // The pictures sent with the message, for the model to see, not only to open.
-        for picture in crate::pictures::in_text(text, &self.setup.workdir) {
-            if crate::pictures::givable(&picture) {
-                input.push(json!({ "type": "localImage", "path": picture.path }));
-            }
-        }
-        let mut params = json!({ "threadId": thread, "input": input });
-        if let Some(effort) = self.setup.effort.as_deref().filter(|e| !e.is_empty()) {
-            put(&mut params, "effort", json!(effort));
-        }
-        // Only a turn can be told the sandbox is outside Codex; the thread starts in its own.
-        if !self.config.own_sandbox {
-            put(&mut params, "sandboxPolicy", json!({ "type": "externalSandbox", "networkAccess": "enabled" }));
-            if self.setup.read_only || self.floor_only() {
-                put(&mut params, "approvalPolicy", json!("untrusted"));
-            }
-        } else if self.setup.whole_computer {
-            // The whole computer: no sandbox, and each command not known to be harmless is asked about as above.
-            put(&mut params, "sandboxPolicy", json!({ "type": "dangerFullAccess" }));
-            if self.floor_only() {
-                put(&mut params, "approvalPolicy", json!("untrusted"));
-            }
-        }
-        let id = self.request("turn/start", params);
-        self.phase = Phase::Ready { start: Some(id) };
     }
 
     fn request(&mut self, method: &str, params: Value) -> u64 {

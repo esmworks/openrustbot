@@ -10,6 +10,7 @@ use whatsapp_rust::bot::{Bot, BotHandle};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::types::events::{Event as WaEvent, InboundMessage};
+use whatsapp_rust::types::message::MessageInfo;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -34,6 +35,7 @@ impl Library for Real {
     ) -> anyhow::Result<Arc<dyn Session>> {
         let path = store.to_str().ok_or_else(|| anyhow::anyhow!("the data folder's path is not UTF-8"))?;
         let backend = SqliteStore::open(path).await.map_err(|e| anyhow::anyhow!("cannot open the WhatsApp keys: {e}"))?;
+        let phone_asked = Arc::new(super::media::Phone::default());
         let mut builder = Bot::builder()
             .with_backend(backend)
             // An online device is taken as where the person reads, and the phone stops being notified.
@@ -53,12 +55,13 @@ impl Library for Real {
                 };
                 let events = events.clone();
                 let messages = messages.clone();
+                let phone_asked = phone_asked.clone();
                 async move {
                     if let Some(e) = told {
                         let _ = events.send(e);
                     }
                     for m in batch.iter().flat_map(|b| b.iter()) {
-                        if let Some(incoming) = incoming(&client, m).await {
+                        if let Some(incoming) = incoming(&client, m, &phone_asked).await {
                             let _ = messages.send(incoming);
                         }
                     }
@@ -114,7 +117,7 @@ async fn person_address(client: &Client, jid: &Jid, alternative: Option<&Jid>) -
 
 /// A message as the inbox takes it, or none for what is not a chat's message: statuses, channels, broadcast lists,
 /// reactions, receipts and other protocol traffic.
-async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> {
+async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::media::Phone>) -> Option<Incoming> {
     let info = &m.info;
     let source = &info.source;
     if info.is_status_stanza || matches!(source.chat.server, Server::Broadcast | Server::Newsletter) {
@@ -136,7 +139,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage) -> Option<Incoming> 
     let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
     let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
-    let file = attachment(client, base, info.id.as_ref());
+    let file = attachment(client, base, info, phone);
     if text.trim().is_empty() && file.is_none() {
         return None;
     }
@@ -162,7 +165,8 @@ fn names(mentioned: &[String], mine: &[Option<Jid>]) -> bool {
 }
 
 /// The file a message carries, fetched only when the inbox wants it.
-fn attachment(client: &Arc<Client>, base: &wa::Message, id: &str) -> Option<Attachment> {
+fn attachment(client: &Arc<Client>, base: &wa::Message, info: &Arc<MessageInfo>, phone: &Arc<super::media::Phone>) -> Option<Attachment> {
+    let id = info.id.to_string();
     let extension = |mime: Option<&str>| mime.and_then(|m| m.split(';').next()).and_then(|m| m.split('/').nth(1)).map(|e| e.trim().to_owned()).unwrap_or_else(|| "bin".into());
     macro_rules! carried {
         ($field:ident, $kind:literal, $name:expr) => {
@@ -172,13 +176,13 @@ fn attachment(client: &Arc<Client>, base: &wa::Message, id: &str) -> Option<Atta
                 let name: Option<String> = $name(&media);
                 let name = name.unwrap_or_else(|| format!("{}-{id}.{}", $kind, extension(mime.as_deref())));
                 let size = media.file_length;
-                let client = client.clone();
+                let (client, info, phone) = (client.clone(), info.clone(), phone.clone());
                 return Some(Attachment {
                     name,
                     mime,
                     size,
                     fetch: Box::new(move || {
-                        Box::pin(async move { client.download(&media, Default::default()).await.map_err(|e| anyhow::anyhow!("cannot fetch the file: {e}")) })
+                        Box::pin(async move { super::media::fetch(&client, &media, &info, &phone).await })
                     }),
                 });
             }

@@ -12,10 +12,10 @@ apps/browser-engine/src/handlers.rs 1473
 apps/browser-engine/src/prompts.rs 1144
 apps/desktop/src/panels.rs 1175
 apps/desktop/src/routine.rs 1716
-crates/client/src/lib.rs 1505
-crates/engine/src/codex.rs 1064
+crates/client/src/lib.rs 1504
+crates/engine/src/codex.rs 1009
 crates/server/src/browser.rs 1445
 crates/server/src/connections.rs 1032
 crates/server/src/leafbot.rs 1015
-crates/server/src/runner.rs 1271
+crates/server/src/runner.rs 1269
 crates/server/src/tools.rs 1137
