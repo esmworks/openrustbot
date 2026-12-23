@@ -109,6 +109,7 @@ mod browser_exit;
 mod browser_frames;
 pub mod browser_screen;
 mod browser_profiles;
+mod browser_reader;
 mod browser_sync;
 mod exit_link;
 pub mod files;

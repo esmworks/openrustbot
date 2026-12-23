@@ -33,6 +33,8 @@ pub(crate) const LONGEST: Duration = Duration::from_secs(30 * 60);
 const QUIET: Duration = Duration::from_secs(60);
 /// How long a request's answer is waited for. A bot that works longer leaves its answer in the chat.
 const ANSWER_WAIT: Duration = Duration::from_secs(15 * 60);
+/// How often a request that waits for its answer looks whether the bot asks the person something meanwhile.
+const CARD_LOOK: Duration = Duration::from_secs(1);
 /// The most of an answer the voice is given; past it, the voice says the rest is in the chat. GPT-Live takes less at
 /// once (`call_openai::COMMENTARY_MAX`), with room kept for how the answer ended and a card that waits.
 const SPOKEN_MAX: usize = 1500;
@@ -74,6 +76,8 @@ pub(crate) enum Say {
     Audio(Vec<u8>),
     /// The answer to the request `id`, for the voice to say.
     Answer { id: String, text: String },
+    /// Words for the person while the bot still works on the request `id`; its answer comes after.
+    Meanwhile { id: String, text: String },
 }
 
 /// How a provider's live session is opened.
@@ -266,6 +270,7 @@ async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: 
     let mut last = Instant::now();
     let mut ready = false;
     let mut asks: HashMap<String, Arc<Back>> = HashMap::new();
+    let told_cards = Arc::new(Mutex::new(HashSet::new()));
     let spoken_max = if openai { SPOKEN_MAX_DELEGATED } else { SPOKEN_MAX };
     let send = async |to_app: &mut futures_util::stream::SplitSink<WebSocket, WsMessage>, says: &CallSays| -> bool {
         let Ok(text) = serde_json::to_string(says) else { return false };
@@ -316,8 +321,8 @@ async fn serve(app: Arc<App>, me: Person, chat: ChatRow, openai: bool, opening: 
                     Some(Heard::Ask { id, request }) => {
                         let back = Arc::new(Back::default());
                         asks.insert(id.clone(), back.clone());
-                        let asked = Asked { app: app.clone(), me: me.clone(), chat: chat.clone(), note: note.clone(), back, spoken_max };
-                        tokio::spawn(hand_off(asked, id, request, say.clone()));
+                        let asked = Asked { app: app.clone(), me: me.clone(), chat: chat.clone(), note: note.clone(), back, spoken_max, say: say.clone(), told_cards: told_cards.clone() };
+                        tokio::spawn(hand_off(asked, id, request));
                         continue;
                     }
                     Some(Heard::TakenBack(id)) => {
@@ -358,13 +363,16 @@ struct Asked {
     back: Arc<Back>,
     /// The most of the answer the voice is given.
     spoken_max: usize,
+    say: mpsc::Sender<Say>,
+    /// The cards the voice was told of in this call, so two requests that wait together do not tell one twice.
+    told_cards: Arc<Mutex<HashSet<String>>>,
 }
 
 /// Hands the request `id` to the bot of `chat` and gives its answer to the voice. The request is the person's message
 /// in the chat, so it stays there with the answer whatever becomes of the call. One the voice took back before the bot
 /// began on it is not answered.
-async fn hand_off(asked: Asked, id: String, request: String, say: mpsc::Sender<Say>) {
-    let text = match ask(&asked, &request).await {
+async fn hand_off(asked: Asked, id: String, request: String) {
+    let text = match ask(&asked, &id, &request).await {
         Ok(Some(text)) => text,
         Ok(None) => return,
         Err(e) => {
@@ -372,13 +380,13 @@ async fn hand_off(asked: Asked, id: String, request: String, say: mpsc::Sender<S
             "The request did not reach the bot because of an error on the server. Ask the person to try again or to write it in the chat.".to_owned()
         }
     };
-    let _ = say.send(Say::Answer { id, text }).await;
+    let _ = asked.say.send(Say::Answer { id, text }).await;
 }
 
 /// Sends the request to the bot and waits for its answer: what the voice is told to say; none when the voice took it
 /// back before the bot began on it.
-async fn ask(asked: &Asked, request: &str) -> anyhow::Result<Option<String>> {
-    let Asked { app, me, chat, note, back, spoken_max } = asked;
+async fn ask(asked: &Asked, id: &str, request: &str) -> anyhow::Result<Option<String>> {
+    let Asked { app, me, chat, note, back, spoken_max, say, told_cards } = asked;
     let request: String = request.trim().chars().take(REQUEST_MAX).collect();
     if back.taken() {
         return Ok(None);
@@ -387,8 +395,8 @@ async fn ask(asked: &Asked, request: &str) -> anyhow::Result<Option<String>> {
         return Ok(Some("No words were heard for this request. Ask the person to say it again.".into()));
     }
     // A card waits for the person: words would answer it, and spoken words must not.
-    if app.hub.waiting_card(&chat.id).await?.is_some() {
-        return Ok(Some(WAITS_ON_SCREEN.into()));
+    if let Some(card) = app.hub.waiting_card(&chat.id).await? {
+        return Ok(Some(waiting(&card, *spoken_max)));
     }
     let paused = chat.bot.paused == Some(true);
     if !paused && let Some(why) = crate::usage::reached(app, chat).await? {
@@ -408,18 +416,29 @@ async fn ask(asked: &Asked, request: &str) -> anyhow::Result<Option<String>> {
     }
     let waited = tokio::time::timeout(ANSWER_WAIT, crate::ask_api::answer_after(app, &chat.id, &message));
     tokio::pin!(waited);
-    let answered = tokio::select! {
-        answered = &mut waited => answered,
-        () = back.told.notified() => {
-            // Taken back while it waits behind other work, it leaves the chat; one the bot has begun on is answered
-            // as any other, and the voice is told the answer as new words.
-            if app.runners.unqueue(&chat.id, &message).await {
-                let hashes = app.hub.delete_messages(&chat.id, std::slice::from_ref(&message)).await?;
-                crate::files::remove_unused(app, hashes).await?;
-                let _ = note.send(CallSays::Answered { message: message.clone() });
-                return Ok(None);
+    let mut looking = tokio::time::interval(CARD_LOOK);
+    let answered = loop {
+        tokio::select! {
+            answered = &mut waited => break answered,
+            () = back.told.notified() => {
+                // Taken back while it waits behind other work, it leaves the chat; one the bot has begun on is answered
+                // as any other, and the voice is told the answer as new words.
+                if app.runners.unqueue(&chat.id, &message).await {
+                    let hashes = app.hub.delete_messages(&chat.id, std::slice::from_ref(&message)).await?;
+                    crate::files::remove_unused(app, hashes).await?;
+                    let _ = note.send(CallSays::Answered { message: message.clone() });
+                    return Ok(None);
+                }
             }
-            waited.await
+            // A bot that asks waits within its turn, so no answer comes until the person has seen the card: without a
+            // word of it the call falls silent, and the person, who may not look at the screen, waits for the bot.
+            _ = looking.tick() => {
+                if let Ok(Some(card)) = app.hub.waiting_card(&chat.id).await
+                    && told_cards.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(card.id.clone())
+                {
+                    let _ = say.send(Say::Meanwhile { id: id.to_owned(), text: waiting(&card, *spoken_max) }).await;
+                }
+            }
         }
     };
     let _ = note.send(CallSays::Answered { message: message.clone() });
@@ -450,6 +469,27 @@ fn telling(status: MessageStatus, words: &str, waits: bool, max: usize) -> Strin
 
 const WAITS_ON_SCREEN: &str = "The bot waits for the person to answer a question or an approval on the screen. Spoken \
                                words cannot answer it: ask them to answer it in the app.";
+
+/// What the voice is told of a card that waits: what it asks, at most `max` of it, and that it is answered on the screen.
+/// A secret's question is left on the screen, as its answer is not one to say aloud, and so is a form, which is read
+/// better than heard.
+fn waiting(card: &protocol::Card, max: usize) -> String {
+    let asks = match &card.spec {
+        protocol::CardSpec::Question { questions } if !crate::cards::is_secret(card) => questions
+            .iter()
+            .map(|q| {
+                let options: Vec<&str> = q.options.iter().map(|o| o.label.as_str()).collect();
+                if options.is_empty() || crate::cards::is_approval(card) { q.question.clone() } else { format!("{} ({})", q.question, options.join("; ")) }
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    };
+    if asks.trim().is_empty() {
+        return WAITS_ON_SCREEN.to_owned();
+    }
+    format!("[The bot asks]\n{}\n\n{WAITS_ON_SCREEN}", spoken(&asks, max))
+}
 
 /// The words of an answer as a voice says them: no code, no marks of formatting, links by their words, and the start
 /// of an answer longer than `max` with a word that the rest is in the chat.
@@ -572,6 +612,20 @@ mod tests {
         assert!(told.starts_with("[The bot's answer]\nThe bot could not finish this request."));
         assert!(told.contains("(The answer goes on; the rest is in the chat.)"));
         assert!(told.ends_with(WAITS_ON_SCREEN));
+    }
+
+    #[test]
+    fn a_waiting_question_is_read_with_its_choices_but_a_secret_one_stays_on_the_screen() {
+        let card = |secret: bool| -> protocol::Card {
+            serde_json::from_value(serde_json::json!({
+                "id": "k1", "chat": "c1", "turn": "t1", "bot": "b1", "state": "pending", "createdAt": 0,
+                "spec": { "kind": "question", "questions": [{ "id": "q", "question": "Which **day**?", "secret": secret,
+                    "options": if secret { serde_json::json!([]) } else { serde_json::json!([{ "id": "a", "label": "Monday" }, { "id": "b", "label": "Friday" }]) } }] },
+            }))
+            .unwrap()
+        };
+        assert_eq!(waiting(&card(false), SPOKEN_MAX), format!("[The bot asks]\nWhich day? (Monday; Friday)\n\n{WAITS_ON_SCREEN}"));
+        assert_eq!(waiting(&card(true), SPOKEN_MAX), WAITS_ON_SCREEN);
     }
 
     #[test]

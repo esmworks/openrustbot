@@ -229,14 +229,14 @@ struct ManageConnection: View {
                 Text(error).font(.system(size: 14)).foregroundStyle(Palette.mutedText)
             }
             if account.auth == .oauth {
+                // Offered when connected too: signing in again is how a permission a tool lacked is given.
+                Button(String(localized: "Sign in")) {
+                    Task {
+                        do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
+                    }
+                }
                 if account.status == .connected {
                     Button(String(localized: "Sign out")) { run(account) { try await api.signOutConnection(account.id) } }
-                } else {
-                    Button(String(localized: "Sign in")) {
-                        Task {
-                            do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
-                        }
-                    }
                 }
             }
             Button(String(localized: "Refresh")) { run(account) { try await api.refreshConnection(account.id) } }

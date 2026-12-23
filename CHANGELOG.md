@@ -53,6 +53,16 @@ start.
 
 ### Fixed
 
+- A bot uses the buttons and fields of a dialog open on a web page that the site marks as hidden from screen readers, as
+  some sign-in windows are. It saw the dialog's words and could press nothing in it.
+- One tool refused for a permission no longer signs the whole connection out. The others go on working, the bot says
+  what is missing, and signing in again in Settings › Connections asks for that permission too.
+- A chat on a Gemini or Antigravity bot that gathered more pictures than the service takes goes on in a new session.
+  Every message after failed the same way.
+- In a voice call the bot's question is told, with its choices, as soon as it is asked. The call fell silent until the
+  question was answered on the screen.
+- An update whose download is refused offers the release's page beside "Check now", which could bring the same file.
+- The first turn of a Claude bot after the server starts counts what its sub-agents wrote.
 - An app whose sign-in server refuses tokens that renew themselves connects. The registration asked for them always, and
   such a server turned the whole registration down; it is asked again without them.
 - On Linux an agent and what it left running in the background end with the server when it crashes or is killed. They

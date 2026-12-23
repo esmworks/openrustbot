@@ -3,11 +3,15 @@
 //! process from zero, newer ones take the session's totals up again when it is resumed. Read as counted from zero,
 //! the first turn after every restart (an idle process closed, a setting changed, a new version of the server) was
 //! charged with all the session had ever used. So the first result of a resumed process is held against the calls the
-//! turn is known to have made, and against the last totals when this server read them.
+//! turn is known to have made, and against the last totals read. Those are kept in a file beside the chat's other private
+//! ones: the calls alone leave out most of what sub-agents wrote, and a server that started since would have only them.
 
-use crate::{ModelUsage, Usage};
-use serde_json::Value;
+use crate::{ChatSetup, ModelUsage, Usage};
+use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::PathBuf;
+
+const FILE: &str = "claude-totals.json";
 
 #[derive(Default)]
 pub(super) struct Totals {
@@ -15,6 +19,8 @@ pub(super) struct Totals {
     read: HashMap<String, ModelUsage>,
     /// The next result is the first of a process that resumed its session.
     resumed: bool,
+    /// The file the last totals are kept in, and the session they are of.
+    kept_in: Option<(PathBuf, String)>,
 }
 
 /// What went into the model, which each call tells exactly; its output is told only in part.
@@ -47,6 +53,34 @@ impl Totals {
         }
     }
 
+    /// A process starts for the chat of `setup`: its totals are kept in the chat's private folder, and those kept there
+    /// are taken up where none were read here. A file that cannot be read, or is of another session, holds none.
+    pub(super) fn process_of(&mut self, setup: &ChatSetup) {
+        let (file, session) = (setup.private_dir.join(FILE), &setup.session_id);
+        if self.read.is_empty()
+            && let Some(kept) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            && kept.get("session").and_then(Value::as_str) == Some(session)
+        {
+            self.read = kept.get("models").and_then(Value::as_object).into_iter().flatten().map(|(model, t)| (model.clone(), of(model, t))).collect();
+        }
+        self.kept_in = Some((file, session.clone()));
+        self.new_process(setup.resume);
+    }
+
+    fn keep(&self) {
+        let Some((file, session)) = &self.kept_in else { return };
+        let told = |m: &ModelUsage| {
+            json!({
+                "inputTokens": m.input_tokens, "outputTokens": m.output_tokens, "cacheReadInputTokens": m.cache_read_tokens,
+                "cacheCreationInputTokens": m.cache_write_tokens, "costUSD": m.cost_usd,
+            })
+        };
+        let models: serde_json::Map<String, Value> = self.read.iter().map(|(model, m)| (model.clone(), told(m))).collect();
+        if let Err(e) = std::fs::write(file, json!({ "session": session, "models": models }).to_string()) {
+            tracing::warn!("a session's totals could not be kept: {e}");
+        }
+    }
+
     /// The turn's share of the totals in the `result` line `v`; `calls` is what each of its model calls told it used.
     pub(super) fn share<'a>(&mut self, v: &Value, calls: impl Iterator<Item = &'a ModelUsage>) -> Option<Usage> {
         let totals = v["modelUsage"].as_object()?;
@@ -56,15 +90,7 @@ impl Totals {
         let main = calls.iter().max_by_key(|m| taken_in(m)).map(|m| m.model.clone());
         let mut models = vec![];
         for (model, t) in totals {
-            let n = |k: &str| t[k].as_u64().unwrap_or(0);
-            let now = ModelUsage {
-                model: model.clone(),
-                input_tokens: n("inputTokens"),
-                output_tokens: n("outputTokens"),
-                cache_read_tokens: n("cacheReadInputTokens"),
-                cache_write_tokens: n("cacheCreationInputTokens"),
-                cost_usd: t["costUSD"].as_f64(),
-            };
+            let now = of(model, t);
             let before = self.read.insert(model.clone(), now.clone());
             let rise = before.as_ref().and_then(|b| risen(&now, b));
             let share = if resumed {
@@ -76,7 +102,21 @@ impl Totals {
             };
             models.extend(share.filter(|s| !s.is_empty()));
         }
+        self.keep();
         (!models.is_empty()).then_some(Usage { models })
+    }
+}
+
+/// A model's totals as the CLI writes them.
+fn of(model: &str, t: &Value) -> ModelUsage {
+    let n = |k: &str| t[k].as_u64().unwrap_or(0);
+    ModelUsage {
+        model: model.to_owned(),
+        input_tokens: n("inputTokens"),
+        output_tokens: n("outputTokens"),
+        cache_read_tokens: n("cacheReadInputTokens"),
+        cache_write_tokens: n("cacheCreationInputTokens"),
+        cost_usd: t["costUSD"].as_f64(),
     }
 }
 
@@ -164,6 +204,25 @@ mod tests {
         assert_eq!(share(&mut t, result((61_333, 122_137, 529, 1.0), 212), &[call(150, 61_183)]), (150, 61_183, 212, None));
         // And within the process they rise as ever.
         assert_eq!(share(&mut t, result((61_433, 183_470, 539, 1.25), 10), &[call(100, 61_333)]), (100, 61_333, 10, Some(0.25)));
+    }
+
+    /// What a sub-agent wrote is in the totals and not in the calls: 2 000 of the turn's 2 212 here.
+    #[test]
+    fn a_server_started_since_counts_what_the_turns_sub_agents_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let chat = |session: &str, resume: bool| ChatSetup { private_dir: dir.path().into(), session_id: session.into(), resume, ..Default::default() };
+        let mut t = Totals::default();
+        t.process_of(&chat("s1", false));
+        share(&mut t, result((61_183, 60_954, 317, 0.75), 317), &[call(61_183, 60_954)]);
+
+        let after = result((61_333, 122_137, 2_529, 1.0), 212);
+        let mut t = Totals::default();
+        t.process_of(&chat("s1", true));
+        assert_eq!(share(&mut t, after.clone(), &[call(150, 61_183)]), (150, 61_183, 2_212, Some(0.25)));
+        // Another session's totals say nothing of this one.
+        let mut t = Totals::default();
+        t.process_of(&chat("s2", true));
+        assert_eq!(share(&mut t, after, &[call(150, 61_183)]), (150, 61_183, 212, None));
     }
 
     #[test]

@@ -24,8 +24,6 @@ use std::sync::{Arc, Mutex};
 
 /// Where an OAuth sign-in comes back to, under the server's address.
 pub const CALLBACK_PATH: &str = "/api/connections/oauth/callback";
-/// How long a sign-in that was started may be finished.
-const SIGN_IN_FOR_MS: i64 = 15 * 60 * 1000;
 const NAME_MAX: usize = 80;
 const URL_MAX: usize = 500;
 const HEADERS_MAX: usize = 20;
@@ -48,14 +46,6 @@ pub struct Connections {
     /// The clients that trust a connection's own authority, by its certificate and whether private addresses are
     /// reached, so connections are kept open between calls as the usual clients keep them.
     with_authority: Mutex<HashMap<(String, bool), reqwest::Client>>,
-}
-
-struct Pending {
-    connection: String,
-    person: String,
-    verifier: String,
-    redirect: String,
-    created_at: i64,
 }
 
 impl Connections {
@@ -115,7 +105,9 @@ fn known(app: &App, catalog: Option<&str>) -> oauth::Known {
 
 pub use crate::connection_tools::{StoredTool, watchable};
 pub(crate) use crate::connection_edit::set_status;
-use crate::connection_edit::announce;
+mod sign_in;
+pub use sign_in::{finish_sign_in, sign_in};
+use sign_in::Pending;
 
 /// What is sealed for a connection.
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -639,109 +631,6 @@ pub async fn sign_out(app: &Arc<App>, me: &Person, id: &str) -> Result<Connectio
     Ok(load(app, id).await?.context("the connection is gone")?.view())
 }
 
-/// Starts a sign-in: the address the person opens in the browser.
-pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::SignInUrl, Failure> {
-    let row = mine(app, me, id).await?;
-    if row.auth != ConnectionAuth::Oauth {
-        return Err(refuse(Key::ConnectionNotOauth));
-    }
-    let redirect = redirect_url(app, row.catalog.as_deref());
-    let private = private_allowed(app, &row.owner);
-    let client = &client_of(app, &row);
-    let secrets = &row.secrets;
-    // A client registered for this redirect address is used again; anything else is found anew.
-    let reuse = secrets.oauth.as_ref().filter(|_| secrets.redirect.as_deref() == Some(redirect.as_str()));
-    let new_client = reuse.is_none();
-    let state = match reuse {
-        Some(s) => s.clone(),
-        None => {
-            let url: reqwest::Url = row.url.parse().map_err(|_| refuse(Key::ConnectionUrl))?;
-            // The server's 401 names its metadata and the scopes it wants.
-            let (metadata, scope) = if crate::here_tools::all_here(row.catalog.as_deref()) {
-                (None, None)
-            } else {
-                match mcp_client::initialize(client, &Remote { url: url.clone(), authorization: None, headers: secrets.headers.clone(), private_allowed: private }).await {
-                    Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
-                    _ => (None, None),
-                }
-            };
-            // A catalog service's app is made at its provider, whose site is the one its help points to.
-            let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
-            let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone(), provider: provider.clone() });
-            let known = known(app, row.catalog.as_deref());
-            oauth::prepare(client, &url, private, oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() }, &known, own.as_ref(), &redirect)
-                .await
-                .map_err(|e| refuse_why(Key::ConnectionSignInFailed, &row.mask(&format!("{e:#}"))))?
-        }
-    };
-    let (verifier, challenge) = oauth::pkce();
-    let nonce = oauth::random_token();
-    let url = oauth::sign_in_url(&state, &redirect, &nonce, &challenge)?;
-    {
-        // Written over the secrets as they are now: tokens renewed while the client was found stay.
-        let lock = app.connections.secrets_lock(&row.id);
-        let _held = lock.lock().await;
-        let mut secrets = load(app, &row.id).await?.context("the connection is gone")?.secrets;
-        if new_client || secrets.oauth.is_none() {
-            secrets.oauth = Some(state);
-        }
-        secrets.redirect = Some(redirect.clone());
-        save_secrets(app, &row, &secrets).await?;
-    }
-    let mut pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let now = crate::now_ms();
-    // Only the newest sign-in of a connection may finish; old and expired ones go.
-    pending.retain(|_, p| p.connection != row.id && now - p.created_at < SIGN_IN_FOR_MS);
-    pending.insert(nonce, Pending { connection: row.id.clone(), person: me.id.clone(), verifier, redirect, created_at: now });
-    Ok(protocol::SignInUrl { url })
-}
-
-/// The browser comes back from a sign-in. Returns the connection's name, or what went wrong.
-pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> Result<String, String> {
-    let nonce = query.get("state").cloned().unwrap_or_default();
-    let pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&nonce);
-    let Some(p) = pending.filter(|p| crate::now_ms() - p.created_at < SIGN_IN_FOR_MS) else {
-        return Err("This sign-in is not valid any more. Start it again from the app.".into());
-    };
-    if let Some(e) = query.get("error") {
-        let why = query.get("error_description").unwrap_or(e);
-        return Err(format!("The service did not sign you in: {why}"));
-    }
-    let code = query.get("code").cloned().unwrap_or_default();
-    // Read and written under the connection's lock, so a renewal running meanwhile does not undo the new tokens.
-    let lock = app.connections.secrets_lock(&p.connection);
-    let held = lock.lock().await;
-    let row = match load(app, &p.connection).await {
-        Ok(Some(r)) if r.owner == p.person => r,
-        _ => return Err("The connection is gone.".into()),
-    };
-    let mut secrets = row.secrets.clone();
-    let Some(state) = secrets.oauth.as_mut() else { return Err("The connection has no sign-in under way.".into()) };
-    let client = &client_of(app, &row);
-    if let Err(e) = oauth::exchange(client, state, &code, &p.verifier, &p.redirect).await {
-        return Err(row.mask(&format!("{e:#}")));
-    }
-    save_secrets(app, &row, &secrets).await.map_err(|e| format!("{e:#}"))?;
-    crate::connection_edit::opened(app, &row.id).await.map_err(|e| format!("{e:#}"))?;
-    drop(held);
-    app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
-    let read = read_tools(app, &row.id).await;
-    // The status changed either way: connected, or the reason the tools could not be read.
-    announce(app, &row.owner).await;
-    if let Err(e) = read {
-        return Err(format!("Signed in, but the tools cannot be read: {e:#}"));
-    }
-    // A server that refuses the new token is kept in the row, not returned: the page says what the app will show.
-    match load(app, &row.id).await {
-        Ok(Some(now)) if now.status == ConnectionStatus::Connected => {}
-        Ok(Some(now)) => return Err(format!("Signed in, but the tools cannot be read: {}", now.error.as_deref().unwrap_or("the service refused."))),
-        Ok(None) => return Err("The connection is gone.".into()),
-        Err(e) => return Err(format!("{e:#}")),
-    }
-    crate::connection_requests::changed(app, &row.owner).await;
-    Ok(row.name)
-}
-
 // ---- Talking to the server ------------------------------------------------------------------------------------
 
 /// A connection with no sign-in to call with: none was made, or the service refused to renew it.
@@ -891,12 +780,15 @@ pub async fn read_tools(app: &App, id: &str) -> anyhow::Result<()> {
             }
             crate::connection_edit::connected(app, id, &kept).await?;
         }
-        Err(mcp_client::Failure::Unauthorized { insufficient_scope, resource_metadata, .. }) => {
+        Err(mcp_client::Failure::Unauthorized { insufficient_scope, resource_metadata, scope }) => {
             // A server added as needing no sign-in that answers with its OAuth metadata wants one: without the
             // switch the connection says "sign in" and offers no way to.
             if row.auth == ConnectionAuth::None && resource_metadata.is_some() {
                 let mut w = app.hub.writer().await;
                 sqlx::query("UPDATE connections SET auth = 'oauth' WHERE id = ?").bind(id).execute(&mut *w).await?;
+            }
+            if insufficient_scope {
+                sign_in::want(app, id, scope.as_deref()).await?;
             }
             let why = if insufficient_scope { "The service wants more permissions; sign in again." } else { "Sign in to use it." };
             set_status(app, id, ConnectionStatus::SignedOut, Some(why)).await?;
@@ -1020,8 +912,21 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
     let mask = |text: &str| now.as_ref().map_or_else(|| row.mask(text), |n| n.mask(&row.mask(text)));
     match result {
         Ok(v) => Ok(serde_json::from_str(&mask(&v.to_string())).unwrap_or(v)),
-        Err(mcp_client::Failure::Unauthorized { insufficient_scope, .. }) => {
-            let why = if insufficient_scope { "The service wants more permissions; sign in again." } else { "The sign-in ended; sign in again." };
+        Err(mcp_client::Failure::Unauthorized { insufficient_scope: true, scope, .. }) => {
+            let row = now.unwrap_or(row);
+            let more = sign_in::want(app, &row.id, scope.as_deref()).await?;
+            // The refused call closed its session. A service that opens no new one either refuses more than this call:
+            // nothing of the connection works until the person signs in again.
+            if let Ok(r) = remote(app, &row).await
+                && matches!(session(app, &row, &r).await, Err(mcp_client::Failure::Unauthorized { .. }))
+            {
+                set_status(app, &row.id, ConnectionStatus::SignedOut, Some("The service wants more permissions; sign in again.")).await?;
+                anyhow::bail!("{} wants more permissions. The person signs in again in Settings › Connections.", row.name)
+            }
+            anyhow::bail!(sign_in::lacking(&row, more))
+        }
+        Err(mcp_client::Failure::Unauthorized { .. }) => {
+            let why = "The sign-in ended; sign in again.";
             set_status(app, &row.id, ConnectionStatus::SignedOut, Some(why)).await?;
             anyhow::bail!("{} refused the call: {why} The person signs in again in Settings › Connections.", row.name)
         }
