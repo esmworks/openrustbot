@@ -3,7 +3,7 @@
 use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::{CalendarTrigger, EmailTrigger, ResultPlace, RoutineCheck, SlackTrigger, TableTrigger, TeamsTrigger, VersionStats, WaitOn, WhatsAppTrigger};
+use crate::{CalendarTrigger, EmailTrigger, ResultPlace, RoutineCheck, SlackTrigger, TableTrigger, TeamsTrigger, TelegramTrigger, VersionStats, WaitOn, WhatsAppTrigger};
 #[cfg(doc)]
 use crate::routine_parts;
 
@@ -256,7 +256,8 @@ pub struct RoutineSettings {
     /// run goes on.
     #[serde(default)]
     pub run_in: RunPlace,
-    /// It also runs for each new mail in its owner's connected Gmail inbox that passes the filter.
+    /// It also runs for each new mail that passes the filter: in its owner's connected Gmail or Outlook inbox, or to
+    /// the bot's own address.
     #[serde(default)]
     pub email: Option<EmailTrigger>,
     /// It also runs for each row the person adds or changes in one of their tables (a bot's own writes do not).
@@ -268,6 +269,9 @@ pub struct RoutineSettings {
     /// It also runs for each new message in a Microsoft Teams channel the bot's Teams app reads.
     #[serde(default)]
     pub teams: Option<TeamsTrigger>,
+    /// It also runs for each new message in a Telegram group its bot's Telegram bot is in.
+    #[serde(default)]
+    pub telegram: Option<TelegramTrigger>,
     /// It also runs shortly before or after an event of the person's primary Google Calendar.
     #[serde(default)]
     pub calendar: Option<CalendarTrigger>,
@@ -297,7 +301,7 @@ pub struct RoutineSettings {
 }
 
 debug_without_secrets!(RoutineSettings {
-    ends_on, inputs, missed, carry_report, on_startup, model, watch_url, watch_tool, check_url, check_holds, check_table, check_file, check_arrived, check_again_minutes, report_only, skip_at_limit, hook_filter, send_to, run_in, email, table, slack, teams, calendar, whatsapp, hook_post, hold_repeats, checks, otherwise, gate;
+    ends_on, inputs, missed, carry_report, on_startup, model, watch_url, watch_tool, check_url, check_holds, check_table, check_file, check_arrived, check_again_minutes, report_only, skip_at_limit, hook_filter, send_to, run_in, email, table, slack, teams, telegram, calendar, whatsapp, hook_post, hold_repeats, checks, otherwise, gate;
     hook_secret
 });
 

@@ -145,12 +145,17 @@ struct RoutineSettingsPage: View {
             } set: { settings.email = $0 ? EmailTrigger() : nil })
             if settings.email != nil {
                 RowDivider()
-                ToggleRow(label: String(localized: "Mail to the bot's own address"), isOn: Binding {
-                    settings.email?.own == true
-                } set: { settings.email?.own = $0 ? true : nil })
+                MenuRow(label: String(localized: "Mailbox"), value: Mailbox(settings.email).name) {
+                    ForEach(Mailbox.allCases, id: \.self) { box in
+                        MenuChoice(title: box.name, picked: Mailbox(settings.email) == box) {
+                            settings.email?.own = box == .own ? true : nil
+                            settings.email?.outlook = box == .outlook ? true : nil
+                        }
+                    }
+                }
                 hint(settings.email?.own == true
-                    ? String(localized: "No Gmail connection is needed, and a mail starts its run as it arrives.")
-                    : String(localized: "Mail in your connected Gmail inbox."))
+                    ? String(localized: "Mail sent to the bot's address starts its run as it arrives, with no account connected.")
+                    : String(localized: "The account is connected in Settings, under Connections."))
                 RowDivider()
                 TextBlock(title: "from~=@example.com", text: Binding {
                     settings.email?.filter ?? ""
@@ -190,11 +195,12 @@ struct RoutineSettingsPage: View {
         let rows: [(String, String?, () -> Void)] = [
             settings.slack.map { (String(localized: "Each message in a Slack channel"), $0.filter, { settings.slack = nil }) },
             settings.teams.map { (String(localized: "Each message in a Teams channel"), $0.filter, { settings.teams = nil }) },
+            settings.telegram.map { (String(localized: "Each message in a Telegram group"), $0.filter, { settings.telegram = nil }) },
             settings.table.map { (String(localized: "Each row you add or change in a table"), $0.filter, { settings.table = nil }) },
             settings.whatsapp.map { _ in (String(localized: "A WhatsApp chat that goes quiet"), nil, { settings.whatsapp = nil }) },
         ].compactMap { $0 }
         if !rows.isEmpty {
-            PageSection(title: String(localized: "Also runs for"), footer: String(localized: "Their channel or table is picked on the desktop; here they can be taken off.")) {
+            PageSection(title: String(localized: "Also runs for"), footer: String(localized: "Their channel, group or table is picked on the desktop; here they can be taken off.")) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     if i > 0 { RowDivider() }
                     HStack {
@@ -320,6 +326,23 @@ struct RoutineSettingsPage: View {
         Task {
             defer { busy = false }
             do { try await work() } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+/// Where the mail that starts a routine comes.
+private enum Mailbox: CaseIterable {
+    case gmail, outlook, own
+
+    init(_ trigger: EmailTrigger?) {
+        self = trigger?.own == true ? .own : trigger?.outlook == true ? .outlook : .gmail
+    }
+
+    var name: String {
+        switch self {
+        case .gmail: String(localized: "Your Gmail inbox")
+        case .outlook: String(localized: "Your Outlook inbox")
+        case .own: String(localized: "The bot's own address")
         }
     }
 }

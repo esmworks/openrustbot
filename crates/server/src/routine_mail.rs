@@ -1,5 +1,6 @@
-//! The email trigger: new mail in the routine owner's Gmail inbox, found by asking Gmail every [`EVERY`]; or, with
-//! `own`, mail to the bot's own address, read from what the server keeps of it as it arrives.
+//! The email trigger: new mail in the routine owner's Gmail inbox, found by asking Gmail every [`EVERY`]; with
+//! `outlook`, in their Outlook inbox, asked as often (`outlook/watch.rs`); or, with `own`, mail to the bot's own
+//! address, read from what the server keeps of it as it arrives.
 //!
 //! Mail counts from when the trigger was turned on (`since:email` in `routine_events`), so what is in the inbox
 //! already never starts a run. Each poll asks for the inbox's mail since then, reads each message it has not read
@@ -18,13 +19,37 @@ use std::time::Duration;
 /// How often the inbox is looked at.
 pub const EVERY: i64 = 2 * 60_000;
 /// How far behind a poll the point mail counts from is kept.
-const OVERLAP: i64 = 5 * 60_000;
+pub(crate) const OVERLAP: i64 = 5 * 60_000;
 /// The most mail one poll of one routine reads.
-const BATCH: usize = 30;
+pub(crate) const BATCH: usize = 30;
 /// The ids one page of Gmail's list gives, and the most pages one poll asks for.
 const PAGE: usize = 100;
 const PAGES_MAX: usize = 10;
 const ONE_POLL: Duration = Duration::from_secs(60);
+
+/// The mailbox an email trigger watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mailbox {
+    Gmail,
+    Outlook,
+    /// The bot's own address.
+    Own,
+}
+
+impl Mailbox {
+    pub fn named(t: &protocol::EmailTrigger) -> Mailbox {
+        match (t.own, t.outlook) {
+            (true, _) => Mailbox::Own,
+            (false, true) => Mailbox::Outlook,
+            (false, false) => Mailbox::Gmail,
+        }
+    }
+
+    /// The one the routine watches now: none while it is off or has no email trigger.
+    pub fn of(routine: &Routine) -> Option<Mailbox> {
+        routine.settings.email.as_ref().filter(|_| routine.enabled).map(Mailbox::named)
+    }
+}
 
 /// A message as the filter and the run read it.
 #[derive(Debug, Default, PartialEq)]
@@ -103,7 +128,7 @@ pub(crate) fn read(message: &Value) -> Mail {
     }
 }
 
-fn passes(filter: &str, mail: &Mail) -> bool {
+pub(crate) fn passes(filter: &str, mail: &Mail) -> bool {
     routine_filter::passes(filter, |field| match field {
         "from" => addresses(&mail.from),
         "to" => addresses(&mail.to),
@@ -124,15 +149,11 @@ pub async fn check_own(app: &App, bot: &str, t: Option<&protocol::EmailTrigger>)
 /// A mail reached `bot`'s own address: the routines that watch it look now, not at the next poll.
 pub async fn arrived(app: &App, bot: &str) {
     let now = crate::now_ms();
-    for (owner, routine) in triggers::with(app, "email", None).await.into_iter().filter(|(_, r)| r.bot == bot && own(r)) {
+    for (owner, routine) in triggers::with(app, "email", None).await.into_iter().filter(|(_, r)| r.bot == bot && Mailbox::of(r) == Some(Mailbox::Own)) {
         if let Err(e) = poll_own(app, &owner, &routine, now).await {
             tracing::debug!(routine = routine.id, "cannot read the bot's mail: {e:#}");
         }
     }
-}
-
-fn own(routine: &Routine) -> bool {
-    routine.settings.email.as_ref().is_some_and(|t| t.own)
 }
 
 /// A kept mail: its id, sender's address and name, recipient, subject, words, when it came and where it asks for answers.
@@ -182,19 +203,24 @@ async fn poll_own(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
 /// Looks in each owner's inbox for the routines that watch mail.
 pub async fn poll(app: &App, now: i64) {
     for (owner, routine) in triggers::with(app, "email", None).await {
-        if own(&routine) {
-            if let Err(e) = poll_own(app, &owner, &routine, now).await {
-                tracing::debug!(routine = routine.id, "cannot read the bot's mail: {e:#}");
+        let (looked, problem) = match Mailbox::of(&routine) {
+            Some(Mailbox::Gmail) => (tokio::time::timeout(ONE_POLL, poll_one(app, &owner, &routine, now)).await, "problem:email"),
+            Some(Mailbox::Outlook) => (tokio::time::timeout(ONE_POLL, crate::outlook::watch(app, &owner, &routine, now)).await, "problem:outlook"),
+            Some(Mailbox::Own) => {
+                if let Err(e) = poll_own(app, &owner, &routine, now).await {
+                    tracing::debug!(routine = routine.id, "cannot read the bot's mail: {e:#}");
+                }
+                continue;
             }
-            continue;
-        }
-        match tokio::time::timeout(ONE_POLL, poll_one(app, &owner, &routine, now)).await {
-            Ok(Ok(())) => triggers::forget(app, &routine.id, "problem:email").await,
+            None => continue,
+        };
+        match looked {
+            Ok(Ok(())) => triggers::forget(app, &routine.id, problem).await,
             Ok(Err(why)) => {
                 tracing::debug!(routine = routine.id, "cannot look for new mail: {why:#}");
-                triggers::note(app, &routine.id, "problem:email", now).await;
+                triggers::note(app, &routine.id, problem, now).await;
             }
-            Err(_) => tracing::debug!(routine = routine.id, "Gmail did not answer in time"),
+            Err(_) => tracing::debug!(routine = routine.id, "the mailbox did not answer in time"),
         }
     }
 }

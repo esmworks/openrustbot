@@ -20,6 +20,13 @@ start.
 - The account service holds back sign-in codes asked for from one network (20 an hour) and for addresses new to it (200
   an hour in all), so nobody can have it mail strangers. `--caller-header` names the proxy's header with the caller's
   address.
+- A routine can run for each new mail in the person's Outlook inbox, with the same filter as for Gmail. The routine says
+  so when it cannot read the mailbox.
+- A routine can run for each message in a Telegram group the bot is in, whoever writes it. The routine names its group,
+  by the number the bot tells when its person writes `/id` there or by a public group's `@username`, and a filter picks
+  by sender, group and words. `docs/chat-apps.md` says what Telegram needs for the bot to see a group's messages.
+- Settings › Providers on the desktop lists the person's bots with the connection, the model and the effort of each, to
+  change in one place, and gives all of them the same model or effort at once.
 
 ### Changed
 

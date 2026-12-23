@@ -181,6 +181,11 @@ impl Host {
     fn pick_model(&mut self, source: &str, model: &str) {
         let Some(menu) = self.model_menu.take() else { return };
         let Some(bot) = self.store.bots().iter().find(|b| b.id == menu.bot).cloned() else { return };
+        self.save_model(bot, source, model);
+    }
+
+    /// Saves `model` of `source` as the bot's, unless it has it already.
+    pub(crate) fn save_model(&mut self, bot: Bot, source: &str, model: &str) {
         let takes = self.model_lists.get(source).cloned().flatten().and_then(|l| l.models.into_iter().find(|m| m.id == model)).and_then(|m| m.efforts);
         let Some(change) = change_for(&bot, source, model, takes.as_deref()) else { return };
         let moved = change.engine.is_some();
@@ -210,7 +215,7 @@ fn shown(source: &str, list: Option<&ModelList>, wanted: &str) -> Vec<(String, S
 /// on codezal, Claude's as it is (empty for its default). The engine is named only when it changes; nothing is
 /// sent when the bot already has that model. An effort the new model does not take (`takes`, when known) is left
 /// to the model.
-fn change_for(bot: &Bot, source: &str, model: &str, takes: Option<&[String]>) -> Option<UpdateBot> {
+pub(crate) fn change_for(bot: &Bot, source: &str, model: &str, takes: Option<&[String]>) -> Option<UpdateBot> {
     let (engine, model) = match source {
         CLAUDE => ("claude", model.to_owned()),
         CODEX => ("codex", model.to_owned()),
@@ -236,7 +241,7 @@ fn chosen(bot: &Bot, source: &str, id: &str) -> bool {
 }
 
 /// The efforts the bot's model takes, from its list once read; every effort while that is not known.
-fn efforts_of(s: &Host, bot: &Bot) -> Vec<String> {
+pub(crate) fn efforts_of(s: &Host, bot: &Bot) -> Vec<String> {
     let source = connection_of(bot);
     let model = bot.model.as_deref().unwrap_or("");
     let id = if own_models(&source) { model } else { model.split_once('/').map_or("", |(_, id)| id) };
@@ -302,14 +307,10 @@ fn effort_row(s: &Host, p: &Pal, bot: &Bot, open: bool) -> Option<El> {
     )
 }
 
-/// The menu, anchored under the model button.
-pub fn menu(s: &Host, p: &Pal) -> Option<El> {
-    let menu = s.model_menu.as_ref()?;
-    let bot = s.store.bots().iter().find(|b| b.id == menu.bot)?;
-    let current = connection_of(bot);
-    // Claude, ChatGPT (Codex), the other coding agents the server has, the providers with a key, and the bot's own
-    // agent or provider even without one, so its model shows. An agent the server lacks, or whose subscription is not
-    // signed in, could not answer, so it is left out.
+/// The connections a bot can be put on, as `(id, name)`: Claude, ChatGPT (Codex), the other coding agents the server
+/// has, the providers with a key, and `current`, the bot's own agent or provider, even without one, so its model shows.
+/// An agent the server lacks, or whose subscription is not signed in, could not answer, so it is left out.
+pub(crate) fn connections(s: &Host, current: &str) -> Vec<(String, String)> {
     let signed_out = |id: &str| id != current && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.signed_in);
     let mut rail: Vec<(String, String)> =
         [(CLAUDE, "Claude"), (CODEX, "ChatGPT")].into_iter().filter(|(id, _)| !signed_out(id)).map(|(id, name)| (id.into(), name.into())).collect();
@@ -322,11 +323,20 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
             rail.push((provider.id.clone(), rail_name(provider)));
         }
     }
-    let mut connections = col().key("model-rail").w_full().padding(6.0).gap(2.0);
+    rail
+}
+
+/// The menu, anchored under the model button.
+pub fn menu(s: &Host, p: &Pal) -> Option<El> {
+    let menu = s.model_menu.as_ref()?;
+    let bot = s.store.bots().iter().find(|b| b.id == menu.bot)?;
+    let current = connection_of(bot);
+    let rail = connections(s, &current);
+    let mut listed = col().key("model-rail").w_full().padding(6.0).gap(2.0);
     for (id, name) in rail {
         let on = id == menu.viewed;
         let pick = id.clone();
-        connections = connections.child(
+        listed = listed.child(
             row()
                 .key(format!("model-rail-{id}"))
                 .role("button")
@@ -459,7 +469,7 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
                         .h_full()
                         .border_sides([0.0, 1.0, 0.0, 0.0], p.border)
                         .scroll(ScrollSpec { stick_bottom: false })
-                        .child(connections),
+                        .child(listed),
                 )
                 .child(
                     col()

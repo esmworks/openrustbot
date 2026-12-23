@@ -14,7 +14,7 @@
   "routine_triggers_email_filter": "Filtro de e-mail",
   "routine_triggers_email_filter_example": "from~=@example.com",
   "routine_triggers_email_filter_hint": "Uma condição por linha, todas devem valer: campo=valor, campo!=valor, campo~=texto, ou só um campo (não vazio). Campos: from, to, subject, text. Vazio deixa passar todo e-mail. Um número é comparado com field>n, field<n, field>=n ou field<=n.",
-  "routine_triggers_email_hint": "Uma execução para cada novo e-mail na caixa de entrada do seu Gmail conectado que passa pelo filtro. E-mails que já estão lá são deixados de lado.",
+  "routine_triggers_email_hint": "Uma execução para cada novo e-mail na caixa escolhida abaixo que passa pelo filtro. E-mails que já estão lá são deixados de lado.",
   "routine_triggers_minutes_format": "Escreva os minutos como um número de 0 a 1440.",
   "routine_triggers_problem_calendar": "O gatilho de agenda não consegue ler seu Google Agenda. Conecte-o em Configurações, em Conexões.",
   "routine_triggers_problem_email": "O gatilho de e-mail não consegue ler seu Gmail. Conecte-o em Configurações, em Conexões.",

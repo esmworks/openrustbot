@@ -344,6 +344,7 @@ impl Host {
             || self.bot_panel.place_open
             || self.bot_panel.share_open.is_some()
             || self.settings.select_open.is_some()
+            || self.settings.defaults.bots.open.is_some()
             || self.form_open.is_some()
             || self.routine_page.kind_open
             || self.routine_page.menu.is_some()
@@ -371,6 +372,7 @@ impl Host {
         self.bot_panel.place_open = false;
         self.bot_panel.share_open = None;
         self.settings.select_open = None;
+        self.settings.defaults.bots.open = None;
         self.form_open = None;
         self.routine_page.menu = None;
         // A menu open over a window closes alone; Escape again closes the window.

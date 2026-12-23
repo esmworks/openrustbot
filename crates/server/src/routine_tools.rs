@@ -106,8 +106,8 @@ fn settings_schema() -> Value {
                         [\"mail\",\"whatsapp\",\"waiting\" (a card 12h unanswered),\"failed\" (a turn failed),\"stuck\" (a task 24h in work or blocked)]; checks [...] (see routine_read; {kind: \"command\", command, contains?} \
                         runs in your computer before each time and wakes you only when it ends well, confirmed on a card \
                         like a command step); checkAgainMinutes 5-180; skipAtLimit; \
-                        hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own} (own: mail to your own address, not the person's Gmail); \
-                        table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; calendar \
+                        hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own, outlook} (the person's Gmail inbox; outlook: their Outlook inbox instead; own: mail to your own address); \
+                        table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; telegram {chat, filter} (a group your Telegram bot is in, by its -100… number or @username; /id written to the bot there tells the number); calendar \
                         {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \
                         is one condition a line: field=value, field!=value, field~=words, field>5, or field alone."
     })
@@ -831,6 +831,9 @@ pub async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     if r.settings.email.is_some() {
         starts.push("each new mail that passes its filter");
+    }
+    if r.settings.telegram.is_some() {
+        starts.push("each message of a Telegram group that passes its filter");
     }
     if r.settings.on_startup {
         starts.push("each start of the server");

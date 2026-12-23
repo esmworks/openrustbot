@@ -41,5 +41,9 @@ invited, because Outlook mails each of them when it is made, changed or cancelle
 see each mail before it goes, set the bot to ask first.
 
 **What it does not do.** A file attached from here can be up to 3 MB. A repeating event is made in Outlook itself. Free
-time is worked out from your own calendar, not from other people's. A routine cannot yet be started by a new mail in
-Outlook, only by one in Gmail; a routine on a schedule can look at the mailbox.
+time is worked out from your own calendar, not from other people's.
+
+**Starting a routine.** In a routine's settings, under "Run for each new email", pick your Outlook inbox. The server
+looks there every two minutes and starts a run for each new mail that passes the filter; mail that was there before is
+left alone. It looks in the inbox only: a mail that a rule of yours moves to another folder as it arrives starts
+nothing.
