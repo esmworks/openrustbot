@@ -183,8 +183,9 @@ impl Claude {
         &self.background
     }
 
-    /// Ends the work `id` of the background with all it started, a turn running or not. The CLI then lists what is
-    /// left, and does not answer about what was stopped. False when no such work runs.
+    /// Ends the work `id` of the background with all it started, a turn running or not. It is off the list at once: the
+    /// CLI says so too, but that is read late while another agent holds the chat. The CLI does not answer about what was
+    /// stopped. False when no such work runs.
     pub fn stop_background(&mut self, id: &str) -> bool {
         if id.is_empty() || !self.background.iter().any(|w| w.id == id) {
             return false;
@@ -193,6 +194,7 @@ impl Claude {
             "type": "control_request", "request_id": format!("stop-background-{}", uuid::Uuid::new_v4()),
             "request": { "subtype": "stop_task", "task_id": id }
         }));
+        self.background.retain(|w| w.id != id);
         true
     }
 

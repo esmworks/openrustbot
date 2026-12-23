@@ -10365,7 +10365,7 @@
         },
         "reads": {
           "type": "boolean",
-          "description": "It only reads, as the service says or its name does: a routine may call it on its own to watch for a change."
+          "description": "It only reads, as the service says or its name does, and spends no credits: a routine may call it on its own to\nwatch for a change."
         }
       },
       "required": [

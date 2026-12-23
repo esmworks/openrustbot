@@ -43,16 +43,22 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let find = crate::search::Find { bot, person: &caller.person, since, limit, chat };
     let mut hits = crate::search::in_bot_chats(&app.hub.read, query, &find, false).await?;
     let mut steps = crate::step_search::told(app, query, &find, false).await?;
-    let mut head = "";
-    if hits.is_empty() && steps.is_empty() {
-        steps = crate::step_search::told(app, query, &find, true).await?;
+    // The steps found that hold every word stand before messages that hold only some of them.
+    let mut out = String::new();
+    if hits.is_empty() {
         hits = crate::search::in_bot_chats(&app.hub.read, query, &find, true).await?;
-        head = "No message holds every word; these hold some of them.\n\n";
+        if steps.is_empty() {
+            steps = crate::step_search::told(app, query, &find, true).await?;
+        } else {
+            out = std::mem::take(&mut steps);
+        }
+        if !hits.is_empty() || !steps.is_empty() {
+            out.push_str("No message holds every word; these hold some of them.\n\n");
+        }
     }
-    if hits.is_empty() && steps.is_empty() {
+    if out.is_empty() && hits.is_empty() && steps.is_empty() {
         return Ok("No messages match. Try other words, a longer time or all_bots before saying it was not said.".into());
     }
-    let mut out = head.to_owned();
     for h in hits {
         let text: String = h.text.chars().take(500).collect();
         let with = h.bot_name.map(|b| format!(" · with {b}")).unwrap_or_default();

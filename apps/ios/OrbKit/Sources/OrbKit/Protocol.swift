@@ -6714,7 +6714,8 @@ public struct ConnectionTool: Codable, Sendable, Equatable {
     /// Run by this server rather than by the connection's (Gmail's sending, files and settings); one that sends or
     /// changes a setting asks the person first on a card.
     public var here: Bool?
-    /// It only reads, as the service says or its name does: a routine may call it on its own to watch for a change.
+    /// It only reads, as the service says or its name does, and spends no credits: a routine may call it on its own to
+    /// watch for a change.
     public var reads: Bool?
 
     public init(name: String, title: String? = nil, description: String? = nil, enabled: Bool, here: Bool? = nil, reads: Bool? = nil) {

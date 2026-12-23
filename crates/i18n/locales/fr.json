@@ -408,7 +408,7 @@
   "routine_step_days": "L’étape {step} attend une réponse de 1 à {max} jours.",
   "routine_watch_url": "La page surveillée doit être une adresse http ou https.",
   "routine_check_url": "La page vérifiée avant une exécution doit être une adresse http ou https.",
-  "routine_watch_tool": "L’outil de connexion surveillé doit être visible par ce bot, activé et en lecture seule ; pas avec une page surveillée.",
+  "routine_watch_tool": "L’outil de connexion surveillé doit être visible par ce bot, activé, en lecture seule et sans dépense de crédits ; pas avec une page surveillée.",
   "routine_check_file": "Le fichier vérifié avant une exécution est un chemin dans le dossier du bot, comme inbox/ ou rapport.csv.",
   "routine_check_arrived": "Ce qu’une exécution attend est mail ou whatsapp.",
   "routine_trigger_filter": "Le filtre du déclencheur est incorrect : {why}",

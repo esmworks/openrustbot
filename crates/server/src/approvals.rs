@@ -676,13 +676,9 @@ async fn decide(
 ) -> anyhow::Result<Decision> {
     let here = folders.map(|f| f.work.as_path());
     // A connection given as three tools: its search only reads what the server keeps, and a run is the tool it runs.
-    match crate::tool_catalog::seen_through(&request.tool, &request.input) {
-        None => {
-            let caller = crate::mcp::Caller { chat: chat.to_owned(), bot: bot.to_owned(), person: owner.to_owned() };
-            if !crate::tool_catalog::connections_own(app, &caller, &request.tool).await {
-                return Ok(Decision::Allow);
-            }
-        }
+    let caller = crate::mcp::Caller { chat: chat.to_owned(), bot: bot.to_owned(), person: owner.to_owned() };
+    match crate::tool_catalog::run_by(app, &caller, &request.tool, &request.input).await {
+        None => return Ok(Decision::Allow),
         Some((tool, input)) => (request.tool, request.input) = (tool, input),
     }
     // A step that carries the bot's private line is something it read steering it: refused, and the turn stops.
@@ -741,8 +737,9 @@ async fn decide(
         };
     if !asks && second.is_none() {
         // A bot with full access, or one whose plan was approved, has a gate for its two-person steps; its other steps
-        // are written down here rather than where they start (`runner::note_free_step`).
-        if !two.is_empty() && !reads {
+        // are written down here rather than where they start (`bot_actions::note_free_step`). One that spends credits
+        // is asked about when it is called (`credits::guard`), and written down with that answer.
+        if !two.is_empty() && !reads && crate::credits::spends(app, owner, &request.tool).await?.is_none() {
             note.with(crate::bot_actions::How::Free).await;
         }
         return Ok(Decision::Allow);

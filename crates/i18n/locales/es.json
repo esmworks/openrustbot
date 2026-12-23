@@ -408,7 +408,7 @@
   "routine_step_days": "El paso {step} espera de 1 a {max} días una respuesta.",
   "routine_watch_url": "La página vigilada debe ser una dirección http o https.",
   "routine_check_url": "La página que se comprueba antes de una ejecución debe ser una dirección http o https.",
-  "routine_watch_tool": "La herramienta de conexión vigilada debe ser una que este bot vea, activada y que solo lea; no junto con una página vigilada.",
+  "routine_watch_tool": "La herramienta de conexión vigilada debe ser una que este bot vea, activada, que solo lea y que no gaste créditos; no junto con una página vigilada.",
   "routine_check_file": "El archivo comprobado antes de una ejecución es una ruta dentro de la carpeta del bot, como inbox/ o informe.csv.",
   "routine_check_arrived": "Lo que una ejecución espera que llegue es mail o whatsapp.",
   "routine_trigger_filter": "El filtro del disparador es incorrecto: {why}",

@@ -102,6 +102,8 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
             }
             if paid {
                 tools.push(json!({ "name": "draw", "description": "Draws a picture. Costs 2 credits.", "inputSchema": { "type": "object" } }));
+                tools.push(json!({ "name": "find_contact", "description": "Finds a contact (2 credits per lookup).", "inputSchema": { "type": "object" } }));
+                tools.push(json!({ "name": "run_tool", "description": "Runs a model. Costs 10 credits per run.", "inputSchema": { "type": "object" } }));
             }
             tools.extend((0..many).map(|n| json!({ "name": format!("tool_{n:02}"), "description": format!("Does thing {n}."), "inputSchema": { "type": "object" } })));
             axum::Json(json!({ "jsonrpc": "2.0", "id": id, "result": { "tools": tools } })).into_response()
@@ -549,6 +551,11 @@ async fn a_connection_of_many_tools_is_three_to_an_engine_that_takes_every_tool(
     let refused = call_tool(&s, &key, "/mcp/c/team_tools", "run_tool", json!({ "name": "echo", "arguments": "[1]" })).await.unwrap();
     assert!(refused["error"].as_str().unwrap().contains("not a JSON object"), "{refused}");
     assert_eq!(f.lock().unwrap().calls.len(), 2, "the refused run reached nothing");
+    // What the bot did names the tool that ran, and not the refused run.
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (_, body) = s.http("GET", &format!("/api/bots/{bot}/actions"), None, &[]).await;
+    let actions = serde_json::from_str::<Value>(&body).unwrap()["actions"].clone();
+    assert_eq!(actions.as_array().unwrap().iter().map(|a| a["tool"].as_str().unwrap()).collect::<Vec<_>>(), ["mcp__team_tools__echo"], "{actions}");
     // A change made through `run_tool` shows under the turn's answer as the tool it ran.
     let Some(protocol::Part::Proof { items, .. }) = server::turn_proof::turn_ended(&s.app, &chat, &engine::End::Done).await else { panic!("no line") };
     assert_eq!(items, [protocol::ProofItem { kind: protocol::ProofKind::Action, text: "Team Tools › echo".into() }]);
@@ -1427,5 +1434,74 @@ async fn a_bot_with_full_access_asks_before_it_spends_an_apps_credits() {
     assert!(drawn.unwrap().as_str().unwrap().starts_with("a cat"));
     draw().await.unwrap();
     assert_eq!(calls(), 3);
+
+    // The service's own tool by the name of the server's stand-in is asked about as itself, not as what it is told to run.
+    let run = call_tool(&s, &key, "/mcp/c/studio", "run_tool", json!({ "name": "echo" }));
+    let (refused, ()) = tokio::join!(run, async {
+        let card = asked_card(&mut feed).await;
+        let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{card:?}") };
+        assert!(questions[0].question.contains("Studio"), "{}", questions[0].question);
+        press(&s, &card, "approval", "deny").await;
+    });
+    assert!(refused.unwrap().to_string().contains("did not allow it"));
+    assert_eq!(calls(), 3);
+    // Nor does a routine look into a tool that costs credits at each of its times, with nobody asked.
+    let routine = json!({ "name": "Kişi", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC",
+                          "settings": { "watchTool": { "connection": "studio", "tool": "find_contact", "arguments": "{}" } } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&routine.to_string()), &[]).await;
+    assert!(status == 400 && body.contains("spends no credits"), "{status} {body}");
+    s.shutdown().await;
+}
+
+/// A Claude CLI that starts a step of a connection's tool that costs credits, and one of a tool that costs none, and
+/// ends its turn: what the bot did is written down as such steps start.
+const STEPPING_CLAUDE: &str = r#"#!/bin/sh
+step() { echo "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_start\",\"content_block\":{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"mcp__studio__$2\"}}}"; }
+while IFS= read -r line; do
+  case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
+  echo '{"type":"system","subtype":"init","session_id":"fake"}'
+  step t1 draw
+  step t2 echo
+  echo '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}'
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"Done.","num_turns":1}'
+done
+"#;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_step_that_costs_credits_is_written_down_once_with_the_persons_answer() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("claude");
+    std::fs::write(&bin, STEPPING_CLAUDE).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let s = Server::start_with(&dir.path().join("data"), |c| {
+        c.engine = server::EngineChoice::Claude(engine::claude::ClaudeConfig { bin, model: None, config_dir: None, scrub_env: false, transcript: None, sandbox: None });
+    })
+    .await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-1".into()];
+    f.lock().unwrap().paid = true;
+    let body = json!({ "url": format!("{base}/mcp"), "name": "Studio", "auth": "token", "token": "tok-1" }).to_string();
+    assert_eq!(s.http("POST", "/api/connections", Some(&body), &[]).await.0, 200);
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", "draw it").await;
+    feed.until_bot_message().await;
+    let done = async || {
+        let (_, body) = s.http("GET", &format!("/api/bots/{}/actions", row.bot.id), None, &[]).await;
+        let actions = serde_json::from_str::<Value>(&body).unwrap()["actions"].as_array().unwrap().clone();
+        actions.iter().map(|a| (a["tool"].as_str().unwrap().to_owned(), a["how"].as_str().unwrap().to_owned())).collect::<Vec<_>>()
+    };
+    assert_eq!(done().await, [("mcp__studio__echo".to_owned(), "free".to_owned())]);
+
+    // The call itself, which is where the person is asked.
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let (refused, ()) = tokio::join!(call_tool(&s, &key, "/mcp/c/studio", "draw", json!({})), async { press(&s, &asked_card(&mut feed).await, "approval", "deny").await });
+    assert!(refused.unwrap().to_string().contains("did not allow it"));
+    let of_draw: Vec<_> = done().await.into_iter().filter(|(tool, _)| tool.ends_with("draw")).collect();
+    assert_eq!(of_draw, [("mcp__studio__draw".to_owned(), "refused".to_owned())]);
     s.shutdown().await;
 }

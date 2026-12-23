@@ -408,7 +408,7 @@
   "routine_step_days": "Langkah {step} menunggu 1 sampai {max} hari untuk jawaban.",
   "routine_watch_url": "Halaman yang dipantau harus berupa alamat http atau https.",
   "routine_check_url": "Halaman yang diperiksa sebelum proses harus berupa alamat http atau https.",
-  "routine_watch_tool": "Alat koneksi yang dipantau harus terlihat oleh bot ini, aktif, dan hanya membaca; tidak bersama halaman yang dipantau.",
+  "routine_watch_tool": "Alat koneksi yang dipantau harus terlihat oleh bot ini, aktif, hanya membaca, dan tidak memakai kredit; tidak bersama halaman yang dipantau.",
   "routine_check_file": "File yang diperiksa sebelum dijalankan adalah jalur di folder bot, seperti inbox/ atau laporan.csv.",
   "routine_check_arrived": "Yang ditunggu sebuah jalannya adalah mail atau whatsapp.",
   "routine_trigger_filter": "Filter pemicu salah: {why}",

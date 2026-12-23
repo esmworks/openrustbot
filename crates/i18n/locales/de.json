@@ -408,7 +408,7 @@
   "routine_step_days": "Schritt {step} wartet 1 bis {max} Tage auf eine Antwort.",
   "routine_watch_url": "Die beobachtete Seite muss eine http- oder https-Adresse sein.",
   "routine_check_url": "Die vor einem Lauf geprüfte Seite muss eine http- oder https-Adresse sein.",
-  "routine_watch_tool": "Das beobachtete Verbindungswerkzeug muss eines sein, das dieser Bot sieht, das an ist und nur liest; nicht zusammen mit einer beobachteten Seite.",
+  "routine_watch_tool": "Das beobachtete Verbindungswerkzeug muss eines sein, das dieser Bot sieht, das an ist nur liest und kein Guthaben verbraucht; nicht zusammen mit einer beobachteten Seite.",
   "routine_check_file": "Die vor einem Lauf geprüfte Datei ist ein Pfad im Ordner des Bots, etwa inbox/ oder bericht.csv.",
   "routine_check_arrived": "Worauf ein Lauf wartet, ist mail oder whatsapp.",
   "routine_trigger_filter": "Der Filter des Auslösers ist falsch: {why}",

@@ -222,6 +222,8 @@ impl Claude {
                 None => {
                     // stdout closed: the process is gone. Wait for it so its status and stderr are known.
                     let Some(mut process) = self.process.take() else { continue };
+                    // What it left running in the background was its own, and no later line tells of its end.
+                    self.background.clear();
                     let status = tokio::time::timeout(Duration::from_secs(5), process.child.wait()).await;
                     let tail: Vec<String> = process.stderr.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect();
                     // The session was created by an earlier process whose start was never recorded (the server

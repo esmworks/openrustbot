@@ -61,10 +61,18 @@ async fn a_bot_finds_the_steps_its_answer_did_not_speak_of() {
     assert!(search(&s, &key, json!({ "query": "done" })).await.contains("All done."));
     assert!(!found.contains("No message holds every word"), "{found}");
 
+    // A step that holds every word does not hide a message that holds some of them.
+    s.send(&chat, "n2", "The invoice for Kaya is late").await;
+    feed.until_bot_message().await;
+    let found = search(&s, &key, json!({ "query": "sahin invoice pdf" })).await;
+    assert!(found.starts_with('[') && found.contains("Convert the Şahin invoice to PDF"), "{found}");
+    let (steps, said) = found.split_once("No message holds every word").expect("the messages are told apart");
+    assert!(steps.contains("· steps ·") && said.contains("The invoice for Kaya is late"), "{found}");
+
     // The steps go with their message.
     let ids = [answer.id.clone()];
     s.app.hub.delete_messages(&chat, &ids).await.unwrap();
-    let found = search(&s, &key, json!({ "query": "invoice" })).await;
-    assert!(found.starts_with("No messages match"), "{found}");
+    let found = search(&s, &key, json!({ "query": "archive" })).await;
+    assert_eq!(found.matches("· steps ·").count(), 1, "only the second answer's are left: {found}");
     s.shutdown().await;
 }

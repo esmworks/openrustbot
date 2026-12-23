@@ -16,6 +16,7 @@ const FAKE: &str = r#"#!/bin/sh
 echo $$ > pid
 while IFS= read -r line; do
   case "$line" in
+    *'"type":"user"'*'crash'*) exit 1 ;;
     *'"type":"user"'*)
       echo '{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"b1","task_type":"local_bash","description":"Build it","start_time":7}]}'
       echo '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'
@@ -47,7 +48,7 @@ async fn turn(claude: &mut Claude) {
 }
 
 #[tokio::test]
-async fn work_in_the_background_is_listed_and_ends_when_told_to_with_no_wait_for_an_answer() {
+async fn work_in_the_background_is_listed_and_off_the_list_as_it_is_told_to_end() {
     let dir = tempfile::tempdir().unwrap();
     let mut claude = claude(dir.path());
     turn(&mut claude).await;
@@ -55,13 +56,42 @@ async fn work_in_the_background_is_listed_and_ends_when_told_to_with_no_wait_for
 
     assert!(!claude.stop_background("another"), "only work that runs is stopped");
     assert!(claude.stop_background("b1"));
-    let woke = tokio::time::timeout(Duration::from_secs(10), claude.unasked()).await.expect("the list changes");
-    assert_eq!(woke, Woke::Background);
-    assert!(!claude.works_in_background());
+    assert!(!claude.works_in_background(), "at once: nobody may read the CLI's answer for a while");
+    let more = tokio::time::timeout(Duration::from_millis(500), claude.unasked()).await;
+    assert!(more.is_err(), "the CLI's answer brings nothing back: {more:?}");
     let before = std::time::Instant::now();
     assert!(!claude.adopt_waiting().await);
     assert!(before.elapsed() < Duration::from_secs(1), "the person's next words wait for no answer about stopped work");
     claude.close().await;
+}
+
+#[tokio::test]
+async fn work_in_the_background_goes_from_the_list_with_a_process_that_dies() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut during = claude(dir.path());
+    turn(&mut during).await;
+    assert!(during.works_in_background());
+    during.start_turn("crash").await.unwrap();
+    let end = loop {
+        if let Some(Event::Ended(end)) = tokio::time::timeout(Duration::from_secs(20), during.next_event()).await.expect("the turn ends") {
+            break end;
+        }
+    };
+    assert!(matches!(end, engine::End::Failed(_)), "{end:?}");
+    assert!(!during.works_in_background());
+    during.close().await;
+}
+
+#[tokio::test]
+async fn a_process_that_ends_between_turns_tells_that_nothing_runs_any_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut between = claude(dir.path());
+    turn(&mut between).await;
+    let pid = std::fs::read_to_string(dir.path().join("work/pid")).unwrap().trim().parse::<i32>().unwrap();
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    let woke = tokio::time::timeout(Duration::from_secs(10), between.unasked()).await.expect("the list changes");
+    assert_eq!(woke, Woke::Background);
+    assert!(!between.works_in_background());
 }
 
 /// Set for the copy of this test program that plays the server.

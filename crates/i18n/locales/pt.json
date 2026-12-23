@@ -408,7 +408,7 @@
   "routine_step_days": "A etapa {step} espera de 1 a {max} dias por uma resposta.",
   "routine_watch_url": "A página observada precisa ser um endereço http ou https.",
   "routine_check_url": "A página verificada antes de uma execução precisa ser um endereço http ou https.",
-  "routine_watch_tool": "A ferramenta de ligação observada tem de ser uma que este bot vê, ativa e que só lê; não com uma página observada.",
+  "routine_watch_tool": "A ferramenta de ligação observada tem de ser uma que este bot vê, ativa, que só lê e que não gasta créditos; não com uma página observada.",
   "routine_check_file": "O ficheiro verificado antes de uma execução é um caminho dentro da pasta do bot, como inbox/ ou relatorio.csv.",
   "routine_check_arrived": "O que uma execução espera que chegue é mail ou whatsapp.",
   "routine_trigger_filter": "O filtro do gatilho está errado: {why}",

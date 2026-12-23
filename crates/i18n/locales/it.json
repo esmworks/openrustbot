@@ -408,7 +408,7 @@
   "routine_step_days": "Il passo {step} attende da 1 a {max} giorni una risposta.",
   "routine_watch_url": "La pagina osservata deve essere un indirizzo http o https.",
   "routine_check_url": "La pagina controllata prima di un’esecuzione deve essere un indirizzo http o https.",
-  "routine_watch_tool": "Lo strumento di connessione osservato deve essere visibile a questo bot, attivo e solo in lettura; non insieme a una pagina osservata.",
+  "routine_watch_tool": "Lo strumento di connessione osservato deve essere visibile a questo bot, attivo, solo in lettura e senza consumo di crediti; non insieme a una pagina osservata.",
   "routine_check_file": "Il file controllato prima di un’esecuzione è un percorso nella cartella del bot, come inbox/ o report.csv.",
   "routine_check_arrived": "Ciò che un’esecuzione attende è mail o whatsapp.",
   "routine_trigger_filter": "Il filtro dell’attivazione non è corretto: {why}",

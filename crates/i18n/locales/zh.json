@@ -408,7 +408,7 @@
   "routine_step_days": "步骤 {step} 等待回答 1 到 {max} 天。",
   "routine_watch_url": "被监视的页面必须是 http 或 https 地址。",
   "routine_check_url": "运行前检查的页面必须是 http 或 https 地址。",
-  "routine_watch_tool": "被监视的连接工具必须是此机器人可见、已开启且只读的工具；不能与被监视的网页同时使用。",
+  "routine_watch_tool": "被监视的连接工具必须是此机器人可见、已开启、只读且不消耗积分的工具；不能与被监视的网页同时使用。",
   "routine_check_file": "运行前检查的文件是机器人文件夹中的路径，例如 inbox/ 或 report.csv。",
   "routine_check_arrived": "运行等待到达的内容是 mail 或 whatsapp。",
   "routine_trigger_filter": "触发器的筛选条件有误：{why}",
