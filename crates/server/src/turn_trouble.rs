@@ -343,7 +343,7 @@ pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
     let lower = why.to_lowercase();
     if lower.contains("no conversation found") {
         Some(SessionTrouble::Lost)
-    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens"]
+    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens", "inline media budget exceeded"]
         .iter()
         .any(|n| lower.contains(n))
     {
@@ -439,6 +439,11 @@ mod tests {
         assert_eq!(session_cannot_go_on("Codex ran out of room in the model's context window."), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("413 request_too_large: Request exceeds the maximum size"), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."), Some(SessionTrouble::Full));
+        // The pictures a chat gathered are sent with every turn, so it would fail for good.
+        assert_eq!(
+            session_cannot_go_on("Agent execution error: streaming response: media part[4] (image/png): mediaresolve: request inline media budget exceeded"),
+            Some(SessionTrouble::Full)
+        );
         assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("API Error: 400 messages.3.content.1: unsupported content type 'mcp_tool_use'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("The script was asked to fail."), None);

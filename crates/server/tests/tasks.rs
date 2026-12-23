@@ -334,7 +334,8 @@ async fn a_follow_up_that_fails_blocks_the_task_it_had_moved_to_review() {
     let mut last = None;
     for _ in 0..500 {
         let t = tasks(&s, None).await.into_iter().find(|t| t.id == task.id).unwrap();
-        if t.comments.len() == 3 {
+        // The comment is written just before the status it ends in.
+        if t.comments.len() == 3 && t.status != TaskStatus::InProgress {
             last = Some(t);
             break;
         }

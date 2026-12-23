@@ -476,6 +476,24 @@ async fn site() -> String {
                 )
             }),
         )
+        // A sign-in open over the page in a part marked as kept from screen readers, and one marked so that lies under
+        // it.
+        .route(
+            "/marked",
+            get(|| async {
+                Html(
+                    r#"<html><head><title>Marked</title></head><body style="margin:0;height:900px">
+                       <p>Welcome back <span aria-hidden="true">Decoration</span></p><p id="out">Signed out</p>
+                       <div aria-hidden="true">
+                         <div role="dialog" style="position:fixed;left:150px;top:150px;width:200px;height:100px;background:white">Old offer <button>Take the offer</button></div>
+                         <div role="dialog" style="position:fixed;left:100px;top:100px;width:400px;height:300px;background:white">Sign in
+                           <input placeholder="Email"><button id="go" onclick="document.getElementById('out').textContent = 'Signed in'">Continue</button><i aria-hidden="true">Glyph</i>
+                           <iframe src="/marked-frame" style="width:300px;height:100px"></iframe></div>
+                       </div></body></html>"#,
+                )
+            }),
+        )
+        .route("/marked-frame", get(|| async { Html("<html><body><button>Use another account</button></body></html>") }))
         // An app drawn in a fixed root over the whole screen, with a notice over its page.
         .route(
             "/app-shell",
@@ -1641,6 +1659,32 @@ async fn a_read_names_the_box_over_the_page_but_not_the_sites_own_header() {
     assert!(!note.contains("Search orders") && !note.contains("Your orders"), "the app's own page is no box: {note}");
     let (failed, page) = call(&s, &key, "browser_click", json!({ "n": number_of(&page, "Not now") })).await;
     assert!(!failed && !page.contains("Over the page now"), "{page}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_dialog_open_on_the_screen_is_worked_though_the_page_marks_it_kept_from_screen_readers() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/marked") })).await;
+    assert!(!failed, "{page}");
+    let note = &page[page.find("Over the page now").unwrap_or_else(|| panic!("no box named in\n{page}"))..page.find("Page text").unwrap()];
+    assert!(note.contains(&format!("[{}]", number_of(&page, "Continue"))), "{note}");
+    assert!(page.contains("Email") && page.contains("Use another account"), "{page}");
+    let read = &page[page.find("Page text").unwrap()..];
+    for unseen in ["Take the offer", "Decoration", "Glyph"] {
+        assert!(!read.contains(unseen), "{unseen} is shown:\n{page}");
+    }
+    let (failed, said) = call(&s, &key, "browser_click", json!({ "selector": "#go" })).await;
+    assert!(!failed && said.contains("Signed in"), "{said}");
     s.shutdown().await;
 }
 

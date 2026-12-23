@@ -715,10 +715,11 @@ pub(crate) async fn by_selector(s: &mut Session, css: &str) -> anyhow::Result<u6
     let next = s.next_n;
     let finder = format!(
         "(() => {{ let hits; try {{ hits = [...document.querySelectorAll({quoted})]; }} catch (e) {{ return JSON.stringify({{ bad: String(e.message || e) }}); }}
-           hits = hits.filter(e => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({{ opacityProperty: true, visibilityProperty: true }}) && !e.closest('[inert],[aria-hidden=true]'); }});
+           hits = hits.filter(e => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility({{ opacityProperty: true, visibilityProperty: true }}) && !e.closest('[inert]') && !{}(e); }});
            if (hits.length !== 1) return JSON.stringify({{ count: hits.length }});
            const e = hits[0]; const ids = globalThis.orbIds = globalThis.orbIds || new WeakMap(); const all = globalThis.orbNumbered = globalThis.orbNumbered || [];
-           let n = ids.get(e); if (!n) {{ n = {next}; ids.set(e, n); }} all[n] = e; return JSON.stringify({{ n }}); }})()"
+           let n = ids.get(e); if (!n) {{ n = {next}; ids.set(e, n); }} all[n] = e; return JSON.stringify({{ n }}); }})()",
+        crate::browser_layers::kept_back()
     );
     let found: Value = serde_json::from_str(&s.eval(&finder).await?)?;
     if let Some(bad) = found.get("bad").and_then(Value::as_str) {

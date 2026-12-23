@@ -308,7 +308,7 @@ pub(crate) async fn shown(s: &mut Session) -> Vec<Frame> {
                     continue;
                 }
                 let hop = Hop { session: parent_session.clone(), parent: parent.clone(), frame: id.clone() };
-                if on_owner(s, &hop, IN_SIGHT, json!([])).await.ok().is_none_or(|v| v != Value::Bool(true)) {
+                if on_owner(s, &hop, &IN_SIGHT.replace("KEPT_BACK", &crate::browser_layers::kept_back()), json!([])).await.ok().is_none_or(|v| v != Value::Bool(true)) {
                     continue;
                 }
                 let mut way = way.clone();
@@ -341,12 +341,12 @@ async fn every(s: &mut Session) -> Vec<Frame> {
 /// Something of the page lying over it does not hide it: a person can move that, and a press there is refused,
 /// naming it ([`to_window`]).
 const IN_SIGHT: &str = "function () {
-    if (!this.isConnected) return false;
+    if (!this.isConnected || KEPT_BACK(this)) return false;
     const r = this.getBoundingClientRect();
     let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom];
     let opacity = 1, fixed = false;
     for (let e = this; e && e.nodeType === 1; e = e.parentElement || (e.getRootNode && e.getRootNode().host) || null) {
-        if (e.hidden || e.inert || e.getAttribute('aria-hidden') === 'true') return false;
+        if (e.hidden || e.inert) return false;
         const s = getComputedStyle(e);
         if (s.display === 'none' || s.visibility === 'hidden' || s.visibility === 'collapse' || s.contentVisibility === 'hidden') return false;
         opacity *= parseFloat(s.opacity);
@@ -404,7 +404,7 @@ pub(crate) fn site(url: &str) -> String {
 pub(crate) async fn read_into(s: &mut Session, read: &mut Value) {
     s.placed.clear();
     for frame in shown(s).await {
-        let script = crate::browser::reader(s.next_n, ELEMENTS_MAX);
+        let script = crate::browser_reader::reader(s.next_n, ELEMENTS_MAX);
         let Ok(raw) = s.eval_in(Some(&frame), &script).await else { continue };
         let Ok(got) = serde_json::from_str::<Value>(&raw) else { continue };
         if let Some(next) = got.get("next").and_then(Value::as_u64) {
