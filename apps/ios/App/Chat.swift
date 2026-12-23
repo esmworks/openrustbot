@@ -180,7 +180,7 @@ struct ChatView: View {
                         if m.event != nil {
                             let at = store.messages.firstIndex { $0.id == m.id } ?? 0
                             if let words = Marks.words(store.messages, at: at, live: store.liveOpen) {
-                                ChatMarkLine(message: m, words: words, store: store, openRoutine: openRoutine, openChat: openChat)
+                                ChatMarkLine(message: m, words: words, store: store, api: api, openRoutine: openRoutine, openChat: openChat)
                                     .id(m.id)
                             }
                         } else {
@@ -923,7 +923,7 @@ struct LiveTurnView: View {
     var body: some View {
         if let live = store.live {
             let joins = if let after, after.event == nil, case .bot(let b) = after.author { b.id == live.bot } else { false }
-            PartsView(turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll,
+            PartsView(chat: store.chat ?? "", turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll,
                       bot: store.bots.first { $0.id == live.bot })
                 .padding(.top, joins ? -8 : 0)
                 .onChange(of: live) { grew() }

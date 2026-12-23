@@ -26,6 +26,7 @@ struct ChatMarkLine: View {
     let message: ChatMessage
     let words: MarkWords
     let store: ChatStore
+    let api: Api
     /// Opens a routine by its id.
     let openRoutine: (String) -> Void
     /// Opens the chat in which two bots talk, on top of this one.
@@ -33,7 +34,7 @@ struct ChatMarkLine: View {
 
     var body: some View {
         if case .botMessage(let b) = message.event {
-            ExchangeLine(message: message, event: b, store: store, openChat: openChat)
+            ExchangeLine(message: message, event: b, store: store, api: api, openChat: openChat)
         } else {
             HStack(spacing: 6) {
                 Text(work ?? words.lead).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
@@ -94,6 +95,7 @@ struct ExchangeLine: View {
     let message: ChatMessage
     let event: ChatEventBotMessage
     let store: ChatStore
+    let api: Api
     /// Opens the chat in which two bots talk, on top of this one.
     let openChat: (String) -> Void
     @State private var open = false
@@ -150,7 +152,7 @@ struct ExchangeLine: View {
                             BotAvatar(id: author.id, name: bot?.name ?? author.name, avatar: bot?.avatar, color: bot?.color, size: 16)
                             Text(verbatim: bot?.name ?? author.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.mutedText).lineLimit(1)
                         }
-                        BotWords(text: words(m)).font(.system(size: 15)).foregroundStyle(Palette.foreground)
+                        BotWords(text: words(m)).opensLinks(chat: m.chat, api: api).font(.system(size: 15)).foregroundStyle(Palette.foreground)
                             .padding(.leading, 22)
                             .textSelection(.enabled)
                     }

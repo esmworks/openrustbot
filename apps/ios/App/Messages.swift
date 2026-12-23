@@ -119,7 +119,7 @@ struct MessageRow: View {
                     let member = group?.bots.first { $0.id == who.id }
                     WhoLine(id: who.id, name: bot?.name ?? who.name, avatar: bot?.avatar ?? member?.avatar, color: bot?.color ?? member?.color)
                 }
-                PartsView(turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll)
+                PartsView(chat: message.chat, turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll)
                 if let emoji = message.reaction {
                     Button { act { try await api.react(message: message.id, emoji: nil) } } label: {
                         Text(verbatim: emoji).font(.system(size: 17)).padding(.horizontal, 10).frame(height: 30).background(Palette.muted, in: Capsule())
@@ -174,6 +174,8 @@ struct Bubble<Content: View>: View {
 }
 
 struct PartsView: View {
+    /// The chat the parts were written in.
+    let chat: String
     let turn: String
     let parts: [Part]
     let writing: Bool
@@ -207,7 +209,7 @@ struct PartsView: View {
                 switch part {
                 case .text(let t):
                     if open || keep[i], !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Bubble { BotWords(text: t.text) }
+                        Bubble { BotWords(text: t.text).opensLinks(chat: chat, api: api) }
                     }
                 case .tool(let t):
                     if open {
