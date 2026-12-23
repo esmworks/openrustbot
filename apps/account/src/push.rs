@@ -65,9 +65,15 @@ struct Window {
     count: u32,
 }
 
+/// Servers counted before those whose hour is over are dropped.
+const WINDOWS_KEPT: usize = 1000;
+
 /// Counts one more in `server`'s hour; false when the hour's `max` is reached.
 fn take(map: &Mutex<HashMap<String, Window>>, server: &str, now: i64, n: u32, max: u32) -> bool {
     let mut map = map.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if map.len() >= WINDOWS_KEPT && !map.contains_key(server) {
+        map.retain(|_, w| now - w.start < HOUR_MS);
+    }
     let w = map.entry(server.to_owned()).or_insert(Window { start: now, count: 0 });
     if now - w.start >= HOUR_MS {
         *w = Window { start: now, count: 0 };
@@ -406,6 +412,18 @@ pub(crate) async fn activity(State(app): State<Arc<App>>, Extension(Host(server)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn servers_whose_hour_is_over_are_not_counted_for_ever() {
+        let map = Mutex::default();
+        for i in 0..WINDOWS_KEPT {
+            assert!(take(&map, &format!("old-{i}"), 0, 1, 1));
+        }
+        assert!(take(&map, "late", HOUR_MS - 1, 1, 1));
+        assert!(take(&map, "new", HOUR_MS, 1, 1));
+        assert_eq!(map.lock().unwrap().len(), 2);
+        assert!(!take(&map, "late", HOUR_MS, 1, 1), "an hour still going keeps its count");
+    }
 
     #[test]
     fn a_token_is_hex_and_its_hash_names_it() {
