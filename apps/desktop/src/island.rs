@@ -19,8 +19,8 @@ use crate::text::t;
 use crate::voice::call::{Live, Look};
 use protocol::{Bot, CardSpec, CardValue};
 use rune::{
-    AppHandle, Color, Cx, El, Haptic, ImpactStrength, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlaySpec, TextEdit,
-    TextStyle, Tx, col, el, icon, row, spacer, text, text_input,
+    AppHandle, Color, Cx, El, Haptic, ImpactStrength, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlaySpec, ScrollSpec,
+    TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input,
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -53,6 +53,10 @@ const WING: f32 = 54.0;
 /// The small shape on a display with no notch.
 const PLAIN_WIDTH: f32 = 148.0;
 const OPEN_WIDTH: f32 = 520.0;
+/// The least of an open card's long words seen at once, however many options stand below them.
+const WORDS_LEAST: f32 = 120.0;
+/// Between the open card and the end of the surface, which would cut its lower edge and shadow.
+const OPEN_MARGIN: f32 = 24.0;
 /// Between the capsule on a plain menu bar and the bar's edges.
 const CAPSULE_GAP: f32 = 2.0;
 
@@ -858,19 +862,24 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
     let mut body = col()
         .key(format!("island-card-{}", card.card))
         .w_full()
+        .shrink()
+        .min_h(0.0)
         .px(18.0)
         .py(16.0)
         .gap(12.0)
         .child(head);
     let several = matches!(&card.answer, Answer::Ask(asked) if asked.len() > 1);
-    if !several {
-        body = body.child(text(card.question.clone()).font(style(15.0, 500.0)).color(Color::WHITE).wrap());
-    }
-    if let Some(detail) = &card.detail {
-        body = body.child(text(detail.clone()).font(style(13.0, 400.0)).color(white(0.6)).wrap());
+    let question = (!several).then(|| text(card.question.clone()).font(style(15.0, 500.0)).color(Color::WHITE).wrap());
+    let detail = card.detail.as_ref().map(|d| text(d.clone()).font(style(13.0, 400.0)).color(white(0.6)).wrap());
+    if question.is_some() || detail.is_some() {
+        let brief = brief([(!several).then_some(card.question.as_str()), card.detail.as_deref()]);
+        let words = col().key("island-words-all").w_full().gap(12.0).children(question).children(detail);
+        // Long words give way before the options do, down to their least; brief ones stay whole, and the options give way.
+        body = body.child(if brief { words } else { scrolls("island-words").shrink_by(1000.0).min_h(WORDS_LEAST).child(words) });
     }
     let at_a_press = card.answer.at_a_press();
     if let Answer::Ask(asked) = &card.answer {
+        let mut questions = col().w_full().gap(12.0);
         for (at, q) in asked.iter().enumerate() {
             let mut one = col().key(format!("island-question-{}", q.id)).w_full().gap(6.0);
             if several {
@@ -888,8 +897,9 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
                     tx.instant();
                 })));
             }
-            body = body.child(one.child(words_box(st, at)));
+            questions = questions.child(one.child(words_box(st, at)));
         }
+        body = body.child(scrolls("island-questions").child(questions));
     }
     let chat = card.chat.clone();
     let mut foot = row()
@@ -917,7 +927,19 @@ fn open(st: &Island, at: usize, card: &Waiting) -> El {
                 })),
         );
     }
-    menu::dropped("island-open-card", if st.feed.live.is_some() { menu::MENU_WIDTH } else { OPEN_WIDTH }).child(body.child(foot))
+    let width = if st.feed.live.is_some() { menu::MENU_WIDTH } else { OPEN_WIDTH };
+    menu::dropped("island-open-card", width).shrink().min_h(0.0).mb(OPEN_MARGIN).child(body.child(foot))
+}
+
+/// Whether a card's words take only a few lines, counted at the narrower card's width.
+fn brief(words: [Option<&str>; 2]) -> bool {
+    words.into_iter().flatten().flat_map(str::lines).map(|l| 1 + l.chars().count() / 45).sum::<usize>() <= 8
+}
+
+/// A part of the open card that gives way when the card is taller than its room: a bot may write words of any length,
+/// and the buttons that answer them must stay in reach. Its edge fades where more is hidden.
+fn scrolls(key: &str) -> El {
+    col().key(key.to_owned()).w_full().shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(20.0)
 }
 
 /// The box for the person's own words on the open card's question at `at`; Return sends the card once every
@@ -1038,6 +1060,88 @@ mod tests {
 
     fn fed(cards: Vec<Waiting>) -> Feed {
         Feed { cards, bar: 24.0, ..Feed::default() }
+    }
+
+    /// Feed `f`'s first card open and laid out on the strip's surface.
+    fn laid_out(f: Feed) -> rune::Runtime<Island> {
+        let mut st = Island::new(None, 0);
+        st.take(f);
+        st.press_open(Some("c".into()));
+        rune::Runtime::new(st, view, ROOM, rune::Env::new(true, 1.0))
+    }
+
+    #[test]
+    fn the_buttons_of_a_card_with_very_long_words_stay_in_reach() {
+        let long = "A bot may write instructions of any length into what it asks the person to allow.\n".repeat(80);
+        let ask = |options: usize| {
+            let options = (0..options).map(|n| (format!("o{n}"), format!("Option {n}"))).collect();
+            let asked = Asked { id: "q".into(), question: "Change the bot?".into(), options, multiple: false };
+            Waiting { question: "Change the bot?".into(), detail: Some(long.clone()), answer: Answer::Ask(vec![asked]), ..asking("c", 1) }
+        };
+        let tall = Feed { notch: true, bar: 37.0, choices: Choices { height: *HEIGHTS.end(), ..Choices::default() }, ..fed(vec![ask(2)]) };
+        let talking = Feed { live: Some(Live::silent("chat-c")), ..tall.clone() };
+        for f in [tall.clone(), talking] {
+            for (press, sent) in [("option-q-o1", Mode::Sent), ("island-foot/island-later", Mode::Compact)] {
+                let mut rt = laid_out(f.clone());
+                rt.try_click(press).unwrap();
+                assert_eq!(rt.state.mode, sent, "{press}");
+            }
+        }
+        // The words that do not fit are read by scrolling, which moves neither the options nor the row below them.
+        let mut rt = laid_out(tall.clone());
+        rt.frame(0.0);
+        let places = |rt: &rune::Runtime<Island>| ["island-words", "option-q-o1"].map(|k| rt.find(k).unwrap());
+        let before = places(&rt);
+        rt.wheel(before[0].0, before[0].1, -200.0);
+        rt.settle_all();
+        rt.frame(1.0 / 60.0);
+        let scrolled = |e: &rune::ElementInfo| e.key.as_deref() == Some("island-words-all") && e.scrolled[1] != 0.0;
+        assert!(rt.elements().iter().any(scrolled));
+        assert_eq!(places(&rt), before);
+        // With more options than fit, they scroll too, and the row below them stays.
+        let mut rt = laid_out(Feed { cards: vec![ask(40)], ..tall });
+        rt.try_click("island-foot/island-later").unwrap();
+        assert_eq!(rt.state.mode, Mode::Compact);
+    }
+
+    /// Where the elements keyed `keys` are laid out, as top and height.
+    fn heights<const N: usize>(rt: &mut rune::Runtime<Island>, keys: [&str; N]) -> [(f32, f32); N] {
+        rt.frame(0.0);
+        let all = rt.elements();
+        keys.map(|key| all.iter().find(|e| e.key.as_deref() == Some(key)).map(|e| (e.target[1], e.target[3])).unwrap())
+    }
+
+    #[test]
+    fn a_short_question_stays_whole_above_many_options() {
+        let asked = |id: usize, options: usize| Asked {
+            id: format!("q{id}"),
+            question: "Which one?".into(),
+            options: (0..options).map(|n| (format!("o{n}"), format!("Option {n}"))).collect(),
+            multiple: false,
+        };
+        let height = |questions: usize, options: usize| {
+            let answer = Answer::Ask((0..questions).map(|id| asked(id, options)).collect());
+            let card = Waiting { question: "Which one?".into(), detail: Some("Pick what fits.".into()), answer, ..asking("c", 1) };
+            let mut rt = laid_out(fed(vec![card]));
+            let [words, options] = heights(&mut rt, ["island-words-all", "island-questions"]);
+            assert!(words.0 + words.1 <= options.0, "{words:?} {options:?}");
+            rt.try_click("island-foot/island-later").unwrap();
+            words.1
+        };
+        assert_eq!(height(1, 25), height(1, 2));
+        assert_eq!(height(4, 4), height(2, 1));
+    }
+
+    #[test]
+    fn words_that_fit_are_shown_whole() {
+        let options = ["a", "b"].map(|o| (o.to_owned(), o.to_owned())).to_vec();
+        let answer = Answer::Ask(vec![Asked { id: "q".into(), question: "?".into(), options, multiple: false }]);
+        let card = Waiting { detail: Some("A line of what is asked.\n".repeat(25)), answer, ..asking("c", 1) };
+        let mut rt = laid_out(fed(vec![card]));
+        let [seen, whole] = heights(&mut rt, ["island-words", "island-words-all"]);
+        assert!(whole.1 > 320.0 && (seen.1 - whole.1).abs() < 0.5, "{seen:?} {whole:?}");
+        rt.try_click("option-q-b").unwrap();
+        assert_eq!(rt.state.mode, Mode::Sent);
     }
 
     #[test]

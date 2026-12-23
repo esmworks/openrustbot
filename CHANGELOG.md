@@ -67,6 +67,8 @@ start.
   engine, any five failures in a row through a connection with many tools counted as the same step.
 - When a connection's tool answers a Codex bot with an error, the step and the line that says why the turn was stopped
   show that error. A step that runs a tool by name says which one.
+- A question with very long words, such as a bot's new instructions to allow, can be answered in the strip at the top of
+  the Mac's screen: the words scroll, and the buttons stay below them. They were pushed out of sight.
 
 ## 0.64.0 — 2026-12-23
 
