@@ -6,6 +6,21 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A bot uses the buttons and fields of a dialog open on a web page that the site marks as hidden from screen readers, as
+  some sign-in windows are. It saw the dialog's words and could press nothing in it.
+- One tool refused for a permission no longer signs the whole connection out. The others go on working, the bot says
+  what is missing, and signing in again in Settings › Connections asks for that permission too.
+- A chat on a Gemini or Antigravity bot that gathered more pictures than the service takes goes on in a new session.
+  Every message after failed the same way.
+- In a voice call the bot's question is told, with its choices, as soon as it is asked. The call fell silent until the
+  question was answered on the screen.
+- An update whose download is refused offers the release's page beside "Check now", which could bring the same file.
+- The first turn of a Claude bot after the server starts counts what its sub-agents wrote.
+
 ## 0.64.0 — 2026-12-23
 
 ### Added
@@ -70,16 +85,6 @@ start.
 
 ### Fixed
 
-- A bot uses the buttons and fields of a dialog open on a web page that the site marks as hidden from screen readers, as
-  some sign-in windows are. It saw the dialog's words and could press nothing in it.
-- One tool refused for a permission no longer signs the whole connection out. The others go on working, the bot says
-  what is missing, and signing in again in Settings › Connections asks for that permission too.
-- A chat on a Gemini or Antigravity bot that gathered more pictures than the service takes goes on in a new session.
-  Every message after failed the same way.
-- In a voice call the bot's question is told, with its choices, as soon as it is asked. The call fell silent until the
-  question was answered on the screen.
-- An update whose download is refused offers the release's page beside "Check now", which could bring the same file.
-- The first turn of a Claude bot after the server starts counts what its sub-agents wrote.
 - The desktop's opening screen goes away on time when its server does not answer. It could stay until something else
   happened in the window.
 - The following of the person's work loses no matter it noticed. It kept six at most, and what found no place was seen
