@@ -36,6 +36,15 @@ start.
 
 - A chat that went quiet after the day's looks were used up was never looked at, unless more was said in it. It is
   looked at in the days after, a few a day, so that what you say on a new day is still noticed that day.
+- The server's memory grew with every chat used since it started: each thread, task and routine run kept its worker for
+  good. A chat at rest now lets it go, and the next message is answered as before. What is kept in memory about a chat
+  goes when the chat is deleted.
+- The desktop app kept every picture and video frame it had shown in memory until it was closed. When you move to
+  another chat, those seen longest ago are let go of past 64 MB, and come back from the disk when you return.
+- An answer of a bot on ChatGPT that went on while its steps ran came out in several bubbles, cut in the middle of
+  words. It stays one message.
+- On the phone, a file a bot links in its reply opens when the link is pressed, and a link to a chat opens that chat in
+  the app.
 
 ## 0.67.0 — 2026-12-23
 
