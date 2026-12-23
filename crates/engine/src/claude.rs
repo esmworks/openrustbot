@@ -891,17 +891,15 @@ impl Parser {
     fn closed(&self, v: &Value) -> Option<Output> {
         let data = self.server_data.as_ref()?;
         let r = v.get("request")?;
-        if r.get("subtype").and_then(Value::as_str) != Some("can_use_tool") || !r.get("input").is_some_and(|i| data.closes_input(i)) {
+        let input = r.get("input").filter(|i| data.closes_input(i))?;
+        if r.get("subtype").and_then(Value::as_str) != Some("can_use_tool") {
             return None;
         }
         tracing::info!(tool = %r["tool_name"], "refused a step into the server's own data");
         let null = Value::Null;
-        Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(SERVER_DATA_CLOSED.to_owned()))))
+        Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(data.refusal(input)))))
     }
 }
-
-/// Why a step into the server's own data is refused, for the agent.
-const SERVER_DATA_CLOSED: &str = "The server's own data folder is closed to you, but for your own folders in it.";
 
 /// Full access: every tool request of the CLI is allowed as asked.
 fn allow(v: &Value) -> Option<Output> {
