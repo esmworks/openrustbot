@@ -10,6 +10,23 @@ start.
 
 ### Added
 
+- A routine can run for each new mail in the person's Outlook inbox, with the same filter as for Gmail. The routine says
+  so when it cannot read the mailbox.
+- A routine can run for each message in a Telegram group the bot is in, whoever writes it. The routine names its group,
+  by the number the bot tells when its person writes `/id` there or by a public group's `@username`, and a filter picks
+  by sender, group and words. `docs/chat-apps.md` says what Telegram needs for the bot to see a group's messages.
+- Settings › Providers on the desktop lists the person's bots with the connection, the model and the effort of each, to
+  change in one place, and gives all of them the same model or effort at once.
+
+## 0.64.0 — 2026-12-23
+
+### Added
+
+- Sharing a bot shares its owner's main chat with it: the others see its latest messages, both write in it, and what
+  either writes reaches the other at once. A line over the chat says who reads it. A bot shared before this keeps its
+  chat to the owner until they say yes once. Deleting the chat and answering an approval stay with the owner, and the
+  bot does not read the owner's other chats there.
+- Venice can be chosen as the provider of a bot that runs with an API key, with its models' names and prices.
 - The assistant's panel, on the desktop and the phone, says whether it follows the person's work, when it last looked
   and when it looks next, with the switch and "Look now".
 - The phone opens with the figures running in under the name, as the desktop does.
@@ -36,13 +53,6 @@ start.
 - The phone has a widget for the home and lock screens with what the bots wrote last, a number on the app's icon for the
   chats that wait to be read, and "Ask a bot" and "Open the chat" for Shortcuts, Siri, Control Center and the Action
   button. With the app's lock on, the widget shows no words and "Ask a bot" does not run.
-- A routine can run for each new mail in the person's Outlook inbox, with the same filter as for Gmail. The routine says
-  so when it cannot read the mailbox.
-- A routine can run for each message in a Telegram group the bot is in, whoever writes it. The routine names its group,
-  by the number the bot tells when its person writes `/id` there or by a public group's `@username`, and a filter picks
-  by sender, group and words. `docs/chat-apps.md` says what Telegram needs for the bot to see a group's messages.
-- Settings › Providers on the desktop lists the person's bots with the connection, the model and the effort of each, to
-  change in one place, and gives all of them the same model or effort at once.
 
 ### Changed
 
@@ -65,6 +75,8 @@ start.
 - After a step in the browser the bot is given what changed on a long page, not the whole page again.
 - A long chat is summed up while it rests, before the model's cache of it runs out, so the next message neither waits
   for the summary nor pays for reading the chat anew.
+- Claude bots run Claude Code 2.1.354, which has Opus 5.6 and Sonnet 5.6. A bot left on Claude's default uses them; the
+  5.5 models stay in the list.
 - A chat no longer shows a "Connection lost" line among its messages, on the desktop and the phone: the foot of the
   list already says it is connecting.
 
@@ -76,6 +88,8 @@ start.
   by no later look, which read only what came since. It keeps twenty now and says so when something had no room. The
   first look of a week goes over the whole last week, WhatsApp chats not answered among it; the others read only what
   came since the one before. Today shows the first six, with "Show all" for the rest.
+- A bot on a person's own computer is no longer told that a program is missing when only the app does not see it, such
+  as one installed with Homebrew.
 - Stopping a Codex bot also ends the command it was running, which went on in the background until it finished.
 - A message written to a Claude bot while a tool runs or an answer is being written no longer cuts it off. The bot reads
   it when that is done, and a long command or a sub-agent goes on in the background so that it need not wait long.
