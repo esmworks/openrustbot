@@ -125,9 +125,12 @@ pub fn with_named(chat: &str, parts: Vec<Part>) -> Vec<Part> {
     let mut out = Vec::with_capacity(parts.len());
     for part in parts {
         let named: Vec<String> = match &part {
-            Part::Text { text } if !text.with_str(|t| t.starts_with(HOST_PART)) => {
-                text.with_str(named_paths).into_iter().filter(|p| file_name(p).and_then(kind).is_some() && seen.insert(p.clone())).collect()
-            }
+            Part::Text { text } if !text.with_str(|t| t.starts_with(HOST_PART)) => text
+                .with_str(named_paths)
+                .iter()
+                .map(|p| plain_path(p).to_owned())
+                .filter(|p| file_name(p).and_then(kind).is_some() && seen.insert(p.clone()))
+                .collect(),
             _ => Vec::new(),
         };
         out.push(part);
@@ -173,12 +176,19 @@ pub fn named_paths(text: &str) -> Vec<String> {
     out
 }
 
+/// A file's path as the server takes it. Codex links a file it made as `sandbox:/data/…/x.csv`: the word before the
+/// path only says the file is on the agent's computer, where the server looks for it anyway.
+fn plain_path(s: &str) -> &str {
+    s.strip_prefix("sandbox:").unwrap_or(s)
+}
+
 /// Whether written text is a file's name or path: a web address is not, nor words with a dot in them.
 pub fn looks_like_file(s: &str) -> bool {
     const KINDS: &[&str] = &[
         "pdf", "md", "txt", "csv", "tsv", "json", "xls", "xlsx", "doc", "docx", "ppt", "pptx", "odt", "ods", "html", "htm",
         "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "zip", "mp3", "wav", "m4a", "aac", "mp4", "m4v", "mov", "webm",
     ];
+    let s = plain_path(s);
     let path = s.strip_prefix("file://").unwrap_or(s);
     if path.is_empty() || path.len() > 300 || path.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | '"' | '|' | '`')) {
         return false;
@@ -237,6 +247,7 @@ impl Host {
         if !looks_like_file(path) {
             return false;
         }
+        let path = plain_path(path);
         let name = file_name(path).unwrap_or(path).to_owned();
         self.open_file(Source::Named { chat, path: path.to_owned() }, name);
         true
@@ -488,6 +499,20 @@ mod tests {
         let parts = with_named("c1", vec![words.clone()]);
         let bodies: Vec<String> = parts.iter().map(|p| if let Part::Text { text } = p { text.as_cow().into_owned() } else { String::new() }).collect();
         assert_eq!(bodies[1..], [named_body("c1", "a.mp4"), named_body("c1", "b.png")]);
+    }
+
+    #[test]
+    fn a_file_linked_as_in_the_agents_sandbox_is_the_file_at_that_path() {
+        assert!(looks_like_file("sandbox:/data/group-workspaces/c-1/tablo.csv"));
+        assert_eq!(plain_path("sandbox:/data/group-workspaces/c-1/tablo.csv"), "/data/group-workspaces/c-1/tablo.csv");
+        for other in ["sandbox:https://x.example/a.png", "sandbox:javascript:x.html", "sandbox:", "other:/data/x.csv"] {
+            assert!(!looks_like_file(other), "{other}");
+        }
+        // The same picture named both ways is drawn once, asked for by its path alone.
+        let words = Part::Text { text: "[kapak](sandbox:/data/k.png), `/data/k.png`".into() };
+        let parts = with_named("c1", vec![words]);
+        let bodies: Vec<String> = parts.iter().skip(1).map(|p| if let Part::Text { text } = p { text.as_cow().into_owned() } else { String::new() }).collect();
+        assert_eq!(bodies, [named_body("c1", "/data/k.png")]);
     }
 
     #[test]
