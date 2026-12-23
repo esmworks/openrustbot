@@ -146,6 +146,7 @@ struct FollowUpsSection: View {
         case (.file, _): what = String(localized: "Waits for the file \(w.target)")
         case (.page, let words?): what = String(localized: "Waits for \(w.target) to say: \(words)")
         case (.page, nil): what = String(localized: "Waits for \(w.target) to change")
+        case (.mail, _): what = String(localized: "Waits for mail from \(w.target)")
         // A kind a newer server knows: what it watches, without saying for what.
         default: what = w.target
         }

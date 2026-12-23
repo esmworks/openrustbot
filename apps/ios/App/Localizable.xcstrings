@@ -102912,91 +102912,91 @@
         }
       }
     },
-    "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day on this server; what looks like a key or token is masked." : {
+    "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day at your chats, the rest the next day; what looks like a key or token is masked." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بعد دقيقة من هدوء المحادثة، يقرأ نموذج صغير آخر الرسائل ويضع في صفحة اليوم المواعيد النهائية والردود التي عليك والخطوات التالية والأفكار. يُذكَّر بالموعد النهائي في تلك المحادثة قبل حلوله. 12 قراءة في اليوم على الأكثر على هذا الخادم؛ ويُخفى ما يشبه مفتاحًا أو رمزًا مميزًا."
+            "value" : "بعد دقيقة من هدوء المحادثة، يقرأ نموذج صغير آخر الرسائل ويضع في صفحة اليوم المواعيد النهائية والردود التي عليك والخطوات التالية والأفكار. يُذكَّر بالموعد النهائي في تلك المحادثة قبل حلوله. 12 قراءة لمحادثاتك في اليوم على الأكثر، والباقي في اليوم التالي؛ ويُخفى ما يشبه مفتاحًا أو رمزًا مميزًا."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine Minute nachdem ein Chat ruhig wird, liest ein kleines Modell die letzten Nachrichten und trägt Fristen, ausstehende Antworten, nächste Schritte und Ideen in Heute ein. An eine Frist wird in diesem Chat vorher erinnert. Höchstens 12 Durchsichten am Tag auf diesem Server; was wie ein Schlüssel oder Token aussieht, wird verdeckt."
+            "value" : "Eine Minute nachdem ein Chat ruhig wird, liest ein kleines Modell die letzten Nachrichten und trägt Fristen, ausstehende Antworten, nächste Schritte und Ideen in Heute ein. An eine Frist wird in diesem Chat vorher erinnert. Höchstens 12 Durchsichten deiner Chats am Tag, der Rest am nächsten; was wie ein Schlüssel oder Token aussieht, wird verdeckt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un minuto después de que un chat queda en silencio, un modelo pequeño lee los últimos mensajes y anota en Hoy fechas límite, respuestas pendientes, siguientes pasos e ideas. Una fecha límite se recuerda en ese chat antes de que venza. Como máximo 12 revisiones al día en este servidor; lo que parece una clave o un token se oculta."
+            "value" : "Un minuto después de que un chat queda en silencio, un modelo pequeño lee los últimos mensajes y anota en Hoy fechas límite, respuestas pendientes, siguientes pasos e ideas. Una fecha límite se recuerda en ese chat antes de que venza. Como máximo 12 revisiones de tus chats al día, el resto al día siguiente; lo que parece una clave o un token se oculta."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une minute après qu'une discussion se calme, un petit modèle lit les derniers messages et note dans Aujourd'hui les échéances, les réponses à donner, les prochaines étapes et les idées. Une échéance est rappelée dans cette discussion avant son terme. Au plus 12 lectures par jour sur ce serveur ; ce qui ressemble à une clé ou un jeton est masqué."
+            "value" : "Une minute après qu'une discussion se calme, un petit modèle lit les derniers messages et note dans Aujourd'hui les échéances, les réponses à donner, les prochaines étapes et les idées. Une échéance est rappelée dans cette discussion avant son terme. Au plus 12 lectures de vos discussions par jour, le reste le lendemain ; ce qui ressemble à une clé ou un jeton est masqué."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "चैट के एक मिनट शांत रहने पर एक छोटा मॉडल आख़िरी संदेश पढ़कर आज पेज पर समय-सीमाएँ, आपके देने वाले जवाब, अगले कदम और विचार लिखता है। समय-सीमा से पहले उसी चैट में याद दिलाया जाता है। इस सर्वर पर दिन में अधिकतम 12 बार; कुंजी या टोकन जैसी दिखने वाली चीज़ें छिपाई जाती हैं।"
+            "value" : "चैट के एक मिनट शांत रहने पर एक छोटा मॉडल आख़िरी संदेश पढ़कर आज पेज पर समय-सीमाएँ, आपके देने वाले जवाब, अगले कदम और विचार लिखता है। समय-सीमा से पहले उसी चैट में याद दिलाया जाता है। आपकी चैट दिन में अधिकतम 12 बार देखी जाती हैं, बाकी अगले दिन; कुंजी या टोकन जैसी दिखने वाली चीज़ें छिपाई जाती हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Semenit setelah obrolan sepi, model kecil membaca pesan terakhir dan mencatat di Hari Ini tenggat, balasan yang perlu Anda kirim, langkah berikutnya, dan ide. Tenggat diingatkan di obrolan itu sebelum jatuh tempo. Paling banyak 12 kali sehari di server ini; apa pun yang tampak seperti kunci atau token disamarkan."
+            "value" : "Semenit setelah obrolan sepi, model kecil membaca pesan terakhir dan mencatat di Hari Ini tenggat, balasan yang perlu Anda kirim, langkah berikutnya, dan ide. Tenggat diingatkan di obrolan itu sebelum jatuh tempo. Obrolan Anda dibaca paling banyak 12 kali sehari, sisanya esok hari; apa pun yang tampak seperti kunci atau token disamarkan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un minuto dopo che una chat tace, un piccolo modello legge gli ultimi messaggi e annota in Oggi scadenze, risposte da dare, prossimi passi e idee. Una scadenza viene ricordata in quella chat prima del termine. Al massimo 12 letture al giorno su questo server; ciò che sembra una chiave o un token viene nascosto."
+            "value" : "Un minuto dopo che una chat tace, un piccolo modello legge gli ultimi messaggi e annota in Oggi scadenze, risposte da dare, prossimi passi e idee. Una scadenza viene ricordata in quella chat prima del termine. Al massimo 12 letture al giorno delle tue chat, il resto il giorno dopo; ciò che sembra una chiave o un token viene nascosto."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Minutę po tym, jak czat ucichnie, mały model czyta ostatnie wiadomości i zapisuje w Dziś terminy, odpowiedzi do wysłania, następne kroki i pomysły. O terminie przypomina w tym czacie przed czasem. Najwyżej 12 przeglądów dziennie na tym serwerze; to, co wygląda na klucz lub token, jest ukrywane."
+            "value" : "Minutę po tym, jak czat ucichnie, mały model czyta ostatnie wiadomości i zapisuje w Dziś terminy, odpowiedzi do wysłania, następne kroki i pomysły. O terminie przypomina w tym czacie przed czasem. Najwyżej 12 przeglądów twoich czatów dziennie, reszta następnego dnia; to, co wygląda na klucz lub token, jest ukrywane."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um minuto depois de uma conversa ficar em silêncio, um modelo pequeno lê as últimas mensagens e coloca em Hoje prazos, respostas pendentes, próximos passos e ideias. Um prazo é lembrado nessa conversa antes de vencer. No máximo 12 leituras por dia neste servidor; o que parece uma chave ou um token é ocultado."
+            "value" : "Um minuto depois de uma conversa ficar em silêncio, um modelo pequeno lê as últimas mensagens e coloca em Hoje prazos, respostas pendentes, próximos passos e ideias. Um prazo é lembrado nessa conversa antes de vencer. No máximo 12 leituras das suas conversas por dia, o resto no dia seguinte; o que parece uma chave ou um token é ocultado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через минуту после того, как чат затихнет, небольшая модель читает последние сообщения и заносит в «Сегодня» сроки, ответы, которые вы должны, следующие шаги и идеи. О сроке напоминают в этом чате заранее. Не более 12 просмотров в день на этом сервере; всё, что похоже на ключ или токен, скрывается."
+            "value" : "Через минуту после того, как чат затихнет, небольшая модель читает последние сообщения и заносит в «Сегодня» сроки, ответы, которые вы должны, следующие шаги и идеи. О сроке напоминают в этом чате заранее. Не более 12 просмотров ваших чатов в день, остальное на следующий день; всё, что похоже на ключ или токен, скрывается."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir sohbet bir dakika sessiz kalınca küçük bir model son mesajlara bakar; son tarihleri, vermen gereken yanıtları, sonraki adımları ve fikirleri Bugün sayfasına yazar. Son tarihi olan iş, zamanı gelmeden o sohbette hatırlatılır. Bu sunucuda günde en fazla 12 bakış; anahtar ya da token'a benzeyenler gizlenir."
+            "value" : "Bir sohbet bir dakika sessiz kalınca küçük bir model son mesajlara bakar; son tarihleri, vermen gereken yanıtları, sonraki adımları ve fikirleri Bugün sayfasına yazar. Son tarihi olan iş, zamanı gelmeden o sohbette hatırlatılır. Sohbetlerine günde en fazla 12 kez bakılır, kalanına ertesi gün; anahtar ya da token'a benzeyenler gizlenir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Через хвилину після того, як чат затихне, невелика модель читає останні повідомлення й заносить у «Сьогодні» терміни, відповіді, які ви винні, наступні кроки та ідеї. Про термін нагадують у цьому чаті заздалегідь. Не більше 12 переглядів на день на цьому сервері; усе, що схоже на ключ або токен, приховується."
+            "value" : "Через хвилину після того, як чат затихне, невелика модель читає останні повідомлення й заносить у «Сьогодні» терміни, відповіді, які ви винні, наступні кроки та ідеї. Про термін нагадують у цьому чаті заздалегідь. Не більше 12 переглядів ваших чатів на день, решта наступного дня; усе, що схоже на ключ або токен, приховується."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Một phút sau khi cuộc trò chuyện lặng đi, một mô hình nhỏ đọc các tin nhắn gần nhất và ghi vào Hôm nay các hạn chót, câu trả lời bạn còn nợ, bước tiếp theo và ý tưởng. Hạn chót được nhắc trong cuộc trò chuyện đó trước khi đến. Tối đa 12 lần mỗi ngày trên máy chủ này; những gì trông giống khóa hoặc token được che."
+            "value" : "Một phút sau khi cuộc trò chuyện lặng đi, một mô hình nhỏ đọc các tin nhắn gần nhất và ghi vào Hôm nay các hạn chót, câu trả lời bạn còn nợ, bước tiếp theo và ý tưởng. Hạn chót được nhắc trong cuộc trò chuyện đó trước khi đến. Tối đa 12 lần xem các cuộc trò chuyện của bạn mỗi ngày, phần còn lại vào hôm sau; những gì trông giống khóa hoặc token được che."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "聊天安静一分钟后，一个小模型会读取最近的消息，把截止日期、你欠的回复、下一步和想法记到「今天」页面。截止前会在该聊天里提醒。此服务器每天最多 12 次；看起来像密钥或令牌的内容会被遮住。"
+            "value" : "聊天安静一分钟后，一个小模型会读取最近的消息，把截止日期、你欠的回复、下一步和想法记到「今天」页面。截止前会在该聊天里提醒。每天最多查看你的聊天 12 次，其余次日再看；看起来像密钥或令牌的内容会被遮住。"
           }
         }
       }
@@ -109846,6 +109846,540 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器上没有这个文件。"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لاحقًا"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Später"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más tarde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बाद में"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nanti"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più tardi"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Później"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais tarde"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позже"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonra"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пізніше"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để sau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后"
+          }
+        }
+      }
+    },
+    "Waits for mail from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ينتظر بريدًا من %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf Post von %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera un correo de %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attend un e-mail de %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ के मेल का इंतज़ार"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menunggu email dari %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attende una mail da %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czeka na wiadomość od: %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera um e-mail de %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждёт письма от: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mail atınca uyanır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чекає на лист від: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chờ thư từ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待 %@ 的邮件"
+          }
+        }
+      }
+    },
+    "Remind me from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التذكير من"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erinnern ab"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordar desde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rappeler à partir de"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "याद दिलाना शुरू"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingatkan mulai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricorda dalle"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przypominaj od"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrar a partir de"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминать с"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatma başlangıcı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нагадувати з"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhắc từ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒开始时间"
+          }
+        }
+      }
+    },
+    "Remind me until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التذكير حتى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erinnern bis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordar hasta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rappeler jusqu'à"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "याद दिलाना बंद"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingatkan sampai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricorda fino alle"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przypominaj do"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrar até"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминать до"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatma bitişi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нагадувати до"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nhắc đến"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒结束时间"
+          }
+        }
+      }
+    },
+    "The hours of your day in which a deadline or a promise is brought up, in the time zone of the app you used last." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ساعات يومك التي يُذكَّر فيها بالمواعيد النهائية والوعود، حسب المنطقة الزمنية لآخر تطبيق استخدمته."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Stunden deines Tages, in denen an Fristen und Zusagen erinnert wird, in der Zeitzone der zuletzt genutzten App."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las horas de tu día en que se recuerdan fechas límite y promesas, en la zona horaria de la última app que usaste."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les heures de votre journée où une échéance ou une promesse est rappelée, dans le fuseau de la dernière application utilisée."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दिन के वे घंटे जिनमें समय-सीमाएँ और वादे याद दिलाए जाते हैं, आपके आख़िरी इस्तेमाल किए ऐप के समय क्षेत्र में।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jam dalam hari Anda saat tenggat dan janji diingatkan, menurut zona waktu aplikasi yang terakhir Anda pakai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le ore della tua giornata in cui ricordare scadenze e promesse, nel fuso orario dell'ultima app usata."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Godziny dnia, w których przypomina się o terminach i obietnicach, w strefie czasowej ostatnio używanej aplikacji."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As horas do seu dia em que prazos e promessas são lembrados, no fuso horário do último app usado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часы вашего дня, в которые напоминают о сроках и обещаниях, в часовом поясе последнего использованного приложения."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son tarihlerin ve sözlerin gün içinde hangi saatler arasında hatırlatılacağı; en son kullandığın uygulamanın saat dilimine göre."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Години вашого дня, коли нагадують про терміни й обіцянки, у часовому поясі останнього використаного застосунку."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các giờ trong ngày bạn được nhắc về hạn chót và lời hứa, theo múi giờ của ứng dụng bạn dùng gần nhất."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一天中提醒截止日期和承诺的时段，按你最近使用的应用所在时区计算。"
+          }
+        }
+      }
+    },
+    "Reminder hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ساعات التذكير"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erinnerungszeiten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas de recordatorio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heures de rappel"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "याद दिलाने के घंटे"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jam pengingat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orari dei promemoria"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Godziny przypomnień"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horário dos lembretes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часы напоминаний"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatma saatleri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Години нагадувань"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giờ nhắc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒时段"
           }
         }
       }

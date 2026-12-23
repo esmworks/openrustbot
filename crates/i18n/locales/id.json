@@ -535,6 +535,7 @@
   "private_not_yours": "Hanya pemiliknya, pemilik server, atau admin yang mengeluarkan bot dari ruang tim.",
   "memory_embeddings_model": "Model embeddings harus berupa penyedia dan model, seperti openai/text-embedding-3-small, dari penyedia yang menyediakan embeddings.",
   "memory_review_every": "Catatan ditinjau setelah 0, 10, 20, atau 40 giliran Anda.",
+  "reminder_hours": "Jam pertama pengingat harus sebelum jam terakhir, keduanya antara 0 dan 23.",
   "routine_step_command": "Langkah {step} memerlukan perintah paling banyak {max} karakter.",
   "routine_step_timeout": "Langkah {step} memberi perintahnya 1 sampai {max} detik.",
   "routine_step_ask": "Pertanyaan langkah {step} paling banyak {max} karakter.",

@@ -535,6 +535,7 @@
   "private_not_yours": "Seuls son propriétaire, le propriétaire du serveur ou un administrateur retirent un bot d’un espace d’équipe.",
   "memory_embeddings_model": "Le modèle d’embeddings doit être un fournisseur et un modèle, comme openai/text-embedding-3-small, d’un fournisseur qui propose des embeddings.",
   "memory_review_every": "Les notes sont relues après 0, 10, 20 ou 40 de vos tours.",
+  "reminder_hours": "La première heure des rappels doit précéder la dernière, toutes deux entre 0 et 23.",
   "routine_step_command": "L’étape {step} demande une commande de {max} caractères au plus.",
   "routine_step_timeout": "L’étape {step} accorde à sa commande de 1 à {max} secondes.",
   "routine_step_ask": "La question de l’étape {step} compte {max} caractères au plus.",

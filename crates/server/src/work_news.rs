@@ -7,12 +7,14 @@
 //! the person gave the look themselves) lets it go, since a look too many costs a little and one too few loses a
 //! matter. For the same reason the first look of a day always goes: it takes up what fell due by itself, the day's
 //! meetings, and what the reads here pass over on purpose (promotions, calendars besides the person's main one).
+//!
+//! The later ones of a day are left out too while what the looks tell goes unanswered (`work_unheard`).
 
 use crate::App;
 use crate::connections::Row;
 use protocol::{ConnectionStatus, Routine};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::time::Duration;
 
 /// Why a look was left out, as its history keeps it. `routines::COLUMNS` reads it too: such a time counts as a look.
@@ -27,59 +29,67 @@ const LOOKED_UP: &[&str] = &[
     "microsoft-learn", "semrush", "similarweb", "tavily",
 ];
 
-/// The looks among the routines `due` at `now` that do not go, by routine. They are asked about all at once, as
-/// everyone's looks have the same times and a slow service would hold up the other routines once for each person.
-pub(crate) async fn quiet_looks(app: &App, now: i64, due: &[(String, Routine)]) -> HashSet<String> {
+/// The looks among the routines `due` at `now` that do not go, by routine, each with why. They are asked about all at
+/// once, as everyone's looks have the same times and a slow service would hold up the other routines once for each
+/// person.
+pub(crate) async fn quiet_looks(app: &App, now: i64, due: &[(String, Routine)]) -> HashMap<String, &'static str> {
     let looks = due.iter().filter(|(_, r)| r.follows_work && r.next_run_at.is_none_or(|slot| now - slot <= crate::routines::LATE_GRACE));
-    let asked = looks.map(|(owner, r)| async move { holds_back(app, owner, r, now).await.then(|| r.id.clone()) });
+    let asked = looks.map(|(owner, r)| async move { holds_back(app, owner, r, now).await.map(|why| (r.id.clone(), why)) });
     futures_util::future::join_all(asked).await.into_iter().flatten().collect()
 }
 
-/// Whether the look due at `now` does not go.
-async fn holds_back(app: &App, owner: &str, routine: &Routine, now: i64) -> bool {
+/// Why the look due at `now` does not go, when it does not.
+async fn holds_back(app: &App, owner: &str, routine: &Routine, now: i64) -> Option<&'static str> {
     match tokio::time::timeout(READS, quiet(app, owner, routine, now)).await {
         Ok(Ok(quiet)) => quiet,
         Ok(Err(e)) => {
             tracing::info!(routine = routine.id, "cannot tell whether anything came since the last look, so it goes: {e:#}");
-            false
+            None
         }
         Err(_) => {
             tracing::info!(routine = routine.id, "what came since the last look was not read in time, so it goes");
-            false
+            None
         }
     }
 }
 
-/// Whether it is known that nothing came since the last look of the same day.
-async fn quiet(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<bool> {
+/// Why the look is left out: it is known that nothing came since the last one of the same day, or what they tell goes
+/// unanswered.
+async fn quiet(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow::Result<Option<&'static str>> {
     if !crate::work_finder::as_made(routine) {
-        return Ok(false);
+        return Ok(None);
     }
-    let Some(since) = last_look(app, &routine.id).await? else { return Ok(false) };
+    let Some(since) = last_look(app, &routine.id).await? else { return Ok(None) };
     let tz = jiff::tz::TimeZone::get(&routine.timezone)?;
     let day = |at: i64| jiff::Timestamp::from_millisecond(at).map(|t| t.to_zoned_datetime(tz.clone()).date());
-    if day(since)? != day(now)? || came_here(app, owner, &routine.bot, since).await? {
-        return Ok(false);
+    if day(since)? != day(now)? {
+        return Ok(None);
+    }
+    if crate::work_unheard::unheard(app, owner, &routine.id).await? {
+        return Ok(Some(crate::work_unheard::SPACED_OUT));
+    }
+    if came_here(app, owner, &routine.bot, since).await? {
+        return Ok(None);
     }
     // The week's look over all of it goes back further than the last look, so what is new says nothing of it.
     if crate::work_finder::wide(app, &routine.id, &routine.timezone, "", now).await? {
-        return Ok(false);
+        return Ok(None);
     }
     if crate::chatapp_tools::in_any(app, &routine.bot).await? {
-        return Ok(false);
+        return Ok(None);
     }
     let rows = crate::connections::of_person(app, owner).await?;
     let seen: Vec<Row> = rows.into_iter().filter(|r| r.status == ConnectionStatus::Connected && r.sees(&routine.bot)).collect();
     // Those that cannot be asked first, so no service is called for a look that goes anyway.
     if seen.iter().any(|r| !askable(r) && read_by_a_look(r)) {
-        return Ok(false);
+        return Ok(None);
     }
     for row in seen.iter().filter(|r| askable(r)) {
         if came_in(app, row, since, now).await? {
-            return Ok(false);
+            return Ok(None);
         }
     }
-    Ok(true)
+    Ok(Some(NOTHING_NEW))
 }
 
 /// When the last look that finished began: what came while it went may have been missed by it. One that failed or was

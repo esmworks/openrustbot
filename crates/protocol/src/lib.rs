@@ -328,6 +328,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<RoutinesHealth>();
     generator.subschema_for::<FindingAction>();
     generator.subschema_for::<CloseAlert>();
+    generator.subschema_for::<PutOffAlert>();
     generator.subschema_for::<RoutineTrials>();
     generator.subschema_for::<StartTrial>();
     generator.subschema_for::<RoutineVersions>();
@@ -537,7 +538,7 @@ pub mod vault_import;
 pub mod voice;
 pub mod whatsapp;
 
-pub use today::{Arrival, CloseAlert, DeclineRoutineIdea, LooseEnd, LooseEndKind, RoutineAlert, RoutineIdea, Today};
+pub use today::{Arrival, CloseAlert, DeclineRoutineIdea, LooseEnd, LooseEndKind, PutOffAlert, RoutineAlert, RoutineIdea, Today};
 pub use ai_account::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, NewAiAccount};
 pub use contacts::{ContactDetails, ContactList, ContactParts, NewContactDetails};
 pub use database::{DATABASE_CONVERTING_FILE, DatabaseEncryption, SetDatabaseEncryption};

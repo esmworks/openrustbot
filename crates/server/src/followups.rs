@@ -31,6 +31,8 @@ const STALE_MS: i64 = 7 * 86_400_000;
 const MORNING: i8 = 9;
 
 const MINUTE: i64 = 60_000;
+/// How long after it was woken for a mail a bot that waits for the same one goes on with that wait.
+const GOES_ON_MS: i64 = 60 * MINUTE;
 
 const COLUMNS: &str = "id, bot, note, due_at, created_at, watch, checked_at, trouble";
 
@@ -130,6 +132,55 @@ pub async fn drop_one(app: &App, owner: &str, bot: Option<&str>, id: &str) -> an
     .execute(&mut *app.hub.writer().await)
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Moves an open follow-up still to come to `at`.
+pub(crate) async fn put_at(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE followups SET due_at = ? WHERE id = ? AND status = 'open' AND due_at > ?").bind(at).bind(id).bind(now_ms()).execute(&mut *app.hub.writer().await).await?;
+    app.routines_changed.notify_one();
+    Ok(())
+}
+
+/// Holds an open follow-up till `at`: it neither comes nor is looked at before. What it waits for and comes meanwhile
+/// is seen by the look then.
+pub(crate) async fn put_after(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
+    // The largest of a value and none is none, so one that waits for nothing gets no look.
+    sqlx::query("UPDATE followups SET due_at = MAX(due_at, ?), next_check_at = MAX(next_check_at, ?) WHERE id = ? AND status = 'open'")
+        .bind(at)
+        .bind(at)
+        .bind(id)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
+    Ok(())
+}
+
+/// Has an open follow-up that waits for something looked at by `at`, when its next look is later.
+pub(crate) async fn look_by(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
+    sqlx::query("UPDATE followups SET next_check_at = MIN(next_check_at, ?) WHERE id = ? AND status = 'open'").bind(at).bind(id).execute(&mut *app.hub.writer().await).await?;
+    app.routines_changed.notify_one();
+    Ok(())
+}
+
+/// The follow-up that woke `bot` in `chat` within the last [`GOES_ON_MS`] for a mail of `who`, and when the look that
+/// saw it began: a bot that goes on waiting would miss a mail that came between that look and now.
+pub(crate) async fn woken_by_mail(app: &App, owner: &str, bot: &str, chat: &str, who: &str) -> anyhow::Result<Option<(String, i64)>> {
+    let rows = sqlx::query(
+        "SELECT id, watch, closed_at, next_check_at FROM followups WHERE owner = ? AND bot = ? AND chat = ? AND status = 'fired' AND watch IS NOT NULL AND closed_at > ?
+          ORDER BY closed_at DESC",
+    )
+    .bind(owner)
+    .bind(bot)
+    .bind(chat)
+    .bind(now_ms() - GOES_ON_MS)
+    .fetch_all(&app.hub.read)
+    .await?;
+    let who = crate::search::fold(who);
+    Ok(rows.iter().find_map(|r| {
+        let watch = watch_of(r.get(1)).filter(|w| w.kind == protocol::WatchKind::Mail && crate::search::fold(&w.target) == who)?;
+        // The next look was set as this one began.
+        let began = r.get::<Option<i64>, _>(3).map_or(i64::MAX, |next| next - i64::from(watch.every_minutes) * MINUTE);
+        Some((r.get(0), began.min(r.get(2))))
+    }))
 }
 
 /// Who owns an open follow-up and which bot keeps it.

@@ -85,6 +85,16 @@ pub const KEEP_ALL_NOTE: &str = "The looks after this one read only what came si
     waits, before you gather what each needs, and again at the end. Each list replaces the one before, so the last one \
     holds every matter that still stands. Name in one line of your answer what they had no room for.";
 
+/// What every look is told of plans that do not go together. Each came from its own place (an invitation, a chat, a
+/// mail) and is fine by itself, so a look that only asks what waits for an answer passes both. Here rather than in the
+/// instructions, so it reaches the routines made before too.
+pub const CLASH_NOTE: &str = "Also lay side by side what the person has ahead: the events of their calendar, and what \
+    they agreed to in chats and mails that is not in it. When two of these cannot both be kept (they overlap, leave no \
+    time to get from one place to the other, or one is on a day the person said they are away or off), raise it as an \
+    alert of its own: the two and why they clash in the title and detail, the earlier one as due, and a short message \
+    ready to send that moves the one easier to move. Only firm plans count: not one that was proposed and not agreed \
+    to, that the person declined, that is marked free, or that stands there for the whole day as a note.";
+
 /// What the first look of a week is told: it catches what the week's looks missed or had no room for.
 pub const WIDE_NOTE: &str = "This look goes over the whole last week, whatever the instructions below say of how far \
     back: go through the mails and messages of the week that wait for the person, among them every chat whatsapp_chats \
@@ -149,7 +159,7 @@ pub async fn look_note(app: &App, routine: &str, timezone: &str, run: &str) -> a
         Some(last) if last < now - WEEK_MS => format!("{WIDE_NOTE} {}, more than a week ago, so go back to then and not only a week.", began(last)),
         _ => WIDE_NOTE.to_owned(),
     };
-    Ok(format!("{reach} {KEEP_ALL_NOTE}"))
+    Ok(format!("{reach} {KEEP_ALL_NOTE} {CLASH_NOTE}"))
 }
 
 /// Whether the person's work is followed: their routine for it is there and on.

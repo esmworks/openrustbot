@@ -2,7 +2,8 @@ import OrbKit
 import SwiftUI
 
 /// Open alerts under one title, the soonest due first: those of the person's routines, or what the assistant found while
-/// following their work. The person closes one as seen to, or as a kind they want none of.
+/// following their work. The person closes one as seen to or as a kind they want none of, or puts it
+/// off to the next morning.
 struct AlertsSection: View {
     let title: String
     let alerts: [RoutineAlert]
@@ -10,14 +11,16 @@ struct AlertsSection: View {
     let api: Api
     let openChat: (String) -> Void
     let openRoutine: (String) -> Void
-    /// Alerts closed here, hidden before the day is read again.
-    @State private var closed: Set<[String]> = []
+    /// Reads the day again; whether it could be.
+    let readAgain: () async -> Bool
+    /// Alerts closed or put off here, hidden before the day is read again, and until when: one put off comes back.
+    @State private var hidden: [[String]: Date] = [:]
     /// Every one shows, not only the first few: the assistant keeps up to twenty.
     @State private var all = false
     private let first = 6
 
     var body: some View {
-        let open = alerts.filter { !closed.contains($0.matter) }
+        let open = alerts.filter { (hidden[$0.matter] ?? .distantPast) <= Date() }
         if !open.isEmpty {
             PageSection(title: title) {
                 ForEach(Array(open.prefix(all ? open.count : first).enumerated()), id: \.element.matter) { i, alert in
@@ -58,6 +61,7 @@ struct AlertsSection: View {
             .accessibilityHint(Text("Open in chat"))
             HStack(spacing: 8) {
                 closer(String(localized: "Done"), Palette.foreground) { close(alert, unwanted: false) }
+                closer(String(localized: "Later"), Palette.mutedText) { putOff(alert) }
                 closer(String(localized: "None like this"), Palette.mutedText) { close(alert, unwanted: true) }
             }
             .padding(.leading, -8)
@@ -95,16 +99,33 @@ struct AlertsSection: View {
     }
 
     func close(_ alert: RoutineAlert, unwanted: Bool) {
+        away(alert, until: .distantFuture) { try await api.closeAlert(routine: alert.routine, CloseAlert(key: alert.key, unwanted: unwanted)) }
+    }
+
+    func putOff(_ alert: RoutineAlert) {
+        away(alert, until: nextDay()) { try await api.putOffAlert(routine: alert.routine, PutOffAlert(key: alert.key)) }
+    }
+
+    /// Hides an alert while `act` tells the server, and shows it again when that fails.
+    func away(_ alert: RoutineAlert, until: Date, _ act: @escaping () async throws -> Void) {
         let id = alert.matter
-        closed.insert(id)
+        hidden[id] = until
         Task {
             do {
-                try await api.closeAlert(routine: alert.routine, CloseAlert(key: alert.key, unwanted: unwanted))
+                try await act()
+                // The server knows the person's morning, so once the day is read again it says what shows and when.
+                if await readAgain() { hidden[id] = nil }
             } catch {
-                closed.remove(id)
+                hidden[id] = nil
             }
         }
     }
+}
+
+/// When the person's next day begins: what they put off is back that morning.
+func nextDay() -> Date {
+    let today = Calendar.current.startOfDay(for: Date())
+    return Calendar.current.date(byAdding: .day, value: 1, to: today) ?? Date(timeInterval: 86_400, since: today)
 }
 
 extension RoutineAlert {

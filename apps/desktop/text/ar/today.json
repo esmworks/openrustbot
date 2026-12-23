@@ -138,5 +138,6 @@
   "today_loose_end_next": "الخطوة التالية",
   "today_loose_end_idea": "فكرة",
   "today_loose_end_done": "إغلاق",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_put_off": "لاحقًا"
 }

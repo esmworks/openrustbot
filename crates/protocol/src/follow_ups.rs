@@ -26,7 +26,7 @@ pub struct FollowUp {
 #[serde(rename_all = "camelCase")]
 pub struct FollowUpWatch {
     pub kind: WatchKind,
-    /// The page's address, or the path of the file inside the bot's folder.
+    /// The page's address, the path of the file inside the bot's folder, or the name or address whose mail is waited for.
     pub target: String,
     /// For a page: words it must hold, or conditions on a JSON answer's fields (`status=done`), one a line. Without
     /// them, any change of the page counts. A file has none: it counts once it is there and not empty.
@@ -40,6 +40,9 @@ pub struct FollowUpWatch {
     /// Why the last look could not read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<String>,
+    /// For mail: only what came after this counts (Unix ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 /// What a follow-up watches.
@@ -48,6 +51,8 @@ pub struct FollowUpWatch {
 pub enum WatchKind {
     Page,
     File,
+    /// A mail of someone's to the person.
+    Mail,
     #[serde(other)]
     #[schemars(skip)]
     Unknown,

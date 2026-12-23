@@ -97,6 +97,7 @@
   "botpage_watch_page": "Menunggu {{page}} berubah",
   "botpage_watch_page_holds": "Menunggu {{page}} memuat: {{words}}",
   "botpage_watch_file": "Menunggu berkas {{file}}",
+  "botpage_watch_mail": "Menunggu email dari {{who}}",
   "botpage_watch_every": "dicek tiap {{minutes}} menit, sampai {{until}}",
   "botpage_watch_trouble": "pengecekan terakhir gagal: {{why}}",
   "botpage_notes": "Catatan",

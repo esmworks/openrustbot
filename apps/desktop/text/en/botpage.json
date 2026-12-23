@@ -99,6 +99,7 @@
   "botpage_watch_page": "Waits for {{page}} to change",
   "botpage_watch_page_holds": "Waits for {{page}} to say: {{words}}",
   "botpage_watch_file": "Waits for the file {{file}}",
+  "botpage_watch_mail": "Waits for mail from {{who}}",
   "botpage_watch_every": "looked at every {{minutes}} min, until {{until}}",
   "botpage_watch_trouble": "last look failed: {{why}}",
   "botpage_notes": "Notes",

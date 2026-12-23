@@ -74,7 +74,7 @@ pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> 
         .await?;
     let routine_ideas = crate::today_ideas::routine_ideas(app, person, crate::now_ms(), timezone).await?;
     let alerts = crate::routine_alerts::open(app, person).await?;
-    let loose_ends = crate::loose_ends::open(app, person).await?;
+    let loose_ends = crate::loose_ends::open(app, person, crate::loose_ends::Which::Shown).await?;
     Ok(Today {
         waiting,
         bots,

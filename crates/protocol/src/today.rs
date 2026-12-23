@@ -87,6 +87,14 @@ pub struct CloseAlert {
     pub unwanted: bool,
 }
 
+/// `POST /api/routines/{routine}/alerts/later`: the person puts an open alert off to their next morning. It stays open,
+/// off Today till then.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PutOffAlert {
+    pub key: String,
+}
+
 /// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not
 /// offer them for that bot again.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
@@ -145,7 +153,8 @@ pub enum LooseEndKind {
 }
 
 /// Something the person still has to see to, noticed in their own chats with a bot by a look the server takes once a
-/// chat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`).
+/// chat goes quiet (on Today; closed with `POST /api/loose-ends/{id}/done`, put off to the next morning with
+/// `POST /api/loose-ends/{id}/later`).
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LooseEnd {

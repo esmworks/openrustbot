@@ -6,7 +6,7 @@
 use crate::panels::Loaded;
 use crate::settings::{card, item};
 use crate::text::t;
-use crate::{Host, panels};
+use crate::Host;
 use protocol::{Bot, ChatEvent, EditMemorySettings, MemorySettings, Routine};
 use rune::{El, TextStyle, col, row, spacer, text};
 use session_view::palette::Pal;
@@ -143,7 +143,7 @@ impl Host {
     /// Its times are read on this computer's clock.
     fn set_work_finder(&self, on: bool) {
         let api = self.api.clone();
-        let change = EditMemorySettings { work_finder: Some(on), timezone: Some(panels::local_zone()), ..Default::default() };
+        let change = EditMemorySettings { work_finder: Some(on), timezone: client::today::local_zone(), ..Default::default() };
         self.job(async move { Ok(Loaded::Memory(api.edit_memory_settings(&change).await?)) });
     }
 
@@ -156,7 +156,17 @@ impl Host {
         let since = crate::today::midnight(self.now_ms);
         self.job(async move {
             api.close_alert(&routine, &key, unwanted).await?;
-            Ok(Loaded::Today(api.today(since, &panels::local_zone()).await?))
+            Ok(Loaded::Today(api.today(since, client::today::local_zone().as_deref()).await?))
+        });
+    }
+
+    /// Puts an alert off to the next morning. It leaves the page once the server did, so one it refuses stays there.
+    pub(crate) fn put_off_alert(&mut self, routine: &str, key: &str) {
+        let (api, routine, key) = (self.api.clone(), routine.to_owned(), key.to_owned());
+        let since = crate::today::midnight(self.now_ms);
+        self.job(async move {
+            api.put_off_alert(&routine, &key).await?;
+            Ok(Loaded::Today(api.today(since, client::today::local_zone().as_deref()).await?))
         });
     }
 }

@@ -588,6 +588,7 @@
   "private_not_yours": "Only its owner, the server's owner or an admin takes a bot out of a team space.",
   "memory_embeddings_model": "The embeddings model must be a provider and a model, like openai/text-embedding-3-small, from a provider that serves embeddings.",
   "memory_review_every": "Notes are gone over after 0, 10, 20 or 40 of your turns.",
+  "reminder_hours": "The first hour of reminders must come before the last, both from 0 to 23.",
   "whatsapp_phone": "Write the number with its country code, like +90 532 123 45 67.",
   "routine_step_command": "Step {step} needs a command of at most {max} characters.",
   "routine_step_timeout": "Step {step} gives its command 1 to {max} seconds.",

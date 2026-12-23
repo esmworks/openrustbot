@@ -73,5 +73,6 @@
   "today_loose_end_next": "下一步",
   "today_loose_end_idea": "想法",
   "today_loose_end_done": "关闭",
-  "today_loose_end_due": "{{kind}} · {{when}}"
+  "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_put_off": "稍后"
 }

@@ -21,8 +21,19 @@ while IFS= read -r line; do
     *'"method":"initialize"'*) out '{"id":'$id',"result":{"userAgent":"fake"}}' ;;
     *'"method":"skills/list"'*) out '{"id":'$id',"result":{"data":[{"cwd":"x","skills":[]}]}}' ;;
     *'"method":"model/list"'*)
-      out '{"id":'$id',"result":{"data":[{"id":"gpt-a","model":"gpt-a","displayName":"GPT A","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"},{"reasoningEffort":"minimal"}]},{"id":"gpt-b","model":"gpt-b","displayName":"GPT B","isDefault":false,"supportedReasoningEfforts":[]}]}}' ;;
+      out '{"id":'$id',"result":{"data":[{"id":"gpt-a","model":"gpt-a","displayName":"GPT A","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"},{"reasoningEffort":"minimal"}]},{"id":"gpt-b","model":"gpt-b","displayName":"GPT B","isDefault":false,"supportedReasoningEfforts":[]},{"id":"gpt-a-mini","model":"gpt-a-mini","displayName":"GPT A mini","isDefault":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"}]}]}}' ;;
+    *'"method":"thread/start"'*'"ephemeral":true'*)
+      # A question beside the chats: a light model, answered in JSON.
+      case "$line" in *'"model":"gpt-a-mini"'*) aside=yes ;; esac
+      out '{"id":'$id',"result":{"thread":{"id":"th-2"},"model":"gpt-a-mini"}}' ;;
     *'"method":"thread/start"'*) out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-a"}}' ;;
+    *'"method":"turn/start"'*'"effort":"low"'*)
+      if [ "$aside" = yes ]; then
+        out '{"id":'$id',"result":{"turn":{"id":"tu-2","status":"inProgress","items":[]}}}'
+        out '{"method":"item/completed","params":{"threadId":"th-2","turnId":"tu-2","item":{"type":"agentMessage","id":"m2","text":"{\"operations\":[{\"op\":\"add\",\"kind\":\"next\",\"title\":\"Bankayı ara\",\"from\":1}]}"}}}'
+        out '{"method":"thread/tokenUsage/updated","params":{"threadId":"th-2","turnId":"tu-2","tokenUsage":{"total":{"inputTokens":300,"cachedInputTokens":0,"cacheWriteInputTokens":0,"outputTokens":7,"reasoningOutputTokens":0,"totalTokens":307}}}}'
+        out '{"method":"turn/completed","params":{"threadId":"th-2","turn":{"id":"tu-2","status":"completed","items":[]}}}'
+      fi ;;
     *'"method":"turn/start"'*)
       out '{"id":'$id',"result":{"turn":{"id":"tu-1","status":"inProgress","items":[]}}}'
       out '{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"inProgress","items":[]}}}'
@@ -143,6 +154,7 @@ async fn codex_models_are_listed_from_the_app_server_with_the_efforts_this_app_k
             ("", "Default", Some(vec!["low".to_owned(), "high".to_owned()])),
             ("gpt-a", "GPT A", Some(vec!["low".to_owned(), "high".to_owned()])),
             ("gpt-b", "GPT B", Some(vec![])),
+            ("gpt-a-mini", "GPT A mini", Some(vec!["low".to_owned()])),
         ]
     );
     s.shutdown().await;
@@ -205,5 +217,33 @@ async fn a_codex_thread_nearly_full_is_summed_up_while_its_chat_rests() {
     // It holds little now, so it is left alone.
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
     assert_eq!(std::fs::read_to_string(&summed).unwrap().lines().count(), 1);
+    s.shutdown().await;
+}
+
+/// The looks at what a chat leaves to do reach a Codex bot's chats too: asked of its light model, counted as its own.
+#[tokio::test]
+async fn a_codex_bots_chat_is_looked_over_with_its_light_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let config = fake(scratch.path());
+    let s = Server::start_with(dir.path(), |c| c.codex = config).await;
+    let created = codex_bot(&s, Some("gpt-a")).await;
+    let mut feed = s.connect(None).await;
+    s.send(&created.chat.id, "n1", "Yarın bankayı aramam lazım").await;
+    feed.until_bot_message().await;
+    let mut due = None;
+    for _ in 0..200 {
+        due = sqlx::query_scalar::<_, Option<i64>>("SELECT due_at FROM loose_end_scans WHERE chat = ?").bind(&created.chat.id).fetch_optional(&s.app.hub.read).await.unwrap().flatten();
+        if due.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(server::loose_ends::scan(&s.app, &created.chat.id, due.expect("the chat was marked")).await.unwrap(), 1);
+    let (_, body) = s.http("GET", "/api/today", None, &[]).await;
+    assert_eq!(serde_json::from_str::<protocol::Today>(&body).unwrap().loose_ends[0].title, "Bankayı ara", "{body}");
+    let (_, body) = s.http("GET", "/api/usage?days=7", None, &[]).await;
+    let usage: protocol::UsageReport = serde_json::from_str(&body).unwrap();
+    assert!(usage.models.iter().any(|m| m.model == "gpt-a-mini" && m.engine == "codex"), "{body}");
     s.shutdown().await;
 }

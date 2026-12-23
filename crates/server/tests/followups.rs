@@ -147,9 +147,10 @@ async fn a_follow_up_that_watches_a_file_wakes_the_bot_once_it_is_there_or_gives
     for (args, why) in [
         (json!({ "note": "x", "page": "file:///etc/passwd" }), "http(s)"),
         (json!({ "note": "x", "file": "../other/out.csv" }), "inside your folder"),
-        (json!({ "note": "x", "file": "a.csv", "page": "https://example.com" }), "not both"),
+        (json!({ "note": "x", "file": "a.csv", "page": "https://example.com" }), "give one of"),
         (json!({ "note": "x", "file": "a.csv", "every_minutes": 1 }), "every_minutes"),
         (json!({ "note": "x" }), "when is needed"),
+        (json!({ "note": "x", "mail": "ada@example.com" }), "No Gmail or Outlook"),
     ] {
         let (error, text) = call(&s, &key, "followup_add", args.clone()).await;
         assert!(error && text.contains(why), "{args}: {text}");

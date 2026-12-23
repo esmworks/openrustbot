@@ -8,6 +8,7 @@
 //! Ids are asked for as the ones that stay: Outlook's usual id of a mail changes when the mail is moved, and a bot
 //! would be left holding one that names nothing.
 
+mod awaited;
 mod calendar;
 mod files;
 mod mail;
@@ -15,6 +16,7 @@ mod send;
 mod time;
 mod watch;
 
+pub(crate) use awaited::wrote;
 pub(crate) use watch::watch;
 
 use crate::App;

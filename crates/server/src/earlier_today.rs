@@ -149,7 +149,7 @@ async fn elsewhere(app: &App, chat: &ChatRow, since: i64) -> anyhow::Result<Vec<
 async fn open_since(app: &App, person: &str, told: Option<i64>) -> anyhow::Result<Vec<String>> {
     let after = told.unwrap_or(i64::MIN);
     let mut out = vec![];
-    for end in crate::loose_ends::open(app, person).await?.into_iter().filter(|e| e.created_at > after) {
+    for end in crate::loose_ends::open(app, person, crate::loose_ends::Which::Shown).await?.into_iter().filter(|e| e.created_at > after) {
         let kind = match end.kind {
             protocol::LooseEndKind::Deadline => "deadline",
             protocol::LooseEndKind::Reply => "a reply they owe",

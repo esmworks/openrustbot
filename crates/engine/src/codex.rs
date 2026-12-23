@@ -37,6 +37,7 @@
 //! the next process; a thread that is gone is started again.
 
 mod answer;
+mod aside;
 mod commands;
 mod context;
 mod errors;
@@ -46,6 +47,8 @@ mod spending;
 mod steps;
 mod turn;
 
+pub(crate) use aside::ask_once;
+pub use aside::{Model, complete, models};
 use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, PASSED_ENV, Usage, write_private};
 use errors::{error_text, named_trouble, thread_gone};
 use serde_json::{Value, json};
@@ -873,78 +876,6 @@ fn give_back_login(config: &CodexConfig, process: &Process) {
     if let Err(e) = crate::codex_home::keep_renewed_login(config, &process.home, process.copied_login) {
         tracing::warn!("cannot keep Codex's renewed login: {e:#}");
     }
-}
-
-/// A model Codex offers.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Model {
-    pub id: String,
-    pub name: String,
-    pub is_default: bool,
-    pub efforts: Vec<String>,
-}
-
-/// The models Codex offers this login, from `model/list`, read by a process of its own in `scratch` (a folder the
-/// caller removes afterwards).
-pub async fn models(config: &CodexConfig, scratch: &Path) -> anyhow::Result<Vec<Model>> {
-    let result = ask_once(config, scratch, "model/list", json!({ "includeHidden": false }), "list its models").await?;
-    Ok(result
-        .get("data")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
-            let id = m["model"].as_str().or_else(|| m["id"].as_str())?.to_owned();
-            Some(Model {
-                name: m["displayName"].as_str().filter(|n| !n.is_empty()).unwrap_or(&id).to_owned(),
-                is_default: m["isDefault"].as_bool().unwrap_or(false),
-                efforts: m["supportedReasoningEfforts"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|e| e["reasoningEffort"].as_str().or_else(|| e.as_str()).map(str::to_owned))
-                    .collect(),
-                id,
-            })
-        })
-        .collect())
-}
-
-/// The result of one request to Codex, asked by a process of its own in `scratch` (a folder the caller removes
-/// afterwards) that starts no thread, so no model runs. `what` says what it was asked, for the error when it is late.
-pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str, params: Value, what: &str) -> anyhow::Result<Value> {
-    std::fs::create_dir_all(scratch)?;
-    // No thread starts, so no command runs: no walls are needed.
-    let mut process = spawn_process(config, &scratch.join("codex-home"), scratch, None, None)?;
-    let read = tokio::time::timeout(Duration::from_secs(30), async {
-        let send = |process: &Process, id: u64, method: &str, params: Value| {
-            let _ = process.to_cli.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string() + "\n");
-        };
-        send(&process, 1, "initialize", json!({ "clientInfo": { "name": "openrustbot", "version": env!("CARGO_PKG_VERSION") } }));
-        loop {
-            let line = process.lines.recv().await.ok_or_else(|| anyhow::anyhow!("Codex ended before it answered"))?;
-            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-            if v.get("method").is_some() {
-                continue;
-            }
-            if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
-                anyhow::bail!("{}", error_text(e));
-            }
-            match v.get("id").and_then(Value::as_u64) {
-                Some(1) => {
-                    let _ = process.to_cli.send(json!({ "jsonrpc": "2.0", "method": "initialized" }).to_string() + "\n");
-                    send(&process, 2, method, params.clone());
-                }
-                Some(2) => return Ok(v.get("result").cloned().unwrap_or(Value::Null)),
-                _ => {}
-            }
-        }
-    })
-    .await;
-    // The caller removes this home; a login Codex renewed in it goes back as the process ends, or it would be lost
-    // with it.
-    end_process(config, &mut process).await;
-    read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
 }
 
 /// Appends the lines of an agent conversation to a file, for fixtures.

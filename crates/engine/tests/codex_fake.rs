@@ -611,6 +611,25 @@ async fn a_login_codex_renews_while_it_runs_goes_back_as_its_process_ends() {
 }
 
 #[tokio::test]
+async fn a_login_renewed_for_a_question_nobody_waits_for_any_more_goes_back() {
+    let rig = rig();
+    let scratch = rig.dir.path().join("aside");
+    let renewed = async {
+        let auth = scratch.join("codex-home/auth.json");
+        while !std::fs::read_to_string(&auth).is_ok_and(|t| t.contains("renewed")) || std::fs::metadata(&auth).unwrap().modified().unwrap() <= std::time::SystemTime::now() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::select! {
+        _ = engine::codex::complete(&rig.config, &scratch, None, None, "Answer.", "renew, slow", Duration::from_secs(20)) => panic!("it is still answering"),
+        () = renewed => {}
+    }
+    std::fs::remove_dir_all(&scratch).unwrap();
+    let login = rig.config.login_home.clone().unwrap().join("auth.json");
+    assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
+}
+
+#[tokio::test]
 async fn a_stopped_turn_ends_the_commands_it_left_running() {
     let rig = rig();
     let mut codex = rig.driver();
@@ -707,4 +726,30 @@ async fn a_voice_note_is_given_as_sound_beside_the_words() {
     assert!(input[0]["text"].as_str().unwrap().contains("bring milk"), "{input}");
     assert_eq!(input[1], serde_json::json!({ "type": "localAudio", "path": note }));
     codex.close().await;
+}
+
+/// One question outside any chat: its words go to a thread that can only answer, and what it cost is told.
+#[tokio::test]
+async fn a_question_beside_the_chats_is_answered_and_a_step_instead_ends_it() {
+    let rig = rig();
+    let ask = async |name: &str, words: &str, wait: u64| {
+        let scratch = rig.dir.path().join(name);
+        let answer = engine::codex::complete(&rig.config, &scratch, Some("gpt-small"), Some("low"), "Answer in JSON.", words, Duration::from_millis(wait)).await;
+        (answer, std::fs::read_to_string(scratch.join("codex-home/fake.log")).unwrap_or_default())
+    };
+    let (answer, log) = ask("a", "redo this", 20_000).await;
+    let answer = answer.unwrap();
+    assert_eq!((answer.text.as_str(), answer.usage.models[0].model.as_str()), ("The answer.", "gpt-default"), "the whole message, not one that was taken back");
+    let sent = |what: &str| assert!(log.contains(what), "{what} in {log}");
+    for what in [r#""experimentalApi":true"#, r#""environments":[]"#, r#""ephemeral":true"#, r#""baseInstructions":"Answer in JSON.""#, r#""features.shell_tool":false"#, r#""model":"gpt-small""#, r#""effort":"low""#] {
+        sent(what);
+    }
+    assert!(log.contains("KEY none"), "no tool server is reached");
+
+    let (answer, log) = ask("b", "approve", 20_000).await;
+    assert!(answer.unwrap_err().to_string().contains("commandExecution"), "{log}");
+    let (answer, _) = ask("c", "boom", 20_000).await;
+    assert!(answer.unwrap_err().to_string().contains("usage limit reached"));
+    let (answer, _) = ask("d", "slow", 700).await;
+    assert!(answer.unwrap_err().to_string().contains("in time"));
 }

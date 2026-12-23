@@ -290,7 +290,18 @@ pub(super) async fn today(
     axum::extract::Query(query): axum::extract::Query<TodayQuery>,
 ) -> Result<Json<protocol::Today>, Failure> {
     let since = query.since.unwrap_or_else(|| crate::now_ms() - 24 * 3600 * 1000);
-    let mut day = crate::today::of(&app, &caller.person.id, since, query.tz.as_deref()).await?;
+    let zone = match query.tz {
+        Some(zone) => {
+            // The day can be read when nothing can be written (a full disk).
+            if let Err(e) = crate::person_hours::heard(&app, &caller.person.id, &zone).await {
+                tracing::warn!("cannot keep the time zone a person is in: {e:#}");
+            }
+            Some(zone)
+        }
+        // An app nobody is at does not say where the person is.
+        None => crate::person_hours::known(&app, &caller.person.id).await?,
+    };
+    let mut day = crate::today::of(&app, &caller.person.id, since, zone.as_deref()).await?;
     day.second = crate::second_yes::waiting_for(&app, &caller.person.id, caller.role).await?;
     if is_admin(&caller) {
         day.arrivals = crate::today_ideas::arrivals(&app, &caller.person.id, crate::now_ms()).await?;
@@ -306,6 +317,20 @@ pub(super) async fn close_alert(
 ) -> Result<StatusCode, Failure> {
     let routine = own_routine(&app, &me, &id).await?;
     if crate::routine_alerts::close(&app, &routine.id, &close.key, close.unwanted).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchNote.into()))
+    }
+}
+
+pub(super) async fn put_off_alert(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    Json(off): Json<protocol::PutOffAlert>,
+) -> Result<StatusCode, Failure> {
+    let routine = own_routine(&app, &me, &id).await?;
+    if crate::routine_alerts::put_off(&app, &me.id, &routine.id, &off.key).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchNote.into()))
