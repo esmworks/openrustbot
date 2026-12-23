@@ -1,4 +1,4 @@
-//! A Claude bot's work that nobody asked for just now (a wake: a goal's extra turn, a follow-up or a task coming due;
+//! A Claude or Codex bot's work that nobody asked for just now (a wake: a goal's extra turn, a follow-up or a task coming due;
 //! a thread's turn) waits while every account the bot runs on has used [`HOLD`] of a window of its
 //! plan or rests at its limit, and goes on by itself once the first of them starts over. The last share of the plan is
 //! kept for the person: their own messages always run, and so does what their own act starts (a connection they made,
@@ -11,6 +11,9 @@
 //! up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
 //! told once a chat when the first item waits, with when it goes on.
 //!
+//! Every Codex bot runs on the server's one Codex login, so that login's plan holds them all; a bot on an OpenAI key
+//! has no plan told, and is not held.
+//!
 //! A routine set to skip its times at the limit (`skip_at_limit`) skips them from [`HOLD`] too (`routines::at_limit`);
 //! another runs, and a run that meets the limit is taken up again once it resets (`routine_retry`). An answer the
 //! agent begins on its own is not held.
@@ -18,6 +21,7 @@
 use crate::App;
 use crate::hub::ChatRow;
 use crate::runner::Command;
+use protocol::plan::CODEX_PLAN;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,18 +30,18 @@ pub const HOLD: f64 = 0.95;
 /// The share used from which the bot is told how full its plan is.
 pub const TELL: f64 = 0.90;
 /// The windows that hold every model of an account: a model's own weekly window does not hold the others.
-const WINDOWS: &[&str] = &["five_hour", "seven_day"];
+const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
 /// How far apart the items kept over a restart go on.
 const APART: i64 = 10_000;
 
 /// When the first account of the chat's bot may take work nobody asked for again, while every one of them is at
 /// [`HOLD`] or rests; `None` when one is free or nothing is known.
 pub fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
-    if chat.engine != "claude" {
-        return None;
-    }
-    let accounts: Vec<(Option<i64>, Option<protocol::plan::PlanUsage>)> =
-        crate::turn_trouble::chain(&chat.bot).iter().map(|a| (app.runners.resting.until(a, now), app.plan.of(a))).collect();
+    let accounts: Vec<(Option<i64>, Option<protocol::plan::PlanUsage>)> = match chat.engine.as_str() {
+        "claude" => crate::turn_trouble::chain(&chat.bot).iter().map(|a| (app.runners.resting.until(a, now), app.plan.of(a))).collect(),
+        "codex" => vec![(None, app.plan.of(CODEX_PLAN))],
+        _ => return None,
+    };
     until_free(&accounts, now)
 }
 
@@ -54,10 +58,11 @@ fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now
 
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
 fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
-    if chat.engine != "claude" {
-        return None;
-    }
-    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now);
+    let account = match chat.engine.as_str() {
+        "claude" => crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now),
+        "codex" => CODEX_PLAN.to_owned(),
+        _ => return None,
+    };
     let plan = app.plan.of(&account)?;
     plan.windows
         .iter()

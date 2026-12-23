@@ -23,9 +23,6 @@ const WATCH_READ: Duration = Duration::from_secs(20);
 /// Why a run at its time does not go, when its bot cannot answer before a limit resets: none when it can.
 async fn at_limit(app: &App, chat: &str) -> Option<String> {
     let row = app.hub.chat(chat).await.ok().flatten()?;
-    if row.engine != "claude" {
-        return None;
-    }
     crate::plan_gate::held_until(app, &row, now_ms())
         .map(|_| "Every AI account of its bot was at its limit or near it, and the routine skips such times.".to_owned())
 }
