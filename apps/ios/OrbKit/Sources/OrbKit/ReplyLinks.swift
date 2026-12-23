@@ -4,17 +4,20 @@ import Foundation
 public enum ReplyLink: Equatable, Sendable {
     /// A file in the chat's folders, by the path the server is asked for.
     case file(String)
+    /// A chat of this app, by its id, from the link its menu copies.
+    case chat(String)
     /// A web or mail address.
     case web(URL)
 }
 
 /// What the link `url` of a bot's words (`shownWords`) opens, or nil for one the app does not follow: what a bot
-/// writes is not trusted to start another app by its scheme.
+/// writes is not trusted to start another app by its scheme, nor to sign this one in or add a server to it.
 public func replyLink(_ url: URL) -> ReplyLink? {
     // Reading the Markdown escaped what a URL cannot hold, such as the `ç` of a file's name, and the server looks for
     // the name as it is. The whole text is read, not the URL's path, which would end at a `?` or `#` in the name.
     let written = url.absoluteString.removingPercentEncoding ?? url.absoluteString
     if looksLikeFile(written) { return .file(plainPath(written)) }
+    if let chat = chat(fromLink: url) { return .chat(chat) }
     return webLink(url.absoluteString).map { .web($0) }
 }
 

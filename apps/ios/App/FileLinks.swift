@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Follows the links in a bot's words. Left to the system, a link to a file the bot made opened nothing and said
 /// nothing: the file is on the server. It is fetched from the chat's folders and shown with Quick Look, as a file the
-/// bot sent is; a web or mail address opens as before, and nothing else does.
+/// bot sent is; a chat's link and a web or mail address open as before, and nothing else does.
 struct FileLinks: ViewModifier {
     /// The chat whose words these are: the server looks for the file in its folders.
     let chat: String
@@ -30,6 +30,9 @@ struct FileLinks: ViewModifier {
                 // One file at a time: another link pressed meanwhile takes the place of the one still coming.
                 fetch?.cancel()
                 fetch = Task { await open(path) }
+                return .handled
+            case .chat(let id):
+                Notices.shared.opened = id
                 return .handled
             case .web(let address): return .systemAction(address)
             case nil: return .discarded

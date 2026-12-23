@@ -36,10 +36,14 @@ struct ReplyLinksTests {
         }
     }
 
+    @Test func aChatsLinkOpensThatChat() throws {
+        #expect(try opened("openrustbot://chat/c-1") == .chat("c-1"))
+    }
+
     @Test func everyOtherLinkIsRefused() throws {
         for to in [
             "sandbox:https://example.com/a.png", "sandbox:javascript:x.html", "sandbox:", "sandbox:sandbox:/data/x.csv", "other:/data/x.csv",
-            "openrustbot://connect?code=ABCDE-FGHJK", "javascript:alert(1)", "tel:123", "v1.2", "/data/out/", "/data/.csv", "/data/run.sh",
+            "openrustbot://connect?code=ABCDE-FGHJK", "openrustbot://pair?url=https%3A%2F%2Fbot.example.com&code=AB-1", "javascript:alert(1)", "tel:123", "v1.2", "/data/out/", "/data/.csv", "/data/run.sh",
         ] {
             #expect(try opened(to) == nil, "\(to)")
         }
