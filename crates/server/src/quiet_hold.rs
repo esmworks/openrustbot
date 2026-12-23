@@ -1,24 +1,91 @@
-//! A routine run's answer that is only [`QUIET`] has nothing to report, and the run takes it out of the chat. While it
-//! streams in, the apps would show it first: the start of each piece of text is held back here while it may still be
-//! that word, and goes out once it cannot be, or with whatever the bot does next.
+//! An answer that ends with [`QUIET`] has nothing to report, and is taken out of the chat; a routine run's also with the
+//! short notes the bot wrote between its steps on the way there ([`is_quiet_answer`]), as a quiet run leaves nothing.
+//! While it streams in, the apps would show the word first: a word that may still be it is held back here, and goes out
+//! once it cannot be, or with whatever the bot does next. Under a real answer, or under any words outside a routine's
+//! run, which may be all the person was to hear, only the word goes.
 
+use crate::chatapp_out::more_than_a_note;
+use crate::group_chats::is_quiet;
 use crate::routines::QUIET;
 use engine::{End, Event};
+use protocol::Part;
 
-/// What a routine's turn holds back. A new one holds from the turn's first words.
+/// Whether an answer says there is nothing to report: its last words are only [`QUIET`], and before them it gave the
+/// person nothing but notes on the way.
+pub(crate) fn is_quiet_answer(parts: &[Part]) -> bool {
+    let said = |p: &Part| matches!(p, Part::Text { text } if !text.trim().is_empty());
+    let Some(last) = parts.iter().rposition(said) else { return false };
+    matches!(parts.get(last), Some(Part::Text { text }) if is_quiet(text)) && !parts.iter().enumerate().any(|(i, p)| i != last && gives(p))
+}
+
+/// Whether [`QUIET`], written after `parts`, makes the whole answer a quiet one. Right after words of the same piece it
+/// does not: those were said to the person.
+pub(crate) fn quiet_after(parts: &[Part]) -> bool {
+    let same_piece = matches!(parts.last(), Some(Part::Text { text }) if !text.trim().is_empty());
+    !same_piece && !parts.iter().any(gives)
+}
+
+/// Whether a part is something the person was given: a file, answers to pick from, or more words than a note on the way.
+fn gives(part: &Part) -> bool {
+    match part {
+        Part::Text { text } => more_than_a_note(text),
+        Part::File { .. } | Part::Replies { .. } => true,
+        _ => false,
+    }
+}
+
+/// The running turn of `chat` ends with only the quiet word, `text`. When that makes its whole answer a quiet one, the
+/// word is kept unshown, for the turn's end to take the answer out by, and the phones are not told of it; under a real
+/// answer, a card that shows something or, outside a routine's `run`, any words, the word is left out.
+pub(crate) async fn end_quietly(app: &crate::App, chat: &str, text: &str, run: bool) {
+    let Some((turn, parts)) = app.hub.live_parts(chat).await else { return };
+    let spoke = parts.iter().any(|p| matches!(p, Part::Text { text } if !text.trim().is_empty()));
+    if !quiet_after(&parts) || (spoke && !run) {
+        return;
+    }
+    for part in &parts {
+        if let Part::Card { id } = part
+            && app.hub.card(id).await.ok().flatten().is_some_and(|c| c.spec.shows_only())
+        {
+            return;
+        }
+    }
+    app.push.hush(&turn);
+    if let Err(e) = app.hub.unshown_text(chat, text).await {
+        tracing::error!(chat, "cannot save a turn event: {e:#}");
+    }
+}
+
+/// An answer's words without a [`QUIET`] under them.
+pub(crate) fn without_quiet(text: &str) -> &str {
+    let at = last_word(text);
+    match (text.get(..at), text.get(at..)) {
+        (Some(before), Some(word)) if is_quiet(word) => before.trim_end(),
+        _ => text,
+    }
+}
+
+/// Where the last word of `text` starts, with the space before it.
+fn last_word(text: &str) -> usize {
+    let words = text.trim_end();
+    let start = words.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
+    words.get(..start).map_or(0, |before| before.trim_end().len())
+}
+
+/// What a turn that may stay quiet holds back. A new one holds from the turn's first words.
 pub(crate) struct QuietHold {
-    /// Whether the text coming in starts a piece, whose first words are held.
-    holding: bool,
+    /// Whether the text coming in starts a word, which may be the quiet one.
+    at_word: bool,
     held: String,
 }
 
 impl Default for QuietHold {
     fn default() -> Self {
-        QuietHold { holding: true, held: String::new() }
+        QuietHold { at_word: true, held: String::new() }
     }
 }
 
-/// What to do with an event of a routine's turn.
+/// What to do with an event of such a turn.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Pass {
     /// Held back for now.
@@ -30,33 +97,43 @@ pub(crate) enum Pass {
 impl QuietHold {
     pub(crate) fn pass(&mut self, event: Event) -> Pass {
         match event {
-            Event::Text(t) if self.holding => {
-                self.held.push_str(&t);
-                if QUIET.starts_with(self.held.trim()) || self.held.trim() == QUIET {
+            Event::Text(t) => {
+                let mut text = std::mem::take(&mut self.held);
+                text.push_str(&t);
+                let at = last_word(&text);
+                let word = text.get(at..).unwrap_or_default();
+                let starts = self.at_word || word.starts_with(char::is_whitespace);
+                if starts && (QUIET.starts_with(word.trim()) || is_quiet(word)) {
+                    self.held = text.split_off(at);
+                }
+                if text.is_empty() {
                     return Pass::Hold;
                 }
-                self.holding = false;
-                Pass::Go { held: None, event: Event::Text(std::mem::take(&mut self.held)) }
+                self.at_word = text.ends_with(char::is_whitespace);
+                Pass::Go { held: None, event: Event::Text(text) }
             }
-            event @ Event::Text(_) => Pass::Go { held: None, event },
-            // Words taken back before they went out are only forgotten here. What comes in their place is a new
-            // beginning, which may be the quiet word again.
-            Event::TakenBack(t) if self.holding => {
-                self.held.truncate(self.held.strip_suffix(t.as_str()).map_or(self.held.len(), str::len));
-                Pass::Hold
-            }
-            event @ Event::TakenBack(_) => {
-                self.holding = true;
-                Pass::Go { held: None, event }
+            // Words taken back before they went out are only forgotten here; of the others, only what went out is told.
+            // What comes in their place is a new beginning, which may be the quiet word again.
+            Event::TakenBack(mut t) => {
+                if let Some(left) = self.held.strip_suffix(t.as_str()) {
+                    self.held.truncate(left.len());
+                    return Pass::Hold;
+                }
+                if let Some(out) = t.strip_suffix(self.held.as_str()).map(str::len) {
+                    t.truncate(out);
+                    self.held.clear();
+                }
+                self.at_word = true;
+                Pass::Go { held: None, event: Event::TakenBack(t) }
             }
             // What the engine tells of the turn apart from its parts (its usage just before the end, a notice) leaves
             // the words held as they are.
             event @ (Event::Usage(_) | Event::Spent(_) | Event::Plan(_) | Event::Trouble(_) | Event::Notice(_)) => Pass::Go { held: None, event },
             event => {
                 // What follows the bot's next step starts a piece of its own.
-                self.holding = true;
+                self.at_word = true;
                 let held = std::mem::take(&mut self.held);
-                let quiet = matches!(event, Event::Ended(End::Done)) && held.trim() == QUIET;
+                let quiet = matches!(event, Event::Ended(End::Done)) && is_quiet(&held);
                 Pass::Go { held: (!held.is_empty()).then_some((held, !quiet)), event }
             }
         }
@@ -103,5 +180,49 @@ mod tests {
         assert_eq!(h.pass(step.clone()), Pass::Go { held: None, event: step });
         assert_eq!(h.pass(text("NO_REPLY")), Pass::Hold);
         assert_eq!(h.pass(Event::Ended(End::Stopped)), Pass::Go { held: Some(("NO_REPLY".into(), true)), event: Event::Ended(End::Stopped) });
+    }
+
+    #[test]
+    fn the_quiet_word_under_other_words_is_held_too() {
+        let mut h = QuietHold::default();
+        assert_eq!(h.pass(text("Nothing new.\n\nNO_")), Pass::Go { held: None, event: text("Nothing new.") });
+        assert_eq!(h.pass(text("REPLY")), Pass::Hold);
+        assert_eq!(h.pass(Event::Ended(End::Done)), Pass::Go { held: Some(("\n\nNO_REPLY".into(), false)), event: Event::Ended(End::Done) });
+
+        // More words after it: it was only spoken of. Every character goes out, in order.
+        let mut h = QuietHold::default();
+        let mut out = String::new();
+        for t in ["Answer ", "NO_REPLY", " or", " NOTHING", "NO_REPLY", " N"] {
+            if let Pass::Go { event: Event::Text(t), .. } = h.pass(text(t)) {
+                out.push_str(&t);
+            }
+        }
+        assert_eq!(out, "Answer NO_REPLY or NOTHINGNO_REPLY");
+        assert_eq!(h.pass(Event::Ended(End::Done)), Pass::Go { held: Some((" N".into(), true)), event: Event::Ended(End::Done) });
+
+        // Taken back with the words before it, only what went out is told.
+        let mut h = QuietHold::default();
+        h.pass(text("Two mails NO"));
+        assert_eq!(h.pass(Event::TakenBack("Two mails NO".into())), Pass::Go { held: None, event: Event::TakenBack("Two mails".into()) });
+        assert_eq!(h.pass(text("NO_REPLY")), Pass::Hold);
+    }
+
+    #[test]
+    fn notes_on_the_way_make_no_answer_but_a_report_or_a_file_does() {
+        let say = |t: &str| Part::Text { text: t.into() };
+        let step = || Part::Tool { id: "t".into(), name: "Read".into(), status: protocol::ToolStatus::Completed, title: None, error: None };
+        let word = || say("\n\nNO_REPLY");
+        assert!(is_quiet_answer(&[word()]));
+        assert!(is_quiet_answer(&[say("Looking at the file."), step(), say("Written."), step(), word()]));
+        assert!(!is_quiet_answer(&[say("First.\n\nSecond."), step(), word()]), "a report is kept");
+        assert!(!is_quiet_answer(&[say("Nothing new.\n\nNO_REPLY")]) && !is_quiet_answer(&[word(), step(), say("Done.")]) && !is_quiet_answer(&[step()]));
+
+        assert!(quiet_after(&[]) && quiet_after(&[say("Looking."), step()]) && quiet_after(&[say("Looking."), step(), say("\n\n")]));
+        assert!(!quiet_after(&[Part::Replies { options: vec!["Yes".into()] }]), "answers to pick from are for the person");
+        assert!(!quiet_after(&[step(), say("Nothing new.")]) && !quiet_after(&[say(&"long ".repeat(60)), step()]));
+
+        assert_eq!(without_quiet("The report.\n\nNO_REPLY."), "The report.");
+        assert_eq!(without_quiet("The report. "), "The report. ");
+        assert_eq!(without_quiet("NO_REPLY"), "");
     }
 }

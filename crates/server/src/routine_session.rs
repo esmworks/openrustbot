@@ -260,13 +260,13 @@ fn newest<'a>(items: impl Iterator<Item = &'a String>, room: usize) -> Vec<Strin
 }
 
 /// Keeps what a run reported for the chat's own session, within [`DIGESTS_MAX`].
-pub(crate) async fn keep_report(app: &App, chat: &str, name: &str, answer: &str) {
-    let answer = answer.trim();
-    if answer.is_empty() || answer == crate::routines::QUIET {
+pub(crate) async fn keep_report(app: &App, chat: &str, name: &str, message: &protocol::ChatMessage) {
+    let answer = crate::runner::answer_text(message);
+    if answer.is_empty() || crate::quiet_hold::is_quiet_answer(&message.parts) {
         return;
     }
     let mut kept = reports(app, chat).await;
-    kept.push(format!("[{name}] {}", crate::hub::excerpt(answer, DIGEST_MAX)));
+    kept.push(format!("[{name}] {}", crate::hub::excerpt(&answer, DIGEST_MAX)));
     while kept.len() > 1 && kept.iter().map(|d| d.len() + 2).sum::<usize>() > DIGESTS_MAX {
         kept.remove(0);
     }

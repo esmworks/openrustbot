@@ -596,6 +596,10 @@ async fn a_failed_step_goes_its_other_way_and_a_quiet_bot_ends_the_run_without_a
     let (_, body) = s.http("GET", &format!("/api/routines/{}/health", r.id), None, &[]).await;
     let h: protocol::RoutineHealth = serde_json::from_str(&body).unwrap();
     assert_eq!((h.total, h.ok, h.quiet), (1, 0, 1));
+    // As quiet with a note on the way, before a step.
+    let (_, run) = run_with(&s, &bot, "tool, say \"Bakıyor.NO_REPLY\"", json!([{ "id": "x", "kind": "notify", "text": "y" }])).await;
+    assert_eq!((run.status, run.outcome), (RunStatus::Done, Some(RunOutcome::Quiet)), "{run:?}");
+    assert_eq!(chat_texts(&s, &chat).await, before);
 
     // Quiet at a later step, the run takes its earlier steps' prompts and answers with it: they were what one step
     // handed the next, and left alone they read as a report the run never made.

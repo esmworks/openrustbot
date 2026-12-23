@@ -179,7 +179,7 @@ fn prompt(emoji: &str, said: &str, language: &str) -> String {
 pub(crate) async fn told_ended(app: &App, message: Option<&ChatMessage>) {
     let Some(m) = message else { return };
     let text = crate::runner::answer_text(m);
-    if m.status != MessageStatus::Done || text.trim().is_empty() || text.trim() == QUIET {
+    if m.status != MessageStatus::Done || text.trim().is_empty() || crate::quiet_hold::is_quiet_answer(&m.parts) {
         remove(app, m).await;
     }
 }

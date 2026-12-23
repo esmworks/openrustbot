@@ -251,6 +251,47 @@ async fn a_message_that_wants_no_answer_is_answered_where_the_person_reads() {
         ended == 2 && texts_by(&s, &cem_main, &cem.id).await.len() == 1
     })
     .await;
+
+    // Words the bot wrote before it stay, as they may be all the person was to hear; only the quiet word goes. The
+    // script takes its step halfway through its words, so they are the first half.
+    let ended = async |turns: i64| {
+        until("the turn to end", async || {
+            let ended: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE chat = ? AND status != 'running'").bind(&cem_main).fetch_one(&s.app.hub.read).await.unwrap();
+            ended == turns
+        })
+        .await;
+    };
+    let mut feed = s.connect(None).await;
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "tool, say \"Bakıyor.NO_REPLY\"", "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    let mut shown = String::new();
+    loop {
+        match feed.next().await {
+            protocol::ServerMsg::Delta { chat, text, .. } if chat == cem_main => shown.push_str(&text),
+            protocol::ServerMsg::Message { message, .. } if message.chat == cem_main && !shown.is_empty() => break,
+            _ => {}
+        }
+    }
+    assert_eq!(shown, "Bakıyor.", "the quiet word is never shown");
+    ended(3).await;
+    assert_eq!(texts_by(&s, &cem_main, &cem.id).await[1..], ["Bakıyor.".to_owned()]);
+    let report = "Rapor hazır. ".repeat(30);
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": format!("say \"{report}NO_REPLY\""), "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    ended(4).await;
+    until("the report", async || texts_by(&s, &cem_main, &cem.id).await.len() == 3).await;
+    assert_eq!(texts_by(&s, &cem_main, &cem.id).await[2].trim(), report.trim());
+
+    // A card that shows something is for the person too, so the answer that holds it stays.
+    let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "slow think say \"NO_REPLY\"", "expect_reply": false })).await;
+    assert!(!failed, "{said}");
+    until("the turn to start", async || s.app.hub.running(&cem_main).await).await;
+    let cems = s.app.mcp_keys.issue(server::mcp::Caller { chat: cem_main.clone(), bot: cem.id.clone(), person: owner.clone() });
+    let (failed, said) = call(&s, &cems, "show_card", json!({ "kind": "stats", "title": "Aralık", "stats": [{ "label": "Ciro", "value": "12" }] })).await;
+    assert!(!failed, "{said}");
+    ended(5).await;
+    let texts = texts_by(&s, &cem_main, &cem.id).await;
+    assert!(texts.len() == 4 && !texts[3].contains("NO_REPLY"), "{texts:?}");
     s.shutdown().await;
 }
 

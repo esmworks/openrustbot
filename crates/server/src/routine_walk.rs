@@ -77,7 +77,7 @@ pub async fn finished(app: &App, run: &str, message: Option<&protocol::ChatMessa
                 let text = crate::runner::answer_text(m);
                 if let Some(why) = said_failed.clone() {
                     Ended::Failed(why)
-                } else if text.trim() == QUIET {
+                } else if crate::quiet_hold::is_quiet_answer(&m.parts) {
                     Ended::Quiet(Some(m.id.clone()))
                 } else {
                     Ended::Done(text, Some(m.id.clone()))
@@ -551,10 +551,16 @@ async fn ask_bot_there(app: &App, there: &crate::hub::ChatRow, me: protocol::Bot
     if answer.status != protocol::MessageStatus::Done {
         return Err(answer.error.clone().unwrap_or_else(|| format!("{} stopped before it answered.", to.name)));
     }
-    let text = crate::runner::answer_text(&answer);
-    if text.trim() != QUIET
-        && let Err(e) = app.hub.add_bot_message(chat, to, &text).await
-    {
+    // Its chat with the asking bot keeps the notes on the way; the routine is given the word alone, as quiet.
+    if crate::quiet_hold::is_quiet_answer(&answer.parts) {
+        return Ok(QUIET.to_owned());
+    }
+    let text = crate::quiet_hold::without_quiet(&crate::runner::answer_text(&answer)).to_owned();
+    // Only a file came with the word: there are no words for the routine to go on with.
+    if text.is_empty() {
+        return Ok(QUIET.to_owned());
+    }
+    if let Err(e) = app.hub.add_bot_message(chat, to, &text).await {
         tracing::warn!(chat, "cannot show a bot's answer in a routine's chat: {e:#}");
     }
     Ok(text)

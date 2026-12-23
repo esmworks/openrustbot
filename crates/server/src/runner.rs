@@ -841,11 +841,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
                                 Some((text, true)) => { apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await; }
-                                Some((text, false)) => {
-                                    if let Err(e) = app.hub.unshown_text(&chat.id, &text).await {
-                                        tracing::error!(chat = chat.id, "cannot save a turn event: {e:#}");
-                                    }
-                                }
+                                Some((text, false)) => crate::quiet_hold::end_quietly(&app, &chat.id, &text, matches!(answering, Origin::Routine(_))).await,
                                 None => {}
                             }
                             Some(event)
@@ -862,7 +858,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     if let Some(own) = parked.take() {
                         if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done) {
                             match run_turn.take() {
-                                Some(run) => crate::routine_session::keep_report(&app, &chat.id, &run.name, &answer_text(m)).await,
+                                Some(run) => crate::routine_session::keep_report(&app, &chat.id, &run.name, m).await,
                                 None => crate::fallback::keep_missed(&mut missed, crate::fallback::turn_note(&attempt.plain, Some(m))),
                             }
                         }
@@ -1056,7 +1052,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Bot(from) => {
             if matches!(from.reply, Reply::None) {
                 // Only the quiet word: the bot found nothing the person should hear of.
-                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && answer_text(m).trim() == crate::routines::QUIET) {
+                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && crate::quiet_hold::is_quiet_answer(&m.parts)) {
                     crate::reactions::remove(app, m).await;
                 }
             } else if let Some(message) = message {

@@ -60,6 +60,11 @@ impl Hub {
         self.add_text(chat, text, false).await
     }
 
+    /// The chat's running turn and what it wrote and did so far, if one runs.
+    pub async fn live_parts(&self, chat: &str) -> Option<(String, Vec<Part>)> {
+        self.inner.lock().await.live.get(chat).map(|l| (l.turn.clone(), l.parts.clone()))
+    }
+
     async fn add_text(&self, chat: &str, text: &str, shown: bool) -> anyhow::Result<()> {
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;

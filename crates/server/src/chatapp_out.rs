@@ -205,8 +205,10 @@ async fn send_file(app: &App, route: &Route, name: &str, mime: &str, path: &std:
 /// message whose last part is a step keeps all its words, and so does one that wrote more than a short note before a
 /// step: that may be the answer, with only a closing line after a step that kept a note or handed over a file.
 pub(crate) fn answer_words(parts: &[Part]) -> String {
-    /// The longest note on the way, in characters; a paragraph break makes words more than a note too.
-    const NOTE_MAX: usize = 280;
+    // A quiet answer leaves the chat (`quiet_hold`); it is not sent before it does.
+    if crate::quiet_hold::is_quiet_answer(parts) {
+        return String::new();
+    }
     fn text(p: &Part) -> Option<&str> {
         match p {
             Part::Text { text } => Some(text.as_str()),
@@ -215,11 +217,17 @@ pub(crate) fn answer_words(parts: &[Part]) -> String {
     }
     let after = parts.iter().rposition(|p| matches!(p, Part::Tool { .. })).map_or(0, |i| i + 1);
     let last: Vec<&str> = parts.iter().skip(after).filter_map(text).filter(|t| !t.trim().is_empty()).collect();
-    let answered_before = parts.iter().take(after).filter_map(text).map(str::trim).any(|t| t.chars().count() > NOTE_MAX || t.contains("\n\n"));
+    let answered_before = parts.iter().take(after).filter_map(text).any(more_than_a_note);
     let words = if last.is_empty() || answered_before { parts.iter().filter_map(text).collect() } else { last };
-    let words = words.join("\n\n").trim().to_owned();
-    // An answer of only the quiet word leaves the chat (`reactions`, routines); it is not sent before it does.
-    if words == crate::routines::QUIET { String::new() } else { words }
+    words.join("\n\n").trim().to_owned()
+}
+
+/// Whether words a bot wrote before a step are more than a note on the way: long, or of more than one paragraph.
+pub(crate) fn more_than_a_note(words: &str) -> bool {
+    /// The longest note, in characters.
+    const NOTE_MAX: usize = 280;
+    let words = words.trim();
+    words.chars().count() > NOTE_MAX || words.contains("\n\n")
 }
 
 /// A finished bot message of the route's chat, unless it went already; false when the platform did not take it.
@@ -366,6 +374,7 @@ mod tests {
         assert_eq!(answer_words(&[say("Before."), step(), say("  ")]), "Before.", "nothing after the step keeps all");
         assert_eq!(answer_words(&[say("Just words.")]), "Just words.");
         assert_eq!(answer_words(&[say("NO_REPLY\n")]), "", "a quiet answer is not sent");
+        assert_eq!(answer_words(&[say("Let me check."), step(), say("NO_REPLY")]), "", "nor with a note before it");
         let answer = "Here is the plan.\n\n1. Book the room.\n2. Send the invite.";
         assert_eq!(answer_words(&[say(answer), step(), say("Saved to your notes.")]), format!("{answer}\n\nSaved to your notes."), "an answer before a closing step is kept");
     }

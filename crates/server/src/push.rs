@@ -740,11 +740,13 @@ async fn on_message(app: &App, m: &ChatMessage) {
         PushKind::Error => Said::Text(Text::with(Key::PushFailedBody, [("why", m.error.clone().unwrap_or_default())])),
         _ => {
             let words = words(&m.parts);
-            // An answer of only the quiet word is taken out of the chat (a routine's, a bot's to the person's emoji).
-            if words.is_empty() || words.trim() == crate::routines::QUIET {
+            // An answer that leaves the chat was hushed as its turn ended (`quiet_hold`). Words that stay in the chat
+            // are told, without a quiet word under them.
+            let words = crate::quiet_hold::without_quiet(&words);
+            if words.is_empty() {
                 return;
             }
-            Said::Plain(words)
+            Said::Plain(words.to_owned())
         }
     };
     let about = if kind == PushKind::Error { NoticeKind::Error } else { crate::push_kinds::of_answer(app, m.turn.as_deref()).await };
