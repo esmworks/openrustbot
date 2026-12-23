@@ -18,6 +18,8 @@ use std::sync::OnceLock;
 /// The mails one page of a listing gives, and the most pages one look asks for.
 const PAGE: &str = "100";
 const PAGES_MAX: usize = 10;
+/// How long a mail that cannot be read is tried again before it is given up.
+const TRIED_FOR: i64 = 60 * 60_000;
 const READ: &str = "id,subject,from,toRecipients,receivedDateTime,body";
 
 /// Offers the mail that came to the inbox since the trigger came on to the routine's filter.
@@ -45,6 +47,9 @@ pub(crate) async fn watch(app: &App, owner: &str, routine: &Routine, now: i64) -
     let mut page = graph.get(&["mailFolders", "inbox", "messages"], &query, None).await?;
     let mut upto = since;
     let mut read_now = 0;
+    // A mail that could not be read keeps the point mail counts from where it is, so it is met again, while those after
+    // it go on.
+    let mut held = false;
     for turned in 1.. {
         for listed in rows(&page) {
             let (Some(id), at) = (listed.get("id").and_then(Value::as_str), came(listed)) else { continue };
@@ -54,12 +59,16 @@ pub(crate) async fn watch(app: &App, owner: &str, routine: &Routine, now: i64) -
                     return reached(app, routine, since, upto).await;
                 }
                 read_now += 1;
-                if offer(app, owner, routine, &graph, id, &key).await? == Fired::Later {
+                match offer(app, owner, routine, &graph, id, &key).await {
                     // The previous run still goes: this mail and those after it are offered again later.
-                    return reached(app, routine, since, upto).await;
+                    Ok(Fired::Later) => return reached(app, routine, since, upto).await,
+                    Ok(_) => {}
+                    Err(why) => held |= !given_up(app, routine, id, &key, now, &why).await,
                 }
             }
-            upto = upto.max(at);
+            if !held {
+                upto = upto.max(at);
+            }
         }
         let Some(link) = page.get("@odata.nextLink").and_then(Value::as_str).map(str::to_owned) else { break };
         if turned == PAGES_MAX {
@@ -67,7 +76,23 @@ pub(crate) async fn watch(app: &App, owner: &str, routine: &Routine, now: i64) -
         }
         page = graph.next(&link, None).await?;
     }
-    reached(app, routine, since, now).await
+    reached(app, routine, since, if held { upto } else { now }).await
+}
+
+/// Whether a mail that could not be read is let go now. Outlook may only be busy, or the mail was moved away since it
+/// was listed, so it is tried again for a while; one that never opens must not be met first forever.
+async fn given_up(app: &App, routine: &Routine, id: &str, key: &str, now: i64, why: &anyhow::Error) -> bool {
+    let failing = format!("mail:failing:{id}");
+    let Some(first) = triggers::noted(app, &routine.id, &failing).await else {
+        triggers::note(app, &routine.id, &failing, now).await;
+        tracing::debug!(routine = routine.id, "cannot read a mail yet, trying again: {why:#}");
+        return false;
+    };
+    if now - first < TRIED_FOR {
+        return false;
+    }
+    tracing::warn!(routine = routine.id, "a mail that cannot be read is left out: {why:#}");
+    triggers::claim(app, &routine.id, key).await.is_ok()
 }
 
 /// Moves the point mail counts from to a little behind `upto`, as Outlook may show a mail a while after its time. The

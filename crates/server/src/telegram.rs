@@ -379,11 +379,12 @@ fn addressed(m: &Value, text: &str, username: &str) -> Option<String> {
     }
 }
 
-/// What follows `/name` (or `/name@thisbot`) when the text is that command.
+/// What follows `/name` (or `/name@thisbot`) when the text is that command. The bot's name counts in any case, as
+/// Telegram's names do, since people also type it by hand.
 fn command<'a>(text: &'a str, name: &str, username: &str) -> Option<&'a str> {
     let rest = text.strip_prefix('/')?.strip_prefix(name)?;
     let rest = match rest.strip_prefix('@') {
-        Some(after) => after.strip_prefix(username)?,
+        Some(after) => after.split_at_checked(username.len()).filter(|(name, _)| name.eq_ignore_ascii_case(username))?.1,
         None => rest,
     };
     match rest.chars().next() {
@@ -941,6 +942,8 @@ mod tests {
         assert_eq!(command("/start abc", "start", "openrustbot"), Some("abc"));
         assert_eq!(command("/start", "start", "openrustbot"), Some(""));
         assert_eq!(command("/new@openrustbot", "new", "openrustbot"), Some(""));
+        assert_eq!(command("/id@OpenRustBot now", "id", "openrustbot"), Some("now"));
+        assert_eq!(command("/new@ş", "new", "openrustbot"), None);
         assert_eq!(command("/new@otherbot", "new", "openrustbot"), None);
         assert_eq!(command("/newer", "new", "openrustbot"), None);
         assert_eq!(command("start", "start", "openrustbot"), None);

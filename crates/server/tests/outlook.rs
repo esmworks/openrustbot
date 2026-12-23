@@ -97,6 +97,7 @@ async fn graph(State(f): State<Shared>, method: Method, uri: Uri, headers: Heade
             f.mails.insert(id, draft.clone());
             (StatusCode::CREATED, axum::Json(draft)).into_response()
         }
+        ("GET", ["messages", id]) if f.mails[*id]["broken"] == true => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         ("GET", ["messages", id]) => ok(f.mails[*id].clone()),
         ("PATCH", ["messages", id]) => {
             let adds = f.adds.clone();
@@ -493,5 +494,35 @@ async fn a_new_mail_in_outlook_starts_one_run_and_what_was_there_before_none() {
     assert!(server::routine_triggers::problems(&s.app, &routine.id).await.is_empty());
     let since: i64 = sqlx::query_scalar("SELECT at FROM routine_events WHERE routine = ? AND key = 'since:email'").bind(&routine.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert!(since < now + 5 * 60_000, "mail of the other mailbox counts from the change");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_mail_outlook_cannot_give_does_not_hold_back_those_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, fake, chat, _) = signed_in(dir.path()).await;
+    let body = json!({ "name": "Mail", "prompt": "Read it.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": { "email": { "outlook": true } } }).to_string();
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", chat.bot.id), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine = serde_json::from_str::<protocol::Routine>(&body).unwrap().id;
+
+    let now = server::now_ms();
+    let (id, mut broken) = came("broken", now + 2_000, "eve@example.com", "Never opens");
+    broken["broken"] = json!(true);
+    fake.lock().unwrap().mails = BTreeMap::from([(id, broken), came("after", now + 3_000, "ada@example.com", "Invoice 42")]);
+    server::routine_mail::poll(&s.app, now + 5_000).await;
+    let runs = given(&s, &routine).await;
+    assert!(runs.len() == 1 && runs[0].contains("Invoice 42"), "{runs:?}");
+    assert!(server::routine_triggers::problems(&s.app, &routine).await.is_empty(), "the mailbox itself is read");
+
+    // It is tried again for an hour, and the point mail counts from stays behind it; then it is let go.
+    let since = async || sqlx::query_scalar::<_, i64>("SELECT at FROM routine_events WHERE routine = ? AND key = 'since:email'").bind(&routine).fetch_one(&s.app.hub.read).await.unwrap();
+    let tries = |f: &Shared| f.lock().unwrap().asked.iter().filter(|a| a.starts_with("GET /me/messages/broken")).count();
+    server::routine_mail::poll(&s.app, now + 30 * 60_000).await;
+    assert!(tries(&fake) == 2 && since().await < now + 2_000);
+    server::routine_mail::poll(&s.app, now + 70 * 60_000).await;
+    server::routine_mail::poll(&s.app, now + 72 * 60_000).await;
+    assert_eq!((tries(&fake), since().await), (3, now + 67 * 60_000));
+    assert_eq!(given(&s, &routine).await.len(), 1);
     s.shutdown().await;
 }

@@ -550,7 +550,7 @@ async fn a_message_of_the_group_a_routine_names_starts_it_whoever_wrote_it() {
     }
     // The group tells its number to the paired account, and to nobody else.
     fake.lock().unwrap().updates.push(group_message(70, 70, 999, "/id@leaf_test_bot", json!({})));
-    fake.lock().unwrap().updates.push(group_message(71, 71, ME, "/id@leaf_test_bot", json!({})));
+    fake.lock().unwrap().updates.push(group_message(71, 71, ME, "/id@Leaf_Test_Bot", json!({})));
     until_said(&fake, GROUP, &GROUP.to_string()).await;
     assert_eq!(said(&fake, GROUP).len(), 1);
 
@@ -572,7 +572,13 @@ async fn a_message_of_the_group_a_routine_names_starts_it_whoever_wrote_it() {
     assert_eq!(runs.len(), 1, "{runs:?}");
     assert!(runs[0].contains("3 boxes") && runs[0].contains("From: Ada") && runs[0].contains("<given>"), "{}", runs[0]);
 
-    // The group is given another number: the routine goes on with it.
+    // The group is given another number: the routine goes on with it, though a setting of its own would be refused now.
+    let mut db: sqlx::SqliteConnection = sqlx::Connection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+    sqlx::query("UPDATE routines SET settings = json_set(settings, '$.whatsapp', json('{\"link\":\"gone\",\"filter\":\"\"}')) WHERE id = ?")
+        .bind(&routine)
+        .execute(&mut db)
+        .await
+        .unwrap();
     let new = GROUP - 5;
     let mut after = group_message(78, 1, 999, "an order after the move", json!({}));
     after["message"]["chat"]["id"] = json!(new);
