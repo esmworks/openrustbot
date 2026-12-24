@@ -339,6 +339,37 @@ async fn a_secret_asked_of_the_owner_keeps_nobody_else_from_writing() {
     r.s.shutdown().await;
 }
 
+/// What a bot will follow from now on is shown whole on the card, however long: neither refused for its length nor cut.
+#[tokio::test]
+async fn a_long_skill_and_long_instructions_are_shown_whole_and_given() {
+    let r = Shared::new().await;
+    let data = r.s.app.config.data_dir.clone();
+    let rules = format!("{}Son kural: 2027 sınırları.", "Her kuralı kaynağıyla yaz.\n".repeat(1500));
+    server::skills::put(&data, &r.bot, "kural-defteri", "Kuralları tutar.", &rules).unwrap();
+    let instructions = format!("{}Son söz.", "Kısa yaz. ".repeat(1900));
+    let mut feed = r.s.connect(None).await;
+    assert_eq!(say(&r.s, None, &r.chat, "o1", &long("word ")).await, 200);
+    r.working(|c| c.id == r.chat).await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&r.chat, &r.bot));
+    for (name, args, whole) in [
+        ("bot_skill", json!({ "bot": "Muhasebe", "skill": "kural-defteri", "on": true }), &rules),
+        ("bot_update", json!({ "bot": "Yardımcı", "instructions": instructions }), &instructions),
+    ] {
+        let pressed = async {
+            let card = pending(&mut feed).await;
+            let protocol::CardSpec::Question { questions } = &card.spec else { panic!("a question") };
+            assert!(questions[0].detail.as_deref().unwrap().contains(whole.as_str()), "{name}: the card shows all of it");
+            let yes = json!({ "values": [{ "id": "confirm", "values": ["yes"] }] });
+            assert_eq!(ask(&r.s, None, "POST", &format!("/api/cards/{}/answer", card.id), Some(yes)).await.0, 200);
+        };
+        let ((failed, said), ()) = tokio::join!(tool(&r.s, &key, name, args), pressed);
+        assert!(!failed, "{name}: {said}");
+    }
+    assert_eq!(server::skills::get(&data, &r.books, "kural-defteri").unwrap().unwrap().body, rules);
+    assert_eq!(r.s.app.hub.bot(&r.bot).await.unwrap().unwrap().1.instructions.as_deref(), Some(instructions.as_str()));
+    r.s.shutdown().await;
+}
+
 /// A thread's answer comes back to the shared chat it was opened from, so it reaches no more than that chat does.
 #[tokio::test]
 async fn a_thread_opened_from_a_shared_chat_keeps_its_limits() {

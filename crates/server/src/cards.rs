@@ -46,8 +46,8 @@ const SELECT_MAX: usize = 50;
 const TITLE_MAX: usize = 200;
 pub(crate) const QUESTION_MAX: usize = 500;
 pub(crate) const DETAIL_MAX: usize = 1000;
-/// The longest detail of a card the server itself asks with ([`confirm_always`]), as an approval card's: what a bot
-/// would be told to do for good is shown whole up to this, so the person reads all they approve.
+/// The longest detail of a card the server itself asks with ([`confirm_always`]), as an approval card's; what a bot
+/// would be told to do for good is shown whole past it ([`confirm_whole`]).
 pub(crate) const CONFIRM_DETAIL_MAX: usize = crate::approval_words::DETAIL_MAX;
 const LABEL_MAX: usize = 120;
 const DESCRIPTION_MAX: usize = 300;
@@ -631,14 +631,20 @@ pub(crate) async fn full_access(app: &App, bot: &str) -> bool {
 /// Asks the person on a card with two buttons, whatever the bot's mode. Only the first button is a yes: words written
 /// in the chat are not, since a bot's message could have put them there.
 pub async fn confirm_always(app: &App, caller: &Caller, question: &str, detail: &str, yes: Text, no: Text) -> anyhow::Result<Confirmed> {
-    let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
     // A longer detail says how much it leaves out, so a card does not look whole when it is not.
-    let detail = crate::approval_words::cut_told(detail, CONFIRM_DETAIL_MAX, locale);
+    let detail = crate::approval_words::cut_told(detail, CONFIRM_DETAIL_MAX, app.locale_of(&caller.person));
+    confirm_whole(app, caller, question, &detail, yes, no).await
+}
+
+/// [`confirm_always`] with the whole detail however long, for what a bot is told to do for good (instructions, a
+/// skill), which has a limit of its own: the person reads all they approve.
+pub async fn confirm_whole(app: &App, caller: &Caller, question: &str, detail: &str, yes: Text, no: Text) -> anyhow::Result<Confirmed> {
+    let locale = app.locale_of(&caller.person);
     let spec = CardSpec::Question {
         questions: vec![CardQuestion {
             id: "confirm".into(),
             question: question.chars().take(QUESTION_MAX).collect(),
-            detail: Some(detail).filter(|d| !d.is_empty()),
+            detail: Some(detail.trim().to_owned()).filter(|d| !d.is_empty()),
             options: vec![
                 CardOption { id: "yes".into(), label: yes.render(locale), ..Default::default() },
                 CardOption { id: "no".into(), label: no.render(locale), ..Default::default() },

@@ -203,7 +203,7 @@ pub(crate) async fn ask_for_other(app: &App, caller: &Caller, question: &str, de
 /// [`ask`], with the card's two answers named for what is asked; `always` shows it whatever the bot's mode.
 async fn ask_with(app: &App, caller: &Caller, question: &str, detail: &str, yes: Key, no: Key, always: bool) -> anyhow::Result<Option<String>> {
     let answer = if always {
-        cards::confirm_always(app, caller, question, detail, yes.into(), no.into()).await?
+        cards::confirm_whole(app, caller, question, detail, yes.into(), no.into()).await?
     } else {
         cards::confirm(app, caller, question, detail, yes.into(), no.into()).await?
     };
@@ -301,9 +301,6 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
             lines.push(format!("Instructions:\n{}", i.trim()));
         }
         let detail = lines.join("\n");
-        if detail.chars().count() > cards::CONFIRM_DETAIL_MAX {
-            bail!("These instructions are too long to show the person whole on a card; the person changes them on {}'s page.", bot.name);
-        }
         let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
         if let Some(why) = ask_for_other(app, caller, &question, &detail).await? {
             return Ok(format!("{} was not changed. {why}", bot.name));
@@ -393,8 +390,9 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         detail.push_str(&format!("\n\nThis replaces the {name} skill {} has now.", bot.name));
     }
     let asks = card || written;
-    if asks && detail.chars().count() > cards::CONFIRM_DETAIL_MAX {
-        bail!("The {name} skill is too long to show the person whole on a card; the person gives it to {} on its page.", bot.name);
+    // Only a file written by hand is longer than a skill may be.
+    if asks && body.chars().count() > crate::skills::BODY_MAX {
+        bail!("The {name} skill is longer than a skill may be, too long to show the person whole on a card; the person gives it to {} on its page.", bot.name);
     }
     let question = Text::with(Key::BotSkillConfirm, [("bot", me.name.clone()), ("target", bot.name.clone()), ("skill", name.clone())]).render(locale);
     if asks && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny, true).await? {

@@ -33,6 +33,8 @@ start.
 - In a shared chat, someone else could answer the cards that ask before a mail is sent from your account or a saved
   password is used. Only the chat's owner answers them now, as was already so for a bot's approvals, and the apps show
   the others no buttons on them. What the others write no longer answers a card another bot shows there either.
+- A long skill could not be given to another bot by asking for it, nor long instructions changed: past 6,000 characters
+  the bot sent you to the bot's page. The card now shows them whole, however long, and your yes is enough.
 - What a shared chat keeps from those it is shared with could be had by asking the bot to do it in a thread, through a
   task or by another bot. Such work is now held to the same limits as the chat it came from.
 - A link in a bot's reply to a file with spaces in its name did nothing when pressed, on the desktop and the phone. It

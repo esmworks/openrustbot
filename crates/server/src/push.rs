@@ -694,8 +694,8 @@ async fn on_event(app: &App, msg: &ServerMsg) {
             let about = if crate::cards::is_approval(card) { NoticeKind::Approval } else { NoticeKind::Question };
             let title = Said::Text(Text::with(Key::PushNeedsYouTitle, [("bot", chat.bot.name.clone())]));
             let question = Said::Plain(question);
-            // What a bot may do is the owner's to answer alone, as is every card in a group chat.
-            let people = if crate::cards::is_approval(card) || chat.group { vec![chat.owner.clone()] } else { concerned(app, &chat).await };
+            // A card that is the owner's alone to answer calls nobody else, nor does any in a group chat.
+            let people = if crate::cards::owners_alone(app, card) || chat.group { vec![chat.owner.clone()] } else { concerned(app, &chat).await };
             let telling = people.iter().map(|person| async {
                 if !crate::push_kinds::told(app, person, about, Some(&card.bot)).await
                     || !crate::push_away::reaches_phones(app, person, PushKind::NeedsYou, card.place(), News::Question(&card.id)).await
