@@ -21,6 +21,8 @@ final class FakeSocket: FeedSocket, @unchecked Sendable {
         self.fails = fails
     }
 
+    /// Everything given was handed out, and the next is waited for.
+    var isDrained: Bool { lock.withLock { inbox.isEmpty && waiting != nil } }
     var isCancelled: Bool { lock.withLock { cancelled } }
     var pingCount: Int { lock.withLock { pings } }
     var firstSent: String? { lock.withLock { sent.first } }
@@ -222,6 +224,61 @@ struct FeedTests {
         #expect(!sockets.made[0].isCancelled)
         #expect(sockets.made[0].pingCount == 1)
         #expect(store.connected)
+    }
+
+    @Test func backAfterAWhileTheSocketIsMadeAnewWithoutAskingIt() async {
+        let store = ChatStore()
+        // It would answer a ping, so only the time away can be why it is closed.
+        let sockets = Sockets([FakeSocket(inbox: [Self.hello], answersPings: true), FakeSocket(inbox: [Self.hello], answersPings: true)])
+        let feed = feed(store, sockets, limits: Self.patient)
+        feed.start()
+        defer { feed.stop() }
+        #expect(await eventually { store.connected })
+        feed.check(away: .seconds(60))
+        #expect(await eventually(within: .milliseconds(400)) { sockets.made.count == 2 }, "no pong and no wait comes before the new socket")
+        #expect(sockets.made[0].isCancelled)
+        #expect(sockets.made[0].pingCount == 0)
+    }
+
+    @Test func aQuestionOverADeadWayDoesNotHoldTheNextTryUp() async {
+        let store = ChatStore()
+        let sockets = Sockets([FakeSocket(fails: true), FakeSocket(inbox: [Self.hello], answersPings: true)])
+        let endpoint = Endpoint(base: URL(string: "http://127.0.0.1:5")!, key: "k")
+        let dropped = Dropped()
+        let feed = Feed(
+            route: ServerRoute(first: endpoint, refresh: { endpoint }, lost: { e in Task { @MainActor in dropped.bases.append(e.base) } }),
+            store: store,
+            limits: Self.patient,
+            open: { _ in sockets.open() },
+            // The request hangs as one over a dead tunnel does, until it is given up.
+            refused: { _ in
+                try? await Task.sleep(for: .seconds(30))
+                return false
+            }
+        )
+        feed.start()
+        defer { feed.stop() }
+        #expect(await eventually { sockets.made.count == 2 && store.connected })
+        #expect(await eventually { dropped.bases == [endpoint.base] }, "the way that did not answer is let go")
+    }
+
+    @Test func whatPiledUpIsTakenAtOnceInItsOrder() async {
+        let words = (1...200).map { #"{"type":"message","rev":\#($0),"message":{"id":"m\#($0)","chat":"c1","author":{"kind":"person","id":"p1","name":"Ada"},"parts":[],"createdAt":\#($0),"status":"done"}}"# }
+        let socket = FakeSocket(inbox: words)
+        let inbox = FeedInbox()
+        let reading = Task { await inbox.read(socket) }
+        #expect(await eventually { socket.isDrained })
+        socket.cancel()
+        await reading.value
+        var rings = 0
+        for await _ in inbox.bell { rings += 1 }
+        #expect(rings == 1, "one look for all of them")
+        let store = ChatStore()
+        store.select(chat: "c1")
+        store.apply(inbox.take())
+        #expect(store.messages.map(\.id) == (1...200).map { "m\($0)" })
+        #expect(inbox.take().isEmpty)
+        #expect(inbox.end != nil)
     }
 
     @Test func stoppingClosesTheSocket() async {

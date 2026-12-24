@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were
+  away is now shown in one go instead of message by message, and a connection that died meanwhile is made again at
+  once, without waiting for it to answer.
+
 ## 0.68.0 — 2026-12-24
 
 ### Added

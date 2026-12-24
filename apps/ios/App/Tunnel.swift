@@ -12,11 +12,20 @@ final class Tunnels: @unchecked Sendable {
     private let lock = NSLock()
     /// The one tunnel kept, and the account server it goes to: the phone shows one server at a time.
     private var kept: (server: String, handle: UInt64)?
+    /// The one wait for a tunnel being made, shared by every request that needs it.
+    private var settling: (handle: UInt64, task: Task<State, Never>)?
+    private static let waits = DispatchQueue(label: "tunnel-wait", qos: .userInitiated, attributes: .concurrent)
 
     /// Where requests to `server` go now, the phone named `device` to it, opening the tunnel when there is none and waiting up to `wait` for it.
     func endpoint(server: String, device: String, wait: Duration = .seconds(30)) async throws -> Endpoint {
-        let handle = try open(server, device: device)
-        let state = await Task.detached { Self.state(handle, wait: wait) }.value
+        var handle = try open(server, device: device)
+        var state = await settled(handle, wait: wait)
+        // The tunnel waited for was let go of meanwhile, as when the app came back to the screen: the one made in its
+        // place is waited for instead. Not when the phone moved to another server, whose tunnel this would end.
+        if case .up = state {} else if lock.withLock({ kept.map { $0.server == server && $0.handle != handle } ?? true }) {
+            handle = try open(server, device: device)
+            state = await settled(handle, wait: wait)
+        }
         switch state {
         case .up(let endpoint): return endpoint
         case .connecting: throw ServerError(message: String(localized: "The server did not answer through openrustbot.com in time."))
@@ -28,12 +37,37 @@ final class Tunnels: @unchecked Sendable {
         }
     }
 
+    /// Where the tunnel stands once it is no longer connecting, or after `wait`. The library blocks the thread that
+    /// waits, so it is one of the tunnel's own and one for all who ask: each request blocking a thread of Swift's few
+    /// left none for the rest of the app until the tunnel was up.
+    private func settled(_ handle: UInt64, wait: Duration) async -> State {
+        let now = Self.state(handle, wait: .zero)
+        guard case .connecting = now else { return now }
+        let shared = lock.withLock { () -> Task<State, Never> in
+            if let settling, settling.handle == handle { return settling.task }
+            let task = Task {
+                let state = await withCheckedContinuation { c in
+                    Self.waits.async { c.resume(returning: Self.state(handle, wait: wait)) }
+                }
+                self.lock.withLock { if self.settling?.handle == handle { self.settling = nil } }
+                return state
+            }
+            settling = (handle, task)
+            return task
+        }
+        return await shared.value
+    }
+
     /// A connection to `endpoint` went dead: the tunnel it went through is ended, so the next request makes a new one
     /// at once instead of waiting until the dead one is noticed. A tunnel made since, at another port, is kept.
     func dropped(_ endpoint: Endpoint) {
         guard let handle = lock.withLock({ kept?.handle }) else { return }
-        if case .up(let now) = Self.state(handle, wait: .zero), now.base != endpoint.base { return }
-        close(handle)
+        switch Self.state(handle, wait: .zero) {
+        case .up(let now) where now.base != endpoint.base: return
+        // One being made is not the one that died.
+        case .connecting: return
+        default: close(handle)
+        }
     }
 
     /// Back on the screen, or on a network again: a tunnel that was lost waits before it tries again, longer after

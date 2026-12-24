@@ -9,6 +9,8 @@ struct MainView: View {
     let server: SavedServer
     @Environment(Phone.self) private var phone
     @Environment(\.scenePhase) private var scenePhase
+    /// When the app left the screen, until it is back.
+    @State private var leftAt: ContinuousClock.Instant?
     /// What the last write kept, so a write that would keep the same is skipped.
     @State private var kept: KeptMark?
     /// The wait before asking the server again while it does not answer; coming back to the screen or to a network
@@ -145,7 +147,9 @@ struct MainView: View {
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
         .onChange(of: store.peopleChanges) { Task { if let now = try? await api.people() { people = now } } }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
-        .onChange(of: scenePhase) {
+        .onChange(of: scenePhase) { before, _ in
+            // Before anything else asks the server: a request sent over the way that died meanwhile would wait it out.
+            if scenePhase == .background { leftAt = .now } else if before == .background { back() }
             // Only on leaving for the background: `.inactive` comes first, and also for Control Center or a notice
             // pulled down, which end nothing.
             if scenePhase == .background { keep() } else if scenePhase == .active, reached { Task { await Shares.send(server: server, api: api) } }
@@ -467,6 +471,17 @@ struct MainView: View {
     func freshen() {
         if server.relayed != nil { Tunnels.shared.freshen() }
         connection?.check()
+    }
+
+    /// Off the screen for more than a moment the system stopped the app, and its connections died without a word. They
+    /// are made again at once, while the app is still sliding in, rather than found dead one by one.
+    func back() {
+        let away = leftAt.map { ContinuousClock.now - $0 } ?? .zero
+        leftAt = nil
+        guard away >= Feed.away else { return }
+        if server.relayed != nil { Tunnels.shared.close() }
+        retry?.cancel()
+        connection?.check(away: away)
     }
 
     func restart() {
