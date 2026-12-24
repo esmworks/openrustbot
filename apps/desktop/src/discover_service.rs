@@ -99,6 +99,9 @@ fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: b
     }
     if e.auth == ConnectionAuth::Token {
         body.push(panels::field(p, "service-token", t!("discover_token"), &a.token, false, |s| &mut s.discover.apps.token));
+        if let Some(h) = &e.header {
+            body.push(panels::field(p, "service-header", &h.label, &a.wanted_header, false, |s| &mut s.discover.apps.wanted_header));
+        }
         if let Some(help) = &e.token_help {
             body.push(row().key("token-help").child(link(p, "service-token-help", &t!("discover_token_help", name = e.name), help)));
         }
@@ -222,6 +225,8 @@ impl Host {
             catalog: Some(e.id.clone()),
             name: opt(&a.name).filter(|_| further),
             token: opt(&a.token).filter(|_| e.auth == ConnectionAuth::Token),
+            // Left empty, the server says which value is missing.
+            headers: e.header.iter().filter_map(|h| Some(protocol::RequestHeader { name: h.name.clone(), value: opt(&a.wanted_header)? })).collect(),
             client_id: opt(&a.client_id).filter(|_| asks_client),
             client_secret: opt(&a.client_secret).filter(|_| asks_client),
             same_app_as,

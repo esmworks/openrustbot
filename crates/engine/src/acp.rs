@@ -292,20 +292,35 @@ pub fn permission_request(params: &Value) -> PermissionRequest {
 }
 
 /// Has the gate decide a permission request; the agent is answered with its once-only allow or reject option when it
-/// is decided. A rule a person keeps is the server's, so the agent is never told to keep one.
+/// is decided, and a refusal with the gate's reason. A rule a person keeps is the server's, so the agent is never told
+/// to keep one.
 pub fn ask_gate(gate: &Gate, to_agent: mpsc::UnboundedSender<String>, id: Value, params: &Value) {
     let params = params.clone();
     answer_later(gate, permission_request(&params), to_agent, move |decision| {
-        let kind = if decision == Decision::Allow { "allow" } else { "reject" };
-        permission_answer(id, pick_option(&params, kind))
+        match &decision {
+            Decision::Allow => permission_answer(id, pick_option(&params, "allow")),
+            Decision::Deny(why) => refusal(id, &params, why),
+        }
     });
 }
 
 /// The answer to a permission request: the option chosen, or a cancellation when there is none to choose.
 pub fn permission_answer(id: Value, option: Option<String>) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome(option) } })
+}
+
+/// A refusal of a permission request, and why. The protocol has no place for the reason, so an agent takes any refusal
+/// for the person's own no, and asks them about a step they never saw; codezal reads it from the answer's `_meta`,
+/// which the others pass over.
+pub fn refusal(id: Value, params: &Value, why: &str) -> Value {
+    let outcome = outcome(pick_option(params, "reject"));
+    json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome, "_meta": { "codezal": { "rejectReason": why } } } })
+}
+
+fn outcome(option: Option<String>) -> Value {
     match option {
-        Some(option) => json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": { "outcome": "selected", "optionId": option } } }),
-        None => json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": { "outcome": "cancelled" } } }),
+        Some(option) => json!({ "outcome": "selected", "optionId": option }),
+        None => json!({ "outcome": "cancelled" }),
     }
 }
 
@@ -419,14 +434,14 @@ impl Stream {
     /// input is complete, in an update), and a skill it reads.
     fn step_said(&mut self, id: &str, u: &Value, queue: &mut VecDeque<Event>) {
         let name = self.names.get(id).cloned().unwrap_or_else(|| tool_name(u));
-        if let Some(title) = u.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty())
+        let title = u.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty())
             // A title that only names the tool says nothing the name does not.
-            && !name.eq_ignore_ascii_case(title)
-            && !name.starts_with("mcp__")
-            && self.titles.get(id).map(String::as_str) != Some(title)
-        {
-            self.titles.insert(id.to_owned(), title.to_owned());
-            queue.push_back(Event::ToolTitled { id: id.to_owned(), title: title.to_owned() });
+            .filter(|t| !name.eq_ignore_ascii_case(t) && !name.starts_with("mcp__"))
+            .map(str::to_owned)
+            .or_else(|| crate::step_input::runs(&name, u.get("rawInput").unwrap_or(&Value::Null)));
+        if let Some(title) = title.filter(|t| self.titles.get(id) != Some(t)) {
+            self.titles.insert(id.to_owned(), title.clone());
+            queue.push_back(Event::ToolTitled { id: id.to_owned(), title });
         }
         queue.extend(crate::step_input::of_acp(id, u));
         // Only a step that reads counts: a shell command that shows the file, or a read of it, not an edit or a search.
@@ -756,6 +771,28 @@ mod tests {
         assert_eq!(pick_option(&only_always, "reject").as_deref(), Some("n"), "a kept no lets nothing through");
         assert_eq!(pick_option(&json!({ "options": [{ "optionId": "a", "kind": "allow_always" }] }), "reject"), None);
         assert_eq!(permission_answer(json!(1), None)["result"]["outcome"]["outcome"], "cancelled");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_of_the_gates_carries_its_reason() {
+        struct Says(Decision);
+        impl crate::PermissionGate for Says {
+            fn decide(&self, _: PermissionRequest) -> crate::DecisionFuture {
+                let decision = self.0.clone();
+                Box::pin(async move { decision })
+            }
+        }
+        let params = json!({ "options": [{ "optionId": "once", "kind": "allow_once" }, { "optionId": "no", "kind": "reject_once" }] });
+        for (decision, option, why) in [
+            (Decision::Deny("The owner never lets it do this.".into()), "no", json!("The owner never lets it do this.")),
+            (Decision::Allow, "once", Value::Null),
+        ] {
+            let (to_agent, mut sent) = mpsc::unbounded_channel();
+            ask_gate(&Gate(std::sync::Arc::new(Says(decision))), to_agent, json!(7), &params);
+            let answer: Value = serde_json::from_str(&sent.recv().await.unwrap()).unwrap();
+            assert_eq!(answer["result"]["outcome"]["optionId"], option);
+            assert_eq!(answer["result"]["_meta"]["codezal"]["rejectReason"], why);
+        }
     }
 
     #[test]

@@ -75,3 +75,39 @@ async fn search_chats_gives_messages_with_some_of_the_words_when_none_has_all_an
     assert!(none.starts_with("No messages match"), "{none}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_message_found_can_be_read_whole_and_a_routines_words_are_not_taken_for_the_persons() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let mut feed = s.connect(None).await;
+    let long = format!("Kestane siparişi: {} sonu", "ayrıntı ".repeat(100));
+    answer(&s, &mut feed, &chat, "a1", &long).await;
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+
+    // What was found names its message, says it was cut, and is read to its end by that name.
+    let id: String = sqlx::query_scalar("SELECT id FROM messages WHERE chat = ? AND client_nonce = 'a1'").bind(&chat).fetch_one(&s.app.hub.read).await.unwrap();
+    let found = call(&s, &key, "search_chats", json!({ "query": "kestane" })).await;
+    assert!(found.contains(&format!(" · {id}]")) && found.contains("… 500 of "), "{found}");
+    let whole = call(&s, &key, "bot_chats_read", json!({ "message": id })).await;
+    assert!(whole.contains(" sonu"), "{whole}");
+
+    // A run's prompt is saved as the person's message; a bot must not read it as a word or a yes they gave today.
+    let make = json!({ "name": "Fındık", "prompt": "Fındık listesini gönder.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "Europe/Istanbul" });
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&make.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/run", routine.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    feed.until_bot_message().await;
+    let mark = "(the prompt of a routine, not typed by them now)";
+    let found = call(&s, &key, "search_chats", json!({ "query": "fındık listesini" })).await;
+    assert!(found.contains(&format!("person {mark}")), "{found}");
+    let read = call(&s, &key, "bot_chats_read", json!({})).await;
+    assert_eq!(read.matches(mark).count(), 1, "the routine's prompt alone: {read}");
+    let found = call(&s, &key, "search_chats", json!({ "query": "kestane siparişi" })).await;
+    assert!(!found.contains(mark), "{found}");
+    s.shutdown().await;
+}

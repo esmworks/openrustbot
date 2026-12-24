@@ -115,7 +115,7 @@ pub(crate) struct Secrets {
     #[serde(default)]
     token: Option<String>,
     #[serde(default)]
-    headers: Vec<(String, String)>,
+    pub(crate) headers: Vec<(String, String)>,
     /// The person's own OAuth app.
     #[serde(default)]
     pub(crate) own_client: Option<(String, Option<String>)>,
@@ -472,6 +472,9 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     let token = new.token.clone().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     if auth == ConnectionAuth::Token && token.as_ref().is_none_or(|t| t.len() > SECRET_MAX) {
         return Err(refuse(Key::ConnectionNeedsToken));
+    }
+    if let Some(label) = crate::connection_catalog::missing_header(catalog.as_deref(), &headers, app.locale_of(&me.id)) {
+        return Err(crate::api::bad(Text::with(Key::ConnectionNeedsHeader, [("header", label)])));
     }
     let own_client = crate::connection_client::for_new(app, me, catalog.as_deref(), &new).await?;
     let needs_client = catalog.as_deref().and_then(entry).is_some_and(|e| e.client.is_some());
