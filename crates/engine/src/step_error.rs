@@ -6,8 +6,27 @@ use serde_json::Value;
 const MOST: usize = 300;
 
 /// A tool's error output as the line a failed step shows: its first lines that say something, on one line, cut to
-/// `MOST` characters. None when it says nothing.
+/// `MOST` characters. None when it says nothing. A failed command's output, told by the status an agent puts before or
+/// after it, is shown by its end: what it wrote before the error says nothing of why it failed.
 pub fn step_error(text: &str) -> Option<String> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let before = lines.clone().next().filter(|l| l.strip_prefix("Exit code ").is_some_and(|c| c.parse::<i32>().is_ok()));
+    let status = match before {
+        Some(_) => lines.next(),
+        None if lines.clone().next_back().is_some_and(ends_a_command) => lines.next_back(),
+        None => None,
+    };
+    if let Some(code) = status {
+        let mut last: Vec<&str> = lines.rev().take(2).collect();
+        last.reverse();
+        let last = last.join(" ");
+        let (room, long) = (MOST.saturating_sub(code.chars().count() + 1), last.chars().count());
+        return Some(match long {
+            0 => code.to_owned(),
+            _ if long <= room => format!("{code} {last}"),
+            _ => format!("{code} …{}", last.chars().skip(long + 1 - room).collect::<String>()),
+        });
+    }
     let joined = text.lines().map(str::trim).filter(|l| !l.is_empty()).take(3).collect::<Vec<_>>().join(" ");
     if joined.is_empty() {
         return None;
@@ -16,6 +35,12 @@ pub fn step_error(text: &str) -> Option<String> {
         return Some(joined);
     }
     Some(joined.chars().take(MOST - 1).collect::<String>().trim_end().to_owned() + "…")
+}
+
+/// Whether the last line of a step's output says how a command ended, in brackets of its own: `[exit code 2]`.
+fn ends_a_command(line: &str) -> bool {
+    let said = line.strip_prefix('[').and_then(|l| l.strip_suffix(']'));
+    said.is_some_and(|s| ["exit code ", "killed by signal ", "timed out after "].iter().any(|how| s.starts_with(how)) || s == "cancelled by the user")
 }
 
 /// A failed tool's answer: its content, given as a string or as text blocks.
@@ -69,6 +94,30 @@ mod tests {
         let long = step_error(&"x".repeat(1000)).unwrap();
         assert_eq!(long.chars().count(), 300);
         assert!(long.ends_with('…'));
+    }
+
+    #[test]
+    fn a_failed_commands_error_is_the_end_of_what_it_wrote() {
+        let ran = "Exit code 3\nstep one\nstep two\nstep three\nerror: no such table";
+        assert_eq!(step_error(ran).as_deref(), Some("Exit code 3 step three error: no such table"));
+        assert_eq!(step_error("Exit code 2\nls: nope: No such file").as_deref(), Some("Exit code 2 ls: nope: No such file"));
+        assert_eq!(step_error("Exit code 1").as_deref(), Some("Exit code 1"));
+        // A long line before the error does not push it out.
+        let long = step_error(&format!("Exit code 1\n{}\nerror: no such table", "x".repeat(1000))).unwrap();
+        assert!(long.starts_with("Exit code 1 …") && long.ends_with("error: no such table"), "{long}");
+        assert_eq!(long.chars().count(), 300);
+    }
+
+    #[test]
+    fn a_failed_commands_status_may_stand_after_its_output() {
+        let ran = |output: &str| of_acp_update(&json!({ "content": [{ "type": "content", "content": { "type": "text", "text": output } }] }));
+        let said = "step one\nstep two\nstep three\npython3: can't open file 'p.py': No such file or directory\n[exit code 2]";
+        assert_eq!(ran(said).as_deref(), Some("[exit code 2] step three python3: can't open file 'p.py': No such file or directory"));
+        assert_eq!(ran("a\nb\nc\nd\n[timed out after 120 s and was killed]").as_deref(), Some("[timed out after 120 s and was killed] c d"));
+        assert_eq!(ran("a\nb\nc\n[killed by signal 9]").as_deref(), Some("[killed by signal 9] b c"));
+        assert_eq!(ran("[exit code 1]").as_deref(), Some("[exit code 1]"));
+        // Another tool's words are read from the start, whatever they end with.
+        assert_eq!(ran("no such row\nb\nc\n[see the docs]").as_deref(), Some("no such row b c"));
     }
 
     #[test]

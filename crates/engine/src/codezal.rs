@@ -386,32 +386,50 @@ impl Codezal {
             let params = &self.calls.complete(params);
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);
             let refused = self.refused(params);
-            if !refused && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
+            if refused.is_none() && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
                 acp::ask_gate(gate, link.sender(), id, params);
                 return;
             }
             // Without a gate only a chat that reaches the whole computer is let through.
-            let allow = self.setup.whole_computer && !refused;
+            let allow = self.setup.whole_computer && refused.is_none();
             tracing::info!(title = %title, allow, "codezal asked for permission");
-            acp::permission_answer(id, acp::pick_option(params, if allow { "allow" } else { "reject" }))
+            if allow {
+                acp::permission_answer(id, acp::pick_option(params, "allow"))
+            } else {
+                acp::refusal(id, params, refused.as_deref().unwrap_or("It needs someone's yes, and nobody is there to ask in this chat."))
+            }
         } else {
             acp::method_not_found(id, method)
         };
         self.send(reply);
     }
 
-    /// What no one may let through, refused before the gate is asked, as for the other agents: a command no access
-    /// lets run, a step past the bot's folders (in a chat that reaches the whole computer, one into the server's own
-    /// data), a change of codezal's mode, which would leave the asking mode for good, a change to a folder kept as it
-    /// is, and a change to the chat's codezal home, whose rules and settings would let later steps past the gate.
-    fn refused(&self, params: &Value) -> bool {
+    /// Why a step no one may let through is refused, `None` for any other. Refused before the gate is asked, as for
+    /// the other agents: a command no access lets run, a step past the bot's folders (in a chat that reaches the whole
+    /// computer, one into the server's own data), a change of codezal's mode, which would leave the asking mode for
+    /// good, a change to a folder kept as it is, and a change to the chat's codezal home, whose rules and settings
+    /// would let later steps past the gate.
+    fn refused(&self, params: &Value) -> Option<String> {
         let s = &self.setup;
-        let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
-        let mode = params.pointer("/toolCall/kind").and_then(Value::as_str) == Some("switch_mode");
-        let reach = if s.whole_computer { crate::agents::reaches(s, params) } else { crate::agents::allowed(&s.workdir, &s.extra_dirs, params) };
-        let home = crate::agents::changes_locked(&s.workdir, &[self.home()], params)
-            || params.get("toolCall").is_some_and(|call| call.to_string().contains("CODEZAL_HOME"));
-        never || mode || !reach || home || crate::agents::changes_locked(&s.workdir, &s.locked_dirs, params)
+        if acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic) {
+            return Some(crate::safety::REFUSED.to_owned());
+        }
+        if params.pointer("/toolCall/kind").and_then(Value::as_str) == Some("switch_mode") {
+            return Some("The mode you work in is the server's to set and stays as it is.".to_owned());
+        }
+        if s.whole_computer {
+            if let Some(data) = crate::reach::ServerData::of(s).filter(|data| data.closes_request(params)) {
+                return Some(data.refusal(params.pointer("/toolCall/rawInput").unwrap_or(&Value::Null)));
+            }
+        } else if !crate::agents::allowed(&s.workdir, &s.extra_dirs, params) {
+            let own = std::iter::once(&s.workdir).chain(&s.extra_dirs).map(|d| format!("`{}`", d.display())).collect::<Vec<_>>().join(", ");
+            return Some(format!("The step names a place outside your folders, and in this chat you reach only these: {own}."));
+        }
+        if crate::agents::changes_locked(&s.workdir, &[self.home()], params) || params.get("toolCall").is_some_and(|call| call.to_string().contains("CODEZAL_HOME")) {
+            return Some("The folder with your own program's settings is closed to you.".to_owned());
+        }
+        let locked = s.locked_dirs.iter().find(|d| crate::agents::changes_locked(&s.workdir, std::slice::from_ref(*d), params))?;
+        Some(format!("The person keeps `{}` as it is: read there, but change nothing.", locked.display()))
     }
 
     /// The chat's codezal home, in its private folder.
@@ -967,20 +985,29 @@ mod tests {
         let setup = ChatSetup { workdir: work.clone(), private_dir: private.clone(), ..Default::default() };
         let mut c = Codezal::new(CodezalConfig::default(), setup, Provider { id: "x".into(), api_key: "k".into(), base_url: None });
         let ask = |kind: &str, input: Value| json!({ "toolCall": { "kind": kind, "rawInput": input } });
-        assert!(!c.refused(&ask("search", json!({ "path": work.display().to_string(), "pattern": "x" }))));
-        assert!(c.refused(&ask("search", json!({ "path": "/etc", "pattern": "x" }))), "a look outside the folders");
-        assert!(c.refused(&ask("switch_mode", json!({}))));
+        assert_eq!(c.refused(&ask("search", json!({ "path": work.display().to_string(), "pattern": "x" }))), None);
+        let why = |c: &Codezal, asked: &Value| c.refused(asked).unwrap_or_default();
+        let past = why(&c, &ask("search", json!({ "path": "/etc", "pattern": "x" })));
+        assert!(past.contains("outside your folders") && past.contains(&work.display().to_string()), "a look outside the folders: {past}");
+        assert!(why(&c, &ask("switch_mode", json!({}))).contains("mode"));
+        assert_eq!(why(&c, &ask("execute", json!({ "command": "rm -rf /" }))), crate::safety::REFUSED);
         let home = private.join("codezal-home/permissions.json").display().to_string();
-        assert!(c.refused(&ask("edit", json!({ "path": home }))));
-        assert!(c.refused(&ask("execute", json!({ "command": "echo '{}' > \"$CODEZAL_HOME/permissions.json\"" }))));
+        assert!(why(&c, &ask("edit", json!({ "path": home }))).contains("outside your folders"));
+        assert!(why(&c, &ask("execute", json!({ "command": "echo '{}' > \"$CODEZAL_HOME/permissions.json\"" }))).contains("settings"));
         // A request naming its call by id alone is read with what the call said.
         c.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "kind": "edit", "locations": [{ "path": "/etc/hosts" }] }));
         let bare = json!({ "toolCall": { "toolCallId": "c1" } });
-        assert!(c.refused(&c.calls.complete(&bare)));
+        assert!(c.refused(&c.calls.complete(&bare)).is_some());
         // A chat that reaches the whole computer may look past its folders, but not change codezal's mode.
         c.setup.whole_computer = true;
-        assert!(!c.refused(&ask("search", json!({ "path": "/etc", "pattern": "x" }))));
-        assert!(c.refused(&ask("switch_mode", json!({}))));
+        assert_eq!(c.refused(&ask("search", json!({ "path": "/etc", "pattern": "x" }))), None);
+        assert!(c.refused(&ask("switch_mode", json!({}))).is_some());
+        // Of the server's own data it is told which path is closed, and of a kept folder which one it is.
+        c.setup.server_dir = "/srv/orb-data".into();
+        assert!(why(&c, &ask("execute", json!({ "command": "ls /srv/orb-data/x" }))).contains("`/srv/orb-data/x`"));
+        c.setup.locked_dirs = vec![dir.path().join("vendor"), dir.path().join("kept")];
+        let kept = dir.path().join("kept");
+        assert!(why(&c, &ask("edit", json!({ "path": kept.join("a.txt").display().to_string() }))).contains(&format!("`{}`", kept.display())));
     }
 
     #[tokio::test]

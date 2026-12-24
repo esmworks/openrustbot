@@ -33,6 +33,14 @@ impl Hub {
                 .fetch_optional(&mut *conn)
                 .await?;
             if let Some(id) = waiting {
+                // A bot may not wait on the server's own card (`cards::wait`), so it is not sent to.
+                if self.cards.by_server(&id) {
+                    anyhow::bail!(
+                        "The person has not answered a card yet that the server asked them for another of your steps. That card is \
+                         not yours to wait for: its step ends when they answer. Go on with what does not need this answer and ask \
+                         after that, or put the question in your reply."
+                    );
+                }
                 anyhow::bail!("Card {id} still waits for the person. Wait for it with wait_for_card before asking again.");
             }
         }
