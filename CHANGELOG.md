@@ -8,8 +8,15 @@ start.
 
 ## Unreleased
 
+### Added
+
+- "Send now" beside a message the bot has yet to read, in the desktop app: the work under way stops and the bot reads the
+  message at once. A routine or a task is stopped only after you confirm it.
+
 ### Fixed
 
+- The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,
+  and whether the bot reads them once the step it is on ends or in a turn of their own.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were
   away is now shown in one go instead of message by message, and a connection that died meanwhile is made again at
   once, without waiting for it to answer.
