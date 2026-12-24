@@ -22,6 +22,8 @@ struct ReplyLinksTests {
             ("sandbox:/data/çizelge.csv", "/data/çizelge.csv"),
             ("/data/%C3%A7izelge.csv", "/data/çizelge.csv"),
             ("/data/my%20files/x.pdf", "/data/my files/x.pdf"),
+            ("/data/3E%20Kural%20Defteri.md", "/data/3E Kural Defteri.md"),
+            ("</data/3E Kural Defteri.md>", "/data/3E Kural Defteri.md"),
             ("/data/50%.csv", "/data/50%.csv"),
             ("/data/a#1.csv", "/data/a#1.csv"),
             ("/data/a?b.csv", "/data/a?b.csv"),

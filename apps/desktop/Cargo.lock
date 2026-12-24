@@ -4517,6 +4517,7 @@ dependencies = [
  "opencode-i18n",
  "opencode-kernel",
  "opencode-kit",
+ "percent-encoding",
  "png",
  "protocol",
  "qrcode",
