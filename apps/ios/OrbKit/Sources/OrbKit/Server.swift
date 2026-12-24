@@ -317,6 +317,9 @@ struct FeedLimits: Sendable {
     var opening: Duration = .seconds(30)
     /// How long `check()` waits for its pong. A live connection answers well within it, even across the relay.
     var probe: Duration = .seconds(4)
+    /// Away from the screen for this long, and the connection is taken for dead without asking. The system stops an
+    /// app seconds after it leaves the screen, and a tunnel through the relay ends once an end is silent for 10 s.
+    var away: Duration = .seconds(10)
 }
 
 /// The WebSocket the feed reads, so that a test can stand in for the network.
@@ -374,6 +377,11 @@ public final class Feed {
     var heard: Heard?
     /// The pong `check()` waits for.
     var probe: Task<Void, Never>?
+    /// The question whether the key still works, while it is asked.
+    var asking: Task<Bool, Never>?
+
+    /// Away from the screen for this long, a connection is made again rather than asked whether it lives.
+    public static let away = FeedLimits().away
 
     /// `unauthorized` runs once, and the connection stops, when the server no longer takes the key.
     public convenience init(endpoint: Endpoint, store: ChatStore, unauthorized: @escaping @MainActor () -> Void = {}) {
@@ -411,14 +419,24 @@ public final class Feed {
         task = nil
         nap?.cancel()
         probe?.cancel()
+        asking?.cancel()
     }
 
     /// Back on the screen, or on a network again: the socket may have died while the app was away, and would be taken
     /// for dead only after `limits.silence`. The server is asked for a pong now, and the socket closed when none comes
-    /// within `limits.probe`; a feed waiting to try again tries now.
-    public func check() {
+    /// within `limits.probe`; a feed waiting to try again tries now. After `away` from the screen for `limits.away` or
+    /// longer the socket is not asked but made anew: waiting for a pong that will not come kept the person looking at
+    /// old messages.
+    public func check(away: Duration = .zero) {
         wake()
-        guard let ws = socket, let heard, heard.last != nil else { return }
+        guard let ws = socket, let heard else { return }
+        if away >= limits.away {
+            probe?.cancel()
+            heard.gaveUp = true
+            ws.cancel()
+            return
+        }
+        guard heard.last != nil else { return }
         let asked = ContinuousClock.now
         let wait = limits.probe
         probe?.cancel()
@@ -441,10 +459,29 @@ public final class Feed {
     public func wake() {
         woken = true
         nap?.cancel()
+        // Asked over a way that died with the socket, it would hold the next try up.
+        asking?.cancel()
     }
 
-    /// Waits `seconds`, spread, unless `wake()` ends the wait first.
+    /// Whether the server refuses the key; nil when it did not answer within `limits.probe`, or `wake()` came first.
+    /// A socket that dies with its tunnel fails at once, but a request over that tunnel hangs for up to a minute.
+    func keyRefused(at endpoint: Endpoint) async -> Bool? {
+        let ask = Task { await refused(endpoint) }
+        asking = ask
+        let wait = limits.probe
+        let limit = Task {
+            try? await Task.sleep(for: wait)
+            if !Task.isCancelled { ask.cancel() }
+        }
+        let answer = await ask.value
+        limit.cancel()
+        asking = nil
+        return ask.isCancelled ? nil : answer
+    }
+
+    /// Waits `seconds`, spread, unless `wake()` ends the wait first or came since the last try.
     func pause(_ seconds: Double) async {
+        if woken { return }
         let nap = Task { _ = try? await Task.sleep(for: .seconds(spread(seconds))) }
         self.nap = nap
         await nap.value
@@ -487,23 +524,23 @@ public final class Feed {
                 self.heard = nil
             }
             ws.resume()
+            let inbox = FeedInbox()
             do {
                 // `receive()` does not end when the task is cancelled; closing the socket ends it.
                 try await withTaskCancellationHandler {
                     let sub = ClientMsg.subscribe(ClientMsgSubscribe(since: store.lastRev))
                     try await ws.send(String(decoding: try JSONEncoder().encode(sub), as: UTF8.self))
-                    while true {
-                        let message = try await ws.receive()
+                    Task.detached(priority: .userInitiated) { await inbox.read(ws) }
+                    for await _ in inbox.bell {
                         if Task.isCancelled { return }
+                        let words = inbox.take()
+                        guard !words.isEmpty else { continue }
                         heard.last = .now
                         store.connected = true
                         store.problem = nil
                         wait = 0.5
-                        switch message {
-                        case .string(let s): store.apply(json: Data(s.utf8))
-                        case .data(let d): store.apply(json: d)
-                        @unknown default: break
-                        }
+                        woken = false
+                        store.apply(words)
                         if store.startOver {
                             // What was kept is gone; this socket subscribed from its rev, so a new one asks for all.
                             store.startOver = false
@@ -512,6 +549,7 @@ public final class Feed {
                             return
                         }
                     }
+                    if let end = inbox.end { throw end }
                 } onCancel: {
                     ws.cancel()
                 }
@@ -529,12 +567,15 @@ public final class Feed {
                 } else {
                     store.problem = error.localizedDescription
                     // A refused upgrade looks like any dropped socket; ask over HTTP whether the key still works.
-                    let refusedKey = if ws.status == 401 { true } else { await refused(endpoint) }
-                    if refusedKey {
+                    let refusedKey = if ws.status == 401 { true } else { await keyRefused(at: endpoint) }
+                    if Task.isCancelled { return }
+                    if refusedKey == true {
                         task = nil
                         unauthorized()
                         return
                     }
+                    // No answer there either: the way is dead, not only the socket.
+                    if refusedKey == nil { route.dropped(endpoint) }
                 }
             }
             await pause(wait)

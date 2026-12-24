@@ -271,6 +271,18 @@ public final class ChatStore {
         }
     }
 
+    /// Everything the feed brought since the last time, in one pass, so the screen is drawn once for all of it. After
+    /// a `hello` of another history the rest is left: the feed asks for everything again.
+    func apply(_ words: [Result<ServerMsg, any Error>]) {
+        for word in words {
+            switch word {
+            case .success(let event): apply(event)
+            case .failure(let error): decodeErrors.append("\(error)")
+            }
+            if startOver { return }
+        }
+    }
+
     public func apply(_ event: ServerMsg) {
         switch event {
         case .hello(let h):
