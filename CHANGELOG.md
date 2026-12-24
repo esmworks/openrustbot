@@ -17,9 +17,14 @@ start.
 
 - The following of the person's work keeps fifty open matters, not twenty. A person with much going on filled the list,
   and what came after was only named in the chat, where it was easily forgotten.
+- In a chat you share with those who use the bot, the bot can again change itself and your other bots when you ask:
+  their settings, their skills, archiving one. It shows the change on a card first, as others write there too. When
+  someone else wrote last, it still changes nothing.
 
 ### Fixed
 
+- In a shared chat, someone else could answer the cards that ask before a mail is sent from your account or a saved
+  password is used. Only the chat's owner answers them now, as was already so for a bot's approvals.
 - The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,
   and whether the bot reads them once the step it is on ends or in a turn of their own.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were

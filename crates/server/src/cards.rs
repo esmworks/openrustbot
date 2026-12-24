@@ -398,6 +398,12 @@ pub fn is_approval(card: &protocol::Card) -> bool {
     matches!(&card.spec, CardSpec::Question { questions } if matches!(questions.as_slice(), [only] if only.id == APPROVAL))
 }
 
+/// Whether the card is its chat's owner's alone to answer: an approval, and in a shared chat also what the server
+/// itself asks before it acts for the owner (a change of their bots, a mail from their account, a saved password).
+pub(crate) fn owners_alone(app: &App, card: &protocol::Card) -> bool {
+    is_approval(card) || (app.hub.is_together(&card.chat) && app.hub.cards.by_server(&card.id))
+}
+
 /// The id of an approval card's one question.
 pub const APPROVAL: &str = "approval";
 
@@ -431,7 +437,7 @@ pub fn kept(spec: &CardSpec, answer: &CardAnswer) -> CardAnswer {
 
 pub enum Refused {
     NotFound,
-    /// An approval is answered by the person the chat belongs to alone.
+    /// The card is answered by the person the chat belongs to alone ([`owners_alone`], and any card of a group chat).
     NotYours,
     Closed,
     Invalid(Text),
@@ -448,7 +454,7 @@ pub async fn settle(app: &App, person: &str, id: &str, values: Option<&[CardValu
     }
     // What a bot may do is the owner's to allow: a member of a group chat sees the card but cannot answer it. There
     // that holds for every card, as a mail to send or a post to make is one of the owner's account.
-    if (is_approval(&card) || app.hub.is_group_chat(&card.chat)) && app.hub.chat(&card.chat).await?.is_none_or(|c| c.owner != person) {
+    if (owners_alone(app, &card) || app.hub.is_group_chat(&card.chat)) && app.hub.chat(&card.chat).await?.is_none_or(|c| c.owner != person) {
         return Ok(Err(Refused::NotYours));
     }
     let (state, outcome) = match values {

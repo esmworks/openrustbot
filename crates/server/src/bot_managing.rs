@@ -9,9 +9,11 @@
 //! from then on. In a turn a routine, a task or another bot started, nobody reads the chat, so a change of another bot,
 //! or of what a bot runs on or of its skills, asks on a card as well, and archiving another bot always does.
 //!
-//! In a chat where someone other than the person writes (a guest's chat on a chat app, a group) the words asking for a
-//! change may be theirs, and a card there could be answered by them, so nothing here works; and a bot another person
-//! shared is its owner's, so it works on itself only.
+//! In a guest's chat on a chat app or a group the words asking for a change may be someone else's, so nothing here
+//! works; and a bot another person shared is its owner's, so it works on itself only. The chat the person shares with
+//! those who use the bot is still where they work with it, so a change is made there when the last words are their own.
+//! What others wrote before is in the bot's session too, so each such change waits for a card, which only the person
+//! answers (`cards::owners_alone`). The person's other bots are not read from there, as the others would read the answer.
 
 use crate::App;
 use crate::cards::{self, Confirmed};
@@ -144,21 +146,38 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
     Ok((person, access))
 }
 
-/// Refuses a change of a bot in a chat where someone other than the person writes: the words asking for it may be
-/// theirs, and so may the yes on a card.
-async fn only_person_writes(app: &App, caller: &Caller) -> anyhow::Result<()> {
+/// Refuses a change of a bot where the words asking for it may not be the person's: in a guest's chat, a group, and a
+/// chat they share when someone else wrote last. Gives whether the chat is shared, where every change waits for a card.
+async fn may_change(app: &App, caller: &Caller, itself: bool) -> anyhow::Result<bool> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    if chat.guest.is_some() || chat.group || app.hub.is_together(&chat.id) {
+    let shared = app.hub.is_together(&chat.id);
+    if itself && (chat.guest.is_some() || chat.group) {
         bail!("Here someone other than the person you work for writes, so no bot is changed from here, not even you; the person changes bots in their own chat or on a bot's page.");
+    }
+    if !itself {
+        others_are_its_persons(&chat)?;
+    }
+    if shared && !app.hub.owner_wrote_last(&chat.id).await? {
+        bail!("The person you work for shares this chat with others, and someone else wrote here last, so no bot is changed now. Do not try again until the person asks for it here themselves; they can also change it on the bot's page.");
+    }
+    Ok(shared)
+}
+
+/// Refuses work on another bot in a chat where someone other than the person writes or reads, and for a bot another
+/// person shared with them.
+pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
+    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
+    others_are_its_persons(&chat)?;
+    if app.hub.is_together(&chat.id) {
+        bail!("The person you work for shares this chat with others, who read what is said here, so their other bots are not reached this way from it. Do not try again here; the person can ask for it in a chat with you they do not share.");
     }
     Ok(())
 }
 
-/// Refuses work on another bot in a chat where someone other than the person writes, and for a bot another person
-/// shared with them: that bot is its owner's, not a hand over the person's other bots.
-pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
-    let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    if chat.guest.is_some() || chat.group || app.hub.is_together(&chat.id) {
+/// Refuses work on another bot in a guest's chat or a group, and for a bot another person shared with the person: that
+/// bot is its owner's, not a hand over the person's other bots.
+fn others_are_its_persons(chat: &crate::hub::ChatRow) -> anyhow::Result<()> {
+    if chat.guest.is_some() || chat.group {
         bail!("Here someone other than the person you work for writes, so you work on yourself only; their other bots are theirs to change.");
     }
     if chat.bot.owner.as_deref().is_some_and(|o| o != chat.owner) {
@@ -229,11 +248,7 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     let refused = |f: crate::api::Failure| anyhow::anyhow!(f.2.render(locale));
     let bot = target(app, caller, &c.bot).await?;
     let itself = bot.id == me.id;
-    if itself {
-        only_person_writes(app, caller).await?;
-    } else {
-        may_reach_others(app, caller).await?;
-    }
+    let shared = may_change(app, caller, itself).await?;
     // These run commands without a sandbox, so only the person puts a bot on one, from the bot's page.
     if c.engine.as_deref().is_some_and(|e| !matches!(e, "claude" | "codezal" | "codex")) {
         bail!("A bot puts a bot on claude, codezal or codex; the other agents are the person's to choose.");
@@ -258,7 +273,7 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     // See the module's notes for when a change waits for a card.
     let runs_on = change.engine.is_some() || change.model.is_some() || change.effort.is_some();
     let here = cards::person_here(app, caller).await;
-    if change.instructions.is_some() || (!here && (runs_on || !itself)) {
+    if shared || change.instructions.is_some() || (!here && (runs_on || !itself)) {
         let mut lines = vec![];
         if let Some(n) = &change.name {
             lines.push(format!("Name: {n}"));
@@ -297,7 +312,7 @@ async fn archive(app: &App, caller: &Caller, me: &protocol::Bot, name: &str) -> 
     if bot.id == me.id {
         bail!("A bot does not archive itself; the person archives it from its page.");
     }
-    may_reach_others(app, caller).await?;
+    may_change(app, caller, false).await?;
     let question = Text::with(Key::BotArchiveConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
     let detail = "It takes no more messages and its routines stop. It can be brought back from the archive.";
     if let Some(why) = ask_with(app, caller, &question, detail, Key::BotArchiveAllow, Key::BotChangeDeny, true).await? {
@@ -313,13 +328,10 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     let locale = app.locale_of(&caller.person);
     let bot = target(app, caller, &s.bot).await?;
     let itself = bot.id == me.id;
-    if itself {
-        only_person_writes(app, caller).await?;
-    } else {
-        may_reach_others(app, caller).await?;
-    }
-    // See the module's notes for when a change waits for a card; only taking a catalog skill for itself never does.
-    let card = !cards::person_here(app, caller).await;
+    let shared = may_change(app, caller, itself).await?;
+    // See the module's notes for when a change waits for a card; taking a catalog skill for itself does only in a chat
+    // the person shares.
+    let card = shared || !cards::person_here(app, caller).await;
     let (person, _) = acting(app, caller).await?;
     crate::api::usable_bot(app, &person, &bot.id, crate::hub::Use::Edit).await.map_err(|f| anyhow::anyhow!(f.2.render(locale)))?;
     let data = app.config.data_dir.clone();
@@ -357,8 +369,9 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         return Ok(format!("You have the {name} skill already."));
     }
     // A catalog skill a bot takes for itself is only instructions that come with the app, which the person can take
-    // away; a card for it asks the person about a step of the work they gave, so none is shown.
-    if itself {
+    // away; a card for it asks the person about a step of the work they gave, so none is shown where nobody
+    // else writes.
+    if itself && !shared {
         let (id, n) = (me.id.clone(), name.clone());
         tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &description, &body)).await??;
         return Ok(format!("The {name} skill is on for you."));

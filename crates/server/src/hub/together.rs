@@ -42,6 +42,15 @@ impl Hub {
         self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).together.contains_key(chat)
     }
 
+    /// Whether the last words a person wrote in the chat are its owner's: what they ask for is then theirs, though
+    /// others write there too, also into a turn the owner started.
+    pub async fn owner_wrote_last(&self, chat: &str) -> anyhow::Result<bool> {
+        let last: Option<String> =
+            sqlx::query_scalar("SELECT author_id FROM messages WHERE chat = ? AND author_kind = 'person' ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(chat).fetch_optional(&self.read).await?;
+        let owners = self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(last.is_some() && owners.chats.get(chat) == last.as_ref())
+    }
+
     /// The people besides its owner who wrote in the shared chat and still read it: those its news concerns. None for
     /// a chat that is not shared.
     pub async fn wrote_together(&self, chat: &str) -> anyhow::Result<Vec<String>> {

@@ -113,7 +113,7 @@ async fn hand_over(
     // Words sent with an ask key are a script's, not the person's: they answer no card or waiting run, the bot is told
     // so, and they steer no turn going, as such a question waits for the turn that answers it (`asked_words`).
     let by_key = crate::asked_words::sent_by_key(nonce);
-    let waiting = waiting.filter(|c| !by_key && infos.is_empty() && (!crate::cards::is_approval(c) || chat.owner == me.id));
+    let waiting = waiting.filter(|c| !by_key && infos.is_empty() && (chat.owner == me.id || !crate::cards::owners_alone(app, c)));
     // Said at once, rather than as a failed turn after the message; the runner checks again for every turn.
     if waiting.is_none() && chat.bot.paused != Some(true) && let Some(why) = crate::usage::reached(app, chat).await? {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why));

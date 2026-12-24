@@ -182,3 +182,88 @@ async fn a_bot_shared_before_there_was_a_choice_keeps_its_chat_until_its_owner_o
     assert_eq!(chats(&s, None, &bot).await[0].together, Some(false));
     s.shutdown().await;
 }
+
+async fn tool(s: &Server, key: &str, name: &str, args: serde_json::Value) -> (bool, String) {
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+    let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
+    assert_eq!(status, 200, "{text}");
+    let r: serde_json::Value = serde_json::from_str(&text).unwrap();
+    (r["result"]["isError"] == true, r["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+}
+
+async fn pending(feed: &mut Feed) -> protocol::Card {
+    loop {
+        if let ServerMsg::Card { card, .. } = feed.next().await
+            && card.state == protocol::CardState::Pending
+        {
+            return *card;
+        }
+    }
+}
+
+/// The owner works with the bot in the chat they share, so what they ask of their bots is done there, on their own yes;
+/// others write there too, whose words and yes change nothing.
+#[tokio::test]
+async fn the_owner_changes_bots_from_the_shared_chat_and_nobody_else_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let me = state(&s, None).await.me;
+    let made = s.app.hub.create_bot(&me.id, &protocol::CreateBot { name: "Yardımcı".into(), ..Default::default() }, "script").await.unwrap();
+    let (bot, chat) = (made.bot.id, made.chat.id);
+    let books = s.app.hub.create_bot(&me.id, &protocol::CreateBot { name: "Muhasebe".into(), ..Default::default() }, "script").await.unwrap().bot.id;
+    share(&s, &bot, json!({ "shares": [{ "person": "p-ada", "level": "talk" }], "together": true })).await;
+    let data = s.app.config.data_dir.clone();
+    server::skills::put(&data, &bot, "kural-defteri", "Kuralları tutar.", "Her kuralı kaynağıyla yaz.").unwrap();
+    let has = |bot: &str, skill: &str| server::skills::exists(&data, bot, skill);
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: me.id.clone() });
+    let give = |to: &'static str, skill: &'static str| tool(&s, &key, "bot_skill", json!({ "bot": to, "skill": skill, "on": true }));
+    let answer = |who, card: String| {
+        let s = &s;
+        async move { ask(s, who, "POST", &format!("/api/cards/{card}/answer"), Some(json!({ "values": [{ "id": "confirm", "values": ["yes"] }] }))).await.0 }
+    };
+
+    let mut feed = s.connect(None).await;
+    assert_eq!(say(&s, None, &chat, "o1", &format!("slowest {}", "word ".repeat(40))).await, 200);
+    while !s.app.hub.running(&chat).await {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    // The card shows the whole skill; Ada sees it, and neither her yes nor her words answer it.
+    let pressed = async {
+        let card = pending(&mut feed).await;
+        assert!(serde_json::to_string(&card.spec).unwrap().contains("Her kuralı kaynağıyla yaz."));
+        assert_eq!(answer(Some(ADA), card.id.clone()).await, 403);
+        assert_eq!(say(&s, Some(ADA), &chat, "a1", "olsun").await, 200);
+        assert_eq!(s.app.hub.card(&card.id).await.unwrap().unwrap().state, protocol::CardState::Pending);
+        assert!(!has(&books, "kural-defteri"));
+        assert_eq!(answer(None, card.id).await, 200);
+    };
+    let ((failed, said), ()) = tokio::join!(give("Muhasebe", "kural-defteri"), pressed);
+    assert!(!failed && has(&books, "kural-defteri"), "{said}");
+
+    // Ada wrote last, into the turn the owner started: nothing changes and no card is shown, for the bot itself neither.
+    for to in ["Muhasebe", "Yardımcı"] {
+        let (failed, said) = give(to, "fact-check").await;
+        assert!(failed && said.contains("someone else wrote here last"), "{said}");
+    }
+    let (failed, said) = tool(&s, &key, "bot_update", json!({ "bot": "Muhasebe", "description": "Başka iş." })).await;
+    assert!(failed && said.contains("someone else wrote here last"), "{said}");
+    let (failed, said) = tool(&s, &key, "bot_archive", json!({ "bot": "Muhasebe" })).await;
+    assert!(failed && said.contains("someone else wrote here last"), "{said}");
+
+    // Once the owner writes again it does, still on a card where a chat of their own would show none.
+    assert_eq!(say(&s, None, &chat, "o2", "devam").await, 200);
+    let pressed = async {
+        let card = pending(&mut feed).await;
+        assert_eq!(answer(None, card.id).await, 200);
+    };
+    let ((failed, said), ()) = tokio::join!(give("Yardımcı", "fact-check"), pressed);
+    assert!(!failed && has(&bot, "fact-check"), "{said}");
+
+    // The others would read the answer, so the owner's other bots are not read from here.
+    for name in ["bot_read", "bot_chats_read"] {
+        let (failed, said) = tool(&s, &key, name, json!({ "bot": "Muhasebe" })).await;
+        assert!(failed && said.contains("shares this chat with others"), "{name}: {said}");
+    }
+    s.shutdown().await;
+}
