@@ -35,10 +35,37 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/file_sizes.py
 
-  server:
-    name: server (lint and test)
+  # Beside the tests rather than before them: neither uses what the other builds, and the tests are the longer of the two.
+  clippy:
+    name: server (lint)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: always
+      # The same Rust the server image is built with (docker/Dockerfile).
+      RUST_VERSION: '1.96'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: System libraries
+        # OpenSSL's libcrypto for SQLCipher, which seals the server's database file.
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libssl-dev pkg-config
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
+      - name: Clippy
+        # The panic lints are `deny` in Cargo.toml, so one of them fails the job; other warnings are shown.
+        run: cargo clippy --workspace --all-targets --locked
+
+  server:
+    name: server (test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -47,16 +74,21 @@ jobs:
       RUST_VERSION: '1.96'
       # Incremental files only help a machine that builds again, and they take disk the tests need (below).
       CARGO_INCREMENTAL: '0'
+      NEXTEST_VERSION: '0.9.154'
+      NEXTEST_SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Disk space
-        # The workspace's test binaries filled the runner's disk until the linker crashed (a bus error in ld); the
-        # runner's toolkits for other languages are not used here.
+        # The workspace's test binaries once filled the runner's disk until the linker crashed (a bus error in ld).
+        # Taking away the runner's toolkits for other languages takes two minutes, so only where the room is short.
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            df -h /
+          fi
       - name: System libraries
         # OpenSSL's libcrypto for SQLCipher, which seals the server's database file.
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libssl-dev pkg-config
@@ -66,12 +98,23 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Rust
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
-      - name: Clippy
-        # The panic lints are `deny` in Cargo.toml, so one of them fails the job; other warnings are shown.
-        run: cargo clippy --workspace --all-targets --locked
+      - name: Nextest
+        # Held to one release by its digest, as the actions are by their commit.
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
+      - name: Build the tests
+        run: cargo nextest run --workspace --locked --profile ci --no-run
       - name: Tests
-        # Every test program runs even after one failed: stopping at the first hid the failures behind it, and each took
-        # a run of its own to be seen.
-        run: cargo test --workspace --locked --no-fail-fast
+        # The programs' tests side by side, all of them even after one failed (.config/nextest.toml).
+        run: cargo nextest run --workspace --locked --profile ci
+      - name: Doc tests
+        # Nextest does not run these. They run after a failed test too, so one run shows every failure.
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --doc --locked --no-fail-fast
+      - name: Disk left
+        if: ${{ !cancelled() }}
+        run: df -h /
