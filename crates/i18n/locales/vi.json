@@ -352,6 +352,7 @@
   "telegram_card_chosen": "Đã trả lời: {choice}",
   "chat_app_working": "Đang xử lý…",
   "chat_app_stop": "Dừng",
+  "chat_app_card_long": "{bot} đang chờ câu trả lời của bạn: {question} Nội dung quá dài để hiển thị đầy đủ ở đây, nên hãy đọc và trả lời trong ứng dụng.",
   "chat_app_card_secret": "{bot} đang chờ câu trả lời của bạn: {question} Nó hỏi một bí mật, nên hãy trả lời trong ứng dụng, không phải ở đây.",
   "whatsapp_talk_pick": "Viết /bot và tên một bot để trò chuyện với nó tại đây. Các bot của bạn: {bots}",
   "whatsapp_talk_picked": "Những gì bạn viết ở đây giờ gửi đến {bot}. /bot và một tên khác sẽ đổi nó.",

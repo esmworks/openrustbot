@@ -352,6 +352,7 @@
   "telegram_card_chosen": "Dijawab: {choice}",
   "chat_app_working": "Sedang dikerjakan…",
   "chat_app_stop": "Hentikan",
+  "chat_app_card_long": "{bot} menunggu jawaban Anda: {question} Isinya terlalu panjang untuk ditampilkan utuh di sini, jadi baca dan jawab di aplikasi.",
   "chat_app_card_secret": "{bot} menunggu jawaban Anda: {question} Ini meminta rahasia, jadi jawab hanya di aplikasi, bukan di sini.",
   "whatsapp_talk_pick": "Tulis /bot dan nama bot untuk berbicara dengannya di sini. Bot Anda: {bots}",
   "whatsapp_talk_picked": "Apa yang Anda tulis di sini sekarang menuju {bot}. /bot dan nama lain mengubahnya.",

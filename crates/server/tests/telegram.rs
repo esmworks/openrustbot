@@ -454,6 +454,54 @@ async fn a_step_waiting_for_approval_is_asked_with_buttons_and_a_press_answers_i
     s.shutdown().await;
 }
 
+/// What a bot is told to do for good is not approved by the part of it a message holds: a long one waits in the app.
+#[tokio::test]
+async fn a_yes_to_more_than_a_message_holds_is_asked_in_the_app_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (bot, fake) = paired(&s).await;
+    fake.lock().unwrap().updates.push(message(70, 70, ME, MY_CHAT, &format!("slowest {}", "word ".repeat(80))));
+    let mut running = None;
+    for _ in 0..300 {
+        let (_, body) = s.http("GET", "/api/state", None, &[]).await;
+        let state: protocol::ServerState = serde_json::from_str(&body).unwrap();
+        for c in &state.chats {
+            if s.app.hub.running(&c.id).await {
+                running = Some((c.id.clone(), state.me.id.clone()));
+            }
+        }
+        if running.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (chat, person) = running.expect("the turn the message began");
+    let caller = server::mcp::Caller { chat, bot, person };
+    let ask = |question: &'static str, detail: String| {
+        let (app, caller) = (s.app.clone(), caller.clone());
+        tokio::spawn(async move { server::cards::confirm_whole(&app, &caller, question, &detail, i18n::Key::BotSkillAllow.into(), i18n::Key::BotSkillDeny.into()).await })
+    };
+    let mut feed = s.connect(None).await;
+    // One card at a time waits in a chat: the first is skipped before the next is asked.
+    for (question, detail, buttons) in [("Uzun beceri?", "kural ".repeat(1000), false), ("Kısa beceri?", "tek kural".to_owned(), true)] {
+        let asking = ask(question, detail);
+        until_said(&fake, MY_CHAT, question).await;
+        let sent = fake.lock().unwrap().calls.iter().find(|(m, b)| m == "sendMessage" && b["text"].as_str().unwrap().contains(question)).unwrap().1.clone();
+        assert_eq!(sent.get("reply_markup").is_some(), buttons, "{sent}");
+        assert_eq!(sent["text"].as_str().unwrap().contains("uygulamada okuyup"), !buttons, "{sent}");
+        let card = loop {
+            if let protocol::ServerMsg::Card { card, .. } = feed.next().await
+                && card.state == protocol::CardState::Pending
+            {
+                break card.id;
+            }
+        };
+        assert_eq!(s.http("POST", &format!("/api/cards/{card}/skip"), None, &[]).await.0, 200);
+        assert!(matches!(asking.await.unwrap().unwrap(), server::cards::Confirmed::No));
+    }
+    s.shutdown().await;
+}
+
 fn group_message(update: i64, id: i64, from: i64, text: &str, extra: Value) -> Value {
     let mut m = json!({
         "message_id": id,

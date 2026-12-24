@@ -201,6 +201,7 @@
   "chat_app_new_chat": "Yeni bir sohbet başladı.",
   "chat_app_text_only": "Burada şimdilik yalnızca yazı okunur; dosyaları uygulamadan gönderin.",
   "chat_app_card_waiting": "{bot} cevabınızı bekliyor: {question} Buraya yazın ya da uygulamadan yanıtlayın.",
+  "chat_app_card_long": "{bot} cevabınızı bekliyor: {question} Tamamı buraya sığmıyor; uygulamada okuyup oradan yanıtlayın.",
   "chat_app_card_secret": "{bot} cevabınızı bekliyor: {question} Gizli bir bilgi istediği için yalnızca uygulamadan yanıtlayın, buraya yazmayın.",
   "whatsapp_talk_pick": "Burada bir botla konuşmak için /bot ve botun adını yazın. Botlarınız: {bots}",
   "whatsapp_talk_picked": "Buraya yazdıklarınız artık {bot} botuna gidiyor. /bot ve başka bir ad bunu değiştirir.",

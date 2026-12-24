@@ -352,6 +352,7 @@
   "telegram_card_chosen": "已回答：{choice}",
   "chat_app_working": "正在处理…",
   "chat_app_stop": "停止",
+  "chat_app_card_long": "{bot} 在等你回答：{question} 内容太长，无法在这里完整显示，请在应用中阅读并回答。",
   "chat_app_card_secret": "{bot} 在等你回答：{question} 它要求的是机密，所以请只在应用中回答，不要在这里回答。",
   "whatsapp_talk_pick": "写 /bot 加机器人的名称，即可在这里与它交谈。你的机器人：{bots}",
   "whatsapp_talk_picked": "你现在在这里写的内容会发给 {bot}。用 /bot 加另一个名称可更换。",

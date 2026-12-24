@@ -352,6 +352,7 @@
   "telegram_card_chosen": "Respondido: {choice}",
   "chat_app_working": "Trabalhando nisso…",
   "chat_app_stop": "Parar",
+  "chat_app_card_long": "{bot} está esperando sua resposta: {question} É longo demais para mostrar inteiro aqui; leia e responda no app.",
   "chat_app_card_secret": "{bot} está esperando sua resposta: {question} Ele pede um segredo, então responda só no app, não aqui.",
   "whatsapp_talk_pick": "Escreva /bot e o nome de um bot para falar com ele aqui. Seus bots: {bots}",
   "whatsapp_talk_picked": "O que você escrever aqui agora vai para {bot}. /bot e outro nome muda isso.",

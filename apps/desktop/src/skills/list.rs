@@ -178,7 +178,8 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     let read: Vec<(&Bot, &[Skill])> = others.iter().filter_map(|b| Some((*b, s.discover.own.get(&b.id)?.as_slice()))).collect();
     let catalog = s.discover.catalog.as_ref().map(|c| c.skills.as_slice());
     let all = lines(have, &read, catalog.unwrap_or_default());
-    if all.len() >= SEARCHED {
+    // Kept while it has words in it, which go on filtering.
+    if all.len() >= SEARCHED || !state.find.text.is_empty() {
         out.push(row().key("skills-search").w_full().child(search(p, "skills-list-find", &state.find, t!("discover_skills_search"), |s| {
             &mut s.discover.list.find
         })));

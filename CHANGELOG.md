@@ -36,7 +36,8 @@ start.
 - A bot's skills open as one list with a switch each: its own, those of your other bots and the catalog's, so a skill
   you have is turned on for another bot there. A bot without skills opened an empty form and offered none of them.
 - A long skill could not be given to another bot by asking for it, nor long instructions changed: past 6,000 characters
-  the bot sent you to the bot's page. The card now shows them whole, however long, and your yes is enough.
+  the bot sent you to the bot's page. The card now shows them whole, however long, in a box that scrolls, and your yes
+  is enough. In Telegram a card too long for one message says that it waits in the app.
 - What a shared chat keeps from those it is shared with could be had by asking the bot to do it in a thread, through a
   task or by another bot. Such work is now held to the same limits as the chat it came from.
 - A link in a bot's reply to a file with spaces in its name did nothing when pressed, on the desktop and the phone. It

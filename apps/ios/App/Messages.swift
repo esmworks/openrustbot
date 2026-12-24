@@ -451,7 +451,9 @@ struct CardView: View {
 
     @ViewBuilder func question(_ q: CardQuestion, alone: Bool) -> some View {
         Text(shownWords(q.question)).font(.system(size: 17, weight: .semibold))
-        if let d = q.detail { Text(shownWords(d)).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
+        if let d = q.detail {
+            if d.count > LongDetail.from { LongDetail(words: d) } else { Text(shownWords(d)).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
+        }
         let options = q.options ?? []
         let given = card.answer?.values?.first { $0.id == q.id }?.values ?? []
         if !options.isEmpty {

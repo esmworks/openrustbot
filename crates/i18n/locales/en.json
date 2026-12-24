@@ -201,6 +201,7 @@
   "chat_app_new_chat": "A new chat started.",
   "chat_app_text_only": "Only words are read here for now; send files in the app.",
   "chat_app_card_waiting": "{bot} is waiting for your answer: {question} Write it here, or answer in the app.",
+  "chat_app_card_long": "{bot} is waiting for your answer: {question} It is too long to show here whole, so read and answer it in the app.",
   "chat_app_card_secret": "{bot} is waiting for your answer: {question} It asks for a secret, so answer it in the app only, not here.",
   "whatsapp_talk_pick": "Write /bot and a bot's name to talk to it here. Your bots: {bots}",
   "whatsapp_talk_picked": "What you write here now goes to {bot}. /bot and another name changes it.",

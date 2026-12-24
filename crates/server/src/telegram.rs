@@ -44,6 +44,8 @@ pub const API: &str = "https://api.telegram.org";
 const PAIR_FOR_MS: i64 = 15 * 60 * 1000;
 /// Telegram takes 4096 UTF-16 units a message; this many characters leaves room.
 const CHUNK: usize = 3500;
+/// The longest detail of a card shown whole with its question (at most `QUESTION_MAX`) and the bot's name.
+const WHOLE_MAX: usize = 2700;
 /// The "typing" sign lasts five seconds; it is sent again before it fades, for as long as a turn could run.
 const TYPING_EVERY: Duration = Duration::from_millis(4500);
 const TYPING_FOR: Duration = Duration::from_secs(15 * 60);
@@ -730,7 +732,7 @@ async fn on_event(app: &App, msg: &ServerMsg) {
                 tracing::warn!(bot = link.bot, "cannot show Telegram a card: {e}");
             }
         }
-        ServerMsg::Card { card, .. } if card.state == CardState::Pending && buttons(card).is_some() => {
+        ServerMsg::Card { card, .. } if card.state == CardState::Pending && !too_long(card) && buttons(card).is_some() => {
             if let Some((link, place)) = places::of_chat(app, &card.chat).await {
                 let bot = app.hub.bot(&card.bot).await.ok().flatten().map(|(_, b)| b.name).unwrap_or_default();
                 let Some((question, detail, rows)) = buttons(card) else { return };
@@ -756,7 +758,14 @@ async fn on_event(app: &App, msg: &ServerMsg) {
             };
             if let Some((link, place)) = places::of_chat(app, &card.chat).await {
                 let bot = app.hub.bot(&card.bot).await.ok().flatten().map(|(_, b)| b.name).unwrap_or_default();
-                let words = Text::with(if crate::cards::is_secret(card) { Key::ChatAppCardSecret } else { Key::TelegramCardWaiting }, [("bot", bot), ("question", question)]).render(link.locale());
+                let key = if crate::cards::is_secret(card) {
+                    Key::ChatAppCardSecret
+                } else if too_long(card) {
+                    Key::ChatAppCardLong
+                } else {
+                    Key::TelegramCardWaiting
+                };
+                let words = Text::with(key, [("bot", bot), ("question", question)]).render(link.locale());
                 let client = place.client(app, &link);
                 if let Err(e) = client.say(place.tg_chat, &words).await {
                     tracing::warn!(bot = link.bot, "cannot tell Telegram of a card: {e}");
@@ -780,6 +789,14 @@ fn buttons(card: &protocol::Card) -> Option<Asked> {
     }
     let rows: Vec<(String, String)> = q.options.iter().map(|o| (o.label.clone(), format!("c:{}:{}", card.id, o.id))).collect();
     rows.iter().all(|(_, data)| data.len() <= 64).then(|| (q.question.clone(), q.detail.clone(), rows))
+}
+
+/// Whether what the server asks a yes for does not fit whole in one message. What a bot is told to do for good is not
+/// approved by its first part, so such a card is only told of there and answered in the app. An approval of one step
+/// is asked with what fits, which says how much it leaves out.
+fn too_long(card: &protocol::Card) -> bool {
+    let CardSpec::Question { questions } = &card.spec else { return false };
+    card.by_server && !crate::cards::is_approval(card) && questions.iter().filter_map(|q| q.detail.as_deref()).any(|d| d.encode_utf16().count() > WHOLE_MAX)
 }
 
 /// A button of a card pressed on Telegram: the card is answered with its option, when the paired account pressed it

@@ -6,7 +6,7 @@ use crate::Host;
 use crate::text::t;
 use crate::shell::{CHECK, DOWNLOAD, FILE, KEY_ROUND, PEN_LINE, TRIANGLE_ALERT, bot_color, hex};
 use protocol::{Card, CardQuestion, CardSpec, CardState, CardValue, FieldKind, FormField, StatusProgress};
-use rune::{Color, El, Key, KeyEvent, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Select, SelectAppearance};
 use session_view::HOST_PART;
 use session_view::dock::{Variant, button};
@@ -214,6 +214,9 @@ fn marked(words: &str) -> bool {
     })
 }
 
+/// From this many characters on, what a question adds is drawn in a box of its own.
+const LONG_DETAIL: usize = 2000;
+
 /// One question: its words, what it adds, and its options as lettered rows; once answered, only what was chosen.
 fn question(s: &Host, p: &Pal, card: &Card, q: &CardQuestion, n: usize, color: Color, waiting: bool) -> El {
     let words = if marked(&q.question) {
@@ -226,10 +229,28 @@ fn question(s: &Host, p: &Pal, card: &Card, q: &CardQuestion, n: usize, color: C
     };
     let mut out = col().key(format!("q-{n}")).w_full().gap(8.0).child(words);
     if let Some(d) = &q.detail {
-        out = out.child(if marked(d) {
-            session_view::style::markdown_tinted::<Host>(p, d, 0.0, false, p.muted, session_view::genui::width(s))
+        let long = d.chars().count() > LONG_DETAIL;
+        let room = session_view::genui::width(s) - if long { 24.0 } else { 0.0 };
+        let words = if marked(d) {
+            session_view::style::markdown_tinted::<Host>(p, d, 0.0, false, p.muted, room)
         } else {
             text(d.clone()).font(style(14.0, 400.0)).color(p.muted).wrap()
+        };
+        // A long one scrolls in a box, so the answers stay in sight under it.
+        out = out.child(if long {
+            col()
+                .key(format!("detail-{n}"))
+                .w_full()
+                .h(320.0)
+                .px(12.0)
+                .py(9.0)
+                .radius(12.0)
+                .fill(p.layer1)
+                .border(1.0, p.border)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(words)
+        } else {
+            words
         });
     }
     let chosen: Vec<String> = given(card).into_iter().find(|v| v.id == q.id).map(|v| v.values).unwrap_or_default();

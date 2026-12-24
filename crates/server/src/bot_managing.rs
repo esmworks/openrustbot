@@ -386,8 +386,9 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     let (d, id, folder) = (data.clone(), bot.id.clone(), name.clone());
     let replaces = tokio::task::spawn_blocking(move || crate::skills::folder_name(&folder).is_some_and(|f| crate::skills::exists(&d, &id, &f))).await?;
     let mut detail = format!("{description}\n\n{}", body.trim());
+    // First: under a long skill it would be read by few.
     if replaces {
-        detail.push_str(&format!("\n\nThis replaces the {name} skill {} has now.", bot.name));
+        detail.insert_str(0, &format!("This replaces the {name} skill {} has now.\n\n", bot.name));
     }
     let asks = card || written;
     // Only a file written by hand is longer than a skill may be.
