@@ -134,6 +134,9 @@ pub struct CatalogConnection {
     /// Where to make the token, for a service signed in to with one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token_help: Option<String>,
+    /// A header the service wants with its token, for the person to fill in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<CatalogHeader>,
     /// Services of one provider that sign in through the same registered app (`google`): an app already given for
     /// one is used for the others, so it is entered once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,6 +149,13 @@ pub struct CatalogConnection {
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starter: Option<CatalogStarter>,
+}
+
+/// A header a service wants beside the token: its name, and what the service calls it, in the app's language.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct CatalogHeader {
+    pub name: String,
+    pub label: String,
 }
 
 /// A ready routine of a catalog service: what it is called, what its runs ask, and when it runs each day.

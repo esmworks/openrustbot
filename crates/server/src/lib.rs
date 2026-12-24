@@ -68,6 +68,7 @@ mod work_unheard;
 pub mod profile;
 mod memory_work;
 mod one_shot;
+mod kolaybi;
 mod outlook;
 pub mod browser;
 pub mod browser_check;
