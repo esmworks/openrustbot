@@ -50,14 +50,22 @@ async fn stand_in_relay() -> String {
                 let role = hello["role"].as_str().unwrap().to_owned();
                 let id = format!("connection-{:08}", next.fetch_add(1, Ordering::SeqCst));
                 let mut welcome = json!({"type": "welcome", "role": role, "resumeToken": "r", "resumeExpiresAt": 4_000_000_000i64, "iceServers": [], "iceServersExpireAt": 4_000_000_000i64});
-                if role == "host" {
-                    routes.lock().unwrap().host = Some(tx.clone());
-                } else {
-                    welcome["connectionId"] = json!(id);
-                    welcome["hostOnline"] = json!(routes.lock().unwrap().host.is_some());
-                    routes.lock().unwrap().clients.insert(id.clone(), tx.clone());
+                {
+                    let mut routes = routes.lock().unwrap();
+                    if role == "host" {
+                        routes.host = Some(tx.clone());
+                        // A device that came first waits for this word, as from the real relay.
+                        for client in routes.clients.values() {
+                            let _ = client.send(json!({"type": "host-online"}).to_string());
+                        }
+                    } else {
+                        welcome["connectionId"] = json!(id);
+                        welcome["hostOnline"] = json!(routes.host.is_some());
+                        routes.clients.insert(id.clone(), tx.clone());
+                    }
+                    // Under the same lock, so a device hears of a server either in its welcome or after it.
+                    tx.send(welcome.to_string()).unwrap();
                 }
-                tx.send(welcome.to_string()).unwrap();
                 while let Some(Ok(Message::Text(text))) = stream.next().await {
                     let mut message: Value = serde_json::from_str(&text).unwrap();
                     let routes = routes.lock().unwrap();
