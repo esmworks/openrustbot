@@ -82,10 +82,11 @@ jobs:
           persist-credentials: false
       - name: Disk space
         # The workspace's test binaries once filled the runner's disk until the linker crashed (a bus error in ld).
-        # Taking away the runner's toolkits for other languages takes two minutes, so only where the room is short.
+        # They take about 50 GB. Taking away the runner's toolkits for other languages takes two minutes, so it is done
+        # only where the room is short.
         run: |
           df -h /
-          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 50 ]; then
+          if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 70 ]; then
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
             df -h /
           fi
