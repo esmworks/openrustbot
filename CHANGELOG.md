@@ -13,6 +13,11 @@ start.
 - "Send now" beside a message the bot has yet to read, in the desktop app: the work under way stops and the bot reads the
   message at once. A routine or a task is stopped only after you confirm it.
 
+### Changed
+
+- The following of the person's work keeps fifty open matters, not twenty. A person with much going on filled the list,
+  and what came after was only named in the chat, where it was easily forgotten.
+
 ### Fixed
 
 - The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,

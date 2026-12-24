@@ -347,12 +347,12 @@ async fn it_keeps_more_open_matters_than_a_routine_does() {
         let (_, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
         serde_json::from_str::<Value>(&text).unwrap()["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
     };
-    let said = set(20).await;
-    assert!(said.contains("20 open alert"), "{said}");
-    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 20);
-    let said = set(21).await;
-    assert!(said.contains("At most 20") && said.contains("name the rest"), "{said}");
-    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 20, "a refused list leaves the one before it");
+    let said = set(50).await;
+    assert!(said.contains("50 open alert"), "{said}");
+    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 50);
+    let said = set(51).await;
+    assert!(said.contains("At most 50") && said.contains("name the rest"), "{said}");
+    assert_eq!(get::<Today>(&s, "/api/today").await.alerts.len(), 50, "a refused list leaves the one before it");
     end_first_look(&s, &routine.id).await;
     s.shutdown().await;
 }
