@@ -3,7 +3,45 @@
 //! those that started it (a published page's, or a script's with an ask key). The runner records it as a turn starts
 //! (`runner`); the tools and cards read it here.
 
+use crate::App;
 use crate::runner::{Budget, Refused, Runners};
+
+/// What a turn hands on to every turn it leads to: a bot it writes to, a thread it opens, and their answers back.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// Words sent with an ask key are among those that started it, or a turn they started led to it (`asked_words`).
+    pub asked: bool,
+    /// A turn in a shared chat (`hub::together`) led to it: those the chat is shared with may have asked for it, and
+    /// read what comes of it.
+    pub shared: bool,
+}
+
+/// The marks of what the turn in `chat` leads to.
+pub(crate) async fn passed_on(app: &App, chat: &str) -> Marks {
+    Marks { asked: app.runners.asked(chat), shared: others_read(app, chat).await }
+}
+
+/// Whether others than the person may have asked for what the turn in `chat` does, and read what comes of it: in a
+/// shared chat, and in work that began in one, whose answer goes back there. A thread's chat and a task's are known by
+/// where they came from, so that work woken in them later is held the same.
+pub(crate) async fn others_read(app: &App, chat: &str) -> bool {
+    if app.hub.is_together(chat) || app.runners.marks(chat).shared {
+        return true;
+    }
+    let from: Result<Vec<String>, sqlx::Error> =
+        sqlx::query_scalar("SELECT thread_of FROM chats WHERE id = ?1 AND thread_of IS NOT NULL UNION SELECT asked_from FROM tasks WHERE chat = ?1 AND asked_from IS NOT NULL")
+            .bind(chat)
+            .fetch_all(&app.hub.read)
+            .await;
+    match from {
+        Ok(from) => from.iter().any(|c| app.hub.is_together(c)),
+        // Not known, so held as if they did.
+        Err(e) => {
+            tracing::warn!(chat, "cannot read where a chat's work came from: {e:#}");
+            true
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct TurnInfo {
@@ -17,8 +55,7 @@ pub(crate) struct TurnInfo {
     pub(crate) run: Option<String>,
     /// A published page's words are among those that started it (`this_mac`).
     pub(crate) page: bool,
-    /// Words sent with an ask key are among those that started it, or a turn they started led to it (`asked_words`).
-    pub(crate) asked: bool,
+    pub(crate) marks: Marks,
     /// It goes on with a turn that was cut off or ran out of steps: the same work, not a new message of the person's.
     pub(crate) continues: bool,
 }
@@ -31,13 +68,12 @@ impl TurnInfo {
 
     pub(crate) fn new(depth: u32, budget: Option<Budget>) -> Self {
         let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, asked: false, continues: false }
+        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, marks: Marks::default(), continues: false }
     }
 
-    /// A turn the agent started on its own; no person asked it. `asked` when words sent with an ask key started the
-    /// turn it goes on from (`asked_words`).
-    pub(crate) fn unasked(asked: bool) -> Self {
-        TurnInfo { person: false, asked, ..TurnInfo::new(0, None) }
+    /// A turn the agent started on its own; no person asked it. `marks` are those of the turn it goes on from.
+    pub(crate) fn unasked(marks: Marks) -> Self {
+        TurnInfo { person: false, marks, ..TurnInfo::new(0, None) }
     }
 }
 
@@ -48,29 +84,33 @@ impl Runners {
     }
 
     /// Records the chat's turn as running, and keeps it as the chat's last: what runs in the chat after it until the
-    /// next turn keeps its ask-key mark (`asked_words`) and writes to bots under its depth and budget.
+    /// next turn keeps its marks and writes to bots under its depth and budget.
     pub(crate) fn begin(&self, chat: &str, info: TurnInfo) {
         self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned(), info.clone());
         self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(chat.to_owned(), info);
     }
 
-    /// Marks the chat's last turn as one words sent with an ask key started, for a turn a restart cut that goes on.
-    pub(crate) fn mark_asked(&self, chat: &str) {
+    /// Gives the chat's last turn the marks it had, for a turn a restart cut that goes on.
+    pub(crate) fn mark_last(&self, chat: &str, marks: Marks) {
         let mut last = self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        last.entry(chat.to_owned()).or_insert_with(|| TurnInfo::unasked(true)).asked = true;
+        last.entry(chat.to_owned()).or_insert_with(|| TurnInfo::unasked(marks)).marks = marks;
     }
 
     /// Whether words sent with an ask key started the chat's running turn or led to it, or, with no turn running, its
     /// last one: work that turn set going may still call a tool after it ended (`asked_words`).
     pub(crate) fn asked(&self, chat: &str) -> bool {
-        let running = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map(|t| t.asked);
-        running.unwrap_or_else(|| self.was_asked(chat))
+        self.marks(chat).asked
     }
 
-    /// Whether the chat's last turn carried the ask-key mark, for a continue or an answer the agent begins on its own
-    /// after it.
-    pub(crate) fn was_asked(&self, chat: &str) -> bool {
-        self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.asked)
+    /// The marks of the chat's running turn or, with none running, of its last one.
+    pub(crate) fn marks(&self, chat: &str) -> Marks {
+        let running = self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map(|t| t.marks);
+        running.unwrap_or_else(|| self.last_marks(chat))
+    }
+
+    /// The marks of the chat's last turn, for a continue or an answer the agent begins on its own after it.
+    pub(crate) fn last_marks(&self, chat: &str) -> Marks {
+        self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).map(|t| t.marks).unwrap_or_default()
     }
 
     /// The words about to be handed to `chat` without their messages include some sent with an ask key: the turn that
@@ -138,7 +178,7 @@ impl Runners {
         let mut last = self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let info = match turns.get_mut(chat) {
             Some(info) => info,
-            None => last.entry(chat.to_owned()).or_insert_with(|| TurnInfo::unasked(false)),
+            None => last.entry(chat.to_owned()).or_insert_with(|| TurnInfo::unasked(Marks::default())),
         };
         if info.sent >= max {
             return Err(Refused::Turn);
@@ -157,11 +197,11 @@ mod tests {
     fn work_a_turn_left_running_writes_to_bots_under_that_turns_depth_and_budget() {
         let runners = Runners::new(std::sync::Weak::new());
         let budget: Budget = std::sync::Arc::new(1.into());
-        runners.begin("a", TurnInfo { asked: true, ..TurnInfo::new(4, Some(budget)) });
+        runners.begin("a", TurnInfo { marks: Marks { asked: true, shared: true }, ..TurnInfo::new(4, Some(budget)) });
         // The turn ends, as the runner ends it.
         runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove("a");
         assert_eq!(runners.depth("a"), 4);
-        assert!(runners.was_asked("a") && runners.asked("a"));
+        assert!(runners.last_marks("a").shared && runners.marks("a").shared && runners.asked("a"));
         runners.count_sent("a", 10).expect("one send is left");
         assert_eq!(runners.count_sent("a", 10).unwrap_err(), Refused::Total, "the turn's budget, not a new one");
         assert!(!runners.any_running() && !runners.started_by_person("a"), "no turn is made up for it");
@@ -178,7 +218,7 @@ mod tests {
         assert!(runners.started_by_person("a") && !runners.new_work_by_person("a"));
         runners.begin("a", TurnInfo::new(0, None));
         assert!(runners.new_work_by_person("a"));
-        runners.mark_asked("b");
-        assert!(runners.was_asked("b"));
+        runners.mark_last("b", Marks { asked: true, shared: false });
+        assert_eq!(runners.last_marks("b"), Marks { asked: true, shared: false });
     }
 }

@@ -133,6 +133,7 @@ mod tests {
             answered_at: None,
             review: None,
             shown_in: shown_in.map(Into::into),
+            by_server: false,
         };
         let mut store = ChatStore::default();
         store.set_catalog(vec![], vec![], vec![chat("asker", "b"), chat("asked", "c")]);

@@ -97,7 +97,7 @@ async fn turns_waiting_behind_one_that_cannot_start_are_each_taken_up() {
     s.send(&chat, "a", &format!("spend 0.2 {}", "uzun ".repeat(300))).await;
     // Two kinds that are not read together as one turn, as a person's messages are.
     s.app.runners.send(&row, server::runner::Command::Message("first behind".into())).await;
-    s.app.runners.send(&row, server::runner::Command::Wake { prompt: "a follow-up came due".into(), asked: false }).await;
+    s.app.runners.send(&row, server::runner::Command::Wake { prompt: "a follow-up came due".into(), marks: Default::default() }).await;
     let (_, m) = feed.until_bot_message().await;
     assert_eq!(m.status, protocol::MessageStatus::Done, "{m:?}");
     // Neither can start; each ends with why, the second without waiting for something else to be sent.

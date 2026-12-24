@@ -20,6 +20,11 @@ import Testing
         let bo = store(me: "bo", [shared])
         #expect(bo.othersChat("c") == "ada")
         #expect(bo.othersToAnswer(approval("c")) == "ada")
+        var confirm = approval("c")
+        confirm.spec = .question(CardSpecQuestion(questions: [CardQuestion(id: "confirm", question: "?")]))
+        #expect(bo.othersToAnswer(confirm) == nil)
+        confirm.byServer = true
+        #expect(bo.othersToAnswer(confirm) == "ada")
         #expect(bo.shareable(shared) == nil)
         let ada = store(me: "ada", [shared])
         #expect(ada.othersToAnswer(approval("c")) == nil)

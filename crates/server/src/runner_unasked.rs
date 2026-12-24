@@ -47,7 +47,7 @@ pub(crate) async fn open(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool
         return false;
     }
     driver.set_person(false);
-    app.runners.begin(&chat.id, crate::turn_info::TurnInfo::unasked(app.runners.was_asked(&chat.id)));
+    app.runners.begin(&chat.id, crate::turn_info::TurnInfo::unasked(app.runners.last_marks(&chat.id)));
     tracing::info!(chat = chat.id, "the agent answers on its own; shown as a turn");
     true
 }

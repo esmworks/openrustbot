@@ -7,13 +7,14 @@ extension ChatStore {
         return owner
     }
 
-    /// Who may answer the card when that is not the person: an approval in someone else's shared chat is its owner's,
-    /// and so is every card in a group chat they made, as its bots ask there about the owner's accounts.
+    /// Who may answer the card when that is not the person: an approval or a card of the server's own in
+    /// someone else's shared chat is its owner's, and so is every card in a group chat they made, as its bots ask there about the owner's accounts.
     public func othersToAnswer(_ card: Card) -> String? {
         if let group = chats.first(where: { $0.id == card.chat })?.group {
             guard let me, group.owner.id != me else { return nil }
             return group.owner.id
         }
+        if card.byServer == true { return othersChat(card.chat) }
         guard case .question(let q) = card.spec, q.questions.count == 1, q.questions[0].id == "approval" else { return nil }
         return othersChat(card.chat)
     }

@@ -103,14 +103,14 @@ pub(crate) async fn read_tool(app: &App, caller: &crate::mcp::Caller, args: &Val
         None => None,
     };
     let Some(other) = other else {
-        // Those the person shares this chat with read the answer, so it stays with what was said here.
-        if app.hub.is_together(&caller.chat) {
+        // Others read what comes of this turn, so it stays with what was said here.
+        if crate::turn_info::others_read(app, &caller.chat).await {
             let elsewhere = match args["message"].as_str() {
                 Some(id) => app.hub.message(id).await?.is_none_or(|m| m.chat != caller.chat),
                 None => args["chat"].as_str().is_some_and(|c| c != caller.chat),
             };
             if elsewhere {
-                bail!("The person shares this chat with others, so only this chat is read here.");
+                bail!("The person shares this chat, or the one this work came from, with others, so only this chat is read here.");
             }
             let mut here = args.clone();
             if args["message"].is_null()

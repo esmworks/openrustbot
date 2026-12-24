@@ -192,7 +192,7 @@ async fn what_a_bot_does_at_its_desk_unasked_is_told_in_the_chat() {
     r.say("@Ada say \"bir\"").await;
     r.until("Ada's answer", |said| by_bots(said).len() == 1).await;
     let desk = r.s.app.hub.chat(&r.desk(&r.ada).await).await.unwrap().unwrap();
-    let wake = |prompt: &str| server::runner::Command::Wake { prompt: prompt.into(), asked: false };
+    let wake = |prompt: &str| server::runner::Command::Wake { prompt: prompt.into(), marks: Default::default() };
     // A follow-up that came due: its card and its answer are for the person, and the bot it names goes on.
     r.s.app.runners.send(&desk, wake("permit Bash \"touch x\" say \"hazır, şimdi sırada (at)Kodcu\"")).await;
     let said = r.until("a card", |said| said.iter().any(|m| m.parts.iter().any(|p| matches!(p, Part::Card { .. })))).await;

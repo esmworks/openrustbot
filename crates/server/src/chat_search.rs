@@ -38,7 +38,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     let limit = args["limit"].as_i64().unwrap_or(10).clamp(1, 50);
     let since = args["hours"].as_i64().map(|h| crate::now_ms() - h.clamp(1, 8760) * 3_600_000).unwrap_or(0);
     // What the person said in their other chats is not for those they share this one with.
-    let chat = app.hub.is_together(&caller.chat).then_some(caller.chat.as_str());
+    let chat = crate::turn_info::others_read(app, &caller.chat).await.then_some(caller.chat.as_str());
     let bot = (chat.is_some() || !args["all_bots"].as_bool().unwrap_or(false)).then_some(caller.bot.as_str());
     let find = crate::search::Find { bot, person: &caller.person, since, limit, chat };
     let mut hits = crate::search::in_bot_chats(&app.hub.read, query, &find, false).await?;

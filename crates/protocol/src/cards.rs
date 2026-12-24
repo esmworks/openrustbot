@@ -32,6 +32,10 @@ pub struct Card {
     /// person does not read, so it shows where the asking bot wrote from. Words written there answer it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_in: Option<String>,
+    /// The server asked it itself, before it acts for the chat's owner (a change of a bot, a mail, a saved password):
+    /// in a chat others read too, only the owner answers it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_server: bool,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]

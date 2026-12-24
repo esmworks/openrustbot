@@ -338,7 +338,7 @@ async fn wake(app: &App, now: i64, id: &str, owner: &str, bot_id: &str, chat_id:
     if claimed.rows_affected() == 0 {
         return Ok(());
     }
-    app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked: false }).await;
+    app.runners.send(&chat, crate::runner::Command::Wake { prompt, marks: Default::default() }).await;
     Ok(())
 }
 

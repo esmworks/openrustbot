@@ -2357,8 +2357,11 @@ public struct Card: Codable, Sendable, Equatable {
     /// The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the
     /// person does not read, so it shows where the asking bot wrote from. Words written there answer it.
     public var shownIn: String?
+    /// The server asked it itself, before it acts for the chat's owner (a change of a bot, a mail, a saved password):
+    /// in a chat others read too, only the owner answers it.
+    public var byServer: Bool?
 
-    public init(id: String, chat: String, turn: String, bot: String, spec: CardSpec, state: CardState, answer: CardAnswer? = nil, createdAt: Int64, answeredAt: Int64? = nil, review: String? = nil, shownIn: String? = nil) {
+    public init(id: String, chat: String, turn: String, bot: String, spec: CardSpec, state: CardState, answer: CardAnswer? = nil, createdAt: Int64, answeredAt: Int64? = nil, review: String? = nil, shownIn: String? = nil, byServer: Bool? = nil) {
         self.id = id
         self.chat = chat
         self.turn = turn
@@ -2370,6 +2373,7 @@ public struct Card: Codable, Sendable, Equatable {
         self.answeredAt = answeredAt
         self.review = review
         self.shownIn = shownIn
+        self.byServer = byServer
     }
 }
 

@@ -49,7 +49,7 @@ async fn a_message_behind_a_turn_is_told_and_read_now_before_other_work() {
     let first = s.send(&chat, "n1", "slowest please").await.message;
     turn_started(&mut feed).await;
     let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.runners.send(&row, server::runner::Command::Pressed { prompt: "slowest work".into(), asked: false }).await;
+    s.app.runners.send(&row, server::runner::Command::Pressed { prompt: "slowest work".into(), marks: Default::default() }).await;
     let second = s.send(&chat, "n2", "kiraz").await.message;
     assert_eq!(told(&mut feed).await, (vec![waits(&second.id, false)], false));
     // An app that connects meanwhile is told too.

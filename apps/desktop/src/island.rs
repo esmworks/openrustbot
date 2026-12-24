@@ -994,6 +994,7 @@ mod tests {
             answered_at: None,
             review: None,
             shown_in: None,
+            by_server: false,
         }
     }
 

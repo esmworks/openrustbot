@@ -48,10 +48,11 @@ impl Hub {
             answered_at: None,
             review: None,
             shown_in,
+            by_server: by != crate::cards::Asker::Bot,
         };
         let asker = Author::Bot { id: l.bot.id.clone(), name: l.bot.name.clone() };
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at, shown_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO cards (id, chat, turn, bot, spec, state, created_at, shown_in, by_server) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&card.id)
             .bind(chat)
             .bind(&card.turn)
@@ -60,6 +61,7 @@ impl Hub {
             .bind(card_state_str(state))
             .bind(card.created_at)
             .bind(&card.shown_in)
+            .bind(card.by_server)
             .execute(&mut *tx)
             .await?;
         let event = write_event(&mut tx, Some(chat), None, |rev| ServerMsg::Card { rev, card: Box::new(card.clone()) }).await?;
@@ -205,7 +207,7 @@ pub(super) async fn expire_cards(conn: &mut SqliteConnection, chat: Option<&str>
 }
 
 pub(super) async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<Option<protocol::Card>> {
-    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review, shown_in FROM cards WHERE id = ?")
+    let row = sqlx::query("SELECT id, chat, turn, bot, spec, state, answer, created_at, answered_at, review, shown_in, by_server FROM cards WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await?;
@@ -222,6 +224,7 @@ pub(super) async fn load_card(conn: &mut SqliteConnection, id: &str) -> anyhow::
         answered_at: r.get(8),
         review: r.get(9),
         shown_in: r.get(10),
+        by_server: r.get(11),
     }))
 }
 

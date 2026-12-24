@@ -105,6 +105,8 @@ async fn hand_over(
     let handed = crate::files::hand_to_agent(app, chat, &me.id, &files).await?;
     // While a card waits, the turn waits on it: words written without files answer the card, not a new turn.
     let waiting = app.hub.waiting_card(&chat.id).await?;
+    // A card that is the owner's alone takes nothing from the others who write in the chat, who go on writing there.
+    let waiting = waiting.filter(|c| chat.owner == me.id || !crate::cards::owners_alone(app, c));
     // A secret written here would be saved as a message; it goes to its card.
     if waiting.as_ref().is_some_and(crate::cards::is_secret) {
         return Err(bad(Key::CardSecret));
@@ -113,7 +115,7 @@ async fn hand_over(
     // Words sent with an ask key are a script's, not the person's: they answer no card or waiting run, the bot is told
     // so, and they steer no turn going, as such a question waits for the turn that answers it (`asked_words`).
     let by_key = crate::asked_words::sent_by_key(nonce);
-    let waiting = waiting.filter(|c| !by_key && infos.is_empty() && (chat.owner == me.id || !crate::cards::owners_alone(app, c)));
+    let waiting = waiting.filter(|_| !by_key && infos.is_empty());
     // Said at once, rather than as a failed turn after the message; the runner checks again for every turn.
     if waiting.is_none() && chat.bot.paused != Some(true) && let Some(why) = crate::usage::reached(app, chat).await? {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why));

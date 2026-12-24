@@ -2,6 +2,7 @@
 
 use crate::hub::ChatRow;
 use crate::runner::FromBot;
+use crate::turn_info::Marks;
 
 #[derive(Debug)]
 pub enum Command {
@@ -24,18 +25,17 @@ pub enum Command {
     Task { prompt: String, task: String },
     /// A bot's own follow-up came due: the bot is woken in the chat it set it in. Nobody is waiting on the turn, so
     /// it may not ask the person anything, and nobody learns how it ended.
-    /// Work that comes back to the bot (a follow-up, a task's or a thread's report); `asked` when words sent with an
-    /// ask key started it (`asked_words`).
-    Wake { prompt: String, asked: bool },
+    /// Work that comes back to the bot (a follow-up, a task's or a thread's report), with the marks of what started it.
+    Wake { prompt: String, marks: Marks },
     /// A [`Command::Wake`] the person's own act started just now (a button, a connection they made): their plan's last
     /// share is kept for them, so `plan_gate` does not hold it.
-    Pressed { prompt: String, asked: bool },
+    Pressed { prompt: String, marks: Marks },
     /// The minutes of a meeting are written; the meeting learns how the turn ended.
     Meeting { prompt: String, meeting: String },
     /// A trial of a routine (a rehearsal or advice), in the routine's trial chat.
     Trial { prompt: String, trial: String },
     /// A thread's task, its text already saved in the thread's chat; the thread learns how the turn ended.
-    Thread { prompt: String, thread: String, asked: bool },
+    Thread { prompt: String, thread: String, marks: Marks },
     /// The person's emoji on a bot's message, told to the bot (`reactions`); an answer of only the quiet word goes.
     Reaction { prompt: String },
     /// A person's message in a group chat, already saved: the bots it names answer it (see `group_chats`).

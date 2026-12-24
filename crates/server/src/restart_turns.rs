@@ -75,13 +75,15 @@ pub async fn cut(app: &App, chat: &ChatRow, driver: &mut Driver) -> bool {
         tracing::warn!(chat = chat.id, "cannot save a turn to cut for the restart: {e:#}");
         return false;
     }
+    let marks = app.runners.marks(&chat.id);
     let kept = sqlx::query(
-        "INSERT INTO turns_to_resume (chat, turn, asked, cut_at, settled) VALUES (?, ?, ?, ?, 0)
-         ON CONFLICT(chat) DO UPDATE SET turn = excluded.turn, asked = excluded.asked, cut_at = excluded.cut_at, settled = 0",
+        "INSERT INTO turns_to_resume (chat, turn, asked, shared, cut_at, settled) VALUES (?, ?, ?, ?, ?, 0)
+         ON CONFLICT(chat) DO UPDATE SET turn = excluded.turn, asked = excluded.asked, shared = excluded.shared, cut_at = excluded.cut_at, settled = 0",
     )
     .bind(&chat.id)
     .bind(&turn)
-    .bind(app.runners.asked(&chat.id))
+    .bind(marks.asked)
+    .bind(marks.shared)
     .bind(crate::now_ms())
     .execute(&mut *app.hub.writer().await)
     .await;
@@ -124,14 +126,14 @@ pub const WAITED_ON: &str = "id NOT IN (SELECT turn FROM turns_to_resume WHERE s
 /// wrote since (the start answers that instead), nor for a bot paused since, nor for a cut never settled: a step may
 /// have begun after it.
 pub async fn resume(app: Arc<App>) {
-    let cut: Vec<(String, String, bool, i64, bool)> = match sqlx::query_as("DELETE FROM turns_to_resume RETURNING chat, turn, asked, cut_at, settled")
+    let cut: Vec<(String, String, bool, bool, i64, bool)> = match sqlx::query_as("DELETE FROM turns_to_resume RETURNING chat, turn, asked, shared, cut_at, settled")
         .fetch_all(&mut *app.hub.writer().await)
         .await
     {
         Ok(rows) => rows,
         Err(e) => return tracing::error!("cannot read the turns to go on with: {e:#}"),
     };
-    for (id, turn, asked, cut_at, settled) in cut {
+    for (id, turn, asked, shared, cut_at, settled) in cut {
         let Ok(Some(chat)) = app.hub.chat(&id).await else { continue };
         if !settled || crate::now_ms() - cut_at > KEPT_MS || chat.bot.paused == Some(true) || chat.guest.is_some() {
             continue;
@@ -139,9 +141,7 @@ pub async fn resume(app: Arc<App>) {
         if !matches!(app.hub.unanswered_since(&id, 0).await, Ok(w) if w.is_empty()) {
             continue;
         }
-        if asked {
-            app.runners.mark_asked(&id);
-        }
+        app.runners.mark_last(&id, crate::turn_info::Marks { asked, shared });
         tracing::info!(chat = id, turn, "going on with a turn the restart cut");
         app.runners.send(&chat, crate::runner::Command::Continue).await;
     }

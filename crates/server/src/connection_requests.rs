@@ -69,7 +69,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if let Some(c) = mine.iter().find(|c| c.status == ConnectionStatus::Connected && c.sees(&caller.bot)) {
         return Ok(format!("{} is already connected: its tools are yours as the MCP server `{}`. Use them; ask for nothing.", e.name, c.slug));
     }
-    let asked = i64::from(app.runners.asked(&caller.chat));
+    let marks = app.runners.marks(&caller.chat);
     let now = crate::now_ms();
     let open: Option<String> = sqlx::query_scalar("SELECT id FROM connection_requests WHERE chat = ? AND service = ? AND status = 'open'")
         .bind(&caller.chat)
@@ -78,7 +78,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         .await?;
     if let Some(id) = open {
         // Asked again: the card is already in the chat; what the bot will do then is the newer.
-        sqlx::query("UPDATE connection_requests SET note = ?, asked = MAX(asked, ?) WHERE id = ?").bind(&then).bind(asked).bind(&id).execute(&mut *app.hub.writer().await).await?;
+        sqlx::query("UPDATE connection_requests SET note = ?, asked = MAX(asked, ?), shared = MAX(shared, ?) WHERE id = ?").bind(&then).bind(marks.asked).bind(marks.shared).bind(&id).execute(&mut *app.hub.writer().await).await?;
         return Ok(format!("The card asking the person to connect {} is already in this chat; you will be woken when they do. End your turn.", e.name));
     }
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM connection_requests WHERE owner = ? AND status = 'open'").bind(&caller.person).fetch_one(&app.hub.read).await?;
@@ -87,14 +87,15 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     // The request is written before its card: of two asked at once, only the one written shows a card.
     let id = uuid::Uuid::now_v7().to_string();
-    let written = sqlx::query("INSERT INTO connection_requests (id, owner, bot, chat, service, note, card, asked, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?) ON CONFLICT DO NOTHING")
+    let written = sqlx::query("INSERT INTO connection_requests (id, owner, bot, chat, service, note, card, asked, shared, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?) ON CONFLICT DO NOTHING")
         .bind(&id)
         .bind(&caller.person)
         .bind(&caller.bot)
         .bind(&caller.chat)
         .bind(&e.id)
         .bind(&then)
-        .bind(asked)
+        .bind(marks.asked)
+        .bind(marks.shared)
         .bind(now)
         .execute(&mut *app.hub.writer().await)
         .await?;
@@ -146,7 +147,7 @@ pub async fn changed(app: &App, person: &str) {
 }
 
 async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
-    let open = sqlx::query("SELECT id, bot, chat, service, note, asked, created_at, card FROM connection_requests WHERE owner = ? AND status = 'open'")
+    let open = sqlx::query("SELECT id, bot, chat, service, note, asked, created_at, card, shared FROM connection_requests WHERE owner = ? AND status = 'open'")
         .bind(person)
         .fetch_all(&app.hub.read)
         .await?;
@@ -157,7 +158,8 @@ async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
     let now = crate::now_ms();
     for r in open {
         let (id, bot_id, chat_id, service, note): (String, String, String, String, String) = (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4));
-        let (asked, created_at): (i64, i64) = (r.get(5), r.get(6));
+        let created_at: i64 = r.get(6);
+        let marks = crate::turn_info::Marks { asked: r.get(5), shared: r.get(8) };
         if now - created_at > STALE_MS {
             close(app, &id, "dropped").await?;
             continue;
@@ -192,7 +194,7 @@ async fn settle(app: &App, person: &str) -> anyhow::Result<()> {
             slug = met.slug,
             note = note.replace('\n', " "),
         );
-        app.runners.send(&chat, crate::runner::Command::Pressed { prompt, asked: asked != 0 }).await;
+        app.runners.send(&chat, crate::runner::Command::Pressed { prompt, marks }).await;
         mark_connected(app, &chat_id, &r.get::<String, _>(7)).await;
     }
     Ok(())

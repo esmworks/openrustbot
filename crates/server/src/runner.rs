@@ -2,7 +2,7 @@
 //! that arrive while a turn runs (each becomes the next turn). The agent process stays open between turns and
 //! is closed after a quiet spell, and the runner ends after another (`runner_leave`).
 
-use crate::turn_info::TurnInfo;
+use crate::turn_info::{Marks, TurnInfo};
 use crate::turn_trouble::Recovery;
 use crate::runner_queue::{Queue, Queued};
 use crate::{App, hub::ChatRow};
@@ -37,15 +37,15 @@ pub(crate) enum Origin {
     Routine(String),
     /// The id of the task.
     Task(String),
-    /// A follow-up waking its bot, or work coming back to it: nothing to tell. Whether words sent with an ask key
-    /// started what comes back (`asked_words`).
-    Wake(bool),
+    /// A follow-up waking its bot, or work coming back to it: nothing to tell. The marks of what
+    /// started what comes back.
+    Wake(Marks),
     /// The id of the meeting.
     Meeting(String),
     /// The id of the routine's trial.
     Trial(String),
-    /// The id of the thread, and whether a turn that words sent with an ask key started began it (`asked_words`).
-    Thread(String, bool),
+    /// The id of the thread, and the marks of the turn that began it.
+    Thread(String, Marks),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
 }
@@ -93,15 +93,15 @@ pub struct FromBot {
     /// Messages to other bots still allowed for everything that follows from one person's message.
     pub budget: Budget,
     pub reply: Reply,
-    /// The writing turn came from words sent with an ask key, and so does this one (`asked_words`).
-    pub asked: bool,
+    /// The writing turn's marks, which this one has too.
+    pub marks: Marks,
 }
 
 impl FromBot {
     /// A routine run's question from `chat`, whose answer it waits for on `tx`: the first step, with a whole budget.
     pub(crate) fn routine(chat: &str, tx: oneshot::Sender<protocol::ChatMessage>) -> Self {
         let budget = std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into());
-        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), asked: false }
+        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), marks: Marks::default() }
     }
 }
 
@@ -150,7 +150,7 @@ pub struct Runners {
     pub summary_after_secs: std::sync::atomic::AtomicU64,
     /// Chats whose words handed over without their messages (`bot_chats_follow::hand_held_words`) include some sent with an ask key.
     pub(crate) asked_held: std::sync::Mutex<std::collections::HashSet<String>>,
-    /// Each chat's last turn as it began, for what runs after it: its ask-key mark (`asked_words`), depth and budget.
+    /// Each chat's last turn as it began, for what runs after it: its marks, depth and budget.
     pub(crate) last_turns: std::sync::Mutex<HashMap<String, TurnInfo>>,
     /// Chats whose turn now is a routine's run in a session of its own, with the run (`routine_session`).
     pub(crate) apart: std::sync::Mutex<HashMap<String, String>>,
@@ -382,7 +382,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         // An answer the agent began on its own comes before what waits, or its end would end the next turn.
         if !running && !paused && held.is_none() && !draining && !queue.is_empty() && driver.adopt_waiting().await && crate::runner_unasked::open(&app, &chat, &mut driver).await {
             crate::card_place::settle_unasked(&app, &chat).await;
-            answering = Origin::Wake(app.runners.was_asked(&chat.id));
+            answering = Origin::Wake(app.runners.last_marks(&chat.id));
             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
             running = true;
             heard = tokio::time::Instant::now();
@@ -418,18 +418,18 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 continue;
             }
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
-            // A continue goes on with the turn it continues, and keeps its mark.
-            let asked = match &from {
-                Origin::Person if text == CONTINUE_PROMPT && taken.is_empty() => app.runners.was_asked(&chat.id),
+            // A continue goes on with the turn it continues, and keeps its marks.
+            let marks = match &from {
+                Origin::Person if text == CONTINUE_PROMPT && taken.is_empty() => app.runners.last_marks(&chat.id),
                 Origin::Person => {
                     let held = unnamed && app.runners.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
-                    held || crate::asked_words::among(&app, &taken).await
+                    Marks { asked: held || crate::asked_words::among(&app, &taken).await, shared: false }
                 }
-                Origin::Bot(f) => f.asked,
-                Origin::Thread(_, asked) | Origin::Wake(asked) => *asked,
-                _ => false,
+                Origin::Bot(f) => f.marks,
+                Origin::Thread(_, marks) | Origin::Wake(marks) => *marks,
+                _ => Marks::default(),
             };
-            let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, asked, ..TurnInfo::new(from.depth(), from.budget()) };
+            let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, marks, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             crate::card_place::settle(&app, &chat, if let Origin::Bot(f) = &from { Some(&f.chat) } else { None }).await;
@@ -609,11 +609,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push(prompt, Origin::Bot(from)),
                 Some(Command::Routine { prompt, run }) => queue.push(prompt, Origin::Routine(run)),
                 Some(Command::Task { prompt, task }) => queue.push(prompt, Origin::Task(task)),
-                Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push(prompt, Origin::Wake(asked)) },
-                Some(Command::Pressed { prompt, asked }) => queue.push(prompt, Origin::Wake(asked)),
+                Some(Command::Wake { prompt, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, marks).await { queue.push(prompt, Origin::Wake(marks)) },
+                Some(Command::Pressed { prompt, marks }) => queue.push(prompt, Origin::Wake(marks)),
                 Some(Command::Meeting { prompt, meeting }) => queue.push(prompt, Origin::Meeting(meeting)),
                 Some(Command::Trial { prompt, trial }) => queue.push(prompt, Origin::Trial(trial)),
-                Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push(prompt, Origin::Thread(thread, asked)) },
+                Some(Command::Thread { prompt, thread, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), marks).await { queue.push(prompt, Origin::Thread(thread, marks)) },
                 Some(Command::Reaction { prompt }) => queue.push(prompt, Origin::Reaction),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
@@ -665,7 +665,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     crate::runner_unasked::Next::Unasked => {
                         if crate::runner_unasked::open(&app, &chat, &mut driver).await {
                             crate::card_place::settle_unasked(&app, &chat).await;
-                            answering = Origin::Wake(app.runners.was_asked(&chat.id));
+                            answering = Origin::Wake(app.runners.last_marks(&chat.id));
                             attempt = crate::turn_trouble::Attempt::unasked(on.clone());
                             running = true;
                             heard = tokio::time::Instant::now();
@@ -1022,7 +1022,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Task(task) => crate::tasks::finished(app, &task, chat, message.as_ref()).await,
         Origin::Meeting(meeting) => crate::meetings::finished(app, &meeting, message.as_ref()).await,
         Origin::Trial(trial) => crate::routine_trials::trial_finished(app, &trial, message.as_ref()).await,
-        Origin::Thread(thread, asked) => crate::threads::finished(app, &thread, asked, message.as_ref()).await,
+        Origin::Thread(thread, marks) => crate::threads::finished(app, &thread, marks, message.as_ref()).await,
     }
 }
 
@@ -1052,7 +1052,7 @@ async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol
                 write_in(app, &back.owner)
             );
             // The answer's turn stays at the answering turn's depth, so bots writing back and forth still stop.
-            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, asked: from.asked };
+            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, marks: from.marks };
             app.runners.send(&back, Command::FromBot { prompt, from: Box::new(from) }).await;
         }
     }

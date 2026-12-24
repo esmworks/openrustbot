@@ -399,9 +399,10 @@ pub fn is_approval(card: &protocol::Card) -> bool {
 }
 
 /// Whether the card is its chat's owner's alone to answer: an approval, and in a shared chat also what the server
-/// itself asks before it acts for the owner (a change of their bots, a mail from their account, a saved password).
+/// itself asks before it acts for the owner (a change of their bots, a mail from their account, a saved password), and
+/// every card shown there from another chat, which the others do not see.
 pub(crate) fn owners_alone(app: &App, card: &protocol::Card) -> bool {
-    is_approval(card) || (app.hub.is_together(&card.chat) && app.hub.cards.by_server(&card.id))
+    is_approval(card) || (card.by_server && app.hub.is_together(&card.chat)) || card.shown_in.as_deref().is_some_and(|c| app.hub.is_together(c))
 }
 
 /// The id of an approval card's one question.

@@ -21,6 +21,7 @@
 use crate::App;
 use crate::hub::ChatRow;
 use crate::runner::Command;
+use crate::turn_info::Marks;
 use protocol::plan::CODEX_PLAN;
 use std::sync::Arc;
 use std::time::Duration;
@@ -102,17 +103,18 @@ pub(crate) fn span_words(minutes: i64, locale: i18n::Locale) -> String {
 
 /// Whether a wake (`thread` none) or a thread's turn for `chat` runs now; when its bot's plan holds it, it is kept to
 /// go on later and this answers false.
-pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>, asked: bool) -> bool {
+pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>, marks: Marks) -> bool {
     let now = crate::now_ms();
     let Some(until) = held_until(app, chat, now) else { return true };
     let first: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM parked_turns WHERE chat = ?)").bind(&chat.id).fetch_one(&app.hub.read).await.unwrap_or(true);
     let id: anyhow::Result<i64> = async {
         let mut w = app.hub.writer().await;
-        Ok(sqlx::query_scalar("INSERT INTO parked_turns (chat, prompt, thread, asked, parked_at, until) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+        Ok(sqlx::query_scalar("INSERT INTO parked_turns (chat, prompt, thread, asked, shared, parked_at, until) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
             .bind(&chat.id)
             .bind(prompt)
             .bind(thread)
-            .bind(asked)
+            .bind(marks.asked)
+            .bind(marks.shared)
             .bind(now)
             .bind(until)
             .fetch_one(&mut *w)
@@ -150,11 +152,11 @@ async fn go_on(app: Arc<App>, id: i64, at: i64) {
 }
 
 async fn send_again(app: &App, id: i64) -> anyhow::Result<()> {
-    let row: Option<(String, String, Option<String>, bool, i64)> = {
+    let row: Option<(String, String, Option<String>, bool, bool, i64)> = {
         let mut w = app.hub.writer().await;
-        sqlx::query_as("DELETE FROM parked_turns WHERE id = ? RETURNING chat, prompt, thread, asked, parked_at").bind(id).fetch_optional(&mut *w).await?
+        sqlx::query_as("DELETE FROM parked_turns WHERE id = ? RETURNING chat, prompt, thread, asked, shared, parked_at").bind(id).fetch_optional(&mut *w).await?
     };
-    let Some((chat, prompt, thread, asked, parked_at)) = row else { return Ok(()) };
+    let Some((chat, prompt, thread, asked, shared, parked_at)) = row else { return Ok(()) };
     let kept = crate::asked_words::not_sent_by_key_sql();
     let wrote: bool = sqlx::query_scalar(&format!("SELECT EXISTS (SELECT 1 FROM messages WHERE chat = ? AND author_kind = 'person' AND created_at > ? AND {kept})"))
         .bind(&chat)
@@ -165,9 +167,10 @@ async fn send_again(app: &App, id: i64) -> anyhow::Result<()> {
     if wrote {
         return Ok(());
     }
+    let marks = Marks { asked, shared };
     let command = match thread {
-        Some(thread) => Command::Thread { prompt, thread, asked },
-        None => Command::Wake { prompt, asked },
+        Some(thread) => Command::Thread { prompt, thread, marks },
+        None => Command::Wake { prompt, marks },
     };
     app.runners.send(&row, command).await;
     Ok(())

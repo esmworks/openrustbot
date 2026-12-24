@@ -13,11 +13,14 @@
 //! works; and a bot another person shared is its owner's, so it works on itself only. The chat the person shares with
 //! those who use the bot is still where they work with it, so a change is made there when the last words are their own.
 //! What others wrote before is in the bot's session too, so each such change waits for a card, which only the person
-//! answers (`cards::owners_alone`). The person's other bots are not read from there, as the others would read the answer.
+//! answers (`cards::owners_alone`). The person's other bots are not read from there, as the others would read the answer, and so
+//! their instructions, which are replaced whole, are not changed from there either. Work that began in that chat, in a
+//! thread or with another bot, is held the same (`turn_info::others_read`).
 
 use crate::App;
 use crate::cards::{self, Confirmed};
 use crate::mcp::{Caller, Tool};
+use crate::turn_info::others_read;
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
 use serde::Deserialize;
@@ -147,29 +150,30 @@ async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person,
 }
 
 /// Refuses a change of a bot where the words asking for it may not be the person's: in a guest's chat, a group, and a
-/// chat they share when someone else wrote last. Gives whether the chat is shared, where every change waits for a card.
+/// chat they share when someone else wrote last. Gives whether others read what comes of the turn, in a shared chat or in work
+/// that began in one: there every change waits for a card.
 async fn may_change(app: &App, caller: &Caller, itself: bool) -> anyhow::Result<bool> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    let shared = app.hub.is_together(&chat.id);
+    let shared = others_read(app, &chat.id).await;
     if itself && (chat.guest.is_some() || chat.group) {
         bail!("Here someone other than the person you work for writes, so no bot is changed from here, not even you; the person changes bots in their own chat or on a bot's page.");
     }
     if !itself {
         others_are_its_persons(&chat)?;
     }
-    if shared && !app.hub.owner_wrote_last(&chat.id).await? {
+    if app.hub.is_together(&chat.id) && !app.hub.owner_wrote_last(&chat.id).await? {
         bail!("The person you work for shares this chat with others, and someone else wrote here last, so no bot is changed now. Do not try again until the person asks for it here themselves; they can also change it on the bot's page.");
     }
     Ok(shared)
 }
 
 /// Refuses work on another bot in a chat where someone other than the person writes or reads, and for a bot another
-/// person shared with them.
+/// person shared with them; also in work that began in a shared chat, as its answer goes back there.
 pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
     others_are_its_persons(&chat)?;
-    if app.hub.is_together(&chat.id) {
-        bail!("The person you work for shares this chat with others, who read what is said here, so their other bots are not reached this way from it. Do not try again here; the person can ask for it in a chat with you they do not share.");
+    if others_read(app, &chat.id).await {
+        bail!("The person you work for shares this chat, or the one this work came from, with others, who read what comes of it, so their other bots are not reached this way from it. Do not try again here; the person can ask for it in a chat with you they do not share.");
     }
     Ok(())
 }
@@ -249,6 +253,10 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     let bot = target(app, caller, &c.bot).await?;
     let itself = bot.id == me.id;
     let shared = may_change(app, caller, itself).await?;
+    // They are replaced whole, and here they can be neither read first nor shown on the card, which others see.
+    if shared && !itself && c.instructions.is_some() {
+        bail!("This would replace {}'s whole instructions, which you cannot read from here, as others read this chat or the one this work came from. Do not try again here; the person changes them on {}'s page, or asks you in a chat they do not share.", bot.name, bot.name);
+    }
     // These run commands without a sandbox, so only the person puts a bot on one, from the bot's page.
     if c.engine.as_deref().is_some_and(|e| !matches!(e, "claude" | "codezal" | "codex")) {
         bail!("A bot puts a bot on claude, codezal or codex; the other agents are the person's to choose.");

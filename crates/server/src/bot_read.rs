@@ -48,7 +48,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         crate::bot_managing::may_reach_others(app, caller).await?;
     }
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
-    let others_here = chat.group || chat.guest.is_some() || app.hub.is_together(&chat.id);
+    let others_here = chat.group || chat.guest.is_some() || crate::turn_info::others_read(app, &chat.id).await;
     setup(app, caller, &bot, others_here).await
 }
 

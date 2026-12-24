@@ -44,11 +44,11 @@ impl Runners {
         self.asked_held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
     }
 
-    /// Lets go of what the chat's last turn left for work that came after it: with the agent closed, none is left. The
-    /// ask-key mark stays (`asked_words`), as a person may still have the turn continued.
+    /// Lets go of what the chat's last turn left for work that came after it: with the agent closed, none is left. Its
+    /// marks stay, as a person may still have the turn continued.
     fn forget_last_turn(&self, chat: &str) {
         let mut last = self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if last.get(chat).is_some_and(|t| !t.asked) {
+        if last.get(chat).is_some_and(|t| t.marks == crate::turn_info::Marks::default()) {
             last.remove(chat);
         }
     }
@@ -88,10 +88,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_chats_last_turn_is_forgotten_with_its_runner_but_not_its_ask_key_mark() {
+    async fn a_chats_last_turn_is_forgotten_with_its_runner_but_not_its_marks() {
         let runners = Runners::new(std::sync::Weak::new());
         for (chat, asked) in [("plain", false), ("asked", true)] {
-            runners.begin(chat, crate::turn_info::TurnInfo::unasked(asked));
+            runners.begin(chat, crate::turn_info::TurnInfo::unasked(crate::turn_info::Marks { asked, shared: false }));
             let mut rx = with_runner(&runners, chat).await;
             assert!(runners.leave(chat, &mut rx).await);
         }

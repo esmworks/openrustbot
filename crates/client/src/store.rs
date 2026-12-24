@@ -617,6 +617,7 @@ mod tests {
             answered_at: None,
             review: None,
             shown_in: None,
+            by_server: false,
         };
         s.apply(ServerMsg::Card { rev: 2, card: Box::new(card.clone()) });
         assert_eq!(s.live("c").unwrap().parts, [Part::Card { id: "k".into() }]);
@@ -644,6 +645,7 @@ mod tests {
             answered_at: None,
             review: None,
             shown_in: shown_in.map(Into::into),
+            by_server: false,
         };
         s.apply(ServerMsg::Card { rev: 2, card: Box::new(card("k", "between", Some("main"))) });
         assert_eq!(s.waiting_card("main").map(|c| c.id.as_str()), Some("k"));

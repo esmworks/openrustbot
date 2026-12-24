@@ -202,7 +202,7 @@ async fn a_wake_after_reading_outside_writes_no_note_the_model_doubts_as_nobody_
 
     // A wake goes on from it with nobody to answer a card.
     let before = s.app.hub.running_turn(&chat).await;
-    s.app.runners.send(&row, server::runner::Command::Wake { prompt: "slowest keep going".into(), asked: false }).await;
+    s.app.runners.send(&row, server::runner::Command::Wake { prompt: "slowest keep going".into(), marks: Default::default() }).await;
     for _ in 0..200 {
         if s.app.hub.running_turn(&chat).await.is_some_and(|t| Some(&t) != before.as_ref()) {
             break;

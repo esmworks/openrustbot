@@ -9,6 +9,7 @@
 //! person in its own words, which is also the message the person sees. A stopped thread wakes nobody: the person
 //! stopped it and knows.
 
+use crate::turn_info::Marks;
 use crate::{App, new_id, now_ms};
 use anyhow::{Context, bail};
 use protocol::{Thread, ThreadStatus};
@@ -116,7 +117,7 @@ pub async fn start(app: &App, owner: &str, bot: &protocol::Bot, parent: &str, ti
         let chat = app.hub.chat(&made.id).await?.context("the thread's chat is gone")?;
         // The task shows in the thread's chat as what started it; the agent reads it with the framing.
         app.hub.add_person_message(&chat.id, &person, &new_id(), task).await?;
-        app.runners.send(&chat, crate::runner::Command::Thread { prompt: prompt(task), thread: id.clone(), asked: app.runners.asked(parent) }).await;
+        app.runners.send(&chat, crate::runner::Command::Thread { prompt: prompt(task), thread: id.clone(), marks: crate::turn_info::passed_on(app, parent).await }).await;
         anyhow::Ok(())
     }
     .await;
@@ -162,8 +163,8 @@ pub async fn stop_since(app: &App, parent: &str, since: i64) -> anyhow::Result<(
 }
 
 /// After a thread's turn: the thread keeps how it ended, and the chat it came from hears of it.
-/// `asked` when words sent with an ask key started the thread, so its report back keeps their mark (`asked_words`).
-pub async fn finished(app: &App, id: &str, asked: bool, message: Option<&protocol::ChatMessage>) {
+/// `marks` are those of the turn that opened the thread, which its report back keeps.
+pub async fn finished(app: &App, id: &str, marks: Marks, message: Option<&protocol::ChatMessage>) {
     let (status, report) = match message {
         Some(m) if m.status == protocol::MessageStatus::Done => (ThreadStatus::Done, crate::runner::answer_text(m)),
         Some(m) if m.status == protocol::MessageStatus::Stopped => (ThreadStatus::Stopped, "The person stopped the thread.".to_owned()),
@@ -182,7 +183,7 @@ pub async fn finished(app: &App, id: &str, asked: bool, message: Option<&protoco
     }
     match ended {
         Ok(true) if status != ThreadStatus::Stopped => {
-            if let Err(e) = report_back(app, id, status, &report, asked).await {
+            if let Err(e) = report_back(app, id, status, &report, marks).await {
                 tracing::error!(thread = id, "cannot report a thread back: {e:#}");
             }
         }
@@ -208,7 +209,7 @@ async fn set_end(app: &App, id: &str, status: ThreadStatus, report: &str) -> any
     Ok(done.rows_affected() > 0)
 }
 
-async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str, asked: bool) -> anyhow::Result<()> {
+async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str, marks: Marks) -> anyhow::Result<()> {
     let row = sqlx::query("SELECT parent, title FROM threads WHERE id = ?").bind(id).fetch_one(&app.hub.read).await?;
     let (parent, title): (String, String) = (row.get(0), row.get(1));
     let Some(chat) = app.hub.chat(&parent).await?.filter(|c| !c.archived) else { return Ok(()) };
@@ -220,7 +221,7 @@ async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str, as
          this, so ask no questions with a card; put any question in your reply. Change or send nothing without asking the person.",
         title = title.replace('\n', " "),
     );
-    app.runners.send(&chat, crate::runner::Command::Wake { prompt, asked }).await;
+    app.runners.send(&chat, crate::runner::Command::Wake { prompt, marks }).await;
     Ok(())
 }
 

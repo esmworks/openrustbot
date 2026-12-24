@@ -3458,6 +3458,10 @@
             "null"
           ],
           "description": "The chat the card shows and waits in when not `chat`: a bot asked it while answering another bot, in a chat the\nperson does not read, so it shows where the asking bot wrote from. Words written there answer it."
+        },
+        "byServer": {
+          "type": "boolean",
+          "description": "The server asked it itself, before it acts for the chat's owner (a change of a bot, a mail, a saved password):\nin a chat others read too, only the owner answers it."
         }
       },
       "required": [

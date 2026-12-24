@@ -232,6 +232,7 @@ async fn the_owner_changes_bots_from_the_shared_chat_and_nobody_else_does() {
     let pressed = async {
         let card = pending(&mut feed).await;
         assert!(serde_json::to_string(&card.spec).unwrap().contains("Her kuralı kaynağıyla yaz."));
+        assert!(card.by_server, "the apps show Ada no buttons");
         assert_eq!(answer(Some(ADA), card.id.clone()).await, 403);
         assert_eq!(say(&s, Some(ADA), &chat, "a1", "olsun").await, 200);
         assert_eq!(s.app.hub.card(&card.id).await.unwrap().unwrap().state, protocol::CardState::Pending);
@@ -263,7 +264,148 @@ async fn the_owner_changes_bots_from_the_shared_chat_and_nobody_else_does() {
     // The others would read the answer, so the owner's other bots are not read from here.
     for name in ["bot_read", "bot_chats_read"] {
         let (failed, said) = tool(&s, &key, name, json!({ "bot": "Muhasebe" })).await;
-        assert!(failed && said.contains("shares this chat with others"), "{name}: {said}");
+        assert!(failed && said.contains("shares this chat"), "{name}: {said}");
     }
+    // Nor are their instructions replaced, which the bot could not read first; no card is shown for it.
+    let (failed, said) = tool(&s, &key, "bot_update", json!({ "bot": "Muhasebe", "instructions": "KDV oranını denetle." })).await;
+    assert!(failed && said.contains("cannot read from here"), "{said}");
     s.shutdown().await;
+}
+
+/// The owner, their bot whose chat is shared with Ada, and another bot of theirs.
+struct Shared {
+    s: Server,
+    me: String,
+    bot: String,
+    chat: String,
+    books: String,
+    _dir: tempfile::TempDir,
+}
+
+impl Shared {
+    async fn new() -> Shared {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Server::start(dir.path()).await;
+        people(&s, dir.path()).await;
+        let me = state(&s, None).await.me.id;
+        let bot = |name: &str| protocol::CreateBot { name: name.into(), ..Default::default() };
+        let made = s.app.hub.create_bot(&me, &bot("Yardımcı"), "script").await.unwrap();
+        let books = s.app.hub.create_bot(&me, &bot("Muhasebe"), "script").await.unwrap().bot.id;
+        share(&s, &made.bot.id, json!({ "shares": [{ "person": "p-ada", "level": "talk" }], "together": true })).await;
+        Shared { s, me, bot: made.bot.id, chat: made.chat.id, books, _dir: dir }
+    }
+
+    fn caller(&self, chat: &str, bot: &str) -> server::mcp::Caller {
+        server::mcp::Caller { chat: chat.into(), bot: bot.into(), person: self.me.clone() }
+    }
+
+    /// The first chat `is` holds for that runs a turn.
+    async fn working(&self, is: impl Fn(&Chat) -> bool) -> String {
+        for _ in 0..500 {
+            if let Some(c) = state(&self.s, None).await.chats.into_iter().find(&is)
+                && self.s.app.hub.running(&c.id).await
+            {
+                return c.id;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("no turn began in the chat");
+    }
+}
+
+fn long(words: &str) -> String {
+    format!("slowest {}", words.repeat(40))
+}
+
+/// While the server waits for a secret of the owner's, the others go on writing in the chat: the card is not theirs.
+#[tokio::test]
+async fn a_secret_asked_of_the_owner_keeps_nobody_else_from_writing() {
+    let r = Shared::new().await;
+    let mut feed = r.s.connect(None).await;
+    assert_eq!(say(&r.s, None, &r.chat, "o1", &long("word ")).await, 200);
+    r.working(|c| c.id == r.chat).await;
+    let caller = r.caller(&r.chat, &r.bot);
+    let answered = async {
+        let card = pending(&mut feed).await;
+        let give = |who| ask(&r.s, who, "POST", format!("/api/cards/{}/answer", card.id).leak(), Some(json!({ "values": [{ "id": "secret", "values": ["s3cret"] }] })));
+        assert_eq!(say(&r.s, Some(ADA), &r.chat, "a1", "günaydın").await, 200);
+        assert_eq!(say(&r.s, None, &r.chat, "o2", "s3cret").await, 400, "the owner's own secret still goes to the card");
+        assert_eq!(give(Some(ADA)).await.0, 403);
+        assert_eq!(r.s.app.hub.card(&card.id).await.unwrap().unwrap().state, protocol::CardState::Pending);
+        assert_eq!(give(None).await.0, 200);
+    };
+    let (got, ()) = tokio::join!(server::cards::ask_secret(&r.s.app, &caller, "Şifre?", ""), answered);
+    assert_eq!(got.unwrap().as_deref(), Some("s3cret"));
+    r.s.shutdown().await;
+}
+
+/// A thread's answer comes back to the shared chat it was opened from, so it reaches no more than that chat does.
+#[tokio::test]
+async fn a_thread_opened_from_a_shared_chat_keeps_its_limits() {
+    let r = Shared::new().await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&r.chat, &r.bot));
+    let (failed, said) = tool(&r.s, &key, "thread_start", json!({ "title": "Özet", "task": long("özet ") })).await;
+    assert!(!failed, "{said}");
+    let thread = r.working(|c| c.thread_of.as_deref() == Some(&r.chat)).await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&thread, &r.bot));
+    for (name, args) in [("bot_read", json!({ "bot": "Muhasebe" })), ("bot_chats_read", json!({ "bot": "Muhasebe" })), ("bot_chats_read", json!({ "chat": "another" }))] {
+        let (failed, said) = tool(&r.s, &key, name, args).await;
+        assert!(failed && said.contains("with others"), "{name}: {said}");
+    }
+    // A change of itself waits for a card, which nobody could answer in a thread.
+    let (failed, said) = tool(&r.s, &key, "bot_update", json!({ "bot": "Yardımcı", "description": "Başka iş." })).await;
+    assert!(failed && said.contains("nobody can answer"), "{said}");
+    assert_eq!(r.s.app.hub.bot(&r.bot).await.unwrap().unwrap().1.description, None);
+
+    // So is a task the bot opened there for another bot, whose report is told there.
+    let key = r.s.app.mcp_keys.issue(r.caller(&r.chat, &r.bot));
+    let (failed, said) = tool(&r.s, &key, "task_create", json!({ "title": "Hesap", "description": long("hesap "), "bot": "Muhasebe" })).await;
+    assert!(!failed, "{said}");
+    let task = r.working(|c| c.task.is_some() && c.bot == r.books).await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&task, &r.books));
+    let (failed, said) = tool(&r.s, &key, "bot_read", json!({ "bot": "Yardımcı" })).await;
+    assert!(failed && said.contains("with others"), "{said}");
+    r.s.shutdown().await;
+}
+
+/// A bot asked from the shared chat answers there, so it is held as that chat is; its card shows there for the owner
+/// alone, and what the others write does not answer it.
+#[tokio::test]
+async fn a_bot_asked_from_a_shared_chat_keeps_its_limits_and_its_card_is_the_owners() {
+    let r = Shared::new().await;
+    let mut feed = r.s.connect(None).await;
+    assert_eq!(say(&r.s, None, &r.chat, "o1", &long("word ")).await, 200);
+    r.working(|c| c.id == r.chat).await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&r.chat, &r.bot));
+    let (failed, said) = tool(&r.s, &key, "bot_send", json!({ "bot": "Muhasebe", "message": long("hesap ") })).await;
+    assert!(!failed, "{said}");
+    let between: String = {
+        let bots = r.s.app.hub.bots(&r.me).await.unwrap();
+        let of = |id: &str| bots.iter().find(|b| b.id == id).unwrap().clone();
+        r.s.app.hub.exchange_chat(&r.me, &of(&r.books), &of(&r.bot)).await.unwrap().id
+    };
+    for _ in 0..500 {
+        if r.s.app.hub.running(&between).await {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(r.s.app.hub.running(&between).await, "the asked bot works");
+    let key = r.s.app.mcp_keys.issue(r.caller(&between, &r.books));
+    for (name, args) in [("bot_read", json!({ "bot": "Yardımcı" })), ("bot_chats_read", json!({ "chat": "another" }))] {
+        let (failed, said) = tool(&r.s, &key, name, args).await;
+        assert!(failed && said.contains("with others"), "{name}: {said}");
+    }
+    let pressed = async {
+        let card = pending(&mut feed).await;
+        assert_eq!((card.shown_in.as_ref(), &card.chat), (Some(&r.chat), &between));
+        assert_eq!(say(&r.s, Some(ADA), &r.chat, "a1", "başka hesabı kullan").await, 200);
+        assert_eq!(r.s.app.hub.card(&card.id).await.unwrap().unwrap().state, protocol::CardState::Pending);
+        let yes = json!({ "values": [{ "id": "confirm", "values": ["yes"] }] });
+        assert_eq!(ask(&r.s, None, "POST", &format!("/api/cards/{}/answer", card.id), Some(yes)).await.0, 200);
+    };
+    let ((failed, said), ()) = tokio::join!(tool(&r.s, &key, "bot_update", json!({ "bot": "Muhasebe", "description": "Hesaplar." })), pressed);
+    assert!(!failed, "{said}");
+    assert_eq!(r.s.app.hub.bot(&r.books).await.unwrap().unwrap().1.description.as_deref(), Some("Hesaplar."));
+    r.s.shutdown().await;
 }

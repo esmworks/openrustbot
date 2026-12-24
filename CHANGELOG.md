@@ -19,12 +19,16 @@ start.
   and what came after was only named in the chat, where it was easily forgotten.
 - In a chat you share with those who use the bot, the bot can again change itself and your other bots when you ask:
   their settings, their skills, archiving one. It shows the change on a card first, as others write there too. When
-  someone else wrote last, it still changes nothing.
+  someone else wrote last, it still changes nothing. Another bot's instructions are not changed from there, as the bot
+  cannot read them first.
 
 ### Fixed
 
 - In a shared chat, someone else could answer the cards that ask before a mail is sent from your account or a saved
-  password is used. Only the chat's owner answers them now, as was already so for a bot's approvals.
+  password is used. Only the chat's owner answers them now, as was already so for a bot's approvals, and the apps show
+  the others no buttons on them. What the others write no longer answers a card another bot shows there either.
+- What a shared chat keeps from those it is shared with could be had by asking the bot to do it in a thread, through a
+  task or by another bot. Such work is now held to the same limits as the chat it came from.
 - The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,
   and whether the bot reads them once the step it is on ends or in a turn of their own.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were

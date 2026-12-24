@@ -129,7 +129,7 @@ fn check(v: &Value) -> anyhow::Result<ProofCheck> {
 }
 
 /// As a turn ends: the chat's goal, held against what the turn did, for the line under its answer. A bot that ends
-/// done with a check open is woken once more, with the mark of the words that led to the turn (`asked_words`).
+/// done with a check open is woken once more, with the turn's marks.
 pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofItem]) -> Option<ProofGoal> {
     // A turn going on with one that was cut off or ran out of steps is still the goal's work.
     let person = app.runners.new_work_by_person(chat);
@@ -163,7 +163,7 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
         (shown, wake)
     };
     if wake && may_wake(app, chat, turn).await {
-        let asked = app.runners.asked(chat);
+        let marks = app.runners.marks(chat);
         let open: Vec<String> = shown.checks.iter().filter(|c| !c.met).map(|c| c.text.clone().unwrap_or_else(|| format!("{:?}", c.kind).to_lowercase())).collect();
         let prompt = format!(
             "You ended your turn with your goal not met. Goal: {}\nStill open: {}\nGo on with the work until it is met, or say plainly what stops you.",
@@ -175,7 +175,7 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
         tokio::spawn(async move {
             let Ok(Some(row)) = app.hub.chat(&chat).await else { return };
             tracing::info!(chat, bot = row.bot.id, "a turn ended with its goal open; the bot goes on once");
-            app.runners.send(&row, crate::runner::Command::Wake { prompt, asked }).await;
+            app.runners.send(&row, crate::runner::Command::Wake { prompt, marks }).await;
         });
     }
     Some(shown)

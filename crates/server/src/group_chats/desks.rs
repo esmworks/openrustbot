@@ -335,7 +335,7 @@ async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn
     let (tx, answer) = oneshot::channel();
     let asked = crate::asked_words::among(app, std::slice::from_ref(&turn.chain)).await;
     // One step deep whatever the hand-overs before it, which the chat counts itself.
-    let from = FromBot { bot: protocol::Bot::default(), chat: room.id.clone(), depth: 1, budget: turn.budget.clone(), reply: Reply::Wait(tx), asked };
+    let from = FromBot { bot: protocol::Bot::default(), chat: room.id.clone(), depth: 1, budget: turn.budget.clone(), reply: Reply::Wait(tx), marks: crate::turn_info::Marks { asked, shared: false } };
     app.runners.send(&desk, Command::FromBot { prompt: text, from: Box::new(from) }).await;
     Ok((Working { desk: desk.id, chain: turn.chain.clone(), ask: line.id, told: false, stopped: false }, answer))
 }

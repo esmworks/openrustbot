@@ -757,7 +757,7 @@ async fn hand_over<'a>(
             bail!("Bots have written to bots {SENDS_IN_ALL} times for this already; answer with what you have.")
         }
     };
-    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, asked: app.runners.asked(&caller.chat) }).await?;
+    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, marks: crate::turn_info::passed_on(app, &caller.chat).await }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }

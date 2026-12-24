@@ -42,12 +42,13 @@ impl ChatStore {
         self.chats().iter().find(|c| c.id == chat)?.owner.as_deref().filter(|o| *o != self.me)
     }
 
-    /// Who alone may answer the card, when that is someone else: an approval in their shared chat, or any card in a
+    /// Who alone may answer the card, when that is someone else: an approval or a card of
+    /// the server's own in their shared chat, or any card in a
     /// group chat they made, as its bots ask there about the owner's accounts.
     pub fn card_owner(&self, card: &Card) -> Option<&str> {
         match self.chats().iter().find(|c| c.id == card.chat)?.group.as_ref() {
             Some(group) => Some(group.owner.id.as_str()).filter(|o| *o != self.me),
-            None => self.others_chat(&card.chat).filter(|_| is_approval(card)),
+            None => self.others_chat(&card.chat).filter(|_| is_approval(card) || card.by_server),
         }
     }
 
@@ -83,6 +84,9 @@ mod tests {
         assert!(store.card("a").is_some_and(|c| c.state == CardState::Pending), "still shown in the chat");
         store.apply(asked("q", "shared", "when"));
         store.apply(asked("b", "own", "approval"));
+        // What the server asks before it acts for the owner is theirs too, whatever its question's id.
+        let ServerMsg::Card { rev, card } = asked("s", "shared", "confirm") else { unreachable!() };
+        store.apply(ServerMsg::Card { rev, card: Box::new(Card { by_server: true, ..*card }) });
         let mut waits: Vec<&str> = store.waiting_cards().map(|c| c.id.as_str()).collect();
         waits.sort_unstable();
         assert_eq!(waits, ["b", "q"]);
