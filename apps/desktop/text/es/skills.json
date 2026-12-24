@@ -23,6 +23,8 @@
   "skills_name": "Nombre",
   "skills_name_hint": "Letras minúsculas, dígitos y guiones; p. ej. informe-semanal",
   "skills_name_placeholder": "informe-semanal",
+  "skills_add": "Añadir habilidad",
+  "skills_on": "Activadas",
   "skills_new": "Nueva habilidad",
   "skills_none": "Aún no hay habilidades.",
   "skills_none_hint": "Aún no hay habilidades. Las habilidades enseñan a un bot a hacer un tipo de tarea.",

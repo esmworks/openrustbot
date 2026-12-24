@@ -23,6 +23,8 @@
   "skills_name": "Name",
   "skills_name_hint": "Kleinbuchstaben, Ziffern und Bindestriche; z. B. weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Skill hinzufügen",
+  "skills_on": "Aktiviert",
   "skills_new": "Neuer Skill",
   "skills_none": "Noch keine Skills.",
   "skills_none_hint": "Noch keine Skills. Skills bringen einem Bot bei, wie er eine Art von Aufgabe erledigt.",

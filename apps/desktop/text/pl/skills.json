@@ -27,6 +27,8 @@
   "skills_name": "Nazwa",
   "skills_name_hint": "Małe litery, cyfry i myślniki; np. raport-tygodniowy",
   "skills_name_placeholder": "raport-tygodniowy",
+  "skills_add": "Dodaj umiejętność",
+  "skills_on": "Włączone",
   "skills_new": "Nowa umiejętność",
   "skills_none": "Nie ma jeszcze umiejętności.",
   "skills_none_hint": "Nie ma jeszcze umiejętności. Umiejętności uczą bota, jak wykonać jeden rodzaj zadania.",

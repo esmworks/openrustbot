@@ -11,8 +11,10 @@ use session_view::palette::Pal;
 use crate::botpage::{input, labelled};
 use crate::panels::Loaded;
 use crate::text::{plural, t};
-use crate::ui::{self, Ask, YesFor};
+use crate::ui;
 use crate::{Host, shell};
+
+pub(crate) mod list;
 
 /// A skill being written in the box.
 #[derive(Default)]
@@ -196,7 +198,7 @@ impl Host {
 pub(crate) fn section(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     let list = s.panel_skills_of(&bot.id);
     let none = list.is_some_and(<[Skill]>::is_empty);
-    let action = if none { t!("skills_new") } else { t!("skills_manage") };
+    let action = if none { t!("skills_add") } else { t!("skills_manage") };
     let head = row()
         .key("skills-head")
         .w_full()
@@ -216,13 +218,7 @@ pub(crate) fn section(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
                 .hover(p.layer2)
                 .children(none.then(|| icon(&shell::PLUS, 16.0).color(p.text)))
                 .child(text(action).font(TextStyle::new(14.0, 500.0)).color(p.text))
-                .on_press(move |s: &mut Host, tx: &mut Tx| {
-                    s.skills_open = true;
-                    if none {
-                        s.skill_form = Some(SkillForm::default());
-                        tx.focus("skill-name-input", false);
-                    }
-                }),
+                .on_press(|s: &mut Host| s.open_skills()),
         );
     let body = match list {
         None => text(t!("skills_reading")).font(TextStyle::new(14.0, 400.0)).color(p.muted),
@@ -258,7 +254,7 @@ pub(crate) fn section(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
                                 .child(text(names).font(TextStyle::new(13.0, 400.0)).color(p.muted).truncate()),
                         ),
                 )
-                .on_press(|s: &mut Host| s.skills_open = true)
+                .on_press(|s: &mut Host| s.open_skills())
         }
     };
     let mut out = vec![el().key("skills-gap").h(8.0), head, body];
@@ -284,7 +280,7 @@ pub(crate) fn section(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
                                 .wrap(),
                         ),
                 )
-                .on_press(|s: &mut Host| s.skills_open = true),
+                .on_press(|s: &mut Host| s.open_skills()),
         );
     }
     out
@@ -294,7 +290,7 @@ fn card(p: &Pal, key: &str) -> El {
     col().key(key.to_owned()).w_full().px(16.0).py(12.0).radius(16.0).fill(shell::soft(p))
 }
 
-/// The box of the bot's skills: each with a delete, and a form for a new one.
+/// The box of the bot's skills: what it proposed, and the list of them (`list`) or the form for a new one.
 pub(crate) fn dialog(s: &Host, p: &Pal) {
     if !s.skills_open {
         return;
@@ -309,136 +305,14 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
     for found in s.suggestions.iter().filter(|x| x.bot == bot.id) {
         body = body.child(suggestion(s, p, found));
     }
-    match s.panel_skills_of(&bot.id) {
-        None => body = body.child(text(t!("skills_reading")).color(p.muted)),
-        Some([]) if s.skill_form.is_none() => body = body.child(text(t!("skills_none")).color(p.muted)),
-        Some(list) => {
-            for skill in list {
-                let (bot_id, name) = (bot.id.clone(), skill.name.clone());
-                let others = s.other_bots(&bot.id);
-                let (copy_from, copy_name) = (bot.id.clone(), skill.name.clone());
-                let copy_key = format!("skill-copy-{}", skill.name);
-                let copy = (!others.is_empty()).then(|| {
-                    el().key(copy_key.clone())
-                        .role("button")
-                        .label(t!("skills_copy"))
-                        .help(t!("skills_copy").to_owned())
-                        .w(32.0)
-                        .h(32.0)
-                        .radius(16.0)
-                        .center()
-                        .hover(shell::soft(p))
-                        .child(icon(&shell::COPY, 16.0).color(p.muted))
-                        .on_press(move |_: &mut Host, tx: &mut Tx| {
-                            let mut menu = rune::PopupMenu::new();
-                            for (id, name) in &others {
-                                menu = menu.item(rune::PopupItem::new(id.clone(), name.clone()));
-                            }
-                            let (from, skill, names) = (copy_from.clone(), copy_name.clone(), others.clone());
-                            tx.popup_menu(menu, copy_key.clone(), move |s: &mut Host, picked, _| {
-                                if let Some((to, to_name)) = picked.and_then(|id| names.iter().find(|(b, _)| b == id)) {
-                                    s.copy_skill(from, skill, to.clone(), to_name.clone());
-                                }
-                            });
-                        })
-                });
-                body = body.child(
-                    row()
-                        .key(format!("skill-{}", skill.name))
-                        .w_full()
-                        .gap(12.0)
-                        .items_start()
-                        .child(
-                            el().key("skill-mark")
-                                .w(32.0)
-                                .h(32.0)
-                                .radius(10.0)
-                                .fill(shell::soft(p))
-                                .center()
-                                .child(icon(&shell::SPARKLES, 16.0).color(p.text)),
-                        )
-                        .child(
-                            col()
-                                .key("skill-words")
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .gap(2.0)
-                                .child(text(skill.name.clone()).font(TextStyle::new(14.0, 500.0)).color(p.text))
-                                .child(
-                                    // A skill whose header cannot be read may not be found by the bot: said in its place.
-                                    text(if skill.unreadable { t!("skills_unreadable").to_string() } else { skill.description.clone() })
-                                        .font(TextStyle::new(13.0, 400.0))
-                                        .color(if skill.unreadable { p.danger } else { p.muted })
-                                        .wrap()
-                                        .max_lines(2),
-                                ),
-                        )
-                        .children(copy)
-                        .child({
-                            let (bot_id, name) = (bot.id.clone(), skill.name.clone());
-                            el().key(format!("skill-routine-{}", skill.name))
-                                .role("button")
-                                .label(t!("skills_routine"))
-                                .help(t!("skills_routine").to_owned())
-                                .w(32.0)
-                                .h(32.0)
-                                .radius(16.0)
-                                .center()
-                                .hover(shell::soft(p))
-                                .child(icon(&shell::CLOCK, 16.0).color(p.muted))
-                                .on_press(move |s: &mut Host| s.routine_from_skill(&bot_id, &name))
-                        })
-                        .child(
-                            el().key("skill-delete")
-                                .role("button")
-                                .label(t!("skills_delete"))
-                                .w(32.0)
-                                .h(32.0)
-                                .radius(16.0)
-                                .center()
-                                .hover(shell::soft(p))
-                                .child(icon(&shell::TRASH, 16.0).color(p.muted))
-                                .on_press(move |s: &mut Host| {
-                                    s.asking = Some(Ask::Yes {
-                                        title: t!("skills_delete").into(),
-                                        words: t!("skills_delete_words", name = name),
-                                        yes: t!("skills_delete_yes"),
-                                        then: YesFor::DeleteSkill(bot_id.clone(), name.clone()),
-                                    });
-                                }),
-                        ),
-                );
-            }
-        }
-    }
-    // A bot taught many skills it no longer needs is cleared in one step rather than one by one.
-    let names: Vec<String> = s.panel_skills_of(&bot.id).unwrap_or_default().iter().map(|k| k.name.clone()).collect();
-    let delete_all = (names.len() > 1).then(|| {
-        let (bot_id, count) = (bot.id.clone(), names.len());
-        button(p, "skills-delete-all", t!("skills_delete_all"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
-            s.asking = Some(Ask::Yes {
-                title: t!("skills_delete_all").into(),
-                words: plural!("skills_delete_all_words", count),
-                yes: t!("skills_delete_yes"),
-                then: YesFor::DeleteSkills(bot_id.clone(), names.clone()),
-            });
-        })
-    });
     body = match &s.skill_form {
         Some(f) => body.child(form(p, f)),
-        None => body.child(row().key("skill-new-row").w_full().gap(8.0).child(spacer()).children(delete_all).child(
-            button(p, "skill-new", t!("skills_new"), Variant::Neutral, None, true).on_press(
-                |s: &mut Host, tx: &mut Tx| {
-                    s.skill_form = Some(SkillForm::default());
-                    tx.focus("skill-name-input", false);
-                },
-            ),
-        )),
+        None => body.children(list::view(s, p, bot)),
     };
     let dialog = Dialog::new("skills", t!("skills_dialog_title", name = bot.name))
         .open(true)
         .fit()
-        .width(512.0)
+        .width(600.0)
         .on_close(|s: &mut Host| {
             s.skills_open = false;
             s.skill_form = None;

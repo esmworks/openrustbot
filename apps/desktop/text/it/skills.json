@@ -23,6 +23,8 @@
   "skills_name": "Nome",
   "skills_name_hint": "Lettere minuscole, cifre e trattini; es. rapporto-settimanale",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Aggiungi competenza",
+  "skills_on": "Attive",
   "skills_new": "Nuova competenza",
   "skills_none": "Ancora nessuna competenza.",
   "skills_none_hint": "Ancora nessuna competenza. Le competenze insegnano a un bot come svolgere un tipo di attività.",

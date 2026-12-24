@@ -22,6 +22,8 @@
   "skills_name": "名称",
   "skills_name_hint": "小写字母、数字和连字符；例如 weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "添加技能",
+  "skills_on": "已启用",
   "skills_new": "新建技能",
   "skills_none": "尚无技能。",
   "skills_none_hint": "尚无技能。技能教机器人如何完成某类任务。",

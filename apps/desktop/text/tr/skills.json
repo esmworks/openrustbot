@@ -17,6 +17,8 @@
   "skills_name": "Ad",
   "skills_name_hint": "Küçük harf, rakam ve tire; ör. haftalik-rapor",
   "skills_name_placeholder": "haftalik-rapor",
+  "skills_add": "Beceri ekle",
+  "skills_on": "Açık olanlar",
   "skills_new": "Yeni beceri",
   "skills_none": "Henüz beceri yok.",
   "skills_none_hint": "Henüz beceri yok. Beceriler bota bir iş türünü nasıl yapacağını öğretir.",

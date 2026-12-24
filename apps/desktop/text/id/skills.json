@@ -22,6 +22,8 @@
   "skills_name": "Nama",
   "skills_name_hint": "Huruf kecil, angka, dan tanda hubung; mis. weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Tambah keterampilan",
+  "skills_on": "Aktif",
   "skills_new": "Keterampilan baru",
   "skills_none": "Belum ada keterampilan.",
   "skills_none_hint": "Belum ada keterampilan. Keterampilan mengajari bot cara mengerjakan satu jenis tugas.",

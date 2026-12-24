@@ -23,6 +23,8 @@
   "skills_name": "नाम",
   "skills_name_hint": "छोटे अक्षर, अंक और हाइफ़न; जैसे weekly-report",
   "skills_name_placeholder": "साप्ताहिक-रिपोर्ट",
+  "skills_add": "कौशल जोड़ें",
+  "skills_on": "चालू",
   "skills_new": "नया कौशल",
   "skills_none": "अभी कोई कौशल नहीं।",
   "skills_none_hint": "अभी कोई कौशल नहीं। कौशल बॉट को एक तरह का कार्य करना सिखाते हैं।",

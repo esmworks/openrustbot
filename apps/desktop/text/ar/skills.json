@@ -31,6 +31,8 @@
   "skills_name": "الاسم",
   "skills_name_hint": "أحرف صغيرة وأرقام وشرطات؛ مثل weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "إضافة مهارة",
+  "skills_on": "المفعّلة",
   "skills_new": "مهارة جديدة",
   "skills_none": "لا توجد مهارات بعد.",
   "skills_none_hint": "لا توجد مهارات بعد. المهارات تعلّم البوت كيف ينجز نوعًا واحدًا من المهام.",

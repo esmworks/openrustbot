@@ -27,6 +27,8 @@
   "skills_name": "Назва",
   "skills_name_hint": "Малі літери, цифри й дефіси; наприклад, weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Додати навичку",
+  "skills_on": "Увімкнені",
   "skills_new": "Нова навичка",
   "skills_none": "Навичок поки немає.",
   "skills_none_hint": "Навичок поки немає. Навички вчать бота виконувати один різновид завдань.",

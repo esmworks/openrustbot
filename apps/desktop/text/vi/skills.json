@@ -22,6 +22,8 @@
   "skills_name": "Tên",
   "skills_name_hint": "Chữ thường, chữ số và dấu gạch ngang; ví dụ: weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Thêm kỹ năng",
+  "skills_on": "Đang bật",
   "skills_new": "Kỹ năng mới",
   "skills_none": "Chưa có kỹ năng nào.",
   "skills_none_hint": "Chưa có kỹ năng nào. Kỹ năng dạy bot cách làm một loại công việc.",

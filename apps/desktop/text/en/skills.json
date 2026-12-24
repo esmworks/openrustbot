@@ -17,6 +17,8 @@
   "skills_name": "Name",
   "skills_name_hint": "Lowercase letters, digits and hyphens; e.g. weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Add a skill",
+  "skills_on": "Turned on",
   "skills_new": "New skill",
   "skills_none": "No skills yet.",
   "skills_none_hint": "No skills yet. Skills teach the bot how to do a kind of work.",

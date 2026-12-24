@@ -899,7 +899,7 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
         "search" => s.bot_search = Some(TextEdit::new(arg)),
         "unread" => s.only_unread = true,
         "shortcuts" => s.shortcuts_open = true,
-        "skills" => s.skills_open = true,
+        "skills" => s.open_skills(),
         "skill-new" => {
             s.skills_open = true;
             s.skill_form = Some(Default::default());

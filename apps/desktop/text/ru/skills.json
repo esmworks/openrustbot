@@ -27,6 +27,8 @@
   "skills_name": "Название",
   "skills_name_hint": "Строчные буквы, цифры и дефисы; например, weekly-report",
   "skills_name_placeholder": "weekly-report",
+  "skills_add": "Добавить навык",
+  "skills_on": "Включённые",
   "skills_new": "Новый навык",
   "skills_none": "Навыков пока нет.",
   "skills_none_hint": "Навыков пока нет. Навыки учат бота справляться с одним видом задач.",

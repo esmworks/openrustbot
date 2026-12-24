@@ -68,6 +68,8 @@ pub struct Discover {
     pub apps: crate::discover_apps::Apps,
     pub bots: crate::discover_bots::Bots,
     pub skills: crate::discover_skills::Skills,
+    /// The box of one bot's skills.
+    pub list: crate::skills::list::SkillList,
 }
 
 impl Host {
