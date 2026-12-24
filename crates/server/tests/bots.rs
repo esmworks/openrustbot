@@ -713,7 +713,7 @@ async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
         "Description: Faturaları toplar.",
         "Runs on: engine script, model kendi",
         "Asks first: no",
-        "Browser: off.",
+        "Browser: on, sharing the person's sign-ins with their other bots.",
         "- fact-check: Checks each figure twice.",
         "Routines: none.",
         "Cem keeps the books.\nHer cuma özet yaz.",

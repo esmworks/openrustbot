@@ -88,7 +88,7 @@ impl Waiters {
     }
 
     /// Whether the server itself waits on the card: then its outcome, secrets included, is the server's alone.
-    fn by_server(&self, card: &str) -> bool {
+    pub(crate) fn by_server(&self, card: &str) -> bool {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card).is_some_and(|(_, by_server, _)| *by_server)
     }
 
@@ -566,8 +566,9 @@ async fn wait_within(
 
 // ---- Cards the server asks itself -----------------------------------------------------------------------------
 
-/// The longest the server waits on a card it asked itself: under the agents' 11 minutes for one tool call.
-const SERVER_WAIT_MAX: Duration = Duration::from_secs(10 * 60);
+/// The longest the server waits on a card it asked itself: under what every agent gives one tool call (11 minutes for
+/// Claude and Codex, 10 for codezal), so the bot learns that nobody answered rather than that its call timed out.
+const SERVER_WAIT_MAX: Duration = Duration::from_secs(9 * 60);
 
 /// Shows a card the server itself needs answered (a confirmation, a secret to keep) and waits for it in one go.
 /// Its outcome, secrets included, goes to the caller here only and is never given to the bot. Needs a turn whose

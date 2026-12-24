@@ -61,9 +61,12 @@ fn row((id, chat, title, who, text, at): Columns) -> Row {
 }
 
 /// A message sent with an ask key is shown as a script's, not as the person's own words (`asked_words`); its prefix is
-/// `ask_api::NONCE_PREFIX`, which a test holds this to.
+/// `ask_api::NONCE_PREFIX`. So is a routine's prompt (`search::BY_ROUTINE`, `search::ROUTINE_MARK`). A test holds this
+/// to all three.
 const SELECT: &str = "SELECT m.id, c.id, c.title, COALESCE(p.name, b.name)
-       || CASE WHEN m.client_nonce LIKE 'ask:%' THEN ' (sent with an ask key by a script, not typed by them)' ELSE '' END,
+       || CASE WHEN m.client_nonce LIKE 'ask:%' THEN ' (sent with an ask key by a script, not typed by them)'
+            WHEN (m.author_kind = 'person' AND EXISTS (SELECT 1 FROM routine_runs r WHERE r.id = substr(m.client_nonce, 1, 36)))
+            THEN ' (the prompt of a routine, not typed by them now)' ELSE '' END,
        m.text, m.created_at
      FROM messages m JOIN chats c ON c.id = m.chat
      LEFT JOIN people p ON m.author_kind = 'person' AND p.id = m.author_id
@@ -272,9 +275,12 @@ async fn read_message(app: &App, owner: &str, bot: &protocol::Bot, reader: Reade
 
 #[cfg(test)]
 mod tests {
-    /// The query that marks a script's words is written out as text: it must name the prefix the ask route gives them.
+    /// The query that marks a script's and a routine's words is written out as text: it must name the prefix the ask
+    /// route gives them, and find and mark a routine's prompt as the search does.
     #[test]
-    fn the_query_names_the_ask_routes_prefix() {
+    fn the_query_names_the_ask_routes_prefix_and_a_routines_prompt() {
         assert!(super::SELECT.contains(&format!("LIKE '{}%'", crate::ask_api::NONCE_PREFIX)));
+        assert!(super::SELECT.contains(&format!("WHEN {}", crate::search::BY_ROUTINE)));
+        assert!(super::SELECT.contains(&format!("THEN '{}'", crate::search::ROUTINE_MARK)));
     }
 }

@@ -84,7 +84,43 @@ impl ServerData {
     pub fn closes_input(&self, input: &Value) -> bool {
         self.closes_request(&serde_json::json!({ "toolCall": { "rawInput": input } }))
     }
+
+    /// Why a step [`Self::closes_input`] refuses is refused, for the agent: what it named that is closed, as it wrote
+    /// it, and the folders it may use. Told only that a folder is closed, an agent tried the same command in other
+    /// words, as nothing said which of its paths was meant.
+    pub fn refusal(&self, input: &Value) -> String {
+        let open = self.open.iter().map(|o| format!("`{}`", o.display())).collect::<Vec<_>>().join(", ");
+        let mut said = format!("The server's own data folder is closed to you, but for your own folders in it: {open}.");
+        let Some(word) = self.closed_word(input) else { return said };
+        let shown: String = word.chars().take(WORD_MOST).collect();
+        said.push_str(&format!(" What is closed here is `{shown}`, so nothing of this step was done."));
+        if word.split('/').any(|part| part == "..") {
+            said.push_str(
+                " A path with `..` is read from your working folder, not from where a `cd` led, and also in text a \
+                 command only writes: write the path in full, or write the file with your file tool.",
+            );
+        }
+        said
+    }
+
+    /// The first path or word of a step that leads into what is closed; none when only the whole text shows it, as
+    /// where the folder's name has a space.
+    fn closed_word(&self, input: &Value) -> Option<String> {
+        let paths = crate::agents::request_paths(&serde_json::json!({ "toolCall": { "rawInput": input } }));
+        if let Some(path) = paths.iter().find(|p| self.closes(p)) {
+            return Some(path.to_string());
+        }
+        let command = input.get("command").and_then(Value::as_str)?;
+        command
+            .split(|c: char| c.is_whitespace() || "=;|&<>()`,\"'".contains(c))
+            .filter(|w| w.starts_with('/') || w.starts_with('~') || w.split('/').any(|part| part == ".."))
+            .find(|w| self.closes(w))
+            .map(str::to_owned)
+    }
 }
+
+/// The most of a refused path shown back.
+const WORD_MOST: usize = 200;
 
 /// The ways a command may write the data folder: as given, as the system sees it, and from the home.
 fn data_forms(data: &Path) -> Vec<String> {
@@ -209,6 +245,22 @@ mod tests {
         for shut in ["cat sub/../../../openrustbot.sqlite", "ls --dir=/data/private", "cat //data/access-key", "cd /tmp; ls /data"] {
             assert!(closed.closes_command(shut), "{shut}");
         }
+    }
+
+    #[test]
+    fn a_refusal_names_what_was_closed_and_the_folders_that_are_open() {
+        let setup = ChatSetup { workdir: "/data/workspaces/b".into(), extra_dirs: vec!["/data/shared/p".into()], server_dir: "/data".into(), whole_computer: true, ..Default::default() };
+        let closed = ServerData::of(&setup).unwrap();
+        let said = closed.refusal(&serde_json::json!({ "command": "cat notes.md && ls \"/data/private/x\"" }));
+        assert!(said.contains("`/data/private/x`") && said.contains("`/data/workspaces/b`") && said.contains("`/data/shared/p`"), "{said}");
+        assert!(!said.contains(".."), "nothing about dots where there are none: {said}");
+        let said = closed.refusal(&serde_json::json!({ "command": "cd /data/workspaces/b/site/src && cat ../../a.txt" }));
+        assert!(said.contains("`../../a.txt`") && said.contains("not from where a `cd` led"), "{said}");
+        let said = closed.refusal(&serde_json::json!({ "file_path": "/data/access-key" }));
+        assert!(said.contains("`/data/access-key`"), "{said}");
+        // Named in a way no single word shows: still refused in words that help.
+        let said = closed.refusal(&serde_json::json!({ "command": "x:/data/private" }));
+        assert!(said.contains("`/data/workspaces/b`"), "{said}");
     }
 
     #[test]

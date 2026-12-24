@@ -139,14 +139,11 @@ fn asking(bot: &Bot) -> Vec<String> {
 
 async fn given(app: &App, caller: &Caller, bot: &Bot, others_here: bool) -> Vec<String> {
     let mut lines = vec![];
-    let browser = if bot.browser != Some(true) {
-        "off".to_owned()
-    } else {
-        match bot.browser_profile.as_deref() {
-            Some(protocol::OWN_BROWSER_PROFILE) => "on, with sign-ins of its own".to_owned(),
-            Some(p) if p != protocol::SHARED_BROWSER_PROFILE => "on, with one of the person's saved browser profiles".to_owned(),
-            _ => "on, sharing the person's sign-ins with their other bots".to_owned(),
-        }
+    // Every bot has one, whatever its old switch was left at.
+    let browser = match bot.browser_profile.as_deref() {
+        Some(protocol::OWN_BROWSER_PROFILE) => "on, with sign-ins of its own",
+        Some(p) if p != protocol::SHARED_BROWSER_PROFILE => "on, with one of the person's saved browser profiles",
+        _ => "on, sharing the person's sign-ins with their other bots",
     };
     lines.push(format!("Browser: {browser}."));
     let computer = match (bot.computer == Some(true), bot.computer_image.as_deref().filter(|i| !i.is_empty())) {

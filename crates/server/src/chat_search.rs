@@ -10,6 +10,9 @@ use crate::mcp::{Caller, Tool};
 use anyhow::Context;
 use serde_json::{Value, json};
 
+/// The most characters of a message shown; `bot_chats_read` reads the rest.
+const EXCERPT: usize = 500;
+
 pub const NAME: &str = "search_chats";
 
 pub fn tool() -> Tool {
@@ -18,7 +21,8 @@ pub fn tool() -> Tool {
         description: "Search the saved messages of your chats with the person you work for, and the steps you took in \
                       them (the tool, what it was for, why it failed). Messages holding every word come first; when none does, those holding some of the words, or longer words they begin, are \
                       given. Turkish letters match their plain forms (ı/i, ş/s). Returns the best matches with the chat \
-                      title and time. Search here before you tell the person you do not know, missed or were not told \
+                      title, time and message id; bot_chats_read with message reads one whole (with bot too when it was \
+                      said with another bot). Search here before you tell the person you do not know, missed or were not told \
                       something: try other words, hours for a time (this morning: 12) and all_bots before saying so.",
         input_schema: json!({
             "type": "object",
@@ -60,9 +64,15 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         return Ok("No messages match. Try other words, a longer time or all_bots before saying it was not said.".into());
     }
     for h in hits {
-        let text: String = h.text.chars().take(500).collect();
+        let total = h.text.chars().count();
+        let text: String = h.text.chars().take(EXCERPT).collect();
         let with = h.bot_name.map(|b| format!(" · with {b}")).unwrap_or_default();
-        out.push_str(&format!("[{}{with} · {} · {}]\n{}\n\n", h.chat_title, h.author_kind, crate::tools::iso(h.created_at), text));
+        let mark = if h.by_routine { crate::search::ROUTINE_MARK } else { "" };
+        out.push_str(&format!("[{}{with} · {}{mark} · {} · {}]\n{text}\n", h.chat_title, h.author_kind, crate::tools::iso(h.created_at), h.id));
+        if total > EXCERPT {
+            out.push_str(&format!("… {EXCERPT} of {total} characters; bot_chats_read with message \"{}\" and offset {EXCERPT} reads on.\n", h.id));
+        }
+        out.push('\n');
     }
     out.push_str(&steps);
     Ok(out.trim_end().to_owned())

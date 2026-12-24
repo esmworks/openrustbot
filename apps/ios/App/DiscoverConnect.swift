@@ -14,6 +14,8 @@ struct ConnectSheet: View {
     @State private var url = ""
     @State private var auth = ConnectionAuth.none
     @State private var token = ""
+    /// The header the service wants with its key.
+    @State private var header = ""
     @State private var clientId = ""
     @State private var clientSecret = ""
     @State private var busy = false
@@ -63,6 +65,11 @@ struct ConnectSheet: View {
                         SecureField(String(localized: "API key (token)"), text: $token)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                        if let label = entry?.header?.label {
+                            TextField(label, text: $header)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                         if let help = entry?.tokenHelp.flatMap(URL.init(string:)) {
                             Link(String(localized: "Where do I make the key?"), destination: help)
                         }
@@ -110,6 +117,7 @@ struct ConnectSheet: View {
     var ready: Bool {
         if entry == nil, url.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if asksToken, token.trimmingCharacters(in: .whitespaces).isEmpty { return false }
+        if entry?.header != nil, header.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if entry?.needsClient == true {
             if clientId.trimmingCharacters(in: .whitespaces).isEmpty { return false }
             if entry?.secretOptional != true, clientSecret.isEmpty { return false }
@@ -134,7 +142,8 @@ struct ConnectSheet: View {
             return t.isEmpty ? nil : t
         }
         let new = entry.map { e in
-            NewConnection(catalog: e.id, token: asksToken ? trimmed(token) : nil, clientId: trimmed(clientId), clientSecret: trimmed(clientSecret))
+            let headers = e.header.flatMap { h in trimmed(header).map { [RequestHeader(name: h.name, value: $0)] } }
+            return NewConnection(catalog: e.id, token: asksToken ? trimmed(token) : nil, headers: headers, clientId: trimmed(clientId), clientSecret: trimmed(clientSecret))
         } ?? NewConnection(name: trimmed(name), url: trimmed(url), auth: auth, token: asksToken ? trimmed(token) : nil)
         busy = true
         Task {

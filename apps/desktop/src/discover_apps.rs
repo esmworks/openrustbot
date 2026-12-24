@@ -59,6 +59,8 @@ pub struct Apps {
     pub url: TextEdit,
     pub auth: ConnectionAuth,
     pub token: TextEdit,
+    /// The header a catalog service wants with its token.
+    pub wanted_header: TextEdit,
     pub client_id: TextEdit,
     pub client_secret: TextEdit,
     /// Whether the fields for the person's own OAuth app are open; few servers need them, so they start folded.
@@ -697,7 +699,7 @@ impl Host {
 
     pub(crate) fn clear_app_form(&mut self) {
         let a = &mut self.discover.apps;
-        for t in [&mut a.name, &mut a.url, &mut a.client_id, &mut a.header_name, &mut a.header_value] {
+        for t in [&mut a.name, &mut a.url, &mut a.client_id, &mut a.wanted_header, &mut a.header_name, &mut a.header_value] {
             *t = TextEdit::new("");
         }
         a.token = TextEdit::new("").secure();
