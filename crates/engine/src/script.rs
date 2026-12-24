@@ -1,6 +1,10 @@
 //! A driver that answers without any agent: it writes back the person's text a few characters at a time.
 //! The server and both clients are tested with it, so no real turn is spent on them.
 //!
+//! A long answer comes in as many pieces as a middling one, each of them longer: what a turn is told (notes, the
+//! conversation so far, a routine's run) is written back too, and four characters at a time a test waited half a
+//! minute for a few thousand of them.
+//!
 //! `which model` in what is asked answers `model: <name>` of the model the chat's agent was started on, or `model: none`.
 //!
 //! In a group chat, `say "words"` in what is asked answers exactly those words, `(at)` read as `@` (so a test can make a bot name another), and `recall` answers everything the session was told.
@@ -33,6 +37,10 @@ pub struct Script {
     /// The account the turns run on, as its key and the kind of credential (`sign-in` for the default).
     account: Option<(String, String)>,
 }
+
+/// The characters written at a time, and the most pieces an answer is written in before the pieces grow instead.
+const PIECE: usize = 4;
+const PIECES: usize = 32;
 
 struct Held {
     decision: tokio::sync::oneshot::Receiver<Decision>,
@@ -122,6 +130,8 @@ impl Script {
             format!("You wrote: {text}")
         };
         let chars: Vec<char> = answer.chars().collect();
+        // `slowest` is there to outlast whatever a test does, so its pieces stay small however long it gets.
+        let piece = if text.contains("slowest") { PIECE } else { PIECE.max(chars.len().div_ceil(PIECES)) };
         let (first, rest) = chars.split_at(chars.len() / 2);
         if text.contains("blank") {
             self.queue.push_back(Event::Thought(String::new()));
@@ -131,7 +141,7 @@ impl Script {
                 self.queue.push_back(Event::Thought(chunk.into()));
             }
         }
-        for chunk in first.chunks(4) {
+        for chunk in first.chunks(piece) {
             self.queue.push_back(Event::Text(chunk.iter().collect()));
         }
         // `spending 0.5`: what the turn has spent so far, told halfway, as Claude tells it.
@@ -183,7 +193,7 @@ impl Script {
             self.queue.push_back(Event::ToolEnded { id: "tool-1".into(), failed: false });
             self.queue.push_back(Event::Text("\n\n".into()));
         }
-        for chunk in rest.chunks(4) {
+        for chunk in rest.chunks(piece) {
             self.queue.push_back(Event::Text(chunk.iter().collect()));
         }
         self.queue.push_back(Event::Usage(Usage {
@@ -300,6 +310,26 @@ mod tests {
         }
         assert_eq!(text.replace("\n\n", ""), "You wrote: hi tool");
         assert_eq!(tools, 1);
+    }
+
+    /// The pieces of text a turn asked `asked` writes.
+    async fn pieces(asked: &str) -> Vec<String> {
+        let mut s = Script::new();
+        s.start_turn(asked).await.unwrap();
+        s.queue.iter().filter_map(|e| if let Event::Text(t) = e { Some(t.clone()) } else { None }).collect()
+    }
+
+    #[tokio::test]
+    async fn a_long_answer_takes_no_more_pieces_than_a_middling_one_and_loses_nothing() {
+        let short = pieces("hello there").await;
+        assert!(short.iter().all(|p| p.chars().count() <= PIECE), "{short:?}");
+        let words = "ş".repeat(5_000);
+        let long = pieces(&words).await;
+        assert!(long.len() <= PIECES + 1, "{}", long.len());
+        assert_eq!(long.concat(), format!("You wrote: {words}"));
+        // `slowest` goes on for minutes whatever its length.
+        let slowest = pieces(&format!("slowest {words}")).await;
+        assert!(slowest.len() > 1_000, "{}", slowest.len());
     }
 
     #[test]

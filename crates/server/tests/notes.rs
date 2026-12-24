@@ -182,6 +182,13 @@ async fn bot_notes(s: &Server, bot: &str) -> Vec<protocol::Note> {
     serde_json::from_str::<protocol::Notes>(&body).unwrap().notes
 }
 
+/// Stops the turn that goes on in `chat` and waits for the message it ends with. A `slowest` turn goes on for as long as
+/// a test needs it to; written to its end it took five minutes.
+async fn stop_turn(s: &Server, feed: &mut Feed, chat: &str) {
+    s.app.runners.stop(chat).await;
+    feed.until_bot_message().await;
+}
+
 /// Waits until a turn starts in `chat`.
 async fn turn_started(feed: &mut Feed, chat: &str) {
     loop {
@@ -211,7 +218,7 @@ async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tel
     let note = bot_notes(&s, &bot).await.into_iter().find(|n| n.id == id).unwrap();
     let source = note.source.expect("it keeps where it was learned");
     assert_eq!((source.chat.as_str(), source.message.as_str()), (chat.as_str(), first.message.id.as_str()));
-    feed.until_bot_message().await;
+    stop_turn(&s, &mut feed, &chat).await;
 
     // Written with no person's turn running (a follow-up, a routine, work coming back), it keeps none.
     let (_, said) = call(&s, &key, "memory_write", json!({ "text": "Ofisin kapısı 9'da açılır." })).await;
@@ -227,7 +234,7 @@ async fn a_note_a_bot_writes_keeps_the_message_it_learned_it_from_and_search_tel
     assert_eq!(note.source.unwrap().message, second.message.id);
     let (_, found) = call(&s, &key, "memory_search", json!({ "query": "faturalar" })).await;
     assert!(found.contains("learned ") && found.contains("It said before: Faturalar ayın 5'inde kesilir."), "{found}");
-    feed.until_bot_message().await;
+    stop_turn(&s, &mut feed, &chat).await;
 
     // Rewritten where no person's message says why, it no longer points at the old message.
     let (error, said) = call(&s, &key, "memory_write", json!({ "id": id, "text": "Faturalar ayın 11'inde kesilir." })).await;
