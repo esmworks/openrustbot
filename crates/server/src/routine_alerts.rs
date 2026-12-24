@@ -17,7 +17,7 @@ pub const NAME: &str = "routine_alerts";
 pub const MAX: usize = 6;
 /// The most matters the following of the person's work keeps open (`work_finder`): it goes over every chat and app of
 /// theirs, and one that finds no place here is seen by no later look, which reads only what came since.
-pub const MAX_WORK: usize = 20;
+pub const MAX_WORK: usize = 50;
 /// A new alert due within this many hours is told to the person at once.
 pub const SOON_HOURS: i64 = 36;
 const KEY_MAX: usize = 80;
@@ -32,7 +32,7 @@ const CLOSED_TOLD: i64 = 30;
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
-        description: "Only in a routine's run: set the routine's open alerts, at most 6 (20 when you follow the \
+        description: "Only in a routine's run: set the routine's open alerts, at most 6 (50 when you follow the \
                       person's work), instead of writing the same warnings into the chat each run. Give the whole list each time; an alert left out is resolved. \
                       A detail, due or source you leave out of an open alert stays as it was; give it empty to clear it. \
                       Keep an alert's key the same while the matter is (an order or invoice number), so it stays one \
