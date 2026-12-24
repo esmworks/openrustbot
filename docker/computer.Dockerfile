@@ -17,7 +17,9 @@ COPY apps/computer apps/computer
 ARG JOBS=4
 # A build folder of its own: the server image's is built on trixie, whose build scripts do not run on bookworm's C
 # library, and a cache shared by path would hand them over.
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
+# A package cache of its own: Compose builds this image and the server's at the same time, and Cargo's lock lies outside
+# the folder they would share, so with an empty cache both unpacked the same package and one of them failed.
+RUN --mount=type=cache,id=openrustbot-computer-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=openrustbot-computer-bookworm-target,target=/src/target \
     cargo build --release --locked -j ${JOBS} -p openrustbot-computer \
     && install -m 0755 target/release/openrustbot-computer /usr/local/bin/openrustbot-computer
