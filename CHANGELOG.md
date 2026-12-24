@@ -12,6 +12,12 @@ start.
 
 - "Send now" beside a message the bot has yet to read, in the desktop app: the work under way stops and the bot reads the
   message at once. A routine or a task is stopped only after you confirm it.
+- KolayBi can be connected, in two parts, as each takes a key of its own. "KolayBi" is its tool server: reading and
+  adding invoices, customers, products and payments. "KolayBi API" does what that one cannot: send and cancel e-invoices
+  and e-archive invoices, keep a document's PDF, read the movements of connected banks and match them with invoices,
+  delete records, and transfer between accounts. Before each step that sends an official document, deletes or books
+  money, a card asks you, naming the record as KolayBi has it, whatever the bot's mode; so does preparing a document
+  with an e-mail address or payment details of the bot's.
 
 ### Changed
 
@@ -25,6 +31,21 @@ start.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were
   away is now shown in one go instead of message by message, and a connection that died meanwhile is made again at
   once, without waiting for it to answer.
+- A bot that corrects what it asks of a tool after each error is no longer stopped at the fifth: only the same call
+  made again unchanged is, and one that keeps changing is stopped at the twelfth. For a Codex bot, or one of another
+  engine, any five failures in a row through a connection with many tools counted as the same step.
+- When a connection's tool answers a Codex bot with an error, the step and the line that says why the turn was stopped
+  show that error. A step that runs a tool by name says which one.
+- A step that failed shows the end of what its command wrote, where the error is, rather than its first lines.
+- A bot is no longer told to wait for a card that is not its own to wait for, and hears that nobody answered before its
+  own call runs out of time.
+- Bots searching earlier chats see which messages were a routine's prompt rather than typed by you, and can read a long
+  message they found whole.
+- A bot refused a step into the server's data folder is told which path was refused and which folders it may use.
+- A codezal bot is told why a step was refused, instead of that you declined it, once its codezal reads the reason.
+- A routine that hands part of its work to a helper is told to wait for the result before it ends, and to say so when it
+  could not do its work instead of being shown as done.
+- A bot no longer says it has no browser because of a switch that is gone.
 
 ## 0.68.0 — 2026-12-24
 
@@ -42,12 +63,6 @@ start.
 - The assistant following your work compares what is ahead in your calendar with what you agreed to in chats and mails,
   and brings up two plans that cannot both be kept, with a message ready to move one. This reaches those who switched it
   on before, too.
-- KolayBi can be connected, in two parts, as each takes a key of its own. "KolayBi" is its tool server: reading and
-  adding invoices, customers, products and payments. "KolayBi API" does what that one cannot: send and cancel e-invoices
-  and e-archive invoices, keep a document's PDF, read the movements of connected banks and match them with invoices,
-  delete records, and transfer between accounts. Before each step that sends an official document, deletes or books
-  money, a card asks you, naming the record as KolayBi has it, whatever the bot's mode; so does preparing a document
-  with an e-mail address or payment details of the bot's.
 
 ### Changed
 
@@ -159,11 +174,6 @@ start.
 - Words a speech-to-text model writes over and over, as it can on silence or music, are kept once.
 - A file in a WhatsApp message that waited so long that WhatsApp let it go is asked of the phone again, as WhatsApp's
   own apps do. The bot was told it could not be fetched.
-- A bot that corrects what it asks of a tool after each error is no longer stopped at the fifth: only the same call
-  made again unchanged is, and one that keeps changing is stopped at the twelfth. For a Codex bot, or one of another
-  engine, any five failures in a row through a connection with many tools counted as the same step.
-- When a connection's tool answers a Codex bot with an error, the step and the line that says why the turn was stopped
-  show that error. A step that runs a tool by name says which one.
 - A question with very long words, such as a bot's new instructions to allow, can be answered in the strip at the top of
   the Mac's screen: the words scroll, and the buttons stay below them. They were pushed out of sight.
 - `NO_REPLY`, with which a bot says it has nothing to tell, no longer shows in the chat or in a phone's notice when the
