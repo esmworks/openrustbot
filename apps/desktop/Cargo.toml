@@ -49,6 +49,8 @@ authenticator = { version = "0.5", default-features = false, features = ["crypto
 serde_cbor = "0.11"
 base64 = "0.22"
 sha2 = "0.10"
+# Reads the escaped names of the files bots link in their replies (`%20` for a space).
+percent-encoding = "2"
 # Reads the app's own releases to update it, over the TLS the account and relay clients already use.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 # A Word document a bot sent, laid out into its pages and drawn here the way Word prints it, in pure Rust on every

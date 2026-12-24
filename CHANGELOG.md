@@ -20,6 +20,8 @@ start.
 
 ### Fixed
 
+- A link in a bot's reply to a file with spaces in its name did nothing when pressed, on the desktop and the phone. It
+  opens the file now.
 - The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,
   and whether the bot reads them once the step it is on ends or in a turn of their own.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were

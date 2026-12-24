@@ -44,6 +44,7 @@ async fn a_file_named_in_a_reply_comes_from_the_chats_own_folders_only() {
     let poster = put(folder.join(format!("threads/{chat}/kapak.png")), "png");
     let video = put(shared.join("sosyal/video.mp4"), "mp4");
     let made = put(folder.join(format!("attachments/{owner}/made/picture.png")), "made");
+    let escaped = put(shared.join("Teklif%20Formu.txt"), "saved from an address");
     let hers = put(folder.join("threads/c-ada/onun.png"), "hers");
     let her_shared = put(data.join("shared/p-ada/x.png"), "her shared");
     let hidden = put(shared.join(".secret/k.png"), "hidden");
@@ -65,6 +66,7 @@ async fn a_file_named_in_a_reply_comes_from_the_chats_own_folders_only() {
     assert_eq!(get(format!("threads/{chat}/kapak.png"), vec![]).await, (200, "png".to_owned()), "relative to the working folder");
     assert_eq!(get(format!("file://{video}"), vec![]).await, (200, "mp4".to_owned()), "the owner's shared folder");
     assert_eq!(get(made, vec![]).await, (200, "made".to_owned()), "a file made for the person");
+    assert_eq!(get(escaped.replace("%20", " "), vec![]).await, (200, "saved from an address".to_owned()), "a name that holds the escape a link's target is read without");
     for (path, auth, why) in [
         (hers, vec![], "another person's chat in the bot's folder"),
         (her_shared, vec![], "another person's shared folder"),

@@ -53,14 +53,17 @@ pub(super) async fn of(app: &App, room: &str) -> anyhow::Result<Vec<(String, Str
     Ok(sqlx::query_as("SELECT bot, desk FROM group_chat_bots WHERE chat = ? AND desk IS NOT NULL").bind(room).fetch_all(&app.hub.read).await?)
 }
 
-/// The desks of a group chat, those first whose bots wrote `words` in the chat, the latest of them foremost.
-pub(crate) async fn that_wrote(app: &App, room: &str, words: &str) -> anyhow::Result<Vec<String>> {
+/// The desks of a group chat, those first whose bots wrote any of `words` in the chat, the latest of them foremost.
+pub(crate) async fn that_wrote(app: &App, room: &str, words: &[String; 3]) -> anyhow::Result<Vec<String>> {
     Ok(sqlx::query_scalar(
         "SELECT g.desk FROM group_chat_bots g WHERE g.chat = ?1 AND g.desk IS NOT NULL
-         ORDER BY (SELECT MAX(m.rev) FROM messages m WHERE m.chat = ?1 AND m.author_kind = 'bot' AND m.author_id = g.bot AND instr(m.text, ?2) > 0) DESC NULLS LAST, g.rowid",
+         ORDER BY (SELECT MAX(m.rev) FROM messages m WHERE m.chat = ?1 AND m.author_kind = 'bot' AND m.author_id = g.bot
+                   AND (instr(m.text, ?2) > 0 OR instr(m.text, ?3) > 0 OR instr(m.text, ?4) > 0)) DESC NULLS LAST, g.rowid",
     )
     .bind(room)
-    .bind(words)
+    .bind(&words[0])
+    .bind(&words[1])
+    .bind(&words[2])
     .fetch_all(&app.hub.read)
     .await?)
 }

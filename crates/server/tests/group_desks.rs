@@ -229,19 +229,21 @@ async fn files_named_from_a_desk_are_the_owners_to_open_and_no_one_elses() {
     let r = room(json!({})).await;
     let data = r.dir.path();
     // The same path in each bot's folder: the file of the bot that wrote it is meant.
-    r.say("@Ada say \"made/rapor.txt hazır\"").await;
+    r.say("@Ada say \"made/rapor.txt ve made/yeni%20rapor.txt hazır\"").await;
     r.until("Ada's answer", |said| by_bots(said).len() == 1).await;
     r.say("@Kodcu say \"tamam\"").await;
     r.until("Kodcu's answer", |said| by_bots(said).len() == 2).await;
     for (bot, words) in [(&r.kodcu, "Kodcu's"), (&r.ada, "Ada's")] {
         std::fs::create_dir_all(data.join("workspaces").join(bot).join("made")).unwrap();
         std::fs::write(data.join("workspaces").join(bot).join("made/rapor.txt"), words).unwrap();
+        std::fs::write(data.join("workspaces").join(bot).join("made/yeni rapor.txt"), words).unwrap();
     }
     let shared = data.join("desk-workspaces").join(&r.chat.id).join("ortak.txt");
     std::fs::write(&shared, "shared").unwrap();
     let own = |path: &str| format!("/api/chats/{}/file?path={path}", r.chat.id);
     let shared = shared.display().to_string();
     assert_eq!(r.s.http("GET", &own("made/rapor.txt"), None, &[]).await, (200, "Ada's".to_owned()));
+    assert_eq!(r.s.http("GET", &own("made/yeni%20rapor.txt"), None, &[]).await, (200, "Ada's".to_owned()), "written with its space escaped");
     assert_eq!(r.s.http("GET", &own(&shared), None, &[]).await, (200, "shared".to_owned()));
 
     r.members(&["p-bo"]).await;

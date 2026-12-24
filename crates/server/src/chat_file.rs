@@ -37,9 +37,9 @@ impl Root {
 }
 
 /// The folders of each agent whose words `chat` holds, its working folder first: a relative path is read from that.
-/// `path` is as the bot wrote it: of the bots at desks, the one that wrote it last comes first, as each reads a
-/// relative path from a folder of its own.
-async fn agents(app: &App, me: &Person, chat: &ChatRow, path: &str) -> anyhow::Result<Vec<Vec<Root>>> {
+/// `path` is given in each way the bot may have written it: of the bots at desks, the one that wrote it last comes
+/// first, as each reads a relative path from a folder of its own.
+async fn agents(app: &App, me: &Person, chat: &ChatRow, path: &[String; 3]) -> anyhow::Result<Vec<Vec<Root>>> {
     if !chat.group {
         return Ok(vec![roots(app, chat).await]);
     }
@@ -97,6 +97,17 @@ fn written(path: &str) -> Option<&str> {
     clean.then_some(path)
 }
 
+/// What a web address escapes in a path; a `%` too, as one in a name is then no escape.
+const IN_ADDRESS: &percent_encoding::AsciiSet =
+    &percent_encoding::CONTROLS.add(b' ').add(b'"').add(b'<').add(b'>').add(b'`').add(b'{').add(b'}').add(b'|').add(b'^').add(b'[').add(b']').add(b'%');
+
+/// `path` as it is, with its spaces escaped, and escaped whole. The apps ask for a link's target with its escapes
+/// read, but the bot's words hold it as the bot wrote it, and a file saved from a web address may have the escapes
+/// in its very name.
+fn spellings(path: &str) -> [String; 3] {
+    [path.to_owned(), path.replace(' ', "%20"), percent_encoding::utf8_percent_encode(path, IN_ADDRESS).to_string()]
+}
+
 #[derive(serde::Deserialize)]
 pub struct FileQuery {
     path: String,
@@ -113,11 +124,14 @@ pub async fn file(
     let chat = member_chat(&app, &me, &chat).await?;
     let missing = || Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into());
     let path = written(&q.path).ok_or_else(missing)?;
+    let paths = spellings(path);
     let mut there = None;
-    for roots in agents(&app, &me, &chat, path).await? {
-        there = found(&app, &me, &roots, path).await?;
-        if there.is_some() {
-            break;
+    'found: for roots in agents(&app, &me, &chat, &paths).await? {
+        for path in &paths {
+            there = found(&app, &me, &roots, path).await?;
+            if there.is_some() {
+                break 'found;
+            }
         }
     }
     let (asked, real) = there.ok_or_else(missing)?;
@@ -153,7 +167,7 @@ fn same_file(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{same_file, written};
+    use super::{same_file, spellings, written};
 
     #[test]
     fn a_file_put_on_the_path_after_it_was_opened_is_not_the_one_opened() {
@@ -165,6 +179,12 @@ mod tests {
         assert!(same_file(&opened, &std::fs::metadata(&path).unwrap()));
         std::fs::rename(&other, &path).unwrap();
         assert!(!same_file(&opened, &std::fs::metadata(&path).unwrap()), "another file now at the path");
+    }
+
+    #[test]
+    fn a_path_is_looked_for_as_it_is_and_as_a_link_or_an_address_escapes_it() {
+        assert_eq!(spellings("out/yeni çizelge (1).csv"), ["out/yeni çizelge (1).csv", "out/yeni%20çizelge%20(1).csv", "out/yeni%20%C3%A7izelge%20(1).csv"]);
+        assert_eq!(spellings("out/50%.csv")[2], "out/50%25.csv");
     }
 
     #[test]
