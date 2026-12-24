@@ -148,10 +148,9 @@ pub fn with_named(chat: &str, parts: Vec<Part>) -> Vec<Part> {
 /// order they come. A code block's lines are code, not names.
 pub fn named_paths(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut add = |s: &str| {
-        let s = s.trim();
-        if looks_like_file(s) && !out.iter().any(|o| o == s) {
-            out.push(s.to_owned());
+    let mut add = |path: String| {
+        if !out.contains(&path) {
+            out.push(path);
         }
     };
     let mut fenced = false;
@@ -167,15 +166,19 @@ pub fn named_paths(text: &str) -> Vec<String> {
         while let Some(open) = rest.find('`') {
             let after = &rest[open + 1..];
             let Some(close) = after.find('`') else { break };
-            add(&after[..close]);
+            let code = after[..close].trim();
+            if looks_like_file(code) {
+                add(code.to_owned());
+            }
             rest = &after[close + 1..];
         }
         let mut rest = line;
         while let Some(at) = rest.find("](") {
-            let after = &rest[at + 2..];
-            let Some(close) = after.find(')') else { break };
-            add(after[..close].trim_start_matches('<').trim_end_matches('>'));
-            rest = &after[close + 1..];
+            let Some((target, after)) = link_target(&rest[at + 2..]) else { break };
+            if let Some(path) = linked_file(target) {
+                add(path);
+            }
+            rest = after;
         }
     }
     out
@@ -187,8 +190,33 @@ fn plain_path(s: &str) -> &str {
     s.strip_prefix("sandbox:").unwrap_or(s)
 }
 
-/// Whether written text is a file's name or path: a web address is not, nor words with a dot in them.
+/// A Markdown link's target, from just after its `](`, and what follows it. One between `<` and `>` may hold spaces
+/// and brackets, but no other `<`; one written without them ends at the bracket, and with a space in it is no target.
+fn link_target(after: &str) -> Option<(&str, &str)> {
+    let marked = after.trim_start().strip_prefix('<').and_then(|inside| inside.split_once('>'));
+    if let Some((target, rest)) = marked.filter(|(target, _)| !target.contains('<')) {
+        return Some((target, rest));
+    }
+    let (target, rest) = after.split_once(')')?;
+    let target = target.trim();
+    Some((if target.contains(' ') { "" } else { target }, rest))
+}
+
+/// The path of the file a link's target names, as the server takes it, or none for a target that is no file. The bot
+/// may escape what a link cannot hold, such as a space (`%20`), and the server looks for the name as it is.
+pub fn linked_file(target: &str) -> Option<String> {
+    let path = percent_encoding::percent_decode_str(target).decode_utf8().unwrap_or(target.into());
+    names_file(&path).then(|| plain_path(&path).to_owned())
+}
+
+/// Whether text written as code is a file's name or path. Its name holds no space: code with one is more often a
+/// command (`cat notes.txt`), where a link's target can only be the file.
 pub fn looks_like_file(s: &str) -> bool {
+    names_file(s) && file_name(s).is_some_and(|name| !name.contains(' '))
+}
+
+/// Whether text ends in the name of a file of a kind bots make: a web address does not, nor words with a dot in them.
+fn names_file(s: &str) -> bool {
     const KINDS: &[&str] = &[
         "pdf", "md", "txt", "csv", "tsv", "json", "xls", "xlsx", "doc", "docx", "ppt", "pptx", "odt", "ods", "html", "htm",
         "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "zip", "mp3", "wav", "m4a", "aac", "mp4", "m4v", "mov", "webm",
@@ -203,7 +231,7 @@ pub fn looks_like_file(s: &str) -> bool {
     }
     let Some(name) = file_name(path) else { return false };
     let Some((stem, ext)) = name.rsplit_once('.') else { return false };
-    !stem.is_empty() && !name.contains(' ') && KINDS.contains(&ext.to_ascii_lowercase().as_str())
+    !stem.is_empty() && KINDS.contains(&ext.to_ascii_lowercase().as_str())
 }
 
 /// The last part of a path: the file's name.
@@ -220,12 +248,9 @@ pub fn rewrite_markdown(src: &str) -> Option<String> {
     let mut rest = src;
     while let Some(at) = rest.find("![") {
         let after = &rest[at + 1..];
-        let local = after.find("](").and_then(|mid| {
-            let dest = &after[mid + 2..];
-            dest.find(')').map(|end| dest[..end].trim_start_matches('<').trim_end_matches('>'))
-        });
+        let local = after.find("](").and_then(|mid| link_target(&after[mid + 2..])).and_then(|(target, _)| linked_file(target));
         out.push_str(&rest[..at]);
-        if local.is_some_and(looks_like_file) {
+        if local.is_some() {
             changed = true;
         } else {
             out.push('!');
@@ -249,7 +274,7 @@ impl Host {
     /// A press on a path in a reply: the file opens from the chat's folders in the preview.
     pub(crate) fn open_named(&mut self, path: &str) -> bool {
         let Some(chat) = self.chat.clone() else { return false };
-        if !looks_like_file(path) {
+        if !names_file(path) {
             return false;
         }
         let path = plain_path(path);
@@ -518,6 +543,33 @@ mod tests {
         let parts = with_named("c1", vec![words]);
         let bodies: Vec<String> = parts.iter().skip(1).map(|p| if let Part::Text { text } = p { text.as_cow().into_owned() } else { String::new() }).collect();
         assert_eq!(bodies, [named_body("c1", "/data/k.png")]);
+    }
+
+    #[test]
+    fn a_link_opens_a_file_whose_name_has_spaces_however_the_bot_wrote_them() {
+        let path = "/data/bots/b-1/3E Mevzuat Kural Defteri.md";
+        for target in [path, "/data/bots/b-1/3E%20Mevzuat%20Kural%20Defteri.md", "sandbox:/data/bots/b-1/3E Mevzuat Kural Defteri.md"] {
+            assert_eq!(linked_file(target).as_deref(), Some(path), "{target}");
+        }
+        assert_eq!(linked_file("/data/50%.csv").as_deref(), Some("/data/50%.csv"));
+        assert_eq!(linked_file("/data/%C3%A7izelge.csv").as_deref(), Some("/data/çizelge.csv"));
+        for other in ["https://x.example/a%20b.pdf", "javascript%3Ax.html", "a%0Ab.md", "/data/out/", ""] {
+            assert_eq!(linked_file(other), None, "{other}");
+        }
+        // Code with a space in its name is a command, not a file.
+        assert!(!looks_like_file("cat notes.txt"));
+    }
+
+    #[test]
+    fn a_picture_whose_name_has_spaces_or_brackets_is_shown_from_its_link() {
+        assert_eq!(
+            named_paths("[a](<out/yeni kapak (1).png>), [b](out/yeni%20kapak.png), [c](not a link.png)"),
+            ["out/yeni kapak (1).png", "out/yeni kapak.png"]
+        );
+        // A `<` never closed ends with its own link, not with the line.
+        assert_eq!(named_paths("[a](<b) ve [kapak](out/k.png)"), ["out/k.png"]);
+        assert_eq!(named_paths("[a](<b) ve [kapak](<out/k.png>)"), ["out/k.png"]);
+        assert_eq!(rewrite_markdown("![k](<out/yeni kapak (1).png>)").as_deref(), Some("[k](<out/yeni kapak (1).png>)"));
     }
 
     #[test]

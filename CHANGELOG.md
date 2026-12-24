@@ -35,6 +35,8 @@ start.
   the others no buttons on them. What the others write no longer answers a card another bot shows there either.
 - What a shared chat keeps from those it is shared with could be had by asking the bot to do it in a thread, through a
   task or by another bot. Such work is now held to the same limits as the chat it came from.
+- A link in a bot's reply to a file with spaces in its name did nothing when pressed, on the desktop and the phone. It
+  opens the file now.
 - The desktop app said a message was waiting when the bot had already read it. The server now tells which messages wait,
   and whether the bot reads them once the step it is on ends or in a turn of their own.
 - The phone app looked stuck when you came back to it, then all the messages appeared at once. What came while you were

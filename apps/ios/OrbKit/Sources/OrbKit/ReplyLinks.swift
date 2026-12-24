@@ -43,6 +43,6 @@ private func looksLikeFile(_ text: String) -> Bool {
     // A word and a colon before any slash is a scheme, which only `file://` may be.
     if !local, let colon = path.firstIndex(of: ":"), !path[..<colon].contains("/") { return false }
     let name = path.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
-    guard let dot = name.lastIndex(of: "."), dot != name.startIndex, !name.contains(" ") else { return false }
+    guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
     return fileKinds.contains(name[name.index(after: dot)...].lowercased())
 }

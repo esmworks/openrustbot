@@ -258,9 +258,9 @@ impl TimelineHost for Host {
     fn open_link(&mut self, url: &str, _tx: &mut Tx) {
         if let Some(path) = url.strip_prefix(session_view::style::CODE_LINK) {
             self.open_named(path);
-        } else if chat_media::looks_like_file(url) {
+        } else if let Some(path) = chat_media::linked_file(url) {
             // A Markdown link to a file the bot made opens it, as a path in its code does.
-            self.open_named(url);
+            self.open_named(&path);
         } else if let Some(chat) = chat_menu::chat_of_link(url) {
             let chat = chat.to_owned();
             self.open_chat_link(&chat);
